@@ -258,7 +258,7 @@ pub(crate) fn section() -> SettingsSection {
                     "compaction.hierarchical.protectedTools",
                     "Protected tools",
                     tools(),
-                ),
+                ).with_picker(crate::SettingPicker::AgentTools),
                 "Tools whose results are never folded",
             )),
             hierarchical(described(

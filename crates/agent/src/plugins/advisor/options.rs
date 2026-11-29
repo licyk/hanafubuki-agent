@@ -274,6 +274,7 @@ pub(crate) fn advisor_schema() -> PluginOptionSchema {
             })
         };
         spec.picker = match key {
+            "summaryTools" | "excludedTools" => Some(SettingPicker::AgentTools),
             "provider" | "executorProvider" | "fallbackProvider" => Some(SettingPicker::Provider),
             "model" => model("provider"),
             "executorModel" => model("executorProvider"),

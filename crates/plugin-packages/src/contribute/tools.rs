@@ -156,6 +156,13 @@ impl AgentToolSource for GuestToolSource {
         ToolSourceTrust::Optional
     }
 
+    fn configuration_tool_names(&self) -> Vec<String> {
+        self.tools
+            .iter()
+            .map(|tool| tool.handler.descriptor().name.flattened_alias())
+            .collect()
+    }
+
     fn contribute<'a>(
         &'a self,
         step: &'a ToolSourceStep,

@@ -2175,3 +2175,7 @@ reason = "Verifies file discovery across persisted and live turns through the st
 [[original]]
 path = "crates/tui/src/bottom_pane/chat_composer/queue_key.rs"
 reason = "Tab's queueing split out of this project's composer: it says what the queued item is, which the chat runs when the queue reaches it; Codex keeps its equivalent inside chat_composer.rs."
+
+[[original]]
+path = "crates/tui/src/settings_center/tool_picker.rs"
+reason = "Agent settings editor for role tool names, MCP listings and per-tool policies."

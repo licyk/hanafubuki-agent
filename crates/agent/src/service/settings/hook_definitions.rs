@@ -2,7 +2,7 @@
 use super::record::merged;
 use super::{SettingsActionOutcome, SettingsActionRequest, ADD, DELETE};
 use crate::service::{AgentApplicationService, AgentHook, AgentHookHandler};
-use hanafubuki_agent_config::{SettingChoice, SettingKind, SettingSpec};
+use hanafubuki_agent_config::{SettingChoice, SettingKind, SettingPicker, SettingSpec};
 use hanafubuki_agent_hooks::{HookEventName, HookSource};
 use serde_json::{json, Value};
 
@@ -13,17 +13,23 @@ pub(super) fn fields() -> Vec<SettingSpec> {
         nullable,
     };
     vec![
-        SettingSpec::new(
-            "event",
-            "Event",
-            SettingKind::Choice {
-                values: HookEventName::ALL
-                    .iter()
-                    .map(|event| SettingChoice::new(event.name(), event.name()))
-                    .collect(),
-            },
-        ),
-        SettingSpec::new("matcher", "Matcher", text(true)),
+        SettingSpec {
+            default: Some(crate::SettingValue::Text(
+                HookEventName::PreToolUse.name().into(),
+            )),
+            ..SettingSpec::new(
+                "event",
+                "Event",
+                SettingKind::Choice {
+                    values: HookEventName::ALL
+                        .iter()
+                        .map(|event| SettingChoice::new(event.name(), event.name()))
+                        .collect(),
+                },
+            )
+        },
+        SettingSpec::new("matcher", "Matcher", text(true))
+            .with_picker(SettingPicker::HookToolMatcher),
         SettingSpec::new("command", "Command", text(false)),
         SettingSpec::new(
             "timeout",

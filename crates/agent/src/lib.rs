@@ -164,7 +164,7 @@ pub use service::{
     McpLocalStatusSnapshot, McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLoginRequest,
     McpPluginServer, McpPluginServerSnapshot, McpServerDeleteRequest, McpServerWriteRequest,
     McpToolSnapshot, SettingsAction, SettingsActionOutcome, SettingsActionRequest,
-    SettingsActionScope, SettingsCatalog, SettingsCollection, SettingsRecord,
+    SettingsActionScope, SettingsCatalog, SettingsCollection, SettingsRecord, SettingsToolChoices,
     SkillMcpDependencyStatus,
 };
 pub(crate) use service::{ResolvedAgentProvider, ResolvedModelPolicy};

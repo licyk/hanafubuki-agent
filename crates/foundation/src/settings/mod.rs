@@ -52,6 +52,11 @@ pub struct SettingSpec {
 }
 
 impl SettingSpec {
+    pub fn with_picker(mut self, picker: SettingPicker) -> Self {
+        self.picker = Some(picker);
+        self
+    }
+
     /// A setting with no summary, help or default, applied live; the rest
     /// is set with struct update syntax.
     pub fn new(key: impl Into<String>, label: impl Into<String>, kind: SettingKind) -> Self {
@@ -73,8 +78,8 @@ impl SettingSpec {
     }
 }
 
-/// Catalog-backed editors for provider and model IDs. The provider key is
-/// relative to the same settings section.
+/// Catalog-backed editors for provider, model and tool settings. Keys are
+/// relative to the owning section or record.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(
     rename_all = "camelCase",
@@ -84,6 +89,12 @@ impl SettingSpec {
 pub enum SettingPicker {
     Provider,
     Model { provider_key: String },
+    AgentTools,
+    NamedTools { names: Vec<String> },
+    McpTools,
+    McpToolPolicy { policy_key: String },
+    McpToolConcurrency,
+    HookToolMatcher,
 }
 
 /// What values a setting takes. Bounds are inclusive; `None` is unbounded.

@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use hanafubuki_agent_config::{
-    RoleLayer, RoleOrigin, SettingChoice, SettingKind, SettingSpec, SettingValue, SettingsGroup,
-    UserEntry,
+    RoleLayer, RoleOrigin, SettingChoice, SettingKind, SettingPicker, SettingSpec, SettingValue,
+    SettingsGroup, UserEntry,
 };
 use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
 use serde_json::{Map, Value};
@@ -77,8 +77,10 @@ pub(super) fn fields() -> Vec<SettingSpec> {
         SettingSpec {
             summary: "Unset inherits the parent; an empty list permits no tools".into(),
             ..SettingSpec::new("tools.allow", "Allowed tools", tool_list())
+                .with_picker(SettingPicker::AgentTools)
         },
-        SettingSpec::new("tools.deny", "Denied tools", tool_list()),
+        SettingSpec::new("tools.deny", "Denied tools", tool_list())
+            .with_picker(SettingPicker::AgentTools),
         SettingSpec::new("plugins.off", "Disabled plugins", tool_list()),
     ]
 }

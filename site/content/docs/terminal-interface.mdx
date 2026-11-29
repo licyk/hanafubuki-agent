@@ -1046,6 +1046,8 @@ yank = []
 
 ## 设置 [#config]
 
+在工具列表中打开 **Choose a tool…**，输入关键字筛选，按 Enter 选择。**+ Type an item manually** 可手动输入工具名或角色匹配模式。角色限制、Advisor 历史过滤和压缩保护使用模型可见的工具名，Web 设置提供 Web 工具。MCP 过滤和逐工具规则提供当前服务器的原始工具名，包括连接时发现但已被过滤的工具，以及配置中已有的名称。选择工具后可以选择暴露方式、审批策略，或输入并发数。对已有规则按 Enter 可更改值，按 `e` 手动编辑整条规则，按 `d` 删除。PreToolUse 和 PostToolUse Hook 的匹配器也可以选择工具或手动输入表达式。
+
 标题显示完整的页面路径，例如 `Settings › Model policy › Model`。点击任意上级路径可直接返回该页面，并像返回操作一样取消子页面。窄窗口中的长路径会换行。
 
 `/config` 在整个屏幕上打开设置中心（Scrollback 下是备用屏幕），仿照 Codex 的 `/config`：Agent 的所有设置，从它的[设置目录](/docs/architecture#settings-catalog)读取，分在几个标签页中（General、Model、Tools、Memory、Context、Network、Interface、Plugins、Advanced；标签页会显示它有几个值存在问题）。每一行是标签 · 值 · 说明：`[x] On` 或 `[ ] Off`、选项的标签、数字、文本（为空时是 `(empty)`）、列表的各项（没有时是 `(none)`）、已设置的机密显示为 `••••`、`(unset)`，当你的 `config.toml` 之上的某一层设置了它时，后面会有暗色的 `· profile NAME`、`· project` 或 `· -c`。某一层的值无法使用时，说明的位置改为显示原因。标题下方的状态行平时为空，它显示的内容在那里换行，不会被截断。成功提示显示三秒后自动消失，错误提示会保留。结果包括：`Saved`、`Saved · the project layer overrides it`（或 `the profile NAME layer`、`the -c layer`）、`Saved · applies at next launch`、`Saved · applies from the next session`、`Could not save: …`。写入改动期间显示 `Saving…`，动作运行期间显示该动作（`List models…`、`Add a Provider…`）。最底一行说明选中行的按键作用。说明列不足 45 列时，选中行的说明移到列表下方。标签列和值列按各行需要的宽度显示，所以终端够宽时两者都完整显示，只有比终端还宽的行才会被截断。

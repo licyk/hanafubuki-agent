@@ -239,6 +239,7 @@ pub(super) struct McpConnectionEntry {
     pub(super) secrets: McpConnectionSecrets,
     pub(super) connection: Arc<McpLiveConnection>,
     pub(super) tools: Vec<McpToolBinding>,
+    pub(super) listed_names: Vec<String>,
     pub(super) resource_count: usize,
     pub(super) resource_template_count: usize,
     pub(super) call_gate: Arc<Semaphore>,

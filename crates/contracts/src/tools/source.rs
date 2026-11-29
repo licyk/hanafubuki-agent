@@ -123,6 +123,11 @@ pub trait AgentToolSource: Send + Sync + 'static {
     /// Unique within the registry; names the source in omissions.
     fn id(&self) -> &str;
 
+    /// Flattened tool names known outside a turn, for configuration pickers.
+    fn configuration_tool_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Whether a failing `contribute` fails the plan.
     fn trust(&self) -> ToolSourceTrust {
         ToolSourceTrust::Required

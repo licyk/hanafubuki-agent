@@ -124,6 +124,8 @@ fn set_at(value: &mut Value, key: &str, new: Value) {
 #[derive(Clone, Copy)]
 pub(super) enum PairValue {
     Text,
+    /// The tool name may contain an equals sign; a policy value cannot.
+    ToolPolicy,
     /// A whole number.
     Integer,
 }
@@ -156,13 +158,15 @@ pub(super) fn lists_as_maps(record: &mut Value, keys: &[(&str, PairValue)]) -> R
         let mut map = Map::new();
         for item in items {
             let text = item.as_str().unwrap_or_default();
-            let (name, value) = text
-                .split_once('=')
-                .map(|(name, value)| (name.trim(), value.trim()))
-                .filter(|(name, _)| !name.is_empty())
-                .ok_or_else(|| format!("`{text}` is not NAME=VALUE"))?;
+            let (name, value) = match kind {
+                PairValue::Text => text.split_once('='),
+                PairValue::Integer | PairValue::ToolPolicy => text.rsplit_once('='),
+            }
+            .map(|(name, value)| (name.trim(), value.trim()))
+            .filter(|(name, _)| !name.is_empty())
+            .ok_or_else(|| format!("`{text}` is not NAME=VALUE"))?;
             let value = match kind {
-                PairValue::Text => Value::String(value.to_string()),
+                PairValue::Text | PairValue::ToolPolicy => Value::String(value.to_string()),
                 PairValue::Integer => value
                     .parse::<u64>()
                     .map(Value::from)

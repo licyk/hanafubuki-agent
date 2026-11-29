@@ -6,7 +6,8 @@
 //! is not an action: the host calls `mcp_oauth_login`.
 
 use hanafubuki_agent_config::{
-    SettingChoice, SettingCondition, SettingKind, SettingSpec, SettingValue, SettingsGroup,
+    SettingChoice, SettingCondition, SettingKind, SettingPicker, SettingSpec, SettingValue,
+    SettingsGroup,
 };
 use hanafubuki_agent_mcp::{
     McpApprovalPolicy, McpConnectionPhase, McpExposurePolicy, McpOAuthPolicy, McpProtocolMode,
@@ -36,8 +37,8 @@ const MAPS: [(&str, PairValue); 5] = [
     ("transport.publicEnvironment", PairValue::Text),
     ("transport.publicHeaders", PairValue::Text),
     ("toolMaximumConcurrentCalls", PairValue::Integer),
-    ("toolApprovalPolicies", PairValue::Text),
-    ("toolExposurePolicies", PairValue::Text),
+    ("toolApprovalPolicies", PairValue::ToolPolicy),
+    ("toolExposurePolicies", PairValue::ToolPolicy),
 ];
 
 fn fields() -> Vec<SettingSpec> {
@@ -167,22 +168,31 @@ fn fields() -> Vec<SettingSpec> {
                 (name_of(&McpExposurePolicy::Hidden), "Hidden"),
             ]),
         ),
-        SettingSpec::new("enabledTools", "Only these tools", list.clone()),
-        SettingSpec::new("disabledTools", "Not these tools", list.clone()),
+        SettingSpec::new("enabledTools", "Only these tools", list.clone())
+            .with_picker(SettingPicker::McpTools),
+        SettingSpec::new("disabledTools", "Not these tools", list.clone())
+            .with_picker(SettingPicker::McpTools),
         SettingSpec {
             advanced: true,
             summary: "Each TOOL=allow, ask or deny".into(),
             ..SettingSpec::new("toolApprovalPolicies", "Approval per tool", list.clone())
+                .with_picker(SettingPicker::McpToolPolicy {
+                    policy_key: "approvalPolicy".into(),
+                })
         },
         SettingSpec {
             advanced: true,
             summary: "Each TOOL=direct, direct_model_only, deferred or hidden".into(),
             ..SettingSpec::new("toolExposurePolicies", "Exposure per tool", list.clone())
+                .with_picker(SettingPicker::McpToolPolicy {
+                    policy_key: "exposurePolicy".into(),
+                })
         },
         SettingSpec {
             advanced: true,
             summary: "Each TOOL=NUMBER".into(),
             ..SettingSpec::new("toolMaximumConcurrentCalls", "Calls at once per tool", list)
+                .with_picker(SettingPicker::McpToolConcurrency)
         },
         SettingSpec {
             advanced: true,

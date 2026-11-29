@@ -53,8 +53,41 @@ pub use package_settings::package_setting_key;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsCatalog {
+    pub tool_choices: SettingsToolChoices,
     pub sections: Vec<SettingsSection>,
     pub collections: Vec<SettingsCollection>,
+}
+
+/// Suggestions for editable tool fields. MCP filters use original server names.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsToolChoices {
+    pub agent: Vec<String>,
+    pub mcp: BTreeMap<String, Vec<String>>,
+}
+
+impl AgentApplicationService {
+    fn settings_tool_choices(&self) -> SettingsToolChoices {
+        use hanafubuki_agent_contracts::{RegistryService, RESERVED_TOOL_NAMES};
+        let registries = self.host.registries();
+        let mut names =
+            std::collections::BTreeSet::from_iter(RESERVED_TOOL_NAMES.map(String::from));
+        names.extend(
+            registries
+                .tools
+                .registry()
+                .snapshot()
+                .items()
+                .map(|tool| tool.descriptor().name.flattened_alias()),
+        );
+        for source in registries.tool_sources.registry().snapshot().items() {
+            names.extend(source.configuration_tool_names());
+        }
+        SettingsToolChoices {
+            agent: names.into_iter().collect(),
+            mcp: self.mcp_application.mcp.listed_tool_names(),
+        }
+    }
 }
 
 /// A list of records edited one at a time (the Providers, the MCP
@@ -214,6 +247,7 @@ impl AgentApplicationService {
             collections.push(projects::collection(self).await);
         }
         Ok(SettingsCatalog {
+            tool_choices: self.settings_tool_choices(),
             sections,
             collections,
         })

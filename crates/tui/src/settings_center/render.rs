@@ -223,6 +223,7 @@ impl SettingsCenter {
                 let subtitle = match page {
                     Page::Form(form) => form.subtitle(catalog),
                     Page::Choice(choice) => choice.subtitle.clone(),
+                    Page::Tool(page) => page.subtitle(),
                     Page::List(list) => list.spec.summary.clone(),
                     _ => String::new(),
                 };
@@ -243,6 +244,7 @@ impl SettingsCenter {
                     Page::Collection(page) => (page.view(catalog), page.list),
                     Page::Form(page) => (page.view(catalog), page.list),
                     Page::Choice(page) => (page.view(), page.list),
+                    Page::Tool(page) => (page.view(&items), page.list),
                     Page::List(page) => (page.view(&items), page.list),
                     Page::Main(_) | Page::Hosted { .. } => (Vec::new(), ListState::default()),
                 };
@@ -290,6 +292,7 @@ impl SettingsCenter {
         let editor = match self.pages.last()? {
             Page::Main(page) => page.editor.as_ref(),
             Page::Form(page) => page.editor.as_ref(),
+            Page::Tool(page) => page.editor.as_ref(),
             Page::List(page) => page.editor.as_ref().map(|(_, editor)| editor),
             _ => None,
         };

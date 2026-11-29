@@ -154,6 +154,7 @@ impl SettingsCenter {
                 Page::Collection(page) => page.title(catalog),
                 Page::Form(page) => page.title(catalog),
                 Page::Choice(page) => page.title.clone(),
+                Page::Tool(_) => "Choose a tool".into(),
                 Page::List(page) => page.spec.label.clone(),
                 Page::Hosted { title, .. } => title.clone(),
             };

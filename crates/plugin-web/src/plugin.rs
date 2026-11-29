@@ -34,6 +34,16 @@ use crate::presenter::WebPresenter;
 use crate::tools::{AuxiliaryWebTool, FetchWebPageTool, WebSearchTool, WebToolKind};
 use crate::WebPluginConfig;
 
+/// All names accepted by the disabled web tools setting, including disabled tools.
+pub(crate) fn web_tool_names() -> impl Iterator<Item = &'static str> {
+    ["web_search", "fetch_web_page"]
+        .into_iter()
+        .chain(SEARCH_ALIASES)
+        .chain(WebToolKind::ALL.map(WebToolKind::name))
+}
+
+const SEARCH_ALIASES: [&str; 2] = ["advanced_search", "multi_search"];
+
 /// Registers search, research, public-data and extraction tools over one `WebSearchService`
 /// built from the plugin's configuration, and their presenter.
 ///
@@ -80,7 +90,7 @@ pub fn web_plugin(
                         .map_err(kardia_core::Error::new)?,
                 ))?;
             }
-            for name in ["advanced_search", "multi_search"] {
+            for name in SEARCH_ALIASES {
                 if !config
                     .search
                     .disabled_tools

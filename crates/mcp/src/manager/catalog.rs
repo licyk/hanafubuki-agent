@@ -1,6 +1,31 @@
 use super::*;
 
 impl McpManager {
+    /// The last connected listings, including names excluded from execution.
+    pub fn listed_tool_names(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        self.registry
+            .lock()
+            .active
+            .iter()
+            .map(|(id, entry)| (id.as_str().to_owned(), entry.listed_names.clone()))
+            .collect()
+    }
+
+    /// Model aliases of the configured bindings, without cloning schemas or taking leases.
+    pub fn model_tool_names(&self) -> Vec<String> {
+        self.registry
+            .lock()
+            .active
+            .values()
+            .flat_map(|entry| {
+                entry
+                    .tools
+                    .iter()
+                    .map(|tool| tool.specification.name.flattened_alias())
+            })
+            .collect()
+    }
+
     pub fn tool_leases(&self) -> Vec<McpToolLease> {
         self.step_binding().tool_leases().to_vec()
     }
@@ -63,6 +88,7 @@ impl McpManager {
                             config: entry.config.clone(),
                             secrets: entry.secrets.clone(),
                             connection: entry.connection.clone(),
+                            listed_names: catalog.listed_names,
                             tools,
                             resource_count: entry.resource_count,
                             resource_template_count: entry.resource_template_count,

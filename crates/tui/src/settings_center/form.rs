@@ -350,6 +350,19 @@ impl FormPage {
                         }
                     }
                 }
+                if matches!(
+                    spec.picker,
+                    Some(hanafubuki_agent::SettingPicker::HookToolMatcher)
+                ) && matches!(self.value(catalog, "event"), Some(SettingValue::Text(event)) if matches!(event.as_str(), "PreToolUse" | "PostToolUse"))
+                {
+                    return Effect::Push(Box::new(Page::Tool(
+                        super::tool_picker::ToolPicker::hook_matcher(
+                            spec.key.clone(),
+                            at,
+                            &catalog.tool_choices.agent,
+                        ),
+                    )));
+                }
                 match &spec.kind {
                     SettingKind::Boolean => Effect::Edit {
                         key: spec.key.clone(),
@@ -361,7 +374,17 @@ impl FormPage {
                         Box::new(Page::Choice(ChoicePage::edit(spec, value.as_ref(), at))),
                     ),
                     SettingKind::TextList { .. } => {
-                        Effect::Push(Box::new(Page::List(ListPage::new(spec.clone(), at))))
+                        let collection = self.collection(catalog).map_or("", |c| &c.id);
+                        let record = self.stored(catalog).map(|r| r.id.as_str());
+                        let mut tools = super::tool_picker::ToolField::for_field(
+                            catalog, collection, record, spec,
+                        );
+                        if matches!(collection, "mcp" | "pluginMcp") {
+                            if let Some(field) = &mut tools {
+                                field.include_server_settings(|key| self.value(catalog, key));
+                            }
+                        }
+                        Effect::Push(Box::new(Page::List(ListPage::new(spec.clone(), at, tools))))
                     }
                     _ => {
                         self.editor = Some(LineEditor::new(spec, value.as_ref()));

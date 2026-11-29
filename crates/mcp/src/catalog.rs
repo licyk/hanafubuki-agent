@@ -121,6 +121,8 @@ impl McpCatalogIssueKind {
 pub struct McpToolCatalog {
     pub generation: McpCatalogGeneration,
     pub tools: Vec<McpToolBinding>,
+    /// Remote names from tools/list, before the server configuration filters dispatch.
+    pub listed_names: Vec<String>,
     pub issues: Vec<McpCatalogIssue>,
 }
 
@@ -145,8 +147,10 @@ pub(crate) fn build_tool_catalog(
         })
         .collect::<Vec<_>>();
     let mut names = HashSet::new();
+    let mut listed_names = Vec::new();
     for tool in listing.items {
         let remote_name = tool.name.to_string();
+        listed_names.push(remote_name.clone());
         if !is_selected(config, &remote_name) {
             continue;
         }
@@ -175,7 +179,10 @@ pub(crate) fn build_tool_catalog(
     for binding in &mut bindings {
         binding.catalog_generation = generation;
     }
+    listed_names.sort();
+    listed_names.dedup();
     Ok(McpToolCatalog {
+        listed_names,
         generation,
         tools: bindings,
         issues,

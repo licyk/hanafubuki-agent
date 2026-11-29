@@ -76,6 +76,13 @@ impl AgentToolSource for AdvisorSource {
     fn trust(&self) -> ToolSourceTrust {
         ToolSourceTrust::Optional
     }
+    fn configuration_tool_names(&self) -> Vec<String> {
+        [&self.tool, &self.outcome]
+            .into_iter()
+            .map(|tool| tool.handler.descriptor().name.flattened_alias())
+            .collect()
+    }
+
     fn contribute<'a>(
         &'a self,
         step: &'a ToolSourceStep,

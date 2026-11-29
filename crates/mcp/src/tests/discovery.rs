@@ -94,10 +94,10 @@ fn discovery_filters_empty_catalogs_and_hard_limits_are_deterministic() {
             Tool::new("removed", "Removed", schema.clone()),
         ],
     )
-    .unwrap()
-    .tools;
-    assert_eq!(filtered.len(), 1);
-    assert_eq!(filtered[0].remote_name, "kept");
+    .unwrap();
+    assert_eq!(filtered.listed_names, ["kept", "removed"]);
+    assert_eq!(filtered.tools.len(), 1);
+    assert_eq!(filtered.tools[0].remote_name, "kept");
 
     let empty = build_tool_catalog(
         &stdio_config(),

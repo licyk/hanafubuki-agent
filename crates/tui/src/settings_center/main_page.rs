@@ -237,7 +237,11 @@ impl MainPage {
                         Effect::Push(Box::new(Page::Choice(ChoicePage::edit(spec, value, 0))))
                     }
                     SettingKind::TextList { .. } => {
-                        Effect::Push(Box::new(Page::List(ListPage::new(spec.clone(), 0))))
+                        Effect::Push(Box::new(Page::List(ListPage::new(
+                            spec.clone(),
+                            0,
+                            super::tool_picker::ToolField::for_field(catalog, "", None, spec),
+                        ))))
                     }
                     _ => {
                         self.editor = Some(LineEditor::new(spec, value));

@@ -5,7 +5,7 @@
 //! plugin's. A save writes only the keys it names, `null` returning one to
 //! the plugin's, then loads the plugins again.
 
-use hanafubuki_agent_config::{SettingKind, SettingSpec, SettingsGroup, UserEntry};
+use hanafubuki_agent_config::{SettingKind, SettingPicker, SettingSpec, SettingsGroup, UserEntry};
 use hanafubuki_agent_mcp::{McpConnectionPhase, McpServerConfig};
 use hanafubuki_agent_packages::PluginId;
 use serde_json::{Map, Value};
@@ -25,8 +25,10 @@ fn fields() -> Vec<SettingSpec> {
     };
     vec![
         SettingSpec::new("enabled", "Enabled", SettingKind::Boolean),
-        SettingSpec::new("enabledTools", "Only these tools", list.clone()),
-        SettingSpec::new("disabledTools", "Not these tools", list),
+        SettingSpec::new("enabledTools", "Only these tools", list.clone())
+            .with_picker(SettingPicker::McpTools),
+        SettingSpec::new("disabledTools", "Not these tools", list)
+            .with_picker(SettingPicker::McpTools),
     ]
 }
 

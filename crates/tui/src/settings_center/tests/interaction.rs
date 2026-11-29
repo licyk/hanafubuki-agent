@@ -621,3 +621,146 @@ fn reset_unsets_a_records_field() {
         json!({ "baseUrl": null }).as_object().unwrap().clone()
     );
 }
+
+#[test]
+fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
+    let mut catalog = catalog();
+    let collection = &mut catalog.collections[0];
+    collection.id = "mcp".into();
+    collection.title = "MCP".into();
+    collection.record = vec![
+        SettingSpec::new(
+            "toolExposurePolicies",
+            "Exposure per tool",
+            SettingKind::TextList {
+                maximum_items: None,
+                maximum_item_chars: None,
+            },
+        )
+        .with_picker(hanafubuki_agent::SettingPicker::McpToolPolicy {
+            policy_key: "exposurePolicy".into(),
+        }),
+        SettingSpec::new(
+            "exposurePolicy",
+            "Exposure",
+            SettingKind::Choice {
+                values: vec![
+                    SettingChoice::new("hidden", "Hidden"),
+                    SettingChoice::new("direct_model_only", "Direct, model only"),
+                ],
+            },
+        ),
+    ];
+    collection.records[0].values.insert(
+        "toolExposurePolicies".into(),
+        SettingValue::TextList(vec!["other=hidden".into(), "remote/tool=hidden".into()]),
+    );
+    catalog
+        .tool_choices
+        .mcp
+        .insert("main".into(), vec!["remote/tool".into()]);
+    catalog
+        .tool_choices
+        .mcp
+        .insert("spare".into(), vec!["wrong_server".into()]);
+    let mut center = center_with(catalog, Some("mcp"));
+    press(&mut center, KeyCode::Enter);
+    select(&mut center, "Exposure per tool");
+    press(&mut center, KeyCode::Enter);
+    select(&mut center, "Choose a tool");
+    press(&mut center, KeyCode::Enter);
+    let listing = screen(&mut center, 120, 38);
+    assert!(listing.contains("remote/tool"));
+    assert!(!listing.contains("wrong_server"));
+    type_text(&mut center, "remote");
+    press(&mut center, KeyCode::Enter);
+    select(&mut center, "Direct, model only");
+    assert!(calls(&mut center).is_empty());
+    press(&mut center, KeyCode::Enter);
+    let sent = calls(&mut center);
+    let [(_, CatalogCall::Action(request))] = sent.as_slice() else {
+        panic!("{sent:?}")
+    };
+    assert_eq!(request.record.as_deref(), Some("main"));
+    assert_eq!(
+        request.values["toolExposurePolicies"],
+        json!(["other=hidden", "remote/tool=direct_model_only"])
+    );
+}
+
+#[test]
+fn role_tools_support_catalog_selection_and_manual_patterns() {
+    for (manual, expected) in [(false, "mcp__docs__read"), (true, "mcp__docs__*")] {
+        let mut catalog = catalog();
+        let collection = &mut catalog.collections[0];
+        collection.id = "roles".into();
+        collection.title = "Roles".into();
+        collection.record = vec![SettingSpec::new(
+            "tools.allow",
+            "Allowed tools",
+            SettingKind::TextList {
+                maximum_items: None,
+                maximum_item_chars: None,
+            },
+        )
+        .with_picker(hanafubuki_agent::SettingPicker::AgentTools)];
+        catalog.tool_choices.agent = vec!["mcp__docs__read".into(), "read_file".into()];
+        let mut center = center_with(catalog, Some("roles"));
+        press(&mut center, KeyCode::Enter);
+        select(&mut center, "Allowed tools");
+        press(&mut center, KeyCode::Enter);
+        select(
+            &mut center,
+            if manual {
+                "+ Type an item"
+            } else {
+                "Choose a tool"
+            },
+        );
+        press(&mut center, KeyCode::Enter);
+        type_text(&mut center, if manual { expected } else { "docs" });
+        press(&mut center, KeyCode::Enter);
+        let sent = calls(&mut center);
+        let [(_, CatalogCall::Action(request))] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(request.values["tools.allow"], json!([expected]));
+    }
+}
+
+#[test]
+fn a_tool_hook_matcher_offers_names_and_keeps_the_existing_expression_editable() {
+    let mut catalog = catalog();
+    let collection = &mut catalog.collections[0];
+    collection.id = "hooks".into();
+    collection.record = vec![
+        SettingSpec::new("event", "Event", super::text(false, false)),
+        SettingSpec::new("matcher", "Matcher", super::text(false, true))
+            .with_picker(hanafubuki_agent::SettingPicker::HookToolMatcher),
+    ];
+    collection.records[0].values.extend([
+        ("event".into(), SettingValue::Text("PreToolUse".into())),
+        (
+            "matcher".into(),
+            SettingValue::Text("read_file|view_image".into()),
+        ),
+    ]);
+    catalog.tool_choices.agent = vec!["read_file".into()];
+    let mut center = center_with(catalog, Some("hooks"));
+    press(&mut center, KeyCode::Enter);
+    select(&mut center, "Matcher");
+    press(&mut center, KeyCode::Enter);
+    assert!(screen(&mut center, 100, 30).contains("read_file"));
+    select(&mut center, "Type a matcher");
+    press(&mut center, KeyCode::Enter);
+    type_text(&mut center, "|list_agents");
+    press(&mut center, KeyCode::Enter);
+    let sent = calls(&mut center);
+    let [(_, CatalogCall::Action(request))] = sent.as_slice() else {
+        panic!("{sent:?}")
+    };
+    assert_eq!(
+        request.values["matcher"],
+        json!("read_file|view_image|list_agents")
+    );
+}

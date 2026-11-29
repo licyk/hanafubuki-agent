@@ -15,6 +15,15 @@ use std::sync::Arc;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const LIST_AGENT_MEMORIES: &str = "list_agent_memories";
+const SEARCH_AGENT_MEMORIES: &str = "search_agent_memories";
+const READ_AGENT_MEMORY: &str = "read_agent_memory";
+pub(super) const MEMORY_TOOL_NAMES: [&str; 4] = [
+    LIST_AGENT_MEMORIES,
+    SEARCH_AGENT_MEMORIES,
+    READ_AGENT_MEMORY,
+    APPEND_MEMORY_NOTE_TOOL,
+];
 const APPEND_MEMORY_NOTE_TOOL: &str = "append_agent_memory_note";
 
 /// The memory tools offered for one sampling step.
@@ -36,7 +45,7 @@ pub(crate) fn memory_tools(
     if read_enabled {
         for (name, description, input_schema) in [
             (
-                "list_agent_memories",
+                LIST_AGENT_MEMORIES,
                 "List the readable Agent memory resources. Start here, then search or read the ones that matter.",
                 serde_json::json!({
                     "type": "object",
@@ -45,7 +54,7 @@ pub(crate) fn memory_tools(
                 }),
             ),
             (
-                "search_agent_memories",
+                SEARCH_AGENT_MEMORIES,
                 "Search Agent memory for a keyword and get matching resource ids with line numbers. Memory can be stale; verify facts that may have changed.",
                 serde_json::json!({
                     "type": "object",
@@ -58,7 +67,7 @@ pub(crate) fn memory_tools(
                 }),
             ),
             (
-                "read_agent_memory",
+                READ_AGENT_MEMORY,
                 "Read a line range from one Agent memory resource, using a resourceId that list_agent_memories or search_agent_memories reported.",
                 serde_json::json!({
                     "type": "object",

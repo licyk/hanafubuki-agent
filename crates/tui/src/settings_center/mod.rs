@@ -22,6 +22,7 @@ mod registry;
 mod render;
 #[cfg(test)]
 mod tests;
+mod tool_picker;
 mod values;
 
 use hanafubuki_agent::{
@@ -88,6 +89,7 @@ enum Page {
     Form(FormPage),
     Choice(ChoicePage),
     List(ListPage),
+    Tool(tool_picker::ToolPicker),
     /// A command's views ([`registry`]).
     Hosted {
         command: &'static str,
@@ -102,6 +104,7 @@ impl Page {
             Page::Collection(page) => Some(&mut page.list),
             Page::Form(page) => Some(&mut page.list),
             Page::Choice(page) => Some(&mut page.list),
+            Page::Tool(page) => Some(&mut page.list),
             Page::List(page) => Some(&mut page.list),
             Page::Hosted { .. } => None,
         }
@@ -260,6 +263,7 @@ impl SettingsCenter {
             Page::Collection(page) => page.handle_key(key, catalog),
             Page::Form(page) => page.handle_key(key, catalog, top),
             Page::Choice(page) => page.handle_key(key),
+            Page::Tool(page) => page.handle_key(key, &items),
             Page::List(page) => page.handle_key_with(key, &items),
             Page::Hosted { .. } => Effect::None,
         };
@@ -326,6 +330,9 @@ impl SettingsCenter {
             Page::Collection(page) => page.activate_at(catalog),
             Page::Form(page) if page.editor.is_none() => page.activate(catalog, top),
             Page::Choice(page) => page.choose(),
+            Page::Tool(page) => {
+                page.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &items)
+            }
             Page::List(page) => {
                 page.handle_key_with(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &items)
             }
@@ -339,6 +346,7 @@ impl SettingsCenter {
         match self.pages.last_mut() {
             Some(Page::Main(page)) => page.paste(text),
             Some(Page::Form(page)) => page.paste(text),
+            Some(Page::Tool(page)) => page.paste(text),
             Some(Page::List(page)) => page.paste(text),
             _ => {}
         }
@@ -629,6 +637,7 @@ impl SettingsCenter {
                 page.editor.is_some() || page.search.as_ref().is_some_and(|search| search.editing)
             }
             Some(Page::Form(page)) => page.editor.is_some(),
+            Some(Page::Tool(page)) => page.editor.is_some(),
             Some(Page::List(page)) => page.editor.is_some(),
             _ => false,
         }
@@ -636,11 +645,13 @@ impl SettingsCenter {
 
     /// The items of the list the page `at` edits, as its field holds them.
     fn list_items(&self, at: usize) -> Vec<String> {
-        match self.pages.get(at) {
-            Some(Page::List(list)) => match self.field_value(list.at, &list.spec.key) {
-                Some(SettingValue::TextList(items)) => items,
-                _ => Vec::new(),
-            },
+        let value = match self.pages.get(at) {
+            Some(Page::Tool(page)) => self.field_value(page.at, &page.key),
+            Some(Page::List(list)) => self.field_value(list.at, &list.spec.key),
+            _ => None,
+        };
+        match value {
+            Some(SettingValue::TextList(items)) => items,
             _ => Vec::new(),
         }
     }

@@ -44,6 +44,7 @@ fn catalog() -> SettingsCatalog {
             .collect();
     }
     SettingsCatalog {
+        tool_choices: Default::default(),
         sections,
         collections: vec![providers(), policy(), provider_models()],
     }

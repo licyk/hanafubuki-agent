@@ -120,6 +120,7 @@ Kardia 0.3 的恢复策略保持默认的 `Manual`，包括已安装 Guest 的 l
 - `AgentTurnBudgetPolicy` 中的累计输入/输出 token、工具调用次数、工具输出字节数和钩子片段字节数均为可选限制，默认全部为 `None`。`maximum_consecutive_stalled_steps` 也默认为 `None`，因为重复调用可能是正常轮询。显式预算仍须为正数并会执行；不限制时也继续统计用量。并发调用、待处理输入和操作空闲超时仍保留限制。独立应用的会话驱动会在每个新回合前应用当前配置，包括从历史恢复的会话。
 - 阻塞工作在注入的 `BlockingService` 上运行；调用观察 `ToolInvocation::cancellation`。`ToolInvocation::progress` 只排队（`report` 从不等待），可以来自调用或比它存活更久的监视线程；内核按顺序提交会话的进度。
 - 只在 Agent 外部某物提供时存在的工具（MCP 服务器的目录、记忆设置）来自 `AgentToolSource`。内核每个采样步骤用 `ToolSourceStep` 询问每个工具源一次，它返回 `SourcedTool`：为这一步构建的 `AgentToolHandler`，加上计划记录的身份（提供者 ID、工具 ID、代次、命名空间说明、活动主题）和它的 `ToolSourceTrust`。工具不变时保持身份稳定，工具变了就改变身份：延迟工具的选择（`ToolSelection` 历史条目）按身份命名，内核按身份只校验一次工具的 schema 和规格（`AgentToolSpecCache`）。
+- 工具源可实现 `configuration_tool_names()`，向设置中心提供已知名称，无需启动采样步骤。使用描述符的 `ToolName::flattened_alias()` 返回模型工具名。候选项仅用于配置，不会注册工具或授予权限。
 - 工具源的工具与注册的工具一样规划和运行，有两点不同：内核在 `permission` 之前按它的 schema 检查参数；它的信任是外部的：无法规划的 `Optional` 工具被略去（在 `tool_catalog_omissions` 中报告），`Required` 的让计划失败。名字冲突两者都不是（见[工具名](#tool-names)）。被询问时插件正在停止的工具源被略去，无论信任级别，所以关闭插件从不让步骤失败；在 `plugin_call_deadline` 内没有回答的工具源与返回错误的工具源一样失败。直接目录超出预算时只延迟工具源的工具。
 - 工具源可以随贡献返回 `ToolPlanLease`；计划保留每个租约，每个调用以 `ToolInvocation::plan_leases` 收到它们。用 `ToolInvocation::plan_lease::<T>()` 找自己的，从不向下转换 `Arc`。
 - 调用由谁发起见 `ToolInvocation::context.origin`：`ToolCallOrigin::Model`，或者用户输入的命令（[`!` 命令](/docs/terminal-interface#composer)）为 `User`；它由内核根据轮次设置，任何参数都不能设置它。`User` 调用由内核直接批准，除非有审批规则要求由人决定；执行工具把它记为 `ApprovalOrigin::User`，等它的命令退出，并在调用被取消时终止命令。

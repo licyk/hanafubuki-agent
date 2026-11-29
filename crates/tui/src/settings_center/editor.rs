@@ -374,7 +374,8 @@ impl ChoicePage {
 /// A list of texts: each item a row, Enter edits it, `d` removes it, and
 /// the last row adds one. Each change is the field's new value at once.
 pub(super) struct ListPage {
-    pub(super) spec: SettingSpec,
+    pub(super) spec: Box<SettingSpec>,
+    tools: Option<super::tool_picker::ToolField>,
     /// The page whose field it is.
     pub(super) at: usize,
     pub(super) list: ListState,
@@ -383,9 +384,14 @@ pub(super) struct ListPage {
 }
 
 impl ListPage {
-    pub(super) fn new(spec: SettingSpec, at: usize) -> Self {
+    pub(super) fn new(
+        spec: SettingSpec,
+        at: usize,
+        tools: Option<super::tool_picker::ToolField>,
+    ) -> Self {
         Self {
-            spec,
+            tools,
+            spec: Box::new(spec),
             at,
             list: ListState::default(),
             editor: None,
@@ -420,11 +426,22 @@ impl ListPage {
                 None => Effect::None,
             };
         }
-        let count = items.len() + 1;
+        let count = items.len() + 1 + usize::from(self.tools.is_some());
         match key.code {
             KeyCode::Esc => Effect::Pop,
-            KeyCode::Enter => {
+            KeyCode::Enter | KeyCode::Char('e')
+                if key.code == KeyCode::Enter || self.tools.is_some() =>
+            {
                 let index = (self.list.selected < items.len()).then_some(self.list.selected);
+                if key.code == KeyCode::Enter {
+                    if let Some(tools) = &self.tools {
+                        if self.list.selected == items.len()
+                            || (index.is_some() && tools.has_value())
+                        {
+                            return tools.open(&self.spec, self.at, items, index);
+                        }
+                    }
+                }
                 let text = index.map(|index| SettingValue::Text(items[index].clone()));
                 self.editor = Some((index, LineEditor::new(&self.item_spec(), text.as_ref())));
                 Effect::None
@@ -482,12 +499,28 @@ impl ListPage {
             .enumerate()
             .map(|(index, item)| {
                 let mut row = Row::open(&format!("{}.", index + 1), item, "");
-                row.hint = "enter edit · d remove".to_string();
+                row.hint = if self.tools.as_ref().is_some_and(|t| t.has_value()) {
+                    "enter choose value · e type · d remove"
+                } else {
+                    "enter edit · d remove"
+                }
+                .into();
                 row.editor = editing(Some(index));
                 row
             })
             .collect::<Vec<_>>();
-        let mut add = Row::open("+ Add an item", "", "");
+        if self.tools.is_some() {
+            rows.push(Row::open("Choose a tool…", "", ""));
+        }
+        let mut add = Row::open(
+            if self.tools.is_some() {
+                "+ Type an item manually"
+            } else {
+                "+ Add an item"
+            },
+            "",
+            "",
+        );
         add.hint = "enter add".to_string();
         add.editor = editing(None);
         rows.push(add);

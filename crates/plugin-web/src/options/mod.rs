@@ -26,7 +26,7 @@
 //! are host settings; model arguments cannot change endpoints or key rings.
 
 use hanafubuki_agent_foundation::settings::{
-    SettingChoice, SettingKind, SettingSpec, SettingValue,
+    SettingChoice, SettingKind, SettingPicker, SettingSpec, SettingValue,
 };
 use hanafubuki_agent_web_search::{EngineConfig, SearchOptions, WebSearchProvider as E};
 use serde_json::Value;
@@ -216,17 +216,21 @@ pub fn web_option_schema() -> Vec<SettingSpec> {
         },
         SettingValue::Integer(0),
     ));
-    let mut specs: Vec<SettingSpec> = fields
-        .into_iter()
-        .map(
-            |(key, title, kind, value): (String, String, SettingKind, SettingValue)| SettingSpec {
-                default: Some(value),
-                ..SettingSpec::new(key, title, kind)
-            },
-        )
-        .collect();
+    let mut specs: Vec<_> = fields.into_iter().map(option_spec).collect();
     specs.extend(research::fields());
     specs
+}
+
+fn option_spec(
+    (key, title, kind, value): (String, String, SettingKind, SettingValue),
+) -> SettingSpec {
+    SettingSpec {
+        default: Some(value),
+        picker: (key == "disabledTools").then(|| SettingPicker::NamedTools {
+            names: crate::plugin::web_tool_names().map(String::from).collect(),
+        }),
+        ..SettingSpec::new(key, title, kind)
+    }
 }
 
 pub fn search_options_from_value(mut value: Value) -> Result<SearchOptions, String> {

@@ -68,6 +68,13 @@ impl AgentToolSource for MemoryToolSource {
         "memory"
     }
 
+    fn configuration_tool_names(&self) -> Vec<String> {
+        tools::MEMORY_TOOL_NAMES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect()
+    }
+
     fn contribute<'a>(
         &'a self,
         step: &'a ToolSourceStep,

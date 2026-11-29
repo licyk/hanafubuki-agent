@@ -28,6 +28,10 @@ impl AgentToolSource for McpToolSource {
         SOURCE_ID
     }
 
+    fn configuration_tool_names(&self) -> Vec<String> {
+        self.mcp.model_tool_names()
+    }
+
     fn contribute<'a>(
         &'a self,
         step: &'a ToolSourceStep,

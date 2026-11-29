@@ -67,7 +67,7 @@ mod settings;
 pub use settings::{
     package_setting_key, reasoning_effort_choices, SettingsAction, SettingsActionOutcome,
     SettingsActionRequest, SettingsActionScope, SettingsCatalog, SettingsCollection,
-    SettingsRecord,
+    SettingsRecord, SettingsToolChoices,
 };
 mod skill_operations;
 pub use skill_operations::{AgentSkillSessionState, LocalSkillInstallRequest};
