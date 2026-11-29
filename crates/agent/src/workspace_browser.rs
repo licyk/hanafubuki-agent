@@ -122,22 +122,27 @@ impl AgentApplicationService {
         let document = policy
             .resolve_browser_path(path)
             .map_err(|e| e.to_string())?;
+        let parent = document
+            .system()
+            .parent()
+            .ok_or("preview file has no parent directory")?;
+        let parent_key = PathKey::of(parent);
         let key = document.key().clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
             eprintln!("preview watch for {key:?}: {event:?}");
             if let Ok(event) = event {
                 if !matches!(event.kind, EventKind::Access(_))
-                    && event.paths.iter().any(|p| PathKey::of(p) == key)
+                    // A directory-only notification can cover an atomic replacement.
+                    && event.paths.iter().any(|p| {
+                        let path = PathKey::of(p);
+                        path == key || path == parent_key
+                    })
                 {
                     changed();
                 }
             }
         })
         .map_err(|e| e.to_string())?;
-        let parent = document
-            .system()
-            .parent()
-            .ok_or("preview file has no parent directory")?;
         watcher
             .watch(parent, RecursiveMode::NonRecursive)
             .map_err(|e| e.to_string())?;
