@@ -1,0 +1,47 @@
+name: Platform regression tests
+on:
+  push:
+    branches: [ci/platform-watch-scrollback]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Targeted tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Windows scroll regions and scrollback rendering
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p hanafubuki-agent-tui --all-features --lib insert_history::tests
+      - name: macOS linked package reload and directory replacement
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-linked" <<'SCRIPT'
+          set -euo pipefail
+          for run in {1..5}; do
+            echo "::group::Iteration $run"
+            cargo test --locked -p hanafubuki-agent --all-features --lib a_linked_packages_change_is_read_again_while_the_plugins_row_runs | tee "$RUNNER_TEMP/facade.log"
+            grep -F '1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/facade.log"
+            cargo test --locked -p hanafubuki-agent-plugin-packages --all-features --test guests a_linked_guest_starts_anew_once_its_directory_changes 2>&1 | tee "$RUNNER_TEMP/guest.log"
+            grep -Fx 'ok: a_linked_guest_starts_anew_once_its_directory_changes' "$RUNNER_TEMP/guest.log"
+            echo "::endgroup::"
+          done
+          SCRIPT
+          bash "$RUNNER_TEMP/check-linked"
+      - name: Compare notify 8.2.2 on the same macOS runner
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          git fetch --depth=1 origin 1dbadb959d10a1c9edf88feea98e77ee18f13231
+          git restore --source=FETCH_HEAD -- Cargo.lock Cargo.toml crates/{agent,cli,plugin-packages}/Cargo.toml
+          bash "$RUNNER_TEMP/check-linked"
