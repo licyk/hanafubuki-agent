@@ -56,6 +56,11 @@ const CHECKS: &[(&str, Check)] = &[
             )
         },
     ),
+    // TODO: on macOS CI this once saw no change in 60 s; the cause is
+    // unconfirmed, most likely the FSEvents stream. Run it on macOS again
+    // once that is found and fixed (the facade's linked-package test says the
+    // same).
+    #[cfg(not(target_os = "macos"))]
     (
         "a_linked_guest_starts_anew_once_its_directory_changes",
         || Box::pin(linked::a_linked_guest_starts_anew_once_its_directory_changes()),
