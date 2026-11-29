@@ -22,6 +22,7 @@ use hanafubuki_agent_workspace_fs::{
 };
 use kardia_core::{Context, PluginDef};
 use kardia_hmr::{register_action, HostAction};
+use parking_lot::Mutex;
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::Value;
 
@@ -55,17 +56,23 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
         let id = id.clone();
         async move {
             ctx.provide_serialized_as(WORKSPACE_SERVICE, WorkspaceView { access, roots })?;
-            ctx.provide_serialized_as(SETTINGS_SERVICE, settings.clone())?;
+            let current = Arc::new(Mutex::new(settings));
+            let view = current.clone();
+            ctx.provide_serialized_as(SETTINGS_SERVICE, SettingsView(view))?;
             register_action(
                 &ctx,
                 AGENT_SERVICE,
                 AgentActions {
                     files,
                     access,
-                    settings,
+                    settings: current.clone(),
                     id,
                 },
             )?;
+            ctx.on_update(move |settings: &Value| {
+                *current.lock() = settings.clone();
+                true
+            })?;
             Ok(())
         }
     })
@@ -80,7 +87,10 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
 struct AgentActions {
     files: WorkspaceFsService,
     access: WorkspaceAccess,
-    settings: Value,
+    /// The settings it answers with: a configuration update replaces them
+    /// here, so the entry is not rebuilt and the guest that reads them keeps
+    /// its instance.
+    settings: Arc<Mutex<Value>>,
     /// Whose guest this is, for its errors.
     id: String,
 }
@@ -192,7 +202,7 @@ impl HostAction for AgentActions {
             "workspace.search" => self
                 .search(text("path"), text("query"), whole("depth").unwrap_or(8))
                 .and_then(|results| serde_json::to_value(results).map_err(|e| e.to_string())),
-            "settings.get" => Ok(self.settings.clone()),
+            "settings.get" => Ok(self.settings.lock().clone()),
             other => Err(format!(
                 "no method {other}: `workspace.list` and `workspace.read` read the workspace, \
                  `workspace.search` searches it, and `settings.get` answers the guest's settings"
@@ -205,6 +215,16 @@ impl HostAction for AgentActions {
 struct WorkspaceView {
     access: WorkspaceAccess,
     roots: WorkspaceRoots,
+}
+
+/// The settings as they are now: a configuration update replaces them, so a
+/// guest's view answers its current settings without being rebuilt.
+struct SettingsView(Arc<Mutex<Value>>);
+
+impl Serialize for SettingsView {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.lock().serialize(serializer)
+    }
 }
 
 impl Serialize for WorkspaceView {

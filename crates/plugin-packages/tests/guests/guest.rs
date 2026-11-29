@@ -29,7 +29,8 @@ pub fn serve(args: &[String]) {
 }
 
 struct TestGuest {
-    config: Value,
+    /// Its configuration: a reconfigure replaces it while calls read it.
+    config: Mutex<Value>,
 }
 
 fn hangs() -> ! {
@@ -58,7 +59,19 @@ impl Guest for TestGuest {
         }
         eprintln!("the test guest applies");
         host.provide("plugin", &json!({}))?;
-        Ok(TestGuest { config })
+        Ok(TestGuest {
+            config: Mutex::new(config),
+        })
+    }
+
+    /// Takes a new configuration in place, except in `refuse-reconfigure`,
+    /// where it declines and the agent restarts it instead.
+    fn reconfigure(&self, _host: &Host, config: Value) -> Result<()> {
+        if mode() == "refuse-reconfigure" {
+            return Err("the guest keeps its configuration".into());
+        }
+        *self.config.lock().unwrap() = config;
+        Ok(())
     }
 
     fn call(&self, host: &Host, request: Request) -> Result<Value> {
@@ -85,7 +98,7 @@ impl Guest for TestGuest {
             }
             "hang" => hangs(),
             "exit" => std::process::exit(3),
-            "config" => Ok(self.config.clone()),
+            "config" => Ok(self.config.lock().unwrap().clone()),
             "view" => host.view(request.args.as_str().unwrap_or_default()),
             "invoke" => host.invoke(
                 request.args["key"].as_str().unwrap_or_default(),

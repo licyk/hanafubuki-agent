@@ -293,16 +293,24 @@ impl Shared {
             }
             record.revision = revision;
             record.epoch += 1;
-            record.started = false;
             if before.is_none_or(|before| !before.runs()) {
                 record.window.clear();
             }
-            (record.state, record.error) = match (package.enabled, package.refusal()) {
-                (false, _) => (GuestState::Stopped, None),
-                (true, Some(refusal)) => (GuestState::Blocked, Some(refusal)),
-                (true, None) if mounted => (GuestState::Starting, None),
-                (true, None) => (GuestState::Stopped, None),
-            };
+            // A guest that is running and stays admissible keeps its record:
+            // its entry is patched, so no start or stop is reported and its
+            // state would otherwise wait for one that never comes.
+            let keeps_running = record.state == GuestState::Running
+                && package.enabled
+                && package.refusal().is_none();
+            if !keeps_running {
+                record.started = false;
+                (record.state, record.error) = match (package.enabled, package.refusal()) {
+                    (false, _) => (GuestState::Stopped, None),
+                    (true, Some(refusal)) => (GuestState::Blocked, Some(refusal)),
+                    (true, None) if mounted => (GuestState::Starting, None),
+                    (true, None) => (GuestState::Stopped, None),
+                };
+            }
         }
         drop(records);
         *previous = packages;

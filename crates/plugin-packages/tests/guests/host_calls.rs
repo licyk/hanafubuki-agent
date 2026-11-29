@@ -59,15 +59,23 @@ pub async fn a_guest_views_only_its_workspace_and_its_settings() {
     // New settings restart the guest with them.
     package.settings = settings("B-2");
     fixture.apply(vec![package.clone()]).await;
-    fixture
-        .wait(&id, "restart with its settings", |status| {
-            running(status) && status.process_id != first.process_id
-        })
-        .await;
-    assert_eq!(view("settings").await, Ok(json!({ "board": "B-2" })));
+    // Its host services take the new settings in place, so the guest is not
+    // rebuilt: it keeps the instance whose view answers them.
+    let deadline = std::time::Instant::now() + crate::fixture::DEADLINE;
+    let mut answer = view("settings").await;
+    while answer != Ok(json!({ "board": "B-2" })) {
+        assert!(std::time::Instant::now() < deadline, "{answer:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        answer = view("settings").await;
+    }
     assert_eq!(
         fixture.call(&package, "config", Value::Null).await,
         Ok(json!({ "board": "B-2" }))
+    );
+    let status = fixture.wait(&id, "run again", running).await;
+    assert!(
+        running(&status) && status.process_id == first.process_id,
+        "a settings change keeps the guest: {status:?}"
     );
 
     // Without workspace access, the workspace has no roots.
@@ -257,4 +265,54 @@ fn has_entries(value: &Value) -> bool {
     value["entries"]
         .as_array()
         .is_some_and(|entries| !entries.is_empty())
+}
+
+pub async fn a_reconfigured_guest_keeps_its_instance() {
+    let fixture = Fixture::start(Options::default()).await;
+    let mut package = fixture.package("demo", "run");
+    let id = package.id.key();
+    package.settings = settings("B-1");
+    fixture.apply(vec![package.clone()]).await;
+    let first = fixture.wait(&id, "start", running).await;
+
+    package.settings = settings("B-2");
+    fixture.apply(vec![package.clone()]).await;
+    let deadline = std::time::Instant::now() + crate::fixture::DEADLINE;
+    while fixture.call(&package, "config", Value::Null).await != Ok(json!({ "board": "B-2" })) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the new settings never arrived"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let status = fixture.host.status(&id).unwrap();
+    assert!(
+        running(&status) && status.process_id == first.process_id && status.restarts == 0,
+        "a reconfigured guest keeps its process: {status:?}"
+    );
+}
+
+pub async fn a_guest_that_refuses_a_reconfigure_is_restarted() {
+    let fixture = Fixture::start(Options::default()).await;
+    let mut package = fixture.package("demo", "refuse-reconfigure");
+    let id = package.id.key();
+    package.settings = settings("B-1");
+    fixture.apply(vec![package.clone()]).await;
+    let first = fixture.wait(&id, "start", running).await;
+
+    package.settings = settings("B-2");
+    fixture.apply(vec![package.clone()]).await;
+    let deadline = std::time::Instant::now() + crate::fixture::DEADLINE;
+    while fixture.call(&package, "config", Value::Null).await != Ok(json!({ "board": "B-2" })) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the new settings never arrived"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let status = fixture.host.status(&id).unwrap();
+    assert!(
+        running(&status) && status.process_id != first.process_id,
+        "a guest that declines is restarted: {status:?}"
+    );
 }

@@ -3146,9 +3146,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-core"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f97c2027d0a51d222be5844d7360c6770e0e0af52b05ef7d9d8ba8c77d6c6ca6"
+checksum = "f4c5a09cb39afacd2d32b8591aaece74af9142e675ed4027da8451ae1c791ca8"
 dependencies = [
  "futures",
  "indexmap",
@@ -3162,9 +3162,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-fs"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ffad94be111e8b8fc3335f688bffbb9edfd28e964aef93650645fe05dee39dc8"
+checksum = "c80accb3686acbf5e8d226f29f29844c9815af74268057c471c4512cc3115119"
 dependencies = [
  "bytes",
  "futures",
@@ -3181,9 +3181,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-guest"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cc51ab5b27dc656973ebb356803adcc9202eca6dd0450a234d724c6f5662efe"
+checksum = "b298a13608730b2013459d389c545a4059c230940688d70ae68e139be1de3b7e"
 dependencies = [
  "serde",
  "serde_json",
@@ -3191,9 +3191,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-hmr"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa9a934e790ac458dc6d750b41621df64946bd1c22d5cde23af46cbd15672954"
+checksum = "79bec0fa3e555186fbddbe5d2b853213891f6702e254bcc642bfbe7b6c750181"
 dependencies = [
  "futures",
  "indexmap",
@@ -3209,9 +3209,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-loader"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3420c43c991e45f318adfb8475d024111b8b780e35f884282dc28312eb32eee5"
+checksum = "c5a78ca2473d8255d840b9db2573cf45b8d1c8fe47fb63d27602cc547afc5c65"
 dependencies = [
  "futures",
  "kardia-core",
@@ -3223,9 +3223,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-macros"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd20b6c60e2809e04898c3fcfe282d613c848c7d792ae86b84152dced1d41b89"
+checksum = "99e3f7c69464ab53dd3cfc3a260ae140ed3513225291e1bf8c3fd3932a5aaaea"
 dependencies = [
  "proc-macro2",
  "quote",
