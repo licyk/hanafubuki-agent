@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hanafubuki_agent_config::{AgentMemorySettings, AgentProviderSettings, AgentSettingsPatch};
 use hanafubuki_agent_contracts::TurnExtensions;
@@ -160,6 +160,27 @@ pub fn reopen_service(
         ExecutorManager::default(),
     )
     .unwrap()
+}
+
+/// Stops a test Agent and disposes its plugins before its data directory is removed.
+pub async fn shutdown_service(service: AgentApplicationService) {
+    // Plugin registrations retain service handles until their async disposal completes.
+    let deadline = Instant::now() + TEST_SHUTDOWN_DEADLINE;
+    let stopping = service.clone();
+    assert_eq!(
+        tokio::task::spawn_blocking(move || stopping.stop_accepting_and_cancel_turns(deadline))
+            .await
+            .unwrap(),
+        []
+    );
+    service.shutdown_mcp(deadline).await.unwrap();
+    assert_eq!(service.shutdown_plugins(deadline).await, []);
+    assert_eq!(
+        tokio::task::spawn_blocking(move || service.shutdown_workers_after_mcp(deadline))
+            .await
+            .unwrap(),
+        []
+    );
 }
 
 /// One enabled Responses provider at `base_url`, the default, with the model

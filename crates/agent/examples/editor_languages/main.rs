@@ -3,11 +3,11 @@
 mod tool;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hanafubuki_agent::test_support::{
-    assistant_events, configure_test_provider, service_with_host, test_host, tool_events,
-    FakeServer, TEST_SHUTDOWN_DEADLINE,
+    assistant_events, configure_test_provider, service_with_host, shutdown_service, test_host,
+    tool_events, FakeServer,
 };
 use hanafubuki_agent::{
     AgentPluginDescriptor, AgentPluginGroup, AgentPluginRow, AgentSessionMode, AgentToolDisplay,
@@ -165,10 +165,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     assert_eq!(text, "Rust syntax highlighting is available.");
     println!("{text}");
-    assert!(service
-        .shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE)
-        .is_empty());
-    drop(service);
+    shutdown_service(service).await;
     std::fs::remove_dir_all(paths.app_data_dir)?;
     Ok(())
 }
