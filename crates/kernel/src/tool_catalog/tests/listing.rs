@@ -81,7 +81,7 @@ async fn list_pages_contain_only_deferred_names_without_admitting_them() {
             .build(context, CancellationToken::default())
             .await
             .unwrap();
-        let listing = plan.resolve(None, "tool_list").unwrap();
+        let listing = plan.resolve(None, "list_tool").unwrap();
         assert_eq!(listing.binding, AgentPlannedToolBinding::PlanList);
         assert_eq!(
             listing.execution_class,
@@ -135,9 +135,9 @@ async fn listing_is_absent_without_deferred_tools_and_reserves_its_name() {
         )
         .await
         .unwrap();
-    assert!(plan.resolve(None, "tool_list").is_err());
+    assert!(plan.resolve(None, "list_tool").is_err());
     let planner = AgentToolPlanner::new(vec![Arc::new(DynamicContributor {
-        registrations: vec![dynamic_registration("tool_list", ToolExposure::Deferred)],
+        registrations: vec![dynamic_registration("list_tool", ToolExposure::Deferred)],
     })]);
     let plan = planner
         .build(
@@ -148,9 +148,9 @@ async fn listing_is_absent_without_deferred_tools_and_reserves_its_name() {
         .unwrap();
     let page = plan.list_deferred(None, 0, 50);
     assert_eq!(page.tools.len(), 1);
-    assert!(page.tools[0].starts_with("tool_list_"));
+    assert!(page.tools[0].starts_with("list_tool_"));
     assert_eq!(
-        plan.resolve(None, "tool_list").unwrap().binding,
+        plan.resolve(None, "list_tool").unwrap().binding,
         AgentPlannedToolBinding::PlanList
     );
     assert_eq!(

@@ -137,7 +137,7 @@ async fn a_tool_the_scope_leaves_out_is_absent_exactly_like_an_unknown_one() {
             !offered.contains(&"search_tools".to_string()),
             "{offered:?}"
         );
-        assert!(!offered.contains(&"tool_list".to_string()), "{offered:?}");
+        assert!(!offered.contains(&"list_tool".to_string()), "{offered:?}");
     }
 }
 
@@ -153,7 +153,7 @@ async fn the_kernels_tools_and_tool_search_survive_any_scope() {
             allow: vec![names(&["configure_instance"])],
             deny: names(&[
                 "search_tools",
-                "tool_list",
+                "list_tool",
                 "update_plan",
                 "new_context",
                 "request_user_input",
@@ -174,11 +174,11 @@ async fn the_kernels_tools_and_tool_search_survive_any_scope() {
     assert_eq!(
         offered,
         [
+            "list_tool",
             "new_context",
             "request_user_input",
             "request_user_input_async",
             "search_tools",
-            "tool_list",
             "update_plan"
         ]
     );

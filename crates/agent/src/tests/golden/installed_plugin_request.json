@@ -765,6 +765,39 @@
       "type": "function"
     },
     {
+      "description": "List deferred tool names without descriptions or schemas, without enabling them. Use source to filter by an exact source id from search_tools's Available sources. Results are sorted by name; offset defaults to 0 and limit to 50 (maximum 50). Follow next_offset to browse more, then use search_tools with a name to obtain its definition before calling it. The list reflects the current step's catalog.",
+      "name": "list_tool",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "offset": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "strict": false,
+      "type": "function"
+    },
+    {
       "description": "Move one resolved file or directory to a non-existing target after exact approval.",
       "name": "move_path",
       "parameters": {
@@ -1341,7 +1374,7 @@
       "type": "function"
     },
     {
-      "description": "# Tool discovery\n\nSearch deferred tools by exact listed name or BM25 metadata search. The ordinary `search_tools` function returns matching tool definitions, including input schemas, and enables the tools for the next model call on every API protocol. Prefer it when using a name from `tool_list`. The default result limit is 8.\n\nAvailable sources:\n- builtin\n\nSome tools are not provided upfront. Use `tool_list` to browse tool names without schemas or enabling tools, then `search_tools` with a name or task description to obtain the definitions needed to call them. For MCP tool discovery, use these tools instead of `list_mcp_resources` or `list_mcp_resource_templates`.",
+      "description": "# Tool discovery\n\nSearch deferred tools by exact listed name or BM25 metadata search. The ordinary `search_tools` function returns matching tool definitions, including input schemas, and enables the tools for the next model call on every API protocol. Prefer it when using a name from `list_tool`. The default result limit is 8.\n\nAvailable sources:\n- builtin\n\nSome tools are not provided upfront. Use `list_tool` to browse tool names without schemas or enabling tools, then `search_tools` with a name or task description to obtain the definitions needed to call them. For MCP tool discovery, use these tools instead of `list_mcp_resources` or `list_mcp_resource_templates`.",
       "name": "search_tools",
       "parameters": {
         "additionalProperties": false,
@@ -1500,39 +1533,6 @@
           "task_name",
           "message"
         ],
-        "type": "object"
-      },
-      "strict": false,
-      "type": "function"
-    },
-    {
-      "description": "List deferred tool names without descriptions or schemas, without enabling them. Use source to filter by an exact source id from search_tools's Available sources. Results are sorted by name; offset defaults to 0 and limit to 50 (maximum 50). Follow next_offset to browse more, then use search_tools with a name to obtain its definition before calling it. The list reflects the current step's catalog.",
-      "name": "tool_list",
-      "parameters": {
-        "additionalProperties": false,
-        "properties": {
-          "limit": {
-            "maximum": 50,
-            "minimum": 1,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "offset": {
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
         "type": "object"
       },
       "strict": false,
@@ -1913,7 +1913,7 @@
       "type": "function"
     },
     {
-      "description": "# Tool discovery\n\nSearch deferred tools by exact listed name or BM25 metadata search. The ordinary `search_tools` function returns matching tool definitions, including input schemas, and enables the tools for the next model call on every API protocol. Prefer it when using a name from `tool_list`. The default result limit is 8.\n\nAvailable sources:\n- builtin\n\nSome tools are not provided upfront. Use `tool_list` to browse tool names without schemas or enabling tools, then `search_tools` with a name or task description to obtain the definitions needed to call them. For MCP tool discovery, use these tools instead of `list_mcp_resources` or `list_mcp_resource_templates`.",
+      "description": "# Tool discovery\n\nSearch deferred tools by exact listed name or BM25 metadata search. The ordinary `search_tools` function returns matching tool definitions, including input schemas, and enables the tools for the next model call on every API protocol. Prefer it when using a name from `list_tool`. The default result limit is 8.\n\nAvailable sources:\n- builtin\n\nSome tools are not provided upfront. Use `list_tool` to browse tool names without schemas or enabling tools, then `search_tools` with a name or task description to obtain the definitions needed to call them. For MCP tool discovery, use these tools instead of `list_mcp_resources` or `list_mcp_resource_templates`.",
       "execution": "client",
       "parameters": {
         "additionalProperties": false,

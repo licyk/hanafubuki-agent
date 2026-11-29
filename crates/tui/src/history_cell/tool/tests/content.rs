@@ -304,7 +304,7 @@ fn expanded_catalog_results_keep_entries_nested_fields_and_failures() {
             "plugin:demo@local:search",
         ),
         (
-            "tool_list",
+            "list_tool",
             json!({"tools":[{"name":"mcp__docs__lookup", "description":"Look up a document", "inputSchema":{"type":"object"}}], "total":1}),
             "mcp__docs__lookup",
         ),

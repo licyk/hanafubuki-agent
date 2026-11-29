@@ -57,7 +57,7 @@ async fn listing_names_is_visible_without_admitting_mcp_tools_on_every_protocol(
         };
         let model = FakeServer::start(vec![
             (
-                call(protocol, "list", "tool_list", list_arguments),
+                call(protocol, "list", "list_tool", list_arguments),
                 Duration::ZERO,
             ),
             (

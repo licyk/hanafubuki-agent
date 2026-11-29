@@ -27,9 +27,9 @@ async fn planner_freezes_visibility_and_deferred_index_from_one_contribution() {
             .collect::<Vec<_>>(),
         vec![
             ("direct".into(), false),
+            ("list_tool".into(), false),
             ("model_only".into(), false),
             ("search_tools".into(), false),
-            ("tool_list".into(), false),
         ]
     );
     assert_eq!(
