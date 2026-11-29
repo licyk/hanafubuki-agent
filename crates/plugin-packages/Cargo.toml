@@ -31,8 +31,8 @@ kardia-loader = { version = "0.12.0", default-features = false }
 kardia-hmr = { version = "0.12.0", default-features = false, features = ["process", "wasm"] }
 futures-util.workspace = true
 log.workspace = true
-# The linked packages' watcher (linked.rs); the version the facade uses.
-notify = "8"
+# The linked packages' watcher (linked.rs).
+notify.workspace = true
 parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

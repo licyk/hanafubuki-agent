@@ -29,8 +29,8 @@ tokio = { workspace = true, features = ["macros", "signal", "sync", "time"] }
 toml = "1.1"
 # `plugins validate --run` starts a plugin in a throwaway home.
 tempfile.workspace = true
-# `plugins dev` watches a plugin's directory; the version the facade uses.
-notify = "8"
+# `plugins dev` watches a plugin's directory.
+notify.workspace = true
 
 [dev-dependencies]
 hanafubuki-agent = { workspace = true, features = ["test-support"] }

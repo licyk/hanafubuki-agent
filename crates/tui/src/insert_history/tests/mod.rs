@@ -10,6 +10,23 @@ use crate::test_support::{osc8_links, VT100Backend};
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 
+#[cfg(windows)]
+#[test]
+fn scroll_regions_require_a_virtual_terminal_on_windows() {
+    let supports_ansi = ratatui::crossterm::ansi_support::supports_ansi();
+    let set = SetScrollRegion(2..6);
+    assert_eq!(set.is_ansi_code_supported(), supports_ansi);
+    assert_eq!(ResetScrollRegion.is_ansi_code_supported(), supports_ansi);
+    assert_eq!(
+        set.execute_winapi().unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+    assert_eq!(
+        ResetScrollRegion.execute_winapi().unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+}
+
 #[test]
 fn writes_bold_then_regular_spans() {
     use ratatui::style::Stylize;

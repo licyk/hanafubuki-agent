@@ -1132,6 +1132,7 @@ yank = []
 ## 终端要求 [#terminal]
 
 - 终端需要响应光标位置查询，否则界面无法启动。
+- 在 Windows 上，Scrollback 使用虚拟终端的滚动区域将历史记录插入输入框上方。在不支持虚拟终端的控制台中，插入历史记录会返回错误。
 - 只使用基本的 ANSI 颜色和粗体、暗色、斜体，以及网页链接的 OSC 8 超链接；每个超链接都在光标移走之前关闭。不认识 OSC 8 的终端显示不带超链接的文字。命令的输出还显示它输出时的颜色和属性（[渲染](#rendering)），包括 256 色和 24 位颜色、下划线和反显，不支持它们的终端尽力显示。
 - 差异的底色（[渲染](#rendering)）取决于终端的颜色深度，按 Codex 的方式从环境变量判断：`COLORTERM=truecolor` 或 `24bit`、以 `direct` 或 `truecolor` 结尾的 `TERM`，或 iTerm2，为 24 位颜色；以 `256color`（或 `256`）结尾的 `TERM` 或 Apple Terminal 为 256 色；其他情况，以及 stdout 不是终端、设置了 `TERM=dumb` 或 `NO_COLOR` 时，为 16 色。`FORCE_COLOR`（`1` 到 `3`）或 `CLICOLOR_FORCE` 可以指定它。Windows Terminal（`WT_SESSION`）算作 24 位颜色，除非设置了 `FORCE_COLOR`。
 - 网页链接是否只显示文字取决于终端，启动时根据环境变量判断（`TERM_PROGRAM`、`WT_SESSION`、`VTE_VERSION`、`TERM` 以及 Codex 读取的其他变量，按它的顺序），没有对应的设置。Ghostty、iTerm2、WezTerm、Rex、kitty、Visual Studio Code 的终端、Alacritty、Windows Terminal、Konsole、GNOME Terminal 和其他 VTE 终端只显示文字。Terminal.app、Warp、Windows 控制台、无法识别的终端、`TERM=dumb`、tmux、Zellij 和 GNU screen（以及 `TERM` 以 `screen` 或 `tmux` 开头时）在文字后保留地址；输出不是终端时也一样。

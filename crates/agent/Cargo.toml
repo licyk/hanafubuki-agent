@@ -50,7 +50,7 @@ keyring = "4.2.0"
 
 log.workspace = true
 # The Skill catalog watcher (skill_watcher).
-notify = "8"
+notify.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
 ignore.workspace = true
 parking_lot.workspace = true

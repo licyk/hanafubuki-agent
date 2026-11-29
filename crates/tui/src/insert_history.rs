@@ -165,13 +165,10 @@ impl Command for SetScrollRegion {
 
     #[cfg(windows)]
     fn execute_winapi(&self) -> std::io::Result<()> {
-        panic!("tried to execute SetScrollRegion command using WinAPI, use ANSI instead");
-    }
-
-    #[cfg(windows)]
-    fn is_ansi_code_supported(&self) -> bool {
-        // TODO(nornagon): is this supported on Windows?
-        true
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "scrollback requires virtual terminal scrolling regions",
+        ))
     }
 }
 
@@ -185,13 +182,10 @@ impl Command for ResetScrollRegion {
 
     #[cfg(windows)]
     fn execute_winapi(&self) -> std::io::Result<()> {
-        panic!("tried to execute ResetScrollRegion command using WinAPI, use ANSI instead");
-    }
-
-    #[cfg(windows)]
-    fn is_ansi_code_supported(&self) -> bool {
-        // TODO(nornagon): is this supported on Windows?
-        true
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "scrollback requires virtual terminal scrolling regions",
+        ))
     }
 }
 
