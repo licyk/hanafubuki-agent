@@ -8,8 +8,8 @@
 //! ([`ModelSession::learn_structured_output`]) and the request is sent
 //! again there at once, so later requests pay no refused request. A rung
 //! rejected as a bad request (400 or 422) in words no refusal names is
-//! tried at the next rung too, and the rung that answers is learned only
-//! then, so a rejection unrelated to the rung teaches nothing. The whole
+//! tried at the next rung too, as is a bare text reply when the caller
+//! offers a result tool. Only a lower rung that answers is learned. The whole
 //! chain is bounded in time and ends when its cancellation is cancelled.
 
 use std::time::Duration;
@@ -165,9 +165,8 @@ async fn walk_rungs(
 enum Attempt {
     /// The Provider refused the rung: the next one may answer.
     Refused(ModelError),
-    /// The Provider rejected the request (400, 422) without saying it was
-    /// the rung: the next one may answer, and only an answer says the rung
-    /// was the cause.
+    /// The route rejected the request or ignored its output format. Learn
+    /// a lower rung only after it answers.
     Rejected(ModelError),
     Failed(ModelJsonObjectError),
 }
@@ -237,11 +236,24 @@ async fn ask(
             "model stream ended before {subject} completion"
         )));
     }
-    // A forced tool answered with text (a gateway that ignores
-    // `tool_choice`) is read as the text rung's answer, and teaches nothing.
-    let text = arguments
-        .or_else(|| message.map(|message| message.trim().to_string()))
-        .ok_or_else(|| failed(format!("model returned no {subject} result")))?;
+    let text = if let Some(arguments) = arguments {
+        arguments
+    } else {
+        let message =
+            message.ok_or_else(|| failed(format!("model returned no {subject} result")))?;
+        let text = message.trim();
+        // MiniMax Responses can accept a schema and still return a bare title.
+        // Leave tool-free permission assessments to their strict decoder.
+        if request.tool.is_some()
+            && !text.starts_with('{')
+            && !json_object_text(text).starts_with('{')
+        {
+            return Err(Attempt::Rejected(ModelError::Protocol(format!(
+                "model returned plain text instead of a JSON object for the {subject}"
+            ))));
+        }
+        text.to_string()
+    };
     Ok(ModelJsonObjectAnswer { text, rung, usage })
 }
 

@@ -252,7 +252,7 @@ async fn a_rename_during_generation_wins_over_the_generated_title() {
 
 /// An answer that serves a turn but is no title: the title request that
 /// takes it fails, and the provisional title stays.
-const NO_TITLE: &str = "Not a title";
+const NO_TITLE: &str = r#"{"title":""}"#;
 
 fn title_requests(server: &FakeServer) -> Vec<String> {
     server

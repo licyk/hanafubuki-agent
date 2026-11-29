@@ -178,6 +178,40 @@ async fn a_recap_on_a_gateway_without_structured_output_comes_through_the_forced
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_title_schema_ignored_with_http_success_falls_back_to_the_named_tool() {
+    let result = || {
+        tool_events(
+            "submit_agent_conversation_title",
+            r#"{"title":"Fix login timeout"}"#,
+        )
+    };
+    let server = FakeServer::start(vec![
+        (assistant_events("Fixed the timeout."), Duration::ZERO),
+        (assistant_events("Fix login timeout"), Duration::ZERO),
+        (result(), Duration::ZERO),
+        (result(), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths, session_id) = service_with_a_turn("title-ignored-schema", &server).await;
+    for _ in 0..2 {
+        assert_eq!(
+            service.suggest_session_title(session_id).await.unwrap(),
+            "Fix login timeout"
+        );
+    }
+    let requests = server.requests();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(body(&requests[1])["text"]["format"]["type"], "json_schema");
+    for request in &requests[2..] {
+        assert_eq!(
+            body(request)["tool_choice"]["name"],
+            "submit_agent_conversation_title"
+        );
+    }
+    finish(service, paths);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_streamed_rejection_of_named_tool_choice_falls_back_to_a_text_title() {
     let error = json!({"error": {
         "code": "upstream_error",

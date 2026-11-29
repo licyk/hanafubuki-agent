@@ -432,6 +432,24 @@ async fn a_forced_tool_rejected_in_other_words_falls_to_text_after_a_learned_ref
 }
 
 #[tokio::test]
+async fn plain_text_at_every_rung_does_not_teach_a_private_result_tool_route() {
+    let session = ScriptedSession::new(
+        ModelStructuredOutputCapability::NativeJsonSchema,
+        vec![
+            Ok(message("bare title")),
+            Ok(message("bare title")),
+            Ok(message("bare title")),
+        ],
+    );
+    assert!(matches!(
+        ask(&session, true).await,
+        Err(ModelJsonObjectError::Failed(_))
+    ));
+    assert_eq!(session.requests().len(), 3);
+    assert!(session.learned().is_empty());
+}
+
+#[tokio::test]
 async fn rejections_no_rung_answers_teach_nothing() {
     let session = ScriptedSession::new(
         ModelStructuredOutputCapability::NativeJsonSchema,
