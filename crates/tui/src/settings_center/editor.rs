@@ -384,6 +384,12 @@ pub(super) struct ListPage {
 }
 
 impl ListPage {
+    pub(super) fn columns(&self) -> Option<(&str, &str)> {
+        self.tools
+            .as_ref()
+            .map(|_| ("Entry", self.spec.label.as_str()))
+    }
+
     pub(super) fn new(
         spec: SettingSpec,
         at: usize,

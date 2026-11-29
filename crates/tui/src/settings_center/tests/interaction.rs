@@ -12,6 +12,7 @@ use hanafubuki_agent::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use serde_json::json;
+use unicode_width::UnicodeWidthStr;
 
 use super::{calls, catalog, center_with, press, reply, screen, show_tab, type_text};
 use crate::agent_bridge::{CatalogCall, CatalogOutcome};
@@ -624,6 +625,10 @@ fn reset_unsets_a_records_field() {
 
 #[test]
 fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
+    fn column(line: &str, label: &str) -> usize {
+        line.split_once(label).unwrap().0.width()
+    }
+
     let mut catalog = catalog();
     let collection = &mut catalog.collections[0];
     collection.id = "mcp".into();
@@ -655,10 +660,12 @@ fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
         "toolExposurePolicies".into(),
         SettingValue::TextList(vec!["other=hidden".into(), "remote/tool=hidden".into()]),
     );
-    catalog
-        .tool_choices
-        .mcp
-        .insert("main".into(), vec!["remote/tool".into()]);
+    catalog.tool_choices.mcp.insert(
+        "main".into(),
+        std::iter::once("remote/tool".into())
+            .chain((0..30).map(|i| format!("tool{i:02}")))
+            .collect(),
+    );
     catalog
         .tool_choices
         .mcp
@@ -667,13 +674,80 @@ fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
     press(&mut center, KeyCode::Enter);
     select(&mut center, "Exposure per tool");
     press(&mut center, KeyCode::Enter);
+    let entries = screen(&mut center, 120, 38);
+    assert!(
+        entries
+            .lines()
+            .any(|line| line.trim_start().starts_with("Entry")
+                && line.ends_with("Exposure per tool")),
+        "{entries}"
+    );
     select(&mut center, "Choose a tool");
     press(&mut center, KeyCode::Enter);
-    let listing = screen(&mut center, 120, 38);
-    assert!(listing.contains("remote/tool"));
+    let listing = screen(&mut center, 50, 18);
+    let (row, heading) = listing
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.trim_start().starts_with("Tool ") && line.ends_with("Status"))
+        .unwrap();
+    let configured = listing
+        .lines()
+        .find(|line| line.contains("remote/tool"))
+        .unwrap();
+    let status_column = column(heading, "Status");
+    let area = ratatui::layout::Rect::new(0, 0, 50, 18);
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    center.render(area, &mut buffer);
+    for label in ["Tool", "Status"] {
+        assert!(buffer[(column(heading, label) as u16, row as u16)]
+            .modifier
+            .contains(ratatui::style::Modifier::DIM));
+    }
+    assert_eq!(column(configured, "Configured"), status_column);
     assert!(!listing.contains("wrong_server"));
+    press(&mut center, KeyCode::End);
+    let scrolled = screen(&mut center, 50, 18);
+    assert_eq!(scrolled.lines().nth(row), Some(heading));
+    let last = scrolled
+        .lines()
+        .find(|line| line.contains("› tool29"))
+        .unwrap();
+    assert_eq!(column(last, "Available"), status_column);
+    center.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 5,
+        row: row as u16,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(screen(&mut center, 50, 18), scrolled);
     type_text(&mut center, "remote");
-    press(&mut center, KeyCode::Enter);
+    let filtered = screen(&mut center, 50, 18);
+    assert!(
+        filtered
+            .lines()
+            .any(|line| line.trim_start().starts_with("remote ") && line.ends_with("Custom")),
+        "{filtered}"
+    );
+    let selected = filtered
+        .lines()
+        .position(|line| line.contains("› remote/tool"))
+        .unwrap();
+    center.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 5,
+        row: selected as u16,
+        modifiers: KeyModifiers::NONE,
+    });
+    let policy = screen(&mut center, 50, 18);
+    let heading = policy
+        .lines()
+        .find(|line| line.trim_start().starts_with("Exposure ") && line.ends_with("Status"))
+        .unwrap();
+    let choice = policy
+        .lines()
+        .find(|line| line.contains("› Hidden"))
+        .unwrap();
+    assert_eq!(column(heading, "Status"), column(choice, "Current"));
     select(&mut center, "Direct, model only");
     assert!(calls(&mut center).is_empty());
     press(&mut center, KeyCode::Enter);
@@ -730,37 +804,53 @@ fn role_tools_support_catalog_selection_and_manual_patterns() {
 
 #[test]
 fn a_tool_hook_matcher_offers_names_and_keeps_the_existing_expression_editable() {
-    let mut catalog = catalog();
-    let collection = &mut catalog.collections[0];
-    collection.id = "hooks".into();
-    collection.record = vec![
-        SettingSpec::new("event", "Event", super::text(false, false)),
-        SettingSpec::new("matcher", "Matcher", super::text(false, true))
-            .with_picker(hanafubuki_agent::SettingPicker::HookToolMatcher),
-    ];
-    collection.records[0].values.extend([
-        ("event".into(), SettingValue::Text("PreToolUse".into())),
-        (
-            "matcher".into(),
-            SettingValue::Text("read_file|view_image".into()),
-        ),
-    ]);
-    catalog.tool_choices.agent = vec!["read_file".into()];
-    let mut center = center_with(catalog, Some("hooks"));
-    press(&mut center, KeyCode::Enter);
-    select(&mut center, "Matcher");
-    press(&mut center, KeyCode::Enter);
-    assert!(screen(&mut center, 100, 30).contains("read_file"));
-    select(&mut center, "Type a matcher");
-    press(&mut center, KeyCode::Enter);
-    type_text(&mut center, "|list_agents");
-    press(&mut center, KeyCode::Enter);
-    let sent = calls(&mut center);
-    let [(_, CatalogCall::Action(request))] = sent.as_slice() else {
-        panic!("{sent:?}")
-    };
-    assert_eq!(
-        request.values["matcher"],
-        json!("read_file|view_image|list_agents")
-    );
+    for (matcher, status) in [
+        ("read_file", "Configured"),
+        ("read_file|view_image", "Available"),
+    ] {
+        let mut catalog = catalog();
+        let collection = &mut catalog.collections[0];
+        collection.id = "hooks".into();
+        collection.record = vec![
+            SettingSpec::new("event", "Event", super::text(false, false)),
+            SettingSpec::new("matcher", "Matcher", super::text(false, true))
+                .with_picker(hanafubuki_agent::SettingPicker::HookToolMatcher),
+        ];
+        collection.records[0].values.extend([
+            ("event".into(), SettingValue::Text("PreToolUse".into())),
+            ("matcher".into(), SettingValue::Text(matcher.into())),
+        ]);
+        catalog.tool_choices.agent = vec!["read_file".into()];
+        let mut center = center_with(catalog, Some("hooks"));
+        press(&mut center, KeyCode::Enter);
+        select(&mut center, "Matcher");
+        press(&mut center, KeyCode::Enter);
+        let listing = screen(&mut center, 100, 30);
+        let manual = listing
+            .lines()
+            .find(|line| line.contains("Type a matcher…"))
+            .unwrap();
+        assert_eq!(
+            manual.ends_with("Configured"),
+            matcher == "read_file|view_image"
+        );
+        assert!(
+            listing
+                .lines()
+                .any(|line| line.contains("› read_file") && line.ends_with(status)),
+            "{listing}"
+        );
+        select(&mut center, "Type a matcher");
+        press(&mut center, KeyCode::Enter);
+        type_text(&mut center, "|list_agents");
+        press(&mut center, KeyCode::Enter);
+        let sent = calls(&mut center);
+        let [(_, CatalogCall::Action(request))] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(
+            request.values["matcher"],
+            json!(format!("{matcher}|list_agents"))
+        );
+    }
 }

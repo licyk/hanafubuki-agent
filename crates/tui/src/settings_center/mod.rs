@@ -652,6 +652,7 @@ impl SettingsCenter {
         };
         match value {
             Some(SettingValue::TextList(items)) => items,
+            Some(SettingValue::Text(matcher)) => vec![matcher],
             _ => Vec::new(),
         }
     }

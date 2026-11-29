@@ -270,7 +270,12 @@ impl SettingsCenter {
             height: bottom.saturating_sub(y + 1).saturating_sub(hint_height - 1),
             ..area
         };
-        render_list(&mut layout, &view, &mut list, body, buf, empty);
+        let header = match &self.pages[top] {
+            Page::Tool(page) => Some(page.columns()),
+            Page::List(page) => page.columns(),
+            _ => None,
+        };
+        render_list(&mut layout, &view, &mut list, body, buf, empty, header);
         for (offset, text) in hint.iter().enumerate() {
             text.render(line(bottom + 1 - hint_height + offset as u16), buf);
         }
@@ -411,15 +416,11 @@ fn render_list(
     layout: &mut Layout,
     rows: &[Row],
     list: &mut ListState,
-    area: Rect,
+    mut area: Rect,
     buf: &mut Buffer,
     empty: &str,
+    header: Option<(&str, &str)>,
 ) {
-    layout.list = area;
-    if rows.is_empty() {
-        Line::from(empty.dim().italic()).render(Rect { height: 1, ..area }, buf);
-        return;
-    }
     let width = usize::from(area.width);
     let label_width = rows
         .iter()
@@ -427,6 +428,7 @@ fn render_list(
         .map(|row| row.label.width())
         .max()
         .unwrap_or(0)
+        .max(header.map_or(0, |(label, _)| label.width()))
         .min(width / 2);
     let wanted_value = rows
         .iter()
@@ -443,22 +445,35 @@ fn render_list(
         .max(VALUE_MIN.min(rest));
     let used = 2 + label_width + 2 + value_width + 2;
     let narrow = width.saturating_sub(used) < usize::from(NARROW_DESCRIPTION);
-    let (value_width, description_width) = if narrow {
+    // Tool tables have only two columns, even on a wide terminal.
+    let (value_width, description_width) = if header.is_some() || narrow {
         (width.saturating_sub(2 + label_width + 2), 0)
     } else {
         (value_width, width - used)
     };
-    let list_height = if narrow {
-        area.height.saturating_sub(NARROW_LINES + 1)
-    } else {
-        area.height
-    };
-    list.keep_visible(usize::from(list_height), rows);
     let columns = Columns {
         label: label_width,
         value: value_width,
         description: description_width,
     };
+    if let Some((label, value)) = header.filter(|_| area.height > 1) {
+        let (line, _) = row_line(&Row::open(label, value, ""), false, &columns);
+        line.dim().render(Rect { height: 1, ..area }, buf);
+        area.y += 1;
+        area.height -= 1;
+    }
+    layout.list = area;
+    if rows.is_empty() {
+        Line::from(empty.dim().italic()).render(Rect { height: 1, ..area }, buf);
+        return;
+    }
+    let show_description = narrow && header.is_none();
+    let list_height = if show_description {
+        area.height.saturating_sub(NARROW_LINES + 1)
+    } else {
+        area.height
+    };
+    list.keep_visible(usize::from(list_height), rows);
     for (offset, (index, row)) in rows
         .iter()
         .enumerate()
@@ -482,7 +497,7 @@ fn render_list(
             layout.rows.push((y, index));
         }
     }
-    if narrow {
+    if show_description {
         let description = rows
             .get(list.selected)
             .filter(|row| row.selectable)

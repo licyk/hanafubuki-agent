@@ -19,7 +19,10 @@ pub(super) struct ToolField {
 enum RuleValue {
     Matcher,
     Name,
-    Policy(Vec<SettingChoice>),
+    Policy {
+        label: String,
+        choices: Vec<SettingChoice>,
+    },
     Limit,
 }
 
@@ -56,7 +59,10 @@ impl ToolField {
                 let SettingKind::Choice { values } = &policy.kind else {
                     return None;
                 };
-                RuleValue::Policy(values.clone())
+                RuleValue::Policy {
+                    label: policy.label.clone(),
+                    choices: values.clone(),
+                }
             }
             SettingPicker::McpToolConcurrency => RuleValue::Limit,
             _ => return None,
@@ -159,12 +165,20 @@ impl ToolPicker {
     }
 
     fn name_of<'a>(&self, item: &'a str) -> &'a str {
-        if !matches!(self.field, RuleValue::Name) {
+        if matches!(self.field, RuleValue::Policy { .. } | RuleValue::Limit) {
             if let Some((name, _)) = item.rsplit_once('=') {
                 return name.trim();
             }
         }
         item
+    }
+
+    fn rule_value<'a>(&self, tool: &str, items: &'a [String]) -> Option<&'a str> {
+        items
+            .iter()
+            .find(|item| self.name_of(item) == tool)?
+            .rsplit_once('=')
+            .map(|(_, value)| value.trim())
     }
 
     pub(super) fn subtitle(&self) -> String {
@@ -178,6 +192,14 @@ impl ToolPicker {
             return "Type to filter tools, or enter a custom name.".into();
         }
         format!("Search: {}", self.query)
+    }
+
+    pub(super) fn columns(&self) -> (&str, &str) {
+        match (&self.tool, &self.field) {
+            (Some(_), RuleValue::Policy { label, .. }) => (label, "Status"),
+            (Some(_), RuleValue::Limit) => ("Setting", "Value"),
+            _ => ("Tool", "Status"),
+        }
     }
 
     fn matches(&self) -> Vec<&str> {
@@ -197,14 +219,17 @@ impl ToolPicker {
 
     pub(super) fn view<'a>(&'a self, items: &[String]) -> Vec<Row<'a>> {
         if let Some(tool) = &self.tool {
-            if let RuleValue::Policy(choices) = &self.field {
+            if let RuleValue::Policy { choices, .. } = &self.field {
+                let current = self.rule_value(tool, items);
                 return choices
                     .iter()
                     .map(|c| {
-                        let current = items
-                            .iter()
-                            .any(|item| item == &format!("{tool}={}", c.value));
-                        Row::open(&c.label, if current { "current" } else { "" }, "")
+                        let status = if current == Some(c.value.as_str()) {
+                            "Current"
+                        } else {
+                            ""
+                        };
+                        Row::open(&c.label, status, "")
                     })
                     .collect();
             }
@@ -219,21 +244,28 @@ impl ToolPicker {
             .into_iter()
             .map(|name| {
                 let label = if configured.contains(name) {
-                    "configured"
+                    "Configured"
                 } else if self
                     .names
                     .binary_search_by(|n| n.as_str().cmp(name))
                     .is_err()
                 {
-                    "custom"
+                    "Custom"
                 } else {
-                    ""
+                    "Available"
                 };
                 Row::open(name, label, "")
             })
             .collect();
         if matches!(self.field, RuleValue::Matcher) {
-            rows.push(Row::open("Type a matcher…", "", ""));
+            let manual = items.first().is_some_and(|matcher| {
+                !matcher.is_empty() && self.names.binary_search(matcher).is_err()
+            });
+            rows.push(Row::open(
+                "Type a matcher…",
+                if manual { "Configured" } else { "" },
+                "",
+            ));
         }
         rows
     }
@@ -253,7 +285,7 @@ impl ToolPicker {
             return Effect::Pop;
         }
         if self.tool.is_some() {
-            if let RuleValue::Policy(choices) = &self.field {
+            if let RuleValue::Policy { choices, .. } = &self.field {
                 if key.code == KeyCode::Enter {
                     return choices
                         .get(self.list.selected)
@@ -306,11 +338,7 @@ impl ToolPicker {
     }
 
     fn select(&mut self, name: String, items: &[String]) -> Effect {
-        let value = items
-            .iter()
-            .find(|item| self.name_of(item) == name)
-            .and_then(|item| item.rsplit_once('='))
-            .map(|(_, value)| value.trim());
+        let value = self.rule_value(&name, items);
         match &self.field {
             RuleValue::Matcher => {
                 return Effect::Edit {
@@ -324,7 +352,7 @@ impl ToolPicker {
                 self.tool = Some(name);
                 return self.save(items, None);
             }
-            RuleValue::Policy(choices) => {
+            RuleValue::Policy { choices, .. } => {
                 self.list = ListState::at(
                     choices
                         .iter()
