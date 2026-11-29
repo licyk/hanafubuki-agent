@@ -17,12 +17,16 @@ impl AgentApplicationService {
         &self,
         request: AgentSessionReasoningEffortRequest,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
-        self.activate_provider_session(request.session_id).await?;
         let service = self.clone();
         let session = hanafubuki_agent_foundation::blocking::run_blocking_operation(
             self.blocking.as_ref(),
             "agent session reasoning effort worker",
             move || {
+                // Setting an effort needs the session, not a new provider binding.
+                service
+                    .core
+                    .activate_session(request.session_id)
+                    .map_err(|error| error.to_string())?;
                 service
                     .core
                     .set_session_reasoning_effort(

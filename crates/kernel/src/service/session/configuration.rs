@@ -263,23 +263,9 @@ impl AgentService {
         let cell = self.session(session_id)?;
         let mut guard = cell.lock_after_persistence_blocking()?;
         let record = &mut *guard;
-        // A running turn takes the model at its next step, since each
-        // sampling request is built from this configuration.
         validate_session_change(record, generation, revision)?;
-        if record
-            .runtime
-            .compaction
-            .as_ref()
-            .is_some_and(|compaction| !compaction.snapshot.status.is_terminal())
-        {
-            return Err(AgentError::CompactionAlreadyRunning);
-        }
-        let previous = record.rollback_state();
         self.name_model_provider_at(&update.provider_id, protocol, base_url);
-        // A running turn keeps the model and transport it started with: its
-        // sampling requests carry the model by name and the transport from
-        // its own session, so changing one under it would send a new name
-        // down the old endpoint. The change waits for the turn to end.
+        // The in-flight request keeps its model and transport together.
         if record
             .runtime
             .turn
@@ -290,14 +276,20 @@ impl AgentService {
                 .turn_budget
                 .validate()
                 .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
+            record.settings.pending_effort = None;
             record.settings.pending_model = Some(PendingModel {
                 model,
                 base_url: base_url.to_string(),
                 update,
             });
-            drop(guard);
-            return self.snapshot(session_id);
+            record.status.revision = record
+                .status
+                .revision
+                .checked_add(1)
+                .expect("agent snapshot revision exhausted");
+            return Ok(snapshot(session_id, record));
         }
+        let previous = record.rollback_state();
         self.apply_model_configuration(record, model, update)?;
         record.status.revision = record
             .status
@@ -369,9 +361,7 @@ impl AgentService {
         Ok(())
     }
 
-    /// Applies the model and effort changes a running turn held back, now
-    /// that it has ended. The caller commits the record it is handed; a
-    /// revision it already counts covers this.
+    /// Installs the selection before the next step or when the turn settles.
     pub(in crate::service) fn apply_pending_changes(
         &self,
         record: &mut SessionRecord,
@@ -406,26 +396,19 @@ impl AgentService {
         validate_session_change(record, generation, revision)?;
         if record
             .runtime
-            .compaction
-            .as_ref()
-            .is_some_and(|compaction| !compaction.snapshot.status.is_terminal())
-        {
-            return Err(AgentError::CompactionAlreadyRunning);
-        }
-        let previous = record.rollback_state();
-        // The model's rule, for the model's reason: a running turn keeps the
-        // configuration it started with, so every request it sends is the
-        // one it was admitted for.
-        if record
-            .runtime
             .turn
             .as_ref()
             .is_some_and(|turn| !turn.phase.is_terminal())
         {
             record.settings.pending_effort = Some(PendingEffort { effort });
-            drop(guard);
-            return self.snapshot(session_id);
+            record.status.revision = record
+                .status
+                .revision
+                .checked_add(1)
+                .expect("agent snapshot revision exhausted");
+            return Ok(snapshot(session_id, record));
         }
+        let previous = record.rollback_state();
         self.apply_reasoning_effort(record, effort)?;
         record.status.revision = record
             .status

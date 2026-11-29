@@ -587,11 +587,9 @@ async fn the_role_changes_only_between_turns() {
     assert_eq!((cleared.role, cleared.scope), (None, None));
 }
 
-/// As the model: the effort a running turn is given waits for it to end, so
-/// every request a turn sends is the one it was admitted for, whatever the
-/// Provider's model changes to meanwhile.
+/// When the in-flight request is cancelled, its selection survives for the next turn.
 #[tokio::test]
-async fn the_effort_changes_after_a_turn() {
+async fn a_selected_effort_survives_cancellation() {
     let service = AgentService::new(
         Arc::new(CancellationOnlyModel),
         FakeTools::new([]).await.registries(),
@@ -624,9 +622,13 @@ async fn the_effort_changes_after_a_turn() {
             Err(error) => panic!("{error:?}"),
         }
     }
+    let changed = changed.expect("the change was accepted");
     assert_eq!(
-        changed.expect("the change was accepted").reasoning_effort,
-        before.reasoning_effort,
+        changed.selected_model().reasoning_effort,
+        Some(ModelReasoningEffort::High)
+    );
+    assert_eq!(
+        changed.reasoning_effort, before.reasoning_effort,
         "the running turn keeps the effort it started with"
     );
     service
@@ -691,10 +693,8 @@ async fn the_model_changes_during_a_turn() {
             Err(error) => panic!("{error:?}"),
         }
     }
-    // The switch is accepted, and the running turn keeps the model it
-    // started with: its requests carry the model by name and the transport
-    // from its own session, so a new name would go down the old endpoint.
     let during = changed.expect("the switch was accepted");
+    assert_eq!(during.selected_model().model, "switched-during-a-turn");
     assert_eq!(
         during.model,
         service.snapshot(session.id).unwrap().model,

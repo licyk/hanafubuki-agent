@@ -53,8 +53,22 @@ impl AgentService {
             .await?;
         let (catalog_context, cancellation, model, step_prompt_inputs, scope) = {
             let cell = self.session(identity.session_id)?;
-            let guard = cell.lock_after_persistence().await?;
-            let record = &*guard;
+            let mut guard = cell.lock_after_persistence().await?;
+            let record = &mut *guard;
+            exact_turn_identity(record, identity)?;
+            let switch_model = record.settings.pending_model.is_some();
+            self.apply_pending_changes(record)?;
+            if switch_model {
+                let model = record.settings.model.create_model_session();
+                let turn = exact_turn_mut(record, identity)?;
+                turn.model_session = model;
+                turn.model_session_generation = AgentModelSessionGeneration::new(
+                    turn.model_session_generation
+                        .value()
+                        .checked_add(1)
+                        .expect("agent model session generation exhausted"),
+                );
+            }
             let context_window_tokens = record.settings.config.context_window_tokens;
             let turn = exact_turn_identity(record, identity)?;
             if turn.cancellation.is_cancelled() {

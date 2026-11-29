@@ -46,11 +46,8 @@ pub(in crate::service) struct SessionLineage {
 #[derive(Clone)]
 pub(in crate::service) struct SessionSettings {
     pub(in crate::service) model: Arc<dyn ModelPort>,
-    /// A model change a running turn could not take: the turn keeps the
-    /// model and transport it started with, so this applies once it ends.
+    /// Changes waiting for the next sampling boundary.
     pub(in crate::service) pending_model: Option<PendingModel>,
-    /// An effort change a running turn held back, for the same reason: a
-    /// turn's requests are its own from its first step to its last.
     pub(in crate::service) pending_effort: Option<PendingEffort>,
     pub(in crate::service) title: Option<AgentSessionTitle>,
     pub(in crate::service) goal: Option<crate::AgentGoal>,
@@ -60,8 +57,33 @@ pub(in crate::service) struct SessionSettings {
     pub(in crate::service) budget_policy: AgentTurnBudgetPolicy,
 }
 
-/// A model configuration change held for the end of the running turn: what
-/// the session takes when nothing samples any more.
+impl SessionSettings {
+    pub(in crate::service) fn selected_override(&self) -> Option<crate::AgentSelectedModel> {
+        let pending = self.pending_model.as_ref().map(|pending| &pending.update);
+        if pending.is_none() && self.pending_effort.is_none() {
+            return None;
+        }
+        let (provider, model, effort) = match pending {
+            Some(update) => (&update.provider_id, &update.model, &update.reasoning_effort),
+            None => (
+                &self.config.provider_id,
+                &self.config.model,
+                &self.config.reasoning_effort,
+            ),
+        };
+        Some(crate::AgentSelectedModel {
+            provider_id: provider.clone(),
+            model: model.clone(),
+            reasoning_effort: self
+                .pending_effort
+                .as_ref()
+                .map_or(effort, |p| &p.effort)
+                .clone(),
+        })
+    }
+}
+
+/// A model configuration and its matching transport.
 #[derive(Clone)]
 pub(in crate::service) struct PendingModel {
     pub(in crate::service) model: Arc<dyn ModelPort>,
@@ -69,7 +91,7 @@ pub(in crate::service) struct PendingModel {
     pub(in crate::service) update: crate::AgentSessionModelConfigurationUpdate,
 }
 
-/// An effort change held for the end of the running turn. `effort` is the
+/// An effort change held for the next sampling boundary. `effort` is the
 /// Provider's default when none is named, which a plain `Option` cannot say.
 #[derive(Clone, Debug)]
 pub(in crate::service) struct PendingEffort {

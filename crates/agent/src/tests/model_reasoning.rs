@@ -406,3 +406,77 @@ async fn a_compaction_sends_chat_reasoning_content_back() {
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_turn_sends_its_next_step_to_the_selected_provider_with_the_selected_effort() {
+    let call = tool_calls_events(&[("call-1", "list_agents", "{}")]);
+    let first = FakeServer::start(vec![([HOLD.as_bytes(), &call].concat(), Duration::ZERO)]).await;
+    let second = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO)]).await;
+    let (service, paths) = service_with("switch-provider-mid-turn", |_, config| {
+        configure_test_provider(config, &first.base_url, None);
+        add_test_provider(config, "second", "Second", &second.base_url);
+    });
+    let id = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let select = async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while first.requests().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let snapshot = service.snapshot(id).unwrap();
+        let set_effort = |revision, effort| {
+            service.set_session_reasoning_effort(AgentSessionReasoningEffortRequest {
+                session_id: id,
+                generation: snapshot.generation,
+                revision,
+                effort,
+            })
+        };
+        let old = set_effort(snapshot.revision, Some(ModelReasoningEffort::High))
+            .await
+            .unwrap();
+        let pending = service
+            .set_session_model(AgentSessionModelSelectionRequest {
+                session_id: id,
+                generation: snapshot.generation,
+                revision: old.revision,
+                provider_id: "second".into(),
+                model: "second-model".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(pending.model, snapshot.model);
+        assert_eq!(pending.selected_model().reasoning_effort, None);
+        let selected = set_effort(pending.revision, Some(ModelReasoningEffort::Low))
+            .await
+            .unwrap()
+            .selected_model();
+        assert_eq!(selected.provider_id, "second");
+        assert_eq!(selected.model, "second-model");
+        assert_eq!(selected.reasoning_effort, Some(ModelReasoningEffort::Low));
+        first.hold.notify_one();
+    };
+    let (outcome, ()) = tokio::join!(
+        service.start_turn(id, "List the agents.".to_owned().into()),
+        select
+    );
+    assert_eq!(outcome.unwrap().final_answer, "Done.");
+    assert_eq!(first.requests().len(), 1);
+    let requests = second.requests();
+    assert_eq!(requests.len(), 1);
+    let request = body(&requests[0]);
+    assert_eq!(request["model"], "second-model");
+    assert_eq!(request["reasoning"]["effort"], "low");
+    let snapshot = service.snapshot(id).unwrap();
+    assert!(snapshot.pending_selection.is_none());
+    assert_eq!(snapshot.model, "second-model");
+    assert_eq!(snapshot.reasoning_effort, Some(ModelReasoningEffort::Low));
+    shutdown_service(service).await;
+    std::fs::remove_dir_all(paths.app_data_dir).unwrap();
+}

@@ -137,7 +137,10 @@ async fn start(
         .settings_view()
         .await
         .is_ok_and(|view| view.settings.model_metadata.models_dev);
-    let current = match session.filter(|session| !session.model.is_empty()) {
+    let current = match session
+        .map(|session| session.selected_model())
+        .filter(|session| !session.model.is_empty())
+    {
         Some(session) => Some(CurrentModel {
             // A Provider gone since the session chose it has no facts.
             metadata: agent

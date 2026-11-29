@@ -67,13 +67,14 @@ pub(crate) fn new_status_output(report: &StatusReport) -> StatusHistoryCell {
         .reasoning
         .as_ref()
         .map(|fact| fact.value.clone());
-    let reasoning_sent = session.reasoning_effort.as_ref().and_then(|configured| {
+    let selected = session.selected_model();
+    let reasoning_sent = selected.reasoning_effort.as_ref().and_then(|configured| {
         let sent = request_reasoning_effort(Some(configured), support.as_ref());
         (sent.as_ref() != Some(configured)).then(|| sent.map(|effort| effort.as_str().to_string()))
     });
     StatusHistoryCell {
-        model: session.model.clone(),
-        reasoning_effort: session
+        model: selected.model,
+        reasoning_effort: selected
             .reasoning_effort
             .as_ref()
             .map(|effort| effort.as_str().to_string()),

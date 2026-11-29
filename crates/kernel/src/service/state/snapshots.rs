@@ -13,6 +13,7 @@ pub(in crate::service) fn snapshot(
     let active_activities = record.runtime.activities.active_snapshots();
     let recent_activities = record.runtime.activities.recent_snapshots();
     AgentSessionRuntimeSnapshot {
+        pending_selection: record.settings.selected_override(),
         id: session_id,
         forked_from_session_id: record.forked_from_session_id,
         parent_session_id: record.lineage.parent_session_id,
@@ -90,6 +91,7 @@ pub(in crate::service) fn persisted_runtime_snapshot(
         .collect::<Vec<_>>();
     recent_activities.reverse();
     AgentSessionRuntimeSnapshot {
+        pending_selection: None,
         id: runtime.id,
         forked_from_session_id: runtime.forked_from_session_id,
         parent_session_id: runtime.parent_session_id,

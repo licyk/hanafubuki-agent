@@ -41,13 +41,12 @@ impl AgentBridge {
         let session = self.current()?;
         match call {
             EffortCall::List => self.spawn(move |agent| async move {
-                let metadata = agent
-                    .session_model_metadata(session.id)
-                    .map_err(|error| error.to_string())?;
+                let selected = session.selected_model();
+                let metadata = selected_model_metadata(&agent, &session).await?;
                 Ok(Some(AgentReply::Update(Box::new(
                     TurnUpdate::EffortChoices(EffortChoices {
-                        model: session.model,
-                        current: session.reasoning_effort,
+                        model: selected.model,
+                        current: selected.reasoning_effort,
                         metadata,
                     }),
                 ))))
@@ -56,10 +55,6 @@ impl AgentBridge {
                 self.spawn(move |agent| async move { set_effort(agent, session, effort).await })
             }
             EffortCall::Step { raise } => self.spawn(move |agent| async move {
-                let known = agent
-                    .session_model_metadata(session.id)
-                    .map_err(|error| error.to_string())?
-                    .known_reasoning();
                 // Steps sent quicker than they are set (a key held) race:
                 // the one refused for a stale revision steps again from the
                 // effort the other set.
@@ -68,7 +63,11 @@ impl AgentBridge {
                     let session = agent
                         .snapshot(session.id)
                         .map_err(|error| error.to_string())?;
-                    let current = session
+                    let selected = session.selected_model();
+                    let known = selected_model_metadata(&agent, &session)
+                        .await?
+                        .known_reasoning();
+                    let current = selected
                         .reasoning_effort
                         .as_ref()
                         .map(|effort| effort.as_str());
@@ -91,6 +90,22 @@ impl AgentBridge {
     }
 }
 
+pub(super) async fn selected_model_metadata(
+    agent: &AgentHandle,
+    session: &AgentSessionRuntimeSnapshot,
+) -> Result<ModelMetadata, String> {
+    if let Some(selected) = &session.pending_selection {
+        if selected.model != session.model || selected.provider_id != session.provider_id {
+            return agent
+                .model_metadata(&selected.provider_id, &selected.model)
+                .await;
+        }
+    }
+    agent
+        .session_model_metadata(session.id)
+        .map_err(|error| error.to_string())
+}
+
 async fn set_effort(
     agent: AgentHandle,
     session: AgentSessionRuntimeSnapshot,
@@ -106,6 +121,6 @@ async fn set_effort(
         .await
         .map_err(|error| format!("the reasoning effort was not changed: {error}"))?;
     Ok(Some(AgentReply::Update(Box::new(
-        TurnUpdate::EffortChanged(session.reasoning_effort),
+        TurnUpdate::EffortChanged(session.selected_model().reasoning_effort),
     ))))
 }

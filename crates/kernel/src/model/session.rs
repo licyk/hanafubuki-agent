@@ -506,9 +506,32 @@ impl From<&str> for AgentTurnInput {
     }
 }
 
+/// The provider, model and effort selected for the next sampling request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSelectedModel {
+    pub provider_id: String,
+    pub model: String,
+    pub reasoning_effort: Option<hanafubuki_agent_model_api::ModelReasoningEffort>,
+}
+
+impl AgentSessionRuntimeSnapshot {
+    pub fn selected_model(&self) -> AgentSelectedModel {
+        self.pending_selection
+            .clone()
+            .unwrap_or_else(|| AgentSelectedModel {
+                provider_id: self.provider_id.clone(),
+                model: self.model.clone(),
+                reasoning_effort: self.reasoning_effort.clone(),
+            })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionRuntimeSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_selection: Option<AgentSelectedModel>,
     pub id: AgentSessionId,
     pub forked_from_session_id: Option<AgentSessionId>,
     #[serde(default)]

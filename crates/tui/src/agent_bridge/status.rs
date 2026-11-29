@@ -78,6 +78,7 @@ impl AgentBridge {
     pub(super) fn session_status(&self) -> Option<TurnUpdate> {
         let session_id = self.session_id?;
         let snapshot = self.agent.snapshot(session_id).ok()?;
+        let selected = snapshot.selected_model();
         let cache = Some(&self.status).filter(|cache| cache.session_id == Some(session_id));
         let permission_mode = self
             .agent
@@ -118,8 +119,8 @@ impl AgentBridge {
                 _ => "Main agent".to_string(),
             },
             title: snapshot.title.map(|title| title.value),
-            model: snapshot.model,
-            reasoning_effort: snapshot
+            model: selected.model,
+            reasoning_effort: selected
                 .reasoning_effort
                 .map(|effort| effort.as_str().to_string()),
             usage: snapshot.usage.map(|usage| UsageSummary {

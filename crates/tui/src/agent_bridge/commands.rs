@@ -114,12 +114,12 @@ impl AgentBridge {
                         .await
                         .map_err(|error| format!("the model was not changed: {error}"))?;
                     Ok(Some(AgentReply::Update(Box::new(
-                        TurnUpdate::ModelChanged(session.model),
+                        TurnUpdate::ModelChanged(session.selected_model().model),
                     ))))
                 })
             }
             AgentCommand::ForgetLearnedModelFacts => {
-                let session = self.current()?;
+                let session = self.current()?.selected_model();
                 self.spawn(move |agent| async move {
                     let forgotten = agent
                         .forget_learned_model_facts(&session.provider_id, Some(&session.model))
@@ -179,15 +179,14 @@ impl AgentBridge {
                     };
                     let registry = agent.provider_registry_snapshot().await?;
                     let roots = agent.workspace_roots()?.into_vec();
-                    let metadata = agent
-                        .session_model_metadata(session.id)
-                        .map_err(|error| error.to_string())?;
+                    let selected = session.selected_model();
+                    let metadata = super::effort::selected_model_metadata(&agent, &session).await?;
                     let provider = registry
                         .providers
                         .iter()
-                        .find(|provider| provider.id == session.provider_id)
+                        .find(|provider| provider.id == selected.provider_id)
                         .map_or_else(
-                            || session.provider_id.clone(),
+                            || selected.provider_id.clone(),
                             |provider| provider.display_name.clone(),
                         );
                     Ok(Some(AgentReply::Update(Box::new(

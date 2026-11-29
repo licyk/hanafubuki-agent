@@ -189,10 +189,8 @@ impl ChatWidget {
                 self.setup_needed = false;
                 self.appearance.values_mut().model = model.clone();
                 self.sync_status_line();
-                // A running turn keeps the model it started with, so the
-                // change is for the next one.
                 let changed = if self.bottom_pane.is_task_running() {
-                    format!("Model will change to {model} after this turn")
+                    format!("Model will change to {model} on the next model request")
                 } else {
                     format!("Model changed to {model}")
                 };
@@ -205,15 +203,12 @@ impl ChatWidget {
                 commands::show_effort_choices(context, choices)
             }),
             TurnUpdate::EffortChanged(effort) => {
-                // A running turn keeps the effort it started with, so the
-                // change is for the next one.
                 let changed = if self.bottom_pane.is_task_running() {
                     match effort {
                         Some(effort) => {
-                            format!("Reasoning effort will be set to {effort} after this turn")
+                            format!("Reasoning effort will be set to {effort} on the next model request")
                         }
-                        None => "Reasoning effort will be set to the Provider's default after \
-                                 this turn"
+                        None => "Reasoning effort will be set to the Provider's default on the next model request"
                             .to_string(),
                     }
                 } else {
