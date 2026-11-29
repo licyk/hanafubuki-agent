@@ -124,6 +124,7 @@ impl AgentApplicationService {
             .map_err(|e| e.to_string())?;
         let key = document.key().clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            eprintln!("preview watch for {key:?}: {event:?}");
             if let Ok(event) = event {
                 if !matches!(event.kind, EventKind::Access(_))
                     && event.paths.iter().any(|p| PathKey::of(p) == key)
