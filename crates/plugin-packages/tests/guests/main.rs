@@ -90,6 +90,9 @@ const CHECKS: &[(&str, Check)] = &[
     ("a_guest_that_provides_another_service_is_refused", || {
         Box::pin(host_calls::a_guest_that_provides_another_service_is_refused())
     }),
+    ("a_guest_lists_the_agents_sessions", || {
+        Box::pin(host_calls::a_guest_lists_the_agents_sessions())
+    }),
     ("a_reconfigured_guest_keeps_its_instance", || {
         Box::pin(host_calls::a_reconfigured_guest_keeps_its_instance())
     }),

@@ -29,6 +29,7 @@ use hanafubuki_agent_sandbox::{Sandbox, SandboxPolicy};
 use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use kardia_hmr::{GuestChild, GuestCommand, GuestProcess, Spawner};
 
+use crate::agent_actions::AgentActionsPort;
 use crate::package::GuestPackage;
 
 /// The roots of the Agent's workspace, read at each start.
@@ -49,6 +50,8 @@ pub(crate) struct SpawnContext {
     /// Where a guest's `workspace.list` and `workspace.read` read the
     /// workspace, under the policy the roots make.
     pub(crate) files: WorkspaceFsService,
+    /// The Agent's own methods, which its `agent` action forwards to.
+    pub(crate) agent: Option<Arc<dyn AgentActionsPort>>,
     /// The bound on each export (`apply`, a call, `dispose`) and the
     /// handshake: past it the process is killed.
     pub(crate) call_timeout: Duration,

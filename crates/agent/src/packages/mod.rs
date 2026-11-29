@@ -33,6 +33,7 @@ use crate::skills::AgentSkillApplication;
 
 mod content;
 mod guest;
+mod guest_actions;
 mod lifecycle;
 mod marketplaces;
 mod reload;
@@ -40,7 +41,8 @@ mod roles;
 mod status;
 mod validate;
 
-pub(crate) use guest::guest_host;
+pub(crate) use guest::{guest_host, GuestReach};
+pub(crate) use guest_actions::GuestActions;
 pub use lifecycle::{
     AgentMarketplace, AgentMarketplaceAdded, AgentMarketplacePlugin, AgentMarketplaceUpgrade,
     AgentPackageChange, AgentPackageChangeKind, AgentPackageInstall, AgentPackageSource,

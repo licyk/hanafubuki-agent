@@ -61,6 +61,24 @@ impl Default for Options {
 #[derive(Default)]
 pub struct RecordedSettings(pub Mutex<Vec<(String, bool)>>);
 
+/// The host's own methods as the fixture offers them: one session, so a
+/// guest's `session.list` has something to answer.
+struct TestAgent;
+
+impl hanafubuki_agent_plugin_packages::AgentActionsPort for TestAgent {
+    fn call(&self, id: &str, method: &str, args: Value) -> Result<Value, String> {
+        match method {
+            "session.list" => Ok(json!({
+                "sessions": [{ "id": "session-1", "title": "A session", "updatedAt": 1 }],
+                "nextCursor": Value::Null,
+                "asked": args,
+                "plugin": id,
+            })),
+            other => Err(format!("the Agent has no method {other}")),
+        }
+    }
+}
+
 impl GuestSettingsPort for RecordedSettings {
     fn set_enabled(&self, id: &str, enabled: bool) {
         self.0.lock().push((id.to_string(), enabled));
@@ -104,6 +122,7 @@ impl Fixture {
                 WorkspaceFsPolicy::new(vec![workspace.clone()], vec![workspace.join("protected")])
                     .unwrap(),
             ),
+            agent: Some(Arc::new(TestAgent)),
             restart_policy: options.policy,
             call_timeout: options.call_timeout,
             workers: BackgroundWorkerGroup::contained(),

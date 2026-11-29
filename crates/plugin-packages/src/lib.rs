@@ -43,6 +43,7 @@
 //! [`check_package`] finds, without starting anything, what of a package's
 //! code would not start or register (`plugins validate`).
 
+mod agent_actions;
 mod check;
 mod contribute;
 mod guests;
@@ -57,6 +58,7 @@ mod state;
 mod supervise;
 mod wasm;
 
+pub use agent_actions::AgentActionsPort;
 pub use check::check_package;
 pub use guests::{GuestHost, GuestHostInputs};
 pub use linked::LinkedPackage;

@@ -4,6 +4,7 @@
 //! marketplaces'. Every change goes through the one store, writes the
 //! configuration, reloads, and tells the plugin event sink.
 
+mod guests;
 mod lifecycle;
 mod marketplaces;
 
@@ -123,6 +124,8 @@ impl AgentApplicationService {
 /// enabled packages, which the Skill catalog, the hooks (built here) and
 /// the MCP side follow from the start, and the guest host of its code
 /// packages.
+pub(crate) use guests::{open_guests, GuestWiring};
+
 pub(super) fn open_packages(
     storage_paths: &AgentStoragePaths,
     safe_mode: bool,

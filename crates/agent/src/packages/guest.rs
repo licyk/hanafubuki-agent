@@ -17,7 +17,16 @@ use hanafubuki_agent_sandbox::Sandbox;
 use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use serde_json::{Map, Value};
 
+use super::guest_actions::GuestActions;
 use crate::WorkspaceRootsPort;
+
+/// What a guest may reach of this instance: the workspace policy its reads
+/// go through, and the Agent's own methods.
+pub(crate) struct GuestReach {
+    pub(crate) workspace: Arc<dyn WorkspaceRootsPort>,
+    pub(crate) files: WorkspaceFsService,
+    pub(crate) agent: GuestActions,
+}
 
 /// The guest host over the instance's executor: every guest confined by
 /// the platform's sandbox (the restricted token on Windows whatever
@@ -28,8 +37,7 @@ pub(crate) fn guest_host(
     executor: &ExecutorManager,
     config: &AgentConfig,
     blocking: Arc<dyn BlockingOperationPort>,
-    workspace: Arc<dyn WorkspaceRootsPort>,
-    files: WorkspaceFsService,
+    reach: GuestReach,
     workers: BackgroundWorkerGroup,
     packages: Vec<GuestPackage>,
 ) -> GuestHost {
@@ -43,12 +51,14 @@ pub(crate) fn guest_host(
                 writes: Arc::default(),
             }),
             workspace: Arc::new(move || {
-                workspace
+                reach
+                    .workspace
                     .roots()
                     .map(|roots| roots.roots().to_vec())
                     .unwrap_or_default()
             }),
-            files,
+            files: reach.files,
+            agent: Some(Arc::new(reach.agent)),
             restart_policy: RestartPolicy::default(),
             call_timeout: hanafubuki_agent_kernel::FIRST_BATCH_HARD_LIMITS.plugin_call_deadline,
             workers,

@@ -261,6 +261,35 @@ pub async fn a_guest_calls_the_agent_it_is_granted() {
     assert!(refused.contains("protected"), "{refused}");
 }
 
+pub async fn a_guest_lists_the_agents_sessions() {
+    let fixture = Fixture::start(Options::default()).await;
+    let package = fixture.package("demo", "run");
+    let id = package.id.key();
+    fixture.apply(vec![package.clone()]).await;
+    fixture.wait(&id, "start", running).await;
+
+    let listed = fixture
+        .call(
+            &package,
+            "invoke",
+            json!({ "key": "agent", "method": "session.list", "args": { "limit": 5 } }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed["sessions"][0]["id"], json!("session-1"));
+    assert_eq!(listed["asked"]["limit"], json!(5));
+    // What the host did not offer says so, by name.
+    let refused = fixture
+        .call(
+            &package,
+            "invoke",
+            json!({ "key": "agent", "method": "terminal.spawn", "args": {} }),
+        )
+        .await
+        .unwrap_err();
+    assert!(refused.contains("no method terminal.spawn"), "{refused}");
+}
+
 fn has_entries(value: &Value) -> bool {
     value["entries"]
         .as_array()

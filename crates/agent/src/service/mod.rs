@@ -385,25 +385,18 @@ impl AgentApplicationService {
             blocking.clone(),
         )?;
         let mcp = mcp_application.mcp.clone();
-        let (packages, hooks) = packages::open_packages(
-            &storage_paths,
-            instance.options.safe_mode,
-            &executor,
-            &config,
-            &skills,
-            &mcp_application,
-            |guests| {
-                crate::packages::guest_host(
-                    &executor,
-                    &config,
-                    blocking.clone(),
-                    workspace.clone(),
-                    files.clone(),
-                    workers.clone(),
-                    guests,
-                )
-            },
-        )?;
+        let (packages, hooks, guest_actions) = packages::open_guests(packages::GuestWiring {
+            storage_paths: &storage_paths,
+            safe_mode: instance.options.safe_mode,
+            executor: &executor,
+            config: &config,
+            skills: &skills,
+            mcp: &mcp_application,
+            workspace: &workspace,
+            files: &files,
+            workers: &workers,
+            blocking: &blocking,
+        })?;
         let history_store = open_history_store(&storage_paths, &instance, &workers)?;
         let memory_repository = AgentMemoryRepository::open(
             hanafubuki_agent_memory::AgentMemoryPaths::under(storage_paths.memory_root),
@@ -424,6 +417,7 @@ impl AgentApplicationService {
             model_metadata,
         );
         core.set_model_proxy(crate::network::model_http_proxy(proxy));
+        guest_actions.fill(core.clone());
         let discovery = ModelDiscovery::start(discovery, core.clone(), config.clone(), &workers)?;
         let memory = AgentMemoryApplication::new(
             config.clone(),

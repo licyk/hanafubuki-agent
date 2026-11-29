@@ -20,6 +20,7 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
+use crate::agent_actions::AgentActionsPort;
 use crate::linked::{LinkedPackage, LinkedWatch};
 use crate::package::{GuestPackage, GUEST_SERVICE};
 use crate::resolver::GuestResolver;
@@ -40,6 +41,9 @@ pub struct GuestHostInputs {
     pub settings: Arc<dyn GuestSettingsPort>,
     /// The workspace a guest may read or write, as granted.
     pub workspace: WorkspaceRoots,
+    /// What a guest may call besides its workspace and its settings: the
+    /// host's own methods, one per package that may call them.
+    pub agent: Option<Arc<dyn AgentActionsPort>>,
     /// Where a guest reads the workspace it is granted, and the policy that
     /// bounds it.
     pub files: hanafubuki_agent_workspace_fs::WorkspaceFsService,
@@ -110,6 +114,7 @@ impl GuestHost {
             sandbox,
             workspace: inputs.workspace,
             files: inputs.files,
+            agent: inputs.agent,
             call_timeout: inputs.call_timeout,
         });
         let shared = Arc::new(Shared {

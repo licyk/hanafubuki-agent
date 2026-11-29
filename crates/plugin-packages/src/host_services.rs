@@ -49,10 +49,12 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
     };
     let roots = context.workspace.clone();
     let files = context.files.clone();
+    let agent = context.agent.clone();
     let id = package.id.key();
     PluginDef::new(move |ctx: Context, settings: Value| {
         let roots = roots.clone();
         let files = files.clone();
+        let agent = agent.clone();
         let id = id.clone();
         async move {
             ctx.provide_serialized_as(WORKSPACE_SERVICE, WorkspaceView { access, roots })?;
@@ -65,6 +67,7 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
                 AgentActions {
                     files,
                     access,
+                    agent,
                     settings: current.clone(),
                     id,
                 },
@@ -87,6 +90,8 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
 struct AgentActions {
     files: WorkspaceFsService,
     access: WorkspaceAccess,
+    /// The Agent's own methods, when the host offers them.
+    agent: Option<Arc<dyn crate::agent_actions::AgentActionsPort>>,
     /// The settings it answers with: a configuration update replaces them
     /// here, so the entry is not rebuilt and the guest that reads them keeps
     /// its instance.
@@ -203,9 +208,14 @@ impl HostAction for AgentActions {
                 .search(text("path"), text("query"), whole("depth").unwrap_or(8))
                 .and_then(|results| serde_json::to_value(results).map_err(|e| e.to_string())),
             "settings.get" => Ok(self.settings.lock().clone()),
+            "session.list" => match &self.agent {
+                Some(agent) => agent.call(&self.id, method, args.clone()),
+                None => Err("this host offers no methods of its own".to_string()),
+            },
             other => Err(format!(
                 "no method {other}: `workspace.list` and `workspace.read` read the workspace, \
-                 `workspace.search` searches it, and `settings.get` answers the guest's settings"
+                 `workspace.search` searches it, `settings.get` answers the guest's settings, \
+                 and `session.list` lists the Agent's sessions"
             )),
         };
         answer.map_err(kardia_core::Error::msg)
