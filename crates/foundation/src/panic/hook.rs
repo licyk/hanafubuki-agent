@@ -31,14 +31,26 @@ thread_local! {
 /// now (a log record being written): the hook then leaves `log` alone,
 /// since the logger's own locks are held, and stderr carries the report.
 pub fn install_panic_hook(logging_blocked: fn() -> bool) {
-    std::panic::set_hook(Box::new(move |info| report_panic(info, logging_blocked)));
+    install_panic_hook_with(logging_blocked, || false);
 }
 
-fn report_panic(info: &PanicHookInfo<'_>, logging_blocked: fn() -> bool) {
+/// Installs the foundation hook with an additional containment check for
+/// library-owned catch boundaries on the current thread.
+pub fn install_panic_hook_with(logging_blocked: fn() -> bool, also_contained: fn() -> bool) {
+    std::panic::set_hook(Box::new(move |info| {
+        report_panic(info, logging_blocked, also_contained)
+    }));
+}
+
+fn report_panic(
+    info: &PanicHookInfo<'_>,
+    logging_blocked: fn() -> bool,
+    also_contained: fn() -> bool,
+) {
     let reentered = IN_HOOK
         .try_with(|inside| inside.replace(true))
         .unwrap_or(true);
-    let contained = is_panic_contained();
+    let contained = is_panic_contained() || also_contained();
     let thread = std::thread::current();
     let thread_name = thread.name().unwrap_or("<unnamed>").to_string();
     let location = info

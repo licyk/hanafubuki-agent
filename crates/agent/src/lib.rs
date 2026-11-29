@@ -22,19 +22,7 @@ mod model_discovery;
 mod model_metadata_store;
 mod network;
 mod packages;
-/// The Agent's half of the host's panic hook: its threads and guards are
-/// marked in its own foundation, which the host's hook cannot see, so the
-/// host's hook treats a panic as contained when this says so too.
-///
-/// The standalone binary installs the Agent foundation's hook itself:
-/// `configure_crash_record(AgentStoragePaths::crash_record_file)`, then
-/// `install_panic_hook(logging::logging_blocked)`.
-pub mod panic {
-    pub use hanafubuki_agent_foundation::panic::{
-        catch_panic, catch_panic_async, configure_crash_record, install_panic_hook,
-        is_panic_contained, recorded_panics, PanicFaultSummary,
-    };
-}
+pub mod panic;
 mod plugins;
 /// billion-context's panel helpers, with which an interface draws what
 /// `session_context` reads as `/context` does.

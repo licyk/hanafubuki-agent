@@ -45,7 +45,7 @@ Agent 运行的所有东西都在 panic 被隔离的线程上：panic hook 让�
 - **由 Agent 自己的 foundation 隔离。** 这些标记和守卫是 `hanafubuki-agent-foundation` 的线程局部变量，宿主的 foundation 看不到。所以宿主的 panic hook 必须把 `hanafubuki_agent::panic::is_panic_contained` 作为第二个隔离检查：任一 foundation 说被隔离，panic 就被隔离。
 - **Agent 的工作线程**全部在 `BackgroundWorkerGroup::contained` 组中：历史写入线程、MCP stdio 读取线程、记忆监督者（它自己的当前线程运行时也标记它的阻塞池）、`execution` 插件的活动监视器和 Skill 目录监视器；以及槽位的监督线程（`agent-supervisor`）。
 
-不是 Agent 线程的地方，panic 仍会中止进程：宿主的线程，以及 Agent 调用的服务的线程（执行器的读取与等待线程）。kardia-hmr 自己的线程（进程访客的 `guest-stdin`、`guest-stdout` 和 `guest-stderr`，WebAssembly 引擎推进 epoch 的 `wasm-epoch` 线程）会捕获自己的 panic，并杀死它所服务的访客（退出报告给出原因，访客像任何故障之后那样重启）；kardia-hmr 自己标记这些线程，访客宿主在构建时用 foundation 的 `register_containment_check` 注册 kardia-hmr 的检查（`kardia_hmr::is_panic_contained`），所以 `is_panic_contained` 在这些线程上也为真。WebAssembly 访客的代码本身在 Agent 运行时的阻塞线程池上运行，陷阱在那里是错误而不是 panic。Agent 代码里新的 spawn 必须落在环境运行时或被隔离的组中，从不落在普通线程上。
+在宿主线程以及执行器的读取与等待线程上，捕获边界之外的 panic 会中止进程。Kardia 事件监听器执行期间，门面会识别它的捕获边界，即使第一个 Agent 尚未启动。kardia-hmr 自己的线程（进程访客的 `guest-stdin`、`guest-stdout` 和 `guest-stderr`，WebAssembly 引擎推进 epoch 的 `wasm-epoch` 线程）会捕获自己的 panic，并杀死它所服务的访客（退出报告给出原因，访客像任何故障之后那样重启）；kardia-hmr 自己标记这些线程，访客宿主在构建时用 foundation 的 `register_containment_check` 注册 kardia-hmr 的检查（`kardia_hmr::is_panic_contained`），所以 `is_panic_contained` 在这些线程上也为真。WebAssembly 访客的代码本身在 Agent 运行时的阻塞线程池上运行，陷阱在那里是错误而不是 panic。Agent 代码里新的 spawn 必须落在环境运行时或被隔离的组中，从不落在普通线程上。
 
 ## 扩展点 [#extension-points]
 

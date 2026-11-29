@@ -10,7 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The guest SDK, under MIT OR Apache-2.0: the plugin chooses its own licence.
-kardia-guest = "0.12.0"
+kardia-guest = "0.12.1"
 
 [profile.release]
 opt-level = "s"

@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1938,7 +1938,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-approval"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "log",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-cli"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "chrono",
  "clap",
@@ -1971,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-compression"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "regex",
  "serde",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-config"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "dirs",
  "hanafubuki-agent-foundation",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-contracts"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-foundation",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-execution"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-foundation",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-foundation"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "http",
  "log",
@@ -2048,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-history"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "chrono",
  "hanafubuki-agent-foundation",
@@ -2066,7 +2066,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-hooks"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-packages",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-host"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "kardia-core",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-kernel"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "base64 0.23.1",
  "hanafubuki-agent-approval",
@@ -2120,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-mcp"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -2147,7 +2147,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-memory"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-model-api",
@@ -2164,7 +2164,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-model-api"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2182,7 +2182,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-packages"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "chrono",
  "flate2",
@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-execution"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2221,7 +2221,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-hooks"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
@@ -2239,7 +2239,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-mcp"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-approval",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-packages"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-approval",
@@ -2288,7 +2288,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-web"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2305,7 +2305,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-workspace-fs"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2320,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-worktree"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-process"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "anyhow",
  "encoding_rs",
@@ -2354,7 +2354,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-runtime"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "parking_lot 0.12.5",
@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-sandbox"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "cc",
  "hanafubuki-agent-foundation",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-skills"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hex",
@@ -2397,7 +2397,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-tool-contracts"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -2407,7 +2407,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-tui"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -2440,7 +2440,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-update"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "flate2",
  "hanafubuki-agent-foundation",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-web-search"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2486,7 +2486,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-workspace-fs"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "getrandom 0.4.3",
  "grep-matcher",
@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-worktree"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-process",
@@ -3157,9 +3157,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-core"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ce89bbe836c6d612166b6bb9517dc8ead010ea3c66f6ace7b783ba60459375e"
+checksum = "6f8f9ff678cbe5a56c026bac338333ccda76d750ea4c430ad7a3905ea2aaa98a"
 dependencies = [
  "futures",
  "indexmap",
@@ -3173,9 +3173,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-fs"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b71bb4cdf72efbbe2bbd15edc5d15f344a2cc6ed806cae5b102185cf03fa70d"
+checksum = "f1f72603dddcc9dc855447660e4880c063b9836614317d39911d8f5256f91b83"
 dependencies = [
  "bytes",
  "futures",
@@ -3192,9 +3192,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-guest"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff655293798dde31103d277fe6ceb453835f9e5c4eb9f779f25e59259a7dfd1b"
+checksum = "bbe2d8900c2480998af22d5118a1b7ec5fd000ca3aee28ac1af52fc1ddab443c"
 dependencies = [
  "serde",
  "serde_json",
@@ -3202,9 +3202,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-hmr"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ba6f546bc61e3b06b65dd4950bd69f8d3f33abd4294ab41503a3566c68faa7e"
+checksum = "b9bd20fa1e388f01a0a5ea5898b59e8e15c7da9d1bb4fc71f1ea9cdcbaad2dbf"
 dependencies = [
  "futures",
  "indexmap",
@@ -3220,9 +3220,9 @@ dependencies = [
 
 [[package]]
 name = "kardia-loader"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad917896ae2a1cd6b9cfb937f873cdcee0d9b2c068616bffd990bf63a9963feb"
+checksum = "f8aaf14322e8b21f551dc342f6d4e8545f10b60b89e6639bfe66efcfc11e758e"
 dependencies = [
  "futures",
  "kardia-core",

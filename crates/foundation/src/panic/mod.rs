@@ -34,7 +34,7 @@ pub use crash_record::{configure_crash_record, read_crash_record, CrashRecord};
 pub use faults::{
     recorded_panics, PanicFault, PanicFaultLog, PanicFaultSummary, MAX_RECORDED_PANICS,
 };
-pub use hook::install_panic_hook;
+pub use hook::{install_panic_hook, install_panic_hook_with};
 
 /// The longest panic message kept, in bytes.
 pub const MAX_PANIC_MESSAGE_BYTES: usize = 512;

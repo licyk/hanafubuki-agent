@@ -61,6 +61,7 @@ mod wasm;
 pub use agent_actions::AgentActionsPort;
 pub use check::check_package;
 pub use guests::{GuestHost, GuestHostInputs};
+pub use kardia_hmr::is_panic_contained as is_guest_panic_contained;
 pub use linked::LinkedPackage;
 pub use package::{GuestPackage, GUEST_SERVICE};
 pub use plugin::GUESTS_PLUGIN;
