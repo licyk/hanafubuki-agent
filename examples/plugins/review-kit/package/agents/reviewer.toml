@@ -1,0 +1,3 @@
+description = "Reviews patches using the review checklist."
+extends = "explorer"
+instructions = "Use the review-checklist Skill. Report findings with file and line references."

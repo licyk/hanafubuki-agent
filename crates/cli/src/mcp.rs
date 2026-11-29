@@ -101,6 +101,7 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
                 let status = snapshot
                     .servers
                     .iter()
+                    .chain(snapshot.plugin_servers.iter().map(|server| &server.status))
                     .find(|status| status.server_id == server_id)
                     .ok_or_else(|| Failure::new(format!("no MCP server {id}")))?;
                 println!(

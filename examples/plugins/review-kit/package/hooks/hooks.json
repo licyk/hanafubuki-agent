@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [{
+      "matcher": "startup",
+      "hooks": [{ "type": "command", "command": "echo Review checklists are available in the review-kit plugin." }]
+    }]
+  }
+}

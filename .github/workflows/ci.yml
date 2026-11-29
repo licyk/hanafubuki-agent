@@ -85,6 +85,12 @@ jobs:
           $temp = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP tests)
           icacls $temp /grant "${env:USERNAME}:(OI)(CI)F" | Out-Null
           "TEMP=$temp", "TMP=$temp" | Add-Content -Path $env:GITHUB_ENV
+      - name: Install the Python guest SDK for the example test
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/guest-sdk"
+          "$RUNNER_TEMP/guest-sdk/bin/python" -m pip install pykardia==0.5.0
+          echo "HANAFUBUKI_AGENT_TEST_PYTHON=$RUNNER_TEMP/guest-sdk/bin/python" >> "$GITHUB_ENV"
       - run: cargo test --workspace --all-features --no-fail-fast
         env:
           HANAFUBUKI_TEST_ELEVATED_SANDBOX: ${{ runner.os == 'Windows' && '1' || '' }}

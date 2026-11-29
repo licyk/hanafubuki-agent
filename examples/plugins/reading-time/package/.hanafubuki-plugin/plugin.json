@@ -1,0 +1,32 @@
+{
+  "name": "reading-time",
+  "version": "0.1.0",
+  "description": "Estimate reading time for whitespace-separated text.",
+  "runtime": { "type": "wasm", "module": "./reading-time.wasm" },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "pace": {
+        "type": "string",
+        "title": "Reading pace",
+        "description": "Use 150 (careful) or 250 (brisk) words per minute.",
+        "enum": ["careful", "brisk"],
+        "default": "careful"
+      }
+    }
+  },
+  "contributes": {
+    "tools": [{
+      "name": "estimate",
+      "description": "Estimate whole minutes to read a passage at the configured pace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "text": { "type": "string" } },
+        "required": ["text"]
+      }
+    }],
+    "toolPresenters": [{ "tool": "estimate", "fields": ["minutes", "words", "pace"] }],
+    "toolLifecycleHooks": true,
+    "continuationHooks": true
+  }
+}

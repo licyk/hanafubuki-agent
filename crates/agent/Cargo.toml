@@ -97,3 +97,15 @@ name = "plugin_crashes"
 path = "tests/plugin_crashes/main.rs"
 harness = false
 required-features = ["test-support"]
+
+[[example]]
+name = "confirm_deletion"
+required-features = ["test-support"]
+test = true
+harness = false
+
+[[example]]
+name = "editor_languages"
+required-features = ["test-support"]
+test = true
+harness = false

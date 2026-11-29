@@ -1,11 +1,7 @@
-//! The example plugins (`examples/plugins/`) built as their READMEs say and
-//! checked with `plugins validate`, then started with `--run` on Linux,
-//! where the sandbox's plugin profile was checked (skipped when the machine
-//! has no sandbox), and the WASM one wherever its target is installed. The Rust one is built with the workspace's cargo; the
-//! Python one needs an interpreter with a pykardia that speaks
-//! kardia-guest/2 (PyPI's 0.1.0 does not), named by
-//! `HANAFUBUKI_AGENT_TEST_PYTHON`, and is skipped without one. Unix only:
-//! the manifests name Unix programs.
+//! Build the installable examples and exercise their Agent entry points.
+//! Process guests run on Linux with sandbox support. The Wasm examples
+//! need the wasm32 target, and the Python guest needs an interpreter with
+//! PyKardia 0.5.0 in HANAFUBUKI_AGENT_TEST_PYTHON.
 
 #![cfg(unix)]
 
@@ -115,10 +111,7 @@ fn the_rust_example_builds_validates_and_runs() {
     validate(&home, &example.join("package"));
 }
 
-/// The WASM example needs no sandbox, so it starts on every machine that
-/// has the target to build it (CI installs it).
-#[test]
-fn the_wasm_example_builds_validates_and_runs() {
+fn build_wasm(home: &Home, name: &str) -> Option<PathBuf> {
     let sysroot = Command::new("rustc")
         .args(["--print", "sysroot"])
         .output()
@@ -126,10 +119,9 @@ fn the_wasm_example_builds_validates_and_runs() {
     let sysroot = PathBuf::from(String::from_utf8(sysroot.stdout).unwrap().trim());
     if !sysroot.join("lib/rustlib/wasm32-unknown-unknown").is_dir() {
         eprintln!("skipped: the wasm32-unknown-unknown target is not installed");
-        return;
+        return None;
     }
-    let home = Home::new();
-    let example = copy_example("hello-wasm", &home.project);
+    let example = copy_example(name, &home.project);
     let target = repository().join("target/plugin-examples");
     let built = Command::new(env!("CARGO"))
         .args([
@@ -145,11 +137,23 @@ fn the_wasm_example_builds_validates_and_runs() {
         .unwrap();
     assert!(built.success(), "the example did not build");
     std::fs::copy(
-        target.join("wasm32-unknown-unknown/release/hello_wasm.wasm"),
-        example.join("package/hello-wasm.wasm"),
+        target
+            .join("wasm32-unknown-unknown/release")
+            .join(format!("{}.wasm", name.replace('-', "_"))),
+        example.join("package").join(format!("{name}.wasm")),
     )
     .unwrap();
-    let package = example.join("package");
+    Some(example.join("package"))
+}
+
+/// The WASM example needs no sandbox, so it starts on every machine that
+/// has the target to build it (CI installs it).
+#[test]
+fn the_wasm_example_builds_validates_and_runs() {
+    let home = Home::new();
+    let Some(package) = build_wasm(&home, "hello-wasm") else {
+        return;
+    };
     let run = home
         .run(&["plugins", "validate", package.to_str().unwrap(), "--run"])
         .expect(0);
@@ -186,4 +190,124 @@ fn the_python_example_exports_validates_and_runs() {
     // The guest's metadata is exactly the manifest's name providing
     // `plugin`: a start whose guest declares anything else fails.
     validate(&home, &example.join("package"));
+}
+
+#[test]
+fn the_review_kit_installs_its_content() {
+    let home = Home::new();
+    let package = repository().join("examples/plugins/review-kit/package");
+    let validated = home
+        .run(&["plugins", "validate", package.to_str().unwrap()])
+        .expect(0);
+    assert!(
+        validated.stdout().contains("No issues."),
+        "{}",
+        validated.stdout()
+    );
+    let id = installed(&home, &package);
+    let info = home.run(&["plugins", "info", &id]).expect(0).stdout();
+    for contribution in [
+        "plugin:review-kit@local:review-checklist",
+        "plugin:review-kit@local:source-command-summarize-review",
+        "review-rubric",
+        "review-kit@local:hooks/hooks.json:session_start:0:0",
+        "review-kit:reviewer",
+    ] {
+        assert!(info.contains(contribution), "{info}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_time_settings_hooks_and_display_reach_a_turn() {
+    use hanafubuki_agent::test_support::{
+        assistant_events, configure_test_provider, namespace_tool_events, service_with_host,
+        test_host, FakeServer, TEST_SHUTDOWN_DEADLINE,
+    };
+    use hanafubuki_agent::{
+        AgentPackageSource, AgentPermissionMode, AgentSessionMode, AgentToolDisplay, AgentTurnInput,
+    };
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    let home = Home::new();
+    let Some(path) = build_wasm(&home, "reading-time") else {
+        return;
+    };
+    let server = FakeServer::start(vec![
+        (
+            namespace_tool_events("reading-time", "estimate", r#"{"text":"one two three"}"#),
+            Duration::ZERO,
+        ),
+        (assistant_events("One minute."), Duration::ZERO),
+        (assistant_events("Reading time: 2"), Duration::ZERO),
+        (assistant_events("Reading time: 2 minutes"), Duration::ZERO),
+        (
+            namespace_tool_events("reading-time", "estimate", r#"{"text":" "}"#),
+            Duration::ZERO,
+        ),
+        (assistant_events("A passage is required."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths, _) = service_with_host("reading-time", test_host, |_, config| {
+        configure_test_provider(config, &server.base_url, None);
+        config.set_plugin_disabled("titles", true).unwrap();
+    });
+    service.start_plugins().await;
+    service
+        .install_package(AgentPackageSource::Directory {
+            path,
+            marketplace: None,
+        })
+        .await
+        .unwrap();
+    service
+        .set_package_settings("reading-time@local", json!({"pace":"brisk"}))
+        .await
+        .unwrap();
+
+    for (prompt, expected) in [
+        ("Estimate this passage.", "One minute."),
+        ("Give a reading time.", "Reading time: 2 minutes"),
+        ("Estimate a blank passage.", "A passage is required."),
+    ] {
+        let session = service
+            .create_session(AgentSessionMode::Default, None)
+            .await
+            .unwrap();
+        let input = AgentTurnInput {
+            permission_mode: Some(AgentPermissionMode::FullAccess),
+            ..prompt.into()
+        };
+        let turn = service.start_turn(session.id, input).await.unwrap();
+        assert_eq!(turn.final_answer, expected);
+        if prompt == "Estimate this passage." {
+            let display = service
+                .tool_display(session.id, "mcp-call-1")
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                display.display,
+                Some(AgentToolDisplay::Fields {
+                    rows: vec![
+                        ("minutes".into(), "1".into()),
+                        ("words".into(), "3".into()),
+                        ("pace".into(), "250".into())
+                    ]
+                })
+            );
+        }
+    }
+    let requests = server.requests();
+    for (index, fragment) in [
+        (1, "Give the duration in minutes"),
+        (3, "Include the unit after the estimated reading time"),
+        (5, "Supply a non-empty passage"),
+    ] {
+        let body = String::from_utf8_lossy(&requests[index].body);
+        assert!(body.contains(fragment), "{body}");
+    }
+    assert!(service
+        .shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .is_empty());
+    std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }

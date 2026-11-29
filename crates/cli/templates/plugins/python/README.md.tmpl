@@ -6,11 +6,10 @@ Apache-2.0). It contributes a tool (`count_words`) and a prompt fragment.
 `package/` is the plugin the Agent installs; `plugin.py` is its source.
 
 Export the guest into the package: a zipapp that bundles the SDK, which the
-Agent runs with `python3` from the `PATH`. The export needs a pykardia that
-speaks kardia-guest/2 (its repository's `main`; PyPI's 0.1.0 is older):
+Agent runs with `python3` from the `PATH`. Build it with Python 3.10 or later:
 
 ```sh
-python3 -m pip install git+https://github.com/licyk/pykardia
+python3 -m pip install pykardia==0.5.0
 python3 -m pykardia.guest.export process plugin.py Plugin package/{{name}}.pyz
 ```
 

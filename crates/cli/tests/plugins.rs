@@ -381,3 +381,36 @@ fn roles_and_doctor_read_the_installed_plugins_roles_without_writing_to_the_stor
     home.run(&["doctor"]);
     assert_eq!(tree(&plugins), before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn connect_reports_the_status_of_a_plugins_server() {
+    use hanafubuki_agent::test_support::{scripted_tool, McpExposurePolicy, ScriptedMcpServers};
+    use hanafubuki_agent::McpTransportConfig;
+
+    let servers = ScriptedMcpServers::start(
+        [(
+            "rubric",
+            vec![scripted_tool("checklist", "Review questions")],
+        )]
+        .into(),
+    )
+    .await;
+    let config = servers.config("rubric", McpExposurePolicy::Deferred);
+    let McpTransportConfig::StreamableHttp(http) = config.transport else {
+        unreachable!()
+    };
+    let home = Home::new();
+    let package = home.project.join("kit");
+    write(
+        &package.join(".hanafubuki-plugin/plugin.json"),
+        r#"{"name":"kit","version":"0.1.0"}"#,
+    );
+    write(
+        &package.join(".mcp.json"),
+        &json!({"mcpServers":{"rubric":{"url":http.url}}}).to_string(),
+    );
+    home.run(&["plugins", "add", package.to_str().unwrap()])
+        .expect(0);
+    let status = home.run(&["mcp", "connect", "rubric"]).expect(0).stdout();
+    assert!(status.contains("rubric: ready (1 tools)"), "{status}");
+}

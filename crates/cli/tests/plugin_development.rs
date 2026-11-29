@@ -131,7 +131,6 @@ fn new_scaffolds_a_rust_python_or_wasm_plugin_and_refuses_a_bad_name_or_a_full_d
     assert!(manifest["configSchema"].is_object());
     let source = read(&rust.join("src/main.rs"));
     assert!(source.contains(r#"Meta::plugin("demo-plugin").provide("plugin")"#));
-    assert!(read(&rust.join("Cargo.toml")).contains("kardia-guest = \"0.3.0\""));
     assert!(!read(&rust.join("README.md")).contains("{{"));
 
     let python = home.project.join("py");
@@ -255,6 +254,23 @@ fn the_example_plugins_are_what_new_writes() {
                 "examples/plugins/{name}/{} is not what `plugins new` writes",
                 file.display()
             );
+        }
+    }
+}
+
+#[test]
+fn rust_examples_use_the_workspace_kardia_version() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workspace: toml::Table = toml::from_str(&read(&root.join("Cargo.toml"))).unwrap();
+    let kardia = &workspace["workspace"]["dependencies"]["kardia-core"];
+    for example in std::fs::read_dir(root.join("examples/plugins")).unwrap() {
+        let manifest = example.unwrap().path().join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let guest: toml::Table = toml::from_str(&read(&manifest)).unwrap();
+        if let Some(sdk) = guest["dependencies"].get("kardia-guest") {
+            assert_eq!(sdk, kardia, "{}", manifest.display());
         }
     }
 }

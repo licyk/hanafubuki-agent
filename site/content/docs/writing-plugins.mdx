@@ -36,6 +36,18 @@ cargo build --release --target wasm32-unknown-unknown \
 python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz  # Python
 ```
 
+## 可运行的示例 [#examples]
+
+| 示例                                                                                                                                                                                                                                                                                            | 可以观察到的行为                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [hello-rust](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-rust)、[hello-wasm](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-wasm)、[hello-python](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python) | 构建进程或 Wasm 访客。两个 Rust 模板使用 Kardia 0.12，并在并发调用之间共享观察者计数。Python 模板使用 PyKardia 0.5 导出工具和提示词片段。                                              |
+| [reading-time](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/reading-time)                                                                                                                                                                                               | 在 `/plugins` 中按 `o` 修改阅读速度。Wasm 工具使用该设置估算时长，对话记录按展示器声明的顺序显示分钟数、词数、速度。示例还实现了工具调用前后钩子和回合继续钩子。                       |
+| [review-kit](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/review-kit)                                                                                                                                                                                                   | 安装内容包后可选择角色、使用 Skill 和由命令导入的 Skill、在 `/hooks` 审阅并信任钩子，还可调用 MCP 服务器提供的审查清单工具。                                                           |
+| [editor_languages](https://github.com/licyk/hanafubuki-agent/tree/main/crates/agent/examples/editor_languages)                                                                                                                                                                                  | 嵌入宿主注册原生插件，在回合开始时取得编辑器支持的语言，再将其渲染到模型请求。运行示例会通过本地脚本化模型连续验证两个回合，打印各自的语言，再通过原生工具展示器呈现已记录的查询结果。 |
+| [confirm_deletion](https://github.com/licyk/hanafubuki-agent/blob/main/crates/agent/examples/confirm_deletion.rs)                                                                                                                                                                               | 挂载原生审批规则，验证删除文件需要人工确认，然后卸载插件并验证规则随之移除。                                                                                                           |
+
+可安装示例的 README 包含各自的构建和安装命令。在工作区根目录运行 `cargo run -p hanafubuki-agent --features test-support --example 名称` 即可执行原生示例。原生工具处理器和动态工具源可参考[宿主插件](/docs/host-plugins#tools)及 [MCP 工具源实现](https://github.com/licyk/hanafubuki-agent/blob/main/crates/plugin-mcp/src/source.rs)。
+
 ## 包 [#package]
 
 | 路径                                                    | 是什么                                                                                                                                                                |
@@ -188,7 +200,7 @@ impl Guest for Plugin {
         Ok(Plugin)
     }
 
-    fn call(&mut self, _host: &Host, request: Request) -> Result<Value> {
+    fn call(&self, _host: &Host, request: Request) -> Result<Value> {
         match request.method.as_str() {
             "tool" => {
                 let name = request.args["arguments"]["name"].as_str().unwrap_or("world");
@@ -211,11 +223,11 @@ fn main() {
 [pykardia](https://github.com/licyk/pykardia) 的访客 SDK 用 Python 实现了这个协议：继承 `pykardia.guest.Guest`，再把这个类导出为进程访客——一个打包了 SDK 的 zipapp，可在任何 Python 3.10 及以上版本运行：
 
 ```sh
-python3 -m pip install git+https://github.com/licyk/pykardia
+python3 -m pip install pykardia==0.5.0
 python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz
 ```
 
-清单用 Agent 的 `PATH` 上的解释器运行它：`"command": ["python3", "./my-plugin.pyz"], "interpreter": true`。在沙箱中，访客只能读系统目录（`/usr`、`/lib` 等）、它的包和它的解释器程序本身，所以解释器必须是系统的：主目录下的虚拟环境或版本管理器的 Python 在那里读不到自己的标准库。这个 SDK 从其仓库的 `main` 开始使用 `kardia-guest/2`；PyPI 上的 0.1.0 版本更早。
+清单用 Agent 的 `PATH` 上的解释器运行它：`"command": ["python3", "./my-plugin.pyz"], "interpreter": true`。在沙箱中，访客只能读系统目录（`/usr`、`/lib` 等）、它的包和它的解释器程序本身，所以解释器必须是系统的：主目录下的虚拟环境或版本管理器的 Python 在那里读不到自己的标准库。
 
 ### SDK 的许可证 [#licences]
 

@@ -1,0 +1,11 @@
+[package]
+name = "reading-time"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kardia-guest = "0.12.0"

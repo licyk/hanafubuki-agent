@@ -8,6 +8,8 @@ Host plugins let the Agent use the host's own domains: Hanafubuki uses them for 
 
 ## Where it lives [#where-it-lives]
 
+The [runnable examples](/docs/writing-plugins#examples) include a host that passes editor capabilities into model requests and a plugin that tightens file-deletion approval.
+
 A host plugin lives in the host's own crate (Hanafubuki: `hanafubuki-agent-integration/src/plugins/`) and is mounted through the host interface:
 
 ```rust

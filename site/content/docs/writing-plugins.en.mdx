@@ -36,6 +36,18 @@ cargo build --release --target wasm32-unknown-unknown \
 python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz  # Python
 ```
 
+## Runnable examples [#examples]
+
+| Example                                                                                                                                                                                                                                                                                         | Try it                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [hello-rust](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-rust), [hello-wasm](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-wasm), [hello-python](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python) | Build a process or Wasm guest. The Rust starters use Kardia 0.12 and share the observer count across calls. The Python starter uses PyKardia 0.5 to export its tool and prompt.                                                                                                                           |
+| [reading-time](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/reading-time)                                                                                                                                                                                               | In `/plugins`, press `o` and change the pace. A Wasm tool uses it and the transcript shows minutes, words and pace in the order declared by its presenter. The guest also demonstrates pre-tool, post-tool and continuation hooks.                                                                        |
+| [review-kit](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/review-kit)                                                                                                                                                                                                   | Install a content package with a role, a Skill, a command imported as a Skill, a hook that you trust in `/hooks`, and an MCP server that offers a checklist tool.                                                                                                                                         |
+| [editor_languages](https://github.com/licyk/hanafubuki-agent/tree/main/crates/agent/examples/editor_languages)                                                                                                                                                                                  | An embedding host registers a native plugin, snapshots the editor's available languages at turn admission and renders them in the model request. The executable uses a local scripted provider and prints two successive turns’ languages and the native presenter’s display of the recorded tool result. |
+| [confirm_deletion](https://github.com/licyk/hanafubuki-agent/blob/main/crates/agent/examples/confirm_deletion.rs)                                                                                                                                                                               | Mount a native approval rule, check that a deletion requires a person, then dispose the plugin and check that its rule is gone.                                                                                                                                                                           |
+
+Each installable example's README gives the build and install commands. Run either native example from the workspace root with `cargo run -p hanafubuki-agent --features test-support --example NAME`. For native tool handlers and dynamic tool sources, see [Host plugins](/docs/host-plugins#tools) and the [MCP tool source](https://github.com/licyk/hanafubuki-agent/blob/main/crates/plugin-mcp/src/source.rs).
+
 ## The package [#package]
 
 | Path                                                    | What it is                                                                                                                                                                           |
@@ -187,7 +199,7 @@ impl Guest for Plugin {
         Ok(Plugin)
     }
 
-    fn call(&mut self, _host: &Host, request: Request) -> Result<Value> {
+    fn call(&self, _host: &Host, request: Request) -> Result<Value> {
         match request.method.as_str() {
             "tool" => {
                 let name = request.args["arguments"]["name"].as_str().unwrap_or("world");
@@ -210,11 +222,11 @@ A panic in a call is caught and becomes that call's error.
 [pykardia](https://github.com/licyk/pykardia)'s guest SDK implements it in Python: subclass `pykardia.guest.Guest`, and export the class as a process guest, a zipapp that bundles the SDK and runs on any Python 3.10 or later:
 
 ```sh
-python3 -m pip install git+https://github.com/licyk/pykardia
+python3 -m pip install pykardia==0.5.0
 python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz
 ```
 
-The manifest runs it with the interpreter on the Agent's `PATH`: `"command": ["python3", "./my-plugin.pyz"], "interpreter": true`. Under the sandbox a guest reads only the system's directories (`/usr`, `/lib`, …), its package and its interpreter's program, so the interpreter must be the system's: a virtual environment's or a version manager's Python under a home directory cannot read its own standard library there. The SDK speaks `kardia-guest/2` from its repository's `main` on; the 0.1.0 release on PyPI is older.
+The manifest runs it with the interpreter on the Agent's `PATH`: `"command": ["python3", "./my-plugin.pyz"], "interpreter": true`. Under the sandbox a guest reads only the system's directories (`/usr`, `/lib`, …), its package and its interpreter's program, so the interpreter must be the system's: a virtual environment's or a version manager's Python under a home directory cannot read its own standard library there.
 
 ### The SDKs' licences [#licences]
 

@@ -3,13 +3,15 @@
 //! stdout, so it never prints to stdout: it logs to stderr or through the
 //! host.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use kardia_guest::{json, Guest, Host, Map, Meta, Request, Result, Value};
 
 struct Plugin {
     /// Its settings' `greeting` (`configSchema` in the manifest).
     greeting: String,
     /// The turns it observed finishing since it started.
-    turns: u64,
+    turns: AtomicU64,
 }
 
 impl Guest for Plugin {
@@ -24,19 +26,22 @@ impl Guest for Plugin {
     fn apply(host: &Host, config: Value, _imports: Map<String, Value>) -> Result<Self> {
         host.provide("plugin", &json!({}))?;
         let greeting = config["greeting"].as_str().unwrap_or("Hello").to_string();
-        Ok(Self { greeting, turns: 0 })
+        Ok(Self {
+            greeting,
+            turns: AtomicU64::new(0),
+        })
     }
 
     /// The Agent's calls: one method per kind of contribution the manifest
     /// declares, each with one JSON object.
-    fn call(&mut self, host: &Host, request: Request) -> Result<Value> {
+    fn call(&self, host: &Host, request: Request) -> Result<Value> {
         let args = request.args;
         match request.method.as_str() {
             "tool" => self.tool(&args),
             "context" => self.context(host),
             "observe" => {
                 if args["event"] == "turn_finished" {
-                    self.turns += 1;
+                    self.turns.fetch_add(1, Ordering::Relaxed);
                 }
                 Ok(Value::Null)
             }
@@ -63,7 +68,7 @@ impl Plugin {
         let roots = workspace["roots"].as_array().map_or(0, Vec::len);
         Ok(json!(format!(
             "{{name}} has seen {} turns finish; it reads {roots} workspace roots.",
-            self.turns
+            self.turns.load(Ordering::Relaxed)
         )))
     }
 }
