@@ -72,10 +72,8 @@ impl AgentEventSink for RecordingSink {
 fn the_standalone_runtime_runs_a_turn_in_its_working_directory() {
     let model = tokio::runtime::Runtime::new().unwrap();
     // The `titles` plugin's request races the turn's for the responses.
-    let server = model.block_on(FakeServer::start(vec![
-        (assistant_events("Standalone answer"), Duration::ZERO),
-        (assistant_events("Standalone answer"), Duration::ZERO),
-    ]));
+    let reply = assistant_events(r#"{"title":"Standalone answer"}"#);
+    let server = model.block_on(FakeServer::start(vec![(reply, Duration::ZERO); 2]));
     let fixture = standalone(&server.base_url);
     let runtime = fixture.runtime().unwrap();
     let settings = runtime.config().settings().unwrap();

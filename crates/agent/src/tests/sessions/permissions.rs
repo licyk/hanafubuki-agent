@@ -13,7 +13,8 @@ impl AgentEventSink for Discard {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_can_disable_async_questions_for_one_turn() {
-    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 4]).await;
+    let reply = assistant_events(r#"{"title":"Questions"}"#);
+    let server = FakeServer::start(vec![(reply, Duration::ZERO); 4]).await;
     let (service, paths) = configured_service("no-async-input", &server.base_url);
     let session = service
         .create_session(AgentSessionMode::Default, None)
@@ -66,7 +67,8 @@ async fn the_host_can_disable_async_questions_for_one_turn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_permission_mode_replaces_the_configured_one_for_that_session_only() {
     // Each turn and the title request it starts take one answer.
-    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 4]).await;
+    let reply = assistant_events(r#"{"title":"Permissions"}"#);
+    let server = FakeServer::start(vec![(reply, Duration::ZERO); 4]).await;
     let (service, paths) = configured_service("session-permission-mode", &server.base_url);
     let configured = service
         .settings_view()

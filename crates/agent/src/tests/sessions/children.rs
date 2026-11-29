@@ -75,7 +75,8 @@ pub(super) fn finish(service: AgentApplicationService, paths: TestPaths) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_side_conversation_inherits_its_parent_and_reads_the_side_policy_first() {
     // The parent's turn, the side's turn and the side's title request.
-    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 3]).await;
+    let reply = assistant_events(r#"{"title":"Side task"}"#);
+    let server = FakeServer::start(vec![(reply, Duration::ZERO); 3]).await;
     let (service, paths) = configured_service("side-conversation", &server.base_url);
     let parent = service
         .create_session(AgentSessionMode::Default, None)
