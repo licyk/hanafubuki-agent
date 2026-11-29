@@ -117,6 +117,8 @@ In a [review](/docs/sessions#reviews), only plain `git --no-pager` reads run; se
 
 `web_search` searches the web, and `fetch_web_page` reads a page's text. Neither needs an approval. `fetch_web_page` reads public pages only, and checks a page's address on this machine even through a proxy ([Web fetch and name resolution](/docs/network-logging#web-fetch-dns)).
 
+Only what a call cannot run without is required. `web_search` and `multi_search` need `query` and nothing else: `engine` names one engine for that call, `engines` selects a pool to search at once, and leaving both out lets the host route by the query's language and intent. `timeRange` both filters by time and narrows routing to the engines that support it, so a query with a range may answer from a different engine. `fetch_web_page` needs `url`; its answer carries a `nextCursor`, which continuing the same page passes back as `cursor` (a stale one is refused, and a call without one starts over). `platform_search` also needs `source` (a site or service), and `domain_search` a `source` (a registry or dataset); `weather` needs `location` and `research` needs `question`.
+
 `webSearchProvider` picks the search service:
 
 | Value              | Does                                                                                                                  |

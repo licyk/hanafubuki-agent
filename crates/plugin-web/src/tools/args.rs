@@ -39,6 +39,9 @@ pub(super) struct WebSearchArguments {
     pub engines: Option<Vec<WebSearchProvider>>,
     pub query: String,
     #[serde(default, deserialize_with = "nullable_default")]
+    pub engine: WebSearchProvider,
+    /// The name this parameter had before it became `engine`.
+    #[serde(default, deserialize_with = "nullable_default")]
     pub provider: WebSearchProvider,
     #[serde(default, deserialize_with = "nullable_default")]
     pub category: WebSearchCategory,
@@ -53,7 +56,11 @@ pub(super) struct WebSearchArguments {
 pub(super) struct FetchWebPageArguments {
     pub url: String,
     #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
     pub content_generation: Option<String>,
+    #[serde(default)]
+    pub from_offset: Option<usize>,
 }
 
 pub(super) const DEFAULT_SEARCH_RESULTS: usize = 5;

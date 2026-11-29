@@ -113,13 +113,12 @@ fn fetch_web_page_clamps_its_byte_limit_and_offset_to_their_caps() {
     let (request, notes) = fetch::parse(&json!({
         "url": "https://example.com/",
         "maximumContentBytes": 100001,
-        "fromOffset": 1048577,
-        "contentGeneration": "a".repeat(64)
+        "cursor": format!("{}:1048577", "a".repeat(64)),
     }))
     .unwrap();
     assert_eq!(request.maximum_content_bytes, 100_000);
     assert_eq!(request.from_offset, 1024 * 1024);
-    assert_eq!(notes.notes().len(), 2);
+    assert_eq!(notes.notes().len(), 2, "{:?}", notes.notes());
     let (request, notes) = fetch::parse(&json!({
         "url": "https://example.com/", "maximumContentBytes": 0, "confirmed": true
     }))
@@ -170,11 +169,10 @@ fn omitted_nullable_fields_read_as_null() {
     let fetch_page = json!({
         "url": "https://example.com/",
         "maximumContentBytes": null,
-        "fromOffset": null,
-        "contentGeneration": null
+        "cursor": null
     });
     fetch::parse(&fetch_page).unwrap();
     let mut missing = fetch_page;
-    missing.as_object_mut().unwrap().remove("contentGeneration");
+    missing.as_object_mut().unwrap().remove("cursor");
     fetch::parse(&missing).unwrap();
 }

@@ -80,27 +80,29 @@ impl WebToolKind {
                 json!({"query":query,"maximumResults":{"type":["integer","null"],"minimum":1,"maximum":20}})
             }
             Self::Platform => {
-                json!({"query":query,"platform":{"type":"string","enum":Platform::ALL},"maximumResults":limit})
+                json!({"query":query,"source":{"type":"string","enum":Platform::ALL,"description":"The site or service to search."},"maximumResults":limit})
             }
             Self::Video => {
-                json!({"query":query,"source":{"type":["string","null"],"enum":["auto","bing","duckduckgo",null]},"maximumResults":limit})
+                json!({"query":query,"maximumResults":limit})
             }
             Self::Weather => {
                 json!({"location":query,"days":{"type":["integer","null"],"minimum":1,"maximum":7}})
             }
             Self::Domain => {
-                json!({"query":query,"engine":{"type":"string","enum":DomainEngine::ALL.as_slice()}})
+                json!({"query":query,"source":{"type":"string","enum":DomainEngine::ALL.as_slice(),"description":"The registry, dataset or database to query."}})
             }
             Self::Test => {
                 json!({"query":query,"engines":{"type":["array","null"],"items":{"type":"string","enum":([WebSearchProvider::Auto,WebSearchProvider::Multi].into_iter().chain(WebSearchProvider::ALL.iter().copied()).collect::<Vec<_>>())},"maxItems":41}})
             }
         };
-        let required: Vec<_> = properties
-            .as_object()
-            .into_iter()
-            .flat_map(|o| o.keys())
-            .cloned()
-            .collect();
+        // Only what the tool cannot run without; everything else has a
+        // default the host applies.
+        let required: Vec<&str> = match self {
+            Self::Research => vec!["question"],
+            Self::Weather => vec!["location"],
+            Self::Platform | Self::Domain => vec!["query", "source"],
+            Self::Video | Self::Test | Self::Cache => vec!["query"],
+        };
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }
     fn description(self) -> &'static str {
@@ -216,17 +218,17 @@ impl AgentToolHandler for AuxiliaryWebTool {
                 }
                 WebToolKind::Platform=> {
                     let maximum=clamped_usize(object,"maximumResults",1,50,5,&mut notes)?;
-                    self.service.search_platform(args.platform.ok_or(ToolCallValidationError::InvalidArgument("platform"))?,query,maximum,invocation.cancellation).await.map(|r|json!(r))
+                    self.service.search_platform(source_of(&args)?.platform()?,query,maximum,invocation.cancellation).await.map(|r|json!(r))
                 }
                 WebToolKind::Video=> {
                     let maximum=clamped_usize(object,"maximumResults",1,10,5,&mut notes)?;
-                    self.service.search_video(query,maximum,args.source.unwrap_or_default(),invocation.cancellation).await.map(|r|json!(r))
+                    self.service.search_video(query,maximum,source_of(&args)?.video(),invocation.cancellation).await.map(|r|json!(r))
                 }
                 WebToolKind::Weather=> {
                     let days=clamped_usize(object,"days",1,7,3,&mut notes)?;
                     self.service.weather(query,days,invocation.cancellation).await.map(|r|json!(r))
                 }
-                WebToolKind::Domain=> self.service.search_domain(args.engine.ok_or(ToolCallValidationError::InvalidArgument("engine"))?,query,invocation.cancellation).await.map(|r|json!(r)),
+                WebToolKind::Domain=> self.service.search_domain(source_of(&args)?.domain()?,query,invocation.cancellation).await.map(|r|json!(r)),
                 WebToolKind::Test=> self.service.test_engines(query,args.engines.unwrap_or_default(),invocation.cancellation).await.map(|r|json!({"results":r,"diagnostics":self.service.diagnostics(),"untrusted":true})),
             };
             match result {
@@ -243,8 +245,64 @@ struct Arguments {
     question: Option<String>,
     query: Option<String>,
     location: Option<String>,
+    /// The site, service or dataset this call searches, whichever kind the
+    /// tool is; `platform` and `engine` are the names it had before.
+    source: Option<String>,
     platform: Option<Platform>,
-    source: Option<VideoSource>,
     engine: Option<DomainEngine>,
+    /// The video source, which `source` named before the kinds were unified.
+    video_source: Option<VideoSource>,
     engines: Option<Vec<WebSearchProvider>>,
+}
+
+/// What a call names as the thing it searches: `source`, or the parameter
+/// the kind had before that name.
+struct Source<'a> {
+    name: Option<&'a str>,
+    platform: Option<Platform>,
+    engine: Option<DomainEngine>,
+    video: Option<VideoSource>,
+}
+
+impl Source<'_> {
+    fn platform(self) -> Result<Platform, ToolCallValidationError> {
+        match self.platform {
+            Some(platform) => Ok(platform),
+            None => self
+                .name
+                .and_then(|name| {
+                    Platform::ALL
+                        .iter()
+                        .copied()
+                        .find(|platform| platform.id() == name)
+                })
+                .ok_or(ToolCallValidationError::InvalidArgument("source")),
+        }
+    }
+
+    fn domain(self) -> Result<DomainEngine, ToolCallValidationError> {
+        match self.engine {
+            Some(engine) => Ok(engine),
+            None => self
+                .name
+                .and_then(|name| serde_json::from_value(json!(name)).ok())
+                .ok_or(ToolCallValidationError::InvalidArgument("source")),
+        }
+    }
+
+    /// A source a video search does not name falls back to `auto`, which is
+    /// what it always did.
+    fn video(self) -> VideoSource {
+        self.video.unwrap_or_default()
+    }
+}
+
+/// The `source` of a call, with the names the kinds had before it.
+fn source_of(args: &Arguments) -> Result<Source<'_>, ToolCallValidationError> {
+    Ok(Source {
+        name: args.source.as_deref(),
+        platform: args.platform,
+        engine: args.engine,
+        video: args.video_source,
+    })
 }
