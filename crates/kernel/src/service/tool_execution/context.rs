@@ -10,6 +10,7 @@ impl AgentService {
         catalog_revision: crate::AgentToolCatalogRevision,
         registration: &crate::AgentPlannedTool,
         tool_plan: &crate::AgentToolPlan,
+        origin: hanafubuki_agent_contracts::ToolCallOrigin,
     ) -> Result<AgentToolInvocationContext, AgentError> {
         self.refresh_session_image_input_capability(identity.session_id)
             .await?;
@@ -19,10 +20,7 @@ impl AgentService {
         })?;
         let cell = self.session(identity.session_id)?;
         let record = cell.lock()?;
-        let origin = match exact_turn(&record, identity.turn_id, identity.generation)?.kind {
-            TurnKind::UserShellCommand(_) => hanafubuki_agent_contracts::ToolCallOrigin::User,
-            TurnKind::Regular => hanafubuki_agent_contracts::ToolCallOrigin::Model,
-        };
+        exact_turn_identity(&record, identity)?;
         Ok(AgentToolInvocationContext {
             session_id: identity.session_id,
             turn_id: identity.turn_id,

@@ -449,6 +449,7 @@ fn validate_turn_boundary_refs(history: &[&ConversationItem]) -> Result<(), Agen
             {
                 awaiting_user = false;
             }
+            ConversationItem::UserShellCommand { .. } if has_turn => {}
             ConversationItem::CompactionSummary { .. }
             | ConversationItem::ProviderCompaction { .. }
             | ConversationItem::SkillContext { .. }

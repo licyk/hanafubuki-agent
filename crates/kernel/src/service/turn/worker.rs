@@ -88,11 +88,25 @@ impl AgentService {
             }
         };
         tokio::pin!(deadline);
+        let (commands, cancellation) = {
+            let cell = self.session(identity.session_id)?;
+            let record = cell.lock()?;
+            let turn = exact_turn(&record, identity.turn_id, identity.generation)?;
+            (turn.shell_commands.clone(), turn.cancellation.clone())
+        };
         let mut deadline_passed = false;
         let mut deadline_cancelled = None;
         loop {
             let loop_result = {
-                let run = self.run_turn(identity, event_sink);
+                let run = async {
+                    let answer = self.run_turn(identity, event_sink).await?;
+                    // Include unfinished user commands in the turn's deadline and cancellation.
+                    let finished = commands.write().await;
+                    if cancellation.is_cancelled() {
+                        return Err(AgentError::Cancelled);
+                    }
+                    Ok((answer, finished))
+                };
                 tokio::pin!(run);
                 loop {
                     tokio::select! {
@@ -107,31 +121,33 @@ impl AgentService {
                 }
             };
             match loop_result {
-                Ok(answer) => match self.finish_completed(identity, answer, event_sink).await {
-                    Err(AgentError::SteeringPending) => {
-                        self.consume_pending_steering(identity, event_sink).await?;
-                        let reasons = std::collections::BTreeSet::from([
-                            AgentFollowUpReason::PendingUserInput,
-                        ]);
-                        let digest = sampling_progress_digest(&[], &[], &reasons);
-                        self.observe_follow_up_progress(identity, digest).await?;
-                        continue;
+                Ok((answer, _finished)) => {
+                    match self.finish_completed(identity, answer, event_sink).await {
+                        Err(AgentError::SteeringPending) => {
+                            self.consume_pending_steering(identity, event_sink).await?;
+                            let reasons = std::collections::BTreeSet::from([
+                                AgentFollowUpReason::PendingUserInput,
+                            ]);
+                            let digest = sampling_progress_digest(&[], &[], &reasons);
+                            self.observe_follow_up_progress(identity, digest).await?;
+                            continue;
+                        }
+                        Err(AgentError::WakeEventsPending) => {
+                            let delivered = self
+                                .consume_pending_wake_events(identity, event_sink)
+                                .await?;
+                            let reasons = std::collections::BTreeSet::from([
+                                AgentFollowUpReason::BackgroundEvents,
+                            ]);
+                            let digest = sampling_progress_digest(&[], &[], &reasons);
+                            let digest =
+                                delivered.map_or(digest, |last| wake_progress_digest(digest, last));
+                            self.observe_follow_up_progress(identity, digest).await?;
+                            continue;
+                        }
+                        result => return result,
                     }
-                    Err(AgentError::WakeEventsPending) => {
-                        let delivered = self
-                            .consume_pending_wake_events(identity, event_sink)
-                            .await?;
-                        let reasons = std::collections::BTreeSet::from([
-                            AgentFollowUpReason::BackgroundEvents,
-                        ]);
-                        let digest = sampling_progress_digest(&[], &[], &reasons);
-                        let digest =
-                            delivered.map_or(digest, |last| wake_progress_digest(digest, last));
-                        self.observe_follow_up_progress(identity, digest).await?;
-                        continue;
-                    }
-                    result => return result,
-                },
+                }
                 Err(AgentError::Cancelled) => {
                     if let Some(deadline) = deadline_cancelled {
                         let error = AgentError::TurnDeadlineExceeded { deadline };
@@ -166,7 +182,7 @@ impl AgentService {
         match kind {
             TurnKind::Regular => self.run_loop(identity, event_sink).await.map(Some),
             TurnKind::UserShellCommand(command) => self
-                .run_user_shell_command(identity, command, event_sink)
+                .run_user_shell_command(identity, command, false, event_sink)
                 .await
                 .map(|()| None),
         }

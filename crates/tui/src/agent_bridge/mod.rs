@@ -124,6 +124,7 @@ pub(crate) enum TurnUpdate {
     PlanCompleted,
     PatchPreview(hanafubuki_agent::AgentPatchPreview),
     ToolStarted {
+        user_shell: bool,
         call_id: String,
         name: String,
         subject: Option<String>,
@@ -395,7 +396,19 @@ impl AgentBridge {
                     self.start_turn(session_id, Start::ShellCommand(command));
                     None
                 }
-                (Some(_), true) => Some(start::undelivered_command(&command)),
+                (Some(_), true) => {
+                    let Some(turn) = self.turn else {
+                        return Some(start::undelivered_command(&command));
+                    };
+                    let sink = self.sink();
+                    self.spawn(move |agent| async move {
+                        agent
+                            .run_user_shell_command_in_turn(turn, command, sink)
+                            .await?;
+                        Ok(None)
+                    });
+                    None
+                }
             },
             Op::Steer { id, message } => self.steer(Some(id), message),
             Op::EnsureSession => {

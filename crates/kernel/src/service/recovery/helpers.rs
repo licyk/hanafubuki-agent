@@ -53,6 +53,7 @@ impl AgentService {
         // A turn is never resumed after a restart (it is ended as
         // interrupted), so what it ran is not kept.
         let turn = runtime.turn.map(|turn| TurnRecord {
+            shell_commands: Default::default(),
             kind: TurnKind::Regular,
             id: turn.id,
             generation: turn.generation,

@@ -92,6 +92,7 @@ fn texts(entries: &[Arc<dyn HistoryCell>]) -> Vec<String> {
 
 fn tool_started(chat: &mut ChatWidget, call_id: &str, name: &str, subject: Option<&str>) {
     chat.handle_turn_update(TurnUpdate::ToolStarted {
+        user_shell: false,
         call_id: call_id.to_string(),
         name: name.to_string(),
         subject: subject.map(str::to_string),
@@ -701,7 +702,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
 
 #[test]
 fn a_retired_tool_replays_with_its_recorded_name_and_output() {
-    let (mut chat, _) = chat();
+    let (chat, _) = chat();
     let cells = chat.replayed_cells(vec![ReplayedItem::Tool {
         call_id: "old-list".into(),
         name: "list_tool".into(),

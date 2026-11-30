@@ -37,6 +37,7 @@ impl AgentService {
                 runtime.catalog_revision(),
                 registration,
                 runtime.catalog(),
+                runtime.origin,
             )
             .await?;
         if context.mode == crate::AgentSessionMode::Plan

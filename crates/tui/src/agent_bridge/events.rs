@@ -78,6 +78,7 @@ impl AgentBridge {
                 name,
                 presentation,
             } => TurnUpdate::ToolStarted {
+                user_shell: presentation.action.as_str() == "user_shell_command",
                 call_id,
                 name,
                 subject: presentation.subject,

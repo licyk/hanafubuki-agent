@@ -157,6 +157,15 @@ impl AgentService {
         let Some(cell) = self.inner.sessions.find(identity.session_id) else {
             return Ok(());
         };
+        let commands = {
+            let record = cell.lock()?;
+            let Ok(turn) = exact_turn_identity(&record, identity) else {
+                return Ok(());
+            };
+            turn.cancellation.cancel();
+            turn.shell_commands.clone()
+        };
+        let _finished = commands.write().await;
         self.flush_execution_progress(&cell).await;
         let terminal = {
             let Ok(mut record) = cell.lock_after_persistence().await else {
@@ -213,6 +222,10 @@ impl AgentService {
         identity: TurnIdentity,
         event_sink: Arc<dyn AgentEventSink>,
     ) -> Option<AgentHistoryFollowUp> {
+        exact_turn_identity(record, identity)
+            .ok()?
+            .cancellation
+            .cancel();
         let terminal = self
             .stage_terminal(cell, record, identity, TerminalTransition::cancelled())
             .unwrap_or_else(|error| {

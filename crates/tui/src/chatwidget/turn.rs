@@ -53,10 +53,11 @@ impl ChatWidget {
             TurnUpdate::PlanCompleted => self.finish_plan(),
             TurnUpdate::PatchPreview(preview) => self.on_patch_preview(preview),
             TurnUpdate::ToolStarted {
+                user_shell,
                 call_id,
                 name,
                 subject,
-            } => self.on_tool_started(call_id, name, subject),
+            } => self.on_tool_started(call_id, name, subject, user_shell),
             TurnUpdate::ToolCompleted { call_id, is_error } => {
                 self.on_tool_completed(call_id, is_error)
             }
@@ -208,13 +209,18 @@ impl ChatWidget {
     }
 
     /// Consecutive calls of the same group share an entry.
-    fn on_tool_started(&mut self, call_id: String, name: String, subject: Option<String>) {
+    fn on_tool_started(
+        &mut self,
+        call_id: String,
+        name: String,
+        subject: Option<String>,
+        user_shell: bool,
+    ) {
         self.had_work_activity = true;
         self.restore_working_status();
         let group = ToolGroup::for_name(&name);
         let mut call = history_cell::new_tool_call(call_id.clone(), name, subject);
-        // A `!command`'s turn runs one call: the person's command.
-        if self.user_shell {
+        if user_shell {
             call = call.typed_by_user();
         }
         if let Some(run) = self

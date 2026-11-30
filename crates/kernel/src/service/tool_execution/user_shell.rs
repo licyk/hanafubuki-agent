@@ -1,11 +1,12 @@
 //! A `!command`: the command the person typed, through the planned
 //! `exec_command` tool's handler as the person's own call (its approval is
 //! the person's unless an approval rule asks again), in the turn's sandbox.
-//! Its turn opens with its `UserShellCommand` item, which says it did not
+//! When it starts a turn of its own, that turn opens with its `UserShellCommand` item, which says it did not
 //! finish (all that remains of it when it is interrupted or fails, or the
 //! application stops) until the command's end writes what it did into it,
 //! as a permission review's item is completed in place. The model reads it
-//! from the next request on.
+//! from the next request on. During an active turn a completed command is
+//! appended to that turn instead.
 //!
 //! No model is sampled. The model made no call, so neither a
 //! `ToolCall`/`ToolOutput` pair nor the tool-lifecycle hooks of a model's
@@ -24,10 +25,44 @@ use super::*;
 const EXEC_COMMAND: &str = "exec_command";
 
 impl AgentService {
+    /// Runs a person's command alongside an already admitted turn.
+    pub async fn run_user_shell_command_in_turn(
+        &self,
+        turn: AgentTurnAccepted,
+        command: crate::AgentUserShellCommand,
+        event_sink: &dyn AgentEventSink,
+    ) -> Result<(), AgentError> {
+        let identity = TurnIdentity {
+            session_id: turn.session_id,
+            turn_id: turn.turn_id,
+            generation: turn.generation,
+        };
+        let cell = self.session(identity.session_id)?;
+        let _running = {
+            let record = cell.lock_after_persistence().await?;
+            let turn = exact_turn_identity(&record, identity)?;
+            if turn.phase.is_terminal() || turn.cancellation.is_cancelled() {
+                return Err(AgentError::TurnNotRunning);
+            }
+            if record.settings.config.mode == crate::AgentSessionMode::Plan {
+                return Err(AgentError::InvalidInput(
+                    "`!` commands do not run in Plan mode, whose tools only read".into(),
+                ));
+            }
+            turn.shell_commands
+                .clone()
+                .try_read_owned()
+                .map_err(|_| AgentError::TurnNotRunning)?
+        };
+        self.run_user_shell_command(identity, command, true, event_sink)
+            .await
+    }
+
     pub(in crate::service) async fn run_user_shell_command(
         &self,
         identity: TurnIdentity,
         command: crate::AgentUserShellCommand,
+        auxiliary: bool,
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
         let (catalog_context, cancellation) = {
@@ -35,7 +70,7 @@ impl AgentService {
             let record = cell.lock_after_persistence().await?;
             let turn = exact_turn_identity(&record, identity)?;
             (
-                tool_catalog_context(&record, identity, 1)?,
+                tool_catalog_context(&record, identity, turn.sampling_step.max(1))?,
                 turn.cancellation.clone(),
             )
         };
@@ -48,11 +83,16 @@ impl AgentService {
             })?;
         self.reserve_tool_invocations(identity, 1).await?;
         let maximum_in_flight = self.turn_budget_policy(identity)?.maximum_in_flight_tools;
-        let runtime = crate::ToolCallRuntime::new(plan, maximum_in_flight)
+        let mut runtime = crate::ToolCallRuntime::new(plan, maximum_in_flight)
             .map_err(|error| AgentError::Protocol(error.to_string()))?;
+        runtime.origin = hanafubuki_agent_contracts::ToolCallOrigin::User;
         let call = ModelToolCall {
             item_id: String::new(),
-            call_id: user_shell_call_id(identity.turn_id),
+            call_id: if auxiliary {
+                format!("{USER_SHELL_CALL_PREFIX}{}", uuid::Uuid::now_v7())
+            } else {
+                user_shell_call_id(identity.turn_id)
+            },
             namespace: None,
             name: EXEC_COMMAND.to_string(),
             arguments: json!({ "cmd": command.command, "workdir": command.workdir }),
@@ -66,17 +106,19 @@ impl AgentService {
             ));
         };
         let presenters = &self.inner.registries.tool_presenters;
-        self.set_phase_and_emit(
-            identity,
-            AgentTurnPhase::RunningTools,
-            AgentEventKind::ToolStarted {
-                call_id: call.call_id.clone(),
-                name: disposition.tool_name(&call).to_string(),
-                presentation: disposition.presentation(presenters, &call),
-            },
-            event_sink,
-        )
-        .await?;
+        let mut presentation = disposition.presentation(presenters, &call);
+        presentation.action = hanafubuki_agent_contracts::AgentActivityAction::USER_SHELL_COMMAND;
+        let event = AgentEventKind::ToolStarted {
+            call_id: call.call_id.clone(),
+            name: disposition.tool_name(&call).to_string(),
+            presentation,
+        };
+        if auxiliary {
+            self.emit(identity, event, event_sink).await?;
+        } else {
+            self.set_phase_and_emit(identity, AgentTurnPhase::RunningTools, event, event_sink)
+                .await?;
+        }
         let started = Instant::now();
         let normalized = super::scheduler::normalized_call(&call, registration);
         let output = self
@@ -116,7 +158,11 @@ impl AgentService {
             event_sink,
         )
         .await?;
-        self.complete_user_shell_command(identity, item).await?;
+        if auxiliary {
+            self.commit_history(identity, &[item], event_sink).await?;
+        } else {
+            self.complete_user_shell_command(identity, item).await?;
+        }
         self.emit(
             identity,
             AgentEventKind::ToolCompleted {
@@ -140,13 +186,14 @@ impl AgentService {
             let mut guard = cell.lock_after_persistence().await?;
             let record = &mut *guard;
             let previous = record.rollback_state();
+            let standalone_id = user_shell_call_id(identity.turn_id);
             let index = record
                 .conversation
                 .history
                 .iter()
                 .rposition(|committed| {
                     committed.turn_id == Some(identity.turn_id)
-                        && matches!(committed.content, ConversationItem::UserShellCommand { .. })
+                        && matches!(&committed.content, ConversationItem::UserShellCommand { call_id, .. } if call_id == &standalone_id)
                 })
                 .ok_or_else(|| {
                     AgentError::Persistence("the command's history item is missing".to_string())

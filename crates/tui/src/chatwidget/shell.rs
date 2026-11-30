@@ -1,12 +1,7 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
 //! A message that starts with `!` (Codex's `submit_shell_command`): the
-//! rest is a command the Agent runs as a turn of its own, with no model, in
-//! the session's sandbox; the model reads what it did with the next
-//! message. `!` alone shows how. One typed during a turn is refused and
-//! stays in the composer, as one with images does — Tab queues it instead,
-//! and it runs when the turn is over. While it runs, a message waits for
-//! it, as Tab queues one.
+//! rest runs in the session sandbox. Enter runs it now, Tab queues it.
 
 use super::ChatWidget;
 use crate::app_event::{AppEvent, Op};
@@ -15,7 +10,6 @@ use crate::user_message::UserMessage;
 
 const USER_SHELL_COMMAND_HELP_TITLE: &str = "Prefix a command with ! to run it locally";
 const USER_SHELL_COMMAND_HELP_HINT: &str = "Example: !ls";
-const TURN_RUNNING: &str = "A turn is running; wait for it or interrupt it first.";
 const NO_IMAGES: &str = "A `!` command takes no images; remove them first.";
 
 impl ChatWidget {
@@ -25,15 +19,8 @@ impl ChatWidget {
         let Some(command) = message.text.strip_prefix('!') else {
             return Some(message);
         };
-        let refusal = if !message.images.is_empty() {
-            Some(NO_IMAGES)
-        } else if self.user_shell || self.bottom_pane.is_task_running() {
-            Some(TURN_RUNNING)
-        } else {
-            None
-        };
-        if let Some(refusal) = refusal {
-            self.add_error_message(refusal.to_string());
+        if !message.images.is_empty() {
+            self.add_error_message(NO_IMAGES.to_string());
             self.bottom_pane.restore_draft(message);
             return None;
         }
@@ -45,7 +32,7 @@ impl ChatWidget {
             ));
             return None;
         }
-        self.user_shell = true;
+        self.user_shell |= !self.bottom_pane.is_task_running();
         self.welcome.dismiss();
         self.session_open = true;
         self.app_event_tx

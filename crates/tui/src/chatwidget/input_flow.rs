@@ -75,7 +75,7 @@ impl ChatWidget {
         // A message that runs now runs its `!` command; one that waits is
         // given the kind the composer saw, so its command runs untaken when
         // the queue reaches it.
-        let message = if queue || self.user_shell {
+        let message = if queue {
             message
         } else {
             match self.submit_shell_command(message) {

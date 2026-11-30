@@ -190,27 +190,14 @@ impl AgentApplicationService {
         command: String,
         event_sink: Arc<dyn AgentEventSink>,
     ) -> Result<AgentTurnAccepted, String> {
-        let command = command.trim().to_string();
-        if command.is_empty() {
-            return Err("a `!` command needs a command after the `!`".to_string());
-        }
         let session = self.activate_provider_session(session_id).await?;
+        let command = self.user_shell_command(session_id, command).await?;
         let permission_mode = self.driver.turn_permission_mode(session_id, None).await?;
         let turn = self
             .driver
             .collect_turn_extensions(session_id, session.mode)
             .await
             .map_err(|error| error.to_string())?;
-        let workdir = Some(
-            self.driver
-                .workspace_roots_async(session_id)
-                .await
-                .map_err(|error| error.to_string())?
-                .primary()
-                .clone(),
-        )
-        .and_then(|directory| ResolvedPath::resolve(directory).ok())
-        .map(|directory| directory.native_text().to_string());
         let core = self.core.clone();
         hanafubuki_agent_foundation::blocking::run_blocking_operation(
             self.blocking.as_ref(),
@@ -218,7 +205,7 @@ impl AgentApplicationService {
             move || {
                 core.submit_user_shell_command_with_sink(
                     session_id,
-                    AgentUserShellCommand { command, workdir },
+                    command,
                     permission_mode,
                     turn,
                     event_sink,
@@ -227,6 +214,40 @@ impl AgentApplicationService {
             },
         )
         .await?
+    }
+
+    /// Runs a user command in the sandbox of the identified active turn.
+    pub async fn run_user_shell_command_in_turn(
+        &self,
+        turn: AgentTurnAccepted,
+        command: String,
+        event_sink: Arc<dyn AgentEventSink>,
+    ) -> Result<(), String> {
+        let command = self.user_shell_command(turn.session_id, command).await?;
+        self.core
+            .run_user_shell_command_in_turn(turn, command, event_sink.as_ref())
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn user_shell_command(
+        &self,
+        session_id: AgentSessionId,
+        command: String,
+    ) -> Result<AgentUserShellCommand, String> {
+        let command = command.trim().to_string();
+        if command.is_empty() {
+            return Err("a `!` command needs a command after the `!`".to_string());
+        }
+        let roots = self
+            .driver
+            .workspace_roots_async(session_id)
+            .await
+            .map_err(|error| error.to_string())?;
+        let workdir = ResolvedPath::resolve(roots.primary())
+            .ok()
+            .map(|directory| directory.native_text().to_string());
+        Ok(AgentUserShellCommand { command, workdir })
     }
 
     pub async fn steer_turn_with_sink(

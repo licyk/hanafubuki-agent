@@ -1,7 +1,7 @@
 //! `!command`s end to end over the standalone Agent: the command runs as a
 //! turn that asks no model and shows as `You ran`, the next message's
 //! request carries it, and a resumed session replays it; `!` alone says
-//! how; a turn running refuses one and keeps it in the composer; a message
+//! how; Enter runs one during a turn and Tab queues it; a message
 //! sent while one runs waits for it; Esc stops it. The commands are ones
 //! every platform's default shell runs (`echo`, `sleep`: PowerShell on
 //! Windows).
@@ -83,12 +83,15 @@ fn a_shell_command_runs_without_the_model_and_the_next_message_carries_it() {
 }
 
 #[test]
-fn a_bare_bang_says_how_and_a_running_turn_refuses_a_command() {
+fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
     let mut harness = Harness::start_timed(
-        vec![(
-            [HOLD.as_bytes(), &assistant_events("Slow answer.")].concat(),
-            Duration::ZERO,
-        )],
+        vec![
+            (
+                [HOLD.as_bytes(), &assistant_events("Slow answer.")].concat(),
+                Duration::ZERO,
+            ),
+            (assistant_events("Both commands recorded."), Duration::ZERO),
+        ],
         true,
         TranscriptMode::Terminal,
     );
@@ -103,10 +106,28 @@ fn a_bare_bang_says_how_and_a_running_turn_refuses_a_command() {
     harness.pump_until("the model request to arrive", |harness| {
         !harness.server.requests().is_empty()
     });
-    harness.type_and_submit("!echo too-early");
-    harness.pump_until_screen_shows("A turn is running; wait for it or interrupt it first.");
-    harness.pump_until_screen_shows("› !echo too-early");
+    harness.type_without_sending("!echo queued-marker");
+    harness.key(KeyCode::Tab);
+    harness.pump_until_screen_shows("Queued follow-up inputs");
+    harness.type_and_submit("!echo immediate-marker");
+    harness.pump_until(
+        "command output while the model request is pending",
+        |harness| has_output_row(&harness.screen(), "immediate-marker"),
+    );
+    harness.pump_until_screen_shows("You ran echo immediate-marker");
+    assert!(!has_output_row(&harness.screen(), "queued-marker"));
+    assert!(harness.app.chat_widget.is_task_running());
     assert_eq!(harness.request_bodies().len(), 1);
+    harness.server.hold.notify_one();
+    harness.pump_until_screen_shows("You ran echo queued-marker");
+    harness.pump_until_turn_ends();
+    assert!(has_output_row(&harness.transcript(), "queued-marker"));
+    assert_eq!(harness.request_bodies().len(), 1);
+    harness.type_and_submit("What ran?");
+    harness.pump_until_screen_shows("Both commands recorded.");
+    let bodies = harness.request_bodies();
+    assert!(bodies[1].contains("echo immediate-marker"));
+    assert!(bodies[1].contains("echo queued-marker"));
 }
 
 #[test]
@@ -136,4 +157,25 @@ fn a_message_waits_for_the_command_and_esc_stops_one() {
         !transcript.contains("tell the model what to do differently"),
         "{transcript}"
     );
+}
+
+#[test]
+fn an_active_shell_command_can_be_interrupted_after_the_model_answers() {
+    let mut harness = Harness::start(vec![[
+        HOLD.as_bytes(),
+        &assistant_events("Finished sampling."),
+    ]
+    .concat()]);
+    harness.type_and_submit("Wait for me.");
+    harness.pump_until("the model request", |harness| {
+        !harness.server.requests().is_empty()
+    });
+    harness.type_and_submit("!sleep 120");
+    harness.pump_until_screen_shows("Running sleep 120");
+    harness.server.hold.notify_one();
+    harness.pump_until_screen_shows("Finished sampling.");
+    assert!(harness.app.chat_widget.is_task_running());
+    harness.key(KeyCode::Esc);
+    harness.pump_until_turn_ends();
+    assert_eq!(harness.request_bodies().len(), 1);
 }

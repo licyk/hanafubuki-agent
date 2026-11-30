@@ -20,6 +20,7 @@ impl AgentActivityAction {
     pub const CHECKING_CONTINUATION: Self = Self::fixed("checking_continuation");
     pub const UPDATE_PLAN: Self = Self::fixed("update_plan");
     pub const REQUEST_USER_INPUT: Self = Self::fixed("request_user_input");
+    pub const USER_SHELL_COMMAND: Self = Self::fixed("user_shell_command");
     /// A tool that names no action of its own.
     pub const USE_TOOL: Self = Self::fixed("use_tool");
     pub const UNKNOWN: Self = Self::fixed("unknown");
