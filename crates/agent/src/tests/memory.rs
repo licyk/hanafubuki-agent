@@ -830,10 +830,7 @@ async fn an_unavailable_v1_store_allows_a_turn_and_v2_generation() {
         assert!(Instant::now() < deadline, "V2 was never opened");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert_eq!(
-        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
-        []
-    );
+    crate::test_support::shutdown_service(service).await;
     std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }
 
@@ -867,10 +864,8 @@ async fn automatic_version_preserves_existing_memory_and_pins_a_sessions_read_vi
         memory.session_version(session.id, &settings),
         MemoryVersion::V2
     );
-    assert_eq!(
-        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
-        []
-    );
+    drop(memory);
+    crate::test_support::shutdown_service(service).await;
     std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }
 
@@ -944,9 +939,6 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
         }
         assert_eq!(repo.status(true).unwrap().phase_one_count, 1);
     }
-    assert_eq!(
-        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
-        []
-    );
+    crate::test_support::shutdown_service(service).await;
     std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }
