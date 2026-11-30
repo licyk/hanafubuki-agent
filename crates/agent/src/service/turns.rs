@@ -37,12 +37,21 @@ impl AgentApplicationService {
         input: AgentTurnInput,
     ) -> Result<AgentTurnOutcome, AgentError> {
         self.host.ensure_started().await;
-        // Keep the sampling and tool loop's future off the embedding caller's stack.
-        Box::pin(
-            self.driver
-                .run_turn(session_id, input, Arc::new(crate::session_driver::Discard)),
-        )
-        .await
+        // Poll the turn on the runtime: boxing its future alone still runs the
+        // nested tool pipeline on the host's (1 MiB on Windows) main stack.
+        // Dropping the awaiting host call also aborts the turn task.
+        let driver = self.driver.clone();
+        let mut task = tokio::task::JoinSet::new();
+        task.spawn(async move {
+            driver
+                .run_turn(session_id, input, Arc::new(crate::session_driver::Discard))
+                .await
+        });
+        match task.join_next().await.expect("one turn task was spawned") {
+            Ok(outcome) => outcome,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(_) => Err(AgentError::Cancelled),
+        }
     }
 
     pub async fn submit_turn_with_sink(
