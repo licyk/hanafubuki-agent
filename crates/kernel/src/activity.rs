@@ -198,6 +198,7 @@ impl AgentActivityTracker {
             | AgentEventKind::ReasoningUpdated { .. }
             | AgentEventKind::ReasoningStarted { .. }
             | AgentEventKind::ReasoningDelta { .. }
+            | AgentEventKind::ToolInputPreview { .. }
             | AgentEventKind::ReasoningCompleted { .. }
             | AgentEventKind::ProposedPlanStarted { .. }
             | AgentEventKind::ProposedPlanDelta { .. }

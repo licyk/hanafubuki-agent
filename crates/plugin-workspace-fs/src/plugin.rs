@@ -12,7 +12,7 @@ use crate::tool::{FsTool, FsToolKind};
 /// workspace roots and the protected application directories) the host
 /// resolved.
 pub fn workspace_fs_plugin(files: WorkspaceFsService) -> PluginDef {
-    PluginDef::new(move |ctx: Context, _| {
+    PluginDef::new(move |ctx: Context, options: serde_json::Value| {
         let files = files.clone();
         async move {
             let tools = ctx.get::<ToolRegistry>()?;
@@ -23,7 +23,12 @@ pub fn workspace_fs_plugin(files: WorkspaceFsService) -> PluginDef {
                     .map_err(kardia_core::Error::new)?;
                 tools.register(Arc::new(tool))?;
             }
-            presenters.register(Arc::new(FsPresenter))?;
+            presenters.register(Arc::new(FsPresenter {
+                streaming: options
+                    .get("applyPatchStreamingEvents")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or_default(),
+            }))?;
             Ok(())
         }
     })

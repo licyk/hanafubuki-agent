@@ -18,7 +18,7 @@ use crate::streaming::controller::{
 
 impl ChatWidget {
     pub(super) fn on_message_delta(&mut self, delta: String) {
-        self.restore_retry_status_header();
+        self.restore_working_status();
         if self.stream_controller.is_none() {
             self.stream_controller = Some(StreamController::new(
                 self.stream_width(2),
@@ -35,7 +35,7 @@ impl ChatWidget {
     }
 
     pub(super) fn on_plan_delta(&mut self, delta: String) {
-        self.restore_retry_status_header();
+        self.restore_working_status();
         if self.plan_stream_controller.is_none() {
             self.plan_stream_controller = Some(PlanStreamController::new(
                 self.stream_width(4),

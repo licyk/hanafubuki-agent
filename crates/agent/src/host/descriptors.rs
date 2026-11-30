@@ -74,7 +74,17 @@ pub fn agent_plugin_descriptors() -> Vec<AgentPluginDescriptor> {
         row(
             "workspace-fs",
             "Listing, searching, reading and editing the workspace's files",
-        ),
+        )
+        .with_options(PluginOptionSchema {
+            options: vec![SettingSpec {
+                default: Some(SettingValue::Boolean(false)),
+                ..SettingSpec::new(
+                    "applyPatchStreamingEvents",
+                    "Preview patches while the model writes them",
+                    SettingKind::Boolean,
+                )
+            }],
+        }),
         row(
             "view-image",
             "Showing the model an image from the workspace",

@@ -69,6 +69,10 @@ impl AgentBridge {
             AgentEventKind::AssistantMessageCompleted { .. } => TurnUpdate::MessageCompleted,
             AgentEventKind::ProposedPlanDelta { delta, .. } => TurnUpdate::PlanDelta(delta),
             AgentEventKind::ProposedPlanCompleted { .. } => TurnUpdate::PlanCompleted,
+            AgentEventKind::ToolInputPreview {
+                display: hanafubuki_agent::AgentToolDisplay::Patch { preview },
+                ..
+            } => TurnUpdate::PatchPreview(preview),
             AgentEventKind::ToolStarted {
                 call_id,
                 name,

@@ -6,6 +6,8 @@ use hanafubuki_agent_mcp::{McpApprovalPolicy, McpTransportConfig};
 
 use super::*;
 
+mod pipeline_options;
+
 fn done(service: AgentApplicationService, paths: TestPaths) {
     let _ = service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE);
     let _ = std::fs::remove_dir_all(paths.app_data_dir);

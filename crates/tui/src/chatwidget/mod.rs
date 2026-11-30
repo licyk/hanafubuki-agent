@@ -100,9 +100,8 @@ pub(crate) struct ChatWidget {
     adaptive_chunking: AdaptiveChunkingPolicy,
     last_rendered_width: Cell<Option<usize>>,
     had_work_activity: bool,
-    /// The status line while a model request is retried, kept until the
-    /// retry gets an answer.
-    retry_status_header: Option<String>,
+    /// A retry or preview temporarily replaced the working status.
+    transient_status: bool,
     quit_shortcut_expires_at: Option<Instant>,
     quit_shortcut_key: Option<KeyBinding>,
     directory: String,
@@ -177,7 +176,7 @@ impl ChatWidget {
             adaptive_chunking: AdaptiveChunkingPolicy::default(),
             last_rendered_width: Cell::new(None),
             had_work_activity: false,
-            retry_status_header: None,
+            transient_status: false,
             quit_shortcut_expires_at: None,
             quit_shortcut_key: None,
             directory,

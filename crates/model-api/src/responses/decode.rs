@@ -30,6 +30,13 @@ pub(super) fn decode_sse_event(
             metadata: metadata.clone(),
         })),
         "response.output_item.added" => decode_output_item_added(&value).map(Some),
+        "response.custom_tool_call_input.delta" => Ok(value["item_id"]
+            .as_str()
+            .zip(value["delta"].as_str())
+            .map(|(id, delta)| ModelEvent::FreeformInputDelta {
+                item_id: id.to_owned(),
+                delta: delta.to_owned(),
+            })),
         "response.output_text.delta" => Ok(Some(ModelEvent::AssistantTextDelta {
             item_id: required_string(&value, &["item_id"], "output item id")?,
             delta: required_string(&value, &["delta"], "output text delta")?,

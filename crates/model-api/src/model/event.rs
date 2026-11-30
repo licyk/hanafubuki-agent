@@ -12,6 +12,10 @@ pub enum ModelEvent {
     OutputItemAdded {
         item: ModelOutputItem,
     },
+    FreeformInputDelta {
+        item_id: String,
+        delta: String,
+    },
     AssistantTextDelta {
         item_id: String,
         delta: String,

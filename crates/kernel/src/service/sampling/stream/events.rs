@@ -131,6 +131,7 @@ impl AgentService {
                     .await?;
                 }
             }
+            ModelEvent::FreeformInputDelta { .. } => {}
             ModelEvent::AssistantTextDelta { item_id, delta } => {
                 self.assistant_text_delta(identity, response, item_id, delta, event_sink)
                     .await?;

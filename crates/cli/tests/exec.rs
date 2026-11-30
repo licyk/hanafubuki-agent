@@ -845,3 +845,71 @@ fn a_sub_agents_question_without_a_terminal_closes_it() {
     assert_eq!(parent.request_count(), 3, "the close wakes the parent");
     assert_eq!(children.request_count(), 1);
 }
+
+#[test]
+fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
+    use serde_json::json;
+
+    for enabled in [false, true] {
+        let prefix = "*** Begin Patch\n*** Add File: draft.txt\n+draft\n";
+        let final_patch = "*** Begin Patch\n*** Add File: final.txt\n+finished\n*** End Patch";
+        let item = json!({"id":"patch-item","call_id":"patch-call","name":"apply_patch","type":"custom_tool_call"});
+        let mut done = item.clone();
+        done["input"] = json!(final_patch);
+        let events = [
+            json!({"type":"response.created","response":{"id":"r"}}),
+            json!({"type":"response.output_item.added","item":item}),
+            json!({"type":"response.custom_tool_call_input.delta","item_id":"patch-item","delta":prefix}),
+            json!({"type":"response.output_item.done","item":done}),
+            json!({"type":"response.completed","response":{"id":"r","end_turn":false}}),
+        ];
+        let stream = events
+            .iter()
+            .map(|event| format!("data: {event}\n\n"))
+            .collect::<String>();
+        let model = Model::start(vec![stream.into_bytes(), assistant_events("Done.")]);
+        let home = Home::new().with_provider(&model.server.base_url);
+        if enabled {
+            home.run(&[
+                "config",
+                "set",
+                "pluginOptions.workspace-fs.applyPatchStreamingEvents",
+                "true",
+            ])
+            .expect(0);
+        }
+        let output = home
+            .run(&[
+                "--permission-mode",
+                "full-access",
+                "exec",
+                "--json",
+                "Apply the patch",
+            ])
+            .expect(0)
+            .stdout();
+        let previews: Vec<_> = output
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|event| event["kind"]["type"] == "tool_input_preview")
+            .collect();
+        if enabled {
+            assert_eq!(previews[0]["kind"]["callId"], "patch-call");
+            assert_eq!(
+                previews[0]["kind"]["display"]["preview"]["files"][0]["path"],
+                "draft.txt"
+            );
+            assert_eq!(
+                previews.last().unwrap()["kind"]["display"]["preview"]["files"][0]["path"],
+                "final.txt"
+            );
+        } else {
+            assert!(previews.is_empty());
+        }
+        assert!(!home.cwd.join("draft.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(home.cwd.join("final.txt")).unwrap(),
+            "finished\n"
+        );
+    }
+}

@@ -98,6 +98,10 @@ pub enum AgentEventKind {
         message_id: AgentMessageId,
         delta: String,
     },
+    ToolInputPreview {
+        call_id: String,
+        display: hanafubuki_agent_contracts::AgentToolDisplay,
+    },
     ProposedPlanStarted {
         message_id: AgentMessageId,
         sampling_step: u32,

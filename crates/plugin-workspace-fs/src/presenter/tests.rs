@@ -3,6 +3,8 @@ use serde_json::json;
 
 use super::*;
 
+const PRESENTER: FsPresenter = FsPresenter { streaming: true };
+
 const PATCH: &str = "*** Begin Patch\n*** Update File: src/lib.rs\n@@\n-old\n+new\n*** Add File: src/new.rs\n+fn main() {}\n*** End Patch";
 
 fn output(value: Value) -> ToolOutput {
@@ -23,18 +25,17 @@ fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
         }
         output(read)
     };
-    let start_line = |output: &ToolOutput| match FsPresenter.display(READ_FILE, &arguments, output)
-    {
+    let start_line = |output: &ToolOutput| match PRESENTER.display(READ_FILE, &arguments, output) {
         Some(AgentToolDisplay::FileRead { start_line, .. }) => start_line,
         other => panic!("a read shows as one: {other:?}"),
     };
 
     assert_eq!(
-        FsPresenter.subject(READ_FILE, &arguments).as_deref(),
+        PRESENTER.subject(READ_FILE, &arguments).as_deref(),
         Some("src/lib.rs")
     );
     assert_eq!(
-        FsPresenter.display(READ_FILE, &arguments, &read(0, Some(1))),
+        PRESENTER.display(READ_FILE, &arguments, &read(0, Some(1))),
         Some(AgentToolDisplay::FileRead {
             path: "/w/src/lib.rs".to_string(),
             start_line: Some(1),
@@ -59,7 +60,7 @@ fn a_listing_and_a_search_show_their_entries_and_matches() {
         ]
     }));
     assert_eq!(
-        FsPresenter.display(LIST_DIRECTORY, &json!({ "path": "src" }), &listing),
+        PRESENTER.display(LIST_DIRECTORY, &json!({ "path": "src" }), &listing),
         Some(AgentToolDisplay::Listing {
             path: "/w/src".to_string(),
             entries: vec![
@@ -85,11 +86,11 @@ fn a_listing_and_a_search_show_their_entries_and_matches() {
         "matches": [{ "path": "src/main.rs", "line": 7, "column": 1, "preview": "fn main() {" }]
     }));
     assert_eq!(
-        FsPresenter.subject(SEARCH_TEXT, &search).as_deref(),
+        PRESENTER.subject(SEARCH_TEXT, &search).as_deref(),
         Some("\"fn main\" in src")
     );
     assert_eq!(
-        FsPresenter.display(SEARCH_TEXT, &search, &found),
+        PRESENTER.display(SEARCH_TEXT, &search, &found),
         Some(AgentToolDisplay::Search {
             query: "fn main".to_string(),
             path: Some("/w/src".to_string()),
@@ -109,11 +110,11 @@ fn a_patch_shows_its_diff_from_a_function_or_a_freeform_call() {
         output(json!({ "type": "patch_applied", "added": [], "modified": [], "deleted": [] }));
     for arguments in [json!({ "patch": PATCH }), Value::String(PATCH.to_string())] {
         assert_eq!(
-            FsPresenter.subject(APPLY_PATCH, &arguments).as_deref(),
+            PRESENTER.subject(APPLY_PATCH, &arguments).as_deref(),
             Some("src/lib.rs and 1 more")
         );
         let Some(AgentToolDisplay::Patch { preview }) =
-            FsPresenter.display(APPLY_PATCH, &arguments, &applied)
+            PRESENTER.display(APPLY_PATCH, &arguments, &applied)
         else {
             panic!("a patch shows its diff");
         };
@@ -138,7 +139,7 @@ fn a_failed_patch_takes_the_fallback_so_its_reason_shows() {
         "error": "file preimage no longer matches the approved patch: src/lib.rs"
     }))
     .output;
-    assert_eq!(FsPresenter.display(APPLY_PATCH, &arguments, &output), None);
+    assert_eq!(PRESENTER.display(APPLY_PATCH, &arguments, &output), None);
 }
 
 #[test]
@@ -148,11 +149,11 @@ fn a_move_and_a_delete_name_their_paths_and_an_error_takes_the_fallback() {
         "type": "path_moved", "source": "/w/a.txt", "destination": "/w/b.txt", "kind": "file"
     }));
     assert_eq!(
-        FsPresenter.subject(MOVE_PATH, &moving).as_deref(),
+        PRESENTER.subject(MOVE_PATH, &moving).as_deref(),
         Some("a.txt → b.txt")
     );
     assert_eq!(
-        FsPresenter.display(MOVE_PATH, &moving, &moved),
+        PRESENTER.display(MOVE_PATH, &moving, &moved),
         Some(AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Moved,
             paths: vec!["/w/a.txt".to_string(), "/w/b.txt".to_string()],
@@ -163,12 +164,26 @@ fn a_move_and_a_delete_name_their_paths_and_an_error_takes_the_fallback() {
         "type": "path_deleted", "path": "/w/old", "kind": "directory", "bytes": null, "sha256": null
     }));
     assert_eq!(
-        FsPresenter.display(DELETE_PATH, &deleting, &deleted),
+        PRESENTER.display(DELETE_PATH, &deleting, &deleted),
         Some(AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Deleted,
             paths: vec!["/w/old".to_string()],
         })
     );
     let failed = ToolResult::model_visible_error(json!({ "error": "path missing" })).output;
-    assert_eq!(FsPresenter.display(DELETE_PATH, &deleting, &failed), None);
+    assert_eq!(PRESENTER.display(DELETE_PATH, &deleting, &failed), None);
+}
+
+#[test]
+fn only_complete_patch_lines_appear_while_streaming() {
+    assert!(!FsPresenter { streaming: false }.streams_input(APPLY_PATCH));
+    assert!(PRESENTER.streams_input(APPLY_PATCH));
+    assert!(!PRESENTER.streams_input(READ_FILE));
+    assert!(PRESENTER.input_preview("*** Begin Pa").is_none());
+    let input = "*** Begin Patch\n*** Add File: note.txt\n+one\n+incom";
+    let Some(AgentToolDisplay::Patch { preview }) = PRESENTER.input_preview(input) else {
+        panic!("missing provisional diff")
+    };
+    assert_eq!(preview.files[0].added, 1);
+    assert_eq!(preview.files[0].lines[0].text, "one");
 }

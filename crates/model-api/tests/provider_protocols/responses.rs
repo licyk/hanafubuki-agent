@@ -130,6 +130,7 @@ async fn responses_roundtrips_freeform_custom_tool_calls_and_outputs() {
     let payload = format!(
         "data: {{\"type\":\"response.created\",\"response\":{{\"id\":\"response-custom\"}}}}\n\n\
          data: {{\"type\":\"response.output_item.added\",\"item\":{{\"type\":\"custom_tool_call\",\"id\":\"custom-item\",\"call_id\":\"custom-call\",\"name\":\"apply_patch\",\"input\":\"\"}}}}\n\n\
+         data: {{\"type\":\"response.custom_tool_call_input.delta\",\"item_id\":\"custom-item\",\"delta\":\"*** Begin Patch\"}}\n\n\
          data: {{\"type\":\"response.output_item.done\",\"item\":{{\"type\":\"custom_tool_call\",\"id\":\"custom-item\",\"call_id\":\"custom-call\",\"name\":\"apply_patch\",\"input\":{}}}}}\n\n\
          data: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"response-custom\",\"end_turn\":false}}}}\n\n\
          data: [DONE]\n\n",
@@ -161,6 +162,7 @@ async fn responses_roundtrips_freeform_custom_tool_calls_and_outputs() {
     })];
 
     let events = collect_request(&transport, request).await;
+    assert!(events.iter().any(|event| matches!(event, ModelEvent::FreeformInputDelta { item_id, delta } if item_id == "custom-item" && delta == "*** Begin Patch")));
     assert!(events.iter().any(|event| matches!(
         event,
         ModelEvent::OutputItemCompleted {

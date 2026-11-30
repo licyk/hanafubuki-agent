@@ -114,7 +114,11 @@ pub(crate) fn agent_plugin_manifest(
                 serde_json::to_value(config).map_err(|error| error.to_string())
             },
         ),
-        AgentPluginRow::unconfigured(Capability, workspace_fs_plugin(inputs.files.clone())),
+        AgentPluginRow::from_settings(
+            Capability,
+            workspace_fs_plugin(inputs.files.clone()),
+            |settings| settings.options_value("workspace-fs"),
+        ),
         AgentPluginRow::unconfigured(Capability, view_image_plugin(inputs.files.clone())),
         AgentPluginRow::from_settings(
             Capability,

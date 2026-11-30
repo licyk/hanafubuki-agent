@@ -15,7 +15,9 @@ use hanafubuki_agent_workspace_fs::{
 };
 use serde_json::Value;
 
-pub(crate) struct FsPresenter;
+pub(crate) struct FsPresenter {
+    pub(crate) streaming: bool,
+}
 
 const LIST_DIRECTORY: &str = "list_directory";
 const SEARCH_TEXT: &str = "search_text";
@@ -34,6 +36,23 @@ impl AgentToolPresenter for FsPresenter {
             MOVE_PATH,
             DELETE_PATH,
         ]
+    }
+
+    fn streams_input(&self, tool: &str) -> bool {
+        self.streaming && tool == APPLY_PATCH
+    }
+
+    fn input_preview(&self, input: &str) -> Option<AgentToolDisplay> {
+        let complete = if input.trim_end().lines().next_back() == Some("*** End Patch") {
+            input.to_owned()
+        } else {
+            let (lines, _) = input.rsplit_once('\n')?;
+            format!("{lines}\n*** End Patch")
+        };
+        let preview = preview_patch(&complete);
+        (!preview.files.is_empty()).then(|| AgentToolDisplay::Patch {
+            preview: agent_preview(preview),
+        })
     }
 
     fn subject(&self, tool: &str, arguments: &Value) -> Option<String> {

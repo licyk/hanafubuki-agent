@@ -2,6 +2,7 @@ use super::*;
 
 mod events;
 mod finalize;
+mod preview;
 mod reasoning;
 
 use events::stream_event;
@@ -99,6 +100,7 @@ impl AgentService {
             memory: memory.clone(),
             incomplete: None,
         };
+        let mut previews = preview::InputPreviews::default();
         let (end_turn, completed_usage) = loop {
             let stream_idle_timeout = self
                 .turn_budget_policy(identity)?
@@ -117,6 +119,14 @@ impl AgentService {
                 })?;
             let event = stream_event(event, &response)?;
             self.check_cancelled(identity)?;
+            if let Some(update) = previews.observe(
+                &event,
+                &tool_plan,
+                &self.inner.registries.tool_presenters,
+                self.inner.limits.maximum_tool_argument_bytes,
+            ) {
+                self.emit(identity, update, event_sink).await?;
+            }
             if let Some(completion) = self
                 .apply_model_event(identity, &mut response, event, event_sink)
                 .await?

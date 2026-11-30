@@ -51,6 +51,7 @@ impl ChatWidget {
             TurnUpdate::MessageCompleted => self.finish_message(),
             TurnUpdate::PlanDelta(delta) => self.on_plan_delta(delta),
             TurnUpdate::PlanCompleted => self.finish_plan(),
+            TurnUpdate::PatchPreview(preview) => self.on_patch_preview(preview),
             TurnUpdate::ToolStarted {
                 call_id,
                 name,
@@ -90,7 +91,7 @@ impl ChatWidget {
             }
             TurnUpdate::Undelivered(text) => self.on_undelivered(text),
             TurnUpdate::Retry(header) => {
-                self.retry_status_header = Some(header.clone());
+                self.transient_status = true;
                 self.bottom_pane.update_status(header, None);
             }
             TurnUpdate::Work(work) => self.on_work(work),
@@ -151,7 +152,7 @@ impl ChatWidget {
         self.quit_shortcut_key = None;
         self.bottom_pane.set_task_running(true);
         self.bottom_pane.set_interrupt_hint_visible(true);
-        self.retry_status_header = None;
+        self.transient_status = false;
         self.had_work_activity = false;
         self.finish_plan();
         self.bottom_pane.update_status(WORKING.to_string(), None);
@@ -159,7 +160,7 @@ impl ChatWidget {
     }
 
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
-        self.restore_retry_status_header();
+        self.restore_working_status();
         let cell = LiveCell::new(ThinkingCell::live(reasoning_id));
         self.insert_live_entry(cell.clone());
         self.live_thinking.push((reasoning_id, cell));
@@ -178,9 +179,38 @@ impl ChatWidget {
         self.complete_live_entry(cell);
     }
 
+    fn on_patch_preview(&mut self, preview: hanafubuki_agent::AgentPatchPreview) {
+        if let Some(file) = preview.files.last() {
+            use hanafubuki_agent::AgentPatchLineKind;
+            let tail = &file.lines[file.lines.len().saturating_sub(3)..];
+            let details = tail
+                .iter()
+                .map(|line| {
+                    let prefix = match line.kind {
+                        AgentPatchLineKind::Added => "+",
+                        AgentPatchLineKind::Removed => "-",
+                        AgentPatchLineKind::Context => " ",
+                        _ => "",
+                    };
+                    format!("{prefix}{}", line.text)
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            self.transient_status = true;
+            self.bottom_pane.update_status(
+                format!(
+                    "Previewing {} (+{} -{})",
+                    file.path, file.added, file.removed
+                ),
+                Some(details),
+            );
+        }
+    }
+
     /// Consecutive calls of the same group share an entry.
     fn on_tool_started(&mut self, call_id: String, name: String, subject: Option<String>) {
         self.had_work_activity = true;
+        self.restore_working_status();
         let group = ToolGroup::for_name(&name);
         let mut call = history_cell::new_tool_call(call_id.clone(), name, subject);
         // A `!command`'s turn runs one call: the person's command.
@@ -333,7 +363,7 @@ impl ChatWidget {
         self.finish_async_questions();
         self.bottom_pane.dismiss_all_requests();
         self.bottom_pane.set_task_running(false);
-        self.retry_status_header = None;
+        self.transient_status = false;
         self.had_work_activity = false;
         let user_shell = std::mem::take(&mut self.user_shell);
         let ending = match end {
@@ -362,8 +392,8 @@ impl ChatWidget {
         self.advance_input_queue();
     }
 
-    pub(super) fn restore_retry_status_header(&mut self) {
-        if self.retry_status_header.take().is_some() {
+    pub(super) fn restore_working_status(&mut self) {
+        if std::mem::take(&mut self.transient_status) {
             self.bottom_pane.update_status(WORKING.to_string(), None);
         }
     }

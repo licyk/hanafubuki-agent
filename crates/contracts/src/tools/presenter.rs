@@ -24,6 +24,14 @@ pub trait AgentToolPresenter: Send + Sync + 'static {
     /// The flattened names of the tools this presenter presents.
     fn tools(&self) -> &[&'static str];
 
+    fn streams_input(&self, _tool: &str) -> bool {
+        false
+    }
+
+    fn input_preview(&self, _input: &str) -> Option<AgentToolDisplay> {
+        None
+    }
+
     /// What the call acts on: the command line, the path.
     fn subject(&self, _tool: &str, _arguments: &Value) -> Option<String> {
         None
@@ -119,6 +127,27 @@ impl ToolPresenterRegistry {
             })
             .unwrap_or_else(|| AgentToolDisplay::fallback(output))
             .with_metadata(metadata)
+    }
+
+    pub fn streams_input(&self, tool: &str) -> bool {
+        self.presenter(tool)
+            .and_then(|entry| {
+                entry
+                    .guard(ExtensionPoint::ToolPresenter, |presenter| {
+                        presenter.streams_input(tool)
+                    })
+                    .ok()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn input_preview(&self, tool: &str, input: &str) -> Option<AgentToolDisplay> {
+        self.presenter(tool)?
+            .guard(ExtensionPoint::ToolPresenter, |presenter| {
+                presenter.input_preview(input)
+            })
+            .ok()
+            .flatten()
     }
 
     fn presenter(&self, tool: &str) -> Option<Arc<RegistryEntry<Arc<dyn AgentToolPresenter>>>> {

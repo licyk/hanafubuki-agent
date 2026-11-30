@@ -50,7 +50,7 @@ impl ChatWidget {
         self.plan_stream_controller = None;
         self.bottom_pane.dismiss_all_requests();
         self.bottom_pane.set_task_running(false);
-        self.retry_status_header = None;
+        self.transient_status = false;
         self.had_work_activity = false;
         self.mode = opened.mode;
         self.session_open = opened.session_id.is_some();
