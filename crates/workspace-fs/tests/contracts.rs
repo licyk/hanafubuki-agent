@@ -78,9 +78,9 @@ fn reads_are_unreviewed_and_mutations_require_exact_authorization() {
     let search = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: "tree".to_string(),
         query: "needle".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 10,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
     let WorkspaceFsResult::SearchResults(search_result) = run(&service, &search).unwrap() else {
         panic!("search result")
@@ -340,9 +340,9 @@ fn search_text_uses_ripgrep_style_regexes_and_reports_each_match_column() {
     let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: ".".to_string(),
         query: r"(?i)alpha\s+\d+".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 10,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
 
     let WorkspaceFsResult::SearchResults(result) = run(&service, &request).unwrap() else {
@@ -363,9 +363,9 @@ fn search_text_rejects_invalid_regular_expressions_during_preparation() {
     let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: ".".to_string(),
         query: "(".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 10,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
 
     assert!(matches!(
@@ -389,9 +389,9 @@ fn search_text_accepts_a_single_file_as_its_root() {
         let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
             path: path.to_string(),
             query: "needle".to_string(),
-            max_depth,
+            max_depth: Some(max_depth),
             max_results: 10,
-            max_bytes: 4096,
+            max_bytes: Some(4096),
         });
         let WorkspaceFsResult::SearchResults(results) = run(&service, &request).unwrap() else {
             panic!("search results")
@@ -410,7 +410,7 @@ fn search_text_accepts_a_single_file_as_its_root() {
         file.root
     );
     assert_eq!(file.scanned_files, 1);
-    assert_eq!(file.scanned_bytes, "one needle\nplain\n".len());
+    assert_eq!(file.scanned_bytes, "one needle\nplain\n".len() as u64);
     assert_eq!(file.matches.len(), 1);
     assert_eq!(file.matches[0].line, 1);
     assert_eq!(file.matches[0].column, 5);
@@ -422,6 +422,7 @@ fn search_text_accepts_a_single_file_as_its_root() {
 #[test]
 fn search_text_honors_ripgrep_ignore_hidden_and_binary_defaults() {
     let temp = TempDir::new().unwrap();
+    fs::create_dir(temp.path().join(".git")).unwrap();
     fs::write(temp.path().join(".gitignore"), "gitignored.txt\n").unwrap();
     fs::write(temp.path().join(".ignore"), "ignored.txt\n").unwrap();
     fs::write(temp.path().join(".rgignore"), "rgignored.txt\n").unwrap();
@@ -439,9 +440,9 @@ fn search_text_honors_ripgrep_ignore_hidden_and_binary_defaults() {
     let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: ".".to_string(),
         query: "needle".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 10,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
 
     let WorkspaceFsResult::SearchResults(result) = run(&service, &request).unwrap() else {
@@ -461,9 +462,9 @@ fn search_text_keeps_result_limits_typed_as_truncation() {
     let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: ".".to_string(),
         query: "needle".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 1,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
 
     let WorkspaceFsResult::SearchResults(result) = run(&service, &request).unwrap() else {
@@ -482,9 +483,9 @@ fn search_text_does_not_publish_an_early_match_from_a_binary_file_at_the_result_
     let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
         path: ".".to_string(),
         query: "needle".to_string(),
-        max_depth: 2,
+        max_depth: Some(2),
         max_results: 1,
-        max_bytes: 4096,
+        max_bytes: Some(4096),
     });
 
     let WorkspaceFsResult::SearchResults(result) = run(&service, &request).unwrap() else {
@@ -492,7 +493,7 @@ fn search_text_does_not_publish_an_early_match_from_a_binary_file_at_the_result_
     };
     assert_eq!(result.matches.len(), 1);
     assert!(result.matches[0].path.ends_with("z-visible.txt"));
-    assert!(result.truncated);
+    assert!(!result.truncated);
 }
 
 #[test]

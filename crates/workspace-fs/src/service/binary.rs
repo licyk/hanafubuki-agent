@@ -102,14 +102,3 @@ pub(super) fn bounded_utf8(
         Err(_) => Err(WorkspaceFsError::BinaryFile),
     }
 }
-
-pub(super) fn bounded_preview(line: &str) -> String {
-    if line.len() <= MAX_PREVIEW_BYTES {
-        return line.to_string();
-    }
-    let boundary = (0..=MAX_PREVIEW_BYTES)
-        .rev()
-        .find(|index| line.is_char_boundary(*index))
-        .unwrap_or(0);
-    format!("{}…", &line[..boundary])
-}

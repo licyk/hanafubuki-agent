@@ -27,10 +27,12 @@ pub(crate) fn prepare_operation(
             )
         }
         WorkspaceFsRequest::SearchText(request) => {
-            validate_depth_entries(request.max_depth, request.max_results)?;
-            validate_search_limits(request)?;
-            let matcher =
-                grep_regex::RegexMatcher::new_line_matcher(&request.query).map_err(|error| {
+            let matcher = grep_regex::RegexMatcherBuilder::new()
+                .multi_line(true)
+                .ban_byte(Some(0))
+                .line_terminator(Some(b'\n'))
+                .build(&request.query)
+                .map_err(|error| {
                     WorkspaceFsError::InvalidRequest(format!(
                         "invalid search regular expression: {error}"
                     ))
@@ -281,29 +283,6 @@ fn validate_read_range(request: &ReadFileRequest, file_size: u64) -> Result<(), 
         return Err(WorkspaceFsError::InvalidRequest(
             "line numbers start at 1 and endLine must be at least startLine".into(),
         ));
-    }
-    Ok(())
-}
-
-/// A search's own bounds: its query, and the limits on its results and bytes.
-fn validate_search_limits(request: &SearchTextRequest) -> Result<(), WorkspaceFsError> {
-    if request.query.is_empty()
-        || request.query.len() > MAX_SEARCH_QUERY_BYTES
-        || request.query.as_bytes().contains(&0)
-    {
-        return Err(WorkspaceFsError::InvalidRequest(format!(
-            "search query must contain 1 to {MAX_SEARCH_QUERY_BYTES} bytes without NUL"
-        )));
-    }
-    if request.max_results == 0 || request.max_results > MAX_SEARCH_RESULTS {
-        return Err(WorkspaceFsError::InvalidRequest(format!(
-            "search results must be between 1 and {MAX_SEARCH_RESULTS}"
-        )));
-    }
-    if request.max_bytes == 0 || request.max_bytes > MAX_SEARCH_BYTES {
-        return Err(WorkspaceFsError::InvalidRequest(format!(
-            "search bytes must be between 1 and {MAX_SEARCH_BYTES}"
-        )));
     }
     Ok(())
 }

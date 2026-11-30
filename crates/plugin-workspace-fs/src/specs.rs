@@ -25,15 +25,15 @@ pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
             &["path", "maxDepth", "maxEntries"],
         ),
         FsToolKind::SearchText => object(
-            "Search workspace text with ripgrep-style Rust regular expressions, ignore-file and hidden-file filtering, and bounded traversal/output. Matching is case-sensitive unless the expression uses an inline flag such as (?i). path may be a directory or a single file; maxDepth bounds the walk below a directory and is ignored for a file.",
+            "Search with ripgrep regular expressions. Paths default to the working directory. Return one result per match with a 1-based byte column. maxResults defaults to 50; maxDepth and maxBytes are optional scan budgets.",
             json!({
-                "path": bounded_string(4096),
-                "query": bounded_string(1024),
-                "maxDepth": { "type": "integer", "minimum": 1, "maximum": 8 },
-                "maxResults": { "type": "integer", "minimum": 1, "maximum": 200 },
-                "maxBytes": { "type": "integer", "minimum": 1, "maximum": 4194304 }
+                "path": {"type":["string","null"], "maxLength":4096},
+                "query": {"type":"string"},
+                "maxDepth": {"type":["integer","null"], "minimum":0},
+                "maxResults": {"type":["integer","null"], "minimum":1},
+                "maxBytes": {"type":["integer","null"], "minimum":0}
             }),
-            &["path", "query", "maxDepth", "maxResults", "maxBytes"],
+            &["query"],
         ),
         FsToolKind::ReadFile => object(
             "Read one bounded UTF-8 page from a file up to 128 MiB. Start at a byte offset (default 0) or at startLine (1-based). endLine is inclusive. While truncated, continue with offset=nextOffset and keep the same endLine. Set lineNumbers to also get each line of the page with the number it has in the file; content and nextOffset stay as they are.",

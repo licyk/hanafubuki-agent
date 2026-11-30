@@ -17,8 +17,7 @@ use hanafubuki_agent_packages::WorkspaceAccess;
 use hanafubuki_agent_workspace_fs::{
     DirectoryListing, FileReadResult, ListDirectoryRequest, ReadFileRequest, ReadFileStart,
     SearchResults, SearchTextRequest, WorkspaceFsRequest, WorkspaceFsResult, WorkspaceFsService,
-    MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES, MAX_READ_PAGE_BYTES, MAX_SEARCH_BYTES,
-    MAX_SEARCH_RESULTS,
+    MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES, MAX_READ_PAGE_BYTES,
 };
 use kardia_core::{Context, PluginDef};
 use kardia_hmr::{register_action, HostAction};
@@ -164,15 +163,14 @@ impl AgentActions {
         }
     }
 
-    /// What `query` matches under `dir`, each within the bounds the file
-    /// service already holds.
+    /// The guest API keeps its own depth, result and byte budgets.
     fn search(&self, dir: &str, query: &str, depth: usize) -> Result<SearchResults, String> {
         let request = WorkspaceFsRequest::SearchText(SearchTextRequest {
             path: dir.to_string(),
             query: query.to_string(),
-            max_depth: depth.clamp(1, MAX_DIRECTORY_DEPTH),
-            max_results: MAX_SEARCH_RESULTS,
-            max_bytes: MAX_SEARCH_BYTES,
+            max_depth: Some(depth.clamp(1, MAX_DIRECTORY_DEPTH)),
+            max_results: 200,
+            max_bytes: Some(4 * 1024 * 1024),
         });
         match self
             .readable()?

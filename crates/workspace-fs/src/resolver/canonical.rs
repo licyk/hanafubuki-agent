@@ -19,9 +19,9 @@ pub(super) enum CanonicalFileAction<'a> {
     SearchText {
         root: &'a PathIdentity,
         query: &'a str,
-        max_depth: usize,
+        max_depth: Option<usize>,
         max_results: usize,
-        max_bytes: usize,
+        max_bytes: Option<u64>,
     },
     ReadFile {
         file: &'a PathIdentity,

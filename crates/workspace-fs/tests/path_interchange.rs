@@ -103,9 +103,9 @@ fn no_result_variant_exposes_a_verbatim_path() {
         WorkspaceFsRequest::SearchText(SearchTextRequest {
             path: "tree".to_string(),
             query: "needle".to_string(),
-            max_depth: 4,
+            max_depth: Some(4),
             max_results: 20,
-            max_bytes: 4096,
+            max_bytes: Some(4096),
         }),
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "tree/a.txt".to_string(),

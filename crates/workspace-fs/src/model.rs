@@ -14,11 +14,7 @@ pub const MAX_DIRECTORY_DEPTH: usize = 8;
 pub const MIN_READ_PAGE_BYTES: usize = 4;
 pub const MAX_READ_PAGE_BYTES: usize = 256 * 1024;
 pub const MAX_READ_FILE_BYTES: u64 = 128 * 1024 * 1024;
-pub const MAX_SEARCH_RESULTS: usize = 200;
-pub const MAX_SEARCH_BYTES: usize = 4 * 1024 * 1024;
-pub const MAX_SEARCH_FILE_BYTES: u64 = 1024 * 1024;
 pub const MAX_WRITE_BYTES: usize = 1024 * 1024;
-pub const MAX_SEARCH_QUERY_BYTES: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListDirectoryRequest {
@@ -31,9 +27,9 @@ pub struct ListDirectoryRequest {
 pub struct SearchTextRequest {
     pub path: String,
     pub query: String,
-    pub max_depth: usize,
+    pub max_depth: Option<usize>,
     pub max_results: usize,
-    pub max_bytes: usize,
+    pub max_bytes: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -128,7 +124,7 @@ pub struct SearchResults {
     pub root: String,
     pub matches: Vec<SearchMatch>,
     pub scanned_files: usize,
-    pub scanned_bytes: usize,
+    pub scanned_bytes: u64,
     pub truncated: bool,
 }
 

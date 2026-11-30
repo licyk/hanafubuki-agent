@@ -134,9 +134,9 @@ fn omitted_or_null_limits_take_their_defaults_without_widening_containment() {
         WorkspaceFsRequest::SearchText(SearchTextRequest {
             path: "../outside".to_string(),
             query: "needle".to_string(),
-            max_depth: 8,
+            max_depth: None,
             max_results: 50,
-            max_bytes: 1024 * 1024,
+            max_bytes: None,
         })
     );
     assert!(parse(FsToolKind::ReadFile, &json!({"path": "x"})).is_ok());
@@ -199,4 +199,23 @@ fn read_file_accepts_a_line_range_without_byte_arguments() {
         .unwrap_err()
         .to_string()
         .contains("either offset or startLine"));
+}
+
+#[test]
+fn search_preserves_regex_text_and_optional_budgets() {
+    for query in [String::new(), " ".into(), "中".repeat(1100)] {
+        let args = json!({"query": query, "maxResults": 501});
+        let (request, notes) = parse(FsToolKind::SearchText, &args).unwrap();
+        assert!(notes.is_empty());
+        assert_eq!(
+            request,
+            WorkspaceFsRequest::SearchText(SearchTextRequest {
+                path: ".".into(),
+                query,
+                max_depth: None,
+                max_results: 501,
+                max_bytes: None,
+            })
+        );
+    }
 }

@@ -153,6 +153,7 @@ fn without_reworded(mut request: Value) -> Value {
             tool["name"].as_str(),
             Some(
                 "web_search"
+                    | "search_text"
                     | "skills_list"
                     | "skills_read"
                     | "enable_skill"

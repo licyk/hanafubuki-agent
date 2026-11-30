@@ -1278,43 +1278,45 @@
         "type": "function"
       },
       {
-        "description": "Search workspace text with ripgrep-style Rust regular expressions, ignore-file and hidden-file filtering, and bounded traversal/output. Matching is case-sensitive unless the expression uses an inline flag such as (?i). path may be a directory or a single file; maxDepth bounds the walk below a directory and is ignored for a file.",
+        "description": "Search with ripgrep regular expressions. Paths default to the working directory. Return one result per match with a 1-based byte column. maxResults defaults to 50; maxDepth and maxBytes are optional scan budgets.",
         "name": "search_text",
         "parameters": {
           "additionalProperties": false,
           "properties": {
             "maxBytes": {
-              "maximum": 4194304,
-              "minimum": 1,
-              "type": "integer"
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "maxDepth": {
-              "maximum": 8,
-              "minimum": 1,
-              "type": "integer"
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "maxResults": {
-              "maximum": 200,
               "minimum": 1,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "path": {
               "maxLength": 4096,
-              "minLength": 1,
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "query": {
-              "maxLength": 1024,
-              "minLength": 1,
               "type": "string"
             }
           },
           "required": [
-            "path",
-            "query",
-            "maxDepth",
-            "maxResults",
-            "maxBytes"
+            "query"
           ],
           "type": "object"
         },
@@ -3237,43 +3239,45 @@
         "type": "function"
       },
       {
-        "description": "Search workspace text with ripgrep-style Rust regular expressions, ignore-file and hidden-file filtering, and bounded traversal/output. Matching is case-sensitive unless the expression uses an inline flag such as (?i). path may be a directory or a single file; maxDepth bounds the walk below a directory and is ignored for a file.",
+        "description": "Search with ripgrep regular expressions. Paths default to the working directory. Return one result per match with a 1-based byte column. maxResults defaults to 50; maxDepth and maxBytes are optional scan budgets.",
         "name": "search_text",
         "parameters": {
           "additionalProperties": false,
           "properties": {
             "maxBytes": {
-              "maximum": 4194304,
-              "minimum": 1,
-              "type": "integer"
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "maxDepth": {
-              "maximum": 8,
-              "minimum": 1,
-              "type": "integer"
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "maxResults": {
-              "maximum": 200,
               "minimum": 1,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "path": {
               "maxLength": 4096,
-              "minLength": 1,
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "query": {
-              "maxLength": 1024,
-              "minLength": 1,
               "type": "string"
             }
           },
           "required": [
-            "path",
-            "query",
-            "maxDepth",
-            "maxResults",
-            "maxBytes"
+            "query"
           ],
           "type": "object"
         },

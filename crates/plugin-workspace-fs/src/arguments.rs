@@ -2,8 +2,8 @@
 
 use hanafubuki_agent_contracts::object_arguments;
 use hanafubuki_agent_contracts::tools::arguments::{
-    clamped_usize, optional_bool, optional_u64, required_bool, required_bounded_string,
-    ArgumentNotes,
+    clamped_usize, optional_bool, optional_bounded_string, optional_clamped_u64,
+    optional_clamped_usize, optional_u64, required_bool, required_bounded_string, ArgumentNotes,
 };
 use hanafubuki_agent_contracts::ToolCallValidationError;
 use hanafubuki_agent_workspace_fs::{
@@ -19,8 +19,6 @@ use crate::tool::FsToolKind;
 /// clamped into these bounds (never past them) and the result says so.
 const MAX_DEPTH: usize = 8;
 const MAX_LIST_ENTRIES: usize = 500;
-const MAX_SEARCH_RESULTS: usize = 200;
-const MAX_SEARCH_BYTES: usize = 4 * 1024 * 1024;
 const MAX_READ_OFFSET: usize = 128 * 1024 * 1024;
 const MAX_READ_BYTES: usize = 256 * 1024;
 
@@ -51,25 +49,16 @@ pub(crate) fn parse(
             )?,
         }),
         FsToolKind::SearchText => WorkspaceFsRequest::SearchText(SearchTextRequest {
-            path: required_bounded_string(arguments, "path", 4096)?,
-            query: required_bounded_string(arguments, "query", 1024)?,
-            max_depth: clamped_usize(arguments, "maxDepth", 1, MAX_DEPTH, MAX_DEPTH, &mut notes)?,
-            max_results: clamped_usize(
-                arguments,
-                "maxResults",
-                1,
-                MAX_SEARCH_RESULTS,
-                50,
-                &mut notes,
-            )?,
-            max_bytes: clamped_usize(
-                arguments,
-                "maxBytes",
-                1,
-                MAX_SEARCH_BYTES,
-                1024 * 1024,
-                &mut notes,
-            )?,
+            path: optional_bounded_string(arguments, "path", 4096)?.unwrap_or_else(|| ".".into()),
+            query: arguments
+                .get("query")
+                .ok_or(ToolCallValidationError::MissingArgument("query"))?
+                .as_str()
+                .ok_or(ToolCallValidationError::InvalidArgument("query"))?
+                .to_owned(),
+            max_depth: optional_clamped_usize(arguments, "maxDepth", 0, usize::MAX, &mut notes)?,
+            max_results: clamped_usize(arguments, "maxResults", 1, usize::MAX, 50, &mut notes)?,
+            max_bytes: optional_clamped_u64(arguments, "maxBytes", 0, u64::MAX, &mut notes)?,
         }),
         FsToolKind::ReadFile => WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: required_bounded_string(arguments, "path", 4096)?,

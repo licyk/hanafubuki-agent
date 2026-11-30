@@ -1,7 +1,6 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use hanafubuki_agent_approval::{ApprovalActionKind, AuthorizedAction};
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
@@ -20,7 +19,6 @@ use crate::resolver::{
 };
 use crate::PreparedWorkspaceOperation;
 
-const SEARCH_DEADLINE: Duration = Duration::from_secs(2);
 const IO_CHUNK_BYTES: usize = 64 * 1024;
 const MAX_PREVIEW_BYTES: usize = 512;
 
@@ -192,6 +190,6 @@ mod revalidate;
 mod search;
 mod write;
 
-use binary::{bounded_preview, bounded_utf8};
+use binary::bounded_utf8;
 use platform_move::move_no_replace;
 use revalidate::*;
