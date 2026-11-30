@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(unix)]
 use serde_json::Value;
 
 #[test]
