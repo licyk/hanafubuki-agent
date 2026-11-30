@@ -3,7 +3,7 @@
 use hanafubuki_agent_contracts::object_arguments;
 use hanafubuki_agent_contracts::tools::arguments::{
     clamped_usize, optional_bool, optional_u64, required_bool, required_bounded_string,
-    required_text, ArgumentNotes,
+    ArgumentNotes,
 };
 use hanafubuki_agent_contracts::ToolCallValidationError;
 use hanafubuki_agent_workspace_fs::{
@@ -125,14 +125,16 @@ pub(crate) fn apply_patch(
     arguments: &Value,
 ) -> Result<WorkspaceFsRequest, ToolCallValidationError> {
     let patch = match arguments {
-        Value::String(patch) => patch.clone(),
-        Value::Object(arguments) => required_text(arguments, "patch", 256 * 1024, false)?,
+        Value::String(patch) => patch.as_str(),
+        Value::Object(arguments) => arguments
+            .get("patch")
+            .and_then(Value::as_str)
+            .ok_or(ToolCallValidationError::InvalidArgument("patch"))?,
         _ => return Err(ToolCallValidationError::ArgumentsMustBeObject),
     };
-    if patch.is_empty() || patch.len() > 256 * 1024 || patch.as_bytes().contains(&0) {
-        return Err(ToolCallValidationError::InvalidArgument("patch"));
-    }
-    Ok(WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest { patch }))
+    Ok(WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+        patch: patch.to_owned(),
+    }))
 }
 
 #[cfg(test)]

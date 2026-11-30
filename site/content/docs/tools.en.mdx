@@ -106,6 +106,7 @@ In a [review](/docs/sessions#reviews), only plain `git --no-pager` reads run; se
 | `delete_path`    | Deletes a file or a directory                                                                                         |
 
 - A relative path is taken from the first workspace root.
+- Updates preserve the original text and line endings of matching context lines. Inserted lines use the first line ending in the file, or LF when the file has none. A chunk containing only additions appends at EOF.
 - `apply_patch` automatically creates missing parent directories for `Add File` and `Move to`, including multiple nested levels. Directory creation is part of the approved patch; preparation and approval do not create directories. Writes remain atomic per file, not across the whole patch; cancellation or an I/O failure can leave directories already created.
 - Reading is not limited to the workspace roots. A write, move or delete anywhere needs an approval; one that touches a path outside the workspace roots is critical, and its summary names those paths.
 - `read_file` pages by bytes: `offset` is where its page starts and `nextOffset` where the next one does. Its result also counts the line the page starts on, `startLine` (from 1), so the lines it read can be numbered; `lineNumbers` adds those lines, each with its number, beside the page's unchanged `content`.

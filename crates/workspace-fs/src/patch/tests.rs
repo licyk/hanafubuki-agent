@@ -280,3 +280,69 @@ fn removed_lines_move_later_chunks_up() {
         "*** Begin Patch\n*** Update File: sample.txt\n@@\n-1\n-2\n-3\n@@\n 5\n+5b\n*** End Patch";
     assert_eq!(starts(original, patch), vec![(1, 1), (5, 2)]);
 }
+
+fn update(original: &str, body: &str) -> Result<String, WorkspaceFsError> {
+    let parsed = parse_patch(&format!(
+        "*** Begin Patch\n*** Update File: file\n{body}\n*** End Patch"
+    ))?;
+    let PatchHunk::Update { chunks, .. } = &parsed.hunks[0] else {
+        unreachable!()
+    };
+    Ok(derive_updated_content(original, "file", chunks)?.text)
+}
+
+#[test]
+fn fuzzy_context_preserves_original_text_and_mixed_endings() {
+    assert_eq!(
+        update(
+            "  one  \r\ntwo\rthree\nfour",
+            " one\n two\n-three\n+THREE\n four"
+        )
+        .unwrap(),
+        "  one  \r\ntwo\rTHREE\r\nfour\r\n"
+    );
+}
+
+#[test]
+fn early_append_lands_after_a_later_expanding_edit() {
+    assert_eq!(
+        update("a\nb\n", "@@\n+tail\n@@\n-a\n+A1\n+A2").unwrap(),
+        "A1\nA2\nb\ntail\n"
+    );
+}
+
+#[test]
+fn eof_cannot_match_an_already_consumed_line() {
+    assert!(matches!(
+        update("a\nb\n", "-b\n+B1\n@@\n-b\n+B2\n*** End of File"),
+        Err(WorkspaceFsError::PreimageMismatch(_))
+    ));
+}
+
+#[test]
+fn accepts_heredoc_wrapped_large_multi_file_patches() {
+    let mut patch = format!(
+        "<<'EOF'\n*** Begin Patch\n*** Add File: large\n+{}\n",
+        "x".repeat(256 * 1024)
+    );
+    for index in 0..64 {
+        patch.push_str(&format!("*** Add File: {index}\n"));
+    }
+    patch.push_str("*** End Patch\nEOF");
+    assert_eq!(parse_patch(&patch).unwrap().hunks.len(), 65);
+}
+
+#[test]
+fn insertions_at_the_same_source_position_keep_patch_order() {
+    assert_eq!(
+        starts(
+            "a\n",
+            "*** Begin Patch\n*** Update File: file\n@@\n+first\n@@\n a\n+second\n*** End Patch"
+        ),
+        vec![(2, 2), (1, 1)]
+    );
+    assert_eq!(
+        update("a\n", "@@\n+first\n@@\n a\n+second").unwrap(),
+        "a\nfirst\nsecond\n"
+    );
+}

@@ -18,8 +18,6 @@ pub const MAX_SEARCH_RESULTS: usize = 200;
 pub const MAX_SEARCH_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SEARCH_FILE_BYTES: u64 = 1024 * 1024;
 pub const MAX_WRITE_BYTES: usize = 1024 * 1024;
-pub const MAX_PATCH_BYTES: usize = 256 * 1024;
-pub const MAX_PATCH_FILES: usize = 64;
 pub const MAX_SEARCH_QUERY_BYTES: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

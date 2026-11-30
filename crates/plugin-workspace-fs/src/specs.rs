@@ -50,7 +50,7 @@ pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
         FsToolKind::ApplyPatch => object(
             "Create, rewrite, rename, and delete files. This is the only tool that writes files; prefer it over shell commands that would write. The patch must use the *** Begin Patch / *** End Patch envelope and Add File, Delete File, or Update File sections. Add File with no '+' lines creates an empty file. Add File and Move to automatically create missing parent directories. Paths may be relative to the workspace or absolute; a path outside the workspace is written through the same approval flow as every other mutation.",
             json!({
-                "patch": { "type": "string", "minLength": 1, "maxLength": 262144 }
+                "patch": { "type": "string", "minLength": 1 }
             }),
             &["patch"],
         ),

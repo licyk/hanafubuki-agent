@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{PatchHunkStart, WorkspaceFsError, MAX_PATCH_BYTES, MAX_PATCH_FILES};
+use crate::{PatchHunkStart, WorkspaceFsError};
 
 const BEGIN_PATCH: &str = "*** Begin Patch";
 const END_PATCH: &str = "*** End Patch";
@@ -70,13 +70,15 @@ impl PatchChunk {
 }
 
 pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> {
-    if input.is_empty() || input.len() > MAX_PATCH_BYTES || input.as_bytes().contains(&0) {
-        return invalid(format!(
-            "patch must contain 1 to {MAX_PATCH_BYTES} bytes without NUL"
-        ));
-    }
-    let normalized = input.replace("\r\n", "\n");
-    let lines = normalized.trim().split('\n').collect::<Vec<_>>();
+    let lines: Vec<_> = input.trim().lines().collect();
+    let lines = match lines.as_slice() {
+        [first, inner @ .., last]
+            if matches!(*first, "<<EOF" | "<<'EOF'" | "<<\"EOF\"") && last.ends_with("EOF") =>
+        {
+            inner
+        }
+        lines => lines,
+    };
     if lines.first().map(|line| line.trim()) != Some(BEGIN_PATCH) {
         return invalid("the first line must be '*** Begin Patch'");
     }
@@ -92,7 +94,7 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
             return invalid_at(index + 1, "expected a file operation header");
         }
         if let Some(path) = header.strip_prefix(ADD_FILE) {
-            let path = patch_path(path, index + 1)?;
+            let path = PathBuf::from(path);
             index += 1;
             let mut content = String::new();
             while index + 1 < lines.len() && !is_file_header(lines[index].trim()) {
@@ -112,16 +114,16 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
             hunks.push(PatchHunk::Add { path, content });
         } else if let Some(path) = header.strip_prefix(DELETE_FILE) {
             hunks.push(PatchHunk::Delete {
-                path: patch_path(path, index + 1)?,
+                path: PathBuf::from(path),
             });
             index += 1;
         } else if let Some(path) = header.strip_prefix(UPDATE_FILE) {
-            let path = patch_path(path, index + 1)?;
+            let path = PathBuf::from(path);
             index += 1;
             let mut move_to = None;
             if index + 1 < lines.len() {
                 if let Some(destination) = lines[index].trim_end().strip_prefix(MOVE_TO) {
-                    move_to = Some(patch_path(destination, index + 1)?);
+                    move_to = Some(PathBuf::from(destination));
                     index += 1;
                 }
             }
@@ -150,7 +152,8 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
                     }
                 } else if trimmed == END_OF_FILE {
                     let Some(chunk) = chunks.last_mut() else {
-                        return invalid_at(index + 1, "End of File requires an update chunk");
+                        index += 1;
+                        continue;
                     };
                     if empty_chunk(chunk) {
                         return invalid_at(index + 1, "update chunk does not contain any lines");
@@ -210,12 +213,9 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
         } else {
             return invalid_at(index + 1, "unknown file operation header");
         }
-        if hunks.len() > MAX_PATCH_FILES {
-            return invalid(format!("patch may affect at most {MAX_PATCH_FILES} files"));
-        }
     }
     if hunks.is_empty() {
-        return invalid("patch must contain at least one file operation");
+        return invalid("No files were modified.");
     }
     Ok(ParsedPatch { hunks })
 }
@@ -233,20 +233,29 @@ pub(crate) fn derive_updated_content(
     path: &str,
     chunks: &[PatchChunk],
 ) -> Result<UpdatedContent, WorkspaceFsError> {
-    let mut original_lines = original.split('\n').map(str::to_owned).collect::<Vec<_>>();
-    if original_lines.last().is_some_and(String::is_empty) {
-        original_lines.pop();
+    let mut remaining = original;
+    let mut source = Vec::new();
+    let mut preferred = None;
+    while let Some(pos) = remaining.find(['\r', '\n']) {
+        let (line, tail) = remaining.split_at(pos);
+        let len = if tail.starts_with("\r\n") { 2 } else { 1 };
+        let (ending, rest) = tail.split_at(len);
+        preferred.get_or_insert(ending);
+        source.push((line, ending));
+        remaining = rest;
     }
-    let mut replacements = Vec::<(usize, usize, Vec<String>)>::new();
+    let ending = preferred.unwrap_or("\n");
+    if !remaining.is_empty() {
+        source.push((remaining, ending));
+    }
+
+    let mut replacements = Vec::new();
+    let mut starts = Vec::with_capacity(chunks.len());
     let mut cursor = 0usize;
-    for chunk in chunks {
+    for (index, chunk) in chunks.iter().enumerate() {
         if let Some(context) = &chunk.context {
-            let Some(found) = seek_sequence(
-                &original_lines,
-                std::slice::from_ref(context),
-                cursor,
-                false,
-            ) else {
+            let Some(found) = seek_sequence(&source, std::slice::from_ref(context), cursor, false)
+            else {
                 return mismatch(format!("failed to find context '{context}' in {path}"));
             };
             cursor = found + 1;
@@ -255,18 +264,19 @@ pub(crate) fn derive_updated_content(
             // Codex semantics: a chunk with no old lines appends at end of
             // file. The cursor only narrows where later chunks may match; it
             // must not decide where a pure addition lands.
-            replacements.push((original_lines.len(), 0, chunk.new_lines.clone()));
+            starts.push(source.len());
+            replacements.push(((source.len(), index), 0, chunk.new_lines.as_slice()));
             continue;
         }
         let mut pattern = chunk.old_lines.as_slice();
         let mut replacement = chunk.new_lines.as_slice();
-        let mut found = seek_sequence(&original_lines, pattern, cursor, chunk.end_of_file);
+        let mut found = seek_sequence(&source, pattern, cursor, chunk.end_of_file);
         if found.is_none() && pattern.last().is_some_and(String::is_empty) {
             pattern = &pattern[..pattern.len() - 1];
             if replacement.last().is_some_and(String::is_empty) {
                 replacement = &replacement[..replacement.len() - 1];
             }
-            found = seek_sequence(&original_lines, pattern, cursor, chunk.end_of_file);
+            found = seek_sequence(&source, pattern, cursor, chunk.end_of_file);
         }
         let Some(found) = found else {
             return mismatch(format!(
@@ -274,41 +284,95 @@ pub(crate) fn derive_updated_content(
                 chunk.old_lines.join("\n")
             ));
         };
-        replacements.push((found, pattern.len(), replacement.to_vec()));
+        starts.push(found);
+        // Keep matched context in place, including its original spelling and terminator.
+        let (mut old, mut new) = (0, 0);
+        let (mut old_start, mut new_start) = (0, 0);
+        for (kind, _) in &chunk.display {
+            match kind {
+                ChunkLineKind::Context => {
+                    if old >= pattern.len() || new >= replacement.len() {
+                        break;
+                    }
+                    if old_start != old || new_start != new {
+                        replacements.push((
+                            (found + old_start, index),
+                            old - old_start,
+                            &replacement[new_start..new],
+                        ));
+                    }
+                    old += 1;
+                    new += 1;
+                    old_start = old;
+                    new_start = new;
+                }
+                ChunkLineKind::Removed => old += 1,
+                ChunkLineKind::Added => new += 1,
+            }
+        }
+        if old_start != pattern.len() || new_start != replacement.len() {
+            replacements.push((
+                (found + old_start, index),
+                pattern.len() - old_start,
+                &replacement[new_start..],
+            ));
+        }
         cursor = found + pattern.len();
     }
-    let hunk_starts = hunk_starts(&replacements);
-    for (start, old_len, replacement) in replacements.into_iter().rev() {
-        original_lines.splice(start..start + old_len, replacement);
+    replacements.sort_by_key(|change| change.0);
+    let hunk_starts = hunk_positions(
+        starts,
+        replacements
+            .iter()
+            .map(|(position, old, new)| (*position, new.len() as isize - *old as isize)),
+    );
+    let mut text = String::new();
+    let mut consumed = 0;
+    for ((start, _), old_len, lines) in replacements {
+        for &(line, terminator) in &source[consumed..start] {
+            text.push_str(line);
+            text.push_str(terminator);
+        }
+        for line in lines {
+            text.push_str(line);
+            text.push_str(ending);
+        }
+        consumed = start + old_len;
     }
-    original_lines.push(String::new());
-    Ok(UpdatedContent {
-        text: original_lines.join("\n"),
-        hunk_starts,
-    })
+    for &(line, ending) in &source[consumed..] {
+        text.push_str(line);
+        text.push_str(ending);
+    }
+    Ok(UpdatedContent { text, hunk_starts })
 }
 
-/// Each replacement's first line in the original and in the result. A
-/// chunk's new position moves by what the replacements before it in the
-/// file added or removed; a pure addition lands at the end of the file, so
-/// it can come after a later chunk's position.
-fn hunk_starts(replacements: &[(usize, usize, Vec<String>)]) -> Vec<PatchHunkStart> {
-    let mut in_file: Vec<usize> = (0..replacements.len()).collect();
-    in_file.sort_by_key(|&index| (replacements[index].0, index));
-    let mut starts = vec![PatchHunkStart::default(); replacements.len()];
+fn hunk_positions(
+    starts: Vec<usize>,
+    shifts: impl Iterator<Item = ((usize, usize), isize)>,
+) -> Vec<PatchHunkStart> {
+    let mut ordered: Vec<_> = starts.into_iter().enumerate().collect();
+    ordered.sort_by_key(|(_, start)| *start);
+    let mut positions = vec![PatchHunkStart::default(); ordered.len()];
+    let mut shifts = shifts.peekable();
     let mut shift = 0isize;
-    for index in in_file {
-        let (start, old_len, new) = &replacements[index];
-        starts[index] = PatchHunkStart {
-            old_line: *start as u64 + 1,
+    for (index, start) in ordered {
+        while let Some((_, delta)) = shifts.next_if(|(position, _)| *position < (start, index)) {
+            shift += delta;
+        }
+        positions[index] = PatchHunkStart {
+            old_line: start as u64 + 1,
             new_line: start.saturating_add_signed(shift) as u64 + 1,
         };
-        shift += new.len() as isize - *old_len as isize;
     }
-    starts
+    positions
 }
 
-fn seek_sequence(lines: &[String], pattern: &[String], start: usize, eof: bool) -> Option<usize> {
+fn seek_sequence(
+    lines: &[(&str, &str)],
+    pattern: &[String],
+    start: usize,
+    eof: bool,
+) -> Option<usize> {
     if pattern.is_empty() {
         return Some(start.min(lines.len()));
     }
@@ -316,7 +380,7 @@ fn seek_sequence(lines: &[String], pattern: &[String], start: usize, eof: bool) 
         return None;
     }
     let last = lines.len() - pattern.len();
-    if !eof && start > last {
+    if start > last {
         return None;
     }
     let first = if eof { last } else { start };
@@ -330,7 +394,7 @@ fn seek_sequence(lines: &[String], pattern: &[String], start: usize, eof: bool) 
             if lines[index..index + pattern.len()]
                 .iter()
                 .zip(pattern)
-                .all(|(left, right)| compare(left, right))
+                .all(|(left, right)| compare(left.0, right))
             {
                 return Some(index);
             }
@@ -385,14 +449,6 @@ fn is_file_header(line: &str) -> bool {
 
 fn is_update_file_header(line: &str) -> bool {
     is_file_header(line.trim_end())
-}
-
-fn patch_path(value: &str, line: usize) -> Result<PathBuf, WorkspaceFsError> {
-    let value = value.trim();
-    if value.is_empty() || value.as_bytes().contains(&0) {
-        return invalid_at(line, "file path must not be empty");
-    }
-    Ok(PathBuf::from(value))
 }
 
 fn invalid<T>(message: impl Into<String>) -> Result<T, WorkspaceFsError> {

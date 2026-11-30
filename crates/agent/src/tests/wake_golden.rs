@@ -195,6 +195,10 @@ fn without_reworded(mut request: Value) -> Value {
                 .unwrap()
                 .remove("description");
         }
+        if tool["name"] == "apply_patch" {
+            // The current request goldens pin the Codex freeform grammar.
+            tool["format"].as_object_mut().unwrap().remove("definition");
+        }
         if tool["type"] == "tool_search" || tool["name"] == "apply_patch" {
             tool.as_object_mut().unwrap().remove("description");
         }
