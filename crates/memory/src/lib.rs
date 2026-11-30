@@ -11,6 +11,7 @@ mod model;
 mod paths;
 mod redaction;
 mod repository;
+pub mod retrieval;
 mod workspace_agent;
 
 pub use citation::{

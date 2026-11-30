@@ -355,6 +355,7 @@ async fn a_role_with_memory_off_reads_no_memory_but_still_contributes() {
         service
             .test_memory()
             .repository()
+            .unwrap()
             .paths()
             .artifacts
             .join("memory_summary.md"),
@@ -371,7 +372,7 @@ async fn a_role_with_memory_off_reads_no_memory_but_still_contributes() {
         .unwrap();
     let request = String::from_utf8(server.requests()[0].body.clone()).unwrap();
     assert!(!request.contains("MEMORY_SUMMARY BEGINS"));
-    assert!(!request.contains("list_agent_memories"));
+    assert!(!request.contains("memories__list"));
 
     let (mode, _) = service
         .set_memory_session_contribution(session.id, session.memory_contribution.revision, true)
@@ -380,6 +381,7 @@ async fn a_role_with_memory_off_reads_no_memory_but_still_contributes() {
         service
             .test_memory()
             .repository()
+            .unwrap()
             .contribution_mode(&session.id.to_string())
             .unwrap()
             .0,

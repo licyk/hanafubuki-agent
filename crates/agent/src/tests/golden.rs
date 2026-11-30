@@ -676,7 +676,8 @@ async fn memory_summary_request_matches_golden() {
         |_, config| enable_memory(config, false),
         |service, _| {
             let memory = service.test_memory();
-            let artifacts = &memory.repository().paths().artifacts;
+            let repository = memory.repository().unwrap();
+            let artifacts = &repository.paths().artifacts;
             std::fs::write(
                 artifacts.join("memory_summary.md"),
                 "v1\n\n- Validation preferences: MEMORY.md\n",

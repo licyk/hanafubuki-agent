@@ -64,8 +64,9 @@ impl AgentObserver for MemoryObserver {
             }
             // Archived sessions are not memory sources; restoring one makes
             // it a source again.
-            AgentNotification::SessionArchived { .. }
-            | AgentNotification::SessionRestored { .. } => {
+            AgentNotification::SessionArchived { session_id, .. }
+            | AgentNotification::SessionRestored { session_id, .. } => {
+                self.memory.forget_session_version(*session_id);
                 self.memory.signal_scan(None);
             }
             // A turn's history is read once it has finished.

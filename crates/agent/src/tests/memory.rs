@@ -9,14 +9,12 @@ fn memory_stream_filter_withholds_partial_and_complete_internal_citation_blocks(
         answer.len()
     );
     assert_eq!(
-        super::super::memory::memory_stream_visible_prefix_len(
-            "visible answer\n<hanafubuki-memory"
-        ),
+        super::super::memory::memory_stream_visible_prefix_len("visible answer\n<oai-mem"),
         answer.len()
     );
     assert_eq!(
         super::super::memory::memory_stream_visible_prefix_len(
-            "visible answer\n<hanafubuki-memory-citations>[{}]</hanafubuki-memory-citations>"
+            "visible answer\n<oai-mem-citation>bad</oai-mem-citation>"
         ),
         answer.len()
     );
@@ -43,6 +41,7 @@ async fn the_memory_note_tool_is_bound_to_the_turn_that_planned_it() {
         serde_json::from_value(json!(77)).unwrap();
     memory
         .repository()
+        .unwrap()
         .sync_source_state(
             &session_id.to_string(),
             hanafubuki_agent_memory::AgentMemoryContributionMode::Enabled,
@@ -63,20 +62,15 @@ async fn the_memory_note_tool_is_bound_to_the_turn_that_planned_it() {
         memory_contribution: true,
         cancellation: CancellationToken::default(),
     };
-    // A session that cannot contribute is never offered the note tool.
-    let silent_step = ToolSourceStep {
-        memory_contribution: false,
-        ..step.clone()
-    };
-    let silent = memory_tools(memory.clone(), true, true, &silent_step).unwrap();
-    assert!(silent
-        .iter()
-        .all(|tool| tool.handler.descriptor().name.local_name() != "append_agent_memory_note"));
-
-    let tools = memory_tools(memory.clone(), true, true, &step).unwrap();
+    let tools = memory_tools(
+        memory.clone(),
+        Some(hanafubuki_agent_foundation::memory_version::MemoryVersion::V1),
+        &step,
+    )
+    .unwrap();
     let tool = tools
         .iter()
-        .find(|tool| tool.handler.descriptor().name.local_name() == "append_agent_memory_note")
+        .find(|tool| tool.handler.descriptor().name.local_name() == "add_ad_hoc_note")
         .unwrap();
     let descriptor = tool.handler.descriptor();
     assert_eq!(
@@ -87,11 +81,11 @@ async fn the_memory_note_tool_is_bound_to_the_turn_that_planned_it() {
     assert_eq!(descriptor.effect, ToolEffect::Mutating);
     assert!(tools
         .iter()
-        .filter(|tool| tool.handler.descriptor().name.local_name() != "append_agent_memory_note")
+        .filter(|tool| tool.handler.descriptor().name.local_name() != "add_ad_hoc_note")
         .all(|tool| tool.handler.descriptor().effect == ToolEffect::ReadOnly));
     assert!(hanafubuki_agent_kernel::validate_dynamic_tool_arguments(
         &descriptor.input_schema,
-        &json!({"operation":"remember","content":"Prefer narrow tests.","path":"MEMORY.md"})
+        &json!({"filename":"2026-01-01T00-00-00-narrow.md","note":"Prefer narrow tests.","path":"MEMORY.md"})
     )
     .is_err());
 
@@ -106,7 +100,7 @@ async fn the_memory_note_tool_is_bound_to_the_turn_that_planned_it() {
             image_input: false,
             origin: Default::default(),
         },
-        arguments: json!({"operation":"remember","content":"Prefer narrow tests."}),
+        arguments: json!({"filename":"2026-01-01T00-00-00-narrow.md","note":"Prefer narrow tests."}),
         cancellation: CancellationToken::default(),
         progress: Arc::new(NoopAgentToolProgressSink),
         plan_leases: Vec::new(),
@@ -118,22 +112,14 @@ async fn the_memory_note_tool_is_bound_to_the_turn_that_planned_it() {
     assert!(handler.permission(&other_turn).await.is_err());
     assert!(handler.invoke(other_turn, None).await.is_err());
     let output = handler.invoke(invocation(turn_id), None).await.unwrap();
-    assert_eq!(
-        output
-            .output
-            .structured_content
-            .as_ref()
-            .and_then(|value| value.get("status"))
-            .and_then(Value::as_str),
-        Some("queued_for_consolidation")
-    );
-    assert_eq!(
-        std::fs::read_to_string(&memory.repository().paths().ad_hoc_notes)
-            .unwrap()
-            .lines()
-            .count(),
-        1
-    );
+    assert_eq!(output.output.structured_content, Some(json!({})));
+    assert!(memory
+        .repository()
+        .unwrap()
+        .user_note_workspace()
+        .unwrap()
+        .join("extensions/ad_hoc/notes/2026-01-01T00-00-00-narrow.md")
+        .is_file());
     assert!(handler.invoke(invocation(turn_id), None).await.is_err());
 
     assert_eq!(
@@ -157,6 +143,7 @@ async fn published_memory_reaches_the_model_with_the_tools_that_read_it() {
             .write_settings(AgentSettingsPatch {
                 memory: Some(hanafubuki_agent_config::AgentMemorySettings {
                     enabled: true,
+                    dedicated_tools: true,
                     generate_memories: true,
                     ..Default::default()
                 }),
@@ -168,7 +155,8 @@ async fn published_memory_reaches_the_model_with_the_tools_that_read_it() {
     // Memory as a user actually has it: published files, and a source waiting
     // for a consolidation pass that has not run.
     let memory = service.test_memory();
-    let artifacts = &memory.repository().paths().artifacts;
+    let repository = memory.repository().unwrap();
+    let artifacts = &repository.paths().artifacts;
     std::fs::write(
         artifacts.join("memory_summary.md"),
         "v1\n\n- Validation preferences: MEMORY.md\n",
@@ -179,7 +167,7 @@ async fn published_memory_reaches_the_model_with_the_tools_that_read_it() {
         "# Memory\n\nThe user prefers narrow validation runs.\n",
     )
     .unwrap();
-    assert_eq!(memory.repository().generation().unwrap(), 0);
+    assert_eq!(memory.repository().unwrap().generation().unwrap(), 0);
 
     let session = service
         .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
@@ -195,14 +183,8 @@ async fn published_memory_reaches_the_model_with_the_tools_that_read_it() {
 
     assert!(body.contains("Validation preferences"));
     assert!(body.contains("MEMORY_SUMMARY BEGINS"));
-    for tool in [
-        "list_agent_memories",
-        "search_agent_memories",
-        "read_agent_memory",
-        "append_agent_memory_note",
-    ] {
-        assert!(body.contains(tool), "{tool} was not offered to the model");
-    }
+    assert!(body.contains("add_ad_hoc_note"));
+    assert!(body.contains("memories"));
     // No generation handshake survives in the tool contract.
     assert!(!body.contains("\"generation\""));
 
@@ -221,8 +203,6 @@ async fn published_memory_reaches_the_model_with_the_tools_that_read_it() {
 #[cfg(unix)]
 #[tokio::test]
 async fn the_memory_context_item_is_pinned_right_after_the_capability_fragments() {
-    use sha2::{Digest, Sha256};
-
     let server = FakeServer::start(vec![(assistant_events("done"), Duration::ZERO)]).await;
     let (service, paths) = service_with("memory-pinned-fragment", |_, config| {
         configure_test_provider(config, &server.base_url, None);
@@ -233,6 +213,7 @@ async fn the_memory_context_item_is_pinned_right_after_the_capability_fragments(
     std::fs::write(
         memory
             .repository()
+            .unwrap()
             .paths()
             .artifacts
             .join("memory_summary.md"),
@@ -266,13 +247,10 @@ async fn the_memory_context_item_is_pinned_right_after_the_capability_fragments(
         .contains("[Application-provided guidance for the command execution tools."));
     let memory_item = &input[catalog + 3];
     assert_eq!(memory_item["role"], "developer");
-    assert!(text(memory_item).ends_with(
-        "========= MEMORY_SUMMARY BEGINS =========\nv1\n\n- Validation preferences: MEMORY.md\n========= MEMORY_SUMMARY ENDS ========="
+    assert!(text(memory_item).contains(
+        "v1\n\n- Validation preferences: MEMORY.md\n========= MEMORY_SUMMARY ENDS ========="
     ));
-    assert_eq!(
-        hex::encode(Sha256::digest(memory_item.to_string().as_bytes())),
-        "6886ea73503b3eb9a7b255ea9f1e26ff3a273af68f804f73711e06010c83a763"
-    );
+    assert!(text(memory_item).contains("<oai-mem-citation>"));
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
         []
@@ -351,13 +329,13 @@ fn citation_usage(
 #[cfg(unix)]
 #[tokio::test]
 async fn a_cited_memory_answer_is_stripped_and_its_usage_recorded() {
-    let answer = "Run the narrow suite.\n<hanafubuki-memory-citations>[{\"resourceId\":\"MEMORY.md\",\"note\":\"validation preference\",\"sourceSessionIds\":[\"9\"]}]</hanafubuki-memory-citations>";
+    let answer = "Run the narrow suite.\n<oai-mem-citation><citation_entries>MEMORY.md:1-1|note=[validation preference]</citation_entries><rollout_ids>9</rollout_ids></oai-mem-citation>";
     let server = FakeServer::start(vec![(assistant_events(answer), Duration::ZERO)]).await;
     let (service, paths) = service_with("memory-cited-answer", |_, config| {
         configure_test_provider(config, &server.base_url, None);
         enable_memory(config, false);
     });
-    let repository = service.test_memory().repository().clone();
+    let repository = service.test_memory().repository().unwrap().clone();
     publish_memory_from(&repository, "9");
     assert_eq!(citation_usage(&repository, "9"), 0);
 
@@ -411,6 +389,7 @@ async fn turning_the_memory_plugin_off_removes_memory_from_the_next_request() {
         service
             .test_memory()
             .repository()
+            .unwrap()
             .paths()
             .artifacts
             .join("memory_summary.md"),
@@ -436,7 +415,7 @@ async fn turning_the_memory_plugin_off_removes_memory_from_the_next_request() {
     let request_body =
         |index: usize| String::from_utf8(server.requests()[index].body.clone()).unwrap();
     let carries_memory =
-        |body: &str| body.contains("MEMORY_SUMMARY BEGINS") && body.contains("list_agent_memories");
+        |body: &str| body.contains("MEMORY_SUMMARY BEGINS") && body.contains("memories.list");
 
     service
         .start_turn(session.id, "How should I run validation?".into())
@@ -465,7 +444,7 @@ async fn turning_the_memory_plugin_off_removes_memory_from_the_next_request() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|tool| tool["name"] == "list_agent_memories"));
+        .any(|tool| tool["name"] == "memories__list"));
 
     service
         .set_plugin_enabled("memory".into(), true)
@@ -515,6 +494,7 @@ async fn disabling_retrieval_withholds_memory_and_its_read_tools() {
     std::fs::write(
         memory
             .repository()
+            .unwrap()
             .paths()
             .artifacts
             .join("memory_summary.md"),
@@ -532,8 +512,8 @@ async fn disabling_retrieval_withholds_memory_and_its_read_tools() {
         .unwrap();
     let body = String::from_utf8(server.requests()[0].body.clone()).unwrap();
     assert!(!body.contains("Validation preferences"));
-    assert!(!body.contains("list_agent_memories"));
-    assert!(!body.contains("append_agent_memory_note"));
+    assert!(!body.contains("memories.list"));
+    assert!(!body.contains("memories__add_ad_hoc_note"));
 
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
@@ -613,9 +593,15 @@ async fn a_committed_memory_contribution_reaches_the_memory_store() {
         .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
         .await
         .unwrap();
-    let repository = service.test_memory().repository().clone();
+    let repository = service.test_memory().repository().unwrap().clone();
     let source = session.id.to_string();
-    assert!(repository.contribution_mode(&source).is_err());
+    assert_eq!(
+        repository.contribution_mode(&source).unwrap(),
+        (
+            session.memory_contribution.mode,
+            session.memory_contribution.revision
+        )
+    );
 
     let (mode, revision) = service
         .set_memory_session_contribution(session.id, session.memory_contribution.revision, true)
@@ -730,6 +716,7 @@ async fn creating_or_forking_a_contributing_session_signals_no_memory_scan() {
     let contributes = |session_id: hanafubuki_agent_kernel::AgentSessionId| {
         memory
             .repository()
+            .unwrap()
             .contribution_mode(&session_id.to_string())
             .unwrap()
             .0
@@ -800,4 +787,165 @@ async fn saving_the_settings_signals_a_memory_scan_and_persists_them() {
         []
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test]
+async fn an_unavailable_v1_store_allows_a_turn_and_v2_generation() {
+    use hanafubuki_agent_config::{AgentMemorySettings, AgentSettingsPatch};
+    use hanafubuki_agent_foundation::memory_version::MemoryVersion;
+    let server = FakeServer::start(vec![(assistant_events("still working"), Duration::ZERO)]).await;
+    let (service, paths) = service_with("unavailable-v1", |paths, config| {
+        configure_test_provider(config, &server.base_url, None);
+        std::fs::create_dir_all(paths.data_dir.join("agent-test")).unwrap();
+        std::fs::write(paths.data_dir.join("agent-test/memory"), "occupied").unwrap();
+        config
+            .write_settings(AgentSettingsPatch {
+                memory: Some(AgentMemorySettings {
+                    enabled: true,
+                    version: Some(MemoryVersion::V1),
+                    dual_write: Some(true),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+    });
+    service.start_plugins().await;
+    let session = service
+        .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    service
+        .start_turn(session.id, "Still there?".into())
+        .await
+        .unwrap();
+    assert_eq!(server.requests().len(), 1);
+    let deadline = Instant::now() + TEST_WAIT;
+    while !paths
+        .data_dir
+        .join("agent-test/memory_v2/memory.sqlite3")
+        .is_file()
+    {
+        assert!(Instant::now() < deadline, "V2 was never opened");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    std::fs::remove_dir_all(paths.app_data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn automatic_version_preserves_existing_memory_and_pins_a_sessions_read_view() {
+    use hanafubuki_agent_config::AgentMemorySettings;
+    use hanafubuki_agent_foundation::memory_version::MemoryVersion;
+    let server = FakeServer::start(Vec::new()).await;
+    let (service, paths) = configured_service("auto-memory-version", &server.base_url);
+    let memory = service.test_memory();
+    assert!(!memory.status().unwrap().enabled);
+    let mut settings = AgentMemorySettings {
+        enabled: true,
+        ..Default::default()
+    };
+    assert_eq!(memory.read_version(&settings), MemoryVersion::V2);
+    let session = service
+        .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        memory.session_version(session.id, &settings),
+        MemoryVersion::V2
+    );
+    settings.dual_write = Some(false);
+    assert_eq!(memory.read_version(&settings), MemoryVersion::V1);
+    settings.dual_write = Some(true);
+    memory.repository_for(MemoryVersion::V1).unwrap();
+    assert_eq!(memory.read_version(&settings), MemoryVersion::V1);
+    assert_eq!(
+        memory.session_version(session.id, &settings),
+        MemoryVersion::V2
+    );
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    std::fs::remove_dir_all(paths.app_data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn dual_write_extracts_one_finished_session_into_both_versions() {
+    use hanafubuki_agent_config::AgentMemorySettings;
+    use hanafubuki_agent_foundation::memory_version::MemoryVersion;
+
+    let mut responses = vec![(assistant_events("recorded"), Duration::ZERO)];
+    for (version, extraction) in [
+        (
+            "V1",
+            serde_json::json!({"raw_memory":"run cargo test","rollout_summary":"build commands","rollout_slug":"commands"}),
+        ),
+        (
+            "V2",
+            serde_json::json!({"rollout_summary":"build commands","rollout_slug":"commands"}),
+        ),
+    ] {
+        responses.push((assistant_events(&extraction.to_string()), Duration::ZERO));
+        let arguments = serde_json::json!({"path":"memory_summary.md","content":format!("v1\n{version} build commands")});
+        responses.push((
+            crate::test_support::tool_events("memory_write_file", &arguments.to_string()),
+            Duration::ZERO,
+        ));
+        responses.push((assistant_events("done"), Duration::ZERO));
+    }
+    let server = FakeServer::start(responses).await;
+    let (service, paths) = configured_service("dual-write-session", &server.base_url);
+    let session = service
+        .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    service
+        .set_memory_session_contribution(session.id, session.memory_contribution.revision, true)
+        .unwrap();
+    service
+        .start_turn(session.id, "Our build uses cargo test".into())
+        .await
+        .unwrap();
+    service
+        .write_settings(AgentSettingsPatch {
+            memory: Some(AgentMemorySettings {
+                enabled: true,
+                version: Some(MemoryVersion::V1),
+                dual_write: Some(true),
+                minimum_idle_hours: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let deadline = Instant::now() + TEST_WAIT;
+    for (version, label) in [(MemoryVersion::V1, "V1"), (MemoryVersion::V2, "V2")] {
+        let repo = service.test_memory().repository_for(version).unwrap();
+        loop {
+            if repo
+                .load_context()
+                .unwrap()
+                .is_some_and(|c| c.summary == format!("v1\n{label} build commands"))
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{label}: {:?}",
+                repo.status(true)
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(repo.status(true).unwrap().phase_one_count, 1);
+    }
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }

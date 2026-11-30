@@ -276,22 +276,37 @@ pub(super) fn run_memory_supervisor(
         };
         match work {
             MemoryWork::Scan(current_session_id) => {
-                if let Err(error) = run_memory_pass(
-                    &application,
-                    history.as_ref(),
-                    current_session_id,
-                    &runtime,
-                    cancellation.clone(),
-                ) {
-                    log::warn!("Agent memory background pass failed: {error}");
+                let Ok(settings) = application.config.settings() else {
+                    continue;
+                };
+                if !settings.memory.enabled || !settings.memory.generate_memories {
+                    continue;
+                }
+                for &version in application
+                    .read_version(&settings.memory)
+                    .write_versions(settings.memory.dual_write.unwrap_or(false))
+                {
+                    if let Err(error) = run_memory_pass(
+                        version,
+                        &application,
+                        history.as_ref(),
+                        current_session_id,
+                        &runtime,
+                        cancellation.clone(),
+                    ) {
+                        log::warn!("Agent memory background pass failed: {error}");
+                    }
                 }
             }
-            MemoryWork::RecordCitationUsage { source_session_ids } => match current_millis() {
+            MemoryWork::RecordCitationUsage {
+                version,
+                source_session_ids,
+            } => match current_millis() {
                 Ok(now) => {
-                    if let Err(error) = application
-                        .repository
-                        .record_citation_usage(&source_session_ids, now)
-                    {
+                    if let Err(error) = application.repository_for(version).and_then(|r| {
+                        r.record_citation_usage(&source_session_ids, now)
+                            .map_err(|e| e.to_string())
+                    }) {
                         log::warn!("Agent memory citation usage update failed: {error}");
                     }
                 }
@@ -302,6 +317,7 @@ pub(super) fn run_memory_supervisor(
 }
 
 fn run_memory_pass(
+    version: MemoryVersion,
     application: &AgentMemoryApplication,
     history: &FileAgentHistoryStore,
     current_session_id: Option<AgentSessionId>,
@@ -315,6 +331,7 @@ fn run_memory_pass(
     if !memory.enabled || !memory.generate_memories {
         return Ok(());
     }
+    let repository = application.repository_for(version)?;
     let registry = application.config.providers()?;
     let provider_id = registry
         .default_provider_id
@@ -367,7 +384,7 @@ fn run_memory_pass(
         .map_err(|error| error.to_string())?;
     let mut sources = SourceClaims::new(
         history,
-        &application.repository,
+        &repository,
         AgentMemoryHistoryQuery {
             current_session_id,
             now_millis: u128::from(current_millis()?),
@@ -394,7 +411,7 @@ fn run_memory_pass(
             Ok(evidence) => evidence,
             Err(error) => {
                 fail_source_after_operation(
-                    &application.repository,
+                    &repository,
                     LeaseBoundFailure::new(LeaseBoundFailureKind::Failed, error, lease),
                     &exact_secrets,
                 )?;
@@ -409,11 +426,10 @@ fn run_memory_pass(
             PHASE_ONE_TOTAL_DEADLINE,
             MEMORY_HEARTBEAT_INTERVAL,
             |lease, heartbeat_now| {
-                application
-                    .repository
-                    .renew_source(lease, heartbeat_now, MEMORY_LEASE_MILLIS)
+                repository.renew_source(lease, heartbeat_now, MEMORY_LEASE_MILLIS)
             },
             generate_stage_one(
+                version,
                 model_session.clone(),
                 extraction_model.clone(),
                 evidence,
@@ -422,48 +438,38 @@ fn run_memory_pass(
             ),
         ));
         match outcome {
-            Ok((result, current_lease)) => application
-                .repository
+            Ok((result, current_lease)) => repository
                 .complete_source(&current_lease, result.value, current_millis()?)
                 .map_err(|error| error.to_string())?,
-            Err(failure) => {
-                fail_source_after_operation(&application.repository, failure, &exact_secrets)?
-            }
+            Err(failure) => fail_source_after_operation(&repository, failure, &exact_secrets)?,
         }
     }
 
+    repository
+        .recover_ad_hoc_notes()
+        .map_err(|e| e.to_string())?;
     let consolidation_now = current_millis()?;
-    application
-        .repository
+    repository
         .expire_unused_stage_one(consolidation_now, memory.max_unused_days)
         .map_err(|error| error.to_string())?;
-    let Some(lease) = application
-        .repository
+    let Some(lease) = repository
         .claim_consolidation(consolidation_now, MEMORY_LEASE_MILLIS)
         .map_err(|error| error.to_string())?
     else {
         return Ok(());
     };
-    let inputs = match application
-        .repository
-        .consolidation_inputs(memory.max_stage1_outputs)
-    {
+    let inputs = match repository.consolidation_inputs(memory.max_stage1_outputs) {
         Ok(inputs) => inputs,
         Err(error) => {
             let failure =
                 LeaseBoundFailure::new(LeaseBoundFailureKind::Failed, error.to_string(), lease);
             let message =
                 hanafubuki_agent_memory::redact_memory_text(&failure.message, &exact_secrets);
-            release_consolidation_after_operation(
-                &application.repository,
-                &failure,
-                &exact_secrets,
-            )?;
+            release_consolidation_after_operation(&repository, &failure, &exact_secrets)?;
             return Err(message);
         }
     };
-    let workspace = match application
-        .repository
+    let workspace = match repository
         .prepare_consolidation_workspace(lease.source_revision.saturating_add(1), &inputs)
     {
         Ok(workspace) => workspace,
@@ -472,26 +478,17 @@ fn run_memory_pass(
                 LeaseBoundFailure::new(LeaseBoundFailureKind::Failed, error.to_string(), lease);
             let message =
                 hanafubuki_agent_memory::redact_memory_text(&failure.message, &exact_secrets);
-            release_consolidation_after_operation(
-                &application.repository,
-                &failure,
-                &exact_secrets,
-            )?;
+            release_consolidation_after_operation(&repository, &failure, &exact_secrets)?;
             return Err(message);
         }
     };
     if !workspace.has_semantic_changes {
-        return match application.repository.complete_consolidation_noop(
-            &lease,
-            &workspace,
-            current_millis()?,
-        ) {
-            Ok(_) => application
-                .repository
+        return match repository.complete_consolidation_noop(&lease, &workspace, current_millis()?) {
+            Ok(_) => repository
                 .discard_consolidation_workspace(&workspace)
                 .map_err(|error| error.to_string()),
             Err(error) => fail_consolidation_after_operation(
-                &application.repository,
+                &repository,
                 LeaseBoundFailure::new(
                     if error == AgentMemoryError::LeaseLost {
                         LeaseBoundFailureKind::LeaseLost
@@ -514,11 +511,10 @@ fn run_memory_pass(
         PHASE_TWO_TOTAL_DEADLINE,
         MEMORY_HEARTBEAT_INTERVAL,
         |lease, heartbeat_now| {
-            application
-                .repository
-                .renew_consolidation(lease, heartbeat_now, MEMORY_LEASE_MILLIS)
+            repository.renew_consolidation(lease, heartbeat_now, MEMORY_LEASE_MILLIS)
         },
         run_memory_workspace_agent(
+            version,
             model_session,
             memory.consolidation_model.clone().unwrap_or(provider_model),
             workspace.path.clone(),
@@ -527,14 +523,14 @@ fn run_memory_pass(
         ),
     ));
     match outcome {
-        Ok((_, current_lease)) => match application.repository.publish_consolidation_workspace(
+        Ok((_, current_lease)) => match repository.publish_consolidation_workspace(
             &current_lease,
             &workspace,
             current_millis()?,
         ) {
             Ok(_) => Ok(()),
             Err(error) => fail_consolidation_after_operation(
-                &application.repository,
+                &repository,
                 LeaseBoundFailure::new(
                     if error == AgentMemoryError::LeaseLost {
                         LeaseBoundFailureKind::LeaseLost
@@ -548,12 +544,9 @@ fn run_memory_pass(
                 &exact_secrets,
             ),
         },
-        Err(failure) => fail_consolidation_after_operation(
-            &application.repository,
-            failure,
-            &workspace,
-            &exact_secrets,
-        ),
+        Err(failure) => {
+            fail_consolidation_after_operation(&repository, failure, &workspace, &exact_secrets)
+        }
     }
 }
 

@@ -13,18 +13,18 @@ expression: "screen(&mut center, 50, 26)"
     Use memories             [x] On
     Generate memories        [x] On
     Exclude external con...  [ ] Off
+    Memory version           (unset) ›
+    Warm V2 while using V1   (unset)
+    Dedicated memory tools   [ ] Off
     Extraction model         (unset)
     Consolidation model      (unset)
     Maximum source age (...  10
     Minimum idle time (h...  6
     Sessions per pass        2
-    Extractions consolid...  256
-    Maximum unused age (...  30
-    Memory store             Open ›
 
   Whether memory is on
 
 
 
-  1/12 · ←/→ tab · / search · enter toggle · esc
+  1/15 · ←/→ tab · / search · enter toggle · esc
   close

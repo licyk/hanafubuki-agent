@@ -855,7 +855,7 @@ fn redaction_and_trailing_citations_remain_bounded() {
     assert!(!redacted.contains("Bearer secret"));
     assert!(!redacted.contains("exact-value-123"));
 
-    let answer = "answer\n<hanafubuki-memory-citations>[{\"resourceId\":\"rollout_summaries/1-task.md\",\"startLine\":1,\"endLine\":2,\"note\":\"used\",\"sourceSessionIds\":[\"1\"]}]</hanafubuki-memory-citations>";
+    let answer = "answer\n<oai-mem-citation><citation_entries>rollout_summaries/1-task.md:1-2|note=[used]</citation_entries><rollout_ids>1</rollout_ids></oai-mem-citation>";
     let parsed = parse_memory_citations(answer).unwrap();
     assert_eq!(parsed.visible_text, "answer");
     assert_eq!(parsed.citations.len(), 1);
@@ -935,7 +935,8 @@ fn oversized_memory_is_bounded_rather_than_withheld() {
 
     let context = repository.load_context().unwrap().unwrap();
     assert!(context.summary.starts_with("v1 preferences"));
-    assert_eq!(context.summary.len(), MAX_MEMORY_SUMMARY_BYTES);
+    assert!(context.summary.contains("tokens truncated"));
+    assert!(context.summary.ends_with("ssss"));
     assert!(repository
         .list_resources()
         .unwrap()

@@ -15,6 +15,10 @@ Third-party notices
 
 - OpenAI Codex (https://github.com/openai/codex), Apache License 2.0,
   Copyright 2025 OpenAI:
+  - The memory read, extraction and consolidation prompts and local memory
+    tools in `crates/memory/src/retrieval`, `crates/agent/src/memory/prompts`
+    and `crates/memory/src/prompts` are adapted
+    from codex-rs/ext/memories and codex-rs/memories/write at af71942309;
   - `crates/foundation/src/environment_policy.rs`,
     `crates/execution/src/snapshot.rs` and
     `crates/mcp/src/stdio/environment.rs` derive environment selection,

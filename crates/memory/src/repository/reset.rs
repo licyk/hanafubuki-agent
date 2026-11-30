@@ -54,6 +54,10 @@ impl AgentMemoryRepository {
         fs::create_dir_all(&self.inner.paths.artifacts).map_err(io_error)?;
         self.recover_staging_locked()?;
         transaction.commit().map_err(db_error)?;
+        let notes = super::notes::user_note_root(&self.inner.paths.root, from_i64(reset_epoch)?);
+        if notes.try_exists().map_err(io_error)? {
+            fs::remove_dir_all(notes).map_err(io_error)?;
+        }
         if trash.exists() {
             fs::remove_dir_all(trash).map_err(io_error)?;
         }

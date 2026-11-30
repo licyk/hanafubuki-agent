@@ -33,6 +33,8 @@ pub struct AgentMemoryContributionState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMemoryCitationSnapshot {
+    #[serde(default)]
+    pub version: hanafubuki_agent_foundation::memory_version::MemoryVersion,
     pub generation: u64,
     pub resource_id: String,
     pub start_line: Option<usize>,

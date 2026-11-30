@@ -101,6 +101,7 @@ hanafubuki-agent is licensed **GPL-3.0-only** ([LICENSE](https://github.com/licy
 Some code is derived from other projects and keeps their attribution as their licences ask:
 
 - **OpenAI Codex** (Apache License 2.0). Every derived file says so, and from which revision, in its first lines ("Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).", "Modified from OpenAI Codex 57a808a392 (Apache-2.0)." or a "Derived from OpenAI Codex" header naming its sources); NOTICE carries Codex's NOTICE and licence. The derived code:
+  - The memory read, extraction and consolidation prompts, and the local list, search, read and note tools, come from Codex `af71942309` (`ext/memories` and `memories/write`).
   - environment selection, POSIX shell startup capture and local MCP inheritance (`crates/foundation/src/environment_policy.rs`, `crates/execution/src/snapshot.rs`, `crates/mcp/src/stdio/environment.rs`), from Codex at `57a808a392`; the snapshot here stays in memory and uses the Agent process manager;
   - the terminal interface, `crates/tui`, from `codex-rs/tui` (`rust-v0.93.0`, later work from `57a808a392`, and the sidebar and asynchronous questions from `cf3ff1530d82`), and its file search (`crates/tui/src/file_search`) from `codex-rs/file-search`;
   - `crates/config/src/overrides.rs` and its tests, from `codex-rs/common/src/config_override.rs`;

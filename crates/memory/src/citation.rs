@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentMemoryError, MAX_MEMORY_CITATIONS};
+use crate::AgentMemoryError;
 
-pub const MEMORY_CITATION_OPEN: &str = "<hanafubuki-memory-citations>";
-pub const MEMORY_CITATION_CLOSE: &str = "</hanafubuki-memory-citations>";
+pub const MEMORY_CITATION_OPEN: &str = "<oai-mem-citation>";
+pub const MEMORY_CITATION_CLOSE: &str = "</oai-mem-citation>";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,25 +39,43 @@ pub fn parse_memory_citations(text: &str) -> Result<ParsedMemoryCitations, Agent
     };
     let payload_start = start + MEMORY_CITATION_OPEN.len();
     let payload_end = trimmed.len() - MEMORY_CITATION_CLOSE.len();
-    let citations: Vec<AgentMemoryCitation> =
-        serde_json::from_str(trimmed[payload_start..payload_end].trim()).map_err(|_| {
-            AgentMemoryError::InvalidInput("malformed memory citation block".into())
-        })?;
-    if citations.len() > MAX_MEMORY_CITATIONS
-        || citations.iter().any(|citation| {
-            citation.resource_id.is_empty()
-                || citation.resource_id.len() > 256
-                || citation.note.len() > 512
-                || citation.source_session_ids.len() > 64
-                || citation
-                    .start_line
-                    .zip(citation.end_line)
-                    .is_some_and(|(start, end)| start == 0 || end < start)
+    let payload = &trimmed[payload_start..payload_end];
+    let block = |open: &str, close: &str| {
+        payload
+            .split_once(open)?
+            .1
+            .split_once(close)
+            .map(|(body, _)| body)
+    };
+    let ids: Vec<String> = block("<rollout_ids>", "</rollout_ids>")
+        .or_else(|| block("<thread_ids>", "</thread_ids>"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let citations: Vec<_> = block("<citation_entries>", "</citation_entries>")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let (location, note) = line.trim().rsplit_once("|note=[")?;
+            let (path, range) = location.rsplit_once(':')?;
+            let (first, last) = range.split_once('-')?;
+            Some(AgentMemoryCitation {
+                resource_id: path.trim().into(),
+                start_line: Some(first.trim().parse().ok()?),
+                end_line: Some(last.trim().parse().ok()?),
+                note: note.strip_suffix(']')?.trim().into(),
+                source_session_ids: ids.clone(),
+            })
         })
-    {
-        return Err(AgentMemoryError::InvalidInput(
-            "memory citation exceeds bounds".into(),
-        ));
+        .collect();
+    if citations.is_empty() {
+        return Ok(ParsedMemoryCitations {
+            visible_text: text.into(),
+            citations,
+        });
     }
     Ok(ParsedMemoryCitations {
         visible_text: trimmed[..start].trim_end().to_string(),

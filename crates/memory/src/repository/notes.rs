@@ -10,10 +10,36 @@ use crate::{
 };
 
 const MAX_AD_HOC_MEMORY_LOG_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_AD_HOC_MEMORY_NOTES: usize = 4096;
 const AD_HOC_MEMORY_NOTE_VERSION: u8 = 1;
 
 impl AgentMemoryRepository {
+    pub fn user_note_workspace(&self) -> Result<std::path::PathBuf, AgentMemoryError> {
+        let epoch = self
+            .connection()?
+            .query_row(
+                "SELECT reset_epoch FROM memory_meta WHERE singleton=1",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db_error)?;
+        Ok(user_note_root(&self.inner.paths.root, from_i64(epoch)?))
+    }
+
+    pub fn add_user_note(
+        &self,
+        mut note: crate::retrieval::model::AddAdHocMemoryNoteRequest,
+    ) -> Result<(), AgentMemoryError> {
+        let _guard = self.lock()?;
+        note.note = redact_memory_text(&note.note, &[]);
+        crate::retrieval::LocalMemoriesBackend::from_memory_root(self.user_note_workspace()?)
+            .add_ad_hoc_note(note)
+            .map_err(|e| AgentMemoryError::Io(e.to_string()))?;
+        self.connection()?
+            .execute("UPDATE memory_meta SET dirty=1 WHERE singleton=1", [])
+            .map_err(db_error)?;
+        Ok(())
+    }
+
     pub fn append_ad_hoc_note(
         &self,
         request: AppendAdHocMemoryNote,
@@ -106,7 +132,7 @@ impl AgentMemoryRepository {
         active_ad_hoc_notes_from_connection(&connection, &self.inner.paths.ad_hoc_notes)
     }
 
-    pub(super) fn recover_ad_hoc_notes(&self) -> Result<(), AgentMemoryError> {
+    pub fn recover_ad_hoc_notes(&self) -> Result<(), AgentMemoryError> {
         let _guard = self.lock()?;
         reject_note_path_symlink(&self.inner.paths.ad_hoc_notes)?;
         let connection = self.connection()?;
@@ -127,6 +153,7 @@ impl AgentMemoryRepository {
             (BTreeSet::new(), true)
         } else {
             match super::artifacts::validated_manifest_note_ids(
+                self.inner.paths.version,
                 &self.inner.paths.artifacts,
                 generation,
             ) {
@@ -171,8 +198,43 @@ pub(super) fn active_ad_hoc_notes_from_connection(
         .into_iter()
         .filter(|note| note.reset_epoch == reset_epoch && enabled.contains(&note.session_id))
         .collect::<Vec<_>>();
-    if notes.len() > MAX_AD_HOC_MEMORY_NOTES {
-        notes = notes.split_off(notes.len() - MAX_AD_HOC_MEMORY_NOTES);
+    let root = path
+        .parent()
+        .ok_or_else(|| AgentMemoryError::InvalidInput("invalid note store path".into()))?;
+    let directory =
+        crate::retrieval::LocalMemoriesBackend::from_memory_root(user_note_root(root, reset_epoch))
+            .resolve_scoped_path(Some("extensions/ad_hoc/notes"))
+            .map_err(|e| AgentMemoryError::Io(e.to_string()))?;
+    if directory.is_dir() {
+        for entry in fs::read_dir(directory).map_err(io_error)?.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_file())
+                || entry.path().extension().is_none_or(|ext| ext != "md")
+            {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            let content = redact_memory_text(text.trim(), &[]);
+            if content.is_empty() {
+                continue;
+            }
+            let filename = entry.file_name().to_string_lossy().into_owned();
+            let note_id = hex_digest(
+                &serde_json::to_vec(&(reset_epoch, &filename, &content)).map_err(json_error)?,
+            );
+            notes.push(AdHocMemoryNote {
+                version: 1,
+                note_id,
+                created_at_millis: 0,
+                session_id: "user".into(),
+                turn_id: 0,
+                source_revision: 0,
+                operation: AdHocMemoryNoteOperation::Update,
+                content,
+                reset_epoch,
+            });
+        }
     }
     Ok(notes)
 }
@@ -206,6 +268,10 @@ fn read_all_notes(path: &Path) -> Result<Vec<AdHocMemoryNote>, AgentMemoryError>
         }
     }
     Ok(notes)
+}
+
+pub(super) fn user_note_root(root: &Path, epoch: u64) -> std::path::PathBuf {
+    root.join(format!("user-notes-{epoch}"))
 }
 
 fn read_note(line: &[u8]) -> Result<AdHocMemoryNote, &'static str> {

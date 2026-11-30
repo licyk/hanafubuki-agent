@@ -84,8 +84,7 @@ impl AgentService {
         }
     }
 
-    /// Marks a contributing session polluted after a tool output it cannot
-    /// contribute was committed.
+    /// Excludes a contributing session when it admits external context.
     pub(in crate::service) async fn mark_session_memory_contribution_polluted(
         &self,
         session_id: AgentSessionId,
@@ -150,13 +149,6 @@ fn stage_memory_contribution(
     if record.settings.memory_contribution.revision != expected_revision {
         return Err(AgentError::StaleRevision);
     }
-    if record.settings.memory_contribution.mode == AgentMemoryContributionMode::Polluted
-        && mode != AgentMemoryContributionMode::Polluted
-    {
-        return Err(AgentError::InvalidInput(
-            "a polluted Agent session cannot contribute memory again".to_string(),
-        ));
-    }
     if record.settings.memory_contribution.mode == mode {
         return Ok(Err(record.settings.memory_contribution));
     }
@@ -168,7 +160,9 @@ fn stage_memory_contribution(
             .memory_contribution
             .revision
             .checked_add(1)
-            .expect("Agent memory contribution revision exhausted"),
+            .ok_or_else(|| {
+                AgentError::InvalidInput("memory contribution revision exhausted".into())
+            })?,
     };
     record.status.revision = record
         .status

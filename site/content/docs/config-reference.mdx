@@ -58,19 +58,22 @@ icon: ListTree
 
 ### 记忆 [#memory]
 
-| 键                              | 类型和取值         | 默认值  | 含义                                                |
-| ------------------------------- | ------------------ | ------- | --------------------------------------------------- |
-| `memory.enabled`                | 布尔值             | `false` | 是否启用[记忆](/docs/memory)                        |
-| `memory.useMemories`            | 布尔值             | `true`  | 模型是否可以使用已有的记忆                          |
-| `memory.generateMemories`       | 布尔值             | `true`  | 是否从会话中提取新的记忆                            |
-| `memory.excludeExternalContext` | 布尔值             | `false` | 会话使用过网页或 MCP 工具的结果后，不再从中提取记忆 |
-| `memory.extractionModel`        | 模型名，1–256 字节 | 未设置  | 提取记忆使用的模型；未设置时使用模型策略中的模型    |
-| `memory.consolidationModel`     | 模型名，1–256 字节 | 未设置  | 整合记忆使用的模型；未设置时使用模型策略中的模型    |
-| `memory.maxSourceAgeDays`       | 整数，1–3650       | `10`    | 只读取最近这么多天内的会话                          |
-| `memory.minimumIdleHours`       | 整数，0–8760       | `6`     | 会话空闲这么多小时后才提取                          |
-| `memory.maxSessionsPerPass`     | 整数，1–64         | `2`     | 每一轮最多提取的会话数                              |
-| `memory.maxStage1Outputs`       | 整数，1–4096       | `256`   | 整合时最多使用的提取结果数                          |
-| `memory.maxUnusedDays`          | 整数，1–3650       | `30`    | 这么多天没有被使用过的提取结果会过期                |
+| 键                              | 类型和取值         | 默认值  | 含义                                                                 |
+| ------------------------------- | ------------------ | ------- | -------------------------------------------------------------------- |
+| `memory.enabled`                | 布尔值             | `false` | 是否启用[记忆](/docs/memory)                                         |
+| `memory.version`                | v1 / v2            | 自动    | 新配置使用 V2；已有 V1 目录或显式关闭双写时使用 V1。可显式指定版本。 |
+| `memory.dualWrite`              | 布尔值             | `false` | 读取 V1 时同步生成独立的 V2 记忆                                     |
+| `memory.dedicatedTools`         | 布尔值             | `false` | 启用 memories 命名空间下的四个专用工具                               |
+| `memory.useMemories`            | 布尔值             | `true`  | 模型是否可以使用已有的记忆                                           |
+| `memory.generateMemories`       | 布尔值             | `true`  | 是否从会话中提取新的记忆                                             |
+| `memory.excludeExternalContext` | 布尔值             | `false` | 会话调用网页或 MCP 工具后，不再从中提取记忆                          |
+| `memory.extractionModel`        | 模型名，1–256 字节 | 未设置  | 提取记忆使用的模型；未设置时使用模型策略中的模型                     |
+| `memory.consolidationModel`     | 模型名，1–256 字节 | 未设置  | 整合记忆使用的模型；未设置时使用模型策略中的模型                     |
+| `memory.maxSourceAgeDays`       | 整数，1–3650       | `10`    | 只读取最近这么多天内的会话                                           |
+| `memory.minimumIdleHours`       | 整数，0–8760       | `6`     | 会话空闲这么多小时后才提取                                           |
+| `memory.maxSessionsPerPass`     | 整数，1–64         | `2`     | 每一轮最多提取的会话数                                               |
+| `memory.maxStage1Outputs`       | 整数，1–4096       | `256`   | 整合时最多使用的提取结果数                                           |
+| `memory.maxUnusedDays`          | 整数，1–3650       | `30`    | 这么多天没有被使用过的提取结果会过期                                 |
 
 ### 网页工具 [#web]
 

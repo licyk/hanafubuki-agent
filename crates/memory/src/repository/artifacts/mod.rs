@@ -11,6 +11,11 @@ mod workspace;
 
 pub(super) use publish::validated_manifest_note_ids;
 
+pub(super) fn rollout_path(session_id: &str, slug: &str) -> String {
+    let name = slug.replace(['/', '\\'], "-");
+    format!("rollout_summaries/{session_id}-{name}.md")
+}
+
 pub(super) fn stage_one_id(
     session_id: &str,
     source_revision: u64,

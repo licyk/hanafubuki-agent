@@ -65,7 +65,7 @@ impl AgentMemoryRepository {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(io_error(error)),
         };
-        let summary = bound_text(summary.trim(), MAX_MEMORY_SUMMARY_BYTES);
+        let summary = crate::redaction::truncate_memory_text(summary.trim(), 2_500);
         if summary.is_empty() {
             return Ok(None);
         }

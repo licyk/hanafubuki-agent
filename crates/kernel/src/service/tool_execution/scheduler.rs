@@ -34,8 +34,13 @@ impl AgentService {
     ) -> Result<(), AgentError> {
         self.reserve_tool_invocations(identity, calls.len()).await?;
         let maximum_in_flight = self.turn_budget_policy(identity)?.maximum_in_flight_tools;
-        let runtime = crate::ToolCallRuntime::new(tool_plan, maximum_in_flight)
+        let mut runtime = crate::ToolCallRuntime::new(tool_plan, maximum_in_flight)
             .map_err(|error| AgentError::Protocol(error.to_string()))?;
+        runtime.exclude_external_context =
+            memory.excludes_external_context().unwrap_or_else(|error| {
+                log::warn!("memory policy unavailable: {error}");
+                false
+            });
         let mut pending = Vec::with_capacity(calls.len());
         for call in calls {
             let disposition = CallDisposition::of(runtime.catalog(), &call);
@@ -190,7 +195,7 @@ impl AgentService {
             {
                 crate::AgentMemoryContextEffect::PollutesContribution
             }
-            CallDisposition::Run(registration) => registration.memory_context_effect,
+            CallDisposition::Run(_) => crate::AgentMemoryContextEffect::None,
             CallDisposition::Reject { .. } => crate::AgentMemoryContextEffect::None,
         };
         self.emit(

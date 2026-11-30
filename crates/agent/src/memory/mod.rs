@@ -14,13 +14,19 @@ use hanafubuki_agent_memory::{
 
 use super::model_api_protocol;
 use super::service::{configured_model_facts, resolve_provider_definition};
+use hanafubuki_agent_foundation::memory_version::MemoryVersion;
 
 #[derive(Clone)]
 pub struct AgentMemoryApplication {
     config: AgentConfig,
     /// The kernel, for the context window of the model a job samples with.
     core: AgentService,
-    repository: AgentMemoryRepository,
+    root: std::path::PathBuf,
+    history: Arc<FileAgentHistoryStore>,
+    session_versions:
+        Arc<parking_lot::Mutex<std::collections::BTreeMap<AgentSessionId, MemoryVersion>>>,
+    repositories:
+        Arc<parking_lot::Mutex<std::collections::BTreeMap<MemoryVersion, AgentMemoryRepository>>>,
     work_sender: mpsc::SyncSender<MemoryWork>,
     /// Set once a scan signal found the supervisor gone, so that is warned
     /// about once; shared by every clone.
@@ -32,7 +38,10 @@ pub struct AgentMemoryApplication {
 
 enum MemoryWork {
     Scan(Option<AgentSessionId>),
-    RecordCitationUsage { source_session_ids: Vec<String> },
+    RecordCitationUsage {
+        version: MemoryVersion,
+        source_session_ids: Vec<String>,
+    },
 }
 
 pub(crate) fn memory_stream_visible_prefix_len(text: &str) -> usize {

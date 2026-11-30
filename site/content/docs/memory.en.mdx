@@ -26,8 +26,7 @@ running jobs: 0
   A session's **initial** contribution setting is decided when it is created: it is enabled only
   when `memory.enabled` and `memory.generateMemories` are both `true`. Turning memory on does not
   automatically opt earlier sessions in. You can change an existing session with **This session
-  contributes** in the [Memory store](#status-reset), unless external content permanently excluded
-  it.
+  contributes** in the [Memory store](#status-reset).
 </Callout>
 
 In the [terminal interface](/docs/terminal-interface), `/memories` opens the settings center's Memory tab, where **Memory** turns it on.
@@ -45,32 +44,35 @@ This work runs after a turn ends, when the Agent starts and when the settings ch
 ## How the model uses it [#use]
 
 - With every request, the model gets the memory's summary as background. It is reference, never an instruction.
-- The model looks up more with `list_agent_memories`, `search_agent_memories` and `read_agent_memory`, and says which memories it used.
-- The model can also leave a note with `append_agent_memory_note`.
+- With `memory.dedicatedTools` enabled the model looks up more with `memories__list`, `memories__search` and `memories__read`, and says which memories it used.
+- The model can also leave a note with `memories__add_ad_hoc_note`.
 
 The memory grants no permission: it is context, and commands and file changes are still approved by the [permission mode](/docs/permissions).
 
 ## Settings [#settings]
 
-| Key                             | Default | Does                                                                     |
-| ------------------------------- | ------- | ------------------------------------------------------------------------ |
-| `memory.enabled`                | `false` | Turns the memory on                                                      |
-| `memory.useMemories`            | `true`  | The model may use the memories                                           |
-| `memory.generateMemories`       | `true`  | New memories are extracted from sessions                                 |
-| `memory.excludeExternalContext` | `false` | A session stops contributing once it has used a web or MCP tool's output |
-| `memory.extractionModel`        | unset   | The model that extracts                                                  |
-| `memory.consolidationModel`     | unset   | The model that consolidates                                              |
-| `memory.maxSourceAgeDays`       | `10`    | Only sessions of the last that many days are read                        |
-| `memory.minimumIdleHours`       | `6`     | How long a session is idle before it is read                             |
-| `memory.maxSessionsPerPass`     | `2`     | Sessions read per pass                                                   |
-| `memory.maxStage1Outputs`       | `256`   | Extractions consolidated at most                                         |
-| `memory.maxUnusedDays`          | `30`    | How long an unused extraction lasts                                      |
+| Key                             | Default   | Does                                                                                                          |
+| ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
+| `memory.enabled`                | `false`   | Turns the memory on                                                                                           |
+| `memory.version`                | automatic | New profiles use V2. Existing V1 profiles and explicit transition opt-outs use V1. Set a version to override. |
+| `memory.dualWrite`              | `false`   | Also generate V2 while reading V1                                                                             |
+| `memory.dedicatedTools`         | `false`   | Offer the four tools in the memories namespace                                                                |
+| `memory.useMemories`            | `true`    | The model may use the memories                                                                                |
+| `memory.generateMemories`       | `true`    | New memories are extracted from sessions                                                                      |
+| `memory.excludeExternalContext` | `false`   | A session stops contributing when it invokes a web or MCP tool                                                |
+| `memory.extractionModel`        | unset     | The model that extracts                                                                                       |
+| `memory.consolidationModel`     | unset     | The model that consolidates                                                                                   |
+| `memory.maxSourceAgeDays`       | `10`      | Only sessions of the last that many days are read                                                             |
+| `memory.minimumIdleHours`       | `6`       | How long a session is idle before it is read                                                                  |
+| `memory.maxSessionsPerPass`     | `2`       | Sessions read per pass                                                                                        |
+| `memory.maxStage1Outputs`       | `256`     | Extractions consolidated at most                                                                              |
+| `memory.maxUnusedDays`          | `30`      | How long an unused extraction lasts                                                                           |
 
 The ranges are in the [Configuration reference](/docs/config-reference#memory). To keep using the memories without extracting new ones, set `memory.generateMemories` to `false`; to keep them from the model for a while, set `memory.useMemories` to `false`.
 
 ## Outside content [#external-content]
 
-What web and MCP tools return is unchecked, and may be wrong or carry instructions planted on purpose. With `memory.excludeExternalContext` on, a session that has used such output never contributes to the memory again.
+What web and MCP tools return is unchecked, and may be wrong or carry instructions planted on purpose. With `memory.excludeExternalContext` on, an admitted external tool call excludes the session even if the tool later fails. You can explicitly re-enable contribution for the session.
 
 ## Status and reset [#status-reset]
 
@@ -84,9 +86,9 @@ hanafubuki-agent memory reset
 
 In the terminal interface, `/memories` opens the [settings center](/docs/terminal-interface#config)'s Memory tab: the memory's settings (**Memory**, **Use memories**, **Generate memories**, …), each saved at once, and the **Memory store** page, which shows the status (the sessions read, the memories, the latest pass and error) with:
 
-- **This session contributes**: whether the session shown is read for memories (with no session yet it cannot change; a session that used outside content with `memory.excludeExternalContext` never contributes again);
+- **This session contributes**: whether the session shown is read for memories (select a session first);
 - **Reset memory…**: `memory reset`, after a confirmation.
 
 With the memory off the page says so; **Memory** in the tab turns it on.
 
-The memory is kept in `memory/` in the data directory. With the `memory` plugin turned off (`disabledPlugins`), the model sees no memories and has no memory tools.
+V1 uses `memory/` and V2 uses `memory_v2/` in the data directory. Each has independent extraction progress, leases, summaries and reset state. A running session keeps its selected version for retrieval. Reset clears both versions. V1 consolidates a registry, a summary and reusable skills. V2 extracts rollout summaries and consolidates a single routing summary. With dedicated tools off the prompt gives the published directory for filesystem retrieval. With the `memory` plugin turned off (`disabledPlugins`), the model sees no memories and has no memory tools.

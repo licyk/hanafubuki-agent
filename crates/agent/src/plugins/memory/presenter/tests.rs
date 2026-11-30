@@ -7,24 +7,24 @@ fn json_output(value: Value) -> ToolOutput {
 
 #[test]
 fn memory_presentations_keep_resources_matches_and_readable_text() {
-    let output = json_output(json!({"resources": [
-        {"id": "MEMORY.md", "bytes": 256, "future": true}, null,
-        {"id": "notes/build.md", "bytes": 64}
+    let output = json_output(json!({"entries": [
+        {"entry_type":"file","path": "MEMORY.md", "bytes": 256, "future": true}, null,
+        {"entry_type":"file","path": "notes/build.md", "bytes": 64}
     ]}));
     let Some(AgentToolDisplay::Listing { entries, .. }) =
-        MemoryPresenter.display("list_agent_memories", &json!({}), &output)
+        MemoryPresenter.display("memories__list", &json!({}), &output)
     else {
         panic!("listing")
     };
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].path, "MEMORY.md");
-    assert_eq!(entries[1].size, Some(64));
+    assert_eq!(entries[1].size, None);
 
     let output = json_output(json!({"matches": [
-        {"resourceId": "notes/build.md", "line": 8, "excerpt": "Use cargo xtask"}, false
+        {"path": "notes/build.md", "match_line_number": 8, "content": "Use cargo xtask"}, false
     ]}));
     let Some(AgentToolDisplay::Search { matches, query, .. }) =
-        MemoryPresenter.display("search_agent_memories", &json!({"query": "cargo"}), &output)
+        MemoryPresenter.display("memories__search", &json!({"queries":["cargo"]}), &output)
     else {
         panic!("search")
     };
@@ -39,10 +39,10 @@ fn memory_presentations_keep_resources_matches_and_readable_text() {
     );
 
     let output = json_output(
-        json!({"generation": 2, "resourceId": "MEMORY.md", "startLine": 4, "endLine": 5, "content": "first\nsecond", "truncated": true}),
+        json!({"generation": 2, "path": "MEMORY.md", "start_line_number": 4, "endLine": 5, "content": "first\nsecond", "truncated": true}),
     );
     assert_eq!(
-        MemoryPresenter.display("read_agent_memory", &json!({}), &output),
+        MemoryPresenter.display("memories__read", &json!({}), &output),
         Some(AgentToolDisplay::FileRead {
             path: "MEMORY.md".into(),
             start_line: Some(4),
@@ -57,9 +57,11 @@ fn memory_note_reports_queueing_and_errors_use_the_fallback() {
     let mut output = json_output(
         json!({"operation": "forget", "noteId": "note-1", "status": "queued_for_consolidation"}),
     );
-    let Some(AgentToolDisplay::Text { text }) =
-        MemoryPresenter.display("append_agent_memory_note", &json!({}), &output)
-    else {
+    let Some(AgentToolDisplay::Text { text }) = MemoryPresenter.display(
+        "memories__add_ad_hoc_note",
+        &json!({"filename":"forget-note-1.md"}),
+        &output,
+    ) else {
         panic!("note")
     };
     assert!(
@@ -69,11 +71,11 @@ fn memory_note_reports_queueing_and_errors_use_the_fallback() {
     );
     output.is_error = true;
     assert!(MemoryPresenter
-        .display("append_agent_memory_note", &json!({}), &output)
+        .display("memories__add_ad_hoc_note", &json!({}), &output)
         .is_none());
     assert!(MemoryPresenter
         .display(
-            "read_agent_memory",
+            "memories__read",
             &json!({}),
             &json_output(json!({"unrecognized": true}))
         )

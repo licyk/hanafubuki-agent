@@ -399,7 +399,7 @@ fn validate_selected_workspace_sources(
             let (session_id, revision, raw_memory, rollout_summary, rollout_slug) =
                 row.map_err(db_error)?;
             let source_revision = from_i64(revision)?;
-            let rollout_path = format!("rollout_summaries/{session_id}-{rollout_slug}.md");
+            let rollout_path = super::artifacts::rollout_path(&session_id, &rollout_slug);
             let raw_memory_sha256 = hex_digest(raw_memory.as_bytes());
             let rollout_summary_sha256 = hex_digest(rollout_summary.as_bytes());
             let stage_one_id = super::artifacts::stage_one_id(

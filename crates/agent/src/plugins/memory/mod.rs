@@ -57,8 +57,7 @@ pub(crate) fn memory_plugin(memory: AgentMemoryApplication) -> PluginDef {
     )
 }
 
-/// Offers the read tools while retrieval is enabled and the note tool while
-/// generation is, both read from the settings for each step.
+/// Offers the dedicated tools while memory retrieval is enabled.
 struct MemoryToolSource {
     memory: AgentMemoryApplication,
 }
@@ -71,7 +70,14 @@ impl AgentToolSource for MemoryToolSource {
     fn configuration_tool_names(&self) -> Vec<String> {
         tools::MEMORY_TOOL_NAMES
             .iter()
-            .map(|name| (*name).to_owned())
+            .filter_map(|name| {
+                hanafubuki_agent_tool_contracts::ToolName::namespaced(
+                    vec!["memories".into()],
+                    *name,
+                )
+                .ok()
+                .map(|name| name.flattened_alias())
+            })
             .collect()
     }
 
@@ -83,16 +89,14 @@ impl AgentToolSource for MemoryToolSource {
             if step.cancellation.is_cancelled() {
                 return Err(AgentToolError::Cancelled);
             }
-            let read_enabled = self
-                .memory
-                .enabled_for_use()
-                .map_err(AgentToolError::Failed)?;
-            let generation_enabled = self
-                .memory
-                .enabled_for_generation()
-                .map_err(AgentToolError::Failed)?;
-            tools::memory_tools(self.memory.clone(), read_enabled, generation_enabled, step)
-                .map(ToolSourceContribution::from_tools)
+            let settings = self.memory.settings().map_err(AgentToolError::Failed)?;
+            tools::memory_tools(
+                self.memory.clone(),
+                (settings.enabled && settings.use_memories && settings.dedicated_tools)
+                    .then(|| self.memory.session_version(step.session_id, &settings)),
+                step,
+            )
+            .map(ToolSourceContribution::from_tools)
         })
     }
 }

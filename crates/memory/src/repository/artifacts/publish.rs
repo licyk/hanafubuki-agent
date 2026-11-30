@@ -13,8 +13,12 @@ impl AgentMemoryRepository {
         &self,
         expected_generation: u64,
     ) -> Result<(), AgentMemoryError> {
-        validate_artifact_directory(&self.inner.paths.artifacts, Some(expected_generation))
-            .map(|_| ())
+        validate_artifact_directory(
+            self.inner.paths.version,
+            &self.inner.paths.artifacts,
+            Some(expected_generation),
+        )
+        .map(|_| ())
     }
 
     /// Completes a workspace as the artifacts of `generation` (its manifest
@@ -36,14 +40,22 @@ impl AgentMemoryRepository {
                 fs::remove_file(path).map_err(io_error)?;
             }
         }
-        let memory = read_bounded(&staging.join("MEMORY.md"), MAX_MEMORY_RESOURCE_BYTES)?;
+        let memory = if self.inner.paths.version == MemoryVersion::V1 {
+            read_bounded(&staging.join("MEMORY.md"), MAX_MEMORY_RESOURCE_BYTES)?
+        } else {
+            String::new()
+        };
         let summary = read_bounded(&staging.join("memory_summary.md"), MAX_MEMORY_SUMMARY_BYTES)?;
         if !summary.starts_with("v1\n") {
             return Err(AgentMemoryError::InvalidInput(
                 "memory_summary.md must begin with v1".into(),
             ));
         }
-        let raw = read_bounded(&staging.join("raw_memories.md"), MAX_ARTIFACT_TOTAL_BYTES)?;
+        let raw = if self.inner.paths.version == MemoryVersion::V1 {
+            read_bounded(&staging.join("raw_memories.md"), MAX_ARTIFACT_TOTAL_BYTES)?
+        } else {
+            String::new()
+        };
         let rollout_files = read_rollout_files(staging)?;
         let rollout_summaries = rollout_files
             .iter()
@@ -52,7 +64,9 @@ impl AgentMemoryRepository {
                 sha256: hex_digest(contents.as_bytes()),
             })
             .collect::<Vec<_>>();
+        let (skills, skill_bytes) = skill_files(staging)?;
         let manifest = ArtifactManifest {
+            skills,
             schema_version: MANIFEST_SCHEMA_VERSION,
             generation,
             memory_sha256: hex_digest(memory.as_bytes()),
@@ -71,6 +85,7 @@ impl AgentMemoryRepository {
         }
         let total = memory
             .len()
+            .saturating_add(skill_bytes)
             .saturating_add(summary.len())
             .saturating_add(raw.len())
             .saturating_add(manifest_bytes.len())
@@ -86,7 +101,7 @@ impl AgentMemoryRepository {
             ));
         }
         write_synced(&staging.join("manifest.json"), &manifest_bytes)?;
-        validate_artifact_directory(staging, Some(generation)).map(|_| ())
+        validate_artifact_directory(self.inner.paths.version, staging, Some(generation)).map(|_| ())
     }
 
     /// Makes the staged artifacts of a committed `generation` the current
@@ -133,7 +148,8 @@ impl AgentMemoryRepository {
             .join(format!("generation-{generation}"));
         if generation == 0
             || !staging.is_dir()
-            || validate_artifact_directory(&staging, Some(generation)).is_err()
+            || validate_artifact_directory(self.inner.paths.version, &staging, Some(generation))
+                .is_err()
         {
             return Ok(());
         }
@@ -143,10 +159,11 @@ impl AgentMemoryRepository {
 }
 
 pub(in crate::repository) fn validated_manifest_note_ids(
+    version: MemoryVersion,
     directory: &Path,
     expected_generation: u64,
 ) -> Result<BTreeSet<String>, AgentMemoryError> {
-    validate_artifact_directory(directory, Some(expected_generation)).map(|manifest| {
+    validate_artifact_directory(version, directory, Some(expected_generation)).map(|manifest| {
         manifest
             .notes
             .into_iter()
@@ -156,6 +173,7 @@ pub(in crate::repository) fn validated_manifest_note_ids(
 }
 
 pub(super) fn validate_artifact_directory(
+    version: MemoryVersion,
     directory: &Path,
     expected_generation: Option<u64>,
 ) -> Result<ArtifactManifest, AgentMemoryError> {
@@ -185,8 +203,14 @@ pub(super) fn validate_artifact_directory(
         "rollout_summaries",
     ]
     .into_iter()
+    .filter(|name| {
+        version == MemoryVersion::V1 || !matches!(*name, "MEMORY.md" | "raw_memories.md")
+    })
     .map(str::to_string)
     .collect::<BTreeSet<_>>();
+    if version == MemoryVersion::V1 {
+        root_entries.remove("skills");
+    }
     if root_entries != expected {
         return Err(AgentMemoryError::Corrupt(
             "memory artifact file set does not match its schema".into(),
@@ -208,7 +232,11 @@ pub(super) fn validate_artifact_directory(
         ));
     }
     validate_manifest_provenance(&manifest)?;
-    let memory = read_bounded_corrupt(&directory.join("MEMORY.md"), MAX_MEMORY_RESOURCE_BYTES)?;
+    let memory = if version == MemoryVersion::V1 {
+        read_bounded_corrupt(&directory.join("MEMORY.md"), MAX_MEMORY_RESOURCE_BYTES)?
+    } else {
+        String::new()
+    };
     let summary = read_bounded_corrupt(
         &directory.join("memory_summary.md"),
         MAX_MEMORY_SUMMARY_BYTES,
@@ -218,7 +246,11 @@ pub(super) fn validate_artifact_directory(
             "memory_summary.md does not begin with v1".into(),
         ));
     }
-    let raw = read_bounded_corrupt(&directory.join("raw_memories.md"), MAX_ARTIFACT_TOTAL_BYTES)?;
+    let raw = if version == MemoryVersion::V1 {
+        read_bounded_corrupt(&directory.join("raw_memories.md"), MAX_ARTIFACT_TOTAL_BYTES)?
+    } else {
+        String::new()
+    };
     if manifest.memory_sha256 != hex_digest(memory.as_bytes())
         || manifest.summary_sha256 != hex_digest(summary.as_bytes())
         || manifest.raw_memories_sha256 != hex_digest(raw.as_bytes())
@@ -240,8 +272,15 @@ pub(super) fn validate_artifact_directory(
             "rollout summaries do not match the memory manifest".into(),
         ));
     }
+    let (skills, skill_bytes) = skill_files(directory)?;
+    if skills != manifest.skills {
+        return Err(AgentMemoryError::Corrupt(
+            "skill files do not match the memory manifest".into(),
+        ));
+    }
     let total = memory
         .len()
+        .saturating_add(skill_bytes)
         .saturating_add(summary.len())
         .saturating_add(raw.len())
         .saturating_add(manifest_bytes.len())
@@ -360,6 +399,38 @@ fn read_rollout_files(directory: &Path) -> Result<Vec<(String, String)>, AgentMe
     }
     rollout_files.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(rollout_files)
+}
+
+fn skill_files(root: &Path) -> Result<(BTreeMap<String, String>, usize), AgentMemoryError> {
+    let mut files = BTreeMap::new();
+    let mut total = 0;
+    if !root.join("skills").try_exists().map_err(io_error)? {
+        return Ok((files, total));
+    }
+    let mut pending = vec![String::from("skills")];
+    while let Some(relative) = pending.pop() {
+        let path = root.join(&relative);
+        let kind = fs::symlink_metadata(&path).map_err(io_error)?.file_type();
+        if kind.is_dir() {
+            for entry in fs::read_dir(path).map_err(io_error)? {
+                let name = entry
+                    .map_err(io_error)?
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| AgentMemoryError::Corrupt("invalid skill filename".into()))?;
+                pending.push(format!("{relative}/{name}"));
+            }
+        } else if kind.is_file() {
+            let contents = read_bounded_corrupt(&path, MAX_MEMORY_RESOURCE_BYTES)?;
+            total += contents.len();
+            files.insert(relative, hex_digest(contents.as_bytes()));
+        } else {
+            return Err(AgentMemoryError::Corrupt(
+                "unsupported skill file type".into(),
+            ));
+        }
+    }
+    Ok((files, total))
 }
 
 fn valid_digest(value: &str) -> bool {

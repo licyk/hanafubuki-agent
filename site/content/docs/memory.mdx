@@ -25,7 +25,7 @@ running jobs: 0
 <Callout>
   会话是否贡献记忆的**初始设置**在创建时决定：只有当 `memory.enabled` 和 `memory.generateMemories`
   都为 `true` 时才启用贡献。打开记忆不会自动让之前的会话参与。可以在[记忆存储](#status-reset)中 用
-  **This session contributes** 修改已有会话，但因外部内容被永久排除的会话不能重新启用。
+  **This session contributes** 修改已有会话。
 </Callout>
 
 在[终端界面](/docs/terminal-interface)中，`/memories` 打开设置中心的 Memory 标签页，其中的 **Memory** 开启记忆。
@@ -43,32 +43,35 @@ running jobs: 0
 ## 模型如何使用记忆 [#use]
 
 - 每次请求模型时，记忆的摘要都会作为背景信息提供给模型。它只是参考，不是指令。
-- 模型可以用 `list_agent_memories`、`search_agent_memories` 和 `read_agent_memory` 查阅更多细节，并说明它用了哪些记忆。
-- 模型也可以用 `append_agent_memory_note` 记下一条笔记。
+- 启用 `memory.dedicatedTools` 后，模型可以用 `memories__list`、`memories__search` 和 `memories__read` 查阅更多细节，并说明它用了哪些记忆。
+- 模型也可以用 `memories__add_ad_hoc_note` 记下一条笔记。
 
 记忆不授予任何权限：它只是上下文，命令和文件修改仍然按[权限模式](/docs/permissions)审批。
 
 ## 设置 [#settings]
 
-| 键                              | 默认值  | 作用                                                |
-| ------------------------------- | ------- | --------------------------------------------------- |
-| `memory.enabled`                | `false` | 启用记忆                                            |
-| `memory.useMemories`            | `true`  | 模型可以使用已有的记忆                              |
-| `memory.generateMemories`       | `true`  | 从会话中提取新的记忆                                |
-| `memory.excludeExternalContext` | `false` | 会话使用过网页或 MCP 工具的结果后，不再从中提取记忆 |
-| `memory.extractionModel`        | 未设置  | 提取使用的模型                                      |
-| `memory.consolidationModel`     | 未设置  | 整合使用的模型                                      |
-| `memory.maxSourceAgeDays`       | `10`    | 只读取最近这么多天内的会话                          |
-| `memory.minimumIdleHours`       | `6`     | 会话空闲这么久才提取                                |
-| `memory.maxSessionsPerPass`     | `2`     | 每一轮最多提取的会话数                              |
-| `memory.maxStage1Outputs`       | `256`   | 整合时最多使用的提取结果数                          |
-| `memory.maxUnusedDays`          | `30`    | 提取结果多久没被使用就过期                          |
+| 键                              | 默认值  | 作用                                                                 |
+| ------------------------------- | ------- | -------------------------------------------------------------------- |
+| `memory.enabled`                | `false` | 启用记忆                                                             |
+| `memory.version`                | 自动    | 新配置使用 V2；已有 V1 目录或显式关闭双写时使用 V1。可显式指定版本。 |
+| `memory.dualWrite`              | `false` | 读取 V1 时同步生成独立的 V2 记忆                                     |
+| `memory.dedicatedTools`         | `false` | 启用 memories 命名空间下的四个专用工具                               |
+| `memory.useMemories`            | `true`  | 模型可以使用已有的记忆                                               |
+| `memory.generateMemories`       | `true`  | 从会话中提取新的记忆                                                 |
+| `memory.excludeExternalContext` | `false` | 会话调用网页或 MCP 工具后，不再从中提取记忆                          |
+| `memory.extractionModel`        | 未设置  | 提取使用的模型                                                       |
+| `memory.consolidationModel`     | 未设置  | 整合使用的模型                                                       |
+| `memory.maxSourceAgeDays`       | `10`    | 只读取最近这么多天内的会话                                           |
+| `memory.minimumIdleHours`       | `6`     | 会话空闲这么久才提取                                                 |
+| `memory.maxSessionsPerPass`     | `2`     | 每一轮最多提取的会话数                                               |
+| `memory.maxStage1Outputs`       | `256`   | 整合时最多使用的提取结果数                                           |
+| `memory.maxUnusedDays`          | `30`    | 提取结果多久没被使用就过期                                           |
 
 取值范围见[配置参考](/docs/config-reference#memory)。只想使用已有的记忆、不再提取新的，把 `memory.generateMemories` 设为 `false`；想暂时不让模型看到记忆，把 `memory.useMemories` 设为 `false`。
 
 ## 外部内容 [#external-content]
 
-网页和 MCP 工具返回的内容未经核实，可能包含错误或刻意构造的指令。开启 `memory.excludeExternalContext` 后，会话一旦使用了这类结果，就永久不再参与记忆。
+网页和 MCP 工具返回的内容未经核实，可能包含错误或刻意构造的指令。开启 `memory.excludeExternalContext` 时，会话在获准调用外部工具时停止贡献，即使工具随后执行失败。用户可手动重新启用贡献。
 
 ## 查看和重置 [#status-reset]
 
@@ -82,9 +85,9 @@ hanafubuki-agent memory reset
 
 在终端界面中，`/memories` 打开[设置中心](/docs/terminal-interface#config)的 Memory 标签页：记忆的设置（**Memory**、**Use memories**、**Generate memories** 等），每项立即保存，以及 **Memory store** 页面，它显示状态（读过的会话、记忆数、最近一轮和最近的错误），并提供：
 
-- **This session contributes**：当前显示的会话是否参与记忆（还没有会话时不可修改；开启 `memory.excludeExternalContext` 后用过外部内容的会话不再参与）；
+- **This session contributes**：当前显示的会话是否参与记忆（需先选择会话）；
 - **Reset memory…**：确认后执行 `memory reset`。
 
 记忆关闭时页面会说明；标签页中的 **Memory** 开启记忆。
 
-记忆保存在数据目录的 `memory/` 中。关闭 `memory` 插件（`disabledPlugins`）后，模型看不到记忆，也没有记忆工具。
+数据目录中的 `memory/` 保存 V1，`memory_v2/` 保存 V2。两版单独记录提取进度、租约、产物和重置状态。运行中的会话继续读取已选的版本。重置会清空两版记忆。V1 整合出记忆索引、摘要和可复用的 skills，V2 从会话回顾直接整合出一份路由摘要。关闭专用工具时，提示会给出已发布目录，模型可用文件工具读取。关闭 `memory` 插件（`disabledPlugins`）后，模型看不到记忆，也没有记忆工具。

@@ -6,17 +6,17 @@ icon: Wrench
 
 The model does its work through tools. Each tool comes from a plugin, which `disabledPlugins` can turn off as a whole (see the [Configuration reference](/docs/config-reference#general)). Which tools need an approval is in [Permissions and approvals](/docs/permissions#what-asks).
 
-| Plugin         | Tools                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `execution`    | `exec_command`, `write_stdin`, `resize_execution`                                                                |
-| `workspace-fs` | `read_file`, `list_directory`, `search_text`, `apply_patch`, `move_path`, `delete_path`                          |
-| `web`          | `web_search`, `fetch_web_page`                                                                                   |
-| `view-image`   | `view_image` (only when the model takes images)                                                                  |
-| `mcp`          | The MCP servers' tools, and `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`             |
-| `skills`       | `skills_list`, `skills_read`, `enable_skill`, `disable_skill`                                                    |
-| `memory`       | `list_agent_memories`, `search_agent_memories`, `read_agent_memory`, `append_agent_memory_note` (with memory on) |
-| `goal`         | `get_goal`, `create_goal`, `update_goal`                                                                         |
-| `subagents`    | `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `list_agents`, `interrupt_agent`                   |
+| Plugin         | Tools                                                                                                |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| `execution`    | `exec_command`, `write_stdin`, `resize_execution`                                                    |
+| `workspace-fs` | `read_file`, `list_directory`, `search_text`, `apply_patch`, `move_path`, `delete_path`              |
+| `web`          | `web_search`, `fetch_web_page`                                                                       |
+| `view-image`   | `view_image` (only when the model takes images)                                                      |
+| `mcp`          | The MCP servers' tools, and `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` |
+| `skills`       | `skills_list`, `skills_read`, `enable_skill`, `disable_skill`                                        |
+| `memory`       | `memories__list`, `memories__search`, `memories__read`, `memories__add_ad_hoc_note` (with memory on) |
+| `goal`         | `get_goal`, `create_goal`, `update_goal`                                                             |
+| `subagents`    | `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `list_agents`, `interrupt_agent`       |
 
 In a top-level conversation the model can also offer optional questions with `request_user_input_async`. The tool accepts one or more titles, each with optional suggested answers. It acknowledges them immediately so work can continue. Replies arrive individually as user messages.
 

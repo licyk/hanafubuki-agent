@@ -67,7 +67,7 @@ fn model_api_framing_and_longer_names_are_left_alone() {
 pub(crate) fn continuation_context_text(provider_id: &str, content: &str) -> String {}
 pub(crate) fn compaction_summary_text(summary: &str) -> String {}
 kind: "remote_compaction".to_string(),
-"- `read_agent_memory` reads a line range from one id."
+"- `memories__read` reads a line range from one id."
 let label = "agent_memory_index";
 struct AgentMemoryStep;
 "#;

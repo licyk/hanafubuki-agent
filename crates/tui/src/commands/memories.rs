@@ -6,7 +6,7 @@
 //! other. Its Memory store page is the rest: the memory's status, whether
 //! this session contributes, and Reset after a confirmation.
 
-use hanafubuki_agent::{AgentMemoryContributionMode, AgentMemoryStatus, SettingsGroup};
+use hanafubuki_agent::{AgentMemoryStatus, SettingsGroup};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -89,12 +89,10 @@ impl MemoriesPanel {
         };
         let call = match row {
             Row::Contribution => match state.contribution {
-                Some((mode, revision)) if mode != AgentMemoryContributionMode::Polluted => {
-                    SettingsCall::SetContribution {
-                        enabled: !mode.contributes(),
-                        revision,
-                    }
-                }
+                Some((mode, revision)) => SettingsCall::SetContribution {
+                    enabled: !mode.contributes(),
+                    revision,
+                },
                 _ => return,
             },
             Row::Reset => {
@@ -178,14 +176,6 @@ impl MenuModel for MemoriesPanel {
             .into_iter()
             .map(|row| match row {
                 Row::Contribution => match contribution {
-                    Some((AgentMemoryContributionMode::Polluted, _)) => GenericDisplayRow {
-                        name: "[ ] This session contributes".to_string(),
-                        is_disabled: true,
-                        disabled_reason: Some(
-                            "it used outside content, so it never contributes".to_string(),
-                        ),
-                        ..Default::default()
-                    },
                     Some((mode, _)) => toggle(
                         mode.contributes(),
                         "This session contributes",

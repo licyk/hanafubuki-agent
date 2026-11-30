@@ -11,12 +11,7 @@ const CATEGORIES: [(&str, &str, &str, &str); 11] = [
         "Interacting with terminals",
         "Interacted with terminals",
     ),
-    (
-        "read_agent_memory",
-        "MEMORY.md",
-        "Using memory",
-        "Used memory",
-    ),
+    ("memories__read", "MEMORY.md", "Using memory", "Used memory"),
     (
         "read_thread",
         "session 70",
@@ -170,10 +165,10 @@ fn discovery_aliases_and_web_goal_operations_stay_in_their_categories() {
         ),
         (
             &[
-                "list_agent_memories",
-                "search_agent_memories",
-                "read_agent_memory",
-                "append_agent_memory_note",
+                "memories__list",
+                "memories__search",
+                "memories__read",
+                "memories__add_ad_hoc_note",
             ][..],
             ToolGroup::Memory,
         ),
@@ -229,7 +224,7 @@ fn discovery_aliases_and_web_goal_operations_stay_in_their_categories() {
         "plugin__web_search",
         "plugin__update_plan",
         "plugin__write_stdin",
-        "plugin__read_agent_memory",
+        "plugin__memories__read",
         "goal_status",
         "exec_command",
     ] {

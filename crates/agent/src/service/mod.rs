@@ -21,7 +21,6 @@ use hanafubuki_agent_foundation::secrets::SecretStore;
 use hanafubuki_agent_history::{AgentHistoryPaths, FileAgentHistoryStore};
 use hanafubuki_agent_kernel::{AgentKernelRegistries, AgentService, AgentSessionId};
 use hanafubuki_agent_mcp::{FoundationMcpSecretStore, McpEventSink, McpManager};
-use hanafubuki_agent_memory::AgentMemoryRepository;
 #[cfg(any(test, feature = "test-support"))]
 use hanafubuki_agent_process::executor::ExecutorManager;
 use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
@@ -371,7 +370,10 @@ impl AgentApplicationService {
                 worker_faults.kernel_fault(&format!("worker {worker}"), message);
             });
         let workers = BackgroundWorkerGroup::contained_with_panic_handler(on_panic.clone());
-        let memory_workers = BackgroundWorkerGroup::contained_with_panic_handler(on_panic);
+        let memory_workers =
+            BackgroundWorkerGroup::contained_with_panic_handler(Arc::new(|worker, _| {
+                log::error!("memory worker {worker} stopped after a panic")
+            }));
         // A step below that fails stops what the steps before it started.
         let unbuilt = StopWorkersUnlessBuilt::new([memory_workers.clone(), workers.clone()]);
         let proxy = host.network.proxy()?;
@@ -398,10 +400,6 @@ impl AgentApplicationService {
             blocking: &blocking,
         })?;
         let history_store = open_history_store(&storage_paths, &instance, &workers)?;
-        let memory_repository = AgentMemoryRepository::open(
-            hanafubuki_agent_memory::AgentMemoryPaths::under(storage_paths.memory_root),
-        )
-        .map_err(|error| error.to_string())?;
         // The kernel reads the registries the host's plugins fill; the
         // `titles` plugin reads and titles the kernel's sessions.
         let registries = AgentKernelRegistries::default();
@@ -422,10 +420,10 @@ impl AgentApplicationService {
         let memory = AgentMemoryApplication::new(
             config.clone(),
             core.clone(),
-            memory_repository.clone(),
+            storage_paths.memory_root,
             history_store,
             memory_workers.clone(),
-        )?;
+        );
         let base_instructions: Arc<str> = agent_base_instructions(&host.instructions).into();
         let wakes = Wakes::new(background_event_sink);
         let driver = AgentSessionDriver::new(

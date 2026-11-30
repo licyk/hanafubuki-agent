@@ -169,7 +169,7 @@ Claude Code 插件的代理文件，即它的 `agents/`（或清单中 `agents`�
 | `dontAsk`           | 上限为 `manual`，并记一条问题：拒绝一切未允许的操作不是上限 |
 | 其他值              | 上限为 `manual`，并记一条问题                               |
 
-`plan` 禁止的是[计划模式](/docs/plan-mode)从默认会话中去掉的工具，即 Agent 自己的非只读工具：`apply_patch`、`delete_path`、`move_path`、`exec_command`、`write_stdin`、`resize_execution`、`create_goal`、`update_goal`、`spawn_agent`、`followup_task`、`send_message`、`interrupt_agent`、`enable_skill`、`disable_skill` 和 `append_agent_memory_note`。内核自己的工具（`update_plan`、`new_context`、`request_user_input`）保留，因为角色从不去掉它们。MCP 工具也会被禁止（`mcp__*`），除非代理写了 `tools`：这时角色只允许列出的工具，包括列出的 MCP 工具，禁止 `mcp__*` 会把它们去掉。与 计划模式保留标注为只读的 MCP 工具不同，`plan` 只保留 `tools` 列出的 MCP 工具；它也不禁止其他插件的工具：已安装插件的代码注册的工具，无论是否写入，都会保留，除非 `tools` 没有列出它。
+`plan` 禁止的是[计划模式](/docs/plan-mode)从默认会话中去掉的工具，即 Agent 自己的非只读工具：`apply_patch`、`delete_path`、`move_path`、`exec_command`、`write_stdin`、`resize_execution`、`create_goal`、`update_goal`、`spawn_agent`、`followup_task`、`send_message`、`interrupt_agent`、`enable_skill`、`disable_skill` 和 `memories__add_ad_hoc_note`。内核自己的工具（`update_plan`、`new_context`、`request_user_input`）保留，因为角色从不去掉它们。MCP 工具也会被禁止（`mcp__*`），除非代理写了 `tools`：这时角色只允许列出的工具，包括列出的 MCP 工具，禁止 `mcp__*` 会把它们去掉。与 计划模式保留标注为只读的 MCP 工具不同，`plan` 只保留 `tools` 列出的 MCP 工具；它也不禁止其他插件的工具：已安装插件的代码注册的工具，无论是否写入，都会保留，除非 `tools` 没有列出它。
 
 Codex 格式的包没有角色。
 

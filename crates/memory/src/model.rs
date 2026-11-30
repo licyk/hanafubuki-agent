@@ -117,7 +117,7 @@ pub struct AgentMemoryContext {
     pub summary: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMemoryStatus {
     pub enabled: bool,

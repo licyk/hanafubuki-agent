@@ -135,6 +135,7 @@ async fn restricted_agent_incrementally_updates_only_published_memory_files() {
     });
 
     run_memory_workspace_agent(
+        MemoryVersion::V1,
         session.clone(),
         "fixture".into(),
         workspace.clone(),
@@ -168,13 +169,12 @@ async fn restricted_agent_incrementally_updates_only_published_memory_files() {
 #[test]
 fn restricted_agent_rejects_writes_to_raw_evidence() {
     let temporary = TempDir::new().unwrap();
-    let mut written = BTreeSet::new();
     assert!(execute_workspace_tool(
+        MemoryVersion::V1,
         temporary.path(),
         "memory_write_file",
         json!({"path":"raw_memories.md","content":"overwrite"}),
         &[],
-        &mut written,
     )
     .is_err());
 }
@@ -182,14 +182,13 @@ fn restricted_agent_rejects_writes_to_raw_evidence() {
 #[test]
 fn writes_are_bounded_by_what_publish_accepts() {
     let temporary = TempDir::new().unwrap();
-    let mut written = BTreeSet::new();
-    let mut write = |path: &str, content: String| {
+    let write = |path: &str, content: String| {
         execute_workspace_tool(
+            MemoryVersion::V1,
             temporary.path(),
             "memory_write_file",
             json!({"path": path, "content": content}),
             &[],
-            &mut written,
         )
     };
     let summary_at_limit = format!("v1\n{}", "s".repeat(MAX_MEMORY_SUMMARY_BYTES - 3));

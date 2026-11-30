@@ -101,6 +101,7 @@ pub struct AgentToolExecutionPermit {
 #[derive(Clone)]
 pub struct ToolCallRuntime {
     catalog: AgentToolPlan,
+    pub(crate) exclude_external_context: bool,
     gate: AgentToolExecutionGate,
     approval_prompts: Arc<Mutex<()>>,
 }
@@ -112,6 +113,7 @@ impl ToolCallRuntime {
     ) -> Result<Self, AgentToolExecutionGateError> {
         Ok(Self {
             catalog,
+            exclude_external_context: false,
             gate: AgentToolExecutionGate::new(maximum_in_flight)?,
             approval_prompts: Arc::new(Mutex::new(())),
         })

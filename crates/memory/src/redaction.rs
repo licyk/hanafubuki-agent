@@ -62,3 +62,15 @@ pub(crate) fn floor_char_boundary(value: &str, maximum: usize) -> usize {
     }
     boundary
 }
+
+/// Codex budgets memory reads at four UTF-8 bytes per approximate token.
+pub(crate) fn truncate_memory_text(value: &str, tokens: usize) -> String {
+    let bytes = tokens.saturating_mul(4);
+    if value.len() <= bytes {
+        return value.to_owned();
+    }
+    let prefix = &value[..value.floor_char_boundary(bytes / 2)];
+    let suffix = &value[value.ceil_char_boundary(value.len() - bytes / 2)..];
+    let removed = (value.len() - bytes).div_ceil(4);
+    format!("{prefix}…{removed} tokens truncated…{suffix}")
+}

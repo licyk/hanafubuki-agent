@@ -1,10 +1,11 @@
+use hanafubuki_agent_foundation::memory_version::MemoryVersion;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use hanafubuki_agent_foundation::persistence::discard_sqlite;
+use hanafubuki_agent_foundation::persistence::{quarantine_file, quarantine_sqlite};
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
@@ -84,11 +85,11 @@ impl AgentMemoryRepository {
                 return Err(error);
             }
             log::warn!(
-                "discarding incompatible Agent memory derived state path={} error={error}",
+                "quarantining incompatible Agent memory derived state path={} error={error}",
                 repository.inner.paths.database.display()
             );
-            discard_sqlite(&repository.inner.paths.database).map_err(AgentMemoryError::Io)?;
-            repository.discard_incompatible_derived_state()?;
+            quarantine_sqlite(&repository.inner.paths.database).map_err(AgentMemoryError::Io)?;
+            repository.quarantine_incompatible_derived_state()?;
             repository.initialize()?;
         }
         if alone {
@@ -124,14 +125,14 @@ impl AgentMemoryRepository {
         Ok(connection)
     }
 
-    fn discard_incompatible_derived_state(&self) -> Result<(), AgentMemoryError> {
+    fn quarantine_incompatible_derived_state(&self) -> Result<(), AgentMemoryError> {
         for directory in [
             &self.inner.paths.artifacts,
             &self.inner.paths.staging,
             &self.inner.paths.reset_trash,
         ] {
             if directory.exists() {
-                fs::remove_dir_all(directory).map_err(io_error)?;
+                quarantine_file(directory).map_err(AgentMemoryError::Io)?;
             }
             fs::create_dir_all(directory).map_err(io_error)?;
         }

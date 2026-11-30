@@ -270,6 +270,8 @@ pub fn enable_memory(config: &AgentConfig, generate: bool) {
         .write_settings(AgentSettingsPatch {
             memory: Some(AgentMemorySettings {
                 enabled: true,
+                version: Some(hanafubuki_agent_foundation::memory_version::MemoryVersion::V1),
+                dedicated_tools: true,
                 generate_memories: generate,
                 ..AgentMemorySettings::default()
             }),

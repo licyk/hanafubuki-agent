@@ -1,7 +1,7 @@
 //! `[memory]`: whether the Agent remembers across sessions, and how it
 //! reads them.
 
-use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec};
+use hanafubuki_agent_foundation::settings::{SettingChoice, SettingKind, SettingSpec};
 use serde::{Deserialize, Serialize};
 
 use crate::sections::{described, SettingsGroup, SettingsSection};
@@ -9,6 +9,12 @@ use crate::sections::{described, SettingsGroup, SettingsSection};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentMemorySettings {
+    #[serde(default)]
+    pub version: Option<hanafubuki_agent_foundation::memory_version::MemoryVersion>,
+    #[serde(default)]
+    pub dual_write: Option<bool>,
+    #[serde(default)]
+    pub dedicated_tools: bool,
     pub enabled: bool,
     pub use_memories: bool,
     pub generate_memories: bool,
@@ -25,6 +31,9 @@ pub struct AgentMemorySettings {
 impl Default for AgentMemorySettings {
     fn default() -> Self {
         Self {
+            version: Default::default(),
+            dual_write: None,
+            dedicated_tools: false,
             enabled: false,
             use_memories: true,
             generate_memories: true,
@@ -85,7 +94,28 @@ pub(crate) fn section() -> SettingsSection {
                     "Exclude external context",
                     boolean(),
                 ),
-                "A session stops contributing once it has used a web or MCP tool's output",
+                "A session stops contributing when it invokes a web or MCP tool",
+            ),
+            described(
+                SettingSpec::new(
+                    "memory.version",
+                    "Memory version",
+                    SettingKind::Choice {
+                        values: vec![
+                            SettingChoice::new("v1", "V1"),
+                            SettingChoice::new("v2", "V2"),
+                        ],
+                    },
+                ),
+                "Memory pipeline used for retrieval",
+            ),
+            described(
+                SettingSpec::new("memory.dualWrite", "Warm V2 while using V1", boolean()),
+                "Run both memory generation pipelines while reading V1",
+            ),
+            described(
+                SettingSpec::new("memory.dedicatedTools", "Dedicated memory tools", boolean()),
+                "Offer the memories tool namespace",
             ),
             advanced(described(
                 SettingSpec::new("memory.extractionModel", "Extraction model", model()),

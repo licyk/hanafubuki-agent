@@ -20,6 +20,7 @@ const CITATION_MARKER: &str = " [cited]";
 
 fn citation() -> AgentMemoryCitationSnapshot {
     AgentMemoryCitationSnapshot {
+        version: Default::default(),
         generation: 4,
         resource_id: "MEMORY.md".to_string(),
         start_line: None,

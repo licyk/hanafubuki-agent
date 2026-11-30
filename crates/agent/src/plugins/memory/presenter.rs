@@ -4,7 +4,7 @@ use hanafubuki_agent_contracts::{
     structured_output, AgentListingEntry, AgentListingEntryKind, AgentSearchMatch,
     AgentToolDisplay, AgentToolPresenter,
 };
-use hanafubuki_agent_memory::{AgentMemoryReadResult, AgentMemoryResource, AgentMemorySearchMatch};
+
 use hanafubuki_agent_tool_contracts::ToolOutput;
 use serde_json::Value;
 
@@ -13,18 +13,28 @@ pub(super) struct MemoryPresenter;
 impl AgentToolPresenter for MemoryPresenter {
     fn tools(&self) -> &[&'static str] {
         &[
-            "list_agent_memories",
-            "search_agent_memories",
-            "read_agent_memory",
-            "append_agent_memory_note",
+            "memories__list",
+            "memories__search",
+            "memories__read",
+            "memories__add_ad_hoc_note",
         ]
     }
 
     fn subject(&self, tool: &str, arguments: &Value) -> Option<String> {
         let key = match tool {
-            "search_agent_memories" => "query",
-            "read_agent_memory" => "resourceId",
-            "append_agent_memory_note" => "operation",
+            "memories__search" => {
+                return Some(
+                    arguments
+                        .get("queries")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )
+            }
+            "memories__read" => "path",
+            "memories__add_ad_hoc_note" => "filename",
             _ => return None,
         };
         arguments.get(key)?.as_str().map(str::to_string)
@@ -41,55 +51,59 @@ impl AgentToolPresenter for MemoryPresenter {
         }
         let value = structured_output(output)?;
         Some(match tool {
-            "list_agent_memories" => AgentToolDisplay::Listing {
+            "memories__list" => AgentToolDisplay::Listing {
                 path: "memories".into(),
                 entries: value
-                    .get("resources")?
+                    .get("entries")?
                     .as_array()?
                     .iter()
                     .filter_map(|value| {
-                        serde_json::from_value::<AgentMemoryResource>(value.clone()).ok()
-                    })
-                    .map(|resource| AgentListingEntry {
-                        path: resource.id,
-                        kind: AgentListingEntryKind::File,
-                        size: Some(resource.bytes as u64),
+                        Some(AgentListingEntry {
+                            path: value.get("path")?.as_str()?.into(),
+                            kind: if value.get("entry_type")?.as_str()? == "directory" {
+                                AgentListingEntryKind::Directory
+                            } else {
+                                AgentListingEntryKind::File
+                            },
+                            size: None,
+                        })
                     })
                     .collect(),
-                truncated: false,
+                truncated: value
+                    .get("truncated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             },
-            "search_agent_memories" => AgentToolDisplay::Search {
-                query: arguments.get("query")?.as_str()?.to_string(),
+            "memories__search" => AgentToolDisplay::Search {
+                query: self.subject(tool, arguments)?,
                 path: None,
                 matches: value
                     .get("matches")?
                     .as_array()?
                     .iter()
-                    .filter_map(|value| {
-                        serde_json::from_value::<AgentMemorySearchMatch>(value.clone()).ok()
-                    })
-                    .map(|found| AgentSearchMatch {
-                        path: found.resource_id,
-                        line: found.line as u64,
-                        text: found.excerpt,
+                    .filter_map(|m| {
+                        Some(AgentSearchMatch {
+                            path: m.get("path")?.as_str()?.into(),
+                            line: m.get("match_line_number")?.as_u64()?,
+                            text: m.get("content")?.as_str()?.into(),
+                        })
                     })
                     .collect(),
-                truncated: false,
+                truncated: value
+                    .get("truncated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             },
-            "read_agent_memory" => {
-                let read: AgentMemoryReadResult = serde_json::from_value(value.clone()).ok()?;
-                AgentToolDisplay::FileRead {
-                    path: read.resource_id,
-                    start_line: Some(read.start_line as u64),
-                    text: read.content,
-                    truncated: read.truncated,
-                }
-            }
-            "append_agent_memory_note" => AgentToolDisplay::Text {
+            "memories__read" => AgentToolDisplay::FileRead {
+                path: value.get("path")?.as_str()?.into(),
+                start_line: Some(value.get("start_line_number")?.as_u64()?),
+                text: value.get("content")?.as_str()?.into(),
+                truncated: value.get("truncated")?.as_bool()?,
+            },
+            "memories__add_ad_hoc_note" => AgentToolDisplay::Text {
                 text: format!(
-                    "Memory note queued for consolidation.\nOperation: {}\nNote: {}",
-                    value.get("operation")?.as_str()?,
-                    value.get("noteId")?.as_str()?
+                    "Memory note queued for consolidation: {}",
+                    arguments.get("filename")?.as_str()?
                 ),
             },
             _ => return None,

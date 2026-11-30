@@ -58,19 +58,22 @@ A `sandboxMode` that cannot be read is repaired to `"read-only"`, the most restr
 
 ### Memory [#memory]
 
-| Key                             | Type and values           | Default | Means                                                                    |
-| ------------------------------- | ------------------------- | ------- | ------------------------------------------------------------------------ |
-| `memory.enabled`                | boolean                   | `false` | Whether [memory](/docs/memory) is on                                     |
-| `memory.useMemories`            | boolean                   | `true`  | Whether the model may use the memories                                   |
-| `memory.generateMemories`       | boolean                   | `true`  | Whether new memories are extracted from sessions                         |
-| `memory.excludeExternalContext` | boolean                   | `false` | A session stops contributing once it has used a web or MCP tool's output |
-| `memory.extractionModel`        | a model name, 1–256 bytes | unset   | The model that extracts memories; unset, the model policy's              |
-| `memory.consolidationModel`     | a model name, 1–256 bytes | unset   | The model that consolidates them; unset, the model policy's              |
-| `memory.maxSourceAgeDays`       | integer, 1–3650           | `10`    | Only sessions of the last that many days are read                        |
-| `memory.minimumIdleHours`       | integer, 0–8760           | `6`     | A session is read once it has been idle that many hours                  |
-| `memory.maxSessionsPerPass`     | integer, 1–64             | `2`     | At most that many sessions are read per pass                             |
-| `memory.maxStage1Outputs`       | integer, 1–4096           | `256`   | At most that many extractions are consolidated                           |
-| `memory.maxUnusedDays`          | integer, 1–3650           | `30`    | An extraction unused for that many days expires                          |
+| Key                             | Type and values           | Default   | Means                                                                                                         |
+| ------------------------------- | ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
+| `memory.enabled`                | boolean                   | `false`   | Whether [memory](/docs/memory) is on                                                                          |
+| `memory.version`                | v1 / v2                   | automatic | New profiles use V2. Existing V1 profiles and explicit transition opt-outs use V1. Set a version to override. |
+| `memory.dualWrite`              | boolean                   | `false`   | Also generate V2 while reading V1                                                                             |
+| `memory.dedicatedTools`         | boolean                   | `false`   | Offer the four tools in the memories namespace                                                                |
+| `memory.useMemories`            | boolean                   | `true`    | Whether the model may use the memories                                                                        |
+| `memory.generateMemories`       | boolean                   | `true`    | Whether new memories are extracted from sessions                                                              |
+| `memory.excludeExternalContext` | boolean                   | `false`   | A session stops contributing when it invokes a web or MCP tool                                                |
+| `memory.extractionModel`        | a model name, 1–256 bytes | unset     | The model that extracts memories; unset, the model policy's                                                   |
+| `memory.consolidationModel`     | a model name, 1–256 bytes | unset     | The model that consolidates them; unset, the model policy's                                                   |
+| `memory.maxSourceAgeDays`       | integer, 1–3650           | `10`      | Only sessions of the last that many days are read                                                             |
+| `memory.minimumIdleHours`       | integer, 0–8760           | `6`       | A session is read once it has been idle that many hours                                                       |
+| `memory.maxSessionsPerPass`     | integer, 1–64             | `2`       | At most that many sessions are read per pass                                                                  |
+| `memory.maxStage1Outputs`       | integer, 1–4096           | `256`     | At most that many extractions are consolidated                                                                |
+| `memory.maxUnusedDays`          | integer, 1–3650           | `30`      | An extraction unused for that many days expires                                                               |
 
 ### Web tools [#web]
 

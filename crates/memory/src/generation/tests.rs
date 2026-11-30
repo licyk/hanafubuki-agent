@@ -167,6 +167,7 @@ async fn phase_one_uses_one_required_private_tool_and_redacts_both_directions() 
         }),
     ));
     let result = generate_stage_one(
+        MemoryVersion::V1,
         session.clone(),
         "fixture".into(),
         AgentMemoryEvidence {
@@ -217,6 +218,7 @@ async fn a_forced_tool_answered_with_free_text_fails() {
     ]);
     assert!(matches!(
         generate_stage_one(
+            MemoryVersion::V1,
             text_session,
             "fixture".into(),
             AgentMemoryEvidence {
@@ -258,6 +260,7 @@ async fn responses_and_chat_use_native_json_schema_without_tools() {
         }),
     ]);
     let result = generate_stage_one(
+        MemoryVersion::V1,
         session.clone(),
         "fixture".into(),
         AgentMemoryEvidence {
@@ -304,6 +307,7 @@ async fn phase_one_ignores_fields_the_schema_does_not_name() {
         }),
     ));
     let result = generate_stage_one(
+        MemoryVersion::V1,
         session,
         "fixture".into(),
         evidence(),
@@ -319,6 +323,7 @@ async fn phase_one_ignores_fields_the_schema_does_not_name() {
 async fn phase_one_keeps_what_a_partial_extraction_can_give() {
     let extract = |arguments: serde_json::Value| async move {
         generate_stage_one(
+            MemoryVersion::V1,
             FixtureSession::new(private_tool_events(PHASE_ONE_TOOL_NAME, arguments)),
             "fixture".into(),
             AgentMemoryEvidence {
@@ -388,7 +393,7 @@ async fn phase_one_keeps_what_a_partial_extraction_can_give() {
 
     // Only output that is not an extraction object at all fails.
     assert!(matches!(
-        extract(json!({"rawMemory": 7})).await,
+        extract(json!(7)).await,
         Err(AgentMemoryGenerationError::Failed(_))
     ));
 }
@@ -416,6 +421,7 @@ async fn a_refused_native_output_extracts_through_the_forced_tool() {
         false,
     );
     let result = generate_stage_one(
+        MemoryVersion::V1,
         session.clone(),
         "fixture".into(),
         evidence(),
@@ -454,6 +460,7 @@ async fn a_refused_forced_tool_extracts_from_text() {
         true,
     );
     let result = generate_stage_one(
+        MemoryVersion::V1,
         session.clone(),
         "fixture".into(),
         evidence(),
@@ -477,4 +484,27 @@ async fn a_refused_forced_tool_extracts_from_text() {
         requests[0].output_format,
         Some(ModelOutputFormat::JsonSchema(_))
     ));
+}
+
+#[tokio::test]
+async fn v2_keeps_the_rollout_and_ignores_unrelated_or_malformed_fields() {
+    let session = FixtureSession::new(private_tool_events(
+        PHASE_ONE_TOOL_NAME,
+        json!({"rollout_summary":"run cargo test", "rollout_slug": {}, "raw_memory":"obsolete", "hasMemory":false}),
+    ));
+    let result = generate_stage_one(
+        MemoryVersion::V2,
+        session,
+        "fixture".into(),
+        evidence(),
+        &[],
+        CancellationToken::default(),
+    )
+    .await
+    .unwrap()
+    .value
+    .unwrap();
+    assert_eq!(result.rollout_summary, "run cargo test");
+    assert_eq!(result.rollout_slug, "memory");
+    assert!(result.raw_memory.is_empty());
 }

@@ -29,7 +29,7 @@ const INHERIT_MODEL: &str = "inherit";
 /// agent in `permissionMode: plan` denies them. The kernel's own tools are
 /// never a scope's to remove.
 pub const PLAN_MODE_DENIED_TOOLS: [&str; 15] = [
-    "append_agent_memory_note",
+    "memories__add_ad_hoc_note",
     "apply_patch",
     "create_goal",
     "delete_path",

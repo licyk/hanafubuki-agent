@@ -213,3 +213,91 @@ fn an_unknown_contribution_mode_reads_as_disabled() {
         (AgentMemoryContributionMode::Disabled, 1)
     );
 }
+
+#[test]
+fn both_versions_publish_and_reopen_independent_workspaces() {
+    use hanafubuki_agent_foundation::memory_version::MemoryVersion;
+    use hanafubuki_agent_memory::retrieval::model::AddAdHocMemoryNoteRequest;
+    let temporary = TempDir::new().unwrap();
+    for &version in MemoryVersion::V1.write_versions(true) {
+        let mut paths = AgentMemoryPaths::under(temporary.path().join(format!("{version:?}")));
+        paths.version = version;
+        let repo = AgentMemoryRepository::open(paths.clone()).unwrap();
+        extract(&repo, "27", 1, 100);
+        repo.add_user_note(AddAdHocMemoryNoteRequest {
+            filename: "2026-11-30T10-00-00-test.md".into(),
+            note: "remember the build command".into(),
+        })
+        .unwrap();
+        let inputs = repo.consolidation_inputs(8).unwrap();
+        let lease = repo.claim_consolidation(200, 1000).unwrap().unwrap();
+        let workspace = repo.prepare_consolidation_workspace(1, &inputs).unwrap();
+        assert_eq!(workspace.notes.len(), 1);
+        if version == MemoryVersion::V1 {
+            fs::create_dir_all(workspace.path.join("skills/build")).unwrap();
+            fs::write(workspace.path.join("skills/build/SKILL.md"), "# Build").unwrap();
+        }
+        fs::write(
+            workspace.path.join("memory_summary.md"),
+            format!("v1\n{version:?}"),
+        )
+        .unwrap();
+        repo.publish_consolidation_workspace(&lease, &workspace, 210)
+            .unwrap();
+        drop(repo);
+        let restored = AgentMemoryRepository::open(paths.clone()).unwrap();
+        assert_eq!(restored.generation().unwrap(), 1);
+        for name in ["MEMORY.md", "raw_memories.md", "skills/build/SKILL.md"] {
+            assert_eq!(
+                paths.artifacts.join(name).is_file(),
+                version == MemoryVersion::V1
+            );
+        }
+        assert!(paths.artifacts.join("rollout_summaries/27-27.md").is_file());
+        let prior_notes = restored.user_note_workspace().unwrap();
+        restored.reset(1).unwrap();
+        assert!(!prior_notes.exists());
+    }
+}
+
+#[test]
+fn retrieval_can_find_a_pending_note_alongside_published_evidence() {
+    use hanafubuki_agent_memory::retrieval::{model::*, LocalMemoriesBackend};
+    let (_temp, repo) = repository();
+    let filename = "2026-11-30T10-30-00-build.md";
+    repo.add_user_note(AddAdHocMemoryNoteRequest {
+        filename: filename.into(),
+        note: "build here\nrun tests".into(),
+    })
+    .unwrap();
+    let artifacts = &repo.paths().artifacts;
+    fs::write(artifacts.join("broken.md"), [0xff]).unwrap();
+    fs::write(artifacts.join("manifest.json"), "build here\nrun tests").unwrap();
+    let backend =
+        LocalMemoriesBackend::published(artifacts.clone(), repo.user_note_workspace().unwrap());
+    let result = backend
+        .search(
+            serde_json::from_value(serde_json::json!({
+                "queries":["BUILD","tests"], "case_sensitive":false,
+                "match_mode":{"type":"all_within_lines","line_count":2}
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    let expected = format!("extensions/ad_hoc/notes/{filename}");
+    assert!(!result.matches.is_empty());
+    assert!(result.matches.iter().all(|m| m.path == expected));
+    let text = backend
+        .read(ReadMemoryRequest {
+            path: expected,
+            line_offset: 2,
+            max_lines: Some(1),
+        })
+        .unwrap();
+    assert_eq!(text.content, "run tests");
+    let page = backend
+        .list(serde_json::from_value(serde_json::json!({})).unwrap())
+        .unwrap();
+    assert!(page.entries.iter().any(|e| e.path == "extensions"));
+    assert!(!page.entries.iter().any(|e| e.path == "manifest.json"));
+}

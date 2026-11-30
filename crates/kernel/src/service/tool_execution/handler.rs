@@ -142,6 +142,17 @@ impl AgentService {
                 }
             }
         };
+        if runtime.exclude_external_context
+            && registration.memory_context_effect
+                == crate::AgentMemoryContextEffect::PollutesContribution
+        {
+            if let Err(error) = self
+                .mark_session_memory_contribution_polluted(identity.session_id)
+                .await
+            {
+                log::warn!("could not persist memory exclusion: {error}");
+            }
+        }
         let timeout = match handler.descriptor().timeout {
             Some(timeout) => timeout,
             None => self.turn_budget_policy(identity)?.tool_idle_timeout(),

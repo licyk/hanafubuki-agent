@@ -15,6 +15,8 @@ pub(super) struct ArtifactManifest {
     pub(super) raw_memories_sha256: String,
     pub(super) sources: Vec<ManifestSource>,
     pub(super) notes: Vec<ManifestNote>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) skills: BTreeMap<String, String>,
     pub(super) rollout_summaries: Vec<ManifestRollout>,
 }
 

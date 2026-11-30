@@ -47,10 +47,10 @@ impl ToolGroup {
             "create_goal" | "get_goal" | "update_goal" => Some(Self::Goals),
             "request_user_input" | "request_user_input_async" => Some(Self::Questions),
             "write_stdin" | "resize_execution" => Some(Self::Terminals),
-            "list_agent_memories"
-            | "search_agent_memories"
-            | "read_agent_memory"
-            | "append_agent_memory_note" => Some(Self::Memory),
+            "memories__list"
+            | "memories__search"
+            | "memories__read"
+            | "memories__add_ad_hoc_note" => Some(Self::Memory),
             "read_thread" => Some(Self::Conversations),
             "decompress" | "search_context" | "new_context" | "acp_status" | "acp_cache"
             | "absorb" | "acp_retrieve" | "acp_rule" => Some(Self::Context),
@@ -229,10 +229,10 @@ fn verb(name: &str) -> String {
         "update_plan" => "Update plan",
         "write_stdin" => "Interact with",
         "resize_execution" => "Resize",
-        "list_agent_memories" => "List memories",
-        "search_agent_memories" => "Search memories",
-        "read_agent_memory" => "Read memory",
-        "append_agent_memory_note" => "Queue memory note",
+        "memories__list" => "List memories",
+        "memories__search" => "Search memories",
+        "memories__read" => "Read memory",
+        "memories__add_ad_hoc_note" => "Queue memory note",
         "read_thread" => "Read conversation",
         "decompress" => "Restore context",
         "search_context" => "Search context",

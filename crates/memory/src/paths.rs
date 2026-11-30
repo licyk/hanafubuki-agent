@@ -1,3 +1,4 @@
+use hanafubuki_agent_foundation::memory_version::MemoryVersion;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -5,6 +6,7 @@ use crate::AgentMemoryError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentMemoryPaths {
+    pub version: MemoryVersion,
     pub root: PathBuf,
     pub database: PathBuf,
     pub ad_hoc_notes: PathBuf,
@@ -16,6 +18,7 @@ pub struct AgentMemoryPaths {
 impl AgentMemoryPaths {
     pub fn under(root: PathBuf) -> Self {
         Self {
+            version: MemoryVersion::V1,
             database: root.join("memory.sqlite3"),
             ad_hoc_notes: root.join("ad-hoc-notes.jsonl"),
             artifacts: root.join("artifacts"),
