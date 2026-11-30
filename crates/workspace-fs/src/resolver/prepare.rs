@@ -93,6 +93,11 @@ pub(crate) fn prepare_operation(
             )
         }
         WorkspaceFsRequest::WriteFile(request) => {
+            if request.content.len() > MAX_WRITE_BYTES {
+                return Err(WorkspaceFsError::InvalidRequest(format!(
+                    "text content exceeds {MAX_WRITE_BYTES} bytes"
+                )));
+            }
             validate_content(&request.content)?;
             let target = resolve_target(policy, &request.path, false)?;
             if matches!(target, TargetPlan::Existing(_)) && !request.overwrite {
@@ -318,10 +323,10 @@ fn validate_depth_entries(depth: usize, entries: usize) -> Result<(), WorkspaceF
 }
 
 pub(super) fn validate_content(content: &str) -> Result<(), WorkspaceFsError> {
-    if content.len() > MAX_WRITE_BYTES || content.as_bytes().contains(&0) {
-        return Err(WorkspaceFsError::InvalidRequest(format!(
-            "text content must not contain NUL or exceed {MAX_WRITE_BYTES} bytes"
-        )));
+    if content.as_bytes().contains(&0) {
+        return Err(WorkspaceFsError::InvalidRequest(
+            "text content must not contain NUL".into(),
+        ));
     }
     Ok(())
 }

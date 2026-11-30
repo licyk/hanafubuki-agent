@@ -615,11 +615,16 @@ fn atomic_write_failure_and_mid_publish_cancellation_keep_the_preimage() {
 }
 
 #[test]
-fn large_files_are_truncated_or_rejected_without_unbounded_reads() {
+fn large_files_can_be_created_and_patched_while_reads_remain_paged() {
     let temp = TempDir::new().unwrap();
-    let large = vec![b'x'; MAX_WRITE_BYTES + 1];
-    fs::write(temp.path().join("large.txt"), &large).unwrap();
+    let large_line = "x".repeat(MAX_WRITE_BYTES + 1);
     let service = WorkspaceFsService::new(policy(temp.path()));
+    let add = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+        patch: format!(
+            "*** Begin Patch\n*** Add File: large.txt\n+{large_line}\n+old\n*** End Patch"
+        ),
+    });
+    run(&service, &add).unwrap();
     let read = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "large.txt".to_string(),
         start: ReadFileStart::Offset(0),
@@ -634,12 +639,14 @@ fn large_files_are_truncated_or_rejected_without_unbounded_reads() {
     assert!(result.truncated);
 
     let patch = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
-        patch: "*** Begin Patch\n*** Update File: large.txt\n@@\n-x\n+y\n*** End Patch".to_string(),
+        patch: "*** Begin Patch\n*** Update File: large.txt\n@@\n-old\n+new\n*** End Patch"
+            .to_string(),
     });
-    assert!(matches!(
-        run(&service, &patch),
-        Err(WorkspaceFsError::LimitExceeded(_))
-    ));
+    run(&service, &patch).unwrap();
+    assert_eq!(
+        fs::read_to_string(temp.path().join("large.txt")).unwrap(),
+        format!("{large_line}\nnew\n")
+    );
 }
 
 #[test]

@@ -134,11 +134,6 @@ fn patch_path_label(requested: &Path, resolved: &str) -> String {
 }
 
 fn read_patch_preimage(file: &ExistingPathPlan) -> Result<Vec<u8>, WorkspaceFsError> {
-    if file.identity.size > MAX_WRITE_BYTES as u64 {
-        return Err(WorkspaceFsError::LimitExceeded(format!(
-            "patch preimage exceeds {MAX_WRITE_BYTES} bytes"
-        )));
-    }
     let bytes = fs::read(file.resolved.system())
         .map_err(|error| WorkspaceFsError::Io(format!("read patch preimage: {error}")))?;
     if bytes.contains(&0) {
