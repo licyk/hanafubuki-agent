@@ -25,13 +25,16 @@ fn skill_and_mcp_groups_are_distinct_from_exploration_and_other_plugins() {
     }
 }
 
-/// `tool_list` was renamed `list_tool`. A conversation recorded before that
+/// `tool_list` was renamed `list_tools`. A conversation recorded before that
 /// keeps the old name, which shows as any tool the build does not know: its
 /// own cell, never an error.
 #[test]
 fn a_tool_renamed_since_a_conversation_was_recorded_still_shows() {
     assert_eq!(ToolGroup::for_name("tool_list"), None);
-    assert_eq!(ToolGroup::for_name("list_tool"), Some(ToolGroup::Discovery));
+    assert_eq!(
+        ToolGroup::for_name("list_tools"),
+        Some(ToolGroup::Discovery)
+    );
 }
 
 #[test]

@@ -22,7 +22,7 @@ pub const RESERVED_TOOL_NAMES: [&str; 15] = [
     "acp_rule",
     "tool_search",
     "search_tools",
-    "list_tool",
+    "list_tools",
 ];
 
 /// The Agent's tools, one entry per model-visible name: a tool's flattened

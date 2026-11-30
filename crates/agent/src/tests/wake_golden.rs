@@ -159,7 +159,7 @@ fn without_reworded(mut request: Value) -> Value {
                     | "enable_skill"
                     | "disable_skill"
                     | "read_thread"
-                    | "list_tool"
+                    | "list_tools"
                     | "search_tools"
                     | "tool_search"
                     | "advanced_search"

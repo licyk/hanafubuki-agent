@@ -625,7 +625,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
         let calls = [
             ("image-1", "view_image", "first.png"),
             ("image-2", "view_image", "second.png"),
-            ("list", "list_tool", "mcp.docs"),
+            ("list", "list_tools", "mcp.docs"),
             ("search", "search_tools", "mcp__docs__lookup"),
             ("web", "web_search", "ratatui"),
             ("page", "fetch_web_page", "https://ratatui.rs"),
@@ -697,6 +697,24 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
             assert!(live.activity_disclosure(80).is_some());
         }
     }
+}
+
+#[test]
+fn a_retired_tool_replays_with_its_recorded_name_and_output() {
+    let (mut chat, _) = chat();
+    let cells = chat.replayed_cells(vec![ReplayedItem::Tool {
+        call_id: "old-list".into(),
+        name: "list_tool".into(),
+        subject: None,
+        is_error: false,
+        display: Some(AgentToolDisplay::Text {
+            text: "mcp__docs__lookup".into(),
+        }),
+    }]);
+    assert_eq!(cells.len(), 1);
+    let rendered = cell_lines(cells[0].as_ref(), true);
+    assert!(rendered.contains("list_tool"), "{rendered}");
+    assert!(rendered.contains("mcp__docs__lookup"), "{rendered}");
 }
 
 #[test]

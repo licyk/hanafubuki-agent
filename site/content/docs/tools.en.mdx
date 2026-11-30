@@ -20,13 +20,13 @@ The model does its work through tools. Each tool comes from a plugin, which `dis
 
 In a top-level conversation the model can also offer optional questions with `request_user_input_async`. The tool accepts one or more titles, each with optional suggested answers. It acknowledges them immediately so work can continue. Replies arrive individually as user messages.
 
-A few tools are always there: `update_plan` (the task plan), `request_user_input` (asking you), `new_context` (a fresh context window), and `search_tools` and `list_tool` when some tools are offered on demand.
+A few tools are always there: `update_plan` (the task plan), `request_user_input` (asking you), `new_context` (a fresh context window), and `search_tools` and `list_tools` when some tools are offered on demand.
 
 ## Tool discovery [#tool-discovery]
 
-`list_tool` lets the model browse deferred tool names without loading their descriptions or schemas, or enabling them. It returns an alphabetically sorted page from the current step's available deferred tools. Hidden or disallowed tools are not listed.
+`list_tools` lets the model browse deferred tool names without loading their descriptions or schemas, or enabling them. It returns an alphabetically sorted page from the current step's available deferred tools. Hidden or disallowed tools are not listed.
 
-All arguments are optional: `source` is an exact provider ID (for example, `mcp.rea`; available sources are shown in the `search_tools` description), `offset` defaults to 0, and `limit` defaults to 50, with values outside 1–50 clamped to that range. Omitting `source` lists across providers. For example, the model can call `list_tool` with:
+All arguments are optional: `source` is an exact provider ID (for example, `mcp.rea`; available sources are shown in the `search_tools` description), `offset` defaults to 0, and `limit` defaults to 50, with values outside 1–50 clamped to that range. Omitting `source` lists across providers. For example, the model can call `list_tools` with:
 
 ```json
 { "source": "mcp.rea", "offset": 0, "limit": 50 }

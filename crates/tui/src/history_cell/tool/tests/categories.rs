@@ -188,7 +188,7 @@ fn discovery_aliases_and_web_goal_operations_stay_in_their_categories() {
         ),
         (
             &[
-                "list_tool",
+                "list_tools",
                 "search_tools",
                 "__hanafubuki_native_tool_search",
             ][..],

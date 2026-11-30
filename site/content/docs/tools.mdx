@@ -20,13 +20,13 @@ icon: Wrench
 
 顶层会话还可通过 `request_user_input_async` 提出可选问题。工具接受一个或多个标题，各题可附建议答案。提问立即得到确认，模型可继续工作；用户逐题以普通消息回答。
 
-另外有几个总是存在的工具：`update_plan`（更新任务计划）、`request_user_input`（向你提问）、`new_context`（开始新的上下文窗口），以及在有延迟提供的工具时出现的 `search_tools` 和 `list_tool`。
+另外有几个总是存在的工具：`update_plan`（更新任务计划）、`request_user_input`（向你提问）、`new_context`（开始新的上下文窗口），以及在有延迟提供的工具时出现的 `search_tools` 和 `list_tools`。
 
 ## 工具发现 [#tool-discovery]
 
-`list_tool` 让模型浏览延迟工具的名称，不加载它们的说明或 schema，也不启用它们。它按名称排序，分页返回当前步骤可用的延迟工具。隐藏或不允许使用的工具不会列出。
+`list_tools` 让模型浏览延迟工具的名称，不加载它们的说明或 schema，也不启用它们。它按名称排序，分页返回当前步骤可用的延迟工具。隐藏或不允许使用的工具不会列出。
 
-所有参数均可省略：`source` 是精确的提供者 ID（例如 `mcp.rea`；可用来源列在 `search_tools` 的说明中），`offset` 默认为 0，`limit` 默认为 50，超出 1–50 的值会收敛到这个范围。省略 `source` 时跨提供者列举。例如，模型可以用以下参数调用 `list_tool`：
+所有参数均可省略：`source` 是精确的提供者 ID（例如 `mcp.rea`；可用来源列在 `search_tools` 的说明中），`offset` 默认为 0，`limit` 默认为 50，超出 1–50 的值会收敛到这个范围。省略 `source` 时跨提供者列举。例如，模型可以用以下参数调用 `list_tools`：
 
 ```json
 { "source": "mcp.rea", "offset": 0, "limit": 50 }

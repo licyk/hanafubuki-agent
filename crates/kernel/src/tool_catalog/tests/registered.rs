@@ -210,7 +210,7 @@ fn registration_refuses_reserved_taken_and_oversized_names() {
         .chain([
             "tool_search",
             hanafubuki_agent_model_api::FALLBACK_TOOL_SEARCH_NAME,
-            "list_tool",
+            "list_tools",
         ])
     {
         assert!(hanafubuki_agent_contracts::RESERVED_TOOL_NAMES.contains(&reserved));

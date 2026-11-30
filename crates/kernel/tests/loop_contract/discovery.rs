@@ -6,14 +6,14 @@ async fn list_arguments_are_tolerant_and_errors_do_not_fail_the_turn() {
         calls_events(&[
             (
                 "defaults",
-                "list_tool",
+                "list_tools",
                 json!({"source":null,"offset":null,"limit":null,"future":true}),
             ),
-            ("clamped", "list_tool", json!({"offset":-10,"limit":0})),
-            ("bad-source", "list_tool", json!({"source":7})),
-            ("bad-offset", "list_tool", json!({"offset":[]})),
-            ("bad-limit", "list_tool", json!({"limit":{}})),
-            ("bad-object", "list_tool", json!([])),
+            ("clamped", "list_tools", json!({"offset":-10,"limit":0})),
+            ("bad-source", "list_tools", json!({"source":7})),
+            ("bad-offset", "list_tools", json!({"offset":[]})),
+            ("bad-limit", "list_tools", json!({"limit":{}})),
+            ("bad-object", "list_tools", json!([])),
         ]),
         deterministic_assistant_events("done"),
     ]);
