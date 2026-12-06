@@ -24,7 +24,11 @@ pub struct AgentModelOverrideSettings {
     /// requests are counted rather than reported. Unset: what its listing,
     /// a measurement or the default says. In thousandths of a byte:
     /// `"bytesPerToken": 3200` is 3.2 bytes to a token.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "bytesPerToken",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub bytes_per_token_millis: Option<u64>,
     #[serde(default, skip_serializing_if = "AgentModelImageInput::is_auto")]
     pub image_input: AgentModelImageInput,

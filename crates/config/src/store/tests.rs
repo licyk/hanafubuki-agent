@@ -662,6 +662,7 @@ reasoningEfforts = ["low", "none"]
 
 [providers.models."claude-3.5"]
 contextWindowTokens = 200000
+bytesPerToken = 3200
 imageInput = "unsupported"
 toolEncoding = "functions"
 reasoningEfforts = []
@@ -683,7 +684,7 @@ broken = 3
             AgentModelOverrideSettings {
                 context_window_tokens: Some(200_000),
                 max_output_tokens: None,
-                bytes_per_token_millis: None,
+                bytes_per_token_millis: Some(3_200),
                 image_input: AgentModelImageInput::Unsupported,
                 reasoning_efforts: Some(Vec::new()),
                 tool_encoding: Some(AgentModelToolEncoding::Functions),
