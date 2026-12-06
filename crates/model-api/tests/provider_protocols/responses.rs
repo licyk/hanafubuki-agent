@@ -182,6 +182,69 @@ async fn responses_roundtrips_freeform_custom_tool_calls_and_outputs() {
     }));
 }
 
+/// A plan that sends no freeform tool (an endpoint learned to decode
+/// `function` alone) replays the history's freeform call as that function:
+/// an endpoint that decodes no `custom` tool decodes no `custom_tool_call`
+/// input either.
+#[tokio::test]
+async fn a_plan_without_freeform_tools_replays_a_freeform_call_as_a_function() {
+    let payload = concat!(
+        "data: {\"type\":\"response.created\",\"response\":{\"id\":\"response-replay\"}}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-replay\",\"end_turn\":true}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let server = FakeHttpServer::start(vec![PlannedResponse::sse(vec![
+        ResponseFragment::immediate(payload.as_bytes()),
+    ])])
+    .await;
+    let transport = ResponsesModelTransport::new(provider(&server)).unwrap();
+    let patch = "*** Begin Patch\n*** End Patch";
+    let mut request = fixture_request();
+    request.input.push(ModelInputItem::CustomToolCall {
+        call_id: "prior-custom".into(),
+        name: "apply_patch".into(),
+        input: patch.into(),
+    });
+    request.input.push(ModelInputItem::CustomToolOutput {
+        call_id: "prior-custom".into(),
+        output: ToolOutput::structured(json!({"status": "ok"}), false),
+    });
+    request.tools = vec![ToolSpec::Function(FunctionToolSpec {
+        name: ToolName::parse("apply_patch").unwrap(),
+        description: "Apply a patch".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {"patch": {"type": "string"}},
+            "required": ["patch"]
+        }),
+        strict: false,
+        deferred: false,
+    })];
+
+    collect_request(&transport, request).await;
+    let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
+    let input = body["input"].as_array().unwrap();
+    assert!(
+        input
+            .iter()
+            .all(|item| item["type"] != "custom_tool_call"
+                && item["type"] != "custom_tool_call_output"),
+        "no custom item is sent"
+    );
+    let call = input
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["call_id"] == "prior-custom")
+        .expect("the call is replayed as a function call");
+    assert_eq!(call["name"], "apply_patch");
+    assert_eq!(
+        serde_json::from_str::<Value>(call["arguments"].as_str().unwrap()).unwrap(),
+        json!({"patch": patch})
+    );
+    assert!(input.iter().any(|item| {
+        item["type"] == "function_call_output" && item["call_id"] == "prior-custom"
+    }));
+}
+
 /// A call inside a native namespace decodes into its namespace and its name
 /// as sent, never one joined string; a call without one has no namespace.
 #[tokio::test]

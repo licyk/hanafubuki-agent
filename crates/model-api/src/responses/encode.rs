@@ -6,12 +6,13 @@ pub(super) fn encode_responses_request(request: &ModelRequest) -> ModelResult<Ve
             "model request requires a non-empty model".into(),
         ));
     }
+    let tools = coalesce_response_namespaces(&request.tools)?;
     let input = request
         .input
         .iter()
-        .filter_map(|item| encode_input_item(item).transpose())
+        .filter_map(|item| encode_input_item(item, &tools).transpose())
         .collect::<ModelResult<Vec<_>>>()?;
-    let tools = coalesce_response_namespaces(&request.tools)?
+    let tools = tools
         .iter()
         .map(encode_responses_tool)
         .collect::<ModelResult<Vec<_>>>()?;
@@ -62,12 +63,13 @@ pub(super) fn encode_responses_compact_request(request: &ModelRequest) -> ModelR
             "Responses compact does not support a structured final output contract".into(),
         ));
     }
+    let tools = coalesce_response_namespaces(&request.tools)?;
     let input = request
         .input
         .iter()
-        .filter_map(|item| encode_input_item(item).transpose())
+        .filter_map(|item| encode_input_item(item, &tools).transpose())
         .collect::<ModelResult<Vec<_>>>()?;
-    let tools = coalesce_response_namespaces(&request.tools)?
+    let tools = tools
         .iter()
         .map(encode_responses_tool)
         .collect::<ModelResult<Vec<_>>>()?;
@@ -173,6 +175,14 @@ pub(super) fn decode_compact_response(body: &[u8]) -> ModelResult<ModelCompactio
         replacement_history,
         usage: None,
     })
+}
+
+/// Whether the plan sends freeform tools as `custom` ones, which is also how
+/// their calls in the history are replayed.
+fn plan_takes_freeform_tools(tools: &[hanafubuki_agent_tool_contracts::ToolSpec]) -> bool {
+    tools
+        .iter()
+        .any(|tool| matches!(tool, hanafubuki_agent_tool_contracts::ToolSpec::Freeform(_)))
 }
 
 fn encode_responses_tool(tool: &hanafubuki_agent_tool_contracts::ToolSpec) -> ModelResult<Value> {
@@ -281,7 +291,15 @@ fn responses_tool_supports_required_name(
 
 /// The Responses item of `item`; none for a reasoning block, which only
 /// Anthropic Messages and Chat Completions send back.
-fn encode_input_item(item: &ModelInputItem) -> ModelResult<Option<Value>> {
+/// `tools` is the request's plan, which says how this endpoint takes a
+/// freeform tool: a `custom` one it decodes, or the `function` the plan
+/// offers in its place. A freeform call in the history is replayed the same
+/// way, since an endpoint that decodes no `custom` tool decodes no
+/// `custom_tool_call` input either.
+fn encode_input_item(
+    item: &ModelInputItem,
+    tools: &[hanafubuki_agent_tool_contracts::ToolSpec],
+) -> ModelResult<Option<Value>> {
     Ok(Some(match item {
         ModelInputItem::Reasoning { .. } => return Ok(None),
         ModelInputItem::ContextFragment { role, content, .. } => json!({
@@ -336,19 +354,42 @@ fn encode_input_item(item: &ModelInputItem) -> ModelResult<Option<Value>> {
             call_id,
             name,
             input,
-        } => json!({
-            "type": "custom_tool_call",
-            "call_id": call_id,
-            "name": name,
-            "input": input,
-        }),
+        } => {
+            if plan_takes_freeform_tools(tools) {
+                json!({
+                    "type": "custom_tool_call",
+                    "call_id": call_id,
+                    "name": name,
+                    "input": input,
+                })
+            } else {
+                // The function the plan offers instead takes the raw text
+                // as its one argument.
+                json!({
+                    "type": "function_call",
+                    "call_id": call_id,
+                    "name": name,
+                    "arguments": serde_json::to_string(&json!({ "patch": input })).map_err(|_| {
+                        ModelError::InvalidRequest(
+                            "tool arguments could not be encoded".into(),
+                        )
+                    })?,
+                })
+            }
+        }
         ModelInputItem::ToolOutput { call_id, output } => json!({
             "type": "function_call_output",
             "call_id": call_id,
             "output": crate::tool_output_lowering::responses_output(output)?
         }),
+        // The same condition its call was replayed by: the plan decides for
+        // every freeform call alike, and `call_id` alone does not say it.
         ModelInputItem::CustomToolOutput { call_id, output } => json!({
-            "type": "custom_tool_call_output",
+            "type": if plan_takes_freeform_tools(tools) {
+                "custom_tool_call_output"
+            } else {
+                "function_call_output"
+            },
             "call_id": call_id,
             "output": crate::tool_output_lowering::responses_output(output)?
         }),

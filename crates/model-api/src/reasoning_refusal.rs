@@ -33,6 +33,13 @@ const WORDINGS: [&str; 11] = [
 /// history, and sending no reasoning parameter would not change it.
 const REASONING_CONTENT: &str = "reasoning_content";
 
+/// History items that are not a reasoning parameter: a decoder that says it
+/// takes no `reasoning` item, or no `custom_tool_call` one, is reading the
+/// request's `input`, and dropping the reasoning parameter would not change
+/// what it refused. A `reasoning_content` field on a message is
+/// [`REASONING_CONTENT`]'s.
+const HISTORY_ITEMS: [&str; 3] = ["custom_tool_call", "function_call_output", "item_reference"];
+
 /// Whether an error refuses the request's reasoning parameter: a status of
 /// 400 or 422 (an in-band error, without one, never counts), and a message
 /// that names a reasoning parameter with a refusal code or wording, and not
@@ -47,6 +54,7 @@ pub(crate) fn is_unsupported_reasoning(
     }
     let message = message.to_ascii_lowercase();
     if message.contains(REASONING_CONTENT)
+        || HISTORY_ITEMS.iter().any(|item| message.contains(item))
         || !PARAMETERS
             .iter()
             .any(|parameter| message.contains(parameter))

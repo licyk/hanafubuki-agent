@@ -189,3 +189,30 @@ fn refusals_of_reasoning_content_stay_remote() {
         }
     }
 }
+
+/// A gateway that decodes fewer input item kinds refuses the history's
+/// `custom_tool_call` (and names `reasoning` among the kinds it does take,
+/// the recorded wording): leaving the reasoning parameter out would not
+/// change what it refused.
+#[test]
+fn a_refusal_of_a_history_item_kind_stays_remote() {
+    let recorded = "litellm.BadRequestError: OpenAIException - Failed to deserialize \
+                    the JSON body into the target type: input[254]: unknown variant \
+                    `custom_tool_call`, expected one of `message`, `function_call`, \
+                    `function_call_output`, `reasoning`, `item_reference` at line 1 column 399710";
+    for code in [None, Some("400"), Some("invalid_request_error")] {
+        assert!(
+            matches!(
+                classify(Some(400), code, recorded),
+                ModelError::Remote { .. }
+            ),
+            "{code:?}"
+        );
+    }
+    // The reasoning parameter itself is still refused as its own.
+    assert!(is_reasoning_refusal(
+        Some(400),
+        Some("unsupported_parameter"),
+        "Unsupported parameter: 'reasoning.effort' is not supported with this model."
+    ));
+}
