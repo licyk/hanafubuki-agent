@@ -349,9 +349,12 @@ fn paint_agent_reader(
     use ratatui::widgets::Paragraph;
 
     let heading = Rect { height: 1, ..area };
-    Line::from("esc back to agents · Watch only")
-        .dim()
-        .render(heading, buf);
+    let mut heading_line = crate::key_hint::hint_line("esc back to agents");
+    heading_line.spans.push(ratatui::text::Span::styled(
+        " · Watch only",
+        ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
+    ));
+    heading_line.render(heading, buf);
     let mut body = Rect {
         y: heading.bottom(),
         height: area.height - 1,

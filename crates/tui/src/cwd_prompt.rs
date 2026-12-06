@@ -107,12 +107,7 @@ impl CwdPrompt {
                 Span::from(self.current_cwd.clone()).dim(),
             ]),
             Line::from(""),
-            Line::from(vec![
-                Span::from("enter").bold(),
-                Span::from(" choose  ").dim(),
-                Span::from("esc").bold(),
-                Span::from(" stay where I launched it").dim(),
-            ]),
+            crate::key_hint::hint_line("enter choose · esc stay where I launched it"),
         ];
         Paragraph::new(lines).render(area, buf);
     }

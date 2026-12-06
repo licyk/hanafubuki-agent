@@ -124,6 +124,11 @@ pub(crate) fn hint_line(text: &str) -> Line<'static> {
         if index > 0 {
             spans.push(dimmed(" · "));
         }
+        // A surface that writes its hints after a label leaves the separator
+        // that precedes the first one (`Browsing · ←/→ prompt`).
+        if hint.is_empty() {
+            continue;
+        }
         match hint.split_once(' ') {
             // A part that does not open with a key is prose a surface wrote
             // beside its hints (`models.dev can fill these: /config …`), and

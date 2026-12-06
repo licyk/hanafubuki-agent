@@ -363,5 +363,10 @@ pub(super) fn browsing_footer(width: u16) -> Line<'static> {
         .into_iter()
         .find(|hints| LABEL.width() + hints.width() <= usize::from(width))
         .unwrap_or_default();
-    Line::from(vec![LABEL.fg(crate::style::accent_color()), hints.dim()])
+    Line::from(
+        [LABEL.fg(crate::style::accent_color())]
+            .into_iter()
+            .chain(crate::key_hint::hint_line(hints).spans)
+            .collect::<Vec<_>>(),
+    )
 }

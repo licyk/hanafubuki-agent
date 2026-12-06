@@ -79,3 +79,21 @@ fn prose_beside_the_hints_stays_dim() {
     // The hints before it are still keys.
     assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
 }
+
+/// A surface that writes its hints after a label opens with the separator;
+/// the label keeps its own style and the first hint is still a key.
+#[test]
+fn hints_written_after_a_label_start_with_their_keys() {
+    let line = hint_line(" · ←/→ prompt · esc back");
+    let contents: Vec<&str> = line
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
+    assert_eq!(
+        contents,
+        vec![" · ", "←/→", " prompt", " · ", "esc", " back"]
+    );
+    assert!(line.spans[1].style.add_modifier.contains(Modifier::BOLD));
+    assert!(line.spans[4].style.add_modifier.contains(Modifier::BOLD));
+}
