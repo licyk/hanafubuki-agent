@@ -5,7 +5,7 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::crossterm::event::KeyEventKind;
 use ratatui::crossterm::event::KeyModifiers;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 
 #[cfg(test)]
 const ALT_PREFIX: &str = "⌥ + ";
@@ -112,6 +112,31 @@ pub(crate) fn hint_spans(keys: &str, label: &str) -> Vec<Span<'static>> {
         Style::default().add_modifier(Modifier::DIM),
     ));
     spans
+}
+
+/// A hint line written as `keys action · keys action`: each part's keys are
+/// emphasised and its action dimmed, and a part with no action after its
+/// keys (`esc`) is keys alone. The separator and any leading count
+/// (`1/21`) stay dim.
+pub(crate) fn hint_line(text: &str) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (index, hint) in text.split(" · ").enumerate() {
+        if index > 0 {
+            spans.push(dimmed(" · "));
+        }
+        match hint.split_once(' ') {
+            Some((keys, action)) => spans.extend(hint_spans(keys, action)),
+            None => spans.extend(key_label_spans(hint)),
+        }
+    }
+    Line::from(spans)
+}
+
+fn dimmed(text: &str) -> Span<'static> {
+    Span::styled(
+        text.to_owned(),
+        Style::default().add_modifier(Modifier::DIM),
+    )
 }
 
 pub(crate) fn has_ctrl_or_alt(mods: KeyModifiers) -> bool {

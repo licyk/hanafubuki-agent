@@ -218,24 +218,10 @@ fn first_fitting_line(lines: impl IntoIterator<Item = Line<'static>>, width: u16
 
 /// A hint with its keys plain and its prose dim. Only for hints the
 /// interface writes, never for transcript or query text.
-/// A footer's hint line: each ` · `-separated part is `keys action`, the
-/// keys emphasised and the action dimmed, as Codex's footers show them.
-/// A part with no action after the keys (`esc`) is keys alone.
+/// A footer's hint line, with its keys emphasised as every other surface
+/// shows them.
 fn navigation_line(navigation: &str) -> Line<'static> {
-    let mut spans = Vec::new();
-    for (index, hint) in navigation.split(" · ").enumerate() {
-        if index > 0 {
-            spans.push(Span::styled(
-                " · ",
-                ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
-            ));
-        }
-        match hint.split_once(' ') {
-            Some((keys, action)) => spans.extend(crate::key_hint::hint_spans(keys, action)),
-            None => spans.extend(crate::key_hint::key_label_spans(hint)),
-        }
-    }
-    Line::from(spans)
+    crate::key_hint::hint_line(navigation)
 }
 
 #[cfg(test)]

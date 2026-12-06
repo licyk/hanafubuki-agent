@@ -261,7 +261,15 @@ impl SettingsCenter {
         // The keys wrap under the list rather than being cut at its right
         // edge, taking the lines they need from the rows.
         let hint = word_wrap_lines(
-            [Line::from(format!("{position}/{total} · {hint}").dim())],
+            [Line::from(
+                [Span::styled(
+                    format!("{position}/{total} · "),
+                    ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
+                )]
+                .into_iter()
+                .chain(crate::key_hint::hint_line(&hint).spans)
+                .collect::<Vec<_>>(),
+            )],
             usize::from(area.width),
         );
         let hint_height = hint.len().max(1) as u16;

@@ -31,3 +31,34 @@ fn a_combined_label_is_one_emphasised_span() {
     assert_eq!(spans[0].content, "arrows/hjkl/w/b/e");
     assert!(spans[0].style.add_modifier.contains(Modifier::BOLD));
 }
+
+/// A written-out hint line names each of its keys the same way, so a
+/// surface that wrote `enter save · esc cancel` needs no styling of its own.
+#[test]
+fn a_written_hint_line_emphasises_each_of_its_keys() {
+    let line = hint_line("enter save · esc cancel");
+    let contents: Vec<&str> = line
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
+    assert_eq!(contents, vec!["enter", " save", " · ", "esc", " cancel"]);
+    for key in [0, 3] {
+        assert!(line.spans[key].style.add_modifier.contains(Modifier::BOLD));
+    }
+    for action in [1, 4] {
+        assert!(line.spans[action]
+            .style
+            .add_modifier
+            .contains(Modifier::DIM));
+    }
+}
+
+/// A part that is only a key stays one emphasised span: `esc` alone is not
+/// a key called `esc` with an empty action.
+#[test]
+fn a_part_of_keys_alone_is_keys_alone() {
+    let line = hint_line("esc");
+    assert_eq!(line.spans.len(), 1);
+    assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
+}
