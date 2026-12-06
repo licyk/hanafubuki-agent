@@ -56,10 +56,7 @@ pub fn remote_plugin(
                     tokio::time::sleep(delay).await;
                 }
             })?;
-            let _ = ctx.defer(
-                "remote connection",
-                Disposer::new(move || service.disconnect()),
-            );
+            let _ = ctx.defer("remote connection", Disposer::new(move || service.stop()));
             Ok(())
         }
     })

@@ -1,16 +1,74 @@
 //! The `remote` row's configuration (`[pluginOptions.remote]`, or the
 //! `RemoteConfig` a host composes directly).
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// The environment variable the token falls back to when the configuration
 /// leaves it out, so a deployment need not write a credential to a file.
 pub const TOKEN_ENVIRONMENT: &str = "HANAFUBUKI_REMOTE_TOKEN";
 
+/// The port `dsh-ws-transport` serves on by default: what a tunnel forwards to
+/// when the configuration names none.
+pub const DEFAULT_TUNNEL_REMOTE_PORT: u16 = 8765;
+
+/// How the endpoint is reached.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RemoteMode {
+    /// Straight to `url`.
+    #[default]
+    Direct,
+    /// Through an SSH forward this plugin runs, to `tunnel_host`.
+    Tunnel,
+    /// Through a frame relay at `url`, which forwards to the peer.
+    Relay,
+}
+
+impl RemoteMode {
+    /// The mode `value` names, or `None` for a name this plugin does not know.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "direct" => Some(Self::Direct),
+            "tunnel" => Some(Self::Tunnel),
+            "relay" => Some(Self::Relay),
+            _ => None,
+        }
+    }
+
+    /// The name the configuration writes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Tunnel => "tunnel",
+            Self::Relay => "relay",
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for RemoteMode {
+    /// A name this plugin does not know is read as `direct` with a warning:
+    /// a configuration that names a mode the build does not have still
+    /// reaches the endpoint it names instead of failing the row.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let name = String::deserialize(deserializer)?;
+        Ok(Self::parse(&name).unwrap_or_else(|| {
+            log::warn!(
+                "the remote mode `{name}` is not one of direct, tunnel or relay; direct is used"
+            );
+            Self::Direct
+        }))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoteConfig {
-    /// The peer's WebSocket endpoint, `ws://host:port/path`.
+    /// How the peer is reached.
+    pub mode: RemoteMode,
+    /// The peer's WebSocket endpoint, `ws://host:port/path`: where `direct`
+    /// and `relay` connect, and where `tunnel` takes its path from.
     pub url: String,
     /// The query parameter's value; `None` reads [`TOKEN_ENVIRONMENT`].
     pub token: Option<String>,
@@ -31,11 +89,34 @@ pub struct RemoteConfig {
     pub request_timeout_seconds: u64,
     /// How long to wait before reconnecting after the connection drops.
     pub reconnect_delay_seconds: u64,
+    /// The `tunnel` mode's SSH destination, which its forward reaches.
+    pub tunnel_host: String,
+    /// The ssh program: the system's by default, another when the deployment
+    /// keeps ssh outside `PATH`.
+    pub tunnel_ssh: String,
+    /// The login name; `None` leaves it to `~/.ssh/config`.
+    pub tunnel_user: Option<String>,
+    /// The SSH port; `None` leaves it to ssh's own default.
+    pub tunnel_port: Option<u16>,
+    /// The key file; `None` leaves the choice to ssh's configuration and
+    /// agent, so no credential is written to this file.
+    pub tunnel_identity_file: Option<String>,
+    /// The peer's port on `tunnel_host`.
+    pub tunnel_remote_port: u16,
+    /// The loopback port the forward listens on; `0` has one picked.
+    pub tunnel_local_port: u16,
+    /// Further ssh arguments, appended after the ones this plugin writes.
+    pub tunnel_options: Vec<String>,
+    /// How long the forward is given to accept a connection.
+    pub tunnel_probe_timeout_seconds: u64,
+    /// How long a tunnel no connection uses is kept; `0` keeps it.
+    pub tunnel_idle_stop_seconds: u64,
 }
 
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
+            mode: RemoteMode::Direct,
             url: String::new(),
             token: None,
             cwd: String::new(),
@@ -47,6 +128,16 @@ impl Default for RemoteConfig {
             user_questions: false,
             request_timeout_seconds: 60,
             reconnect_delay_seconds: 2,
+            tunnel_host: String::new(),
+            tunnel_ssh: "ssh".to_string(),
+            tunnel_user: None,
+            tunnel_port: None,
+            tunnel_identity_file: None,
+            tunnel_remote_port: DEFAULT_TUNNEL_REMOTE_PORT,
+            tunnel_local_port: 0,
+            tunnel_options: Vec::new(),
+            tunnel_probe_timeout_seconds: 10,
+            tunnel_idle_stop_seconds: 300,
         }
     }
 }
@@ -60,4 +151,55 @@ impl RemoteConfig {
             .or_else(|| std::env::var(TOKEN_ENVIRONMENT).ok())
             .unwrap_or_default()
     }
+
+    /// The SSH forward this configuration names. Only the `tunnel` mode reads
+    /// it, and it is refused here rather than by a child that cannot work:
+    /// a destination or a port that was never configured starts no ssh.
+    pub fn tunnel(&self) -> Result<TunnelConfig, String> {
+        let host = self.tunnel_host.trim();
+        if host.is_empty() {
+            return Err("the remote mode is tunnel, but no tunnelHost is configured".to_string());
+        }
+        if self.tunnel_remote_port == 0 {
+            return Err("the remote mode is tunnel, but tunnelRemotePort is 0".to_string());
+        }
+        if self.tunnel_ssh.trim().is_empty() {
+            return Err("the remote mode is tunnel, but tunnelSsh is empty".to_string());
+        }
+        Ok(TunnelConfig {
+            host: host.to_string(),
+            ssh: self.tunnel_ssh.clone(),
+            user: self.tunnel_user.clone(),
+            port: self.tunnel_port,
+            identity_file: self.tunnel_identity_file.clone(),
+            remote_port: self.tunnel_remote_port,
+            local_port: self.tunnel_local_port,
+            options: self.tunnel_options.clone(),
+            probe_timeout_seconds: self.tunnel_probe_timeout_seconds,
+            idle_stop_seconds: self.tunnel_idle_stop_seconds,
+        })
+    }
 }
+
+/// The SSH forward the `tunnel` mode runs, as [`RemoteConfig::tunnel`] read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TunnelConfig {
+    /// The destination to forward to, as ssh names it.
+    pub host: String,
+    /// The ssh program.
+    pub ssh: String,
+    pub user: Option<String>,
+    pub port: Option<u16>,
+    pub identity_file: Option<String>,
+    /// The peer's port on `host`.
+    pub remote_port: u16,
+    /// The loopback port to listen on; `0` has one picked.
+    pub local_port: u16,
+    /// Further ssh arguments.
+    pub options: Vec<String>,
+    pub probe_timeout_seconds: u64,
+    pub idle_stop_seconds: u64,
+}
+
+#[cfg(test)]
+mod tests;

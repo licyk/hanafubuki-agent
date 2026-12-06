@@ -165,116 +165,269 @@ fn execution_option_schema() -> PluginOptionSchema {
 /// The `remote` row's options: where the peer is, who it serves, and what
 /// this client lets it ask.
 fn remote_option_schema() -> PluginOptionSchema {
-    PluginOptionSchema {
-        options: vec![
-            SettingSpec {
-                summary: "The peer's WebSocket endpoint".to_string(),
-                default: Some(SettingValue::Text(String::new())),
-                ..SettingSpec::new(
-                    "url",
-                    "Endpoint",
-                    SettingKind::Text {
-                        maximum_chars: None,
-                        secret: false,
-                        nullable: false,
-                    },
-                )
-            },
-            SettingSpec {
-                summary: format!(
-                    "The token the endpoint is opened with; unset reads {}",
-                    hanafubuki_agent_plugin_remote::TOKEN_ENVIRONMENT
-                ),
-                default: Some(SettingValue::Null),
-                ..SettingSpec::new(
-                    "token",
-                    "Token",
-                    SettingKind::Text {
-                        maximum_chars: None,
-                        secret: true,
-                        nullable: true,
-                    },
-                )
-            },
-            SettingSpec {
-                summary: "The working directory the peer's runtime opens in".to_string(),
-                default: Some(SettingValue::Text(String::new())),
-                ..SettingSpec::new(
-                    "cwd",
-                    "Working directory",
-                    SettingKind::Text {
-                        maximum_chars: None,
-                        secret: false,
-                        nullable: false,
-                    },
-                )
-            },
-            SettingSpec {
-                summary: "The provider the peer's runtime serves".to_string(),
-                default: Some(SettingValue::Text(String::new())),
-                ..SettingSpec::new(
-                    "provider",
-                    "Provider",
-                    SettingKind::Text {
-                        maximum_chars: None,
-                        secret: false,
-                        nullable: false,
-                    },
-                )
-            },
-            SettingSpec {
-                summary: "The model the peer's runtime serves".to_string(),
-                default: Some(SettingValue::Text(String::new())),
-                ..SettingSpec::new(
-                    "model",
-                    "Model",
-                    SettingKind::Text {
-                        maximum_chars: None,
-                        secret: false,
-                        nullable: false,
-                    },
-                )
-            },
-            SettingSpec {
-                summary: "Whether the peer may ask this client to decide an approval".to_string(),
-                default: Some(SettingValue::Boolean(true)),
-                ..SettingSpec::new(
-                    "approvalRequests",
-                    "Approval requests",
-                    SettingKind::Boolean,
-                )
-            },
-            SettingSpec {
-                summary: "Whether the peer may put a question to a person".to_string(),
-                default: Some(SettingValue::Boolean(false)),
-                ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
-            },
-            SettingSpec {
-                summary: "How long a request waits for its answer (seconds)".to_string(),
-                default: Some(SettingValue::Integer(60)),
-                ..SettingSpec::new(
-                    "requestTimeoutSeconds",
-                    "Request timeout",
-                    SettingKind::Integer {
-                        minimum: Some(1),
-                        maximum: Some(86_400),
-                    },
-                )
-            },
-            SettingSpec {
-                summary: "How long to wait before reconnecting (seconds)".to_string(),
-                default: Some(SettingValue::Integer(2)),
-                ..SettingSpec::new(
-                    "reconnectDelaySeconds",
-                    "Reconnect delay",
-                    SettingKind::Integer {
-                        minimum: Some(1),
-                        maximum: Some(600),
-                    },
-                )
-            },
-        ],
-    }
+    let mut options = vec![
+        SettingSpec {
+            summary: "The peer's WebSocket endpoint".to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "url",
+                "Endpoint",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: format!(
+                "The token the endpoint is opened with; unset reads {}",
+                hanafubuki_agent_plugin_remote::TOKEN_ENVIRONMENT
+            ),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "token",
+                "Token",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: true,
+                    nullable: true,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The working directory the peer's runtime opens in".to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "cwd",
+                "Working directory",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The provider the peer's runtime serves".to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "provider",
+                "Provider",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The model the peer's runtime serves".to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "model",
+                "Model",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "Whether the peer may ask this client to decide an approval".to_string(),
+            default: Some(SettingValue::Boolean(true)),
+            ..SettingSpec::new(
+                "approvalRequests",
+                "Approval requests",
+                SettingKind::Boolean,
+            )
+        },
+        SettingSpec {
+            summary: "Whether the peer may put a question to a person".to_string(),
+            default: Some(SettingValue::Boolean(false)),
+            ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
+        },
+        SettingSpec {
+            summary: "How long a request waits for its answer (seconds)".to_string(),
+            default: Some(SettingValue::Integer(60)),
+            ..SettingSpec::new(
+                "requestTimeoutSeconds",
+                "Request timeout",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: Some(86_400),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "How long to wait before reconnecting (seconds)".to_string(),
+            default: Some(SettingValue::Integer(2)),
+            ..SettingSpec::new(
+                "reconnectDelaySeconds",
+                "Reconnect delay",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: Some(600),
+                },
+            )
+        },
+    ];
+    options.extend(tunnel_options());
+    PluginOptionSchema { options }
+}
+
+/// The `remote` row's `tunnel` mode options: the SSH forward it runs. Kept
+/// apart from the rest of the row's, since only one mode has any of them.
+fn tunnel_options() -> Vec<SettingSpec> {
+    use hanafubuki_agent_foundation::settings::SettingChoice;
+    vec![
+        SettingSpec {
+            summary: "How the peer is reached: `direct` connects to the endpoint, `tunnel` \
+                      runs an SSH forward to it, `relay` connects to a frame relay there"
+                .to_string(),
+            default: Some(SettingValue::Text("direct".to_string())),
+            ..SettingSpec::new(
+                "mode",
+                "Access mode",
+                SettingKind::Choice {
+                    values: ["direct", "tunnel", "relay"]
+                        .into_iter()
+                        .map(|value| SettingChoice::new(value, value))
+                        .collect(),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The host the SSH forward reaches, as ssh names it".to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "tunnelHost",
+                "Tunnel host",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The ssh program; the system's when empty".to_string(),
+            default: Some(SettingValue::Text("ssh".to_string())),
+            ..SettingSpec::new(
+                "tunnelSsh",
+                "ssh program",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The login name; unset leaves it to ~/.ssh/config".to_string(),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "tunnelUser",
+                "Tunnel user",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: true,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The SSH port; unset leaves it to ssh".to_string(),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "tunnelPort",
+                "Tunnel port",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: Some(65_535),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The key file; unset leaves it to ssh's configuration and agent, and no \
+                      credential is written here"
+                .to_string(),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "tunnelIdentityFile",
+                "Tunnel identity file",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: true,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The peer's port on the tunnel host".to_string(),
+            default: Some(SettingValue::Integer(i64::from(
+                hanafubuki_agent_plugin_remote::DEFAULT_TUNNEL_REMOTE_PORT,
+            ))),
+            ..SettingSpec::new(
+                "tunnelRemotePort",
+                "Tunnel remote port",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: Some(65_535),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The loopback port the forward listens on; 0 has one picked".to_string(),
+            default: Some(SettingValue::Integer(0)),
+            ..SettingSpec::new(
+                "tunnelLocalPort",
+                "Tunnel local port",
+                SettingKind::Integer {
+                    minimum: Some(0),
+                    maximum: Some(65_535),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "Further ssh arguments".to_string(),
+            default: Some(SettingValue::TextList(Vec::new())),
+            ..SettingSpec::new(
+                "tunnelOptions",
+                "Tunnel ssh options",
+                SettingKind::TextList {
+                    maximum_items: None,
+                    maximum_item_chars: None,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "How long the forward is given to accept a connection (seconds)".to_string(),
+            default: Some(SettingValue::Integer(10)),
+            ..SettingSpec::new(
+                "tunnelProbeTimeoutSeconds",
+                "Tunnel probe timeout",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: Some(600),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "How long a tunnel no connection uses is kept (seconds); 0 keeps it"
+                .to_string(),
+            default: Some(SettingValue::Integer(300)),
+            ..SettingSpec::new(
+                "tunnelIdleStopSeconds",
+                "Tunnel idle stop",
+                SettingKind::Integer {
+                    minimum: Some(0),
+                    maximum: Some(86_400),
+                },
+            )
+        },
+    ]
 }
 
 fn execution_environment_options() -> Vec<SettingSpec> {

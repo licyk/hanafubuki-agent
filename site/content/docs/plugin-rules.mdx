@@ -320,6 +320,7 @@ MCP 服务器、Skill 作者或提取模型产生的东西被容错读取；一�
 - **审批 fail-closed。** `approval/request` 交给组合它的宿主提供的 `ApprovalDecider`；facade 挂载的那一行对一切回 `rejected`，所以在设置里打开 `remote` 不能授权任何操作。没有 decider、或对端停止等待，都是拒绝而不是放行。
 - **提问同样 fail-closed。** `user-question/ask` 交给 `QuestionAnswerer`，答案按对端自己的 `{ answers: [ { id, selected, custom? } ] }` 形态传输。facade 挂载的那一行组合 `DismissAll`，回 `{ cancelled: true }`；只有设了 `user_questions` 才会告诉对端它可以提问，即便仍然收到提问也是驳回而不是由没人代答。应答是异步的：提问等待期间读循环继续服务对端，这正是 `user-question.cancelled` 能送到的原因。撤回在事件到达订阅者之前就关闭该提问，所以迟到的答案被丢弃而不是发出——已被撤回的提问永远不再接受答案。
 - **重连不重放。** 断开的连接在宿主的 `RestartPolicy` 下重开，但已排队的 prompt 不会重发：它的回执给的是消息而非结果。要继续的会话用 `resume` 显式恢复，恢复也不重放对端已经推送过的历史。
+- **三种模式，一条连接。** `mode` 是 `direct`（直拨 `url`）、`tunnel`（自己拉起 `ssh -N -L` 转发并拨它的回环端口）或 `relay`（拨 `url` 处的中继，由它按帧转发）。只有端点不同：三种模式下帧都是对端自己的，对端分辨不出区别。`tunnel` 在第一次需要端点时拉起子进程，以能否连上它转发的回环端口判定隧道可用；子进程退出或该端口始终不接受连接就让本次连接失败；没有任何连接持有达到 `tunnelIdleStopSeconds` 后停止子进程，行停止时也通过 `ctx.defer` 再停一次，所以没有 ssh 会活过插件。`RemoteAgentService::tunnel_state` 为要展示它的宿主报告所处阶段。本构建没有的模式名按 `direct` 读取并记一条警告，而不是让行失败；`tunnel` 模式没有 `tunnelHost` 时连接直接失败，不拉起任何子进程。
 - **边界。** 每次调用有截止时间（`request_timeout_seconds`）；连接带心跳，对端不再应答就关闭；超过 transport 自身上限的帧被拒绝而不是缓存。
 
 ## 代码插件 [#code-plugins-rules]

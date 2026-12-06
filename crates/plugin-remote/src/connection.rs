@@ -96,16 +96,23 @@ pub(crate) struct Live {
     pub(crate) shared: Arc<Shared>,
     pub(crate) writer: Writer,
     pub(crate) server: ServerInfo,
+    /// The tunnel this connection runs through, whose lease is held for as
+    /// long as the connection is: dropping the connection stops the ssh
+    /// child once nothing else uses it.
+    pub(crate) _tunnel: Option<crate::tunnel::TunnelLease>,
 }
 
-/// Opens the endpoint, runs `initialize`, and starts the read loop.
+/// Opens `url`, runs `initialize`, and starts the read loop. `tunnel` is the
+/// lease the connection is made through, if any.
 pub(crate) async fn connect(
+    url: &str,
     config: &RemoteConfig,
     decider: Arc<dyn ApprovalDecider>,
     answerer: Arc<dyn QuestionAnswerer>,
     cancellation: hanafubuki_agent_contracts::CancellationToken,
+    tunnel: Option<crate::tunnel::TunnelLease>,
 ) -> Result<Live, String> {
-    let url = endpoint_url(config)?;
+    let url = endpoint_url(url, config);
     let (stream, _) = tokio_tungstenite::connect_async(url.as_str())
         .await
         .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
@@ -153,25 +160,19 @@ pub(crate) async fn connect(
             name: initialized.server_info.name,
             version: initialized.server_info.version,
         },
+        _tunnel: tunnel,
     })
 }
 
 /// The endpoint with the token attached: the peer authenticates the query
 /// parameter, so a token is part of the URL rather than a frame.
-fn endpoint_url(config: &RemoteConfig) -> Result<String, String> {
-    if config.url.trim().is_empty() {
-        return Err("the remote url is not configured".to_string());
-    }
+fn endpoint_url(url: &str, config: &RemoteConfig) -> String {
     let token = config.resolved_token();
     if token.is_empty() {
-        return Ok(config.url.clone());
+        return url.to_string();
     }
-    let separator = if config.url.contains('?') { '&' } else { '?' };
-    Ok(format!(
-        "{}{separator}token={}",
-        config.url,
-        urlencode(&token)
-    ))
+    let separator = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{separator}token={}", urlencode(&token))
 }
 
 /// Percent-encodes what cannot appear literally in a query value.

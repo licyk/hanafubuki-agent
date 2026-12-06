@@ -25,6 +25,20 @@ WebSocket rather than bare TCP: it passes reverse proxies and browsers, and brin
 - A wrong or missing token is answered with a JSON-RPC error and the socket is closed.
 - Listen on `127.0.0.1` by default. The harness refuses to bind `0.0.0.0`; reaching it from another machine means an SSH tunnel or a reverse proxy, never a public listener.
 
+## Reaching a peer on another machine [#access-modes]
+
+The endpoint is reached in one of three modes, and the mode changes only where the client dials — every frame above is identical in all three.
+
+| Mode     | The client dials                         | What runs in between                                           |
+| -------- | ---------------------------------------- | -------------------------------------------------------------- |
+| `direct` | `url` as configured                      | nothing: the peer is reachable at that address                 |
+| `tunnel` | `ws://127.0.0.1:<localPort><url's path>` | an `ssh -N -L` forward the client runs                         |
+| `relay`  | `url`, which is the relay's address      | a relay that forwards frames to the peer, for peers behind NAT |
+
+**`tunnel`.** The client runs `ssh -N -L 127.0.0.1:<localPort>:<tunnelHost>:<tunnelRemotePort>` and dials the loopback port. `ssh -N` prints nothing when its forward is up, so the client decides the tunnel is usable by connecting to that loopback port: the same path its WebSocket takes next. The child's output is diagnostics only. A forward whose ssh exits, or that accepts no connection within `tunnelProbeTimeoutSeconds`, fails the connect rather than leaving a client reconnecting to a dead port. `tunnelLocalPort = 0` has a free port picked; a tunnel no connection holds for `tunnelIdleStopSeconds` is stopped, and `0` keeps it. Credentials are not part of the configuration: the system's ssh reads `~/.ssh/config` and its agent, and `tunnelIdentityFile` only names a key path. `BatchMode=yes` and `ExitOnForwardFailure=yes` are always added, so ssh never waits on a terminal prompt this process does not have, and a refused forward exits instead of running without one.
+
+**`relay`.** The client dials the relay exactly as it would dial the peer; the relay pairs that connection with a backend connection and moves whole lines between them, reading no method name. The client's token is the relay's, and the backend's credential never reaches it. A relay is the one mode that can be reached from outside a private network, so it is a deployment's own component and requires both a token and a connection bound by default.
+
 ## Methods [#methods]
 
 ### Client to server

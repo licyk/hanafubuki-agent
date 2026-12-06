@@ -9,6 +9,11 @@
 //! from the peer, answered once. A connection dropped is retried by the
 //! row's scoped worker until the row stops; a prompt already queued is not
 //! replayed, since the peer's receipt is not a turn's outcome.
+//!
+//! The peer is reached in one of three modes: `direct` connects to `url`,
+//! `relay` connects to a relay at `url` that forwards to the peer, and
+//! `tunnel` runs its own `ssh -N -L` forward and connects through it. The
+//! modes differ only in the endpoint; the connection is the same one.
 
 mod config;
 mod connection;
@@ -18,8 +23,11 @@ mod plugin;
 mod protocol;
 mod question;
 mod service;
+mod tunnel;
 
-pub use config::{RemoteConfig, TOKEN_ENVIRONMENT};
+pub use config::{
+    RemoteConfig, RemoteMode, TunnelConfig, DEFAULT_TUNNEL_REMOTE_PORT, TOKEN_ENVIRONMENT,
+};
 pub use event::{
     ApprovalDecider, ApprovalOutcome, ApprovalRequest, PromptReceipt, RejectAll, RemoteConnection,
     RemoteEvent, ServerInfo,
@@ -28,3 +36,4 @@ pub use plugin::{remote_plugin, remote_plugin_rejecting, REMOTE_PLUGIN};
 pub use protocol::QueryOutcome;
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
 pub use service::{RemoteAgentService, REMOTE_AGENT_SERVICE};
+pub use tunnel::{TunnelPhase, TunnelState};

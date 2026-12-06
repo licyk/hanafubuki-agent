@@ -10,14 +10,14 @@ use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::broadcast;
 use tokio_tungstenite::tungstenite::Message;
 
 /// The frames the peer received, in order, and a hook to answer each.
 #[derive(Clone, Default)]
 pub struct Script {
     received: Arc<Mutex<Vec<Value>>>,
-    outbox: Arc<Mutex<Option<mpsc::UnboundedSender<Value>>>>,
+    outbox: Arc<Mutex<Option<broadcast::Sender<Value>>>>,
 }
 
 impl Script {
@@ -42,16 +42,15 @@ impl Script {
             .map(|frame| frame["result"].clone())
     }
 
-    /// Waits until a client is connected, then sends `frame` to it.
+    /// Sends `frame` to every connection the peer serves.
     pub async fn push(&self, frame: Value) {
-        for _ in 0..500 {
-            if let Some(outbox) = self.outbox.lock().as_ref() {
+        let outbox = self.outbox.lock().clone();
+        match outbox {
+            Some(outbox) => {
                 let _ = outbox.send(frame);
-                return;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            None => panic!("the peer is not listening"),
         }
-        panic!("no client connected to the peer");
     }
 
     /// Asks the client the questions of `request`, published under the id the
@@ -109,46 +108,65 @@ pub async fn start_peer_with(query: QueryReply) -> (SocketAddr, Script) {
         .await
         .expect("a loopback port");
     let address = listener.local_addr().expect("the bound address");
+    serve(listener, address, query).await
+}
+
+async fn serve(
+    listener: TcpListener,
+    address: SocketAddr,
+    query: QueryReply,
+) -> (SocketAddr, Script) {
     let script = Script::default();
-    let (outbox, mut pushed) = mpsc::unbounded_channel::<Value>();
+    // A broadcast, not a queue: the peer serves several connections at once,
+    // as the transport does, and a probe connection that never speaks a
+    // WebSocket must not take the one the client is about to make.
+    let (outbox, _) = broadcast::channel::<Value>(64);
     *script.outbox.lock() = Some(outbox);
-    let pushed_script = script.clone();
-    let recorded = script.clone();
+    let serving = script.clone();
     tokio::spawn(async move {
-        let Ok((stream, _)) = listener.accept().await else {
-            return;
-        };
-        let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
-            return;
-        };
-        loop {
-            tokio::select! {
-                message = socket.next() => {
-                    let Some(message) = message else {
-                        pushed_script.outbox.lock().take();
-                        return;
-                    };
-                    let Ok(Message::Text(text)) = message else {
-                        continue;
-                    };
-                    for line in text.split('\n').filter(|line| !line.trim().is_empty()) {
-                        let Ok(frame) = serde_json::from_str::<Value>(line) else {
-                            continue;
-                        };
-                        recorded.received.lock().push(frame.clone());
-                        reply(&mut socket, &frame, query).await;
-                    }
-                }
-                frame = pushed.recv() => {
-                    let Some(frame) = frame else {
-                        return;
-                    };
-                    send(&mut socket, frame).await;
-                }
-            }
+        while let Ok((stream, _)) = listener.accept().await {
+            let script = serving.clone();
+            tokio::spawn(async move { converse(stream, script, query).await });
         }
     });
     (address, script)
+}
+
+/// Serves one connection until it closes. One that never completes a
+/// handshake, a probe for instance, ends at once.
+async fn converse(stream: tokio::net::TcpStream, script: Script, query: QueryReply) {
+    let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
+        return;
+    };
+    let Some(outbox) = script.outbox.lock().clone() else {
+        return;
+    };
+    let mut pushed = outbox.subscribe();
+    loop {
+        tokio::select! {
+            message = socket.next() => {
+                let Some(message) = message else {
+                    return;
+                };
+                let Ok(Message::Text(text)) = message else {
+                    continue;
+                };
+                for line in text.split('\n').filter(|line| !line.trim().is_empty()) {
+                    let Ok(frame) = serde_json::from_str::<Value>(line) else {
+                        continue;
+                    };
+                    script.received.lock().push(frame.clone());
+                    reply(&mut socket, &frame, query).await;
+                }
+            }
+            frame = pushed.recv() => {
+                let Ok(frame) = frame else {
+                    return;
+                };
+                send(&mut socket, frame).await;
+            }
+        }
+    }
 }
 
 async fn reply<S>(socket: &mut S, frame: &Value, query: QueryReply)

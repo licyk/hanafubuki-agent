@@ -1,0 +1,89 @@
+use super::*;
+
+fn decode(value: serde_json::Value) -> RemoteConfig {
+    serde_json::from_value(value).expect("the configuration decodes")
+}
+
+#[test]
+fn a_configuration_without_a_mode_connects_directly() {
+    let config = decode(serde_json::json!({ "url": "ws://127.0.0.1:8765/sdk" }));
+    assert_eq!(config.mode, RemoteMode::Direct);
+    assert_eq!(config.url, "ws://127.0.0.1:8765/sdk");
+}
+
+#[test]
+fn a_mode_this_build_does_not_have_reads_as_direct_instead_of_failing() {
+    let config = decode(serde_json::json!({ "mode": "sneakernet", "url": "ws://host/sdk" }));
+    assert_eq!(config.mode, RemoteMode::Direct);
+    assert_eq!(config.url, "ws://host/sdk");
+}
+
+#[test]
+fn each_mode_this_build_has_reads_as_itself() {
+    for (name, mode) in [
+        ("direct", RemoteMode::Direct),
+        ("tunnel", RemoteMode::Tunnel),
+        ("relay", RemoteMode::Relay),
+    ] {
+        let config = decode(serde_json::json!({ "mode": name }));
+        assert_eq!(config.mode, mode);
+        assert_eq!(RemoteMode::parse(name), Some(mode));
+        assert_eq!(mode.as_str(), name);
+    }
+}
+
+#[test]
+fn a_tunnel_without_a_destination_is_refused_rather_than_started() {
+    let mut config = RemoteConfig {
+        mode: RemoteMode::Tunnel,
+        url: "ws://build-box:8765/sdk".to_string(),
+        ..RemoteConfig::default()
+    };
+    let error = config.tunnel().expect_err("no destination is named");
+    assert!(error.contains("no tunnelHost"), "{error}");
+
+    config.tunnel_host = "build-box".to_string();
+    let tunnel = config.tunnel().expect("the destination is named");
+    assert_eq!(tunnel.host, "build-box");
+    assert_eq!(tunnel.remote_port, DEFAULT_TUNNEL_REMOTE_PORT);
+    assert_eq!(tunnel.local_port, 0);
+}
+
+#[test]
+fn a_tunnel_names_the_forward_the_configuration_asked_for() {
+    let config = decode(serde_json::json!({
+        "mode": "tunnel",
+        "tunnelHost": "build-box",
+        "tunnelUser": "dev",
+        "tunnelPort": 2222,
+        "tunnelIdentityFile": "~/.ssh/id_ed25519",
+        "tunnelRemotePort": 9000,
+        "tunnelLocalPort": 9100,
+        "tunnelOptions": ["-o", "StrictHostKeyChecking=accept-new"],
+    }));
+    let tunnel = config.tunnel().expect("the destination is named");
+    assert_eq!(
+        tunnel,
+        TunnelConfig {
+            host: "build-box".to_string(),
+            ssh: "ssh".to_string(),
+            user: Some("dev".to_string()),
+            port: Some(2222),
+            identity_file: Some("~/.ssh/id_ed25519".to_string()),
+            remote_port: 9000,
+            local_port: 9100,
+            options: vec![
+                "-o".to_string(),
+                "StrictHostKeyChecking=accept-new".to_string()
+            ],
+            probe_timeout_seconds: 10,
+            idle_stop_seconds: 300,
+        }
+    );
+}
+
+#[test]
+fn the_devices_token_is_read_from_the_configured_value_or_the_environment() {
+    let configured = decode(serde_json::json!({ "token": "from-file" }));
+    assert_eq!(configured.resolved_token(), "from-file");
+}

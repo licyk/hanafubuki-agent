@@ -2302,6 +2302,7 @@ dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
  "kardia-core",
+ "log",
  "parking_lot 0.12.5",
  "serde",
  "serde_json",

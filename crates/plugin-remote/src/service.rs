@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::broadcast;
 
-use crate::config::RemoteConfig;
+use crate::config::{RemoteConfig, RemoteMode};
 use crate::connection::{self, Live, Shared, Writer};
 use crate::event::{
     ApprovalDecider, PromptReceipt, RejectAll, RemoteConnection, RemoteEvent, ServerInfo,
@@ -17,9 +17,13 @@ use crate::event::{
 use crate::protocol;
 use crate::protocol::QueryOutcome;
 use crate::question::{DismissAll, QuestionAnswerer};
+use crate::tunnel::{Tunnel, TunnelLease, TunnelState};
 
 /// The kardia service key the host reads this API under.
 pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
+
+/// A tunnel this service started, kept so a reconnect reuses it.
+type TunnelHandle = Arc<Tunnel>;
 
 /// The host API onto a remote deepseek-harness agent.
 #[derive(Clone)]
@@ -29,6 +33,7 @@ pub struct RemoteAgentService {
     answerer: Arc<dyn QuestionAnswerer>,
     cancellation: CancellationToken,
     live: Arc<Mutex<Option<Live>>>,
+    tunnel: Arc<Mutex<Option<TunnelHandle>>>,
 }
 
 impl RemoteAgentService {
@@ -46,6 +51,7 @@ impl RemoteAgentService {
             answerer,
             cancellation,
             live: Arc::new(Mutex::new(None)),
+            tunnel: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -65,25 +71,61 @@ impl RemoteAgentService {
         &self.config.url
     }
 
+    /// How this service reaches the peer.
+    pub fn mode(&self) -> RemoteMode {
+        self.config.mode
+    }
+
+    /// The SSH forward's state, for a host that shows it; `None` unless the
+    /// mode is `tunnel`.
+    pub fn tunnel_state(&self) -> Option<TunnelState> {
+        self.tunnel.lock().as_ref().map(|tunnel| tunnel.state())
+    }
+
     /// Opens the connection and initializes the peer's runtime. Idempotent:
     /// a live connection is returned as it is.
     pub async fn connect(&self) -> Result<RemoteConnection, String> {
         if let Some(connection) = self.connected() {
             return Ok(connection);
         }
+        let (url, tunnel) = self.endpoint().await?;
         let live = connection::connect(
+            &url,
             &self.config,
             self.decider.clone(),
             self.answerer.clone(),
             self.cancellation.clone(),
+            tunnel,
         )
         .await?;
         let connection = RemoteConnection {
             server: live.server.clone(),
-            url: self.config.url.clone(),
+            url,
         };
         *self.live.lock() = Some(live);
         Ok(connection)
+    }
+
+    /// The endpoint to dial, and the tunnel lease it is dialled through. The
+    /// three modes differ only here: everything after this is one connection.
+    async fn endpoint(&self) -> Result<(String, Option<TunnelLease>), String> {
+        if self.config.url.trim().is_empty() {
+            return Err("the remote url is not configured".to_string());
+        }
+        if self.config.mode != RemoteMode::Tunnel {
+            return Ok((self.config.url.clone(), None));
+        }
+        let tunnel = self.tunnel(&self.config.tunnel()?);
+        let lease = tunnel.ensure().await?;
+        let url = crate::tunnel::local_url(&self.config.url, lease.local_port());
+        Ok((url, Some(lease)))
+    }
+
+    /// The tunnel this service runs, created on first use.
+    fn tunnel(&self, config: &crate::config::TunnelConfig) -> TunnelHandle {
+        let mut slot = self.tunnel.lock();
+        slot.get_or_insert_with(|| Arc::new(Tunnel::new(config.clone())))
+            .clone()
     }
 
     /// The live connection's description, when there is one.
@@ -248,6 +290,16 @@ impl RemoteAgentService {
     /// Drops the connection without asking the peer to stop.
     pub fn disconnect(&self) {
         *self.live.lock() = None;
+    }
+
+    /// Drops the connection and the tunnel: called when the row stops, so no
+    /// ssh child outlives the plugin that started it.
+    pub fn stop(&self) {
+        self.disconnect();
+        let tunnel = self.tunnel.lock().take();
+        if let Some(tunnel) = tunnel {
+            tunnel.stop();
+        }
     }
 
     fn handle(&self) -> Result<(Arc<Shared>, Writer), String> {
