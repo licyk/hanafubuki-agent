@@ -202,3 +202,41 @@ fn a_gateway_that_cannot_decode_a_tool_kind_refuses_the_encoding() {
         "tool_choice with type \"custom\" is not allowed"
     ));
 }
+
+/// A decoder that takes no `custom` tool refuses the history replayed with
+/// it too: the same encoding, named by the input item instead of the tool.
+#[test]
+fn a_gateway_that_cannot_decode_a_history_item_kind_refuses_the_encoding() {
+    // Recorded from the gateway whose tools decoder knows `function` and
+    // `namespace` only: the same request, once its history carried a
+    // freeform call.
+    let recorded = "litellm.BadRequestError: OpenAIException - Failed to deserialize the JSON \
+                    body into the target type: input[254]: unknown variant `custom_tool_call`, \
+                    expected one of `message`, `function_call`, `function_call_output`, \
+                    `reasoning`, `item_reference` at line 1 column 399710";
+    for code in [Some("400"), Some("invalid_request_error"), None] {
+        assert!(
+            is_tool_encoding_refusal(Some(400), code, recorded),
+            "{code:?}"
+        );
+    }
+    assert!(!is_tool_choice_refusal(Some(400), None, recorded));
+    // Narrow: an input item the protocol always sends is the request's
+    // content, not a kind the decoder lacks.
+    assert!(matches!(
+        classify(
+            Some(400),
+            None,
+            "input[3]: unknown variant `input_image`, expected `input_text`"
+        ),
+        ModelError::Remote { .. }
+    ));
+    assert!(matches!(
+        classify(
+            Some(400),
+            None,
+            "input[3].content: string too long for this model"
+        ),
+        ModelError::Remote { .. }
+    ));
+}

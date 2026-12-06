@@ -76,10 +76,14 @@ pub(crate) fn is_unsupported_tool_choice(
 /// Whether an error refuses the way the request encodes a tool: a gateway
 /// whose decoder knows fewer tool kinds than the protocol sends says so as a
 /// decode failure (`tools[1].type: unknown variant 'custom'`) or as an
-/// unsupported tool type. Narrow: the message must name a tool's declared
-/// kind (`custom`, `namespace`, `tool_search`) or a known base type it
-/// expected. Checked before [`is_unsupported_tool_choice`], which takes any
-/// refusal naming `tools`.
+/// unsupported tool type. A gateway that decodes no `custom` tool decodes no
+/// `custom_tool_call` input either, and refuses the replayed history the same
+/// way (`input[254]: unknown variant 'custom_tool_call'`); the same narrowing
+/// fixes it, since one plan decides both. Narrow: the message must name a
+/// tool's declared kind (`custom`, `namespace`, `tool_search`) or the input
+/// item kinds only such a decoder refuses, or a known base type it expected.
+/// Checked before [`is_unsupported_tool_choice`], which takes any refusal
+/// naming `tools`.
 pub(crate) fn is_unsupported_tool_encoding(
     status: Option<u16>,
     code: Option<&str>,
@@ -92,10 +96,11 @@ pub(crate) fn is_unsupported_tool_encoding(
     if message.contains("tool_choice") {
         return false;
     }
-    let names_a_slot = ["tools[", "tool type", "tool_type", "tooltype"]
+    let names_a_slot = ["tools[", "input[", "tool type", "tool_type", "tooltype"]
         .iter()
         .any(|slot| message.contains(slot));
     let names_a_kind = TOOL_KINDS.iter().any(|kind| message.contains(kind))
+        || INPUT_ITEM_KINDS.iter().any(|kind| message.contains(kind))
         || TOOL_BASE_TYPES
             .iter()
             .any(|expected| message.contains(expected));
@@ -112,6 +117,15 @@ pub(crate) fn is_unsupported_tool_encoding(
 
 /// The tool kinds beyond a plain function that a gateway may not decode.
 const TOOL_KINDS: [&str; 4] = ["\"custom\"", "'custom'", "\"namespace\"", "tool_search"];
+
+/// The input item kinds only a decoder that takes a freeform `custom` tool
+/// replays: a gateway that refuses one refuses them with it.
+const INPUT_ITEM_KINDS: [&str; 4] = [
+    "custom_tool_call",
+    "custom_tool_call_output",
+    "tool_search_call",
+    "tool_search_output",
+];
 
 /// The kinds such a decoder names as the ones it knows.
 const TOOL_BASE_TYPES: [&str; 4] = [

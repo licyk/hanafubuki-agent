@@ -34,11 +34,13 @@ impl CompactionSource {
         transport: CompactionTransport,
         images: LoadedImages,
     ) -> CompactionPlan {
+        let function_tools = transport.tool_plan.function_tools_only_specs();
         CompactionPlan {
             identity,
             phase,
             implementation: self.implementation,
             request: self.request,
+            function_tools,
             next_tool_plan: transport.tool_plan,
             next_prompt: transport.prompt,
             model: transport.model,

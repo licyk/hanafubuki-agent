@@ -170,18 +170,21 @@ impl AgentService {
         );
     }
 
-    /// `port`, whose tool capabilities and structured-output rung are what
-    /// its route's refusals left it (`learn_function_tools_only`,
-    /// `learn_structured_output`), for the session that samples `model`.
+    /// `port`, whose tool capabilities and structured-output rung are, for
+    /// the session that samples `model`, what the person `configured` for it
+    /// and its route's refusals left it (`learn_function_tools_only`,
+    /// `learn_structured_output`).
     pub(super) fn learning_model_port(
         &self,
         port: Arc<dyn ModelPort>,
         model: String,
+        configured: ConfiguredModelFacts,
     ) -> Arc<dyn ModelPort> {
         Arc::new(LearningModelPort {
             port,
             metadata: self.inner.model_metadata.clone(),
             model,
+            configured_tool_encoding: configured.tool_encoding,
         })
     }
 
@@ -301,12 +304,20 @@ struct LearningModelPort {
     metadata: Arc<ModelMetadataRegistry>,
     /// The model the session samples, which names the route.
     model: String,
+    /// The tool kinds the person configured for the model, which beat what
+    /// a refusal taught it.
+    configured_tool_encoding: Option<crate::ModelToolEncoding>,
 }
 
 impl LearningModelPort {
-    fn learned_tool_encoding(&self) -> Option<crate::ModelToolEncoding> {
-        self.metadata
-            .tool_encoding_of(self.port.route_key(&self.model), now_millis_u64())
+    /// The tool kinds this session is sent: what the person configured,
+    /// else what the route's refusals taught. A configured `"functions"`
+    /// spares the refused request that would teach it.
+    fn tool_encoding(&self) -> Option<crate::ModelToolEncoding> {
+        self.configured_tool_encoding.or_else(|| {
+            self.metadata
+                .tool_encoding_of(self.port.route_key(&self.model), now_millis_u64())
+        })
     }
 }
 
@@ -317,7 +328,7 @@ impl ModelPort for LearningModelPort {
 
     fn tool_capabilities(&self) -> ToolProviderCapabilities {
         let capabilities = self.port.tool_capabilities();
-        if self.learned_tool_encoding() == Some(crate::ModelToolEncoding::Functions) {
+        if self.tool_encoding() == Some(crate::ModelToolEncoding::Functions) {
             capabilities.with_function_tools_only()
         } else {
             capabilities

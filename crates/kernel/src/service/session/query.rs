@@ -211,8 +211,11 @@ impl AgentService {
             && !has_active_operation(record)
             && ensure_no_staged_commit(record).is_ok();
         if compaction.is_none() && !facts_changed && !route_changed {
-            record.settings.model =
-                self.learning_model_port(model, record.settings.config.model.clone());
+            record.settings.model = self.learning_model_port(
+                model,
+                record.settings.config.model.clone(),
+                super::model_facts::configured_facts(&record.settings.config),
+            );
             return Ok(());
         }
         let previous = record.rollback_state();
@@ -232,8 +235,11 @@ impl AgentService {
                 usage.context_estimated_tokens = None;
             }
         }
-        record.settings.model =
-            self.learning_model_port(model, record.settings.config.model.clone());
+        record.settings.model = self.learning_model_port(
+            model,
+            record.settings.config.model.clone(),
+            super::model_facts::configured_facts(&record.settings.config),
+        );
         // Not a revision: no snapshot shows the capability or the facts,
         // and a caller that read the revision before this activation must
         // not find it stale.

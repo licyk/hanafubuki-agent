@@ -173,5 +173,6 @@ mod reasoning;
 mod retry;
 mod terminal;
 mod tolerance;
+mod tool_encoding;
 mod tools;
 mod usage;

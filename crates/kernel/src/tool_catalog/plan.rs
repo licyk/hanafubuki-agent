@@ -232,6 +232,35 @@ impl AgentToolPlan {
             .collect()
     }
 
+    /// The specs of an endpoint whose decoder takes function tools alone: a
+    /// freeform tool as the JSON function its handler names, no namespace,
+    /// tool search or hosted web search. A compaction sends these after the
+    /// gateway refused the plan it was made from, which is the same set the
+    /// next step plans.
+    pub(crate) fn function_tools_only_specs(&self) -> Vec<ToolSpec> {
+        self.model_spec_providers()
+            .filter_map(|(_, specification)| match specification {
+                ToolSpec::Function(function) => Some(ToolSpec::Function(function.clone())),
+                // A freeform tool is offered as the function its handler
+                // names; one that names none has no function form to offer.
+                ToolSpec::Freeform(freeform) => self
+                    .registrations
+                    .iter()
+                    .find(|registration| {
+                        matches!(
+                            &registration.provider_spec,
+                            ToolSpec::Freeform(spec) if spec.name == freeform.name
+                        )
+                    })
+                    .and_then(|registration| registration.handler.as_ref())
+                    .and_then(|binding| binding.handler().function_spec()),
+                ToolSpec::Namespace(_) | ToolSpec::ToolSearch(_) | ToolSpec::HostedWebSearch(_) => {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// [`Self::model_specs`], each with the provider that planned it:
     /// `None` for one no provider planned (the tool search a provider runs
     /// itself).

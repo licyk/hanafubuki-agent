@@ -50,7 +50,11 @@ impl AgentService {
         });
         let effective_input_capabilities =
             self.session_input_capabilities(model.as_ref(), &runtime.config);
-        let model = self.learning_model_port(model, runtime.config.model.clone());
+        let model = self.learning_model_port(
+            model,
+            runtime.config.model.clone(),
+            super::model_facts::configured_facts(&runtime.config),
+        );
         // A turn is never resumed after a restart (it is ended as
         // interrupted), so what it ran is not kept.
         let turn = runtime.turn.map(|turn| TurnRecord {

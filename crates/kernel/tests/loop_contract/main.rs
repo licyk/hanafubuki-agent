@@ -42,6 +42,9 @@ use serde_json::json;
 use host_context::{host_context_fragment, host_context_renderer, HOST_LOCATION};
 use image_tool::{image_tool_port, unused_image};
 
+#[path = "../support/mod.rs"]
+mod support;
+
 #[derive(Clone, Debug, PartialEq)]
 struct TestSessionView {
     runtime: AgentSessionRuntimeSnapshot,

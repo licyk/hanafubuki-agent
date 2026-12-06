@@ -155,6 +155,7 @@ impl AgentService {
         let mut retries = 0u32;
         let mut trim_index = 0usize;
         let mut removed_inputs = 0usize;
+        let mut tool_fallback_used = false;
         let mut request = plan.request.clone();
         loop {
             if plan.cancellation.is_cancelled() {
@@ -174,6 +175,18 @@ impl AgentService {
                         &mut removed_inputs,
                     )?;
                     retries = 0;
+                    continue;
+                }
+                // A compaction sends the tools of the step it compacts for,
+                // so a gateway that decodes no freeform tool refuses it as
+                // it refuses the step: the route learns the kinds it takes
+                // and this request is encoded again without them. The next
+                // step plans from the same fact.
+                Err(ModelError::UnsupportedToolEncoding { .. }) if !tool_fallback_used => {
+                    plan.model.learn_function_tools_only();
+                    request.tools = plan.function_tools.clone();
+                    retries = 0;
+                    tool_fallback_used = true;
                     continue;
                 }
                 Err(error) => return Err(map_model_error(error)),
@@ -200,6 +213,22 @@ impl AgentService {
                             source: AgentUsageSource::Estimated,
                             consumed: 0,
                             limit: 0,
+                        });
+                    }
+                    // The refusal a gateway sends as the stream's first
+                    // event, before any output: the same one the transport
+                    // may answer with instead, handled the same way.
+                    Err(ModelError::UnsupportedToolEncoding {
+                        status,
+                        code,
+                        message,
+                        request_id,
+                    }) if !saw_output => {
+                        break Err(AgentError::UnsupportedToolEncoding {
+                            status,
+                            code,
+                            message,
+                            request_id,
                         });
                     }
                     Err(error) => break Err(map_model_error(error)),
@@ -291,6 +320,13 @@ impl AgentService {
                         &mut removed_inputs,
                     )?;
                     retries = 0;
+                    continue;
+                }
+                Err(AgentError::UnsupportedToolEncoding { .. }) if !tool_fallback_used => {
+                    plan.model.learn_function_tools_only();
+                    request.tools = plan.function_tools.clone();
+                    retries = 0;
+                    tool_fallback_used = true;
                     continue;
                 }
                 result => return result,

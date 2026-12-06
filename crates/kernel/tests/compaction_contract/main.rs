@@ -21,6 +21,9 @@ use hanafubuki_agent_model_api::{
 };
 use serde_json::json;
 
+#[path = "../support/mod.rs"]
+mod support;
+
 /// A renderer that shows a section's content as it is.
 fn plain_renderer(kind: ContextSectionKind, slot: ContextSlot) -> ContextRenderer {
     ContextRenderer {
@@ -447,3 +450,4 @@ mod recovery_fork;
 mod remote_v1;
 mod remote_v2;
 mod streaming;
+mod tool_encoding;

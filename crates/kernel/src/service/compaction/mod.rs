@@ -50,6 +50,9 @@ struct CompactionPlan {
     phase: AgentCompactionPhase,
     implementation: AgentCompactionImplementation,
     request: ModelRequest,
+    /// The request's tools as an endpoint that decodes function tools alone
+    /// takes them: what a refusal of the plan re-encodes it with.
+    function_tools: Vec<hanafubuki_agent_tool_contracts::ToolSpec>,
     next_tool_plan: AgentToolPlan,
     next_prompt: RequestContext,
     model: Arc<dyn ModelSession>,
