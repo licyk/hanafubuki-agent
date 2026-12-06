@@ -100,6 +100,24 @@ pub(crate) struct ListSelectionView {
 }
 
 impl ListSelectionView {
+    /// The rows the keys need at `width`: they wrap whole hint by whole
+    /// hint, so a narrow list keeps every key rather than cutting them.
+    fn footer_hint_rows(&self, width: u16) -> u16 {
+        self.footer_hint
+            .as_ref()
+            .map_or(0, |_| self.footer_hint_lines(width).len().max(1) as u16)
+    }
+
+    /// [`Self::footer_hint`] laid out at `width`: the caller already styled
+    /// it (its keys emphasised), so the wrap keeps each span as it is and
+    /// only decides where the rows end.
+    fn footer_hint_lines(&self, width: u16) -> Vec<Line<'static>> {
+        self.footer_hint
+            .clone()
+            .map(|hint| crate::wrapping::word_wrap_lines([hint], usize::from(width)))
+            .unwrap_or_default()
+    }
+
     pub fn new(params: SelectionViewParams, app_event_tx: AppEventSender) -> Self {
         let mut header = params.header;
         if params.title.is_some() || params.subtitle.is_some() {
@@ -518,7 +536,7 @@ impl Renderable for ListSelectionView {
             height = height.saturating_add(note_lines.len() as u16);
         }
         if self.footer_hint.is_some() {
-            height = height.saturating_add(1);
+            height = height.saturating_add(self.footer_hint_rows(width.saturating_sub(2)));
         }
         height
     }
@@ -534,7 +552,9 @@ impl Renderable for ListSelectionView {
             .as_ref()
             .map(|note| wrap_styled_line(note, note_width));
         let note_height = note_lines.as_ref().map_or(0, |lines| lines.len() as u16);
-        let footer_rows = note_height + u16::from(self.footer_hint.is_some());
+        let hint_lines = self.footer_hint_lines(area.width.saturating_sub(2));
+        let hint_height = hint_lines.len() as u16;
+        let footer_rows = note_height + hint_height;
         let [content_area, footer_area] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_rows)]).areas(area);
 
@@ -622,7 +642,7 @@ impl Renderable for ListSelectionView {
         if footer_area.height > 0 {
             let [note_area, hint_area] = Layout::vertical([
                 Constraint::Length(note_height),
-                Constraint::Length(if self.footer_hint.is_some() { 1 } else { 0 }),
+                Constraint::Length(hint_height),
             ])
             .areas(footer_area);
 
@@ -647,14 +667,23 @@ impl Renderable for ListSelectionView {
                 }
             }
 
-            if let Some(hint) = &self.footer_hint {
-                let hint_area = Rect {
-                    x: hint_area.x + 2,
-                    y: hint_area.y,
-                    width: hint_area.width.saturating_sub(2),
-                    height: hint_area.height,
-                };
-                hint.clone().dim().render(hint_area, buf);
+            if !hint_lines.is_empty() {
+                let hint_x = hint_area.x + 2;
+                let hint_width = hint_area.width.saturating_sub(2);
+                for (offset, line) in hint_lines.iter().enumerate() {
+                    if offset as u16 >= hint_area.height {
+                        break;
+                    }
+                    line.clone().dim().render(
+                        Rect {
+                            x: hint_x,
+                            y: hint_area.y + offset as u16,
+                            width: hint_width,
+                            height: 1,
+                        },
+                        buf,
+                    );
+                }
             }
         }
     }
