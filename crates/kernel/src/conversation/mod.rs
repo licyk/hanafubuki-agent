@@ -290,6 +290,10 @@ pub struct AgentSessionListRequest {
     pub search: Option<String>,
     #[serde(default)]
     pub parent: AgentSessionParentFilter,
+    /// Only the sessions whose workspace's primary root is this one, as
+    /// each recorded it; none: the sessions of every workspace.
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 /// Which sessions a list holds by their parent.
@@ -312,6 +316,7 @@ impl Default for AgentSessionListRequest {
             direction: AgentHistorySortDirection::Descending,
             search: None,
             parent: AgentSessionParentFilter::TopLevel,
+            cwd: None,
         }
     }
 }

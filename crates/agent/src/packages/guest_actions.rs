@@ -70,6 +70,7 @@ impl GuestActions {
                     .and_then(Value::as_str)
                     .map(str::to_string),
                 parent: AgentSessionParentFilter::TopLevel,
+                cwd: None,
             })
             .map_err(|error| error.to_string())?;
         Ok(page_of(&page))

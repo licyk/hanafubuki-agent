@@ -254,6 +254,7 @@ fn deleting_sqlite_rebuilds_the_projection_from_jsonl() {
             direction: AgentHistorySortDirection::Descending,
             search: None,
             parent: Default::default(),
+            cwd: None,
         })
         .unwrap();
     assert_eq!(sessions.sessions.len(), 1);

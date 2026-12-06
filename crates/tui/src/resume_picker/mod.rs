@@ -57,6 +57,30 @@ pub(crate) struct ArchiveRequest {
     pub(crate) archive: bool,
 }
 
+/// Which sessions the picker lists, as Codex's picker: the working
+/// directory's, or every workspace's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionFilter {
+    Cwd,
+    All,
+}
+
+impl SessionFilter {
+    fn toggled(self) -> Self {
+        match self {
+            Self::Cwd => Self::All,
+            Self::All => Self::Cwd,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Cwd => "Directory",
+            Self::All => "All workspaces",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Row {
     session_id: AgentSessionId,
@@ -83,6 +107,10 @@ pub(crate) struct ResumePicker {
     at_startup: bool,
     /// The archived sessions are listed instead of the others.
     archived: bool,
+    /// The working directory the picker narrows to, as Codex's does; none
+    /// for the sessions of every workspace.
+    filter_cwd: Option<String>,
+    filter: SessionFilter,
     /// The session the interface shows, which `/archive` archives instead.
     current: Option<AgentSessionId>,
     archive_request: Option<ArchiveRequest>,
@@ -91,7 +119,17 @@ pub(crate) struct ResumePicker {
 }
 
 impl ResumePicker {
-    pub(crate) fn new(at_startup: bool, current: Option<AgentSessionId>) -> Self {
+    /// The picker on the sessions of `cwd`, the working directory.
+    pub(crate) fn new(
+        at_startup: bool,
+        current: Option<AgentSessionId>,
+        cwd: Option<String>,
+    ) -> Self {
+        let filter = if cwd.is_some() {
+            SessionFilter::Cwd
+        } else {
+            SessionFilter::All
+        };
         Self {
             rows: Vec::new(),
             loaded: false,
@@ -104,6 +142,8 @@ impl ResumePicker {
             view_rows: None,
             at_startup,
             archived: false,
+            filter_cwd: cwd,
+            filter,
             current,
             archive_request: None,
             notice: None,
@@ -152,6 +192,12 @@ impl ResumePicker {
             }
             KeyCode::Tab => {
                 self.archived = !self.archived;
+                self.start_over();
+            }
+            // Codex's picker moves the toolbar's filter with the list's
+            // move keys; here the left and right arrows.
+            KeyCode::Left | KeyCode::Right => {
+                self.filter = self.filter.toggled();
                 self.start_over();
             }
             KeyCode::Enter if self.archived => self.request_archive(),
@@ -234,6 +280,10 @@ impl ResumePicker {
             cursor,
             lifecycle,
             search: (!self.query.is_empty()).then(|| self.query.clone()),
+            cwd: match self.filter {
+                SessionFilter::Cwd => self.filter_cwd.clone(),
+                SessionFilter::All => None,
+            },
             ..AgentSessionListRequest::default()
         })
     }
@@ -370,7 +420,12 @@ impl ResumePicker {
         } else {
             "Resume a previous session"
         };
-        Line::from(vec![title.bold().cyan()]).render(header, buf);
+        Line::from(vec![
+            title.bold().cyan(),
+            "  ".into(),
+            format!("[{} ←/→]", self.filter.label()).dim(),
+        ])
+        .render(header, buf);
 
         // Search line, or what the last archiving said
         let line = match &self.notice {
@@ -474,6 +529,12 @@ impl ResumePicker {
         }
         if self.archived {
             return vec!["No archived sessions".italic().dim()].into();
+        }
+        if self.filter == SessionFilter::Cwd && self.filter_cwd.is_some() {
+            return vec!["No sessions in this directory; press → for every workspace"
+                .italic()
+                .dim()]
+            .into();
         }
         vec!["No sessions yet".italic().dim()].into()
     }

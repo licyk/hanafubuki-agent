@@ -10,6 +10,7 @@ pub(in crate::store) struct SessionCursor {
     pub(in crate::store) direction: AgentHistorySortDirection,
     pub(in crate::store) search: Option<String>,
     pub(in crate::store) parent: hanafubuki_agent_kernel::AgentSessionParentFilter,
+    pub(in crate::store) cwd: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -486,7 +486,11 @@ impl App {
         tui: &mut Tui<B>,
         at_startup: bool,
     ) {
-        let picker = ResumePicker::new(at_startup, self.bridge.session_id());
+        let picker = ResumePicker::new(
+            at_startup,
+            self.bridge.session_id(),
+            self.bridge.workspace_cwd(),
+        );
         self.show_resume_picker(tui, picker);
     }
 

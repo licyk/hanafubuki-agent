@@ -2,7 +2,7 @@
 source: crates/tui/src/resume_picker/tests.rs
 expression: snapshot
 ---
-Resume a previous session
+Resume a previous session  [All workspaces ←/→]
 Type to search
   Updated  Conversation
 No sessions yet

@@ -1,5 +1,58 @@
 use super::*;
 
+/// A request for the sessions of `cwd` (`None` for every workspace), the
+/// first page.
+fn cwd_request(cwd: Option<&str>) -> AgentSessionListRequest {
+    AgentSessionListRequest {
+        page_size: 10,
+        cursor: None,
+        lifecycle: AgentSessionLifecycle::Available,
+        direction: AgentHistorySortDirection::Descending,
+        search: None,
+        parent: Default::default(),
+        cwd: cwd.map(str::to_string),
+    }
+}
+
+/// The list narrows to the workspace's sessions, and widens again without
+/// one: what the resume picker's filter asks of it.
+#[test]
+fn the_session_list_is_the_working_directorys_or_every_workspace() {
+    let (_temporary, _paths, workers, store) = open_store();
+    for (cwd, text) in [("/work/app", "in the app"), ("/work/other", "in the other")] {
+        let session_id = store.allocate_session_id().unwrap();
+        let mut state = runtime(session_id, 0, 2);
+        state.cwd = Some(cwd.to_string());
+        store
+            .create_session(AgentConversationCommit {
+                runtime: state,
+                history_mutations: vec![AgentHistoryMutation::AppendItem {
+                    item: item(1, 0, text),
+                }],
+            })
+            .unwrap();
+        store.shutdown_session(session_id).unwrap();
+    }
+
+    let app = store
+        .list_sessions_page(cwd_request(Some("/work/app")))
+        .unwrap();
+    assert_eq!(app.sessions.len(), 1);
+    assert_eq!(app.sessions[0].cwd.as_deref(), Some("/work/app"));
+
+    let every = store.list_sessions_page(cwd_request(None)).unwrap();
+    assert_eq!(every.sessions.len(), 2);
+
+    let missing = store
+        .list_sessions_page(cwd_request(Some("/work/nowhere")))
+        .unwrap();
+    assert!(missing.sessions.is_empty());
+    assert!(missing.next_cursor.is_none());
+    assert!(workers
+        .shutdown(Instant::now() + Duration::from_secs(2))
+        .is_empty());
+}
+
 #[test]
 fn cursors_are_bound_to_the_item_or_turn_scope_that_created_them() {
     let (_temporary, _paths, workers, store) = open_store();

@@ -113,7 +113,9 @@ impl App {
                 .app_event_tx
                 .send(AppEvent::Op(Op::Command(AgentCommand::Resume(session_id)))),
             Ok(None) => {
-                let picker = ResumePicker::new(false, self.bridge.session_id()).with_query(text);
+                let picker =
+                    ResumePicker::new(false, self.bridge.session_id(), self.bridge.workspace_cwd())
+                        .with_query(text);
                 self.show_resume_picker(tui, picker);
             }
             Err(error) => {

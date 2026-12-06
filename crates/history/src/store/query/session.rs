@@ -185,6 +185,7 @@ impl FileAgentHistoryStore {
                 || cursor.direction != request.direction
                 || cursor.search != request.search
                 || cursor.parent != request.parent
+                || cursor.cwd != request.cwd
             {
                 return Err(AgentHistoryStoreError::InvalidCursor(
                     "session cursor does not match the request".to_string(),
@@ -215,6 +216,12 @@ impl FileAgentHistoryStore {
         if let Some(search) = search {
             sql.push_str(" AND title LIKE ?");
             values.push(Value::Text(search));
+        }
+        if let Some(cwd) = &request.cwd {
+            // The workspace's primary root as the session recorded it: the
+            // summary keeps it, so no column has to.
+            sql.push_str(" AND json_extract(summary_json, '$.cwd') = ?");
+            values.push(Value::Text(cwd.clone()));
         }
         if let Some(cursor) = &cursor {
             sql.push_str(&format!(
@@ -282,6 +289,7 @@ impl FileAgentHistoryStore {
                         direction: request.direction,
                         search: request.search.clone(),
                         parent: request.parent,
+                        cwd: request.cwd.clone(),
                     })
                 })
                 .transpose()?

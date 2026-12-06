@@ -22,7 +22,7 @@ fn rows(count: usize) -> Vec<Row> {
 }
 
 fn picker_with(rows: Vec<Row>, view_rows: usize) -> ResumePicker {
-    let mut picker = ResumePicker::new(true, None);
+    let mut picker = ResumePicker::new(true, None, None);
     picker.loaded = true;
     picker.rows = rows;
     picker.update_view_rows(view_rows);
@@ -31,6 +31,36 @@ fn picker_with(rows: Vec<Row>, view_rows: usize) -> ResumePicker {
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+/// The picker narrows to the working directory until the arrows widen it,
+/// as Codex's does.
+#[test]
+fn the_arrows_move_the_filter_between_the_directory_and_every_workspace() {
+    let mut picker = ResumePicker::new(true, None, Some("/work/app".to_string()));
+    assert_eq!(picker.filter, SessionFilter::Cwd);
+    let request = picker.page_request().expect("the first page is asked for");
+    assert_eq!(request.cwd.as_deref(), Some("/work/app"));
+
+    picker.handle_key(key(KeyCode::Right));
+    assert_eq!(picker.filter, SessionFilter::All);
+    let request = picker.page_request().expect("the list is read again");
+    assert_eq!(request.cwd, None, "every workspace's sessions");
+
+    picker.handle_key(key(KeyCode::Left));
+    assert_eq!(picker.filter, SessionFilter::Cwd);
+    assert_eq!(
+        picker.page_request().expect("the list is read again").cwd,
+        Some("/work/app".to_string())
+    );
+}
+
+/// Without a working directory there is nothing to narrow to.
+#[test]
+fn a_picker_without_a_working_directory_lists_every_workspace() {
+    let mut picker = ResumePicker::new(true, None, None);
+    assert_eq!(picker.filter, SessionFilter::All);
+    assert_eq!(picker.page_request().expect("the first page").cwd, None);
 }
 
 #[test]
@@ -86,7 +116,7 @@ fn resume_table_snapshot() {
 
 #[test]
 fn resume_picker_screen_snapshot() {
-    let mut picker = ResumePicker::new(true, None);
+    let mut picker = ResumePicker::new(true, None, None);
     picker.loaded = true;
 
     let width: u16 = 80;
@@ -227,7 +257,7 @@ fn tab_lists_the_archived_sessions_and_ctrl_a_archives_or_restores() {
 
 #[test]
 fn the_shown_session_is_not_archived_from_the_picker() {
-    let mut picker = ResumePicker::new(false, Some(AgentSessionId::new(1)));
+    let mut picker = ResumePicker::new(false, Some(AgentSessionId::new(1)), None);
     picker.loaded = true;
     picker.rows = rows(2);
     picker.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
@@ -240,7 +270,7 @@ fn the_shown_session_is_not_archived_from_the_picker() {
 
 #[test]
 fn a_query_given_at_opening_is_searched_from_the_start() {
-    let picker = ResumePicker::new(false, None).with_query("login fix".to_string());
+    let picker = ResumePicker::new(false, None, None).with_query("login fix".to_string());
     let request = picker.page_request().expect("the query's first page");
     assert_eq!(request.search.as_deref(), Some("login fix"));
     assert_eq!(request.lifecycle, AgentSessionLifecycle::Available);

@@ -302,6 +302,14 @@ impl AgentBridge {
             .unwrap_or_default()
     }
 
+    /// The working directory as a session records it: the primary root.
+    pub(crate) fn workspace_cwd(&self) -> Option<String> {
+        self.workspace_roots()
+            .into_iter()
+            .next()
+            .map(|root| root.display().to_string())
+    }
+
     /// What the interface shows before its first message creates a session.
     pub(crate) fn no_session(&self) -> Result<OpenedSession, String> {
         let agent = self.agent.clone();
