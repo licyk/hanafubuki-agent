@@ -79,6 +79,14 @@ pub enum ModelError {
         message: String,
         request_id: Option<String>,
     },
+    /// The Provider refused the way the request encodes its tools: a tool
+    /// kind its decoder does not know (`custom`), not a forced call.
+    UnsupportedToolEncoding {
+        status: Option<u16>,
+        code: Option<String>,
+        message: String,
+        request_id: Option<String>,
+    },
 }
 
 impl fmt::Display for ModelError {
@@ -161,6 +169,15 @@ impl fmt::Display for ModelError {
                 formatter,
                 "model endpoint does not support a forced tool status={status:?} code={code:?} request_id={request_id:?}: {message}"
             ),
+            Self::UnsupportedToolEncoding {
+                status,
+                code,
+                message,
+                request_id,
+            } => write!(
+                formatter,
+                "model endpoint does not accept the request's tool encoding status={status:?} code={code:?} request_id={request_id:?}: {message}"
+            ),
         }
     }
 }
@@ -192,6 +209,10 @@ pub trait ModelPort: Send + Sync {
     fn structured_output_capability(&self) -> ModelStructuredOutputCapability {
         ModelStructuredOutputCapability::Text
     }
+
+    /// Learns that this session's endpoint takes function tools alone, for
+    /// the plans after the request the endpoint refused.
+    fn learn_function_tools_only(&self) {}
 
     fn route_key(&self, _model: &str) -> Option<ModelRouteKey> {
         None
@@ -239,6 +260,10 @@ pub trait ModelSession: Send + Sync {
     /// Records that `model`'s route takes no rung above `rung`.
     fn learn_structured_output(&self, _model: &str, _rung: ModelStructuredOutputCapability) {}
 
+    /// Records that this session's endpoint takes function tools alone, so
+    /// its next plan sends freeform tools as JSON functions.
+    fn learn_function_tools_only(&self) {}
+
     fn route_key(&self, _model: &str) -> Option<ModelRouteKey> {
         None
     }
@@ -273,6 +298,10 @@ impl ModelSession for SharedModelSession {
 
     fn tool_capabilities(&self) -> ToolProviderCapabilities {
         self.port.tool_capabilities()
+    }
+
+    fn learn_function_tools_only(&self) {
+        self.port.learn_function_tools_only()
     }
 
     fn structured_output_capability(&self) -> ModelStructuredOutputCapability {

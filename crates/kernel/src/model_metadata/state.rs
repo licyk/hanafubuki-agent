@@ -388,6 +388,8 @@ pub(super) fn reported_facts(entry: &ModelCatalogEntry, now_ms: u64) -> ModelMet
         reasoning: reasoning.map(|value| reported(value, now_ms)),
         image_input: entry.image_input.map(|value| reported(value, now_ms)),
         structured_output: None,
+        // A listing says nothing of a gateway's tool decoder.
+        tool_encoding: None,
     }
 }
 
@@ -414,6 +416,7 @@ fn expire(metadata: &mut ModelMetadata, now_ms: u64, ttl_ms: u64) {
     expire_fact(&mut metadata.reasoning, now_ms, ttl_ms);
     expire_fact(&mut metadata.image_input, now_ms, ttl_ms);
     expire_fact(&mut metadata.structured_output, now_ms, ttl_ms);
+    expire_fact(&mut metadata.tool_encoding, now_ms, ttl_ms);
 }
 
 /// `metadata` with every fact's source `source`, and observed no later than
@@ -438,6 +441,7 @@ fn stamped(metadata: ModelMetadata, source: ModelMetadataSource, now_ms: u64) ->
         reasoning: stamp(metadata.reasoning, source, now_ms),
         image_input: stamp(metadata.image_input, source, now_ms),
         structured_output: stamp(metadata.structured_output, source, now_ms),
+        tool_encoding: stamp(metadata.tool_encoding, source, now_ms),
     }
 }
 
@@ -458,6 +462,10 @@ fn observed_times(metadata: &ModelMetadata) -> impl Iterator<Item = u64> {
             .map(|fact| fact.observed_at_ms),
         metadata
             .structured_output
+            .as_ref()
+            .map(|fact| fact.observed_at_ms),
+        metadata
+            .tool_encoding
             .as_ref()
             .map(|fact| fact.observed_at_ms),
     ]

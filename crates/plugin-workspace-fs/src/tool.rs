@@ -9,12 +9,13 @@ use hanafubuki_agent_contracts::{
     ToolEffect, ToolFuture, ToolInvocation, ToolPlanContext, ToolResult,
 };
 use hanafubuki_agent_tool_contracts::{
-    FreeformToolSpec, ToolContractError, ToolExecutionClass, ToolExposure, ToolName,
+    FreeformToolSpec, FunctionToolSpec, ToolContractError, ToolExecutionClass, ToolExposure,
+    ToolName, ToolSpec,
 };
 use hanafubuki_agent_workspace_fs::{WorkspaceFsResult, WorkspaceFsService};
 
 use crate::arguments::parse;
-use crate::specs::{apply_patch_freeform, spec};
+use crate::specs::{apply_patch_freeform, apply_patch_function, spec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FsToolKind {
@@ -107,6 +108,22 @@ impl AgentToolHandler for FsTool {
         match &self.freeform {
             Some(freeform) if plan.freeform_tools => ToolAvailability::Freeform(freeform.clone()),
             _ => ToolAvailability::Function,
+        }
+    }
+
+    fn function_spec(&self) -> Option<ToolSpec> {
+        match self.kind {
+            FsToolKind::ApplyPatch => {
+                let spec = apply_patch_function();
+                Some(ToolSpec::Function(FunctionToolSpec {
+                    name: self.descriptor.name.clone(),
+                    description: spec.description.to_string(),
+                    input_schema: spec.input_schema,
+                    strict: false,
+                    deferred: false,
+                }))
+            }
+            _ => None,
         }
     }
 

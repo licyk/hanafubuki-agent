@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use hanafubuki_agent_contracts::{
-    BlockingService, RegistryService, ToolEffect, ToolPresenterRegistry, ToolRegistry,
+    BlockingService, RegistryService, ToolAvailability, ToolEffect, ToolPlanContext,
+    ToolPresenterRegistry, ToolRegistry,
 };
 use hanafubuki_agent_foundation::blocking::InlineBlockingOperationPort;
 use hanafubuki_agent_plugin_workspace_fs::workspace_fs_plugin;
-use hanafubuki_agent_tool_contracts::ToolExecutionClass;
+use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolSpec};
 use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
 use kardia_core::{Context, FiberState, PluginDef, Service};
 use serde_json::Value;
@@ -87,5 +88,63 @@ async fn registers_the_filesystem_tools_and_removes_them_when_stopped() {
     fiber.dispose().await.unwrap();
     assert!(tools.registry().snapshot().is_empty());
     assert!(presenters.registry().snapshot().is_empty());
+    root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn apply_patch_is_a_freeform_tool_or_the_function_a_provider_takes() {
+    let workspace = tempfile::tempdir().unwrap();
+    let files = WorkspaceFsService::new(
+        WorkspaceFsPolicy::rooted_at(workspace.path(), std::iter::empty::<std::path::PathBuf>())
+            .unwrap(),
+    );
+    let (root, tools, _presenters) = root_with_host_services().await;
+    let fiber = root
+        .plugin_def(&workspace_fs_plugin(files), Value::Null)
+        .unwrap();
+    fiber.settled().await.unwrap();
+
+    let snapshot = tools.registry().snapshot();
+    let tool = snapshot
+        .items()
+        .find(|tool| tool.descriptor().name.qualified() == "apply_patch")
+        .expect("apply_patch is registered");
+    let freeform = ToolPlanContext {
+        freeform_tools: true,
+        ..ToolPlanContext::default()
+    };
+    assert!(matches!(
+        tool.availability(&freeform),
+        ToolAvailability::Freeform(_)
+    ));
+    assert_eq!(
+        tool.availability(&ToolPlanContext::default()),
+        ToolAvailability::Function
+    );
+
+    // A provider that takes function tools alone reads the patch as one
+    // string argument, not as the descriptor's schema.
+    let Some(ToolSpec::Function(function)) = tool.function_spec() else {
+        panic!("apply_patch declares the function it takes");
+    };
+    assert_eq!(function.name.qualified(), "apply_patch");
+    assert_eq!(
+        function.input_schema["required"],
+        serde_json::json!(["patch"])
+    );
+    assert_eq!(
+        function.input_schema["properties"]["patch"]["type"],
+        "string"
+    );
+    let other = snapshot
+        .items()
+        .find(|tool| tool.descriptor().name.qualified() == "read_file")
+        .unwrap();
+    assert!(
+        other.function_spec().is_none(),
+        "only the freeform tool replaces its descriptor's schema"
+    );
+
+    fiber.dispose().await.unwrap();
     root.fiber().dispose().await.unwrap();
 }

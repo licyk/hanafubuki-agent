@@ -77,7 +77,8 @@ pub use hanafubuki_agent_model_api::{
     ModelMetadata, ModelMetadataSource, ModelOutputFormat, ModelOutputItem, ModelReasoningConfig,
     ModelReasoningEffort, ModelReasoningReplay, ModelReasoningSupport, ModelRequest,
     ModelRetryPolicy, ModelSession, ModelStructuredOutputCapability, ModelToolChoice,
-    ModelToolSpec, ModelUsage, ModelUserContent, ModelsDevCatalog, Sourced, MODELS_DEV_URL,
+    ModelToolEncoding, ModelToolSpec, ModelUsage, ModelUserContent, ModelsDevCatalog, Sourced,
+    MODELS_DEV_URL,
 };
 pub use hanafubuki_agent_skills::{SkillId, SkillScope};
 pub use hanafubuki_agent_tool_contracts::{

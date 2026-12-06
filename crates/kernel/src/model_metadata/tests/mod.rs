@@ -16,6 +16,7 @@ mod models_dev;
 mod persistence;
 mod precedence;
 mod structured_output;
+mod tool_encoding;
 
 const NOW: u64 = 1_000_000_000;
 

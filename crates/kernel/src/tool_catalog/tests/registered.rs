@@ -16,11 +16,18 @@ use super::*;
 struct Fixture {
     descriptor: ToolDescriptor,
     needs_images: bool,
+    /// The function spec the tool takes where the provider reads no
+    /// freeform tool.
+    function_spec: Option<ToolSpec>,
 }
 
 impl AgentToolHandler for Fixture {
     fn descriptor(&self) -> &ToolDescriptor {
         &self.descriptor
+    }
+
+    fn function_spec(&self) -> Option<ToolSpec> {
+        self.function_spec.clone()
     }
 
     fn availability(&self, plan: &ToolPlanContext) -> ToolAvailability {
@@ -81,6 +88,21 @@ fn exposed_fixture(
             timeout: None,
         },
         needs_images,
+        // A freeform tool a provider takes no freeform tool for is sent as
+        // this function instead of its descriptor's schema.
+        function_spec: (name == "patch_like").then(|| {
+            ToolSpec::Function(FunctionToolSpec {
+                name: ToolName::parse(name).unwrap(),
+                description: "the patch as a string".to_string(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": { "patch": { "type": "string" } },
+                    "required": ["patch"]
+                }),
+                strict: false,
+                deferred: false,
+            })
+        }),
     })
 }
 
@@ -158,6 +180,30 @@ async fn availability_selects_the_spec_and_omits_unsupported_tools() {
 }
 
 #[tokio::test]
+async fn a_freeform_tool_takes_the_function_spec_its_handler_declares() {
+    // A provider that takes no freeform tool (an endpoint learned to read
+    // function tools alone): the tool is planned as the function its
+    // handler names, not with its descriptor's schema.
+    let (root, tools) = registered_tools().await;
+    let mut context = plan_context(AgentSessionMode::Default, false);
+    context.provider_capabilities = context.provider_capabilities.with_function_tools_only();
+    let planned = plan(&tools, context).await;
+    let resolved = planned.resolve(None, "patch_like").unwrap();
+    assert_eq!(
+        resolved.provider_spec.description(),
+        "the patch as a string"
+    );
+    let ToolSpec::Function(function) = &resolved.provider_spec else {
+        panic!("a function tool, not a freeform one");
+    };
+    assert_eq!(
+        function.input_schema["properties"]["patch"]["type"],
+        "string"
+    );
+    root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test]
 async fn plan_mode_keeps_only_read_only_registered_tools() {
     let (root, tools) = registered_tools().await;
     let mut context = plan_context(AgentSessionMode::Plan, false);
@@ -196,6 +242,7 @@ fn named_fixture(name: ToolName) -> Arc<dyn AgentToolHandler> {
             ..fixture.descriptor().clone()
         },
         needs_images: false,
+        function_spec: None,
     })
 }
 

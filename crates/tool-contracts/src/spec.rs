@@ -160,3 +160,18 @@ pub struct ToolProviderCapabilities {
     pub multimodal_tool_output_transport: MultimodalToolOutputTransport,
     pub required_named_tool_choice: bool,
 }
+
+impl ToolProviderCapabilities {
+    /// The capabilities an endpoint whose decoder takes function tools
+    /// alone has: a freeform tool is sent as a JSON function, and no native
+    /// namespace, tool search or hosted web search is planned.
+    pub fn with_function_tools_only(self) -> Self {
+        Self {
+            namespace_tools: false,
+            native_tool_search: false,
+            freeform_tools: false,
+            hosted_web_search: false,
+            ..self
+        }
+    }
+}

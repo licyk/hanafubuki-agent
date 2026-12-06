@@ -223,6 +223,8 @@ impl ModelsDevModel {
                 observed_at_ms,
             }),
             structured_output: None,
+            // The catalogue says nothing of a gateway's tool decoder.
+            tool_encoding: None,
         }
     }
 }

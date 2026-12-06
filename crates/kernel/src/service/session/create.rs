@@ -94,6 +94,7 @@ impl AgentService {
             .map_err(history_store_error)?;
         let now = now_millis();
         let effective_input_capabilities = self.session_input_capabilities(model.as_ref(), &config);
+        let model = self.learning_model_port(model, config.model.clone());
         let record = SessionRecord {
             session_id,
             forked_from_session_id: None,

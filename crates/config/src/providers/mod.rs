@@ -12,7 +12,7 @@ mod decode;
 mod models;
 
 pub(crate) use decode::decode_registry;
-pub use models::{AgentModelImageInput, AgentModelOverrideSettings};
+pub use models::{AgentModelImageInput, AgentModelOverrideSettings, AgentModelToolEncoding};
 
 pub const MAX_AGENT_PROVIDER_HEADERS: usize = 32;
 pub const MAX_AGENT_PROVIDER_CREDENTIAL_BYTES: usize = 64 * 1024;

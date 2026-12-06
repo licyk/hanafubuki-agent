@@ -95,6 +95,7 @@ fn the_providers_own_entry_comes_first() {
             reasoning: None,
             image_input: models_dev(true),
             structured_output: None,
+            tool_encoding: None,
         },
         "a no to reasoning is not kept"
     );

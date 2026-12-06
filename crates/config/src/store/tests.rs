@@ -10,8 +10,9 @@ use std::collections::BTreeMap;
 
 use crate::{
     AgentConfigProblem, AgentLogLevel, AgentModelDiscovery, AgentModelImageInput,
-    AgentModelOverrideSettings, AgentNetworkSettings, AgentPermissionMode, AgentProviderSettings,
-    AgentProxy, AgentSandboxMode, AgentSandboxWorkspaceWrite, AgentWebSearchProvider,
+    AgentModelOverrideSettings, AgentModelToolEncoding, AgentNetworkSettings, AgentPermissionMode,
+    AgentProviderSettings, AgentProxy, AgentSandboxMode, AgentSandboxWorkspaceWrite,
+    AgentWebSearchProvider,
 };
 
 fn recovered(directory: &Path) -> Vec<String> {
@@ -662,6 +663,7 @@ reasoningEfforts = ["low", "none"]
 [providers.models."claude-3.5"]
 contextWindowTokens = 200000
 imageInput = "unsupported"
+toolEncoding = "functions"
 reasoningEfforts = []
 
 [providers.models]
@@ -684,6 +686,7 @@ broken = 3
                 bytes_per_token_millis: None,
                 image_input: AgentModelImageInput::Unsupported,
                 reasoning_efforts: Some(Vec::new()),
+                tool_encoding: Some(AgentModelToolEncoding::Functions),
             },
         ),
         (
@@ -694,6 +697,7 @@ broken = 3
                 bytes_per_token_millis: None,
                 image_input: AgentModelImageInput::Supported,
                 reasoning_efforts: None,
+                tool_encoding: None,
             },
         ),
     ]);

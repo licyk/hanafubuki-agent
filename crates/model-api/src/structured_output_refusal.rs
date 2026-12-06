@@ -73,6 +73,54 @@ pub(crate) fn is_unsupported_tool_choice(
         && refuses(code, &message)
 }
 
+/// Whether an error refuses the way the request encodes a tool: a gateway
+/// whose decoder knows fewer tool kinds than the protocol sends says so as a
+/// decode failure (`tools[1].type: unknown variant 'custom'`) or as an
+/// unsupported tool type. Narrow: the message must name a tool's declared
+/// kind (`custom`, `namespace`, `tool_search`) or a known base type it
+/// expected. Checked before [`is_unsupported_tool_choice`], which takes any
+/// refusal naming `tools`.
+pub(crate) fn is_unsupported_tool_encoding(
+    status: Option<u16>,
+    code: Option<&str>,
+    message: &str,
+) -> bool {
+    if !matches!(status, None | Some(400 | 422)) {
+        return false;
+    }
+    let message = message.to_ascii_lowercase();
+    if message.contains("tool_choice") {
+        return false;
+    }
+    let names_a_slot = ["tools[", "tool type", "tool_type", "tooltype"]
+        .iter()
+        .any(|slot| message.contains(slot));
+    let names_a_kind = TOOL_KINDS.iter().any(|kind| message.contains(kind))
+        || TOOL_BASE_TYPES
+            .iter()
+            .any(|expected| message.contains(expected));
+    names_a_kind
+        && (names_a_slot
+            || ["unknown variant", "unknown tool kind", "invalid tool type"]
+                .iter()
+                .any(|wording| message.contains(wording)))
+        && (refuses(code, &message)
+            || ["unknown variant", "unknown", "unsupported"]
+                .iter()
+                .any(|wording| message.contains(wording)))
+}
+
+/// The tool kinds beyond a plain function that a gateway may not decode.
+const TOOL_KINDS: [&str; 4] = ["\"custom\"", "'custom'", "\"namespace\"", "tool_search"];
+
+/// The kinds such a decoder names as the ones it knows.
+const TOOL_BASE_TYPES: [&str; 4] = [
+    "expected `function`",
+    "expected \"function\"",
+    "expected 'function'",
+    "\"function\" or",
+];
+
 fn refuses(code: Option<&str>, message: &str) -> bool {
     code.is_some_and(|code| CODES.iter().any(|known| code.eq_ignore_ascii_case(known)))
         || WORDINGS.iter().any(|wording| message.contains(wording))

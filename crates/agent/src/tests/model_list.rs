@@ -44,6 +44,7 @@ fn unstamped(metadata: &ModelMetadata) -> ModelMetadata {
         reasoning: fact(&metadata.reasoning),
         image_input: fact(&metadata.image_input),
         structured_output: fact(&metadata.structured_output),
+        tool_encoding: fact(&metadata.tool_encoding),
     }
 }
 

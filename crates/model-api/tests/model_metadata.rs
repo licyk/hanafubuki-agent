@@ -4,7 +4,7 @@
 
 use hanafubuki_agent_model_api::{
     KnownReasoning, ModelMetadata, ModelMetadataSource, ModelReasoningEffort,
-    ModelReasoningSupport, ModelStructuredOutputCapability, Sourced,
+    ModelReasoningSupport, ModelStructuredOutputCapability, ModelToolEncoding, Sourced,
 };
 use serde_json::json;
 
@@ -40,6 +40,11 @@ fn metadata_round_trips_with_each_fact_and_its_source() {
             source: ModelMetadataSource::Learned,
             observed_at_ms: 3,
         }),
+        tool_encoding: Some(Sourced {
+            value: ModelToolEncoding::Functions,
+            source: ModelMetadataSource::Learned,
+            observed_at_ms: 5,
+        }),
     };
     let encoded = serde_json::to_value(&metadata).unwrap();
     assert_eq!(
@@ -55,6 +60,7 @@ fn metadata_round_trips_with_each_fact_and_its_source() {
             },
             "imageInput": {"value": false, "source": "learned", "observedAtMs": 2},
             "structuredOutput": {"value": "required_tool", "source": "learned", "observedAtMs": 3},
+            "toolEncoding": {"value": "functions", "source": "learned", "observedAtMs": 5},
         })
     );
     assert_eq!(
@@ -98,6 +104,7 @@ fn a_fact_that_does_not_decode_is_unknown_and_the_others_are_kept() {
                 observed_at_ms: 0,
             }),
             structured_output: None,
+            tool_encoding: None,
         }
     );
     assert_eq!(
@@ -108,6 +115,7 @@ fn a_fact_that_does_not_decode_is_unknown_and_the_others_are_kept() {
 
 fn reasoning(value: ModelReasoningSupport, source: ModelMetadataSource) -> ModelMetadata {
     ModelMetadata {
+        tool_encoding: None,
         reasoning: Some(Sourced {
             value,
             source,

@@ -50,11 +50,12 @@ pub use providers::{
     validate_agent_model_policy, validate_agent_provider, validate_agent_provider_base_url,
     validate_agent_provider_credential, validate_agent_provider_registry, AgentImageInputPolicy,
     AgentInputCapabilitiesSettings, AgentModelImageInput, AgentModelOverrideSettings,
-    AgentModelPolicySettings, AgentModelProtocol, AgentProviderHeaderSettings,
-    AgentProviderRegistrySettings, AgentProviderSettings, AgentRemoteCompactionCapability,
-    AgentTurnBudgetSettings, DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
-    MAX_AGENT_IDLE_TIMEOUT_SECONDS, MAX_AGENT_IN_FLIGHT_TOOLS, MAX_AGENT_PENDING_INPUT_ITEMS,
-    MAX_AGENT_PROVIDER_CREDENTIAL_BYTES, MAX_AGENT_PROVIDER_HEADERS,
+    AgentModelPolicySettings, AgentModelProtocol, AgentModelToolEncoding,
+    AgentProviderHeaderSettings, AgentProviderRegistrySettings, AgentProviderSettings,
+    AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
+    DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT, MAX_AGENT_IDLE_TIMEOUT_SECONDS,
+    MAX_AGENT_IN_FLIGHT_TOOLS, MAX_AGENT_PENDING_INPUT_ITEMS, MAX_AGENT_PROVIDER_CREDENTIAL_BYTES,
+    MAX_AGENT_PROVIDER_HEADERS,
 };
 pub use recovery::{AgentConfigProblem, AgentConfigRecovery};
 pub use roles::{

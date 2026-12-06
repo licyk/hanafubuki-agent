@@ -14,7 +14,7 @@ use std::sync::Arc;
 use hanafubuki_agent_model_api::{
     ModelCatalogEntry, ModelEndpointKey, ModelImageInputCapability, ModelMetadata,
     ModelMetadataSource, ModelProviderNames, ModelReasoningSupport, ModelRouteKey,
-    ModelStructuredOutputCapability, ModelsDevCatalog, Sourced,
+    ModelStructuredOutputCapability, ModelToolEncoding, ModelsDevCatalog, Sourced,
 };
 use parking_lot::Mutex;
 
@@ -40,6 +40,7 @@ pub(crate) struct ConfiguredModelFacts {
     pub(crate) bytes_per_token_millis: Option<u64>,
     pub(crate) image_input: Option<bool>,
     pub(crate) reasoning: Option<ModelReasoningSupport>,
+    pub(crate) tool_encoding: Option<ModelToolEncoding>,
 }
 
 impl ConfiguredModelFacts {
@@ -51,6 +52,7 @@ impl ConfiguredModelFacts {
             bytes_per_token_millis: facts.bytes_per_token_millis,
             image_input: facts.image_input,
             reasoning: facts.reasoning(),
+            tool_encoding: facts.tool_encoding,
         }
     }
 }
@@ -153,6 +155,24 @@ impl ModelMetadataRegistry {
         });
     }
 
+    /// Learns that `route`'s decoder takes function tools alone.
+    pub(crate) fn learn_function_tools_only(&self, route: &ModelRouteKey, now_ms: u64) {
+        self.change(|state| {
+            let known = state
+                .live_facts(route, now_ms)
+                .and_then(|facts| facts.learned.tool_encoding)
+                .is_some_and(|known| known.value == ModelToolEncoding::Functions);
+            !known
+                && state.learn(route, now_ms, |learned| {
+                    learned.tool_encoding = Some(Sourced {
+                        value: ModelToolEncoding::Functions,
+                        source: ModelMetadataSource::Learned,
+                        observed_at_ms: now_ms,
+                    });
+                })
+        });
+    }
+
     /// The best structured-output rung `route`'s live refusals left it,
     /// when they taught one.
     pub(crate) fn structured_output(
@@ -161,6 +181,29 @@ impl ModelMetadataRegistry {
         now_ms: u64,
     ) -> Option<ModelStructuredOutputCapability> {
         self.structured_output_in(&self.state.lock(), route, now_ms)
+    }
+
+    /// The tools `route`'s refusals taught it takes, when they taught any.
+    pub(crate) fn tool_encoding_of(
+        &self,
+        route: Option<ModelRouteKey>,
+        now_ms: u64,
+    ) -> Option<ModelToolEncoding> {
+        self.tool_encoding(&route?, now_ms)
+    }
+
+    /// The tools `route`'s live refusals taught it takes, when they taught
+    /// any.
+    pub(crate) fn tool_encoding(
+        &self,
+        route: &ModelRouteKey,
+        now_ms: u64,
+    ) -> Option<ModelToolEncoding> {
+        self.state
+            .lock()
+            .live_facts(route, now_ms)
+            .and_then(|facts| facts.learned.tool_encoding)
+            .map(|fact| fact.value)
     }
 
     fn structured_output_in(

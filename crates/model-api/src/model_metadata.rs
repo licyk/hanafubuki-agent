@@ -30,6 +30,26 @@ pub struct ModelMetadata {
     /// a refusal teaches it (`Learned`), and it only lowers the protocol's.
     #[serde(default, deserialize_with = "tolerant")]
     pub structured_output: Option<Sourced<ModelStructuredOutputCapability>>,
+    /// The kinds of tool the route's decoder accepts, a subset of the
+    /// protocol's; only the person or a refusal teaches it, and it only
+    /// narrows the protocol's.
+    #[serde(default, deserialize_with = "tolerant")]
+    pub tool_encoding: Option<Sourced<ModelToolEncoding>>,
+}
+
+/// The tool kinds a route's decoder accepts: every kind its protocol sends,
+/// or functions alone. A gateway that speaks a protocol but decodes fewer
+/// tool kinds refuses the others (`tools[1].type: unknown variant 'custom'`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelToolEncoding {
+    /// Whatever the protocol's capabilities send.
+    #[default]
+    Native,
+    /// Function tools only: a freeform tool (`custom`) is sent as a JSON
+    /// function, and a native namespace, tool search or hosted web search
+    /// is not sent.
+    Functions,
 }
 
 impl ModelMetadata {

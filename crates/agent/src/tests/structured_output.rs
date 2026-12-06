@@ -69,6 +69,7 @@ async fn permission_review_on_a_stateless_responses_gateway_keeps_the_text_schem
         GatewayRefusals {
             structured_output: true,
             tool_choice: false,
+            custom_tools: false,
         },
     )
     .await;
@@ -150,6 +151,7 @@ async fn a_recap_on_a_gateway_without_structured_output_comes_through_the_forced
         GatewayRefusals {
             structured_output: true,
             tool_choice: false,
+            custom_tools: false,
         },
     )
     .await;
@@ -229,6 +231,7 @@ async fn a_streamed_rejection_of_named_tool_choice_falls_back_to_a_text_title() 
         GatewayRefusals {
             structured_output: true,
             tool_choice: false,
+            custom_tools: false,
         },
     )
     .await;
@@ -264,6 +267,7 @@ async fn a_recap_on_a_gateway_without_a_forced_tool_comes_through_text() {
         GatewayRefusals {
             structured_output: true,
             tool_choice: true,
+            custom_tools: false,
         },
     )
     .await;

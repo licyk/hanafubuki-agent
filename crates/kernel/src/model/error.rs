@@ -58,6 +58,14 @@ pub enum AgentError {
         message: String,
         request_id: Option<String>,
     },
+    /// The Provider refused the kinds of tool the request encodes, after
+    /// the one re-planning as function tools.
+    UnsupportedToolEncoding {
+        status: Option<u16>,
+        code: Option<String>,
+        message: String,
+        request_id: Option<String>,
+    },
     ProviderContextWindowExceeded {
         status: Option<u16>,
         code: Option<String>,
@@ -187,6 +195,15 @@ impl fmt::Display for AgentError {
             } => write!(
                 formatter,
                 "agent model endpoint does not support the reasoning parameter status={status:?} code={code:?} request_id={request_id:?}: {message}"
+            ),
+            Self::UnsupportedToolEncoding {
+                status,
+                code,
+                message,
+                request_id,
+            } => write!(
+                formatter,
+                "agent model endpoint does not accept the request's tool encoding status={status:?} code={code:?} request_id={request_id:?}: {message}"
             ),
             Self::ProviderContextWindowExceeded {
                 status,

@@ -27,6 +27,7 @@ impl AgentService {
             let sampled = match self
                 .run_sampling_request(
                     identity,
+                    step.step,
                     step.model.clone(),
                     request,
                     step.tool_plan.clone(),

@@ -356,6 +356,7 @@ contextWindowTokens = 262144
 maxOutputTokens = 65536
 imageInput = "unsupported"
 reasoningEfforts = []
+toolEncoding = "functions"
 ```
 
 | Key                   | Type and values                                                                                 | Means                                                                                                                                                                           |
@@ -365,6 +366,7 @@ reasoningEfforts = []
 | `bytesPerToken`       | a positive number of bytes, in thousandths (e.g. `3200`)                                        | The bytes of UTF-8 one of its tokens takes, which the Agent's request estimate counts at; unset: its model list's, else 4                                                       |
 | `imageInput`          | `"auto"` (default), `"supported"`, `"unsupported"`                                              | Whether it is sent images: by what is known, always (a refusal still falls back for its request), or never; the policy's `inputCapabilities.imageInput = "disabled"` still wins |
 | `reasoningEfforts`    | an array of `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or other identifiers; or `[]` | The levels it takes, in place of what its model list names; `[]`: it takes no reasoning parameter                                                                               |
+| `toolEncoding`        | `"native"`, `"functions"`                                                                       | The tool kinds the endpoint's decoder takes: `"native"` (the protocol's), or `"functions"` alone, which sends `apply_patch` as a JSON function instead of a freeform `custom` tool and plans no native namespace, tool search or hosted web search ([Per-model settings](/docs/providers-models#per-model)); unset: the protocol's, then what a refusal taught |
 
 Each key falls back on its own: one that cannot be used (a window of 0, an effort list holding `none`) is left out and recorded as a repair, an entry that is not a table is dropped, and the Provider stays. A session takes them at its next turn. The `providers` commands and a Provider's record in the settings center keep them as they are; the center's Model overrides collection (Model tab, a record per `PROVIDER/MODEL`) adds, edits, unsets and deletes them, each write at the file's revision.
 

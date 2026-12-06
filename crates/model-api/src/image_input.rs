@@ -140,13 +140,26 @@ pub fn classify_remote_model_error(
             message,
             request_id,
         }
+    } else if crate::structured_output_refusal::is_unsupported_tool_encoding(
+        status,
+        code.as_deref(),
+        &message,
+    ) {
+        // A gateway that cannot decode a tool kind names `tools[i].type`,
+        // which the forced-call test would also take for a tool refusal.
+        ModelError::UnsupportedToolEncoding {
+            status,
+            code,
+            message,
+            request_id,
+        }
     } else if crate::structured_output_refusal::is_unsupported_tool_choice(
         status,
         code.as_deref(),
         &message,
     ) {
-        // Last, so a turn's refusal that also names its tools keeps its
-        // image or reasoning fallback.
+        // After the tools' shape, and last, so a turn's refusal that also
+        // names its tools keeps its image or reasoning fallback.
         ModelError::UnsupportedToolChoice {
             status,
             code,

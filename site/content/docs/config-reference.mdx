@@ -356,6 +356,7 @@ contextWindowTokens = 262144
 maxOutputTokens = 65536
 imageInput = "unsupported"
 reasoningEfforts = []
+toolEncoding = "functions"
 ```
 
 | 键                    | 类型与取值                                                                            | 含义                                                                                                                            |
@@ -365,6 +366,7 @@ reasoningEfforts = []
 | `bytesPerToken`       | 正数，单位为千分之一字节（如 `3200`）                                                 | 它的每个 token 占多少字节 UTF-8，Agent 的请求估算按它计数；省略时按模型列表所述，都没有则为 4                                   |
 | `imageInput`          | `"auto"`（默认）、`"supported"`、`"unsupported"`                                      | 是否向它发送图片：按已知信息、总是（拒绝仍会让那次请求回退）、从不；策略的 `inputCapabilities.imageInput = "disabled"` 仍然优先 |
 | `reasoningEfforts`    | `"minimal"`、`"low"`、`"medium"`、`"high"`、`"xhigh"` 或其他标识符组成的数组；或 `[]` | 它接受的档位，取代模型列表列出的档位；`[]`：不接受推理参数                                                                      |
+| `toolEncoding`        | `"native"`、`"functions"`                                                             | 端点解码器接受的工具种类：`"native"`（协议本身的），或只有 `"functions"`——`apply_patch` 以 JSON 函数下发而非 freeform 的 `custom` 工具，也不规划原生 namespace、工具搜索或托管联网搜索（[逐模型设置](/docs/providers-models#per-model)）；省略时按协议，再按被拒后学到的 |
 
 每个键各自回退：无法使用的键（窗口为 0、推理强度列表中含 `none`）会被略去并记为一次修复，不是表的条目会被丢弃，Provider 保留。会话在下一个轮次采用它们。`providers` 命令和设置中心中 Provider 的记录会原样保留它们；设置中心的 Model overrides 集合（Model 标签页，每个 `PROVIDER/MODEL` 一条记录）添加、编辑、取消和删除它们，每次写入都基于文件的 revision。
 

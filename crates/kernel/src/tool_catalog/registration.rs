@@ -270,9 +270,15 @@ impl AgentPlannedTool {
             strict: false,
             deferred: false,
         });
-        if let hanafubuki_agent_contracts::ToolAvailability::Freeform(freeform) = availability {
-            provider_spec = ToolSpec::Freeform(freeform);
-        }
+        provider_spec = match availability {
+            hanafubuki_agent_contracts::ToolAvailability::Freeform(freeform) => {
+                ToolSpec::Freeform(freeform)
+            }
+            hanafubuki_agent_contracts::ToolAvailability::Function => {
+                handler.function_spec().unwrap_or(provider_spec)
+            }
+            hanafubuki_agent_contracts::ToolAvailability::Omitted => provider_spec,
+        };
         let presentation = AgentToolPresentation {
             action: descriptor.action.clone(),
             subject: None,
@@ -339,9 +345,15 @@ impl AgentPlannedTool {
             strict: false,
             deferred: descriptor.exposure == ToolExposure::Deferred,
         });
-        if let hanafubuki_agent_contracts::ToolAvailability::Freeform(freeform) = availability {
-            provider_spec = ToolSpec::Freeform(freeform);
-        }
+        provider_spec = match availability {
+            hanafubuki_agent_contracts::ToolAvailability::Freeform(freeform) => {
+                ToolSpec::Freeform(freeform)
+            }
+            hanafubuki_agent_contracts::ToolAvailability::Function => {
+                tool.handler.function_spec().unwrap_or(provider_spec)
+            }
+            hanafubuki_agent_contracts::ToolAvailability::Omitted => provider_spec,
+        };
         let mut planned = Self {
             provider_id: tool.provider_id,
             tool_id: tool.tool_id,

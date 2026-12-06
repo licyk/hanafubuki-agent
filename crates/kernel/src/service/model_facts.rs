@@ -170,6 +170,21 @@ impl AgentService {
         );
     }
 
+    /// `port`, whose tool capabilities and structured-output rung are what
+    /// its route's refusals left it (`learn_function_tools_only`,
+    /// `learn_structured_output`), for the session that samples `model`.
+    pub(super) fn learning_model_port(
+        &self,
+        port: Arc<dyn ModelPort>,
+        model: String,
+    ) -> Arc<dyn ModelPort> {
+        Arc::new(LearningModelPort {
+            port,
+            metadata: self.inner.model_metadata.clone(),
+            model,
+        })
+    }
+
     /// `session`, answering the structured-output rung of each route from
     /// the model metadata and teaching it what the route refused.
     pub(super) fn learning_model_session(
@@ -251,6 +266,10 @@ impl ModelSession for LearningModelSession {
         }
     }
 
+    fn learn_function_tools_only(&self) {
+        self.session.learn_function_tools_only()
+    }
+
     fn route_key(&self, model: &str) -> Option<ModelRouteKey> {
         self.session.route_key(model)
     }
@@ -269,5 +288,70 @@ impl ModelSession for LearningModelSession {
         cancellation: CancellationToken,
     ) -> ModelFuture<'_, ModelResult<ModelCompactionResult>> {
         self.session.compact(request, cancellation)
+    }
+}
+
+/// A session's transport, whose tool capabilities are the kinds its route's
+/// refusals left it (a gateway that decodes `function` alone is sent no
+/// `custom`, namespace, tool search or hosted web search tool) and whose
+/// structured-output rung is the protocol's lowered by a refusal's. It
+/// holds the registry, not the service.
+struct LearningModelPort {
+    port: Arc<dyn ModelPort>,
+    metadata: Arc<ModelMetadataRegistry>,
+    /// The model the session samples, which names the route.
+    model: String,
+}
+
+impl LearningModelPort {
+    fn learned_tool_encoding(&self) -> Option<crate::ModelToolEncoding> {
+        self.metadata
+            .tool_encoding_of(self.port.route_key(&self.model), now_millis_u64())
+    }
+}
+
+impl ModelPort for LearningModelPort {
+    fn compaction_capability(&self) -> hanafubuki_agent_model_api::ModelCompactionCapability {
+        self.port.compaction_capability()
+    }
+
+    fn tool_capabilities(&self) -> ToolProviderCapabilities {
+        let capabilities = self.port.tool_capabilities();
+        if self.learned_tool_encoding() == Some(crate::ModelToolEncoding::Functions) {
+            capabilities.with_function_tools_only()
+        } else {
+            capabilities
+        }
+    }
+
+    fn learn_function_tools_only(&self) {
+        if let Some(route) = self.port.route_key(&self.model) {
+            self.metadata
+                .learn_function_tools_only(&route, now_millis_u64());
+        }
+    }
+
+    fn structured_output_capability(&self) -> ModelStructuredOutputCapability {
+        self.port.structured_output_capability()
+    }
+
+    fn route_key(&self, model: &str) -> Option<ModelRouteKey> {
+        self.port.route_key(model)
+    }
+
+    fn stream(
+        &self,
+        request: ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'_, ModelResult<ModelStream>> {
+        self.port.stream(request, cancellation)
+    }
+
+    fn compact(
+        &self,
+        request: ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'_, ModelResult<ModelCompactionResult>> {
+        self.port.compact(request, cancellation)
     }
 }

@@ -118,6 +118,7 @@ fn configured_facts_beat_learned_and_reported_ones() {
         bytes_per_token_millis: None,
         image_input: Some(true),
         reasoning,
+        tool_encoding: None,
     };
 
     let resolved = registry.resolve(

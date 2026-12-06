@@ -59,6 +59,12 @@ pub(super) fn resolve(
         // Only a refusal teaches the rung, and only ever a lower one than
         // the protocol's, which the session applies.
         structured_output: learned.structured_output.clone(),
+        // Likewise the tools' shape: the person's, else a refusal's, else
+        // the protocol's, which the session applies.
+        tool_encoding: configured
+            .tool_encoding
+            .map(|value| unobserved(value, ModelMetadataSource::Configured))
+            .or_else(|| learned.tool_encoding.clone()),
     }
 }
 

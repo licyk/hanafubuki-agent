@@ -195,6 +195,10 @@ pub enum AgentModelRetryStage {
     /// The Provider refused the request's reasoning parameter; the request
     /// is sent once more without it.
     ReasoningFallback,
+    /// The Provider refused the kinds of tool the request encodes; its
+    /// tools are planned again as function tools and the request sent once
+    /// more.
+    ToolEncodingFallback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

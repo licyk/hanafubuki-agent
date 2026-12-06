@@ -87,7 +87,8 @@ enum Row {
         provider: String,
         model: String,
         display_name: Option<String>,
-        metadata: ModelMetadata,
+        /// Boxed: a model's facts outgrow the other rows.
+        metadata: Box<ModelMetadata>,
         current: bool,
         /// The model already has settings of its own.
         has_settings: bool,
@@ -408,10 +409,10 @@ fn rows(start: &ModelListStart, sections: &[Section], names_pair: bool) -> Vec<R
             provider: current.provider.clone(),
             model: current.model.clone(),
             display_name: listed.and_then(|listed| listed.entry.display_name.clone()),
-            metadata: listed.map_or_else(
+            metadata: Box::new(listed.map_or_else(
                 || current.metadata.clone(),
                 |listed| listed.metadata.clone(),
-            ),
+            )),
             current: true,
             has_settings: start.has_settings(&current.provider_id, &current.model),
         }
@@ -442,7 +443,7 @@ fn rows(start: &ModelListStart, sections: &[Section], names_pair: bool) -> Vec<R
                         provider: name.clone(),
                         model: listed.entry.id.clone(),
                         display_name: listed.entry.display_name.clone(),
-                        metadata: listed.metadata.clone(),
+                        metadata: Box::new(listed.metadata.clone()),
                         current: false,
                         has_settings: start.has_settings(&provider_id, &listed.entry.id),
                     }),

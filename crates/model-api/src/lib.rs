@@ -60,7 +60,8 @@ pub use model::{
 };
 pub use model_catalog::{ModelCatalogClient, ModelCatalogEntry, ModelCatalogListing};
 pub use model_metadata::{
-    KnownReasoning, ModelMetadata, ModelMetadataSource, ModelReasoningSupport, Sourced,
+    KnownReasoning, ModelMetadata, ModelMetadataSource, ModelReasoningSupport, ModelToolEncoding,
+    Sourced,
 };
 pub use models_dev::{fetch_models_dev, ModelProviderNames, ModelsDevCatalog, MODELS_DEV_URL};
 pub use port::{

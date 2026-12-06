@@ -516,6 +516,17 @@ pub(super) fn map_model_error(error: ModelError) -> AgentError {
             message,
             request_id,
         },
+        ModelError::UnsupportedToolEncoding {
+            status,
+            code,
+            message,
+            request_id,
+        } => AgentError::UnsupportedToolEncoding {
+            status,
+            code,
+            message,
+            request_id,
+        },
         ModelError::ContextWindowExceeded {
             status,
             code,

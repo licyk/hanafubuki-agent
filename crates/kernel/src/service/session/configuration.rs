@@ -353,6 +353,7 @@ impl AgentService {
         }
         record.settings.effective_input_capabilities =
             self.session_input_capabilities(model.as_ref(), &record.settings.config);
+        let model = self.learning_model_port(model, record.settings.config.model.clone());
         record.settings.model = model;
         record.settings.budget_policy = update
             .turn_budget

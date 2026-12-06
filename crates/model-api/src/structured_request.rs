@@ -375,7 +375,8 @@ fn rejects_the_request(error: &ModelError) -> bool {
         | ModelError::UnsupportedImageInput { status, .. }
         | ModelError::UnsupportedReasoning { status, .. }
         | ModelError::UnsupportedStructuredOutput { status, .. }
-        | ModelError::UnsupportedToolChoice { status, .. } => *status,
+        | ModelError::UnsupportedToolChoice { status, .. }
+        | ModelError::UnsupportedToolEncoding { status, .. } => *status,
         _ => None,
     };
     matches!(status, Some(400 | 422))

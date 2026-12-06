@@ -98,6 +98,20 @@ fn object(description: &'static str, properties: Value, required: &[&str]) -> Fs
     }
 }
 
+/// `apply_patch` where the Provider takes no freeform tool: the patch is the
+/// single string argument, whatever format it is written in (the two are
+/// parsed alike, see `arguments::apply_patch`).
+pub(crate) fn apply_patch_function() -> FsToolSpec {
+    object(
+        "Use this tool to edit files with a Codex patch. Add File and Move to \
+         automatically create missing parent directories. Provide the patch, \
+         which begins with `*** Begin Patch` and ends with `*** End Patch`, as \
+         the `patch` string.",
+        json!({ "patch": { "type": "string" } }),
+        &["patch"],
+    )
+}
+
 fn bounded_string(maximum: usize) -> Value {
     json!({ "type": "string", "minLength": 1, "maxLength": maximum })
 }

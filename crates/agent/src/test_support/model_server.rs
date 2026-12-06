@@ -81,6 +81,8 @@ impl FakeListing {
 pub struct GatewayRefusals {
     pub structured_output: bool,
     pub tool_choice: bool,
+    /// It decodes `function` tools alone: a `custom` one is a 400.
+    pub custom_tools: bool,
 }
 
 pub struct FakeServer {
@@ -363,6 +365,29 @@ fn gateway_refusal(request: &CapturedRequest, refusals: GatewayRefusals) -> Opti
         return Some(error(
             "Structured output (`text.format`) is not supported by this stateless gateway.",
         ));
+    }
+    let custom = refusals
+        .custom_tools
+        .then(|| {
+            body["tools"]
+                .as_array()?
+                .iter()
+                .position(|tool| tool["type"] == "custom")
+        })
+        .flatten();
+    if let Some(index) = custom {
+        return Some(
+            serde_json::json!({
+                "error": {
+                    "message": format!(
+                        "Failed to deserialize the JSON body into the target type: \
+                         tools[{index}].type: unknown variant `custom`, expected `function` or `namespace`"
+                    ),
+                    "code": "400",
+                }
+            })
+            .to_string(),
+        );
     }
     (refusals.tool_choice && body["tool_choice"].is_object()).then(|| {
         error("Forced tool calls (`tool_choice`) are not supported by this stateless gateway.")

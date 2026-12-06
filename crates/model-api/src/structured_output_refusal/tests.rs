@@ -23,6 +23,13 @@ fn is_tool_choice_refusal(status: Option<u16>, code: Option<&str>, message: &str
     )
 }
 
+fn is_tool_encoding_refusal(status: Option<u16>, code: Option<&str>, message: &str) -> bool {
+    matches!(
+        classify(status, code, message),
+        ModelError::UnsupportedToolEncoding { .. }
+    )
+}
+
 #[test]
 fn refusals_of_native_structured_output_count_at_400_and_422() {
     let refusals = [
@@ -158,5 +165,40 @@ fn a_refusal_naming_tools_keeps_a_turns_reasoning_and_image_fallbacks() {
             "image input is not supported when tools are present"
         ),
         ModelError::UnsupportedImageInput { .. }
+    ));
+}
+
+#[test]
+fn a_gateway_that_cannot_decode_a_tool_kind_refuses_the_encoding() {
+    // Recorded from a Responses-compatible gateway whose tools decoder knows
+    // `function` and `namespace` only.
+    let recorded = "Failed to deserialize the JSON body into the target type: \
+                    tools[1].type: unknown variant `custom`, expected `function` or `namespace`";
+    assert!(is_tool_encoding_refusal(Some(400), Some("400"), recorded));
+    assert!(!is_tool_choice_refusal(Some(400), Some("400"), recorded));
+    for message in [
+        "tools[0].type: unknown variant `tool_search`",
+        "Unsupported tool type: \"namespace\"",
+    ] {
+        assert!(
+            is_tool_encoding_refusal(Some(422), None, message),
+            "{message}"
+        );
+    }
+    // A schema the gateway finds invalid is the request's, not a kind's.
+    assert!(matches!(
+        classify(
+            Some(400),
+            None,
+            "tools[1].parameters: additionalProperties is not supported"
+        ),
+        ModelError::UnsupportedToolChoice { .. } | ModelError::Remote { .. }
+    ));
+    // A refusal of a forced call stays the forced call's, even when the
+    // wording also names a kind.
+    assert!(is_tool_choice_refusal(
+        Some(400),
+        None,
+        "tool_choice with type \"custom\" is not allowed"
     ));
 }

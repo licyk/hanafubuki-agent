@@ -2,9 +2,12 @@ use crate::service::AgentApplicationService;
 use crate::{model_compaction_capability, ResolvedAgentProvider, ResolvedModelPolicy};
 use hanafubuki_agent_config::{
     AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelPolicySettings,
-    AgentProviderRegistrySettings, AgentProviderSettings, AgentTurnBudgetSettings,
+    AgentModelToolEncoding, AgentProviderRegistrySettings, AgentProviderSettings,
+    AgentTurnBudgetSettings,
 };
-use hanafubuki_agent_kernel::{AgentConfiguredModelFacts, ModelCredential, ModelHeader};
+use hanafubuki_agent_kernel::{
+    AgentConfiguredModelFacts, ModelCredential, ModelHeader, ModelToolEncoding,
+};
 
 /// The shared model policy as the session receives it. Values only some
 /// protocols carry are passed through: the kernel narrows them for the
@@ -97,6 +100,10 @@ pub(crate) fn configured_model_facts(
         bytes_per_token_millis: overrides.bytes_per_token_millis,
         image_input: overrides.image_input.configured(),
         reasoning_efforts: overrides.reasoning_efforts,
+        tool_encoding: overrides.tool_encoding.map(|encoding| match encoding {
+            AgentModelToolEncoding::Native => ModelToolEncoding::Native,
+            AgentModelToolEncoding::Functions => ModelToolEncoding::Functions,
+        }),
     }
 }
 

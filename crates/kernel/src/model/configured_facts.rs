@@ -1,7 +1,7 @@
 //! What the person configured for a session's model, which beats every
 //! other source of what is known of it.
 
-use hanafubuki_agent_model_api::{ModelReasoningEffort, ModelReasoningSupport};
+use hanafubuki_agent_model_api::{ModelReasoningEffort, ModelReasoningSupport, ModelToolEncoding};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -50,6 +50,14 @@ pub struct AgentConfiguredModelFacts {
         skip_serializing_if = "Option::is_none"
     )]
     pub reasoning_efforts: Option<Vec<ModelReasoningEffort>>,
+    /// The tool kinds the endpoint's decoder takes: unset, the protocol's
+    /// (then a refusal's); `Functions`, function tools alone.
+    #[serde(
+        default,
+        deserialize_with = "tolerant",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tool_encoding: Option<ModelToolEncoding>,
 }
 
 impl AgentConfiguredModelFacts {

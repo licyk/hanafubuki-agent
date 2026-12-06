@@ -32,6 +32,22 @@ pub struct AgentModelOverrideSettings {
     /// takes no reasoning parameter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_efforts: Option<Vec<ModelReasoningEffort>>,
+    /// The tool kinds the endpoint's decoder takes. Unset: the protocol's,
+    /// then what a refusal taught; `"functions"`: function tools alone
+    /// (`apply_patch` as a JSON function, no native namespace, tool search
+    /// or hosted web search).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_encoding: Option<AgentModelToolEncoding>,
+}
+
+/// How an endpoint's decoder takes tools.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentModelToolEncoding {
+    /// Whatever the protocol sends.
+    Native,
+    /// Function tools alone.
+    Functions,
 }
 
 /// Whether the model reads images.
@@ -99,6 +115,7 @@ pub(super) fn decode_models(
             bytes_per_token_millis: entry.read_checked("bytesPerToken", None, positive),
             image_input: entry.read("imageInput", AgentModelImageInput::Auto),
             reasoning_efforts: entry.read("reasoningEfforts", None),
+            tool_encoding: entry.read("toolEncoding", None),
         };
         models.insert(model.clone(), overrides);
     }

@@ -227,6 +227,14 @@ pub trait AgentToolHandler: Send + Sync + 'static {
         ToolAvailability::Function
     }
 
+    /// The tool's function spec where it is offered as a `Function` but its
+    /// descriptor's schema is not the one the model should read: the tool
+    /// whose usual form is another kind (a freeform tool a Provider takes no
+    /// freeform tool for). None: the descriptor's.
+    fn function_spec(&self) -> Option<hanafubuki_agent_tool_contracts::ToolSpec> {
+        None
+    }
+
     fn permission<'a>(
         &'a self,
         invocation: &'a ToolInvocation,

@@ -287,6 +287,7 @@ impl AgentService {
     pub(in crate::service) async fn run_sampling_request(
         &self,
         identity: TurnIdentity,
+        step: u32,
         model: Arc<dyn ModelSession>,
         request: ModelRequest,
         tool_plan: AgentToolPlan,
@@ -309,10 +310,12 @@ impl AgentService {
             policy.initial_backoff_millis,
             policy.maximum_backoff_millis,
         );
-        let mut active_request = request;
         let mut retries = 0u32;
         let mut image_fallback_used = false;
         let mut reasoning_fallback_used = false;
+        let mut tool_fallback_used = false;
+        let mut step = step;
+        let (mut active_request, mut tool_plan) = (request, tool_plan);
         loop {
             if cancellation.is_cancelled() {
                 return Err(AgentError::Cancelled);
@@ -389,6 +392,36 @@ impl AgentService {
                     .await?;
                     active_request.reasoning = None;
                     reasoning_fallback_used = true;
+                }
+                Err(AgentError::UnsupportedToolEncoding { .. })
+                    if !tool_fallback_used && !cancellation.is_cancelled() =>
+                {
+                    // The endpoint decodes fewer tool kinds than the
+                    // protocol sends: the route learns it, and the step's
+                    // tools are planned again as function tools. The step
+                    // is opened again, so its request is the one the plan
+                    // now describes.
+                    model.learn_function_tools_only();
+                    step = step.saturating_add(1);
+                    let next = self.prepare_sampling_step(identity).await?;
+                    let request = self.begin_sampling(identity, &next, event_sink).await?;
+                    self.emit(
+                        identity,
+                        AgentEventKind::ModelRetryScheduled {
+                            stage: AgentModelRetryStage::ToolEncodingFallback,
+                            current_retry: 1,
+                            maximum_retries: 1,
+                            delay_millis: 0,
+                            reason: "the endpoint does not decode the request's tool kinds; \
+                                     retrying with function tools"
+                                .to_string(),
+                        },
+                        event_sink,
+                    )
+                    .await?;
+                    active_request = request;
+                    tool_plan = next.tool_plan;
+                    tool_fallback_used = true;
                 }
                 Err(AgentError::ModelStreamInterrupted(message))
                     if retries < policy.maximum_retries && !cancellation.is_cancelled() =>
