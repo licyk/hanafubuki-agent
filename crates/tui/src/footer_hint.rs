@@ -15,6 +15,8 @@ pub(crate) struct HintLine {
 }
 
 impl HintLine {
+    /// The hints on one row, cut with `…` where they do not fit: a surface
+    /// with a single row to give asks for this.
     pub(crate) fn new(hints: impl IntoIterator<Item = Line<'static>>, width: u16) -> Self {
         let mut hints = hints.into_iter().peekable();
         let mut line = Line::default();
@@ -37,5 +39,35 @@ impl HintLine {
             end = next;
         }
         Self { line, items }
+    }
+
+    /// The hints in the rows `width` allows, whole hint by whole hint: a row
+    /// ends before the hint that would not fit, so a shortcut and its label
+    /// are never parted. A surface with rows to spare asks for this.
+    pub(crate) fn wrapped(hints: impl IntoIterator<Item = Line<'static>>, width: u16) -> Vec<Self> {
+        let width = usize::from(width.max(1));
+        let mut rows: Vec<Vec<Line<'static>>> = Vec::new();
+        let mut used = 0usize;
+        for hint in hints {
+            let hint_width = hint.width();
+            let separator = if rows.last().is_some_and(|row| !row.is_empty()) {
+                3
+            } else {
+                0
+            };
+            if rows.is_empty() || (separator > 0 && used + separator + hint_width > width) {
+                rows.push(Vec::new());
+                used = 0;
+            }
+            let row = rows.last_mut().expect("a row is open");
+            if !row.is_empty() {
+                used += 3;
+            }
+            row.push(hint);
+            used += hint_width;
+        }
+        rows.into_iter()
+            .map(|row| Self::new(row, width as u16))
+            .collect()
     }
 }

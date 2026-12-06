@@ -49,20 +49,32 @@ impl AgentsCenter {
         self.layout = super::ScreenLayout::default();
         let area = area.inner(Margin::new(2, 0));
         let editing = u16::from(self.takes_text());
+        // The keys take the rows they need; a narrow screen wraps them rather
+        // than cutting them at the right edge.
+        let footer_lines = self.footer_lines(area.width);
+        let footer_height = footer_lines.len().max(1) as u16;
         let [title, tabs, rule, edit, body, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(editing),
             Constraint::Min(1),
-            Constraint::Length(1),
+            Constraint::Length(footer_height),
         ])
         .areas(area);
         self.title_line().render(title, buf);
         self.render_tabs(tabs, buf);
         Line::from("─".repeat(usize::from(rule.width)).dim()).render(rule, buf);
         self.edit_line().render(edit, buf);
-        self.footer_line().render(footer, buf);
+        for (offset, line) in footer_lines.into_iter().enumerate() {
+            if offset as u16 >= footer.height {
+                break;
+            }
+            line.render(
+                Rect::new(footer.x, footer.y + offset as u16, footer.width, 1),
+                buf,
+            );
+        }
         if self.mode == Mode::Help {
             self.render_help(body, buf);
             return;
@@ -142,12 +154,14 @@ impl AgentsCenter {
         Line::from(vec![prompt.cyan().bold(), text.into(), " ".reversed()])
     }
 
-    fn footer_line(&self) -> Line<'static> {
+    /// The keys under the body, wrapped into the rows `width` allows whole
+    /// hint by whole hint.
+    fn footer_lines(&self, width: u16) -> Vec<Line<'static>> {
         if let Some(notice) = &self.notice {
-            return Line::from(notice.clone().magenta());
+            return vec![Line::from(notice.clone().magenta())];
         }
         if let (Some(error), Mode::Browse) = (&self.error, &self.mode) {
-            return Line::from(error.clone().red());
+            return vec![Line::from(error.clone().red())];
         }
         let enter = key_hint::plain(KeyCode::Enter);
         let esc = key_hint::plain(KeyCode::Esc);
@@ -173,15 +187,18 @@ impl AgentsCenter {
             Mode::Confirm(_) => vec![(enter, "choose"), (esc, "cancel")],
             Mode::Help => vec![(esc, "back")],
         };
-        let mut spans: Vec<Span<'static>> = Vec::new();
-        for (key, label) in hints {
-            if !spans.is_empty() {
-                spans.push("  ".into());
-            }
-            spans.push(key.into());
-            spans.push(format!(" {label}").dim());
-        }
-        Line::from(spans)
+        let hints = hints
+            .into_iter()
+            .map(|(key, label)| {
+                let mut spans: Vec<Span<'static>> = vec![key.into()];
+                spans.push(format!(" {label}").dim());
+                Line::from(spans)
+            })
+            .collect::<Vec<_>>();
+        crate::footer_hint::HintLine::wrapped(hints, width)
+            .into_iter()
+            .map(|hint| hint.line)
+            .collect()
     }
 
     fn render_list(&mut self, area: Rect, buf: &mut Buffer, now: u128) {

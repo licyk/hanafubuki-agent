@@ -16,5 +16,5 @@ expression: "screen(&mut center, 50, 16)"
     ○ Explain the codebase
 
 
-
-  ? help  esc back  enter open  tab filter  n ne
+  ? help · esc back · enter open · tab filter
+  n new
