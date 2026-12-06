@@ -19,6 +19,39 @@ fn state<'a>(
         .unwrap_or_else(|| panic!("no value for {key}"))
 }
 
+/// The instructions are what a person writes in place of the build's own
+/// text: they get their own section, after General and before Network, so
+/// the settings center does not file a system prompt under logging.
+#[test]
+fn the_instructions_have_a_section_of_their_own() {
+    let fixture = setup("", "");
+    let sections = fixture.layered(None, &[]).settings_sections().unwrap();
+    let instructions = sections
+        .iter()
+        .find(|section| section.id == "instructions")
+        .expect("the instructions have a section");
+    assert_eq!(instructions.group, SettingsGroup::General);
+    let keys: Vec<&str> = instructions
+        .values
+        .iter()
+        .map(|state| state.key.as_str())
+        .collect();
+    assert!(keys.contains(&"instructions"), "{keys:?}");
+    assert!(keys.contains(&"instructionsFile"), "{keys:?}");
+    // Neither is filed under the network section any more.
+    let network = sections
+        .iter()
+        .find(|section| section.id == "network")
+        .expect("the network section stays");
+    assert!(
+        !network
+            .values
+            .iter()
+            .any(|state| state.key == "instructions" || state.key == "instructionsFile"),
+        "the network section no longer holds them"
+    );
+}
+
 #[test]
 fn each_section_has_its_values_their_layers_and_their_issues() {
     let fixture = setup(

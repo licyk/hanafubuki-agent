@@ -154,7 +154,11 @@ fn agent_sections() -> Vec<SettingsSection> {
 /// The sections only the standalone Agent reads: a host supplies its proxy,
 /// its logger and its interface.
 fn standalone_sections() -> Vec<SettingsSection> {
-    vec![standalone::network_section(), tui::section()]
+    vec![
+        standalone::instructions_section(),
+        standalone::network_section(),
+        tui::section(),
+    ]
 }
 
 impl AgentConfig {

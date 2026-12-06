@@ -112,6 +112,53 @@ impl From<AgentLogLevel> for log::LevelFilter {
     }
 }
 
+/// The instructions a person writes in place of this build's own; they are not
+/// network settings, so they have a section of their own.
+pub(crate) fn instructions_section() -> SettingsSection {
+    SettingsSection::new(
+        "instructions",
+        "Instructions",
+        SettingsGroup::General,
+        15,
+        vec![
+            SettingSpec {
+                apply: SettingApply::NextLaunch,
+                keywords: vec!["prompt".into(), "system".into()],
+                ..described(
+                    SettingSpec::new(
+                        "instructionsFile",
+                        "Instructions file",
+                        SettingKind::Text {
+                            maximum_chars: None,
+                            secret: false,
+                            nullable: true,
+                        },
+                    ),
+                    "A file whose text replaces the Agent's own instructions; a relative path resolves \
+                     against the workspace, and it wins over `instructions`",
+                )
+            },
+            SettingSpec {
+                apply: SettingApply::NextLaunch,
+                keywords: vec!["prompt".into(), "system".into()],
+                ..described(
+                    SettingSpec::new(
+                        "instructions",
+                        "Instructions",
+                        SettingKind::Text {
+                            maximum_chars: None,
+                            secret: false,
+                            nullable: true,
+                        },
+                    ),
+                    "Text that replaces the Agent's own instructions, used when `instructionsFile` is \
+                     unset or unreadable",
+                )
+            },
+        ],
+    )
+}
+
 pub(crate) fn network_section() -> SettingsSection {
     SettingsSection::new(
         "network",
@@ -160,40 +207,6 @@ pub(crate) fn network_section() -> SettingsSection {
                         },
                     ),
                     "The log file's level; only trace records model and tool content",
-                )
-            },
-            SettingSpec {
-                apply: SettingApply::NextLaunch,
-                keywords: vec!["prompt".into(), "system".into()],
-                ..described(
-                    SettingSpec::new(
-                        "instructionsFile",
-                        "Instructions file",
-                        SettingKind::Text {
-                            maximum_chars: None,
-                            secret: false,
-                            nullable: true,
-                        },
-                    ),
-                    "A file whose text replaces the Agent's own instructions; a relative path resolves \
-                     against the workspace, and it wins over `instructions`",
-                )
-            },
-            SettingSpec {
-                apply: SettingApply::NextLaunch,
-                keywords: vec!["prompt".into(), "system".into()],
-                ..described(
-                    SettingSpec::new(
-                        "instructions",
-                        "Instructions",
-                        SettingKind::Text {
-                            maximum_chars: None,
-                            secret: false,
-                            nullable: true,
-                        },
-                    ),
-                    "Text that replaces the Agent's own instructions, used when `instructionsFile` is \
-                     unset or unreadable",
                 )
             },
         ],
