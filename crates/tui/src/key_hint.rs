@@ -4,7 +4,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::crossterm::event::KeyEventKind;
 use ratatui::crossterm::event::KeyModifiers;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 
 #[cfg(test)]
@@ -86,13 +86,40 @@ impl From<&KeyBinding> for Span<'static> {
     }
 }
 
+/// A key in a hint: bold, and explicitly not dim, so it reads as the key
+/// even where it sits in a dimmed line. Codex blends it from the queried
+/// terminal colours; the terminal is not queried here, so the weight alone
+/// sets it apart.
 fn key_hint_style() -> Style {
-    Style::default().dim()
+    Style::default()
+        .add_modifier(Modifier::BOLD)
+        .remove_modifier(Modifier::DIM)
+}
+
+/// A key label as a hint shows it: `↑/↓`, `v/V`, `arrows/hjkl` are one
+/// label, insistence and all, as Codex emphasises them.
+pub(crate) fn key_label_spans(label: &str) -> Vec<Span<'static>> {
+    vec![Span::styled(label.to_owned(), key_hint_style())]
+}
+
+/// One hint, `keys` doing `label`: the keys emphasised, the action dimmed.
+/// Every surface that names a key writes it through this, so the same key
+/// looks the same everywhere.
+pub(crate) fn hint_spans(keys: &str, label: &str) -> Vec<Span<'static>> {
+    let mut spans = key_label_spans(keys);
+    spans.push(Span::styled(
+        format!(" {label}"),
+        Style::default().add_modifier(Modifier::DIM),
+    ));
+    spans
 }
 
 pub(crate) fn has_ctrl_or_alt(mods: KeyModifiers) -> bool {
     (mods.contains(KeyModifiers::CONTROL) || mods.contains(KeyModifiers::ALT)) && !is_altgr(mods)
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(windows)]
 #[inline]

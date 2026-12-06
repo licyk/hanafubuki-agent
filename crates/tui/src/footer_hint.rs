@@ -5,7 +5,7 @@ use std::ops::Range;
 use ratatui::{style::Stylize, text::Line};
 
 pub(crate) fn shortcut(keys: &str, label: &str) -> Line<'static> {
-    Line::from(vec![keys.to_owned().bold(), format!(" {label}").dim()])
+    Line::from(crate::key_hint::hint_spans(keys, label))
 }
 
 /// Measured columns keep pointer targets in step with the hints that fit.

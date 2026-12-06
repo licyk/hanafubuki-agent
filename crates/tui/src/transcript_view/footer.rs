@@ -218,43 +218,21 @@ fn first_fitting_line(lines: impl IntoIterator<Item = Line<'static>>, width: u16
 
 /// A hint with its keys plain and its prose dim. Only for hints the
 /// interface writes, never for transcript or query text.
+/// A footer's hint line: each ` · `-separated part is `keys action`, the
+/// keys emphasised and the action dimmed, as Codex's footers show them.
+/// A part with no action after the keys (`esc`) is keys alone.
 fn navigation_line(navigation: &str) -> Line<'static> {
-    const ACTIONS: [&str; 22] = [
-        " copy & follow",
-        " copy & latest",
-        " copy+↓",
-        " previous/next",
-        " move",
-        " ends",
-        " page",
-        " mark",
-        " find",
-        " swap",
-        " accept",
-        " cancel",
-        " older",
-        " newer",
-        " latest",
-        " retry",
-        " details",
-        " back",
-        " copy",
-        " clear",
-        " next",
-        " close",
-    ];
     let mut spans = Vec::new();
     for (index, hint) in navigation.split(" · ").enumerate() {
         if index > 0 {
-            spans.push(" · ".dim());
+            spans.push(Span::styled(
+                " · ",
+                ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
+            ));
         }
-        match ACTIONS.into_iter().find(|action| hint.ends_with(*action)) {
-            Some(action) => {
-                spans.push(Span::from(hint[..hint.len() - action.len()].to_owned()));
-                spans.push(action.dim());
-            }
-            None if hint == "esc" => spans.push(Span::from("esc")),
-            None => spans.push(hint.to_owned().dim()),
+        match hint.split_once(' ') {
+            Some((keys, action)) => spans.extend(crate::key_hint::hint_spans(keys, action)),
+            None => spans.extend(crate::key_hint::key_label_spans(hint)),
         }
     }
     Line::from(spans)
