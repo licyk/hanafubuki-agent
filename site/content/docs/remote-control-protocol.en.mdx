@@ -1,0 +1,95 @@
+---
+title: Remote control protocol
+description: Driving a DeepSeek Harness agent from another application — the WebSocket carrier, the newline-delimited JSON-RPC frames, the methods, approvals and recovery, and what a third-party implementation must satisfy.
+icon: Radio
+---
+
+This page is the wire contract for driving a DeepSeek Harness agent from another application. It invents no semantics: the methods, payloads and error rules are the harness's own SDK protocol, and only the carrier differs.
+
+## Why the carrier changed [#why]
+
+The harness serves its SDK protocol over `stdin`/`stdout`, so only a parent process on the same machine can drive an agent; its HTTP face refuses a non-loopback bind, so it is not a remote carrier either. Reaching an agent across a container boundary, another machine or a desktop application needs a real network carrier.
+
+WebSocket rather than bare TCP: it passes reverse proxies and browsers, and brings its own message boundaries and heartbeat. Newline-delimited JSON rather than WebSocket binary frames: the harness's `JsonRpcLineTransport` already reads a byte stream line by line, so neither wire end has to change its protocol core.
+
+## Transport [#transport]
+
+- One WebSocket connection carries one NDJSON stream: **one frame per line**, UTF-8, `\n`-terminated.
+- A frame is one JSON-RPC 2.0 object. `id` with `method` is a request, `id` alone a response, `method` alone a notification. Blank lines are ignored. A malformed line is ignored too — it never closes the connection.
+- Framing must handle coalesced frames, partial frames, and a multi-byte UTF-8 character split across chunks. An implementation must **not** assume one WebSocket message is one frame.
+- The client sends `initialize` first. Any other request before it is refused with a JSON-RPC error.
+
+## Authentication [#authentication]
+
+- The connection carries `?token=<secret>` in its URL, or `token` in the first `initialize` frame.
+- A wrong or missing token is answered with a JSON-RPC error and the socket is closed.
+- Listen on `127.0.0.1` by default. The harness refuses to bind `0.0.0.0`; reaching it from another machine means an SSH tunnel or a reverse proxy, never a public listener.
+
+## Methods [#methods]
+
+### Client to server
+
+| Method                          | Params                                                                                     | Result                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `initialize`                    | `{ cwd, provider, model, approvalRequests?, reasoningEffort?, maxTokens?, capabilities? }` | `{ serverInfo: { name, version } }`                                 |
+| `session/prompt`                | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ messageId }` — a queue receipt, not a result                     |
+| `session/query`                 | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ kind: 'prompt', messageId }` or `{ kind: 'command', execution }` |
+| `session/resume`                | `{ sessionId, permissionMode? }`                                                           | `{}`                                                                |
+| `session/wait`                  | `{ sessionId }`                                                                            | `{}`                                                                |
+| `session/working-directory/get` | `{ sessionId }`                                                                            | `{ cwd }`                                                           |
+| `session/working-directory/set` | `{ sessionId, path }`                                                                      | `{ cwd }`                                                           |
+| `shutdown`                      | none                                                                                       | `{}`                                                                |
+
+`contentBlocks` accepts at least `{ "type": "text", "text": "…" }`.
+
+### Server to client — requests
+
+| Method              | Params                                      | Result                                                     |
+| ------------------- | ------------------------------------------- | ---------------------------------------------------------- |
+| `approval/request`  | `{ sessionId, toolName, callId?, reason? }` | `{ outcome: "allowed-once" \| "rejected" \| "cancelled" }` |
+| `user-question/ask` | `{ requestId, sessionId, questions }`       | an answer, or `{ cancelled: true }`                        |
+
+`approval/request` is sent only when `initialize.approvalRequests` is true. Only `allowed-once` grants one operation; a timeout, a client error or a dropped connection must fail closed, and a late reply must never authorise an operation already abandoned.
+
+### Server to client — notifications
+
+| Method                                  | Payload                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `session.event`                         | `{ sessionId, event }` — **every** session in the runtime, so the client filters by `sessionId` |
+| `session.status`                        | a whole-agent `running`/`idle` transition                                                       |
+| `session.query.completed`               | `{ sessionId, commandId, finalResponse, finishReason }`                                         |
+| `subagent.started`, `subagent.finished` | subagent lifecycle                                                                              |
+| `user-question.cancelled`               | `{ requestId, sessionId }`                                                                      |
+
+### Errors
+
+- Unknown method: `-32601`.
+- A handler that throws: `-32603`.
+- An error response keeps the wire `code` and its optional `data`; a client must not discard `data`.
+
+## Sessions and recovery [#sessions]
+
+- The client names a `sessionId`; the server creates the agent and session lazily on first sight of it.
+- `session/resume` restores a persisted session. Historical events are **not** replayed, so the client keeps the history it already received.
+- `session/wait` waits for that session and its in-process subagents to finish.
+
+## A minimal exchange [#exchange]
+
+```text
+client → initialize { cwd, provider, model, approvalRequests: true }
+server → { serverInfo: { name, version } }
+client → session/prompt { sessionId: "s1", contentBlocks: [{ type: "text", text: "…" }] }
+server → { messageId: "…" }
+server → session.event { sessionId: "s1", event: { … } }          (several)
+server → approval/request { sessionId: "s1", toolName: "…" }      (when enabled)
+client → { outcome: "allowed-once" }
+client → session/wait { sessionId: "s1" }
+server → {}
+```
+
+## Reference implementations [#implementations]
+
+- Serving side: `dsh-ws-transport` puts the harness's SDK protocol on WebSocket.
+- Client side: `crates/plugin-remote`, the `remote` [plugin](/docs/plugin-rules#remote-agent) a host drives through `ctx.remoteAgent`.
+
+A third-party implementation satisfies the wire format above; it needs neither package.

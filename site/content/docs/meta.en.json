@@ -35,6 +35,7 @@
     "---Embedding---",
     "embedding",
     "host-plugins",
+    "remote-control-protocol",
     "---Development---",
     "architecture",
     "internals",

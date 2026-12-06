@@ -153,6 +153,11 @@ pub(crate) fn agent_plugin_manifest(
         ),
         AgentPluginRow::unconfigured(Capability, review_plugin(inputs.driver, inputs.git)),
         AgentPluginRow::unconfigured(Capability, worktree_plugin(inputs.worktrees)),
+        AgentPluginRow::from_settings(
+            Capability,
+            hanafubuki_agent_plugin_remote::remote_plugin_rejecting(),
+            |settings| settings.options_value(hanafubuki_agent_plugin_remote::REMOTE_PLUGIN),
+        ),
         AgentPluginRow::unconfigured(
             Capability,
             hooks_plugin(inputs.hooks, inputs.working_directory),

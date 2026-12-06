@@ -122,6 +122,12 @@ const LAYERS: &[(&str, &[&str])] = &[
         "hanafubuki-agent-plugin-hooks",
         &[CONTRACTS, FOUNDATION, HOOKS, PROCESS, TOOL_CONTRACTS],
     ),
+    // A client of a remote agent: the plugin API and the host-side worker
+    // it runs its connection on, nothing of this repository's domains.
+    (
+        "hanafubuki-agent-plugin-remote",
+        &[CONTRACTS, FOUNDATION, HOST],
+    ),
     // The guest host: `RestartPolicy`, which the plugin API does not
     // re-export, comes from the host; the methods a guest calls read the
     // workspace through its policy.
@@ -161,6 +167,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "hanafubuki-agent-plugin-hooks",
             "hanafubuki-agent-plugin-mcp",
             GUEST_HOST,
+            "hanafubuki-agent-plugin-remote",
             "hanafubuki-agent-plugin-web",
             "hanafubuki-agent-plugin-workspace-fs",
             "hanafubuki-agent-plugin-worktree",

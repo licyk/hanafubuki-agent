@@ -1,0 +1,22 @@
+[package]
+name = "hanafubuki-agent-plugin-remote"
+description = "The hanafubuki-agent plugin that drives a deepseek-harness agent over WebSocket JSON-RPC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent-contracts.workspace = true
+hanafubuki-agent-foundation.workspace = true
+futures-util.workspace = true
+kardia-core.workspace = true
+parking_lot.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tokio-tungstenite.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

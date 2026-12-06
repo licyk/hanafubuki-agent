@@ -1,0 +1,390 @@
+//! One WebSocket connection to the peer: the write half, the requests
+//! awaiting answers, and the read loop that routes frames to them, to the
+//! approval decider, and to subscribers.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use parking_lot::Mutex;
+use serde_json::Value;
+use tokio::sync::{broadcast, oneshot};
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::config::RemoteConfig;
+use crate::event::{ApprovalDecider, RemoteEvent, ServerInfo};
+use crate::framing::{frame_text, FrameDecoder};
+use crate::protocol;
+
+/// How many notifications a subscriber may fall behind before it loses the
+/// oldest: a subscriber that cannot keep up misses events rather than
+/// stalling the connection.
+const EVENT_QUEUE: usize = 256;
+
+/// What the read loop shares with the request side.
+pub(crate) struct Shared {
+    requests: Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>,
+    events: broadcast::Sender<RemoteEvent>,
+    next_id: AtomicU64,
+    closed: Mutex<Option<String>>,
+}
+
+impl Shared {
+    pub(crate) fn new() -> Self {
+        let (events, _) = broadcast::channel(EVENT_QUEUE);
+        Self {
+            requests: Mutex::new(BTreeMap::new()),
+            events,
+            next_id: AtomicU64::new(1),
+            closed: Mutex::new(None),
+        }
+    }
+
+    fn next_request_id(&self) -> u64 {
+        self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A subscription to the peer's notifications from now on.
+    pub(crate) fn subscribe(&self) -> broadcast::Receiver<RemoteEvent> {
+        self.events.subscribe()
+    }
+
+    fn fail_all(&self, reason: &str) {
+        let mut requests = self.requests.lock();
+        for (_, waiter) in std::mem::take(&mut *requests) {
+            let _ = waiter.send(Err(reason.to_string()));
+        }
+        *self.closed.lock() = Some(reason.to_string());
+    }
+
+    pub(crate) fn closed_reason(&self) -> Option<String> {
+        self.closed.lock().clone()
+    }
+}
+
+/// The handle requests are written through: one writer task owns the sink so
+/// a request and a notification cannot interleave inside a frame.
+#[derive(Clone)]
+pub(crate) struct Writer {
+    outbound: tokio::sync::mpsc::UnboundedSender<Message>,
+}
+
+impl Writer {
+    pub(crate) fn send(&self, value: Value) -> Result<(), String> {
+        let mut line = serde_json::to_string(&value)
+            .map_err(|error| format!("a frame could not be encoded: {error}"))?;
+        line.push('\n');
+        self.outbound
+            .send(Message::Text(line.into()))
+            .map_err(|_| "the connection is closed".to_string())
+    }
+}
+
+/// A connection whose read loop has been started.
+pub(crate) struct Live {
+    pub(crate) shared: Arc<Shared>,
+    pub(crate) writer: Writer,
+    pub(crate) server: ServerInfo,
+}
+
+/// Opens the endpoint, runs `initialize`, and starts the read loop.
+pub(crate) async fn connect(
+    config: &RemoteConfig,
+    decider: Arc<dyn ApprovalDecider>,
+    cancellation: hanafubuki_agent_contracts::CancellationToken,
+) -> Result<Live, String> {
+    let url = endpoint_url(config)?;
+    let (stream, _) = tokio_tungstenite::connect_async(url.as_str())
+        .await
+        .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
+    let (mut sink, mut source) = stream.split();
+    let (outbound, mut outbound_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    tokio::spawn(async move {
+        while let Some(message) = outbound_rx.recv().await {
+            if sink.send(message).await.is_err() {
+                return;
+            }
+        }
+    });
+    let shared = Arc::new(Shared::new());
+    let writer = Writer { outbound };
+
+    {
+        let shared = shared.clone();
+        let writer = writer.clone();
+        // The read loop runs until the peer closes or the token cancels; its
+        // handle is dropped because nothing joins it.
+        drop(tokio::spawn(async move {
+            read_loop(&mut source, shared, writer, decider, cancellation).await;
+        }));
+    }
+
+    let params = serde_json::to_value(protocol::InitializeParams {
+        cwd: config.cwd.clone(),
+        provider: config.provider.clone(),
+        model: config.model.clone(),
+        approval_requests: Some(config.approval_requests),
+        reasoning_effort: config.reasoning_effort.clone(),
+        max_tokens: config.max_tokens,
+        capabilities: Some(protocol::Capabilities {
+            user_questions: config.user_questions,
+        }),
+    })
+    .map_err(|error| format!("the initialize parameters could not be encoded: {error}"))?;
+    let result = request(&shared, &writer, protocol::INITIALIZE, params, config).await?;
+    let initialized: protocol::InitializeResult = serde_json::from_value(result)
+        .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
+    Ok(Live {
+        shared,
+        writer,
+        server: ServerInfo {
+            name: initialized.server_info.name,
+            version: initialized.server_info.version,
+        },
+    })
+}
+
+/// The endpoint with the token attached: the peer authenticates the query
+/// parameter, so a token is part of the URL rather than a frame.
+fn endpoint_url(config: &RemoteConfig) -> Result<String, String> {
+    if config.url.trim().is_empty() {
+        return Err("the remote url is not configured".to_string());
+    }
+    let token = config.resolved_token();
+    if token.is_empty() {
+        return Ok(config.url.clone());
+    }
+    let separator = if config.url.contains('?') { '&' } else { '?' };
+    Ok(format!(
+        "{}{separator}token={}",
+        config.url,
+        urlencode(&token)
+    ))
+}
+
+/// Percent-encodes what cannot appear literally in a query value.
+fn urlencode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(char::from(byte))
+            }
+            other => encoded.push_str(&format!("%{other:02X}")),
+        }
+    }
+    encoded
+}
+
+/// Sends a request and waits for its answer.
+pub(crate) async fn request(
+    shared: &Arc<Shared>,
+    writer: &Writer,
+    method: &str,
+    params: Value,
+    config: &RemoteConfig,
+) -> Result<Value, String> {
+    if let Some(reason) = shared.closed_reason() {
+        return Err(format!("the peer connection is closed: {reason}"));
+    }
+    let id = shared.next_request_id();
+    let (sender, receiver) = oneshot::channel();
+    shared.requests.lock().insert(id, sender);
+    if let Err(error) = writer.send(protocol::request(id, method, params)) {
+        shared.requests.lock().remove(&id);
+        return Err(error);
+    }
+    let timeout = Duration::from_secs(config.request_timeout_seconds.max(1));
+    match tokio::time::timeout(timeout, receiver).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(format!("the {method} request was abandoned")),
+        Err(_) => {
+            shared.requests.lock().remove(&id);
+            Err(format!(
+                "the {method} request timed out after {} s",
+                config.request_timeout_seconds
+            ))
+        }
+    }
+}
+
+/// Reads frames until the peer closes or the plugin stops, answering what it
+/// must and handing everything else to the subscribers.
+async fn read_loop<S>(
+    source: &mut S,
+    shared: Arc<Shared>,
+    writer: Writer,
+    decider: Arc<dyn ApprovalDecider>,
+    cancellation: hanafubuki_agent_contracts::CancellationToken,
+) where
+    S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    let mut decoder = FrameDecoder::default();
+    // The token is the foundation's blocking primitive: it is polled on the
+    // connection's own tick rather than awaited.
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {
+                if !cancellation.is_cancelled() {
+                    continue;
+                }
+                shared.fail_all("the plugin stopped");
+                return;
+            }
+            message = source.next() => {
+                let Some(message) = message else {
+                    shared.fail_all("the peer closed the connection");
+                    return;
+                };
+                let message = match message {
+                    Ok(message) => message,
+                    Err(error) => {
+                        shared.fail_all(&format!("the connection failed: {error}"));
+                        return;
+                    }
+                };
+                let chunk = match message {
+                    Message::Text(text) => text.as_str().as_bytes().to_vec(),
+                    Message::Binary(bytes) => bytes.to_vec(),
+                    Message::Close(_) => {
+                        shared.fail_all("the peer closed the connection");
+                        return;
+                    }
+                    Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => continue,
+                };
+                for frame in decoder.push(&chunk) {
+                    let Ok(text) = frame_text(frame) else {
+                        continue;
+                    };
+                    let Ok(incoming) = serde_json::from_str::<protocol::IncomingFrame>(&text) else {
+                        continue;
+                    };
+                    handle_frame(&incoming, &shared, &writer, decider.as_ref());
+                }
+            }
+        }
+    }
+}
+
+fn handle_frame(
+    frame: &protocol::IncomingFrame,
+    shared: &Arc<Shared>,
+    writer: &Writer,
+    decider: &dyn ApprovalDecider,
+) {
+    if frame.is_response() {
+        let Some(id) = frame.id.as_ref().and_then(Value::as_u64) else {
+            return;
+        };
+        let Some(waiter) = shared.requests.lock().remove(&id) else {
+            return;
+        };
+        let answer = match (&frame.error, &frame.result) {
+            (Some(error), _) => Err(match error.code {
+                Some(code) => format!("{} ({code})", error.message),
+                None => error.message.clone(),
+            }),
+            (None, Some(result)) => Ok(result.clone()),
+            (None, None) => Err("the peer answered without a result".to_string()),
+        };
+        let _ = waiter.send(answer);
+        return;
+    }
+    if frame.is_request() {
+        answer_request(frame, writer, decider);
+        return;
+    }
+    if let Some(event) = notification_event(frame) {
+        let _ = shared.events.send(event);
+    }
+}
+
+/// Serves the one request this plugin understands, and refuses the rest with
+/// "method not found". An approval with no decider is refused rather than
+/// granted, so a client that never configured one cannot approve anything.
+fn answer_request(frame: &protocol::IncomingFrame, writer: &Writer, decider: &dyn ApprovalDecider) {
+    let Some(id) = frame.id.as_ref() else {
+        return;
+    };
+    let method = frame.method.as_deref().unwrap_or_default();
+    let answer = match method {
+        protocol::APPROVAL_REQUEST => {
+            let decided = frame
+                .params
+                .clone()
+                .and_then(|params| {
+                    serde_json::from_value::<protocol::ApprovalRequestParams>(params).ok()
+                })
+                .map(|params| {
+                    decider.decide(&crate::event::ApprovalRequest {
+                        session_id: params.session_id,
+                        tool_name: params.tool_name,
+                        call_id: params.call_id,
+                        reason: params.reason,
+                    })
+                })
+                .unwrap_or(protocol::ApprovalOutcome::Rejected);
+            let result = serde_json::to_value(protocol::ApprovalResult { outcome: decided })
+                .unwrap_or_else(|_| serde_json::json!({ "outcome": "rejected" }));
+            protocol::response(id, result)
+        }
+        other => protocol::error_response(id, -32601, &format!("unknown method {other}")),
+    };
+    let _ = writer.send(answer);
+}
+
+/// The event a notification carries, or none for a method this plugin does
+/// not carry.
+fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
+    let method = frame.method.as_deref()?;
+    let params = frame.params.clone()?;
+    match method {
+        protocol::SESSION_EVENT => {
+            let parsed: protocol::SessionEventParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::SessionEvent {
+                session_id: parsed.session_id,
+                event: parsed.event,
+            })
+        }
+        protocol::SESSION_STATUS => {
+            let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::SessionStatus {
+                session_id: parsed.session_id,
+                status: parsed.status,
+            })
+        }
+        protocol::SESSION_QUERY_COMPLETED => {
+            let session_id = params.get("sessionId")?.as_str()?.to_string();
+            Some(RemoteEvent::QueryCompleted {
+                session_id,
+                command_id: params
+                    .get("commandId")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                final_response: params.get("finalResponse").cloned(),
+                finish_reason: params
+                    .get("finishReason")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            })
+        }
+        protocol::SUBAGENT_STARTED | protocol::SUBAGENT_FINISHED => {
+            let parsed: protocol::SubagentParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::Subagent {
+                session_id: parsed.session_id,
+                started: method == protocol::SUBAGENT_STARTED,
+                subagent_id: parsed.subagent_id,
+            })
+        }
+        protocol::USER_QUESTION_CANCELLED => Some(RemoteEvent::UserQuestionCancelled {
+            session_id: params
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        }),
+        _ => None,
+    }
+}

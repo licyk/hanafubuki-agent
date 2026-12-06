@@ -1,0 +1,95 @@
+---
+title: 远程控制协议
+description: 从另一个应用驱动 DeepSeek Harness agent——WebSocket 载体、换行分隔的 JSON-RPC 帧、方法集、审批与恢复，以及第三方实现需要满足什么。
+icon: Radio
+---
+
+本页是“由另一个应用驱动 DeepSeek Harness agent”的线协议契约。它不发明语义：方法、载荷与错误规则都是 harness 自身的 SDK 协议，只有载体不同。
+
+## 为什么换载体 [#why]
+
+harness 把 SDK 协议跑在 `stdin`/`stdout` 上，所以只有同机的父进程能驱动 agent；它的 HTTP 面拒绝非 loopback 监听，因此也不是远程载体。跨容器边界、跨机器或从桌面应用驱动 agent，需要一个真正的网络载体。
+
+选 WebSocket 而不是裸 TCP：它能过反向代理与浏览器，自带消息边界与心跳。选换行分隔的 JSON 而不是 WebSocket 二进制帧：harness 的 `JsonRpcLineTransport` 本来就是逐行读字节流，两端都不必改协议核心。
+
+## 传输 [#transport]
+
+- 一条 WebSocket 连接承载一条 NDJSON 流：**一行一帧**，UTF-8，以 `\n` 结束。
+- 一帧是一个 JSON-RPC 2.0 对象。带 `id` 与 `method` 是请求，只有 `id` 是响应，只有 `method` 是通知。空行忽略。畸形行也忽略——绝不因此关闭连接。
+- 分帧必须处理粘包、半包，以及多字节 UTF-8 字符被拆到两个分块的情况。实现**不得**假设“一个 WebSocket message 等于一帧”。
+- 客户端先发 `initialize`。在此之前发出的其它请求一律以 JSON-RPC 错误拒绝。
+
+## 鉴权 [#authentication]
+
+- 连接在 URL 里带 `?token=<secret>`，或在首帧 `initialize` 里带 `token`。
+- token 错误或缺失时回 JSON-RPC 错误并关闭套接字。
+- 默认监听 `127.0.0.1`。harness 拒绝绑定 `0.0.0.0`；要从另一台机器访问，走 SSH 隧道或反向代理，绝不在公网监听。
+
+## 方法 [#methods]
+
+### 客户端 → 服务端
+
+| 方法                            | 参数                                                                                       | 结果                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `initialize`                    | `{ cwd, provider, model, approvalRequests?, reasoningEffort?, maxTokens?, capabilities? }` | `{ serverInfo: { name, version } }`                                 |
+| `session/prompt`                | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ messageId }`——排队回执，不是结果                                 |
+| `session/query`                 | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ kind: 'prompt', messageId }` 或 `{ kind: 'command', execution }` |
+| `session/resume`                | `{ sessionId, permissionMode? }`                                                           | `{}`                                                                |
+| `session/wait`                  | `{ sessionId }`                                                                            | `{}`                                                                |
+| `session/working-directory/get` | `{ sessionId }`                                                                            | `{ cwd }`                                                           |
+| `session/working-directory/set` | `{ sessionId, path }`                                                                      | `{ cwd }`                                                           |
+| `shutdown`                      | 无                                                                                         | `{}`                                                                |
+
+`contentBlocks` 至少接受 `{ "type": "text", "text": "…" }`。
+
+### 服务端 → 客户端（请求）
+
+| 方法                | 参数                                        | 结果                                                       |
+| ------------------- | ------------------------------------------- | ---------------------------------------------------------- |
+| `approval/request`  | `{ sessionId, toolName, callId?, reason? }` | `{ outcome: "allowed-once" \| "rejected" \| "cancelled" }` |
+| `user-question/ask` | `{ requestId, sessionId, questions }`       | 答案，或 `{ cancelled: true }`                             |
+
+`approval/request` 只在 `initialize.approvalRequests` 为真时发送。只有 `allowed-once` 授权一次操作；超时、客户端报错或连接断开都必须按 fail-closed 处理，迟到的回复绝不能授权已被放弃的操作。
+
+### 服务端 → 客户端（通知）
+
+| 方法                                    | 载荷                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `session.event`                         | `{ sessionId, event }`——运行时中的**所有**会话，客户端须按 `sessionId` 过滤 |
+| `session.status`                        | 整个 agent 的 `running`/`idle` 迁移                                         |
+| `session.query.completed`               | `{ sessionId, commandId, finalResponse, finishReason }`                     |
+| `subagent.started`、`subagent.finished` | 子代理生命周期                                                              |
+| `user-question.cancelled`               | `{ requestId, sessionId }`                                                  |
+
+### 错误 [#errors]
+
+- 未知方法：`-32601`。
+- handler 抛错：`-32603`。
+- 错误响应保留线上的 `code` 与可选的 `data`；客户端不得丢弃 `data`。
+
+## 会话与恢复 [#sessions]
+
+- `sessionId` 由客户端命名；服务端首次见到它时才惰性创建 agent 与会话。
+- `session/resume` 恢复已持久化的会话。历史事件**不会**重放，因此客户端要自己保留已收到的历史。
+- `session/wait` 等该会话及其进程内子代理结束。
+
+## 一次最小交互 [#exchange]
+
+```text
+client → initialize { cwd, provider, model, approvalRequests: true }
+server → { serverInfo: { name, version } }
+client → session/prompt { sessionId: "s1", contentBlocks: [{ type: "text", text: "…" }] }
+server → { messageId: "…" }
+server → session.event { sessionId: "s1", event: { … } }          （若干条）
+server → approval/request { sessionId: "s1", toolName: "…" }      （启用时）
+client → { outcome: "allowed-once" }
+client → session/wait { sessionId: "s1" }
+server → {}
+```
+
+## 参考实现 [#implementations]
+
+- 服务端：`dsh-ws-transport` 把 harness 的 SDK 协议架到 WebSocket 上。
+- 客户端：`crates/plugin-remote`，即 `remote` [插件](/docs/plugin-rules#remote-agent)，宿主通过 `ctx.remoteAgent` 使用。
+
+第三方实现只需满足上面的线格式，两个包都不是必需的。

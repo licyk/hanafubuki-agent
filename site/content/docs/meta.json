@@ -35,6 +35,7 @@
     "---嵌入---",
     "embedding",
     "host-plugins",
+    "remote-control-protocol",
     "---开发---",
     "architecture",
     "internals",

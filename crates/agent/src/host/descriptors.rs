@@ -118,6 +118,11 @@ pub fn agent_plugin_descriptors() -> Vec<AgentPluginDescriptor> {
         .with_options(subagents_option_schema()),
         row("review", "Code reviews in a read-only session"),
         row("worktree", "Git worktrees under the data directory"),
+        row(
+            "remote",
+            "Driving a deepseek-harness agent over WebSocket JSON-RPC",
+        )
+        .with_options(remote_option_schema()),
         row("hooks", "The user's and the plugins' hooks"),
         row("plugins", "The installed plugins and their code"),
         row(
@@ -154,6 +159,116 @@ fn execution_option_schema() -> PluginOptionSchema {
         .into_iter()
         .chain(execution_environment_options())
         .collect(),
+    }
+}
+
+/// The `remote` row's options: where the peer is, who it serves, and what
+/// this client lets it ask.
+fn remote_option_schema() -> PluginOptionSchema {
+    PluginOptionSchema {
+        options: vec![
+            SettingSpec {
+                summary: "The peer's WebSocket endpoint".to_string(),
+                default: Some(SettingValue::Text(String::new())),
+                ..SettingSpec::new(
+                    "url",
+                    "Endpoint",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: false,
+                        nullable: false,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: format!(
+                    "The token the endpoint is opened with; unset reads {}",
+                    hanafubuki_agent_plugin_remote::TOKEN_ENVIRONMENT
+                ),
+                default: Some(SettingValue::Null),
+                ..SettingSpec::new(
+                    "token",
+                    "Token",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: true,
+                        nullable: true,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "The working directory the peer's runtime opens in".to_string(),
+                default: Some(SettingValue::Text(String::new())),
+                ..SettingSpec::new(
+                    "cwd",
+                    "Working directory",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: false,
+                        nullable: false,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "The provider the peer's runtime serves".to_string(),
+                default: Some(SettingValue::Text(String::new())),
+                ..SettingSpec::new(
+                    "provider",
+                    "Provider",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: false,
+                        nullable: false,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "The model the peer's runtime serves".to_string(),
+                default: Some(SettingValue::Text(String::new())),
+                ..SettingSpec::new(
+                    "model",
+                    "Model",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: false,
+                        nullable: false,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "Whether the peer may ask this client to decide an approval".to_string(),
+                default: Some(SettingValue::Boolean(true)),
+                ..SettingSpec::new(
+                    "approvalRequests",
+                    "Approval requests",
+                    SettingKind::Boolean,
+                )
+            },
+            SettingSpec {
+                summary: "How long a request waits for its answer (seconds)".to_string(),
+                default: Some(SettingValue::Integer(60)),
+                ..SettingSpec::new(
+                    "requestTimeoutSeconds",
+                    "Request timeout",
+                    SettingKind::Integer {
+                        minimum: Some(1),
+                        maximum: Some(86_400),
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "How long to wait before reconnecting (seconds)".to_string(),
+                default: Some(SettingValue::Integer(2)),
+                ..SettingSpec::new(
+                    "reconnectDelaySeconds",
+                    "Reconnect delay",
+                    SettingKind::Integer {
+                        minimum: Some(1),
+                        maximum: Some(600),
+                    },
+                )
+            },
+        ],
     }
 }
 

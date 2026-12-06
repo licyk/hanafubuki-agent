@@ -1,0 +1,26 @@
+//! Drives a deepseek-harness agent from a host application, over the SDK's
+//! newline-delimited JSON-RPC on a WebSocket.
+//!
+//! The `remote` row provides [`RemoteAgentService`] (ctx key `remoteAgent`):
+//! a host connects to a peer, queues prompts into its sessions, follows the
+//! events it reports and decides the approvals it asks for. Unary calls are
+//! requests, the peer's reports are notifications, and an approval is a
+//! request from the peer, answered once. A connection dropped is retried by
+//! the row's scoped worker until the row stops; a prompt already queued is
+//! not replayed, since the peer's receipt is not a turn's outcome.
+
+mod config;
+mod connection;
+mod event;
+mod framing;
+mod plugin;
+mod protocol;
+mod service;
+
+pub use config::{RemoteConfig, TOKEN_ENVIRONMENT};
+pub use event::{
+    ApprovalDecider, ApprovalOutcome, ApprovalRequest, PromptReceipt, RejectAll, RemoteConnection,
+    RemoteEvent, ServerInfo,
+};
+pub use plugin::{remote_plugin, remote_plugin_rejecting, REMOTE_PLUGIN};
+pub use service::{RemoteAgentService, REMOTE_AGENT_SERVICE};
