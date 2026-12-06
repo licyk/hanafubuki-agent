@@ -7,6 +7,34 @@ use serde::{Deserialize, Deserializer};
 /// leaves it out, so a deployment need not write a credential to a file.
 pub const TOKEN_ENVIRONMENT: &str = "HANAFUBUKI_REMOTE_TOKEN";
 
+/// Every key [`RemoteConfig`] reads, in camelCase: the `remote` row's option
+/// schema must offer each one, or a key the configuration accepts can be
+/// neither written from the settings center nor set with `config set`.
+pub const REMOTE_CONFIG_KEYS: &[&str] = &[
+    "mode",
+    "url",
+    "token",
+    "cwd",
+    "provider",
+    "model",
+    "approvalRequests",
+    "reasoningEffort",
+    "maxTokens",
+    "userQuestions",
+    "requestTimeoutSeconds",
+    "reconnectDelaySeconds",
+    "tunnelHost",
+    "tunnelSsh",
+    "tunnelUser",
+    "tunnelPort",
+    "tunnelIdentityFile",
+    "tunnelRemotePort",
+    "tunnelLocalPort",
+    "tunnelOptions",
+    "tunnelProbeTimeoutSeconds",
+    "tunnelIdleStopSeconds",
+];
+
 /// The port `dsh-ws-transport` serves on by default: what a tunnel forwards to
 /// when the configuration names none.
 pub const DEFAULT_TUNNEL_REMOTE_PORT: u16 = 8765;

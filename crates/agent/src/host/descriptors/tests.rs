@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 
 #[test]
 fn a_row_without_a_descriptor_and_a_name_described_twice_are_refused() {
@@ -40,6 +41,29 @@ fn every_option_of_a_descriptor_has_a_default_its_schema_accepts() {
                 descriptor.name,
                 option.key
             );
+        }
+    }
+}
+
+/// A row's schema must offer every key its configuration reads: a field the
+/// struct accepts but the schema omits can be neither written from the
+/// settings center nor set with `config set`, and the file's own value is
+/// reported as an option the plugin does not have.
+#[test]
+fn a_rows_schema_covers_every_key_its_configuration_reads() {
+    for (row, keys) in [("remote", hanafubuki_agent_plugin_remote::REMOTE_CONFIG_KEYS)] {
+        let descriptor = agent_plugin_descriptors()
+            .into_iter()
+            .find(|descriptor| descriptor.name == row)
+            .unwrap_or_else(|| panic!("the {row} row has a descriptor"));
+        let offered: BTreeSet<&str> = descriptor
+            .options
+            .iter()
+            .flat_map(|schema| schema.options.iter())
+            .map(|option| option.key.as_str())
+            .collect();
+        for key in keys {
+            assert!(offered.contains(key), "the {row} row has no option `{key}`");
         }
     }
 }

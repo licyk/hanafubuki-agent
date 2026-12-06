@@ -249,6 +249,33 @@ fn remote_option_schema() -> PluginOptionSchema {
             ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
         },
         SettingSpec {
+            summary: "The reasoning effort the peer is asked to run with".to_string(),
+            reasoning_effort: true,
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "reasoningEffort",
+                "Reasoning effort",
+                SettingKind::Text {
+                    maximum_chars: Some(64),
+                    secret: false,
+                    nullable: true,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The largest output the peer is asked for; unset leaves it to the peer"
+                .to_string(),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "maxTokens",
+                "Maximum output",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: None,
+                },
+            )
+        },
+        SettingSpec {
             summary: "How long a request waits for its answer (seconds)".to_string(),
             default: Some(SettingValue::Integer(60)),
             ..SettingSpec::new(

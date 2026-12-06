@@ -35,6 +35,8 @@ harness 把 SDK 协议跑在 `stdin`/`stdout` 上，所以只有同机的父进�
 | `tunnel` | `ws://127.0.0.1:<localPort><url 的路径>` | 客户端自己拉起的 `ssh -N -L` 转发               |
 | `relay`  | `url`，即中继的地址                      | 一台把帧转发给对端的中继，供 NAT 之后的对端使用 |
 
+`initialize` 的可选成员由命名它们的插件行设置：`[pluginOptions.remote]` 除了 mode，还带 `approvalRequests`、`reasoningEffort` 与 `maxTokens`，所以经设置中心配置的 harness 无需客户端开口就带上推理强度与输出上限。这几个键也可以直接写进 `config.toml`，由分层照常解析。
+
 **`tunnel`。** 客户端拉起 `ssh -N -L 127.0.0.1:<localPort>:<tunnelHost>:<tunnelRemotePort>` 并拨本地回环端口。`ssh -N` 在转发就绪时不打印任何东西，所以客户端**以能否连上该回环端口**判定隧道可用：这正是它的 WebSocket 下一步走的路。子进程的输出只作诊断。ssh 退出、或在 `tunnelProbeTimeoutSeconds` 内没有接受连接，都会让本次连接失败，而不是让客户端一直重连到一个死端口。`tunnelLocalPort = 0` 由系统挑一个空闲端口；没有任何连接持有的隧道在 `tunnelIdleStopSeconds` 后停止，`0` 表示一直保留。凭据不写进配置：默认用系统 ssh，读 `~/.ssh/config` 与它的 agent，`tunnelIdentityFile` 只给出密钥路径。始终追加 `BatchMode=yes` 与 `ExitOnForwardFailure=yes`，这样 ssh 不会卡在本进程没有的终端提示上，被拒绝的转发也会直接退出而不是在没有转发的情况下继续跑。
 
 **`relay`。** 客户端像直连对端一样拨中继；中继把这条连接与一条后端连接配对，按行搬运，一个方法名都不读。客户端出示的是中继的 token，后端凭据永远不落到它手上。中继是三种模式里唯一能从私网之外到达的，所以它是部署方自己的组件，默认要求 token 与连接数上限。
