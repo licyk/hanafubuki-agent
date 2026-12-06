@@ -20,6 +20,7 @@ mod clipboard;
 mod color;
 mod commands;
 mod custom_terminal;
+mod cwd_prompt;
 mod diff_render;
 mod external_editor;
 mod file_search;

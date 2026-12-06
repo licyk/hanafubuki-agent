@@ -87,6 +87,10 @@ pub struct AgentTuiPreferences {
     /// How the command center (`/agents`) groups its sessions; `g` there
     /// changes it.
     pub agents_grouping: AgentAgentsGrouping,
+    /// The directory a resumed or forked session works in: the one the
+    /// interface was launched in, or the one the session recorded. `None`
+    /// asks whenever the two differ.
+    pub resume_cwd: Option<AgentResumeCwd>,
     /// The conversation shown as the plain text it was made from.
     pub raw_output: bool,
     /// The syntax highlighting theme: a bundled theme's name, or a custom
@@ -181,6 +185,7 @@ impl Default for AgentTuiPreferences {
             alternate_screen: AgentAlternateScreen::Auto,
             scrollback_mouse: AgentScrollbackMouse::Tail,
             agents_grouping: AgentAgentsGrouping::Project,
+            resume_cwd: None,
             raw_output: false,
             theme: None,
             welcome_enabled: true,
@@ -331,6 +336,18 @@ pub enum AgentAgentsGrouping {
     Model,
 }
 
+/// The directory a resumed session works in (Codex's `resume_cwd`): the one
+/// the interface was launched in, or the one the session recorded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentResumeCwd {
+    /// Where the interface was launched; the session's own tree is not
+    /// entered.
+    Current,
+    /// Where the session worked, as its record names it.
+    Session,
+}
+
 /// A change to `[tui]`'s keymap and presets, which have no spec: each
 /// entry present is written, the others keep what the file holds. The
 /// other `[tui]` keys are written by key (`AgentConfig::write_values`).
@@ -445,6 +462,17 @@ pub(crate) fn section() -> SettingsSection {
                     ]),
                 ),
                 "How the command center (/agents) groups its sessions; g there changes it",
+            ),
+            described(
+                SettingSpec::new(
+                    "tui.resumeCwd",
+                    "Resume directory",
+                    choice(&[
+                        ("current", "Where launched"),
+                        ("session", "Where the session worked"),
+                    ]),
+                ),
+                "The directory a resumed session works in; unset, asked when the two differ",
             ),
             described(
                 SettingSpec::new("tui.rawOutput", "Raw output", SettingKind::Boolean),

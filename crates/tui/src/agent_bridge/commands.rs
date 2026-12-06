@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use hanafubuki_agent::{
     AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentProviderRegistrySnapshot,
-    AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode,
-    AgentSessionModelSelectionRequest, AgentSessionPage, AgentSessionRuntimeSnapshot,
-    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, AgentTuiPreferences,
-    AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
+    AgentResumeCwd, AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest,
+    AgentSessionMode, AgentSessionModelSelectionRequest, AgentSessionPage,
+    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
+    AgentTuiPreferences, AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
 };
 
 use super::{
@@ -77,8 +77,12 @@ impl AgentBridge {
             AgentCommand::Resume(session_id) => {
                 self.pending_title = None;
                 // The session's tools work where it worked: the working
-                // directory follows the session, as Codex's resume does.
-                self.enter_session_workspace(session_id)?;
+                // directory follows the session, as Codex's resume does,
+                // unless the person said otherwise. Inside a run the
+                // prompt cannot take the screen: an unset setting keeps the
+                // current directory, and `/cd` moves.
+                let move_to = self.resume_cwd() == Some(AgentResumeCwd::Session);
+                self.enter_session_workspace(session_id, move_to)?;
                 let opened = self.open(session_id)?;
                 return Ok(self.reply(AgentReply::SessionOpened(opened)));
             }
@@ -403,6 +407,7 @@ impl AgentBridge {
     pub(crate) fn enter_session_workspace(
         &self,
         session_id: AgentSessionId,
+        move_to: bool,
     ) -> Result<bool, String> {
         let Some(cwd) = self.session_cwd(session_id) else {
             return Ok(false);
@@ -410,10 +415,25 @@ impl AgentBridge {
         if self.workspace_cwd().as_deref() == Some(cwd.as_str()) {
             return Ok(false);
         }
+        if !move_to {
+            return Ok(false);
+        }
         self.runtime
             .set_working_directory(std::path::Path::new(&cwd))
             .map(|_| true)
             .map_err(|error| format!("the working directory was not changed to {cwd}: {error}"))
+    }
+
+    /// The directory a resume works in, as `tui.resumeCwd` says; `None`
+    /// asks, which is what an unset setting does.
+    pub(crate) fn resume_cwd(&self) -> Option<AgentResumeCwd> {
+        self.tui_preferences().resume_cwd
+    }
+
+    /// The directory the session recorded, when it is not this one.
+    pub(crate) fn session_workspace_elsewhere(&self, session_id: AgentSessionId) -> Option<String> {
+        let cwd = self.session_cwd(session_id)?;
+        (self.workspace_cwd().as_deref() != Some(cwd.as_str())).then_some(cwd)
     }
 
     /// [`Self::open`], with the session's state as it was read with the

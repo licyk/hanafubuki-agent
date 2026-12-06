@@ -80,7 +80,7 @@ pub use store::{
     AGENT_SETTINGS_FILE,
 };
 pub use tui::{
-    AgentAgentsGrouping, AgentAlternateScreen, AgentScrollbackMouse, AgentStatusLineOverflow,
-    AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset,
-    AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
+    AgentAgentsGrouping, AgentAlternateScreen, AgentResumeCwd, AgentScrollbackMouse,
+    AgentStatusLineOverflow, AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch,
+    AgentTuiPreset, AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
 };

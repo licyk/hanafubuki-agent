@@ -10,8 +10,8 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentBackgroundEventSink, AgentHandle, AgentRuntime, AgentSessionId, AgentSessionListRequest,
-    AgentStatusEventSink,
+    AgentBackgroundEventSink, AgentHandle, AgentResumeCwd, AgentRuntime, AgentSessionId,
+    AgentSessionListRequest, AgentStatusEventSink,
 };
 
 use crate::agent_bridge::{with_model, AgentBridge, AgentReply, BackgroundSink, StatusSink};
@@ -19,6 +19,7 @@ use crate::app::App;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::chatwidget::{ChatWidget, ChatWidgetInit};
+use crate::cwd_prompt::{CwdChoice, CwdPrompt};
 use crate::history_cell::HistoryRenderMode;
 use crate::render::highlight::configure_theme;
 use crate::transcript_mode::TranscriptMode;
@@ -114,11 +115,15 @@ pub fn run(
         events.sender.clone(),
     );
     let model_override = options.model.is_some();
+    let mut resumed = None;
     let opened = match resumed_session(agent, options.resume, options.model)? {
         Some(session_id) => {
             // The session's tools work where it worked, as Codex's resume
-            // moves there before it opens the conversation.
-            bridge.enter_session_workspace(session_id)?;
+            // moves there before it opens the conversation; an unset
+            // setting asks once the terminal is up (`ask_resume_cwd`).
+            let move_to = bridge.resume_cwd() == Some(AgentResumeCwd::Session);
+            bridge.enter_session_workspace(session_id, move_to)?;
+            resumed = Some(session_id);
             bridge.open(session_id)?
         }
         None => bridge.no_session()?,
@@ -197,6 +202,9 @@ pub fn run(
         app.chat_widget
             .submit_user_message(UserMessage::from_text(prompt));
     }
+    if let Some(session_id) = resumed {
+        ask_resume_cwd(&mut tui, &mut app, &events.receiver, session_id);
+    }
     if options.resume == Some(TuiResume::Picker) {
         app.open_resume_picker(&mut tui, true);
     }
@@ -242,6 +250,51 @@ fn resumed_session(
             .map_err(|failure| failure.to_string())??;
     }
     Ok(Some(session_id))
+}
+
+/// Asks which directory the resumed session works in, while `tui.resumeCwd`
+/// is unset and the session worked elsewhere, and moves there when the
+/// person picks the session's own; the prompt's Esc keeps the launch
+/// directory.
+fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io::Write>(
+    tui: &mut Tui<B>,
+    app: &mut App,
+    events: &Receiver<AppEvent>,
+    session_id: AgentSessionId,
+) {
+    if app.bridge.resume_cwd().is_some() {
+        return;
+    }
+    let Some(session_cwd) = app.bridge.session_workspace_elsewhere(session_id) else {
+        return;
+    };
+    let Some(current_cwd) = app.bridge.workspace_cwd() else {
+        return;
+    };
+    let mut prompt = CwdPrompt::new(current_cwd, session_cwd);
+    loop {
+        if tui
+            .draw(u16::MAX, |frame| {
+                prompt.render(frame.area(), frame.buffer_mut());
+            })
+            .is_err()
+        {
+            return;
+        }
+        let Ok(event) = events.recv() else {
+            return;
+        };
+        if let AppEvent::Key(key) = event {
+            match prompt.handle_key(key) {
+                Some(Some(CwdChoice::Session)) => {
+                    let _ = app.bridge.enter_session_workspace(session_id, true);
+                    return;
+                }
+                Some(_) => return,
+                None => {}
+            }
+        }
+    }
 }
 
 /// The latest session a turn ran in.

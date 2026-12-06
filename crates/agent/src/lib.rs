@@ -218,7 +218,7 @@ pub use hanafubuki_agent_config::{
     AgentLogLevel, AgentMemorySettings, AgentModelDiscovery, AgentModelImageInput,
     AgentModelMetadataSettings, AgentModelOverrideSettings, AgentModelPolicySettings,
     AgentModelProtocol, AgentNetworkSettings, AgentProviderHeaderSettings, AgentProviderSettings,
-    AgentRemoteCompactionCapability, AgentSandboxMode, AgentSandboxWorkspaceWrite,
+    AgentRemoteCompactionCapability, AgentResumeCwd, AgentSandboxMode, AgentSandboxWorkspaceWrite,
     AgentScrollbackMouse, AgentSettings, AgentSettingsPatch, AgentStandaloneSettings,
     AgentStandaloneSettingsPatch, AgentStatusLineOverflow, AgentStatusLinePlace,
     AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset, AgentTuiRendering,
