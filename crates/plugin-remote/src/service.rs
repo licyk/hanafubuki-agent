@@ -15,6 +15,8 @@ use crate::event::{
     ApprovalDecider, PromptReceipt, RejectAll, RemoteConnection, RemoteEvent, ServerInfo,
 };
 use crate::protocol;
+use crate::protocol::QueryOutcome;
+use crate::question::{DismissAll, QuestionAnswerer};
 
 /// The kardia service key the host reads this API under.
 pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
@@ -24,28 +26,38 @@ pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
 pub struct RemoteAgentService {
     config: Arc<RemoteConfig>,
     decider: Arc<dyn ApprovalDecider>,
+    answerer: Arc<dyn QuestionAnswerer>,
     cancellation: CancellationToken,
     live: Arc<Mutex<Option<Live>>>,
 }
 
 impl RemoteAgentService {
-    /// The service over `config`, deciding approvals with `decider`.
+    /// The service over `config`, deciding approvals with `decider` and
+    /// answering the peer's questions with `answerer`.
     pub fn new(
         config: RemoteConfig,
         decider: Arc<dyn ApprovalDecider>,
+        answerer: Arc<dyn QuestionAnswerer>,
         cancellation: CancellationToken,
     ) -> Self {
         Self {
             config: Arc::new(config),
             decider,
+            answerer,
             cancellation,
             live: Arc::new(Mutex::new(None)),
         }
     }
 
-    /// The service that refuses every approval, for a caller with no decider.
+    /// The service that refuses every approval and dismisses every question,
+    /// for a caller that configures neither.
     pub fn rejecting(config: RemoteConfig, cancellation: CancellationToken) -> Self {
-        Self::new(config, Arc::new(RejectAll), cancellation)
+        Self::new(
+            config,
+            Arc::new(RejectAll),
+            Arc::new(DismissAll),
+            cancellation,
+        )
     }
 
     /// The configured endpoint, for a caller that wants to report it.
@@ -62,6 +74,7 @@ impl RemoteAgentService {
         let live = connection::connect(
             &self.config,
             self.decider.clone(),
+            self.answerer.clone(),
             self.cancellation.clone(),
         )
         .await?;
@@ -98,29 +111,49 @@ impl RemoteAgentService {
     /// Queues `text` as a prompt in `session_id` and returns the peer's
     /// receipt. The turn's progress arrives as [`Self::subscribe`] events.
     pub async fn prompt(&self, session_id: &str, text: &str) -> Result<PromptReceipt, String> {
-        let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionPromptParams {
-            session_id,
-            content_blocks: vec![protocol::ContentBlock::Text {
-                text: text.to_string(),
-            }],
-            time_zone: None,
-        })
-        .map_err(|error| format!("the prompt could not be encoded: {error}"))?;
-        let result = connection::request(
-            &shared,
-            &writer,
-            protocol::SESSION_PROMPT,
-            params,
-            &self.config,
-        )
-        .await?;
+        let result = self
+            .submit(protocol::SESSION_PROMPT, session_id, text, None)
+            .await?;
         let receipt: protocol::PromptResult = serde_json::from_value(result)
             .map_err(|error| format!("the peer's prompt receipt was not understood: {error}"))?;
         Ok(PromptReceipt {
             session_id: session_id.to_string(),
             message_id: receipt.message_id,
         })
+    }
+
+    /// Submits `text` as a query in `session_id`: the peer routes a native
+    /// command (`/compact`, `/plan`, …) and answers with what it settled as,
+    /// else queues the text as an ordinary prompt.
+    pub async fn query(
+        &self,
+        session_id: &str,
+        text: &str,
+        time_zone: Option<&str>,
+    ) -> Result<QueryOutcome, String> {
+        let result = self
+            .submit(protocol::SESSION_QUERY, session_id, text, time_zone)
+            .await?;
+        QueryOutcome::decode(&result)
+    }
+
+    async fn submit(
+        &self,
+        method: &str,
+        session_id: &str,
+        text: &str,
+        time_zone: Option<&str>,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(protocol::SessionInputParams {
+            session_id,
+            content_blocks: vec![protocol::ContentBlock::Text {
+                text: text.to_string(),
+            }],
+            time_zone,
+        })
+        .map_err(|error| format!("the {method} parameters could not be encoded: {error}"))?;
+        connection::request(&shared, &writer, method, params, &self.config).await
     }
 
     /// Restores a persisted session; the peer sends no history again.

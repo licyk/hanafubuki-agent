@@ -245,6 +245,11 @@ fn remote_option_schema() -> PluginOptionSchema {
                 )
             },
             SettingSpec {
+                summary: "Whether the peer may put a question to a person".to_string(),
+                default: Some(SettingValue::Boolean(false)),
+                ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
+            },
+            SettingSpec {
                 summary: "How long a request waits for its answer (seconds)".to_string(),
                 default: Some(SettingValue::Integer(60)),
                 ..SettingSpec::new(

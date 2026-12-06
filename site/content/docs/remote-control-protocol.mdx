@@ -51,6 +51,8 @@ harness 把 SDK 协议跑在 `stdin`/`stdout` 上，所以只有同机的父进�
 
 `approval/request` 只在 `initialize.approvalRequests` 为真时发送。只有 `allowed-once` 授权一次操作；超时、客户端报错或连接断开都必须按 fail-closed 处理，迟到的回复绝不能授权已被放弃的操作。
 
+`user-question/ask` 只在 `initialize.capabilities.userQuestions` 为真时发送。答案要么是 `{ answers: [ { id, selected, custom? } ] }`（每个原始问题 id 一条），要么是 `{ cancelled: true }`——明确的驳回，绝不表示同意。应答要等人，所以客户端在提问挂起期间必须继续读取连接，否则下面的撤回送不到它手上。针对挂起的 `requestId` 收到 `user-question.cancelled` 即该请求有了结果：客户端为用户关闭它、不发答案，并把已在途中的答案丢弃。
+
 ### 服务端 → 客户端（通知）
 
 | 方法                                    | 载荷                                                                        |

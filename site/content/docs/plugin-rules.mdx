@@ -315,8 +315,10 @@ MCP 服务器、Skill 作者或提取模型产生的东西被容错读取；一�
 `remote` 插件（`hanafubuki-agent-plugin-remote`）让宿主自己的代码可以驱动另一个应用的 agent：它是经 WebSocket 提供服务的 DeepSeek Harness 运行时的**客户端**，说的是那个运行时原样的 SDK 协议，而不是本仓库另立的协议。它不注册工具、不贡献上下文段，模型看不到它；宿主通过 `ctx.remoteAgent` 使用它。
 
 - **换的是载体，不是协议。** Harness 的 SDK 协议跑在 stdio 上，所以只有同机的父进程能驱动 agent；它的 HTTP 面也拒绝非 loopback 监听。因此对端把同样的、换行分隔的 JSON-RPC 2.0 帧改为跑在 WebSocket 上，一行一帧。[协议](/docs/remote-control-protocol)是 harness 的，方法名与载荷一并沿用；要改它是上游的事。
-- **宿主 API，不是工具。** `RemoteAgentService`（`ctx.remoteAgent`）提供 `connect`、`prompt`、`resume`、`wait`、`working_directory`、`set_working_directory`、`subscribe` 与 `shutdown`；`subscribe` 产出带会话归属的 `RemoteEvent`，因为对端推送的是**所有**会话的事件，不只这条连接创建的。把它作为工具暴露给模型是另一个插件的选择，不属于这一行。
+- **宿主 API，不是工具。** `RemoteAgentService`（`ctx.remoteAgent`）提供 `connect`、`prompt`、`query`、`resume`、`wait`、`working_directory`、`set_working_directory`、`subscribe` 与 `shutdown`；`subscribe` 产出带会话归属的 `RemoteEvent`，因为对端推送的是**所有**会话的事件，不只这条连接创建的。把它作为工具暴露给模型是另一个插件的选择，不属于这一行。
+- **`prompt` 排队，`query` 路由。** `prompt` 把普通输入入队并返回对端的回执。`query` 把同样的输入交给对端的斜杠命令入口，所以 `/compact`、`/permission`、`/plan` 原样执行；普通输入答 `QueryOutcome::Prompt { message_id }`，命令答 `QueryOutcome::Command { execution }`。`execution` 是对端自己的报告，原样携带，因为新增的形态由对端决定；`kind` 不是本插件认识的值时返回带原始帧的错误，而不是猜它是哪一半。
 - **审批 fail-closed。** `approval/request` 交给组合它的宿主提供的 `ApprovalDecider`；facade 挂载的那一行对一切回 `rejected`，所以在设置里打开 `remote` 不能授权任何操作。没有 decider、或对端停止等待，都是拒绝而不是放行。
+- **提问同样 fail-closed。** `user-question/ask` 交给 `QuestionAnswerer`，答案按对端自己的 `{ answers: [ { id, selected, custom? } ] }` 形态传输。facade 挂载的那一行组合 `DismissAll`，回 `{ cancelled: true }`；只有设了 `user_questions` 才会告诉对端它可以提问，即便仍然收到提问也是驳回而不是由没人代答。应答是异步的：提问等待期间读循环继续服务对端，这正是 `user-question.cancelled` 能送到的原因。撤回在事件到达订阅者之前就关闭该提问，所以迟到的答案被丢弃而不是发出——已被撤回的提问永远不再接受答案。
 - **重连不重放。** 断开的连接在宿主的 `RestartPolicy` 下重开，但已排队的 prompt 不会重发：它的回执给的是消息而非结果。要继续的会话用 `resume` 显式恢复，恢复也不重放对端已经推送过的历史。
 - **边界。** 每次调用有截止时间（`request_timeout_seconds`）；连接带心跳，对端不再应答就关闭；超过 transport 自身上限的帧被拒绝而不是缓存。
 

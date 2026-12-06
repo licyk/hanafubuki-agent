@@ -27,8 +27,12 @@ pub enum RemoteEvent {
         started: bool,
         subagent_id: Option<String>,
     },
-    /// `user-question.cancelled`: the peer withdrew a question.
-    UserQuestionCancelled { session_id: Option<String> },
+    /// `user-question.cancelled`: the peer withdrew a question, so a UI must
+    /// close it and nothing may answer it any more.
+    UserQuestionCancelled {
+        request_id: String,
+        session_id: Option<String>,
+    },
 }
 
 impl RemoteEvent {
@@ -39,7 +43,7 @@ impl RemoteEvent {
             | Self::SessionStatus { session_id, .. }
             | Self::QueryCompleted { session_id, .. }
             | Self::Subagent { session_id, .. } => Some(session_id),
-            Self::UserQuestionCancelled { session_id } => session_id.as_deref(),
+            Self::UserQuestionCancelled { session_id, .. } => session_id.as_deref(),
         }
     }
 }

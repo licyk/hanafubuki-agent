@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hanafubuki_agent_contracts::CancellationToken;
 use hanafubuki_agent_plugin_remote::{
-    ApprovalDecider, ApprovalOutcome, ApprovalRequest, RemoteAgentService, RemoteConfig,
-    RemoteEvent,
+    ApprovalDecider, ApprovalOutcome, ApprovalRequest, DismissAll, QueryOutcome,
+    RemoteAgentService, RemoteConfig, RemoteEvent,
 };
 
 /// Records the approvals it was asked to decide and answers with `outcome`.
@@ -50,7 +50,12 @@ fn service(
         asked: asked.clone(),
     });
     (
-        RemoteAgentService::new(config(address), decider, CancellationToken::default()),
+        RemoteAgentService::new(
+            config(address),
+            decider,
+            Arc::new(DismissAll),
+            CancellationToken::default(),
+        ),
         asked,
     )
 }
@@ -162,4 +167,71 @@ async fn approval_answer(script: &support::Script) -> serde_json::Value {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the client never answered the approval request");
+}
+
+#[tokio::test]
+async fn a_query_that_queues_a_prompt_returns_its_receipt() {
+    let (address, _script) = support::start_peer_with(support::QueryReply::Prompt).await;
+    let client = connected(address).await;
+
+    let outcome = client
+        .query("session-1", "hello", Some("Asia/Shanghai"))
+        .await
+        .expect("the query is answered");
+    assert_eq!(
+        outcome,
+        QueryOutcome::Prompt {
+            message_id: "query-msg-1".to_string()
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_query_that_ran_a_command_returns_its_execution() {
+    let (address, _script) = support::start_peer_with(support::QueryReply::Command).await;
+    let client = connected(address).await;
+
+    let outcome = client
+        .query("session-1", "/compact", None)
+        .await
+        .expect("the query is answered");
+    assert_eq!(
+        outcome,
+        QueryOutcome::Command {
+            execution: serde_json::json!({ "name": "compact", "state": "settled" }),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_query_answer_with_an_unknown_kind_names_it_instead_of_guessing() {
+    let (address, _script) = support::start_peer_with(support::QueryReply::UnknownKind).await;
+    let client = connected(address).await;
+
+    let error = client
+        .query("session-1", "hello", None)
+        .await
+        .expect_err("the kind is not one this plugin knows");
+    assert!(error.contains("unknown kind `notice`"), "{error}");
+}
+
+#[tokio::test]
+async fn a_query_answer_missing_its_field_names_what_is_missing() {
+    let (address, _script) =
+        support::start_peer_with(support::QueryReply::PromptWithoutMessageId).await;
+    let client = connected(address).await;
+
+    let error = client
+        .query("session-1", "hello", None)
+        .await
+        .expect_err("a prompt receipt without a message id is unusable");
+    assert!(error.contains("without a messageId"), "{error}");
+}
+
+/// The client the tests drive: a real connection to the scripted peer, which
+/// grants nothing and dismisses every question.
+async fn connected(address: std::net::SocketAddr) -> RemoteAgentService {
+    let client = RemoteAgentService::rejecting(config(address), CancellationToken::default());
+    client.connect().await.expect("the peer is reached");
+    client
 }

@@ -51,6 +51,8 @@ WebSocket rather than bare TCP: it passes reverse proxies and browsers, and brin
 
 `approval/request` is sent only when `initialize.approvalRequests` is true. Only `allowed-once` grants one operation; a timeout, a client error or a dropped connection must fail closed, and a late reply must never authorise an operation already abandoned.
 
+`user-question/ask` is sent only when `initialize.capabilities.userQuestions` is true. The answer is either `{ answers: [ { id, selected, custom? } ] }` with one entry per original question id, or `{ cancelled: true }` — an explicit dismissal, which never means approval. Answering takes a person's time, so the client must keep reading the connection while a question is pending; otherwise the withdrawal below cannot reach it. A `user-question.cancelled` for a pending `requestId` settles that request: the client closes it for the user, sends no answer, and drops any answer already on its way.
+
 ### Server to client — notifications
 
 | Method                                  | Payload                                                                                         |

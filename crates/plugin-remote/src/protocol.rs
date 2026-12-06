@@ -7,18 +7,24 @@ use serde_json::Value;
 
 pub(crate) const INITIALIZE: &str = "initialize";
 pub(crate) const SESSION_PROMPT: &str = "session/prompt";
+pub(crate) const SESSION_QUERY: &str = "session/query";
 pub(crate) const SESSION_RESUME: &str = "session/resume";
 pub(crate) const SESSION_WAIT: &str = "session/wait";
 pub(crate) const WORKING_DIRECTORY_GET: &str = "session/working-directory/get";
 pub(crate) const WORKING_DIRECTORY_SET: &str = "session/working-directory/set";
 pub(crate) const SHUTDOWN: &str = "shutdown";
 pub(crate) const APPROVAL_REQUEST: &str = "approval/request";
+pub(crate) const USER_QUESTION_ASK: &str = "user-question/ask";
 pub(crate) const SESSION_EVENT: &str = "session.event";
 pub(crate) const SESSION_STATUS: &str = "session.status";
 pub(crate) const SESSION_QUERY_COMPLETED: &str = "session.query.completed";
 pub(crate) const SUBAGENT_STARTED: &str = "subagent.started";
 pub(crate) const SUBAGENT_FINISHED: &str = "subagent.finished";
 pub(crate) const USER_QUESTION_CANCELLED: &str = "user-question.cancelled";
+
+/// How much of a frame an error message quotes. The message is retained by the
+/// caller and written to logs, and an unknown reply's payload is unbounded.
+const FRAME_SNIPPET_CHARS: usize = 256;
 
 /// `initialize` params. `cwd`, `provider` and `model` are required by the
 /// peer: it opens its runtime on them before it serves a session.
@@ -64,9 +70,11 @@ pub(crate) enum ContentBlock {
     Text { text: String },
 }
 
+/// `session/prompt` and `session/query` take the same params: the second
+/// additionally routes a native command, which is what the answer reveals.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SessionPromptParams<'a> {
+pub(crate) struct SessionInputParams<'a> {
     pub(crate) session_id: &'a str,
     pub(crate) content_blocks: Vec<ContentBlock>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,6 +86,56 @@ pub(crate) struct SessionPromptParams<'a> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PromptResult {
     pub(crate) message_id: String,
+}
+
+/// What a query settled as: an ordinary prompt queued, or a native command
+/// that ran. The command's execution is left as the peer wrote it, since the
+/// peer owns its shape and adds kinds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum QueryOutcome {
+    /// The input was an ordinary prompt, queued under this message id.
+    Prompt { message_id: String },
+    /// The input was a native command; `execution` is the peer's report.
+    Command { execution: Value },
+}
+
+impl QueryOutcome {
+    /// Reads the peer's answer, refusing one whose kind this plugin does not
+    /// know rather than guessing which half it is.
+    pub(crate) fn decode(result: &Value) -> Result<Self, String> {
+        let snippet = frame_snippet(result);
+        match result.get("kind").and_then(Value::as_str) {
+            Some("prompt") => match result.get("messageId").and_then(Value::as_str) {
+                Some(message_id) => Ok(Self::Prompt {
+                    message_id: message_id.to_string(),
+                }),
+                None => Err(format!(
+                    "the peer's query answer named a prompt without a messageId: {snippet}"
+                )),
+            },
+            Some("command") => match result.get("execution") {
+                Some(execution) => Ok(Self::Command {
+                    execution: execution.clone(),
+                }),
+                None => Err(format!(
+                    "the peer's query answer named a command without an execution: {snippet}"
+                )),
+            },
+            Some(other) => Err(format!(
+                "the peer's query answer has an unknown kind `{other}`: {snippet}"
+            )),
+            None => Err(format!("the peer's query answer named no kind: {snippet}")),
+        }
+    }
+}
+
+/// A frame as much of it as an error message quotes.
+fn frame_snippet(frame: &Value) -> String {
+    let text = frame.to_string();
+    match text.char_indices().nth(FRAME_SNIPPET_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -126,6 +184,25 @@ pub enum ApprovalOutcome {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct ApprovalResult {
     pub(crate) outcome: ApprovalOutcome,
+}
+
+/// `user-question/ask` params: the peer asks a person to answer. The questions
+/// are carried as the peer wrote them, including intents and presentation
+/// detail this plugin does not interpret.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UserQuestionAskParams {
+    pub(crate) request_id: String,
+    pub(crate) session_id: String,
+    pub(crate) questions: Value,
+}
+
+/// `user-question.cancelled` params: the peer stopped waiting for an answer.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UserQuestionCancelledParams {
+    pub(crate) request_id: String,
+    pub(crate) session_id: Option<String>,
 }
 
 /// A notification's params, as this plugin reads them. The runtime reports
