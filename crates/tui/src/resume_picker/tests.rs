@@ -58,7 +58,7 @@ fn the_arrows_move_the_filter_between_the_directory_and_every_workspace() {
 /// Without a working directory there is nothing to narrow to.
 #[test]
 fn a_picker_without_a_working_directory_lists_every_workspace() {
-    let mut picker = ResumePicker::new(true, None, None);
+    let picker = ResumePicker::new(true, None, None);
     assert_eq!(picker.filter, SessionFilter::All);
     assert_eq!(picker.page_request().expect("the first page").cwd, None);
 }

@@ -115,7 +115,12 @@ pub fn run(
     );
     let model_override = options.model.is_some();
     let opened = match resumed_session(agent, options.resume, options.model)? {
-        Some(session_id) => bridge.open(session_id)?,
+        Some(session_id) => {
+            // The session's tools work where it worked, as Codex's resume
+            // moves there before it opens the conversation.
+            bridge.enter_session_workspace(session_id)?;
+            bridge.open(session_id)?
+        }
         None => bridge.no_session()?,
     };
     let preferences = bridge.tui_preferences();
@@ -241,17 +246,24 @@ fn resumed_session(
 
 /// The latest session a turn ran in.
 fn latest_session(agent: &AgentHandle) -> Result<Option<AgentSessionId>, String> {
+    Ok(
+        find_session_page(agent, |session| session.latest_turn_phase.is_some())?
+            .map(|session| session.session_id),
+    )
+}
+
+/// The first session the pages of the list hold that `wanted` takes.
+fn find_session_page(
+    agent: &AgentHandle,
+    wanted: impl Fn(&hanafubuki_agent::AgentSessionSummary) -> bool,
+) -> Result<Option<hanafubuki_agent::AgentSessionSummary>, String> {
     let mut request = AgentSessionListRequest::default();
     loop {
         let page = agent
             .list_sessions_page(request.clone())
             .map_err(|error| format!("the sessions were not listed: {error}"))?;
-        if let Some(session) = page
-            .sessions
-            .iter()
-            .find(|session| session.latest_turn_phase.is_some())
-        {
-            return Ok(Some(session.session_id));
+        if let Some(session) = page.sessions.iter().find(|session| wanted(session)) {
+            return Ok(Some(session.clone()));
         }
         match page.next_cursor {
             Some(cursor) => request.cursor = Some(cursor),

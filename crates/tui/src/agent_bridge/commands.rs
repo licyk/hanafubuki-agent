@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use hanafubuki_agent::{
     AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentProviderRegistrySnapshot,
-    AgentSessionId, AgentSessionListRequest, AgentSessionMode, AgentSessionModelSelectionRequest,
-    AgentSessionPage, AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest,
-    AgentTranscriptPageRequest, AgentTuiPreferences, AgentTuiPreferencesPatch, ModelMetadata,
-    SettingsWrite,
+    AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode,
+    AgentSessionModelSelectionRequest, AgentSessionPage, AgentSessionRuntimeSnapshot,
+    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, AgentTuiPreferences,
+    AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
 };
 
 use super::{
@@ -76,6 +76,9 @@ impl AgentBridge {
             }
             AgentCommand::Resume(session_id) => {
                 self.pending_title = None;
+                // The session's tools work where it worked: the working
+                // directory follows the session, as Codex's resume does.
+                self.enter_session_workspace(session_id)?;
                 let opened = self.open(session_id)?;
                 return Ok(self.reply(AgentReply::SessionOpened(opened)));
             }
@@ -368,6 +371,49 @@ impl AgentBridge {
     pub(crate) fn open(&self, session_id: AgentSessionId) -> Result<OpenedSession, String> {
         self.open_with_snapshot(session_id)
             .map(|(opened, _)| opened)
+    }
+
+    /// The working directory the session `session_id` recorded, from its
+    /// summary: the primary root it was created in.
+    pub(crate) fn session_cwd(&self, session_id: AgentSessionId) -> Option<String> {
+        let mut request = AgentSessionListRequest {
+            page_size: 100,
+            lifecycle: AgentSessionLifecycle::Available,
+            ..AgentSessionListRequest::default()
+        };
+        loop {
+            let page = self.agent.list_sessions_page(request.clone()).ok()?;
+            if let Some(session) = page
+                .sessions
+                .iter()
+                .find(|session| session.session_id == session_id)
+            {
+                return session.cwd.clone();
+            }
+            match page.next_cursor {
+                Some(cursor) => request.cursor = Some(cursor),
+                None => return None,
+            }
+        }
+    }
+
+    /// Moves the working directory to the one the session recorded, so the
+    /// resumed session's tools work where it worked. `Ok(false)` when it
+    /// already is.
+    pub(crate) fn enter_session_workspace(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<bool, String> {
+        let Some(cwd) = self.session_cwd(session_id) else {
+            return Ok(false);
+        };
+        if self.workspace_cwd().as_deref() == Some(cwd.as_str()) {
+            return Ok(false);
+        }
+        self.runtime
+            .set_working_directory(std::path::Path::new(&cwd))
+            .map(|_| true)
+            .map_err(|error| format!("the working directory was not changed to {cwd}: {error}"))
     }
 
     /// [`Self::open`], with the session's state as it was read with the
