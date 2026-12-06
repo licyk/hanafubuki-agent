@@ -6,6 +6,7 @@
 
 use hanafubuki_agent_config::AgentModelToolEncoding;
 use hanafubuki_agent_config::{ConfigLayers, SettingChange, SettingWriteOp};
+use std::collections::BTreeSet;
 
 use super::packages::{claude_plugin, install, set_enabled, write};
 use super::*;
@@ -13,6 +14,43 @@ use super::*;
 fn done(service: AgentApplicationService, paths: TestPaths) {
     let _ = service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE);
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+/// A model's every override is editable from the collection: a field the
+/// struct holds but the record does not name answers "is not a field of this
+/// record", so the settings center cannot set it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_override_field_is_a_field_of_the_record() {
+    let (service, paths, _config) = service_with_config("settings-model-fields", |_, config| {
+        configure_test_provider(config, "http://127.0.0.1:9", None);
+    });
+    // Every field set, so serialization writes each name.
+    let every = AgentModelOverrideSettings {
+        context_window_tokens: Some(128_000),
+        max_output_tokens: Some(4_096),
+        bytes_per_token_millis: Some(3_200),
+        image_input: AgentModelImageInput::Supported,
+        reasoning_efforts: Some(vec!["high".parse().expect("a known effort")]),
+        tool_encoding: Some(AgentModelToolEncoding::Functions),
+    };
+    let serialized = serde_json::to_value(&every).expect("the overrides serialize");
+    let names: Vec<&str> = serialized
+        .as_object()
+        .expect("a record is an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+
+    let catalog = service.settings_catalog().await.unwrap();
+    let record = &collection(&catalog, "providerModels").record;
+    let fields: BTreeSet<&str> = record.iter().map(|spec| spec.key.as_str()).collect();
+    for name in names {
+        assert!(
+            fields.contains(name),
+            "`{name}` is not a field of the Model overrides record"
+        );
+    }
+    done(service, paths);
 }
 
 fn action(
