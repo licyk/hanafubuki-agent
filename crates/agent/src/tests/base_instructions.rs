@@ -50,6 +50,7 @@ fn model_info_uses_responses_phase_capability_and_markdown_base_instructions() {
         "gpt-codex".to_string(),
         AgentModelProtocol::Responses,
         &base,
+        false,
     );
     assert!(responses.supports_message_phase);
     assert!(responses.supports_parallel_tool_calls);
@@ -60,10 +61,57 @@ fn model_info_uses_responses_phase_capability_and_markdown_base_instructions() {
         "compatible-chat".to_string(),
         AgentModelProtocol::ChatCompletions,
         &base,
+        false,
     );
     assert!(!chat.supports_message_phase);
     assert_eq!(
         chat.resolve_instructions(Some("explicit")),
         "explicit".to_string()
+    );
+}
+
+/// The person's text replaces what this build says about the work, and the
+/// approval paragraph — a rule the Agent enforces — stays.
+#[test]
+fn configured_instructions_replace_the_builds_and_keep_the_approval_rule() {
+    let base = agent_base_instructions(&AgentHostInstructions {
+        configured: Some("Answer in Welsh.".to_string()),
+        ..AgentHostInstructions::default()
+    });
+    assert!(base.starts_with("Answer in Welsh."));
+    assert!(
+        !base.contains("# Responsiveness"),
+        "the build's own text is gone"
+    );
+    assert!(
+        base.contains("Approval and ownership"),
+        "the approval rule is a rule, not prose about the work"
+    );
+}
+
+/// A configured base is the person's: no model template displaces it when
+/// the session selects another model.
+#[test]
+fn a_configured_base_survives_a_model_template() {
+    let mut info = AgentModelInfo::from_provider(
+        "another-model".to_string(),
+        AgentModelProtocol::Responses,
+        "Answer in Welsh.",
+        true,
+    );
+    info.instructions_template = Some("the model's own template".to_string());
+    assert_eq!(info.resolve_instructions(None), "Answer in Welsh.");
+
+    // Without the mark, the template is what the model gets.
+    let mut built_in = AgentModelInfo::from_provider(
+        "another-model".to_string(),
+        AgentModelProtocol::Responses,
+        "the build's text",
+        false,
+    );
+    built_in.instructions_template = Some("the model's own template".to_string());
+    assert_eq!(
+        built_in.resolve_instructions(None),
+        "the model's own template"
     );
 }

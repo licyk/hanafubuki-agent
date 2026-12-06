@@ -25,6 +25,10 @@ pub struct AgentStandaloneSettings {
     pub log_level: AgentLogLevel,
     /// `[tui]`.
     pub tui: AgentTuiPreferences,
+    /// The instructions that replace the Agent's own (`instructions`), or
+    /// the file they are read from (`instructionsFile`), which wins.
+    pub instructions: Option<String>,
+    pub instructions_file: Option<String>,
 }
 
 /// A change to the standalone settings from the configuration center: each
@@ -59,6 +63,8 @@ impl Default for AgentStandaloneSettings {
             },
             log_level: AgentLogLevel::Info,
             tui: AgentTuiPreferences::default(),
+            instructions: None,
+            instructions_file: None,
         }
     }
 }
@@ -156,6 +162,40 @@ pub(crate) fn network_section() -> SettingsSection {
                     "The log file's level; only trace records model and tool content",
                 )
             },
+            SettingSpec {
+                apply: SettingApply::NextLaunch,
+                keywords: vec!["prompt".into(), "system".into()],
+                ..described(
+                    SettingSpec::new(
+                        "instructionsFile",
+                        "Instructions file",
+                        SettingKind::Text {
+                            maximum_chars: None,
+                            secret: false,
+                            nullable: true,
+                        },
+                    ),
+                    "A file whose text replaces the Agent's own instructions; a relative path resolves \
+                     against the workspace, and it wins over `instructions`",
+                )
+            },
+            SettingSpec {
+                apply: SettingApply::NextLaunch,
+                keywords: vec!["prompt".into(), "system".into()],
+                ..described(
+                    SettingSpec::new(
+                        "instructions",
+                        "Instructions",
+                        SettingKind::Text {
+                            maximum_chars: None,
+                            secret: false,
+                            nullable: true,
+                        },
+                    ),
+                    "Text that replaces the Agent's own instructions, used when `instructionsFile` is \
+                     unset or unreadable",
+                )
+            },
         ],
     )
 }
@@ -171,9 +211,17 @@ pub(crate) fn decode_standalone(
     let network = read.read("network", &defaults.network, no_rule);
     let log_level = read.read("logLevel", &defaults.log_level, no_rule);
     let tui = read_tui(&mut read, &defaults.tui);
+    let instructions = read
+        .read("instructions", &defaults.instructions, no_rule)
+        .filter(|text| !text.trim().is_empty());
+    let instructions_file = read
+        .read("instructionsFile", &defaults.instructions_file, no_rule)
+        .filter(|path| !path.trim().is_empty());
     AgentStandaloneSettings {
         network,
         log_level,
         tui,
+        instructions,
+        instructions_file,
     }
 }

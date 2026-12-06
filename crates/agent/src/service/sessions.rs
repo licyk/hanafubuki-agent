@@ -108,6 +108,7 @@ impl AgentApplicationService {
                 policy.model.clone(),
                 provider.protocol,
                 &self.base_instructions,
+                self.base_instructions_configured,
             )
             .resolve_instructions(None)
         } else {

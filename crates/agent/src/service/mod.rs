@@ -10,8 +10,8 @@ use super::skills::AgentSkillApplication;
 use super::titles::AgentTitleApplication;
 use super::wake::{AgentBackgroundEventSink, Wakes};
 use super::{
-    agent_base_instructions, AgentHostInstructions, AgentInstanceInputs, AgentMemoryApplication,
-    AgentStoragePaths, HostContextPort, NetworkSettingsPort, SkillRoots, WorkspaceRootsPort,
+    AgentHostInstructions, AgentInstanceInputs, AgentMemoryApplication, AgentStoragePaths,
+    HostContextPort, NetworkSettingsPort, SkillRoots, WorkspaceRootsPort,
 };
 use hanafubuki_agent_approval::ApprovalService;
 use hanafubuki_agent_config::AgentConfig;
@@ -151,6 +151,9 @@ pub struct AgentApplicationService {
     pub(crate) steering_context: Arc<dyn HostContextPort>,
     /// The base instructions with the host's additions.
     pub(crate) base_instructions: Arc<str>,
+    /// Whether [`Self::base_instructions`] is the person's text, which no
+    /// model's template may replace.
+    pub(crate) base_instructions_configured: bool,
     host: Arc<AgentHost>,
     /// The installed plugins, whose content the Skills, MCP and hooks follow.
     packages: crate::packages::AgentPackages,
@@ -347,6 +350,8 @@ impl AgentApplicationService {
         let executions = AgentExecutionService::new(executor.clone());
         let workspace = host.workspace;
         let workspace_roots = workspace.roots()?;
+        // Taken before the roots are consumed below.
+        let primary_root = workspace_roots.primary().clone();
         log::info!(
             "agent workspace roots resolved count={} primary={}",
             workspace_roots.roots().len(),
@@ -424,7 +429,13 @@ impl AgentApplicationService {
             history_store,
             memory_workers.clone(),
         );
-        let base_instructions: Arc<str> = agent_base_instructions(&host.instructions).into();
+        let host_instructions = crate::configured_instructions::host_instructions(
+            &config,
+            &host.instructions,
+            &primary_root,
+        );
+        let (base_instructions, base_instructions_configured) =
+            crate::configured_instructions::base(&host_instructions);
         let wakes = Wakes::new(background_event_sink);
         let driver = AgentSessionDriver::new(
             core.clone(),
@@ -434,6 +445,7 @@ impl AgentApplicationService {
             workspace.clone(),
             blocking.clone(),
             base_instructions.clone(),
+            base_instructions_configured,
             discovery.clone(),
         );
         let roles = Arc::new(crate::roles::AgentRoles::load(
@@ -511,6 +523,7 @@ impl AgentApplicationService {
             workspace,
             steering_context: host.steering_context,
             base_instructions,
+            base_instructions_configured,
             host: plugin_host,
             packages,
             plugin_events: plugin_event_sink,

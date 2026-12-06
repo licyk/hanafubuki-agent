@@ -22,6 +22,11 @@ pub struct AgentHostInstructions {
     /// The paragraph that closes "Approval and ownership": what the host
     /// owns.
     pub ownership: String,
+    /// The person's instructions (`instructions` or `instructionsFile`),
+    /// which replace this build's opening, sections and closing. The
+    /// approval paragraph stays: it states a rule the Agent enforces, not
+    /// prose about the work.
+    pub configured: Option<String>,
 }
 
 impl Default for AgentHostInstructions {
@@ -31,6 +36,7 @@ impl Default for AgentHostInstructions {
             application: "hanafubuki-agent".to_string(),
             sections: String::new(),
             ownership: String::new(),
+            configured: None,
         }
     }
 }
@@ -38,6 +44,23 @@ impl Default for AgentHostInstructions {
 /// The base instructions with `host`'s additions, blocks separated by one
 /// blank line.
 pub(crate) fn agent_base_instructions(host: &AgentHostInstructions) -> String {
+    // A configured text replaces what this build says about the work; the
+    // approval paragraph is a rule the Agent enforces and stays.
+    if let Some(configured) = host
+        .configured
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        let blocks = [configured, BASE_INSTRUCTIONS_APPROVAL];
+        return blocks
+            .iter()
+            .map(|block| block.trim_end())
+            .filter(|block| !block.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+            + "\n";
+    }
     let opening = BASE_INSTRUCTIONS_OPENING.replacen("{identity}", &host.identity, 1);
     let blocks = [
         &opening,
@@ -61,6 +84,10 @@ pub struct AgentModelInfo {
     pub slug: String,
     pub base_instructions: String,
     pub instructions_template: Option<String>,
+    /// Whether `base_instructions` is the person's, not this build's: the
+    /// template never replaces it, so selecting another model cannot undo
+    /// what they configured.
+    pub instructions_configured: bool,
     pub supports_message_phase: bool,
     pub supports_parallel_tool_calls: bool,
 }
@@ -70,11 +97,13 @@ impl AgentModelInfo {
         slug: String,
         protocol: AgentModelProtocol,
         base_instructions: &str,
+        instructions_configured: bool,
     ) -> Self {
         Self {
             slug,
             base_instructions: base_instructions.to_string(),
             instructions_template: None,
+            instructions_configured,
             supports_message_phase: protocol == AgentModelProtocol::Responses,
             supports_parallel_tool_calls: true,
         }
@@ -83,7 +112,13 @@ impl AgentModelInfo {
     pub(crate) fn resolve_instructions(&self, explicit_override: Option<&str>) -> String {
         explicit_override
             .map(str::to_owned)
-            .or_else(|| self.instructions_template.clone())
+            .or_else(|| {
+                // A configured base is the person's text: the model's
+                // template does not displace it.
+                (!self.instructions_configured)
+                    .then(|| self.instructions_template.clone())
+                    .flatten()
+            })
             .unwrap_or_else(|| self.base_instructions.clone())
     }
 }

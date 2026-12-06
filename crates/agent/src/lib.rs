@@ -7,6 +7,7 @@
 //! non-Agent application never depends on it.
 
 mod attachments;
+pub(crate) mod configured_instructions;
 mod contracts;
 mod conversation_reader;
 mod data_dir_lock;
@@ -68,6 +69,9 @@ use attachments::{prepare_and_stage_images, prepare_view_image};
 pub use attachments::{
     AgentImagePreview, DesktopAgentImageInput, MAXIMUM_IMAGE_DIMENSION, MAXIMUM_IMAGE_PIXELS,
     MAXIMUM_NORMALIZED_IMAGE_BYTES, MAXIMUM_SOURCE_IMAGES_BYTES, MAXIMUM_SOURCE_IMAGE_BYTES,
+};
+pub use configured_instructions::{
+    resolve_configured_instructions, AgentConfiguredInstructions, AgentResolvedInstructions,
 };
 use contracts::{
     agent_base_instructions, model_api_protocol, model_compaction_capability,

@@ -156,5 +156,16 @@ fn overrides(global: &GlobalArgs) -> Result<ConfigOverrides, Failure> {
         let level = format!("{level:?}").to_lowercase();
         raw.push(format!("logLevel={level}"));
     }
+    if let Some(file) = global.instructions_file.as_ref() {
+        let file = file.to_string_lossy();
+        raw.push(format!("instructionsFile={}", toml_string(&file)));
+    }
     ConfigOverrides::parse(&raw).map_err(Failure::usage)
+}
+
+/// `text` as a TOML basic string, so a path with a quote or backslash
+/// survives being read as a key's value.
+fn toml_string(text: &str) -> String {
+    let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
 }

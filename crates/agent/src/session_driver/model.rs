@@ -269,6 +269,7 @@ impl AgentSessionDriver {
             model.clone(),
             provider.protocol,
             &self.base_instructions,
+            self.base_instructions_configured,
         );
         let core = self.core.clone();
         run_blocking_operation(

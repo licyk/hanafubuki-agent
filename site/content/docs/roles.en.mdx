@@ -132,6 +132,7 @@ A role no source defines, or one that cannot be used, is refused, and the messag
 What the session takes of its role:
 
 - **Instructions.** The session's instructions are always the Agent's base instructions, which carry the approval guidance, followed by the role's chain merged: `instructionsMode = "replace"` replaces only the instructions of the roles it extends, never the base. Selecting another model keeps them.
+- **Where the base comes from.** The base is this build's text unless the person supplied their own ([below](#instructions-source)), and a role appends to whichever it is: a role states what a way of working adds, so it never has to restate the whole prompt. Escalating a role cannot widen the Agent either — the base carries the approval rule, and that paragraph is never replaced.
 - **Model and reasoning effort**, when the role sets them, through the model selection, so the context window is resolved as for any model. `--model` (or `/model`) afterwards still chooses another.
 - **Its narrowing**, as the session's capability scope ([Capability scope](/docs/plugin-rules#capability-scope)):
   - only the tools the role allows and does not deny are offered; the kernel's own (`update_plan`, `request_user_input`, `new_context`, the compression tools) and `search_tools` always are. A call to a tool the role leaves out gets the same answer as a call to a tool that does not exist;
@@ -141,6 +142,16 @@ What the session takes of its role:
   Approval rules, your hooks, the plugins' observers and the sandbox apply whatever the role says. Plan mode still keeps only the read-only tools among those the role keeps.
 
 The session keeps all this in its own record: editing or deleting the role file later changes no session that has it (a restart keeps it too), until you choose the role again. A [sub-agent or side conversation](/docs/sessions#children) is never wider than its parent's role, and a fork keeps its source's.
+
+## Where the base instructions come from [#instructions-source]
+
+The Agent's own text describes this build's way of working. A person may replace it with `instructions` in `config.toml`, or with a file named by `instructionsFile`, which wins; a relative path resolves against the workspace. The file is read once per Agent instance, so a change applies to the sessions started after it.
+
+- **What is replaced.** The build's opening, its sections about the work and its closing give way to the configured text. The approval paragraph does not: it states a rule the Agent enforces rather than prose about the work, and a prompt that could delete it could delete the rule.
+- **What is not.** The AGENTS.md files, the skills and the world state are separate inputs, injected as context; they are not the system prompt and are unchanged.
+- **A file that cannot be used.** Missing, unreadable or blank falls back to `instructions`, and then to the build's own text, with a warning in the log and in `/warnings` (`doctor` reports it too). A configuration mistake must never stop the Agent or silently discard what the person wrote.
+- **Layers.** The key is an ordinary top-level one, so a profile, a trusted project's `.hanafubuki-agent/config.toml` and `-c` each override it in that order, and `--instructions-file` overrides all of them for one run.
+- **Roles.** A role's `instructions` join the configured base, they do not replace it ([Roles in sessions](#sessions)): configuring the base changes what every role starts from.
 
 ## Roles for sub-agents [#subagents]
 

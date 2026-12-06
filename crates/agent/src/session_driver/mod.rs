@@ -59,6 +59,9 @@ pub(crate) struct AgentSessionDriver {
     /// The base instructions with the host's additions, which a model
     /// selection gives the session.
     base_instructions: Arc<str>,
+    /// Whether the base instructions are the person's, which no model's
+    /// template replaces.
+    base_instructions_configured: bool,
     /// Asked for a Provider's listing whenever a session is bound to it.
     discovery: ModelDiscovery,
 }
@@ -76,6 +79,7 @@ impl AgentSessionDriver {
         workspace: Arc<dyn crate::WorkspaceRootsPort>,
         blocking: Arc<dyn BlockingOperationPort>,
         base_instructions: Arc<str>,
+        base_instructions_configured: bool,
         discovery: ModelDiscovery,
     ) -> Self {
         Self {
@@ -86,6 +90,7 @@ impl AgentSessionDriver {
             workspace,
             blocking,
             base_instructions,
+            base_instructions_configured,
             discovery,
         }
     }

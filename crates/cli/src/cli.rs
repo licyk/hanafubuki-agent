@@ -51,6 +51,9 @@ pub(crate) struct GlobalArgs {
     /// The log file's level for this run.
     #[arg(long, value_enum, global = true)]
     pub(crate) log_level: Option<LogLevel>,
+    /// The file whose text replaces the Agent's own instructions for this run.
+    #[arg(long = "instructions-file", value_name = "FILE", global = true)]
+    pub(crate) instructions_file: Option<PathBuf>,
     /// Keeps the history, memory, Skills and logs in DIR.
     #[arg(long, value_name = "DIR", global = true)]
     pub(crate) data_dir: Option<PathBuf>,
