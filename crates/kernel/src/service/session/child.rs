@@ -342,6 +342,19 @@ fn child_record(
                 .compression_runtime
                 .forked(base.compression.as_deref()),
             compression: base.compression,
+            // The child starts from the history the parent measured, so the
+            // count the Provider reported of it stands for the context the
+            // child already holds. Without it the child measured that
+            // history by its bytes and compacted at once, at a fraction of
+            // the threshold it was given.
+            usage: parent.runtime.usage.map(|usage| AgentModelUsage {
+                // A new window counts from here: what follows is the child's
+                // own growth past the count the parent's turn reported.
+                context_consumed_tokens: Some(usage.last_response_input_tokens),
+                context_reported_tokens: Some(usage.last_response_input_tokens),
+                context_estimated_tokens: None,
+                ..usage
+            }),
             ..SessionRuntime::idle()
         },
     }

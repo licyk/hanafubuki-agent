@@ -83,6 +83,16 @@ impl AgentService {
                     .compression_runtime
                     .forked(compression.as_deref()),
                 compression,
+                // A fork starts from the history the source measured: its
+                // count stands for the context the fork holds, and only what
+                // the fork adds is growth. Without it the fork measured that
+                // history by its bytes and compacted at once.
+                usage: source.runtime.usage.map(|usage| AgentModelUsage {
+                    context_consumed_tokens: Some(usage.last_response_input_tokens),
+                    context_reported_tokens: Some(usage.last_response_input_tokens),
+                    context_estimated_tokens: None,
+                    ..usage
+                }),
                 ..SessionRuntime::idle()
             },
         };
