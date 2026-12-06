@@ -1,0 +1,14 @@
+---
+source: crates/tui/src/resume_picker/tests.rs
+expression: snapshot
+---
+Resume a previous session
+[All workspaces ←/→]
+Type to search
+  Updated        Conversation
+> 0 seconds ago  item-0
+  1 day ago      item-1
+  2 days ago     item-2
+
+enter resume · esc start new · tab archived
+ctrl + a archive · ctrl + c quit

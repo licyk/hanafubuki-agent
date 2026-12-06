@@ -32,7 +32,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use crate::key_hint;
 use crate::text_formatting::truncate_text;
 pub(crate) use lookup::find_session;
 
@@ -403,29 +402,42 @@ impl ResumePicker {
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
         Clear.render(area, buf);
+        let hints = self.hint_text();
+        // The keys wrap rather than being cut at the right edge, taking the
+        // rows they need from the list.
+        let hint_lines = crate::key_hint::hint_lines(&hints, area.width);
+        let hint_height = hint_lines.len().max(1) as u16;
+        // The title carries its filter beside it; a narrow screen moves the
+        // filter to its own row rather than cutting its brackets off or
+        // splitting the `←/→` it names.
+        let header_lines = self.header_lines(area.width);
+        let header_height = header_lines.len().max(1) as u16;
         let [header, search, columns, list, hint] = Layout::vertical([
+            Constraint::Length(header_height),
             Constraint::Length(1),
             Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(area.height.saturating_sub(4)),
-            Constraint::Length(1),
+            Constraint::Min(
+                area.height
+                    .saturating_sub(2)
+                    .saturating_sub(header_height)
+                    .saturating_sub(hint_height),
+            ),
+            Constraint::Length(hint_height),
         ])
         .areas(area);
         self.list_area = list;
         self.update_view_rows(list.height as usize);
 
         // Header
-        let title = if self.archived {
-            "Archived sessions"
-        } else {
-            "Resume a previous session"
-        };
-        Line::from(vec![
-            title.bold().cyan(),
-            "  ".into(),
-            format!("[{} ←/→]", self.filter.label()).dim(),
-        ])
-        .render(header, buf);
+        for (offset, line) in header_lines.into_iter().enumerate() {
+            if offset as u16 >= header.height {
+                break;
+            }
+            line.render(
+                Rect::new(header.x, header.y + offset as u16, header.width, 1),
+                buf,
+            );
+        }
 
         // Search line, or what the last archiving said
         let line = match &self.notice {
@@ -441,35 +453,46 @@ impl ResumePicker {
         render_column_headers(buf, columns, &metrics);
         self.render_list(buf, list, &metrics);
 
-        // Hint line
-        let esc_label = if self.at_startup {
-            " start new"
-        } else {
-            " back"
-        };
+        // Hint lines
+        for (offset, line) in hint_lines.into_iter().enumerate() {
+            if offset as u16 >= hint.height {
+                break;
+            }
+            line.render(
+                Rect::new(hint.x, hint.y + offset as u16, hint.width, 1),
+                buf,
+            );
+        }
+    }
+
+    /// The keys under the list, written the one way they are shown.
+    fn hint_text(&self) -> String {
+        let esc_label = if self.at_startup { "start new" } else { "back" };
         let (enter_label, tab_label, archive_label) = if self.archived {
-            (" restore", " others", " restore")
+            ("restore", "others", "restore")
         } else {
-            (" resume", " archived", " archive")
+            ("resume", "archived", "archive")
         };
-        let hint_line: Line = vec![
-            key_hint::plain(KeyCode::Enter).into(),
-            enter_label.dim(),
-            "  ".dim(),
-            key_hint::plain(KeyCode::Esc).into(),
-            esc_label.dim(),
-            "  ".dim(),
-            key_hint::plain(KeyCode::Tab).into(),
-            tab_label.dim(),
-            "  ".dim(),
-            key_hint::ctrl(KeyCode::Char('a')).into(),
-            archive_label.dim(),
-            "  ".dim(),
-            key_hint::ctrl(KeyCode::Char('c')).into(),
-            " quit".dim(),
-        ]
-        .into();
-        hint_line.render(hint, buf);
+        format!(
+            "enter {enter_label} · esc {esc_label} · tab {tab_label} · ctrl + a \
+             {archive_label} · ctrl + c quit"
+        )
+    }
+
+    /// The title above the list, with the filter it shows beside it while
+    /// the width holds both; else the filter takes the row after it, whole.
+    fn header_lines(&self, width: u16) -> Vec<Line<'static>> {
+        let title = if self.archived {
+            "Archived sessions"
+        } else {
+            "Resume a previous session"
+        };
+        let filter = format!("[{} ←/→]", self.filter.label());
+        let both = Line::from(vec![title.bold().cyan(), "  ".into(), filter.clone().dim()]);
+        if both.width() <= usize::from(width) {
+            return vec![both];
+        }
+        vec![Line::from(title.bold().cyan()), Line::from(filter.dim())]
     }
 
     fn render_list(&self, buf: &mut Buffer, area: Rect, metrics: &ColumnMetrics) {

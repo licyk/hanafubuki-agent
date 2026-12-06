@@ -97,3 +97,54 @@ fn hints_written_after_a_label_start_with_their_keys() {
     assert!(line.spans[1].style.add_modifier.contains(Modifier::BOLD));
     assert!(line.spans[4].style.add_modifier.contains(Modifier::BOLD));
 }
+
+/// Hints pack whole into the rows a width allows: a row ends before the
+/// hint that would not fit, so no key is ever cut from its action.
+#[test]
+fn hints_wrap_between_whole_hints() {
+    let text = "enter resume · esc back · tab archived · ctrl + a archive · ctrl + c quit";
+    let rows = hint_lines(text, 30);
+    assert!(
+        rows.len() > 1,
+        "a 30-column surface needs more than one row"
+    );
+    for row in &rows {
+        assert!(row.width() <= 30, "{} is wider than 30", row.width());
+        let contents: Vec<&str> = row.spans.iter().map(|span| span.content.as_ref()).collect();
+        // A chord reaches a row whole, as one span, never in pieces.
+        for content in &contents {
+            assert!(
+                !content.trim_end().ends_with('+') && content.trim() != "+",
+                "a chord is split: {contents:?}"
+            );
+        }
+    }
+    // Every hint is still there, once.
+    let joined: String = rows
+        .iter()
+        .flat_map(|row| row.spans.iter())
+        .map(|span| span.content.as_ref())
+        .collect();
+    assert_eq!(joined.matches("enter").count(), 1);
+    assert_eq!(joined.matches("ctrl + c").count(), 1);
+    assert!(joined.contains("quit"));
+}
+
+/// Everything that fits stays on one row, so a wide surface is unchanged.
+#[test]
+fn a_wide_surface_keeps_one_row() {
+    let rows = hint_lines("enter resume · esc back", 80);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].width(),
+        hint_line("enter resume · esc back").width()
+    );
+}
+
+/// A hint wider than the surface still occupies a row of its own rather
+/// than vanishing.
+#[test]
+fn a_hint_wider_than_the_surface_still_gets_a_row() {
+    let rows = hint_lines("enter resume · esc back", 5);
+    assert_eq!(rows.len(), 2);
+}

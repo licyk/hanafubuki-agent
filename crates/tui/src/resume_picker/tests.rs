@@ -136,6 +136,30 @@ fn resume_picker_screen_snapshot() {
     assert_snapshot!("resume_picker_screen", snapshot);
 }
 
+/// The keys take the rows they need rather than being cut at the right
+/// edge: a narrow picker shows every one of them, on two rows.
+#[test]
+fn resume_picker_wraps_its_keys_on_a_narrow_screen() {
+    let mut picker = picker_with(rows(3), 3);
+    picker.loaded = true;
+
+    let width: u16 = 46;
+    let height: u16 = 10;
+    let backend = VT100Backend::new(width, height);
+    let mut terminal = Terminal::with_options(backend).expect("terminal");
+    terminal.set_viewport_area(Rect::new(0, 0, width, height));
+
+    {
+        let mut frame = terminal.get_frame();
+        let area = frame.area();
+        picker.render(area, frame.buffer_mut());
+    }
+    terminal.flush().expect("flush");
+
+    let snapshot = terminal.backend().to_string();
+    assert_snapshot!("resume_picker_narrow_wraps_keys", snapshot);
+}
+
 #[test]
 fn page_navigation_uses_view_rows() {
     let mut picker = picker_with(rows(20), 5);
