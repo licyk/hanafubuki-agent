@@ -57,7 +57,7 @@ impl LoginView {
         if let Some(error) = &self.error {
             lines.push(Line::from(format!("The login failed: {error}").red()));
             lines.push(Line::default());
-            lines.push(Line::from("esc closes".dim()));
+            lines.push(crate::key_hint::hint_line("esc closes"));
             return lines;
         }
         match &self.url {

@@ -165,7 +165,7 @@ impl SettingsCenter {
         let items = self.list_items(top);
         let (view, mut list, hint, empty) = match &self.pages[top] {
             Page::Hosted { .. } => {
-                Line::from("esc back".dim()).render(line(bottom), buf);
+                crate::key_hint::hint_line("esc back").render(line(bottom), buf);
                 self.layout = layout;
                 return Some(Rect {
                     y,
