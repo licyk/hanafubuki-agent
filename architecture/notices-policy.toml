@@ -121,6 +121,10 @@ path = "crates/tui/src/key_hint/tests.rs"
 reason = "Tests this project's key style and hint builders, which Codex expresses through its queried terminal colours instead."
 
 [[original]]
+path = "crates/tui/src/bottom_pane/list_selection_view/footer.rs"
+reason = "A selection list's note and keys laid out together, which Codex's list builds inline."
+
+[[original]]
 path = "crates/agent/src/plugins/subagents/service/statuses.rs"
 reason = "The subagents' statuses as the facade lists them, and the facade's interrupt of one; moved out of the service's module."
 

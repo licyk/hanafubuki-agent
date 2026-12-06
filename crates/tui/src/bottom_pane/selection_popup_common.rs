@@ -74,17 +74,6 @@ pub(crate) fn render_menu_surface(area: Rect, buf: &mut Buffer) -> Rect {
     menu_surface_inset(area)
 }
 
-pub(crate) fn wrap_styled_line<'a>(line: &'a Line<'a>, width: u16) -> Vec<Line<'a>> {
-    use crate::wrapping::word_wrap_line;
-    use crate::wrapping::RtOptions;
-
-    let width = width.max(1) as usize;
-    let opts = RtOptions::new(width)
-        .initial_indent(Line::from(""))
-        .subsequent_indent(Line::from(""));
-    word_wrap_line(line, opts)
-}
-
 /// The narrowest description column beside the names. Where the widest
 /// visible name leaves less, every description goes under its name: a
 /// column a character or two wide would stack its text one character a line.

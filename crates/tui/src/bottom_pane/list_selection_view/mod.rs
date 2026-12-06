@@ -15,11 +15,13 @@ use ratatui::widgets::Widget;
 
 use super::selection_popup_common::column_header;
 use super::selection_popup_common::render_menu_surface;
-use super::selection_popup_common::wrap_styled_line;
+mod footer;
+
 use crate::app_event::AppEventSender;
 use crate::key_hint::KeyBinding;
 use crate::render::renderable::ColumnRenderable;
 use crate::render::renderable::Renderable;
+use footer::Footer;
 
 use super::bottom_pane_view::BottomPaneView;
 use super::popup_consts::MAX_POPUP_ROWS;
@@ -100,22 +102,13 @@ pub(crate) struct ListSelectionView {
 }
 
 impl ListSelectionView {
-    /// The rows the keys need at `width`: they wrap whole hint by whole
-    /// hint, so a narrow list keeps every key rather than cutting them.
-    fn footer_hint_rows(&self, width: u16) -> u16 {
-        self.footer_hint
-            .as_ref()
-            .map_or(0, |_| self.footer_hint_lines(width).len().max(1) as u16)
-    }
-
-    /// [`Self::footer_hint`] laid out at `width`: the caller already styled
-    /// it (its keys emphasised), so the wrap keeps each span as it is and
-    /// only decides where the rows end.
-    fn footer_hint_lines(&self, width: u16) -> Vec<Line<'static>> {
-        self.footer_hint
-            .clone()
-            .map(|hint| crate::wrapping::word_wrap_lines([hint], usize::from(width)))
-            .unwrap_or_default()
+    /// The list's footer at `width`: its note and its keys, wrapped.
+    fn footer(&self, width: u16) -> Footer {
+        Footer::new(
+            self.footer_note.clone(),
+            self.footer_hint.clone(),
+            width.saturating_sub(2),
+        )
     }
 
     pub fn new(params: SelectionViewParams, app_event_tx: AppEventSender) -> Self {
@@ -530,14 +523,7 @@ impl Renderable for ListSelectionView {
         if self.is_searchable {
             height = height.saturating_add(1);
         }
-        if let Some(note) = &self.footer_note {
-            let note_width = width.saturating_sub(2);
-            let note_lines = wrap_styled_line(note, note_width);
-            height = height.saturating_add(note_lines.len() as u16);
-        }
-        if self.footer_hint.is_some() {
-            height = height.saturating_add(self.footer_hint_rows(width.saturating_sub(2)));
-        }
+        height = height.saturating_add(self.footer(width).height());
         height
     }
 
@@ -546,15 +532,10 @@ impl Renderable for ListSelectionView {
             return;
         }
 
-        let note_width = area.width.saturating_sub(2);
-        let note_lines = self
-            .footer_note
-            .as_ref()
-            .map(|note| wrap_styled_line(note, note_width));
-        let note_height = note_lines.as_ref().map_or(0, |lines| lines.len() as u16);
-        let hint_lines = self.footer_hint_lines(area.width.saturating_sub(2));
-        let hint_height = hint_lines.len() as u16;
-        let footer_rows = note_height + hint_height;
+        let footer = self.footer(area.width);
+        let note_height = footer.note.len() as u16;
+        let hint_height = footer.hint.len() as u16;
+        let footer_rows = footer.height();
         let [content_area, footer_area] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_rows)]).areas(area);
 
@@ -646,45 +627,33 @@ impl Renderable for ListSelectionView {
             ])
             .areas(footer_area);
 
-            if let Some(lines) = note_lines {
-                let note_area = Rect {
-                    x: note_area.x + 2,
-                    y: note_area.y,
-                    width: note_area.width.saturating_sub(2),
-                    height: note_area.height,
-                };
-                for (idx, line) in lines.iter().enumerate() {
-                    if idx as u16 >= note_area.height {
-                        break;
-                    }
-                    let line_area = Rect {
-                        x: note_area.x,
-                        y: note_area.y + idx as u16,
-                        width: note_area.width,
-                        height: 1,
-                    };
-                    line.clone().render(line_area, buf);
-                }
-            }
+            render_footer_lines(&footer.note, note_area, buf, false);
+            render_footer_lines(&footer.hint, hint_area, buf, true);
+        }
+    }
+}
 
-            if !hint_lines.is_empty() {
-                let hint_x = hint_area.x + 2;
-                let hint_width = hint_area.width.saturating_sub(2);
-                for (offset, line) in hint_lines.iter().enumerate() {
-                    if offset as u16 >= hint_area.height {
-                        break;
-                    }
-                    line.clone().dim().render(
-                        Rect {
-                            x: hint_x,
-                            y: hint_area.y + offset as u16,
-                            width: hint_width,
-                            height: 1,
-                        },
-                        buf,
-                    );
-                }
-            }
+/// The footer's lines in `area`, two columns in from its edge, each on its
+/// own row; `dimmed` for the keys, which the theme shows quieter than the
+/// note.
+fn render_footer_lines(lines: &[Line<'static>], area: Rect, buf: &mut Buffer, dimmed: bool) {
+    let x = area.x + 2;
+    let width = area.width.saturating_sub(2);
+    for (offset, line) in lines.iter().enumerate() {
+        if offset as u16 >= area.height {
+            break;
+        }
+        let row = Rect {
+            x,
+            y: area.y + offset as u16,
+            width,
+            height: 1,
+        };
+        let line = line.clone();
+        if dimmed {
+            line.dim().render(row, buf);
+        } else {
+            line.render(row, buf);
         }
     }
 }
