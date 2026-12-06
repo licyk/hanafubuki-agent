@@ -64,6 +64,30 @@ fn fields() -> Vec<SettingSpec> {
                 },
             )
         },
+        SettingSpec {
+            summary: "How many bytes of UTF-8 one token takes, in thousandths".into(),
+            ..SettingSpec::new(
+                "bytesPerToken",
+                "Bytes per token",
+                SettingKind::Integer {
+                    minimum: Some(1),
+                    maximum: None,
+                },
+            )
+        },
+        SettingSpec {
+            summary: "The tool kinds the endpoint's decoder takes".into(),
+            ..SettingSpec::new(
+                "toolEncoding",
+                "Tool encoding",
+                SettingKind::Choice {
+                    values: vec![
+                        SettingChoice::new("native", "Native"),
+                        SettingChoice::new("functions", "Functions only"),
+                    ],
+                },
+            )
+        },
     ]
 }
 

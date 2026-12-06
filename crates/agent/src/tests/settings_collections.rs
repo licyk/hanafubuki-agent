@@ -4,6 +4,7 @@
 //! model's overrides, the installed plugins, their MCP servers and their
 //! code's settings.
 
+use hanafubuki_agent_config::AgentModelToolEncoding;
 use hanafubuki_agent_config::{ConfigLayers, SettingChange, SettingWriteOp};
 
 use super::packages::{claude_plugin, install, set_enabled, write};
@@ -623,7 +624,12 @@ async fn a_models_overrides_are_added_saved_and_deleted_at_the_revision() {
             Some(&record),
             "add",
             Some(revision(&config)),
-            json!({"contextWindowTokens": 64000, "reasoningEfforts": ["low", "high"]}),
+            json!({
+                "contextWindowTokens": 64000,
+                "reasoningEfforts": ["low", "high"],
+                "bytesPerToken": 3200,
+                "toolEncoding": "functions",
+            }),
         ))
         .await
         .unwrap();
@@ -631,6 +637,11 @@ async fn a_models_overrides_are_added_saved_and_deleted_at_the_revision() {
     let overrides = &models["vendor/model-1"];
     assert_eq!(overrides.context_window_tokens, Some(64000));
     assert_eq!(overrides.reasoning_efforts.as_ref().unwrap().len(), 2);
+    assert_eq!(overrides.bytes_per_token_millis, Some(3_200));
+    assert_eq!(
+        overrides.tool_encoding,
+        Some(AgentModelToolEncoding::Functions)
+    );
 
     let stale = service
         .run_settings_action(action(
@@ -660,7 +671,12 @@ async fn a_models_overrides_are_added_saved_and_deleted_at_the_revision() {
             Some(&record),
             "save",
             Some(revision(&config)),
-            json!({"contextWindowTokens": null, "imageInput": "unsupported"}),
+            json!({
+                "contextWindowTokens": null,
+                "imageInput": "unsupported",
+                "bytesPerToken": null,
+                "toolEncoding": null,
+            }),
         ))
         .await
         .unwrap();
@@ -668,6 +684,11 @@ async fn a_models_overrides_are_added_saved_and_deleted_at_the_revision() {
     let saved = &collection(&catalog, "providerModels").records[0];
     assert_eq!(saved.id, record);
     assert!(!saved.values.contains_key("contextWindowTokens"));
+    assert!(!saved.values.contains_key("bytesPerToken"));
+    assert!(!saved.values.contains_key("toolEncoding"));
+    let cleared = &config.providers().unwrap().providers[0].models["vendor/model-1"];
+    assert_eq!(cleared.bytes_per_token_millis, None);
+    assert_eq!(cleared.tool_encoding, None);
     assert_eq!(
         saved.values["imageInput"],
         SettingValue::Text("unsupported".into())
