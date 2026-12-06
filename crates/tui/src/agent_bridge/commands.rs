@@ -394,10 +394,7 @@ impl AgentBridge {
             {
                 return session.cwd.clone();
             }
-            match page.next_cursor {
-                Some(cursor) => request.cursor = Some(cursor),
-                None => return None,
-            }
+            request.cursor = Some(page.next_cursor?);
         }
     }
 

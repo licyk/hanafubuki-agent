@@ -113,6 +113,10 @@ path = "crates/tui/src/app/workspace/panes/snapshot/tests.rs"
 reason = "Tests the snapshot above."
 
 [[original]]
+path = "crates/tui/src/cwd_prompt/tests.rs"
+reason = "Tests this project's directory prompt, whose keys and choices Codex's prompt does not share."
+
+[[original]]
 path = "crates/agent/src/plugins/subagents/service/statuses.rs"
 reason = "The subagents' statuses as the facade lists them, and the facade's interrupt of one; moved out of the service's module."
 
