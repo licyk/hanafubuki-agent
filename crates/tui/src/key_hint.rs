@@ -125,8 +125,12 @@ pub(crate) fn hint_line(text: &str) -> Line<'static> {
             spans.push(dimmed(" · "));
         }
         match hint.split_once(' ') {
-            Some((keys, action)) => spans.extend(hint_spans(keys, action)),
-            None => spans.extend(key_label_spans(hint)),
+            // A part that does not open with a key is prose a surface wrote
+            // beside its hints (`models.dev can fill these: /config …`), and
+            // stays dim whole rather than reading `models.dev` as a key.
+            Some((keys, action)) if looks_like_keys(keys) => spans.extend(hint_spans(keys, action)),
+            None if looks_like_keys(hint) => spans.extend(key_label_spans(hint)),
+            _ => spans.push(dimmed(hint)),
         }
     }
     Line::from(spans)
@@ -137,6 +141,41 @@ fn dimmed(text: &str) -> Span<'static> {
         text.to_owned(),
         Style::default().add_modifier(Modifier::DIM),
     )
+}
+
+/// Whether `part` can be a key label: short, and shaped like one. A written
+/// hint names at most a chord (`ctrl + a`, `shift + tab`), a slash-joined run
+/// of alternatives (`↑/↓`, `v/V`, `arrows/hjkl/w/b/e`), or one named key.
+fn looks_like_keys(part: &str) -> bool {
+    const NAMED: [&str; 12] = [
+        "esc",
+        "enter",
+        "tab",
+        "space",
+        "backspace",
+        "delete",
+        "insert",
+        "home",
+        "end",
+        "pgup",
+        "pgdn",
+        "shift + tab",
+    ];
+    if part.is_empty() || part.len() > 32 {
+        return false;
+    }
+    let lowered = part.to_ascii_lowercase();
+    if NAMED.contains(&lowered.as_str()) {
+        return true;
+    }
+    if let Some((modifier, key)) = lowered.rsplit_once(" + ") {
+        return matches!(modifier, "ctrl" | "alt" | "shift")
+            && !key.is_empty()
+            && !key.contains(' ');
+    }
+    lowered
+        .split('/')
+        .all(|key| !key.is_empty() && !key.contains(' ') && !key.contains('.'))
 }
 
 pub(crate) fn has_ctrl_or_alt(mods: KeyModifiers) -> bool {

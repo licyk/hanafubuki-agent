@@ -62,3 +62,20 @@ fn a_part_of_keys_alone_is_keys_alone() {
     assert_eq!(line.spans.len(), 1);
     assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
 }
+
+/// Prose a surface writes beside its hints is no key: `models.dev` takes no
+/// emphasis, so a sentence cannot be mistaken for a chord.
+#[test]
+fn prose_beside_the_hints_stays_dim() {
+    let line =
+        hint_line("enter choose · esc back · models.dev can fill these: /config modelMetadata");
+    let prose = line
+        .spans
+        .iter()
+        .find(|span| span.content.starts_with("models.dev"))
+        .expect("the sentence is kept");
+    assert!(prose.style.add_modifier.contains(Modifier::DIM));
+    assert!(!prose.style.add_modifier.contains(Modifier::BOLD));
+    // The hints before it are still keys.
+    assert!(line.spans[0].style.add_modifier.contains(Modifier::BOLD));
+}

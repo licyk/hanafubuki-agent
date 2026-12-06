@@ -5,7 +5,6 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
@@ -26,7 +25,7 @@ pub(crate) fn notes(detail: Option<String>, hint: String) -> Vec<Line<'static>> 
     detail
         .map(Line::from)
         .into_iter()
-        .chain([Line::from(hint.dim())])
+        .chain([crate::key_hint::hint_line(&hint)])
         .collect()
 }
 
