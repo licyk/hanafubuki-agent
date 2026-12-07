@@ -164,6 +164,42 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn mcp_snapshot(
+        &self,
+        _session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot> {
+        Box::pin(async move {
+            let snapshot = self.service.mcp_snapshot().await?;
+            serde_json::from_value(snapshot).map_err(|error| error.to_string())
+        })
+    }
+
+    fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>> {
+        Box::pin(async move {
+            let status = self.service.packages().await?;
+            serde_json::from_value(
+                status
+                    .get("packages")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Array(Vec::new())),
+            )
+            .map_err(|error| error.to_string())
+        })
+    }
+
+    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>> {
+        Box::pin(async move {
+            let status = self.service.packages().await?;
+            serde_json::from_value(
+                status
+                    .get("marketplaces")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Array(Vec::new())),
+            )
+            .map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

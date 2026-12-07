@@ -106,9 +106,10 @@ pub(crate) enum PluginsReply {
 impl AgentBridge {
     pub(super) fn plugins_call(&mut self, call: PluginsCall) -> Option<TurnUpdate> {
         let safe_mode = self.slot.status().safe_mode;
+        let backend = self.backend.clone();
         self.spawn(move |agent| async move {
             let done = run(&agent, call).await;
-            let state = load(&agent, safe_mode).await;
+            let state = load(backend, safe_mode).await;
             let reply = match (done, state) {
                 (Ok(done), Ok(state)) => PluginsReply::Loaded {
                     state: Box::new(state),
@@ -307,11 +308,20 @@ async fn installed(agent: &AgentHandle, id: String) -> Result<Option<PluginsDone
     }))
 }
 
-async fn load(agent: &AgentHandle, safe_mode: bool) -> Result<PluginsState, String> {
+/// What the browser lists, read from whichever Agent the interface drives:
+/// its packages, the marketplaces they come from and its plugin rows.
+async fn load(
+    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
+    safe_mode: bool,
+) -> Result<PluginsState, String> {
+    let packages = backend.packages().await?;
+    let marketplaces = backend.marketplaces().await?;
+    let builtins = backend.plugin_status().await?;
     Ok(PluginsState {
-        packages: agent.packages().await?,
-        marketplaces: agent.marketplaces().await?,
-        builtins: agent.plugin_status(),
+        packages,
+        marketplaces,
+        builtins: serde_json::from_value(builtins)
+            .map_err(|error| format!("the plugin rows were not understood: {error}"))?,
         safe_mode,
     })
 }

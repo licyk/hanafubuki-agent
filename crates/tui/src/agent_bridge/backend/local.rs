@@ -174,6 +174,26 @@ impl AgentBackend for Local {
         Box::pin(async move { catalog })
     }
 
+    fn mcp_snapshot(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot> {
+        Box::pin(async move {
+            // A session's own servers are the ones this Agent serves; the
+            // snapshot the page shows is the same one either way.
+            let _ = session_id;
+            self.agent.mcp_snapshot().await
+        })
+    }
+
+    fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>> {
+        Box::pin(async move { self.agent.packages().await })
+    }
+
+    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>> {
+        Box::pin(async move { self.agent.marketplaces().await })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

@@ -59,16 +59,22 @@ impl fmt::Debug for McpReply {
 impl AgentBridge {
     pub(super) fn mcp_call(&mut self, call: McpCall) {
         match call {
-            McpCall::Report => self.spawn(move |agent| async move {
-                Ok(Some(update(
-                    agent
-                        .mcp_snapshot()
-                        .await
-                        .map_or_else(McpReply::Failed, |snapshot| {
-                            McpReply::Report(Box::new(snapshot))
-                        }),
-                )))
-            }),
+            McpCall::Report => {
+                // The servers the driven Agent has are the ones the page
+                // reports, so a peer's are shown as this machine's would be.
+                let backend = self.backend.clone();
+                let session = self.session_id;
+                self.spawn(move |_agent| async move {
+                    Ok(Some(update(
+                        backend
+                            .mcp_snapshot(session)
+                            .await
+                            .map_or_else(McpReply::Failed, |snapshot| {
+                                McpReply::Report(Box::new(snapshot))
+                            }),
+                    )))
+                })
+            }
             McpCall::Login(server_id) => self.mcp_login(server_id),
             // Dropping the sender ends the login's wait.
             McpCall::CancelLogin => self.mcp_login = None,

@@ -108,6 +108,19 @@ pub(crate) trait AgentBackend: Send + Sync {
         session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot>;
 
+    /// The MCP servers' status, which the MCP page reports.
+    fn mcp_snapshot(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot>;
+
+    /// The installed packages and the marketplaces they come from, which the
+    /// plugin browser lists.
+    fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>>;
+
+    /// The marketplaces those packages come from.
+    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
+
     /// Answers an approval the turn asked for.
     fn resolve_approval(
         &self,
