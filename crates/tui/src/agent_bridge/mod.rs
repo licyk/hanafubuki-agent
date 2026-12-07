@@ -21,7 +21,7 @@
 //! [`AgentReply`].
 
 mod agents;
-pub(crate) mod backend;
+pub mod backend;
 mod background;
 mod catalog;
 mod center_reads;
@@ -67,8 +67,6 @@ use hanafubuki_agent::{
     ModelReasoningEffort, SkillCatalogSnapshot,
 };
 use tokio::sync::oneshot;
-
-pub(crate) use backend::connect_in_process;
 
 use crate::app_event::{AppEvent, AppEventSender, Op};
 pub(crate) use background::BackgroundSink;

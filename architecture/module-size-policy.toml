@@ -29,3 +29,34 @@ function = "prepare_operation"
 ceiling = 272
 reason = "Over the limit when the limit was introduced; not yet reviewed for shortening."
 
+# The two backends are one trait's implementations. Every method is two or
+# three lines that name one facade call or one protocol call, and splitting
+# them by topic would put one trait across several files: a reader asking
+# "what can a backend do" would have to open all of them, and adding a method
+# would mean choosing a file. They are listed at the size they were reviewed
+# at, so growth still fails.
+[[exceptions]]
+path = "crates/tui/src/agent_bridge/backend/local.rs"
+ceiling = 664
+reason = "The local backend's whole trait implementation: one small body a method, no topic to split on that would not split the trait itself."
+
+[[exceptions]]
+path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
+ceiling = 754
+reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one."
+
+# Both are one `match` over every command the interface has, which is what the
+# length is: one arm a command, in the order the command table lists them. A
+# split would need a second dispatch to choose between the halves.
+[[exceptions]]
+path = "crates/tui/src/agent_bridge/commands.rs"
+function = "AgentBridge::run_command"
+ceiling = 203
+reason = "An exhaustive dispatch over the interface's commands; one arm each, no catch-all."
+
+[[exceptions]]
+path = "crates/tui/src/agent_bridge/sessions.rs"
+function = "AgentBridge::run_session_call"
+ceiling = 202
+reason = "The same, over the session commands' calls."
+

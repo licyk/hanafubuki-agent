@@ -36,6 +36,11 @@ pub struct TuiEvents {
 }
 
 impl TuiEvents {
+    /// The loop's sender, for a host that produces events of its own.
+    pub(crate) fn sender(&self) -> AppEventSender {
+        self.sender.clone()
+    }
+
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let (sender, receiver) = channel();
@@ -65,7 +70,10 @@ impl TuiEvents {
 }
 
 /// How the interface starts.
-#[derive(Clone, Debug, Default)]
+///
+/// Not `Debug`: a backend is a live connection, and printing one says
+/// nothing a reader could use.
+#[derive(Clone, Default)]
 pub struct TuiOptions {
     /// Submitted as the first message.
     pub prompt: Option<String>,
@@ -84,6 +92,12 @@ pub struct TuiOptions {
     /// A newer release an earlier check found, shown from the first frame.
     pub update_notice: Option<TuiUpdateNotice>,
     pub maintenance: Option<crate::TuiMaintenance>,
+    /// Where the interface's calls go. `None` drives this machine's Agent
+    /// through the facade; a host that reaches it another way — over the
+    /// app-server protocol in its own process, or a peer's — hands its own
+    /// here and the interface asks it everything it would have asked the
+    /// facade.
+    pub backend: Option<Arc<dyn crate::TuiBackend>>,
 }
 
 /// Which session `hanafubuki-agent resume` reopens.
@@ -107,47 +121,25 @@ pub fn run(
     agent: &AgentHandle,
     options: TuiOptions,
 ) -> Result<Option<AgentSessionId>, String> {
-    // `HANAFUBUKI_TUI_IN_PROCESS` puts the interface's own Agent behind the
-    // app-server protocol, with the frames on channels: the same code a peer
-    // goes through, so a capability the protocol does not carry shows up in a
-    // local run instead of on another machine.
-    let in_process = matches!(
-        std::env::var("HANAFUBUKI_TUI_IN_PROCESS"),
-        Ok(value) if value != "0"
-    );
-    let bridge = if in_process {
-        let served = hanafubuki_agent_app_server::AppServerOptions {
-            server: hanafubuki_agent_app_server_protocol::ServerInfo {
-                name: "hanafubuki-agent".to_string(),
-                version: env!("CARGO_PKG_VERSION").to_string(),
-            },
-        };
-        let remote = agent
-            .runtime()
-            .block_on(crate::agent_bridge::connect_in_process(
-                agent.service(),
-                served,
-                hanafubuki_agent::RemoteConfig::default(),
-                events.sender.clone(),
-            ))
-            .map_err(|failure| failure.to_string())?
-            .map_err(|error| format!("the in-process Agent was not reached: {error}"))?;
-        AgentBridge::with_backend(
+    // A host that reaches the Agent another way — over the app-server
+    // protocol in its own process, or a peer's — hands the backend in; the
+    // interface never builds one, so it needs no crate that could.
+    let bridge = match options.backend.clone() {
+        Some(backend) => AgentBridge::with_backend(
             runtime.clone(),
             agent.clone(),
             options.model.clone(),
             options.role.clone(),
             events.sender.clone(),
-            remote,
-        )
-    } else {
-        AgentBridge::new(
+            backend,
+        ),
+        None => AgentBridge::new(
             runtime.clone(),
             agent.clone(),
             options.model.clone(),
             options.role.clone(),
             events.sender.clone(),
-        )
+        ),
     };
     let model_override = options.model.is_some();
     let mut resumed = None;

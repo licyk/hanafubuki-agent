@@ -61,6 +61,12 @@ pub(crate) struct GlobalArgs {
     /// scrollback, off the alternate screen.
     #[arg(long, global = true)]
     pub(crate) no_alt_screen: bool,
+    /// Drives this machine's Agent through the `app-server` protocol in this
+    /// same process, the way the interface drives a peer's: a capability the
+    /// protocol does not carry then shows up here rather than on another
+    /// machine.
+    #[arg(long, global = true)]
+    pub(crate) in_process: bool,
     /// Starts the Agent in safe mode: only its core runs, with no plugin
     /// row (`disabledPlugins` is unchanged) and no installed plugin's
     /// content.

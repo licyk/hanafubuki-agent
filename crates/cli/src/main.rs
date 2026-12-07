@@ -8,6 +8,7 @@ mod config;
 mod doctor;
 mod exec;
 mod exit;
+mod in_process;
 mod interactive;
 mod mcp;
 mod memory;

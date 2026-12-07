@@ -509,8 +509,12 @@ path = "crates/tui/src/agent_bridge/backend/mod.rs"
 reason = "Where the interface's calls go — this machine's Agent or one driven over the app-server protocol. Codex drives one Agent in-process and has no peer."
 
 [[original]]
-path = "crates/tui/src/agent_bridge/backend/remote.rs"
+path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
 reason = "An Agent on another machine reached over the app-server protocol, with its session ids renumbered into the interface's own space. Codex drives only its own in-process Agent."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/remote/files.rs"
+reason = "The peer's file system as the interface reads it: its roots, one document, one directory. Codex's `fs/*` methods serve the same, from a server in its own process."
 
 [[original]]
 path = "crates/tui/src/agent_bridge/remote_session.rs"

@@ -10,11 +10,9 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
-mod inprocess;
 mod local;
 pub(crate) mod remote;
 
-pub(crate) use inprocess::connect as connect_in_process;
 pub(crate) use local::Local;
 pub(crate) use remote::{forward, Remote};
 
@@ -30,11 +28,13 @@ use hanafubuki_agent::{
 
 /// A future the backend returns, boxed so the trait stays object-safe: the
 /// interface holds one `Arc<dyn AgentBackend>`.
-pub(crate) type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
+/// A backend's answer, boxed so the trait stays object-safe: the interface
+/// holds one `Arc<dyn TuiBackend>`.
+pub type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
 /// How a review ended, as a backend can tell it apart: a cancellation is the
 /// person's interrupt, not a failure, and a review that cannot run says why.
-pub(crate) enum ReviewRun {
+pub enum ReviewRun {
     Finished(Box<hanafubuki_agent::AgentReviewOutput>),
     Cancelled,
     Unavailable(String),
@@ -95,7 +95,7 @@ pub(crate) fn contribution_result(
 }
 
 /// What the interface asks of whichever Agent it drives.
-pub(crate) trait AgentBackend: Send + Sync {
+pub trait AgentBackend: Send + Sync {
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.

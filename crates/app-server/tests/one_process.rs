@@ -10,13 +10,98 @@ use hanafubuki_agent::test_support::{
 };
 use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
 use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
+use hanafubuki_agent_app_server_protocol::frame::LineDecoder;
 use hanafubuki_agent_app_server_protocol::frame::{Frame, RequestId};
 use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
-    ClientCapabilities, ContentBlock, InitializeParams, SessionCreateResult, SessionEventParams,
-    SessionPromptParams, SessionPromptResult,
+    ClientCapabilities, ContentBlock, InitializeParams, ServerInfo, SessionCreateResult,
+    SessionEventParams, SessionPromptParams, SessionPromptResult,
 };
+use hanafubuki_agent_plugin_remote::CarrierMessage as Message;
 use serde_json::Value;
+
+/// The same Agent and the same protocol over a different carrier: channels of
+/// `Message`s rather than frames. It is the path `hanafubuki-agent-cli`'s
+/// `--in-process` takes, and the one a host that drives its own Agent through
+/// the protocol uses — so it is tested where the protocol is, not where the
+/// one command that turns it on lives.
+#[tokio::test]
+async fn a_client_over_channels_reaches_the_agent_in_this_process() {
+    use hanafubuki_agent::{AgentCancellationToken, RemoteAgentService, RemoteConfig};
+
+    let (service, _paths, _config) =
+        service_with_host("app-server-channels", test_host, |_, config| {
+            configure_test_provider(config, "http://127.0.0.1:1", None);
+        });
+    let options = AppServerOptions {
+        server: ServerInfo {
+            name: "hanafubuki-agent".to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+        },
+    };
+
+    // The server reads frames; the client writes lines. These two carry
+    // between the representations.
+    let (to_server, mut server_inbound) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    let (from_server, client_reads) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    let (frames_in, carrier_inbound) = tokio::sync::mpsc::unbounded_channel::<Frame>();
+    let (carrier_outbound, mut frames_out) = tokio::sync::mpsc::unbounded_channel::<Frame>();
+
+    tokio::spawn(async move {
+        let mut decoder = LineDecoder::new();
+        while let Some(message) = server_inbound.recv().await {
+            let Message::Text(text) = message else {
+                continue;
+            };
+            let (completed, _skipped) = decoder.push(text.as_str().as_bytes());
+            for frame in completed {
+                if frames_in.send(frame).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(frame) = frames_out.recv().await {
+            let Ok(line) = frame.to_line() else {
+                continue;
+            };
+            if from_server.send(Message::Text(line.into())).is_err() {
+                return;
+            }
+        }
+    });
+
+    let serving = tokio::spawn(async move {
+        let mut server = AppServer::new(Arc::new(service), options);
+        let carrier = hanafubuki_agent_app_server::transport::Carrier {
+            inbound: carrier_inbound,
+            outbound: carrier_outbound,
+            running: Box::pin(std::future::pending()),
+        };
+        let _ = server.serve(carrier).await;
+    });
+
+    let client =
+        RemoteAgentService::rejecting(RemoteConfig::default(), AgentCancellationToken::default());
+    let connection = client
+        .connect_over(client_reads, to_server, "in-process")
+        .await
+        .expect("the in-process Agent was reached");
+    assert_eq!(connection.server.name, "hanafubuki-agent");
+
+    // What the server answers about the Agent itself, which needs no turn.
+    let roles = client
+        .roles()
+        .await
+        .expect("the roles were read over the channels");
+    assert!(
+        roles.as_array().is_some_and(|roles| !roles.is_empty()),
+        "`default` is always a role: {roles}"
+    );
+
+    serving.abort();
+}
 
 /// A client of the protocol: it sends requests and reads what comes back.
 struct Client {

@@ -26,6 +26,37 @@ use std::future::Future;
 
 mod files;
 
+/// A backend over a connection the host already made: it subscribes to the
+/// connection's events and hands them into `events`' loop, which is what the
+/// interface reads. A host that reaches the Agent another way — over the
+/// app-server protocol in its own process, or a peer's — builds its
+/// `RemoteAgentService`, connects it, and hands it here.
+pub fn over_connection(
+    service: Arc<RemoteAgentService>,
+    events: &mut crate::TuiEvents,
+    runtime: &hanafubuki_agent::AgentRuntime,
+) -> Result<Arc<dyn AgentBackend>, String> {
+    let subscribed = service
+        .subscribe()
+        .map_err(|error| format!("the connection's events: {error}"))?;
+    let remote = Arc::new(Remote::new(service));
+    // The pump is a task; it runs on the Agent's runtime, not the caller's
+    // thread, which a host calling this at startup does not have one on.
+    let sender = events.sender();
+    let pumping = remote.clone();
+    let handle = runtime
+        .slot()
+        .agent()
+        .map_err(|error| error.to_string())?
+        .runtime()
+        .handle()
+        .clone();
+    handle.block_on(async move {
+        forward(subscribed, pumping, sender);
+    });
+    Ok(remote)
+}
+
 /// The Agent one `remote` row reaches.
 pub(crate) struct Remote {
     service: Arc<RemoteAgentService>,

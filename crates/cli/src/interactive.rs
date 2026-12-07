@@ -71,6 +71,26 @@ pub(crate) fn run(
             .unwrap_or_default(),
     };
     let result = standalone.start().and_then(|agent| {
+        let mut events = events;
+        // `--in-process` builds the backend before the interface starts, on
+        // the Agent's runtime: the connection is what the interface drives.
+        let backend = if global.in_process {
+            let service = agent.service();
+            let connected = agent
+                .runtime()
+                .block_on(crate::in_process::backend(service))
+                .map_err(|failure| Failure::new(failure.to_string()))?
+                .map_err(Failure::new)?;
+            let backend = hanafubuki_agent_tui::backend_over_connection(
+                connected,
+                &mut events,
+                &standalone.runtime,
+            )
+            .map_err(Failure::new)?;
+            Some(backend)
+        } else {
+            None
+        };
         let options = TuiOptions {
             prompt,
             model: global.model.clone(),
@@ -80,6 +100,7 @@ pub(crate) fn run(
             no_alt_screen: global.no_alt_screen,
             update_notice,
             maintenance: Some(maintenance(global.clone(), events.update_notifier())),
+            backend,
         };
         hanafubuki_agent_tui::run(events, &standalone.runtime, &agent, options)
             .map_err(Failure::new)
