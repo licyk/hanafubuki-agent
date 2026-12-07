@@ -293,9 +293,17 @@ impl Harness {
 
     /// Down in the settings center until the selected row is `label`, then
     /// up when it is above.
+    ///
+    /// The walk is bounded by the screen no longer changing rather than by a
+    /// count of keystrokes: the settings center grows a tab or a row every so
+    /// often, and a fixed 80 steps quietly became too few to reach the rows
+    /// past the middle — which failed on a runner and not here.
     fn select_setting(&mut self, label: &str) {
         let selected = format!("› {label}");
-        for step in 0..160 {
+        // Down to the end of the list, then up until the row is found: the
+        // list grows, so how far down it is cannot be a fixed number.
+        let mut previous = String::new();
+        for _ in 0..400 {
             self.app.draw(&mut self.tui).unwrap();
             let screen = self.screen();
             if screen
@@ -304,11 +312,23 @@ impl Harness {
             {
                 return;
             }
-            self.key(if step < 80 {
-                KeyCode::Down
-            } else {
-                KeyCode::Up
-            });
+            // Nothing moved: this is the last row.
+            if screen == previous {
+                break;
+            }
+            previous = screen;
+            self.key(KeyCode::Down);
+        }
+        for _ in 0..400 {
+            self.app.draw(&mut self.tui).unwrap();
+            let screen = self.screen();
+            if screen
+                .lines()
+                .any(|line| line.trim_start().starts_with(&selected))
+            {
+                return;
+            }
+            self.key(KeyCode::Up);
         }
         panic!("no row {label}:\n{}", self.screen());
     }
