@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use hanafubuki_agent_host::FaultPoint;
 use hanafubuki_agent_kernel::{AgentError, AgentSessionId};
+use hanafubuki_agent_plugin_remote::RemoteAgentService;
 
 use super::AgentApplicationService;
 use crate::plugins::{
@@ -184,6 +185,18 @@ impl AgentApplicationService {
         self.feature(TITLES_PLUGIN, |titles: Arc<TitleService>| async move {
             titles.suggest(session_id).await
         })
+        .await
+    }
+
+    /// The API onto the agent this machine drives, for this call only:
+    /// `FeatureUnavailable` while the `remote` row is not running, so a host
+    /// does not reach a connection the row has not made. A caller keeps no
+    /// `Arc` across calls, since a retried row provides a new instance.
+    pub async fn remote_agent(&self) -> Result<Arc<RemoteAgentService>, AgentError> {
+        self.feature(
+            hanafubuki_agent_plugin_remote::REMOTE_PLUGIN,
+            |remote: Arc<RemoteAgentService>| async move { Ok(remote) },
+        )
         .await
     }
 

@@ -113,6 +113,12 @@ pub use hanafubuki_agent_packages::{
 pub use hanafubuki_agent_plugin_packages::{
     GuestExitCause, GuestExitReport, GuestState, GuestStatus,
 };
+pub use hanafubuki_agent_plugin_remote::{
+    ApprovalDecider, ApprovalOutcome, ApprovalRequest as RemoteApprovalRequest, PromptReceipt,
+    QueryOutcome, RejectAll, RemoteAgentService, RemoteConfig, RemoteConnection, RemoteEvent,
+    RemoteMode, ServerInfo, TunnelPhase, TunnelState, REMOTE_AGENT_SERVICE, REMOTE_CONFIG_KEYS,
+    REMOTE_PLUGIN, TOKEN_ENVIRONMENT,
+};
 pub use host::{
     agent_plugin_descriptors, AgentPluginContextContribution, AgentPluginContributions,
     AgentPluginDescriptor, AgentPluginEventSink, AgentPluginGroup, AgentPluginLock,

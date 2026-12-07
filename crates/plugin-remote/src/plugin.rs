@@ -1,6 +1,12 @@
-//! The `remote` row: provides the [`RemoteAgentService`] under `remoteAgent`
-//! and a scoped worker that keeps the connection up, reconnecting after a
-//! drop until the plugin stops.
+//! The `remote` row: provides the [`RemoteAgentService`] under the row's own
+//! name and under `remoteAgent`, and a scoped worker that keeps the
+//! connection up, reconnecting after a drop until the plugin stops.
+//!
+//! Two keys, one instance: `remoteAgent` is the name a host's plugin reads
+//! from its context, and the row's own name is what a caller outside kardia
+//! resolves it by (`ModuleHost::service` reads the live binding under the
+//! row's name, as it does for every other row's service). The facade's
+//! `remote_agent` uses the second.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,7 +40,9 @@ pub fn remote_plugin(
                 answerer,
                 CancellationToken::default(),
             );
-            ctx.provide_arc_as(REMOTE_AGENT_SERVICE, Arc::new(service.clone()))?;
+            let provided = Arc::new(service.clone());
+            ctx.provide_arc_as(REMOTE_AGENT_SERVICE, provided.clone())?;
+            ctx.provide_arc_as(REMOTE_PLUGIN, provided)?;
             // The connection outlives a single request: the worker opens it,
             // reconnects after a drop, and is cancelled when the row stops.
             let connection = service.clone();
@@ -61,7 +69,7 @@ pub fn remote_plugin(
         }
     })
     .name(REMOTE_PLUGIN)
-    .provides([REMOTE_AGENT_SERVICE])
+    .provides([REMOTE_AGENT_SERVICE, REMOTE_PLUGIN])
     .inject(Inject::new().with(PluginFaults::NAME))
 }
 
