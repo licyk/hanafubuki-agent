@@ -589,8 +589,13 @@ impl AgentBridge {
                 TurnUpdate::Goal(reply) => self.goal_reply(reply),
                 // The modes the Agent now holds are the status line's, read
                 // once the write came back rather than before it.
-                TurnUpdate::Session(SessionReply::PermissionModeSet(_))
-                | TurnUpdate::Session(SessionReply::PresetSet(..)) => {
+                TurnUpdate::Session(SessionReply::PermissionModeSet(mode)) => {
+                    self.status.permission_mode = Some(mode);
+                    self.send_session_status();
+                    Some(*update)
+                }
+                TurnUpdate::Session(SessionReply::PresetSet(mode, _)) => {
+                    self.status.permission_mode = Some(mode);
                     self.send_session_status();
                     Some(*update)
                 }

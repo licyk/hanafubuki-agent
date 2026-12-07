@@ -456,6 +456,14 @@ impl AgentBackend for Local {
         })
     }
 
+    fn read_snapshot(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let result = self.agent.snapshot(session_id);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
     fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
         Box::pin(async move {
             self.agent

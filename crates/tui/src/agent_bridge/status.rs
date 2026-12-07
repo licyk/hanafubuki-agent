@@ -68,7 +68,8 @@ pub(crate) struct UsageSummary {
 #[derive(Default)]
 pub(super) struct StatusCache {
     session_id: Option<AgentSessionId>,
-    permission_mode: Option<AgentPermissionMode>,
+    /// The session's own mode, once something read or wrote it.
+    pub(super) permission_mode: Option<AgentPermissionMode>,
     goal: Option<AgentGoal>,
 }
 
@@ -76,21 +77,19 @@ impl AgentBridge {
     /// The session's status now; `None` with no session, or when it cannot
     /// be read (the line keeps what it shows).
     pub(super) fn session_status(&self) -> Option<TurnUpdate> {
-        // The status line reads this machine's snapshot and its background
-        // work; a peer's session is not here, so the line stays as it is.
-        if self.backend.is_remote() {
-            return None;
-        }
         let session_id = self.session_id?;
-        let snapshot = self.agent.snapshot(session_id).ok()?;
+        // The session is the driven Agent's, so its snapshot is read there.
+        // A peer's background work is the peer's own, and this machine cannot
+        // ask its status (`background_status` below); everything else the
+        // line shows travels with the session.
+        let snapshot = super::workspace::block_on_backend(&self.agent, {
+            let backend = self.backend.clone();
+            move || async move { backend.read_snapshot(session_id).await }
+        })
+        .ok()?;
         let selected = snapshot.selected_model();
         let cache = Some(&self.status).filter(|cache| cache.session_id == Some(session_id));
-        let permission_mode = self
-            .agent
-            .session_permission_mode(session_id)
-            .ok()
-            .flatten()
-            .or_else(|| cache.and_then(|cache| cache.permission_mode));
+        let permission_mode = cache.and_then(|cache| cache.permission_mode);
         let task_progress = snapshot.task_plan.as_ref().map(|plan| {
             let done = plan
                 .plan
@@ -100,7 +99,11 @@ impl AgentBridge {
             (done, plan.plan.len())
         });
         let root = self.workspace_roots().into_iter().next();
-        let background = self.agent.background_status(session_id).ok();
+        // A peer's background work is the peer's, and its wakes are its own
+        // to take: the line says nothing about it there.
+        let background = (!self.backend.is_remote())
+            .then(|| self.agent.background_status(session_id).ok())
+            .flatten();
         let tree_background = if snapshot.parent_session_id.is_some() {
             super::subagents::navigation_root(&self.agent, session_id)
                 .ok()

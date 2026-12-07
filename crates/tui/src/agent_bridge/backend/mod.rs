@@ -294,6 +294,13 @@ pub(crate) trait AgentBackend: Send + Sync {
         &self,
     ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>>;
 
+    /// The session as the driven Agent has it now, which the status line
+    /// reads: a peer's session is as much a session as this machine's.
+    fn read_snapshot(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
     /// The memory store's status, and a session's contribution to it, which
     /// the Memory tab reports and changes.
     fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus>;

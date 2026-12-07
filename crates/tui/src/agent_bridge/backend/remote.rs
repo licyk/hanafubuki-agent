@@ -535,6 +535,18 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn read_snapshot(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move {
+            let mut snapshot: AgentSessionRuntimeSnapshot = decode(service.snapshot(peer?).await?)?;
+            snapshot.id = session_id;
+            Ok(snapshot)
+        })
+    }
+
     fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
         let service = self.service.clone();
         Box::pin(async move { decode(service.memory_status().await?) })
