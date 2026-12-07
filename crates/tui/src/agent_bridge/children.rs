@@ -121,16 +121,23 @@ impl AgentBridge {
         decision: ApprovalUserDecision,
     ) -> Option<Option<TurnUpdate>> {
         let asked = self.children.approvals.remove(&request_id)?;
-        let answered = self.agent.resolve_approval(
-            asked.child,
-            asked.turn_id,
-            asked.generation,
-            request_id,
-            decision,
-        );
-        Some(answered.err().map(|error| {
-            TurnUpdate::Error(format!("the subagent's approval was not answered: {error}"))
-        }))
+        // A subagent is a session of the driven Agent, so its answer goes to
+        // that Agent like the session's own does.
+        let backend = self.backend.clone();
+        self.spawn_with(move |runtime| async move {
+            let _ = runtime;
+            backend
+                .resolve_approval(
+                    asked.child,
+                    asked.turn_id,
+                    asked.generation,
+                    request_id,
+                    decision,
+                )
+                .await
+                .map_err(|error| format!("the subagent's approval was not answered: {error}"))
+        });
+        Some(None)
     }
 
     /// Answers a subagent's question shown in the parent; the answers back
@@ -143,16 +150,21 @@ impl AgentBridge {
         let Some(asked) = self.children.questions.remove(&request_id) else {
             return Err(answers);
         };
-        let answered = self.agent.resolve_user_input(
-            asked.child,
-            asked.turn_id,
-            asked.generation,
-            request_id,
-            answers,
-        );
-        Ok(answered.err().map(|error| {
-            TurnUpdate::Error(format!("the subagent's question was not answered: {error}"))
-        }))
+        let backend = self.backend.clone();
+        self.spawn_with(move |runtime| async move {
+            let _ = runtime;
+            backend
+                .resolve_user_input(
+                    asked.child,
+                    asked.turn_id,
+                    asked.generation,
+                    request_id,
+                    answers,
+                )
+                .await
+                .map_err(|error| format!("the subagent's question was not answered: {error}"))
+        });
+        Ok(None)
     }
 
     /// The session's turn ended, which closes what is shown: what the

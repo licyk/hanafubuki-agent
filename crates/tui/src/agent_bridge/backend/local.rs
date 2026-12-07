@@ -474,6 +474,62 @@ impl AgentBackend for Local {
         })
     }
 
+    fn archive_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            let session = agent
+                .snapshot(session_id)
+                .map_err(|error| error.to_string())?;
+            agent
+                .archive_session(session.id, session.generation, session.revision)
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn restore_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            let session = agent
+                .snapshot(session_id)
+                .map_err(|error| error.to_string())?;
+            agent
+                .restore_session(session.id, session.generation, session.revision)
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn delete_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            let session = agent
+                .snapshot(session_id)
+                .map_err(|error| error.to_string())?;
+            agent
+                .delete_session_confirmed(session.id, session.generation, session.revision)
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn fork_at_head(&self, session_id: AgentSessionId) -> BackendFuture<'_, AgentSessionId> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            let session = agent
+                .snapshot(session_id)
+                .map_err(|error| error.to_string())?;
+            agent
+                .fork_session_at_head(hanafubuki_agent::AgentSessionHeadForkRequest {
+                    source_session_id: session.id,
+                    source_generation: session.generation,
+                    source_revision: session.revision,
+                })
+                .map(|outcome| outcome.session.id)
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn grant_package_permissions(
         &self,
         id: String,

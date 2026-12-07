@@ -482,45 +482,44 @@ impl AgentBridge {
     /// `/new`); the command says so once it does.
     fn leave_session(&mut self, archive: bool) -> Result<(), String> {
         let session = self.current()?;
+        // The session still exists here, so its preset is read before the
+        // next one is made: the same rule `/new` and `/clear` follow.
+        self.remember_permissions()?;
         let model = self.model.clone();
         let app_event_tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
-        std::thread::spawn(move || {
-            let (generation, revision) = (session.generation, session.revision);
+        // The session is archived or deleted where it runs, then the
+        // interface shows none, as `/new` does.
+        let backend = self.backend.clone();
+        self.spawn(move |agent| async move {
             let done = if archive {
-                let archived = agent.archive_session(session.id, generation, revision);
-                archived.map(|_| SessionReply::Archived)
+                backend
+                    .archive_session(session.id)
+                    .await
+                    .map(|_| SessionReply::Archived)
+                    .map_err(|error| format!("the session was not archived: {error}"))
             } else {
-                let deleted = agent.delete_session_confirmed(session.id, generation, revision);
-                deleted.map(|_| SessionReply::Deleted)
+                backend
+                    .delete_session(session.id)
+                    .await
+                    .map(|_| SessionReply::Deleted)
+                    .map_err(|error| format!("the session was not deleted: {error}"))
             };
-            let done = match done {
+            match done {
                 Ok(done) => {
-                    let shown = agent.clone();
-                    match agent
-                        .runtime()
-                        .block_on(async move { no_session(&shown, model).await })
-                    {
-                        Ok(opened) => app_event_tx
-                            .send(AppEvent::AgentReply(AgentReply::SessionOpened(opened))),
-                        Err(failure) => app_event_tx.send(AppEvent::AgentReply(
-                            AgentReply::Failed(failure.to_string()),
-                        )),
-                    }
-                    done
+                    let opened = no_session(&agent, model).await;
+                    app_event_tx.send(AppEvent::AgentReply(AgentReply::SessionOpened(opened)));
+                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(reply(
+                        done,
+                    )))));
+                    Ok(None)
                 }
-                Err(error) if archive => SessionReply::Failed {
-                    command: "archive",
-                    error: format!("the session was not archived: {error}"),
-                },
-                Err(error) => SessionReply::Failed {
-                    command: "delete",
-                    error: format!("the session was not deleted: {error}"),
-                },
-            };
-            app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(reply(
-                done,
-            )))));
+                Err(error) => {
+                    let command = if archive { "archive" } else { "delete" };
+                    Ok(Some(AgentReply::Update(Box::new(reply(
+                        SessionReply::Failed { command, error },
+                    )))))
+                }
+            }
         });
         Ok(())
     }
@@ -529,8 +528,36 @@ impl AgentBridge {
     /// one is given; the command says so once it is shown.
     fn fork(&mut self, name: Option<String>) -> Result<Option<TurnUpdate>, String> {
         let session = self.current()?;
-        let sink = self.sink();
-        let (fork, named) = fork_at_head(&self.agent, &*sink, &session, name)?;
+        // The fork is made where the session runs, then opened: its id is the
+        // driven Agent's, handed back under this interface's numbering.
+        let backend = self.backend.clone();
+        let fork = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.fork_at_head(session.id).await
+        })?;
+        let named = match name {
+            Some(name) => {
+                let renamed = super::workspace::block_on_backend(&self.agent, {
+                    let backend = self.backend.clone();
+                    move || async move {
+                        let session = backend.read_snapshot(fork).await?;
+                        backend
+                            .rename_session(hanafubuki_agent::AgentSessionTitleRenameRequest {
+                                session_id: session.id,
+                                generation: session.generation,
+                                revision: session.revision,
+                                title: name,
+                            })
+                            .await
+                            .map(|summary| summary.title.map(|title| title.value))
+                    }
+                });
+                match renamed {
+                    Ok(named) => named,
+                    Err(error) => return Err(format!("the fork was made but not named: {error}")),
+                }
+            }
+            None => None,
+        };
         self.pending_title = None;
         let opened = self.open(fork)?;
         let forked = reply(SessionReply::Forked(named));
@@ -542,18 +569,16 @@ impl AgentBridge {
     /// Archives (or restores) a session the resume picker lists, at its
     /// generation and revision as they are now.
     pub(crate) fn set_archived(&self, request: ArchiveRequest) -> Result<(), String> {
-        let session = self
-            .agent
-            .open_session(request.session_id, 1)
-            .map_err(|error| error.to_string())?
-            .runtime;
-        let (id, generation, revision) = (session.id, session.generation, session.revision);
-        let done = if request.archive {
-            self.agent.archive_session(id, generation, revision)
-        } else {
-            self.agent.restore_session(id, generation, revision)
-        };
-        done.map(drop).map_err(|error| error.to_string())
+        let backend = self.backend.clone();
+        let id = request.session_id;
+        let archive = request.archive;
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            if archive {
+                backend.archive_session(id).await
+            } else {
+                backend.restore_session(id).await
+            }
+        })
     }
 
     pub(super) fn current_id(&self) -> Result<AgentSessionId, String> {

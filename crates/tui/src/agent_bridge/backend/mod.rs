@@ -329,6 +329,13 @@ pub(crate) trait AgentBackend: Send + Sync {
         settings: serde_json::Value,
     ) -> BackendFuture<'_, ()>;
 
+    /// Archives, restores or deletes the session, and forks it before a
+    /// turn, on the driven Agent.
+    fn archive_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()>;
+    fn restore_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()>;
+    fn delete_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()>;
+    fn fork_at_head(&self, session_id: AgentSessionId) -> BackendFuture<'_, AgentSessionId>;
+
     /// Runs a review of `target`, reporting into the session that runs there.
     /// Its three endings are the review's own: it finished, it was
     /// interrupted, or it could not run and why.

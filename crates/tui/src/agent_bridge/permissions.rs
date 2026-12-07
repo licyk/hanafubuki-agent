@@ -78,6 +78,9 @@ impl AgentBridge {
     /// carried: the Agent's configured mode is already the next session's.
     pub(super) fn remember_permissions(&mut self) -> Result<(), String> {
         let Some(id) = self.session_id else {
+            // No session to read: nothing is carried, and a preset an earlier
+            // session left behind must not be applied to the next one.
+            self.pending_permissions = (None, None);
             return Ok(());
         };
         let backend = self.backend.clone();

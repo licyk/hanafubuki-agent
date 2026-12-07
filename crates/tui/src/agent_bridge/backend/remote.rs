@@ -567,6 +567,34 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn archive_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move { service.archive(peer?).await })
+    }
+
+    fn restore_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move { service.restore(peer?).await })
+    }
+
+    fn delete_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move { service.delete(peer?).await })
+    }
+
+    fn fork_at_head(&self, session_id: AgentSessionId) -> BackendFuture<'_, AgentSessionId> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move {
+            let answer = service.fork(peer?, None).await?;
+            let fork: serde_json::Value = decode(answer)?;
+            let id = fork
+                .get("sessionId")
+                .and_then(|id| id.as_u64())
+                .ok_or_else(|| "the peer forked without naming the fork".to_string())?;
+            Ok(self.local_id(id))
+        })
+    }
+
     fn grant_package_permissions(
         &self,
         id: String,

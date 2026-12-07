@@ -183,6 +183,52 @@ impl RemoteAgentService {
         .map(|_| ())
     }
 
+    /// Archives a session on the peer, so its resume picker shows it there.
+    pub async fn archive(&self, session_id: u64) -> Result<(), String> {
+        self.session_lifecycle(protocol::method::METHOD_SESSION_ARCHIVE, session_id)
+            .await
+    }
+
+    /// Restores an archived session.
+    pub async fn restore(&self, session_id: u64) -> Result<(), String> {
+        self.session_lifecycle(protocol::method::METHOD_SESSION_RESTORE, session_id)
+            .await
+    }
+
+    /// Deletes a session and its children, for good.
+    pub async fn delete(&self, session_id: u64) -> Result<(), String> {
+        self.session_lifecycle(protocol::method::METHOD_SESSION_DELETE, session_id)
+            .await
+    }
+
+    /// Forks the peer's session before `before_turn`, or at its head.
+    pub async fn fork(&self, session_id: u64, before_turn: Option<&str>) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "beforeTurnId": before_turn,
+            "atHead": before_turn.is_none(),
+        });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_FORK,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// The three calls that only name a session.
+    async fn session_lifecycle(&self, method: &str, session_id: u64) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
+            .map_err(|error| format!("the session could not be encoded: {error}"))?;
+        connection::request(&shared, &writer, method, params, &self.config)
+            .await
+            .map(|_| ())
+    }
+
     /// The session's history from `from_sequence` on, which is how a client
     /// that reconnected reads what it missed.
     pub async fn events(
