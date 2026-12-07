@@ -1,5 +1,5 @@
-//! The peer's questions: what a configured answerer answers, what an
-//! unconfigured one dismisses, and what a withdrawal makes late.
+//! The server's questions: what a configured answerer answers, what an
+//! unconfigured one dismisses, and that a second answer is never sent.
 
 mod support;
 
@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hanafubuki_agent_contracts::CancellationToken;
 use hanafubuki_agent_plugin_remote::{
-    AnswerFuture, ApprovalDecider, ApprovalOutcome, ApprovalRequest, DismissAll, QuestionAnswerer,
-    QuestionOutcome, QuestionRequest, RemoteAgentService, RemoteConfig, RemoteEvent,
+    AnswerFuture, ApprovalDecider, ApprovalDecision, ApprovalRequest, DismissAll, QuestionAnswerer,
+    QuestionOutcome, QuestionRequest, RemoteAgentService, RemoteConfig,
 };
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -19,8 +19,8 @@ use tokio::sync::oneshot;
 struct Rejecting;
 
 impl ApprovalDecider for Rejecting {
-    fn decide(&self, _request: &ApprovalRequest) -> ApprovalOutcome {
-        ApprovalOutcome::Rejected
+    fn decide(&self, _request: &ApprovalRequest) -> ApprovalDecision {
+        ApprovalDecision::Deny
     }
 }
 
@@ -94,20 +94,17 @@ async fn a_configured_answerer_answers_the_question_it_is_asked() {
     );
     client.connect().await.expect("the peer is reached");
 
-    script.ask("question-1", "session-1", questions()).await;
+    script.ask("question-1", 1, questions()).await;
     let answer = json!({ "answers": [{ "id": "plan", "selected": ["Yes"] }] });
     release
         .send(QuestionOutcome::Answered(answer.clone()))
         .expect("the answerer is still waiting");
 
-    assert_eq!(
-        answer_to(&script, support::QUESTION_REQUEST_ID).await,
-        answer
-    );
+    assert_eq!(answer_to(&script).await["answers"], answer);
     let asked = asked.lock().clone();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].request_id, "question-1");
-    assert_eq!(asked[0].session_id, "session-1");
+    assert_eq!(asked[0].session_id, "1");
     assert_eq!(asked[0].questions, questions());
 }
 
@@ -122,16 +119,13 @@ async fn a_question_with_no_answerer_is_dismissed_rather_than_answered() {
     );
     client.connect().await.expect("the peer is reached");
 
-    script.ask("question-1", "session-1", questions()).await;
+    script.ask("question-1", 1, questions()).await;
 
-    assert_eq!(
-        answer_to(&script, support::QUESTION_REQUEST_ID).await,
-        json!({ "cancelled": true })
-    );
+    assert_eq!(answer_to(&script).await["cancelled"], true);
 }
 
 #[tokio::test]
-async fn an_answer_that_arrives_after_the_peer_withdrew_is_not_sent() {
+async fn a_question_is_answered_once_and_never_twice() {
     let (address, script) = support::start_peer().await;
     let (answerer, release, _asked) = manual();
     let client = RemoteAgentService::new(
@@ -141,34 +135,24 @@ async fn an_answer_that_arrives_after_the_peer_withdrew_is_not_sent() {
         CancellationToken::default(),
     );
     client.connect().await.expect("the peer is reached");
-    let mut events = client.subscribe().expect("a subscription");
 
-    script.ask("question-1", "session-1", questions()).await;
-    script.withdraw("question-1", "session-1").await;
-
-    let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
-        .await
-        .expect("the withdrawal arrives")
-        .expect("the stream is open");
-    assert_eq!(
-        event,
-        RemoteEvent::UserQuestionCancelled {
-            request_id: "question-1".to_string(),
-            session_id: Some("session-1".to_string()),
-        }
-    );
-
+    script.ask("question-1", 1, questions()).await;
     release
         .send(QuestionOutcome::Answered(json!({
             "answers": [{ "id": "plan", "selected": ["Yes"] }],
         })))
         .expect("the answerer is still waiting");
+    assert_eq!(answer_to(&script).await["cancelled"], false);
+
+    // The answer settled the request; a second one would settle a question
+    // the server no longer waits for.
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(
-        script.answer_to(support::QUESTION_REQUEST_ID),
-        None,
-        "a withdrawn question accepts no answer"
-    );
+    let answers: Vec<_> = script
+        .received()
+        .into_iter()
+        .filter(|frame| frame.get("method").and_then(Value::as_str) == Some("question/answer"))
+        .collect();
+    assert_eq!(answers.len(), 1, "one question, one answer");
 }
 
 #[tokio::test]
@@ -200,13 +184,13 @@ async fn the_questions_capability_follows_its_configuration() {
     );
 }
 
-/// The client's answer to the peer request published under `id`.
-async fn answer_to(script: &support::Script, id: u64) -> Value {
+/// The client's `question/answer`, once it is sent.
+async fn answer_to(script: &support::Script) -> Value {
     for _ in 0..500 {
-        if let Some(answer) = script.answer_to(id) {
-            return answer;
+        if let Some(params) = script.params_of("question/answer") {
+            return params;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("the client never answered the peer request {id}");
+    panic!("the client never answered the question");
 }

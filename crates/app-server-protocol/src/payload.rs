@@ -87,6 +87,52 @@ pub struct SessionIdParams {
     pub session_id: u64,
 }
 
+/// `session/list`: which sessions to read, and how many.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// `available` or `archived`; `available` when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
+/// `session/fork`: the session to copy, and where to cut it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionForkParams {
+    pub session_id: u64,
+    /// Cut before this turn; unset with `atHead` forks at the head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_turn_id: Option<String>,
+    #[serde(default)]
+    pub at_head: bool,
+}
+
+/// `session/fork`'s answer: the new session, and what it restored.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionForkResult {
+    pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored_prompt: Option<String>,
+}
+
+/// `session/working-directory/set`: where the peer's turns run from now on.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionWorkingDirectorySetParams {
+    pub session_id: u64,
+    pub path: String,
+}
+
 /// `session/events`: the session's history, from a sequence on. The history
 /// is replayed on request rather than pushed, so a client that reconnects
 /// asks for what it missed instead of receiving everything again.

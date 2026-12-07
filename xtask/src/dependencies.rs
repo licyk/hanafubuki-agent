@@ -132,7 +132,12 @@ const LAYERS: &[(&str, &[&str])] = &[
     // it runs its connection on, nothing of this repository's domains.
     (
         "hanafubuki-agent-plugin-remote",
-        &[CONTRACTS, FOUNDATION, HOST],
+        &[
+            CONTRACTS,
+            FOUNDATION,
+            HOST,
+            "hanafubuki-agent-app-server-protocol",
+        ],
     ),
     // The guest host: `RestartPolicy`, which the plugin API does not
     // re-export, comes from the host; the methods a guest calls read the

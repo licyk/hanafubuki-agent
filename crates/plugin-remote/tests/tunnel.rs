@@ -270,7 +270,7 @@ async fn a_peer_behind_a_forward_is_reached_through_it() {
     let client = service(&ssh, 8765, port, 5);
 
     let connection = client.connect().await.expect("the peer is reached");
-    assert_eq!(connection.server.name, "dsh");
+    assert_eq!(connection.server.name, "hanafubuki-agent");
     assert!(connection
         .url
         .starts_with(&format!("ws://127.0.0.1:{port}")));

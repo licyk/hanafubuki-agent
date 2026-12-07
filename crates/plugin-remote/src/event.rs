@@ -4,46 +4,29 @@
 
 use serde_json::Value;
 
-pub use crate::protocol::ApprovalOutcome;
+pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 
-/// A notification from the peer.
+/// A notification from the server.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteEvent {
-    /// `session.event`: the runtime reported something in `session_id`. The
-    /// runtime reports every session it serves, not only this client's.
+    /// `session.event`: the Agent reported something in `session_id`. Every
+    /// event of every session this connection drives is reported, so a
+    /// subscriber that follows one filters by [`Self::session_id`].
     SessionEvent { session_id: String, event: Value },
-    /// `session.status`: a whole-agent `running`/`idle` transition.
+    /// `session.status`: whether the session is working.
     SessionStatus { session_id: String, status: Value },
-    /// `session.query.completed`: a query this client asked for finished.
-    QueryCompleted {
-        session_id: String,
-        command_id: Option<String>,
-        final_response: Option<Value>,
-        finish_reason: Option<String>,
-    },
-    /// `subagent.started` / `subagent.finished`.
-    Subagent {
-        session_id: String,
-        started: bool,
-        subagent_id: Option<String>,
-    },
-    /// `user-question.cancelled`: the peer withdrew a question, so a UI must
-    /// close it and nothing may answer it any more.
-    UserQuestionCancelled {
-        request_id: String,
-        session_id: Option<String>,
-    },
+    /// `server.shutdown`: the server is stopping, and says why.
+    ServerShutdown { reason: Option<String> },
 }
 
 impl RemoteEvent {
     /// The session this event belongs to, when it names one.
     pub fn session_id(&self) -> Option<&str> {
         match self {
-            Self::SessionEvent { session_id, .. }
-            | Self::SessionStatus { session_id, .. }
-            | Self::QueryCompleted { session_id, .. }
-            | Self::Subagent { session_id, .. } => Some(session_id),
-            Self::UserQuestionCancelled { session_id, .. } => session_id.as_deref(),
+            Self::SessionEvent { session_id, .. } | Self::SessionStatus { session_id, .. } => {
+                Some(session_id)
+            }
+            Self::ServerShutdown { .. } => None,
         }
     }
 }
@@ -54,7 +37,8 @@ impl RemoteEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromptReceipt {
     pub session_id: String,
-    pub message_id: String,
+    pub turn_id: String,
+    pub generation: u64,
 }
 
 /// What the peer said it is.
@@ -72,20 +56,24 @@ pub struct RemoteConnection {
 }
 
 /// Decides an approval the peer asks for. The plugin calls it with the
-/// request and answers with one of the three outcomes the peer accepts.
+/// request and answers with one of the three decisions the server accepts.
 pub trait ApprovalDecider: Send + Sync {
     /// The outcome for `request`. Called from the connection's read loop, so
     /// it must not block for long; the peer waits for the answer.
-    fn decide(&self, request: &ApprovalRequest) -> ApprovalOutcome;
+    fn decide(&self, request: &ApprovalRequest) -> ApprovalDecision;
 }
 
-/// An approval the peer asked for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An approval the server asked for: what is being approved, and which turn
+/// is waiting on it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ApprovalRequest {
     pub session_id: String,
-    pub tool_name: String,
-    pub call_id: Option<String>,
-    pub reason: Option<String>,
+    pub turn_id: String,
+    pub generation: u64,
+    pub request_id: String,
+    /// What is being approved, as the Agent described it.
+    pub action: Value,
+    pub offers_allow_for_session: bool,
 }
 
 /// Refuses every approval. A client with no decider composes this, so an
@@ -94,7 +82,7 @@ pub struct ApprovalRequest {
 pub struct RejectAll;
 
 impl ApprovalDecider for RejectAll {
-    fn decide(&self, _request: &ApprovalRequest) -> ApprovalOutcome {
-        ApprovalOutcome::Rejected
+    fn decide(&self, _request: &ApprovalRequest) -> ApprovalDecision {
+        ApprovalDecision::Deny
     }
 }

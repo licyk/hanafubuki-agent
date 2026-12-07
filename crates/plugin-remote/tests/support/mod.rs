@@ -1,5 +1,5 @@
-//! A stand-in peer: a WebSocket server that speaks the SDK's JSON-RPC well
-//! enough for this plugin's calls, scripted per test.
+//! A stand-in server: a WebSocket peer that speaks this repository's
+//! app-server protocol well enough for this plugin's calls, scripted per test.
 #![allow(dead_code, reason = "each suite uses part of the scripted peer")]
 
 use std::net::SocketAddr;
@@ -54,68 +54,50 @@ impl Script {
     }
 
     /// Asks the client the questions of `request`, published under the id the
-    /// peer request itself carries.
-    pub async fn ask(&self, request_id: &str, session_id: &str, questions: Value) {
+    /// server request itself carries.
+    pub async fn ask(&self, request_id: &str, session_id: u64, questions: Value) {
         self.push(json!({
             "jsonrpc": "2.0",
             "id": QUESTION_REQUEST_ID,
-            "method": "user-question/ask",
-            "params": { "requestId": request_id, "sessionId": session_id, "questions": questions },
-        }))
-        .await;
-    }
-
-    /// Withdraws the question the peer published under `request_id`.
-    pub async fn withdraw(&self, request_id: &str, session_id: &str) {
-        self.push(json!({
-            "jsonrpc": "2.0",
-            "method": "user-question.cancelled",
-            "params": { "requestId": request_id, "sessionId": session_id },
+            "method": "question/ask",
+            "params": {
+                "sessionId": session_id,
+                "turnId": "1",
+                "generation": 1,
+                "requestId": request_id,
+                "questions": questions,
+            },
         }))
         .await;
     }
 }
 
-/// The JSON-RPC id every scripted `user-question/ask` is published under, so a
+/// The JSON-RPC id every scripted `question/ask` is published under, so a
 /// test can tell its answer apart from the approval's.
 pub const QUESTION_REQUEST_ID: u64 = 9002;
 
+/// The JSON-RPC id every scripted `approval/request` is published under.
+pub const APPROVAL_ASK_ID: u64 = 9001;
+
 /// Starts the peer on a loopback port and returns where it listens.
 ///
-/// The peer answers `initialize`, `session/prompt`, `session/query`,
-/// `session/resume`, `session/wait`, the working-directory pairs and
-/// `shutdown`, pushes one `session.event` after a prompt, and asks for one
-/// approval before it answers the prompt.
+/// The peer answers `initialize`, `session/create`, `session/prompt`,
+/// `session/steer`, `session/cancel`, `session/resume`, `session/events`, the
+/// working-directory pairs and `shutdown`; it pushes one `session.event`
+/// after a prompt, and asks for one approval before it answers the prompt.
 pub async fn start_peer() -> (SocketAddr, Script) {
-    start_peer_with(QueryReply::Prompt).await
+    start_peer_with().await
 }
 
-/// How the peer answers `session/query`.
-#[derive(Clone, Copy, Debug)]
-pub enum QueryReply {
-    /// An ordinary prompt, queued.
-    Prompt,
-    /// A native command that ran.
-    Command,
-    /// A reply whose `kind` this plugin does not know.
-    UnknownKind,
-    /// A prompt reply missing its `messageId`.
-    PromptWithoutMessageId,
-}
-
-pub async fn start_peer_with(query: QueryReply) -> (SocketAddr, Script) {
+pub async fn start_peer_with() -> (SocketAddr, Script) {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("a loopback port");
     let address = listener.local_addr().expect("the bound address");
-    serve(listener, address, query).await
+    serve(listener, address).await
 }
 
-async fn serve(
-    listener: TcpListener,
-    address: SocketAddr,
-    query: QueryReply,
-) -> (SocketAddr, Script) {
+async fn serve(listener: TcpListener, address: SocketAddr) -> (SocketAddr, Script) {
     let script = Script::default();
     // A broadcast, not a queue: the peer serves several connections at once,
     // as the transport does, and a probe connection that never speaks a
@@ -126,7 +108,7 @@ async fn serve(
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let script = serving.clone();
-            tokio::spawn(async move { converse(stream, script, query).await });
+            tokio::spawn(async move { converse(stream, script).await });
         }
     });
     (address, script)
@@ -134,7 +116,7 @@ async fn serve(
 
 /// Serves one connection until it closes. One that never completes a
 /// handshake, a probe for instance, ends at once.
-async fn converse(stream: tokio::net::TcpStream, script: Script, query: QueryReply) {
+async fn converse(stream: tokio::net::TcpStream, script: Script) {
     let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
         return;
     };
@@ -156,7 +138,7 @@ async fn converse(stream: tokio::net::TcpStream, script: Script, query: QueryRep
                         continue;
                     };
                     script.received.lock().push(frame.clone());
-                    reply(&mut socket, &frame, query).await;
+                    reply(&mut socket, &frame).await;
                 }
             }
             frame = pushed.recv() => {
@@ -169,7 +151,7 @@ async fn converse(stream: tokio::net::TcpStream, script: Script, query: QueryRep
     }
 }
 
-async fn reply<S>(socket: &mut S, frame: &Value, query: QueryReply)
+async fn reply<S>(socket: &mut S, frame: &Value)
 where
     S: SinkExt<Message> + Unpin,
     <S as futures_util::Sink<Message>>::Error: std::fmt::Debug,
@@ -186,45 +168,45 @@ where
                 json!({
                     "jsonrpc": "2.0",
                     "id": id,
-                    "result": { "serverInfo": { "name": "dsh", "version": "0.2.3" } },
+                    "result": {
+                        "serverInfo": { "name": "hanafubuki-agent", "version": "0.2.3" },
+                        "protocolVersion": 1,
+                    },
                 }),
             )
             .await
         }
-        "session/query" => {
-            let result = match query {
-                QueryReply::Prompt => json!({ "kind": "prompt", "messageId": "query-msg-1" }),
-                QueryReply::Command => json!({
-                    "kind": "command",
-                    "execution": { "name": "compact", "state": "settled" },
-                }),
-                QueryReply::UnknownKind => json!({ "kind": "notice", "text": "who knows" }),
-                QueryReply::PromptWithoutMessageId => json!({ "kind": "prompt" }),
-            };
+        "session/create" => {
             send(
                 socket,
-                json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "sessionId": 1, "mode": "default" },
+                }),
             )
             .await
         }
         "session/prompt" => {
             let session_id = frame
                 .pointer("/params/sessionId")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            // An approval the client must decide before the prompt is taken.
+                .and_then(Value::as_u64)
+                .unwrap_or_default();
+            // An approval the client must decide while the prompt waits.
             send(
                 socket,
                 json!({
                     "jsonrpc": "2.0",
-                    "id": 9001,
+                    "id": APPROVAL_ASK_ID,
                     "method": "approval/request",
                     "params": {
                         "sessionId": session_id,
-                        "toolName": "shell",
-                        "callId": "call-1",
-                        "reason": "run a command",
+                        "turnId": "1",
+                        "generation": 1,
+                        "requestId": "7",
+                        "action": { "kind": "command", "name": "shell" },
+                        "offersAllowForSession": true,
+                        "expiresAtMs": 0,
                     },
                 }),
             )
@@ -234,7 +216,7 @@ where
                 json!({
                     "jsonrpc": "2.0",
                     "id": id,
-                    "result": { "messageId": "msg-1" },
+                    "result": { "turnId": "1", "generation": 1 },
                 }),
             )
             .await;
@@ -248,8 +230,27 @@ where
             )
             .await;
         }
-        "session/resume" | "session/wait" | "session/working-directory/set" | "shutdown" => {
+        "session/resume" | "session/cancel" | "session/wait" | "session/working-directory/set"
+        | "shutdown" => {
             send(socket, json!({ "jsonrpc": "2.0", "id": id, "result": {} })).await
+        }
+        "session/steer" => {
+            send(
+                socket,
+                json!({ "jsonrpc": "2.0", "id": id, "result": { "accepted": true } }),
+            )
+            .await
+        }
+        "session/events" => {
+            send(
+                socket,
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "events": [], "oldestAvailableSequence": 0, "nextSequence": 1, "truncated": false },
+                }),
+            )
+            .await
         }
         "session/working-directory/get" => {
             send(

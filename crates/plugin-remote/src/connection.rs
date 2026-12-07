@@ -18,6 +18,10 @@ use crate::event::{ApprovalDecider, RemoteEvent, ServerInfo};
 use crate::framing::{frame_text, FrameDecoder};
 use crate::protocol;
 use crate::question::{PendingQuestions, QuestionAnswerer, QuestionOutcome};
+use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
+use hanafubuki_agent_app_server_protocol::payload::{
+    ClientCapabilities, ClientInfo, InitializeParams, InitializeResult,
+};
 
 /// How many notifications a subscriber may fall behind before it loses the
 /// oldest: a subscriber that cannot keep up misses events rather than
@@ -138,20 +142,30 @@ pub(crate) async fn connect(
         }));
     }
 
-    let params = serde_json::to_value(protocol::InitializeParams {
+    // The capabilities are what this client promises to answer: a server
+    // asks nothing else, and settles what it cannot ask alone.
+    let params = serde_json::to_value(InitializeParams {
         cwd: config.cwd.clone(),
-        provider: config.provider.clone(),
-        model: config.model.clone(),
-        approval_requests: Some(config.approval_requests),
-        reasoning_effort: config.reasoning_effort.clone(),
-        max_tokens: config.max_tokens,
-        capabilities: Some(protocol::Capabilities {
+        protocol_version: PROTOCOL_VERSION,
+        capabilities: ClientCapabilities {
+            approval_requests: config.approval_requests,
             user_questions: config.user_questions,
+        },
+        client_info: Some(ClientInfo {
+            name: "hanafubuki-agent".to_string(),
+            version: Some(env!("CARGO_PKG_VERSION").to_string()),
         }),
     })
     .map_err(|error| format!("the initialize parameters could not be encoded: {error}"))?;
-    let result = request(&shared, &writer, protocol::INITIALIZE, params, config).await?;
-    let initialized: protocol::InitializeResult = serde_json::from_value(result)
+    let result = request(
+        &shared,
+        &writer,
+        protocol::method::METHOD_INITIALIZE,
+        params,
+        config,
+    )
+    .await?;
+    let initialized: InitializeResult = serde_json::from_value(result)
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
     Ok(Live {
         shared,
@@ -203,7 +217,9 @@ pub(crate) async fn request(
     let id = shared.next_request_id();
     let (sender, receiver) = oneshot::channel();
     shared.requests.lock().insert(id, sender);
-    if let Err(error) = writer.send(protocol::request(id, method, params)) {
+    if let Err(error) = writer
+        .send(serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+    {
         shared.requests.lock().remove(&id);
         return Err(error);
     }
@@ -314,25 +330,13 @@ fn handle_frame(
         answer_request(frame, shared, writer, decider, answerer);
         return;
     }
-    // A withdrawal stops the question before the event reaches subscribers:
-    // from here on any answer is late and must not be sent.
-    if frame.method.as_deref() == Some(protocol::USER_QUESTION_CANCELLED) {
-        if let Some(request_id) = frame
-            .params
-            .as_ref()
-            .and_then(|params| params.get("requestId"))
-            .and_then(Value::as_str)
-        {
-            shared.questions.close(request_id);
-        }
-    }
     if let Some(event) = notification_event(frame) {
         let _ = shared.events.send(event);
     }
 }
 
-/// Serves the requests this plugin understands, and refuses the rest with
-/// "method not found". An approval with no decider is refused rather than
+/// Serves the requests this server makes of its client, and refuses the rest
+/// with "method not found". An approval with no decider is refused rather than
 /// granted, so a client that never configured one cannot approve anything.
 fn answer_request(
     frame: &protocol::IncomingFrame,
@@ -345,43 +349,69 @@ fn answer_request(
         return;
     };
     let method = frame.method.as_deref().unwrap_or_default();
-    let answer = match method {
-        protocol::APPROVAL_REQUEST => {
-            let decided = frame
-                .params
-                .clone()
-                .and_then(|params| {
-                    serde_json::from_value::<protocol::ApprovalRequestParams>(params).ok()
-                })
-                .map(|params| {
-                    decider.decide(&crate::event::ApprovalRequest {
-                        session_id: params.session_id,
-                        tool_name: params.tool_name,
-                        call_id: params.call_id,
-                        reason: params.reason,
-                    })
-                })
-                .unwrap_or(protocol::ApprovalOutcome::Rejected);
-            let result = serde_json::to_value(protocol::ApprovalResult { outcome: decided })
-                .unwrap_or_else(|_| serde_json::json!({ "outcome": "rejected" }));
-            let _ = writer.send(protocol::response(id, result));
-            return;
+    match method {
+        protocol::method::METHOD_APPROVAL_REQUEST => {
+            let asked = frame.params.clone().and_then(|params| {
+                serde_json::from_value::<protocol::ApprovalAskedParams>(params).ok()
+            });
+            // An approval this client cannot read is refused, never granted:
+            // a malformed request must not become permission for whatever
+            // asked it.
+            let Some(asked) = asked else {
+                let _ = writer.send(error_frame(
+                    id,
+                    protocol::RpcError::invalid_params("params", "the approval was not understood"),
+                ));
+                return;
+            };
+            let request = crate::event::ApprovalRequest {
+                session_id: asked.session_id.to_string(),
+                turn_id: asked.turn_id.clone(),
+                generation: asked.generation,
+                request_id: asked.request_id.clone(),
+                action: asked.action,
+                offers_allow_for_session: asked.offers_allow_for_session,
+            };
+            let decision = decider.decide(&request);
+            let answer = protocol::ApprovalAnswer {
+                session_id: asked.session_id,
+                turn_id: asked.turn_id,
+                generation: asked.generation,
+                request_id: asked.request_id,
+                decision,
+            };
+            if let Ok(params) = serde_json::to_value(answer) {
+                let _ = writer.send(notification_like(
+                    protocol::method::METHOD_APPROVAL_ANSWER,
+                    params,
+                ));
+            }
         }
-        protocol::USER_QUESTION_ASK => {
-            answer_question(frame, id, shared, writer, answerer);
-            return;
+        protocol::method::METHOD_QUESTION_ASK => answer_question(frame, shared, writer, answerer),
+        other => {
+            let _ = writer.send(error_frame(id, protocol::RpcError::method_not_found(other)));
         }
-        other => protocol::error_response(id, -32601, &format!("unknown method {other}")),
-    };
-    let _ = writer.send(answer);
+    }
 }
 
-/// Asks the answerer and replies once it settles. A person takes time, so the
-/// wait runs on its own task and the read loop keeps serving the peer, which
-/// is what lets the peer withdraw the question while it is pending.
+/// A frame the client sends that is not a request: the answers to the
+/// server's approvals and questions travel as notifications, since the
+/// server's request already carries the answer's destination.
+fn notification_like(method: &str, params: Value) -> Value {
+    serde_json::json!({ "jsonrpc": "2.0", "method": method, "params": params })
+}
+
+/// A response frame carrying an error, for a request this client cannot
+/// serve.
+fn error_frame(id: &Value, error: protocol::RpcError) -> Value {
+    serde_json::json!({ "jsonrpc": "2.0", "id": id, "error": error })
+}
+
+/// Asks the answerer and sends the answer once it settles. A person takes
+/// time, so the wait runs on its own task and the read loop keeps serving the
+/// server.
 fn answer_question(
     frame: &protocol::IncomingFrame,
-    id: &Value,
     shared: &Arc<Shared>,
     writer: &Writer,
     answerer: &Arc<dyn QuestionAnswerer>,
@@ -389,33 +419,41 @@ fn answer_question(
     let parsed = frame
         .params
         .clone()
-        .and_then(|params| serde_json::from_value::<protocol::UserQuestionAskParams>(params).ok());
-    // An answer this plugin cannot read is dismissed rather than invented: a
-    // malformed question must not turn into a grant of whatever asked it.
-    let Some(params) = parsed else {
-        let _ = writer.send(protocol::response(
-            id,
-            QuestionOutcome::Cancelled.to_result(),
-        ));
+        .and_then(|params| serde_json::from_value::<protocol::QuestionAskedParams>(params).ok());
+    let Some(asked) = parsed else {
         return;
     };
     let request = crate::question::QuestionRequest {
-        request_id: params.request_id.clone(),
-        session_id: params.session_id,
-        questions: params.questions,
+        request_id: asked.request_id.clone(),
+        session_id: asked.session_id.to_string(),
+        questions: asked.questions,
     };
-    shared.questions.open(&params.request_id);
+    shared.questions.open(&asked.request_id);
     let shared = shared.clone();
     let writer = writer.clone();
     let answerer = answerer.clone();
-    let id = id.clone();
     drop(tokio::spawn(async move {
         let outcome = answerer.answer(&request).await;
-        // The peer may have withdrawn the question while it was pending; its
-        // withdrawal is the answer then, and a late one must not be sent.
-        if shared.questions.close(&request.request_id) {
-            let _ = writer.send(protocol::response(&id, outcome.to_result()));
+        // The server may have given up on the question while it was pending;
+        // a late answer must not be sent.
+        if !shared.questions.close(&request.request_id) {
+            return;
         }
+        let params = serde_json::json!({
+            "sessionId": asked.session_id,
+            "turnId": asked.turn_id,
+            "generation": asked.generation,
+            "requestId": asked.request_id,
+            "answers": match &outcome {
+                QuestionOutcome::Answered(answer) => Some(answer.clone()),
+                QuestionOutcome::Cancelled => None,
+            },
+            "cancelled": matches!(outcome, QuestionOutcome::Cancelled),
+        });
+        let _ = writer.send(notification_like(
+            protocol::method::METHOD_QUESTION_ANSWER,
+            params,
+        ));
     }));
 }
 
@@ -425,51 +463,26 @@ fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
     let method = frame.method.as_deref()?;
     let params = frame.params.clone()?;
     match method {
-        protocol::SESSION_EVENT => {
+        protocol::method::METHOD_SESSION_EVENT => {
             let parsed: protocol::SessionEventParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::SessionEvent {
-                session_id: parsed.session_id,
+                session_id: parsed.session_id.to_string(),
                 event: parsed.event,
             })
         }
-        protocol::SESSION_STATUS => {
+        protocol::method::METHOD_SESSION_STATUS => {
             let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::SessionStatus {
-                session_id: parsed.session_id,
-                status: parsed.status,
+                session_id: parsed.session_id.to_string(),
+                status: serde_json::to_value(parsed.status).unwrap_or(Value::Null),
             })
         }
-        protocol::SESSION_QUERY_COMPLETED => {
-            let session_id = params.get("sessionId")?.as_str()?.to_string();
-            Some(RemoteEvent::QueryCompleted {
-                session_id,
-                command_id: params
-                    .get("commandId")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                final_response: params.get("finalResponse").cloned(),
-                finish_reason: params
-                    .get("finishReason")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            })
-        }
-        protocol::SUBAGENT_STARTED | protocol::SUBAGENT_FINISHED => {
-            let parsed: protocol::SubagentParams = serde_json::from_value(params).ok()?;
-            Some(RemoteEvent::Subagent {
-                session_id: parsed.session_id,
-                started: method == protocol::SUBAGENT_STARTED,
-                subagent_id: parsed.subagent_id,
-            })
-        }
-        protocol::USER_QUESTION_CANCELLED => {
-            let parsed: protocol::UserQuestionCancelledParams =
-                serde_json::from_value(params).ok()?;
-            Some(RemoteEvent::UserQuestionCancelled {
-                request_id: parsed.request_id,
-                session_id: parsed.session_id,
-            })
-        }
+        protocol::method::METHOD_SERVER_SHUTDOWN => Some(RemoteEvent::ServerShutdown {
+            reason: params
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        }),
         _ => None,
     }
 }

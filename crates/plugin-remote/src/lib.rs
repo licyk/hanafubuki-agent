@@ -30,11 +30,10 @@ pub use config::{
     TOKEN_ENVIRONMENT,
 };
 pub use event::{
-    ApprovalDecider, ApprovalOutcome, ApprovalRequest, PromptReceipt, RejectAll, RemoteConnection,
+    ApprovalDecider, ApprovalDecision, ApprovalRequest, PromptReceipt, RejectAll, RemoteConnection,
     RemoteEvent, ServerInfo,
 };
 pub use plugin::{remote_plugin, remote_plugin_rejecting, REMOTE_PLUGIN};
-pub use protocol::QueryOutcome;
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
 pub use service::{RemoteAgentService, REMOTE_AGENT_SERVICE};
 pub use tunnel::{TunnelPhase, TunnelState};

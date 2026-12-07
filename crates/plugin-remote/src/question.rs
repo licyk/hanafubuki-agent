@@ -20,16 +20,6 @@ pub enum QuestionOutcome {
     Cancelled,
 }
 
-impl QuestionOutcome {
-    /// The result frame's payload.
-    pub(crate) fn to_result(&self) -> Value {
-        match self {
-            Self::Answered(answer) => answer.clone(),
-            Self::Cancelled => serde_json::json!({ "cancelled": true }),
-        }
-    }
-}
-
 /// A question the peer asked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuestionRequest {

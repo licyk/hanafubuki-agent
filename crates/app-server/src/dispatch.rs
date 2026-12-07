@@ -17,8 +17,9 @@ use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, InitializeParams,
     InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams, SessionCreateResult,
-    SessionEventsParams, SessionIdParams, SessionPromptParams, SessionPromptResult, SessionStatus,
-    SessionStatusParams, SessionSteerParams, SessionSteerResult,
+    SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
+    SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
+    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -113,7 +114,13 @@ impl AppServer {
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,
             method::METHOD_SESSION_RESUME => self.resume(params),
             method::METHOD_SESSION_EVENTS => self.events(params),
+            method::METHOD_SESSION_LIST => self.list(params),
+            method::METHOD_SESSION_FORK => self.fork(params),
+            method::METHOD_SESSION_ARCHIVE => self.archive(params),
+            method::METHOD_SESSION_RESTORE => self.restore(params),
+            method::METHOD_SESSION_DELETE => self.delete(params),
             method::METHOD_SESSION_WORKING_DIRECTORY_GET => self.working_directory(params),
+            method::METHOD_SESSION_WORKING_DIRECTORY_SET => self.set_working_directory(params),
             method::METHOD_APPROVAL_ANSWER => self.answer_approval(params),
             method::METHOD_QUESTION_ANSWER => self.answer_question(params),
             method::METHOD_SHUTDOWN => self.shutdown(),
@@ -272,6 +279,132 @@ impl AppServer {
             .session_summary(session_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(serde_json::json!({ "cwd": summary.cwd }))
+    }
+
+    fn set_working_directory(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionWorkingDirectorySetParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.agent
+            .set_session_workspace(hanafubuki_agent::AgentSessionWorkspaceRequest {
+                session_id,
+                generation: snapshot.generation,
+                revision: snapshot.revision,
+                paths: vec![params.path],
+            })
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.working_directory(Some(serde_json::json!({
+            "sessionId": params.session_id
+        })))
+    }
+
+    fn list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionListParams = decode(params)?;
+        let lifecycle = match params.lifecycle.as_deref() {
+            None | Some("available") => hanafubuki_agent::AgentSessionLifecycle::Available,
+            Some("archived") => hanafubuki_agent::AgentSessionLifecycle::Archived,
+            Some(other) => {
+                return Err(RpcError::invalid_params(
+                    "lifecycle",
+                    format!("`{other}` is neither `available` nor `archived`"),
+                ))
+            }
+        };
+        let page = self
+            .agent
+            .list_sessions_page(hanafubuki_agent::AgentSessionListRequest {
+                page_size: params.page_size.unwrap_or(50),
+                cursor: params.cursor,
+                lifecycle,
+                search: params.search,
+                cwd: params.cwd,
+                ..Default::default()
+            })
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(page)
+    }
+
+    fn fork(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionForkParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        // Forking at the head copies the whole conversation and restores no
+        // prompt; forking before a turn puts that turn's prompt back.
+        let (forked, restored_prompt) = if params.at_head {
+            let outcome = self
+                .agent
+                .fork_session_at_head(hanafubuki_agent::AgentSessionHeadForkRequest {
+                    source_session_id: session_id,
+                    source_generation: snapshot.generation,
+                    source_revision: snapshot.revision,
+                })
+                .map_err(RpcError::internal)?;
+            (outcome.session.id, None)
+        } else {
+            let before_turn = params.before_turn_id.ok_or_else(|| {
+                RpcError::invalid_params("beforeTurnId", "a fork not at the head names its turn")
+            })?;
+            let outcome = self
+                .agent
+                .fork_session_before_turn(hanafubuki_agent::AgentSessionForkRequest {
+                    source_session_id: session_id,
+                    source_generation: snapshot.generation,
+                    source_revision: snapshot.revision,
+                    before_turn_id: parse_turn(&before_turn)?,
+                })
+                .map_err(RpcError::internal)?;
+            (outcome.session.id, Some(outcome.restored_prompt))
+        };
+        self.sessions.insert(forked);
+        to_value(SessionForkResult {
+            session_id: forked.value(),
+            restored_prompt,
+        })
+    }
+
+    fn archive(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.agent
+            .archive_session(session_id, snapshot.generation, snapshot.revision)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    fn restore(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let summary = self
+            .agent
+            .session_summary(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.agent
+            .restore_session(session_id, summary.generation, summary.revision)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    fn delete(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.agent
+            .delete_session_confirmed(session_id, snapshot.generation, snapshot.revision)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
     }
 
     fn answer_approval(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

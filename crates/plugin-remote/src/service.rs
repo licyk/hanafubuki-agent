@@ -15,9 +15,10 @@ use crate::event::{
     ApprovalDecider, PromptReceipt, RejectAll, RemoteConnection, RemoteEvent, ServerInfo,
 };
 use crate::protocol;
-use crate::protocol::QueryOutcome;
 use crate::question::{DismissAll, QuestionAnswerer};
 use crate::tunnel::{Tunnel, TunnelLease, TunnelState};
+use hanafubuki_agent_app_server_protocol::payload::SessionPromptParams;
+use hanafubuki_agent_app_server_protocol::payload::SessionPromptResult;
 
 /// The kardia service key the host reads this API under.
 pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
@@ -150,63 +151,29 @@ impl RemoteAgentService {
         self.live.lock().as_ref().map(|live| live.server.clone())
     }
 
-    /// Queues `text` as a prompt in `session_id` and returns the peer's
+    /// Queues `text` as a prompt in `session_id` and returns the server's
     /// receipt. The turn's progress arrives as [`Self::subscribe`] events.
-    pub async fn prompt(&self, session_id: &str, text: &str) -> Result<PromptReceipt, String> {
-        let result = self
-            .submit(protocol::SESSION_PROMPT, session_id, text, None)
-            .await?;
-        let receipt: protocol::PromptResult = serde_json::from_value(result)
-            .map_err(|error| format!("the peer's prompt receipt was not understood: {error}"))?;
+    pub async fn prompt(&self, session_id: u64, text: &str) -> Result<PromptReceipt, String> {
+        let result = self.submit(session_id, text, None).await?;
+        let receipt: SessionPromptResult = serde_json::from_value(result)
+            .map_err(|error| format!("the server's prompt receipt was not understood: {error}"))?;
         Ok(PromptReceipt {
             session_id: session_id.to_string(),
-            message_id: receipt.message_id,
+            turn_id: receipt.turn_id,
+            generation: receipt.generation,
         })
     }
 
-    /// Submits `text` as a query in `session_id`: the peer routes a native
-    /// command (`/compact`, `/plan`, …) and answers with what it settled as,
-    /// else queues the text as an ordinary prompt.
-    pub async fn query(
-        &self,
-        session_id: &str,
-        text: &str,
-        time_zone: Option<&str>,
-    ) -> Result<QueryOutcome, String> {
-        let result = self
-            .submit(protocol::SESSION_QUERY, session_id, text, time_zone)
-            .await?;
-        QueryOutcome::decode(&result)
-    }
-
-    async fn submit(
-        &self,
-        method: &str,
-        session_id: &str,
-        text: &str,
-        time_zone: Option<&str>,
-    ) -> Result<Value, String> {
+    /// Restores a persisted session; the server sends no history again. What
+    /// was missed is read with [`Self::events`].
+    pub async fn resume(&self, session_id: u64) -> Result<(), String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionInputParams {
-            session_id,
-            content_blocks: vec![protocol::ContentBlock::Text {
-                text: text.to_string(),
-            }],
-            time_zone,
-        })
-        .map_err(|error| format!("the {method} parameters could not be encoded: {error}"))?;
-        connection::request(&shared, &writer, method, params, &self.config).await
-    }
-
-    /// Restores a persisted session; the peer sends no history again.
-    pub async fn resume(&self, session_id: &str) -> Result<(), String> {
-        let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionResumeParams { session_id })
+        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
             .map_err(|error| format!("the resume could not be encoded: {error}"))?;
         connection::request(
             &shared,
             &writer,
-            protocol::SESSION_RESUME,
+            protocol::method::METHOD_SESSION_RESUME,
             params,
             &self.config,
         )
@@ -214,15 +181,64 @@ impl RemoteAgentService {
         .map(|_| ())
     }
 
-    /// Blocks until the session's current turn ends.
-    pub async fn wait(&self, session_id: &str) -> Result<(), String> {
+    /// The session's history from `from_sequence` on, which is how a client
+    /// that reconnected reads what it missed.
+    pub async fn events(
+        &self,
+        session_id: u64,
+        from_sequence: Option<u64>,
+    ) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
-            .map_err(|error| format!("the wait could not be encoded: {error}"))?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "fromSequence": from_sequence,
+        });
         connection::request(
             &shared,
             &writer,
-            protocol::SESSION_WAIT,
+            protocol::method::METHOD_SESSION_EVENTS,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// Creates a session on the server and returns its id.
+    pub async fn create_session(
+        &self,
+        mode: Option<&str>,
+        role: Option<&str>,
+    ) -> Result<u64, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "mode": mode, "role": role });
+        let result = connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_CREATE,
+            params,
+            &self.config,
+        )
+        .await?;
+        result
+            .get("sessionId")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| {
+                format!(
+                    "the server's session was not understood: {}",
+                    protocol::snippet(&result)
+                )
+            })
+    }
+
+    /// Stops the session's running turn.
+    pub async fn cancel(&self, session_id: u64) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
+            .map_err(|error| format!("the cancel could not be encoded: {error}"))?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_CANCEL,
             params,
             &self.config,
         )
@@ -230,38 +246,84 @@ impl RemoteAgentService {
         .map(|_| ())
     }
 
-    /// The session's working directory on the peer.
-    pub async fn working_directory(&self, session_id: &str) -> Result<Option<String>, String> {
+    /// Steers the turn the session is running.
+    pub async fn steer(&self, session_id: u64, text: &str) -> Result<bool, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "text": text });
+        let result = connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_STEER,
+            params,
+            &self.config,
+        )
+        .await?;
+        Ok(result
+            .get("accepted")
+            .and_then(Value::as_bool)
+            .unwrap_or(false))
+    }
+
+    /// The session's working directory on the server.
+    pub async fn working_directory(&self, session_id: u64) -> Result<Option<String>, String> {
         let (shared, writer) = self.handle()?;
         let params = serde_json::to_value(protocol::SessionIdParams { session_id })
             .map_err(|error| format!("the request could not be encoded: {error}"))?;
         let result = connection::request(
             &shared,
             &writer,
-            protocol::WORKING_DIRECTORY_GET,
+            protocol::method::METHOD_SESSION_WORKING_DIRECTORY_GET,
             params,
             &self.config,
         )
         .await?;
         let parsed: protocol::WorkingDirectoryResult = serde_json::from_value(result)
-            .map_err(|error| format!("the peer's answer was not understood: {error}"))?;
+            .map_err(|error| format!("the server's answer was not understood: {error}"))?;
         Ok(parsed.cwd)
     }
 
-    /// Sets the session's working directory on the peer.
-    pub async fn set_working_directory(&self, session_id: &str, path: &str) -> Result<(), String> {
+    /// Sets the session's working directory on the server.
+    pub async fn set_working_directory(&self, session_id: u64, path: &str) -> Result<(), String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::WorkingDirectorySetParams { session_id, path })
-            .map_err(|error| format!("the request could not be encoded: {error}"))?;
+        let params = serde_json::to_value(protocol::SessionWorkingDirectorySetParams {
+            session_id,
+            path: path.to_string(),
+        })
+        .map_err(|error| format!("the request could not be encoded: {error}"))?;
         connection::request(
             &shared,
             &writer,
-            protocol::WORKING_DIRECTORY_SET,
+            protocol::method::METHOD_SESSION_WORKING_DIRECTORY_SET,
             params,
             &self.config,
         )
         .await
         .map(|_| ())
+    }
+
+    async fn submit(
+        &self,
+        session_id: u64,
+        text: &str,
+        time_zone: Option<&str>,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(SessionPromptParams {
+            session_id,
+            content_blocks: vec![protocol::ContentBlock::Text {
+                text: text.to_string(),
+            }],
+            time_zone: time_zone.map(str::to_string),
+        })
+        .map_err(|error| format!("the prompt parameters could not be encoded: {error}"))?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_PROMPT,
+            params,
+            &self.config,
+        )
+        .await
     }
 
     /// A subscription to the peer's notifications. Every session the peer
@@ -278,7 +340,7 @@ impl RemoteAgentService {
         let answer = connection::request(
             &shared,
             &writer,
-            protocol::SHUTDOWN,
+            protocol::method::METHOD_SHUTDOWN,
             Value::Object(serde_json::Map::new()),
             &self.config,
         )

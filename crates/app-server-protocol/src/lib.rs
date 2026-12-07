@@ -33,6 +33,7 @@ pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
     ClientInfo, ContentBlock, InitializeParams, InitializeResult, QuestionAnswer, QuestionAsked,
     ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
-    SessionIdParams, SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult,
+    SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams, SessionPromptParams,
+    SessionPromptResult, SessionStatus, SessionStatusParams, SessionSteerParams,
+    SessionSteerResult, SessionWorkingDirectorySetParams,
 };

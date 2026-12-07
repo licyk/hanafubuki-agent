@@ -2323,6 +2323,7 @@ name = "hanafubuki-agent-plugin-remote"
 version = "0.17.0"
 dependencies = [
  "futures-util",
+ "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
  "kardia-core",
