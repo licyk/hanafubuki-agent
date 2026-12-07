@@ -1,0 +1,168 @@
+//! The calls that read the peer's Agent itself rather than one of its
+//! sessions: its plugin rows, Skills, MCP servers, packages, settings, files,
+//! worktrees, hooks and review targets.
+//!
+//! They answer what the peer *is*, which is a different question from what a
+//! session of it is doing, and the same connection serves both.
+
+use serde_json::Value;
+
+use crate::connection;
+use crate::protocol;
+
+use super::RemoteAgentService;
+
+impl RemoteAgentService {
+    /// Every plugin row's status on the peer.
+    pub async fn plugins_status(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PLUGINS_STATUS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The Skills the peer offers, and the ones a session may use.
+    pub async fn list_skills(&self, session_id: Option<u64>) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SKILLS_LIST,
+            serde_json::json!({ "sessionId": session_id }),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's installed packages and its marketplaces.
+    pub async fn packages(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PACKAGES_STATUS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's MCP servers' status.
+    pub async fn mcp_snapshot(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MCP_SNAPSHOT,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's workspace roots, one document of it, and a directory of it.
+    pub async fn fs_roots(&self, session_id: Option<u64>) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_ROOTS,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn fs_read(
+        &self,
+        session_id: Option<u64>,
+        path: &str,
+        max_bytes: Option<u64>,
+    ) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_READ,
+            serde_json::json!({
+                "sessionId": session_id,
+                "path": path,
+                "maxBytes": max_bytes,
+            }),
+        )
+        .await
+    }
+
+    pub async fn fs_list(&self, session_id: Option<u64>, path: &str) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_LIST,
+            serde_json::json!({ "sessionId": session_id, "path": path }),
+        )
+        .await
+    }
+
+    /// A worktree the peer makes, and the session it binds to it.
+    pub async fn worktree_create(&self, session_id: Option<u64>) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_WORKTREE_CREATE,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn worktree_bind(&self, session_id: u64, path: &str) -> Result<(), String> {
+        self.goal_call(
+            protocol::method::METHOD_WORKTREE_BIND,
+            serde_json::json!({ "sessionId": session_id, "path": path }),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// What `/review` offers on the peer.
+    pub async fn review_targets(&self) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_REVIEW_TARGETS,
+            serde_json::json!({}),
+        )
+        .await
+    }
+
+    /// The hooks the peer's files and plugins declare.
+    pub async fn hooks_list(&self) -> Result<Value, String> {
+        self.goal_call(protocol::method::METHOD_HOOKS_LIST, serde_json::json!({}))
+            .await
+    }
+
+    /// Every setting the peer has, its view, a write to it and an action on
+    /// it — the settings center's four calls.
+    pub async fn settings_catalog(&self) -> Result<Value, String> {
+        self.manage_call(
+            protocol::method::METHOD_SETTINGS_CATALOG,
+            Value::Object(Default::default()),
+        )
+        .await
+    }
+
+    pub async fn settings_view(&self) -> Result<Value, String> {
+        self.manage_call(
+            protocol::method::METHOD_SETTINGS_VIEW,
+            Value::Object(Default::default()),
+        )
+        .await
+    }
+
+    pub async fn settings_write(&self, write: Value) -> Result<Value, String> {
+        self.manage_call(protocol::method::METHOD_SETTINGS_WRITE, write)
+            .await
+    }
+
+    pub async fn settings_action(&self, request: Value) -> Result<Value, String> {
+        self.manage_call(protocol::method::METHOD_SETTINGS_ACTION, request)
+            .await
+    }
+
+    /// One management call: the connection's request with `params`.
+    pub(super) async fn manage_call(&self, method: &str, params: Value) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(&shared, &writer, method, params, &self.config).await
+    }
+}

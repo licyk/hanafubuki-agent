@@ -4,6 +4,8 @@
 //! so a slow or failing one hides no other. Every answer carries the
 //! number of the view that asked; the view drops another's.
 
+use std::sync::Arc;
+
 use hanafubuki_agent::{
     AgentHandle, AgentImageInputPolicy, AgentProviderModelCatalogRequest,
     AgentProviderModelCatalogResult, AgentProviderRegistrySnapshot, AgentSessionRuntimeSnapshot,
@@ -76,10 +78,11 @@ impl AgentBridge {
         let session = self.current().ok();
         let tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         self.agent.runtime().handle().spawn(async move {
             let provider_ids = match provider_ids {
                 Some(provider_ids) => provider_ids,
-                None => match start(&agent, session).await {
+                None => match start(&agent, &backend, session).await {
                     Ok(start) => {
                         let provider_ids = start.providers.iter().map(|(id, _)| id.clone());
                         let provider_ids = provider_ids.collect();
@@ -130,10 +133,11 @@ fn send(tx: &AppEventSender, listing: u64, event: ModelListEvent) {
 
 async fn start(
     agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
     session: Option<AgentSessionRuntimeSnapshot>,
 ) -> Result<ModelListStart, String> {
     let registry = agent.provider_registry_snapshot().await?;
-    let models_dev = agent
+    let models_dev = backend
         .settings_view()
         .await
         .is_ok_and(|view| view.settings.model_metadata.models_dev);

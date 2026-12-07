@@ -158,7 +158,7 @@ pub enum SettingsActionScope {
 
 /// An action to run on a collection, or on one of its records. A host's
 /// frontend sends it, so it is strict.
-#[derive(Clone, PartialEq, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsActionRequest {
     pub collection: String,

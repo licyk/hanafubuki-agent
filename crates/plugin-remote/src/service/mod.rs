@@ -2,6 +2,8 @@
 //! application drives a deepseek-harness agent through. It owns at most one
 //! connection; the peer serves one runtime per connection.
 
+mod manage;
+
 use std::sync::Arc;
 
 use hanafubuki_agent_contracts::CancellationToken;
@@ -289,125 +291,6 @@ impl RemoteAgentService {
         .await
     }
 
-    /// Every plugin row's status on the peer.
-    pub async fn plugins_status(&self) -> Result<Value, String> {
-        let (shared, writer) = self.handle()?;
-        connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_PLUGINS_STATUS,
-            serde_json::json!({}),
-            &self.config,
-        )
-        .await
-    }
-
-    /// The Skills the peer offers, and the ones a session may use.
-    pub async fn list_skills(&self, session_id: Option<u64>) -> Result<Value, String> {
-        let (shared, writer) = self.handle()?;
-        connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_SKILLS_LIST,
-            serde_json::json!({ "sessionId": session_id }),
-            &self.config,
-        )
-        .await
-    }
-
-    /// The peer's installed packages and its marketplaces.
-    pub async fn packages(&self) -> Result<Value, String> {
-        let (shared, writer) = self.handle()?;
-        connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_PACKAGES_STATUS,
-            serde_json::json!({}),
-            &self.config,
-        )
-        .await
-    }
-
-    /// The peer's MCP servers' status.
-    pub async fn mcp_snapshot(&self) -> Result<Value, String> {
-        let (shared, writer) = self.handle()?;
-        connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_MCP_SNAPSHOT,
-            serde_json::json!({}),
-            &self.config,
-        )
-        .await
-    }
-
-    /// The peer's workspace roots, one document of it, and a directory of it.
-    pub async fn fs_roots(&self, session_id: Option<u64>) -> Result<Value, String> {
-        self.goal_call(
-            protocol::method::METHOD_FS_ROOTS,
-            serde_json::json!({ "sessionId": session_id }),
-        )
-        .await
-    }
-
-    pub async fn fs_read(
-        &self,
-        session_id: Option<u64>,
-        path: &str,
-        max_bytes: Option<u64>,
-    ) -> Result<Value, String> {
-        self.goal_call(
-            protocol::method::METHOD_FS_READ,
-            serde_json::json!({
-                "sessionId": session_id,
-                "path": path,
-                "maxBytes": max_bytes,
-            }),
-        )
-        .await
-    }
-
-    pub async fn fs_list(&self, session_id: Option<u64>, path: &str) -> Result<Value, String> {
-        self.goal_call(
-            protocol::method::METHOD_FS_LIST,
-            serde_json::json!({ "sessionId": session_id, "path": path }),
-        )
-        .await
-    }
-
-    /// A worktree the peer makes, and the session it binds to it.
-    pub async fn worktree_create(&self, session_id: Option<u64>) -> Result<Value, String> {
-        self.goal_call(
-            protocol::method::METHOD_WORKTREE_CREATE,
-            serde_json::json!({ "sessionId": session_id }),
-        )
-        .await
-    }
-
-    pub async fn worktree_bind(&self, session_id: u64, path: &str) -> Result<(), String> {
-        self.goal_call(
-            protocol::method::METHOD_WORKTREE_BIND,
-            serde_json::json!({ "sessionId": session_id, "path": path }),
-        )
-        .await
-        .map(|_| ())
-    }
-
-    /// What `/review` offers on the peer.
-    pub async fn review_targets(&self) -> Result<Value, String> {
-        self.goal_call(
-            protocol::method::METHOD_REVIEW_TARGETS,
-            serde_json::json!({}),
-        )
-        .await
-    }
-
-    /// The hooks the peer's files and plugins declare.
-    pub async fn hooks_list(&self) -> Result<Value, String> {
-        self.goal_call(protocol::method::METHOD_HOOKS_LIST, serde_json::json!({}))
-            .await
-    }
-
     /// The session's goal, if it has one; set, clear, pause and resume do
     /// what `/goal` does on this machine.
     pub async fn goal(&self, session_id: u64) -> Result<Value, String> {
@@ -459,7 +342,7 @@ impl RemoteAgentService {
         .await
     }
 
-    async fn goal_call(&self, method: &str, params: Value) -> Result<Value, String> {
+    pub(super) async fn goal_call(&self, method: &str, params: Value) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;
         connection::request(&shared, &writer, method, params, &self.config).await
     }
@@ -687,7 +570,7 @@ impl RemoteAgentService {
         }
     }
 
-    fn handle(&self) -> Result<(Arc<Shared>, Writer), String> {
+    pub(super) fn handle(&self) -> Result<(Arc<Shared>, Writer), String> {
         self.live
             .lock()
             .as_ref()

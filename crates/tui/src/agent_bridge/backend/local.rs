@@ -198,6 +198,28 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
+        Box::pin(async move { self.agent.settings_catalog().await })
+    }
+
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
+        Box::pin(async move { self.agent.settings_view().await })
+    }
+
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome> {
+        Box::pin(async move { self.agent.write_setting_values(write).await })
+    }
+
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome> {
+        Box::pin(async move { self.agent.run_settings_action(request).await })
+    }
+
     fn workspace_roots(
         &self,
         session_id: Option<AgentSessionId>,

@@ -204,6 +204,42 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
+        Box::pin(async move {
+            let catalog = self.service.settings_catalog().await?;
+            serde_json::from_value(catalog).map_err(|error| error.to_string())
+        })
+    }
+
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
+        Box::pin(async move {
+            let view = self.service.settings_view().await?;
+            serde_json::from_value(view).map_err(|error| error.to_string())
+        })
+    }
+
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome> {
+        Box::pin(async move {
+            let write = serde_json::to_value(write).map_err(|error| error.to_string())?;
+            let outcome = self.service.settings_write(write).await?;
+            serde_json::from_value(outcome).map_err(|error| error.to_string())
+        })
+    }
+
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome> {
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let outcome = self.service.settings_action(request).await?;
+            serde_json::from_value(outcome).map_err(|error| error.to_string())
+        })
+    }
+
     fn workspace_roots(
         &self,
         session_id: Option<AgentSessionId>,

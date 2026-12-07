@@ -126,6 +126,19 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// Every setting the driven Agent has, as its settings center shows them.
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView>;
+    /// Writes settings **on the driven Agent**, and runs an action there.
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome>;
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome>;
+
     /// The roots the driven Agent's workspace has.
     fn workspace_roots(
         &self,

@@ -6,6 +6,8 @@
 //! both. The answer is a workspace event, so it reaches the center
 //! whichever conversation has the focus.
 
+use std::sync::Arc;
+
 use hanafubuki_agent::{
     AgentHandle, AgentProviderRegistrySnapshot, AgentTuiPreferences, SettingsActionOutcome,
     SettingsActionRequest, SettingsCatalog, SettingsWrite, SettingsWriteOutcome,
@@ -51,8 +53,9 @@ impl AgentBridge {
     pub(crate) fn catalog_call(&self, request: u64, call: CatalogCall) {
         let app_event_tx = self.app_event_tx.untagged();
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         self.agent.runtime().handle().spawn(async move {
-            let reply = run(&agent, request, call).await;
+            let reply = run(&agent, &backend, request, call).await;
             app_event_tx.send(AppEvent::Workspace(WorkspaceEvent::Settings(Box::new(
                 reply,
             ))));
@@ -60,7 +63,12 @@ impl AgentBridge {
     }
 }
 
-async fn run(agent: &AgentHandle, request: u64, call: CatalogCall) -> CatalogReply {
+async fn run(
+    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    request: u64,
+    call: CatalogCall,
+) -> CatalogReply {
     let mut tui_written = false;
     let mut providers_written = false;
     let outcome = match call {
@@ -70,15 +78,17 @@ async fn run(agent: &AgentHandle, request: u64, call: CatalogCall) -> CatalogRep
                 .changes
                 .iter()
                 .any(|change| change.key.starts_with("tui."));
-            agent
-                .write_setting_values(write)
+            // A write goes to the driven Agent: the settings center edits
+            // whichever Agent the interface is driving.
+            backend
+                .settings_write(write)
                 .await
                 .map(CatalogOutcome::Written)
         }
         CatalogCall::Action(action) => {
             providers_written = matches!(action.collection.as_str(), "providers" | "modelPolicy");
-            agent
-                .run_settings_action(action)
+            backend
+                .settings_action(action)
                 .await
                 .map(CatalogOutcome::Acted)
         }
@@ -94,7 +104,7 @@ async fn run(agent: &AgentHandle, request: u64, call: CatalogCall) -> CatalogRep
     CatalogReply {
         request,
         outcome,
-        catalog: agent.settings_catalog().await,
+        catalog: backend.settings_catalog().await,
         preferences,
         registry,
     }
