@@ -171,6 +171,79 @@ jobs:
           path: THIRD-PARTY-LICENSES.txt
           if-no-files-found: error
 
+  # The SDKs are published separately from the crates: nothing in
+  # [workspace.dependencies] reaches them, and `cargo xtask version` keeps
+  # their own manifests in step. Each publishes the version its manifest
+  # names, so a re-run after a partial release skips what is already there.
+  publish-python:
+    name: Publish the Python SDK
+    needs: [plan, ci-result, checks]
+    if: >-
+      !cancelled() && needs.plan.outputs.release == 'true' && startsWith(github.ref, 'refs/tags/v')
+      && needs.ci-result.result == 'success'
+      && (needs.ci-result.outputs.tested == 'true' || needs.checks.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade build twine
+      - name: Build and check the distributions
+        working-directory: sdk/python
+        run: |
+          python -m build --outdir dist
+          # `check` reads the metadata a package index reads: a malformed
+          # README or a missing field fails here rather than on upload.
+          twine check dist/*
+      - name: Publish, unless this version is already on PyPI
+        working-directory: sdk/python
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          version=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          if curl -sf -A "hanafubuki-agent release workflow" "https://pypi.org/pypi/hanafubuki-agent-sdk/$version/json" > /dev/null; then
+            echo "hanafubuki-agent-sdk $version is already on PyPI."
+            exit 0
+          fi
+          # `--skip-existing` is what makes a re-run safe: a version that
+          # landed between the check above and the upload is not an error.
+          twine upload --skip-existing dist/*
+
+  publish-typescript:
+    name: Publish the TypeScript SDK
+    needs: [plan, ci-result, checks]
+    if: >-
+      !cancelled() && needs.plan.outputs.release == 'true' && startsWith(github.ref, 'refs/tags/v')
+      && needs.ci-result.result == 'success'
+      && (needs.ci-result.outputs.tested == 'true' || needs.checks.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm trusted publishing: the registry exchanges this run's OIDC token
+      # for a short-lived credential, so no token is kept in the repository.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/typescript
+      - name: Build the package
+        working-directory: sdk/typescript
+        run: bun run build
+      - name: Publish, unless this version is already on npm
+        working-directory: sdk/typescript
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "@hanafubuki/agent-sdk@$version" version > /dev/null 2>&1; then
+            echo "@hanafubuki/agent-sdk $version is already on npm."
+            exit 0
+          fi
+          npm publish --access public --provenance
+
   binaries:
     name: Binary (${{ matrix.target }})
     needs: [plan, ci-result, checks, licenses]
