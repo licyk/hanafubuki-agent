@@ -7,8 +7,8 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -82,4 +82,57 @@ describe.skipIf(!available())("a session and a turn", () => {
     expect(events.at(-1)).toBe("turn_completed");
     expect(events[0]).toBe("turn_started");
   }, 120_000);
+});
+
+/**
+ * The path a host on this machine takes: a daemon's control socket.
+ *
+ * The child-process target and this one share `Agent`, but not the code that
+ * carries the lines — a `net.Socket` splits them differently from a pipe, and
+ * only a test on this path exercises that.
+ */
+describe.skipIf(!available())("a session at a socket", () => {
+  let directory: string;
+  let server: ReturnType<typeof spawn>;
+  let agent: Agent;
+
+  beforeAll(async () => {
+    directory = mkdtempSync(join(tmpdir(), "hanafubuki-sdk-socket-"));
+    const path = join(directory, "app-server.sock");
+    server = spawn(
+      binary(),
+      [
+        "--data-dir",
+        join(directory, "data"),
+        "app-server",
+        "--transport",
+        "socket",
+        "--socket-path",
+        path,
+      ],
+      { stdio: "ignore" },
+    );
+    const deadline = Date.now() + 30_000;
+    while (!existsSync(path)) {
+      if (Date.now() > deadline) {
+        throw new Error("the socket was never bound");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    agent = await Agent.connect({ socket: path }, { cwd: directory });
+  });
+
+  afterAll(() => {
+    agent?.close();
+    server?.kill();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  test("a session is made over a socket", async () => {
+    expect(agent.info().name).toBe("hanafubuki-agent");
+    const session = await agent.startSession();
+    expect(session.id).toBeGreaterThan(0);
+    const listed = await agent.listSessions();
+    expect(listed.length).toBeGreaterThan(0);
+  });
 });

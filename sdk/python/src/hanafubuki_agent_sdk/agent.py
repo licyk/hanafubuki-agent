@@ -42,7 +42,10 @@ class Agent:
     ) -> "Agent":
         """Connects to a daemon on this machine at its control socket."""
         connection = _Connection(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
-        connection.stream.connect(path)
+        # Connected here, before the read loop starts: a `recv` on an
+        # unconnected socket raises `ENOTCONN`, which the loop would read as
+        # "the far side closed" and take the connection down with it.
+        connection.connect(path)
         agent = cls(connection, cwd or os.getcwd(), timeout)
         agent._initialize()
         return agent
@@ -194,8 +197,8 @@ class _Connection:
         self.open = True
         self._handler: Optional[Callable[[str], None]] = None
         self._buffer = ""
+        # Started by `connect`, once there is something to read.
         self._thread = threading.Thread(target=self._read_loop, daemon=True)
-        self._thread.start()
 
     @classmethod
     def from_process(cls, process: Any) -> "_Connection":
@@ -209,6 +212,11 @@ class _Connection:
         )
         connection._thread.start()
         return connection
+
+    def connect(self, path: str) -> None:
+        """Connects the socket, and only then starts the read loop."""
+        self.stream.connect(path)
+        self._thread.start()
 
     def on_line(self, handler: Callable[[str], None]) -> None:
         self._handler = handler

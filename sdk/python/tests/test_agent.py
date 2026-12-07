@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import tempfile
+import time
 import unittest
 
 from hanafubuki_agent_sdk import Agent
@@ -65,6 +67,54 @@ class TheAgent(unittest.TestCase):
         # terminal event — that is the contract `run` is built on.
         self.assertEqual(kinds[-1], "turn_completed")
         self.assertEqual(kinds[0], "turn_started")
+
+
+@unittest.skipUnless(available(), "the hanafubuki-agent binary is not on this machine")
+class TheAgentAtASocket(unittest.TestCase):
+    """The path a host on this machine takes: a daemon's control socket.
+
+    The read loop used to start before the socket was connected, and a `recv`
+    on an unconnected socket raises — so every call failed with "the
+    connection is closed" while the same code worked over stdio. Only a test
+    that takes this path catches that.
+    """
+
+    def setUp(self) -> None:
+        self.directory = tempfile.mkdtemp(prefix="hanafubuki-sdk-socket-")
+        self.path = os.path.join(self.directory, "app-server.sock")
+        self.server = subprocess.Popen(
+            [
+                binary(),
+                "--data-dir",
+                os.path.join(self.directory, "data"),
+                "app-server",
+                "--transport",
+                "socket",
+                "--socket-path",
+                self.path,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        deadline = time.time() + 30
+        while not os.path.exists(self.path):
+            if time.time() > deadline:
+                self.fail("the socket was never bound")
+            time.sleep(0.05)
+        self.agent = Agent.connect_socket(self.path, cwd=self.directory)
+
+    def tearDown(self) -> None:
+        self.agent.close()
+        self.server.terminate()
+        self.server.wait(timeout=10)
+        shutil.rmtree(self.directory, ignore_errors=True)
+
+    def test_a_session_is_made_over_a_socket(self) -> None:
+        self.assertEqual(self.agent.info().name, "hanafubuki-agent")
+        session = self.agent.start_session()
+        self.assertGreater(session.id, 0)
+        self.assertTrue(self.agent.list_sessions())
 
 
 if __name__ == "__main__":
