@@ -34,9 +34,11 @@ pub use method::{
 };
 pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
-    ClientInfo, ContentBlock, GoalSetParams, InitializeParams, InitializeResult, QuestionAnswer,
-    QuestionAsked, ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams,
-    SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionPromptParams, SessionPromptResult, SessionSetModelParams, SessionStatus,
-    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    ClientInfo, ContentBlock, FsEntry, FsListParams, FsListResult, FsReadParams, FsReadResult,
+    FsRootsParams, FsRootsResult, GoalSetParams, InitializeParams, InitializeResult,
+    QuestionAnswer, QuestionAsked, ServerInfo, SessionCreateParams, SessionCreateResult,
+    SessionEventParams, SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams,
+    SessionListParams, SessionPromptParams, SessionPromptResult, SessionSetModelParams,
+    SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
+    SessionWorkingDirectorySetParams,
 };

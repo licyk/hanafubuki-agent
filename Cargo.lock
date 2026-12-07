@@ -1947,6 +1947,7 @@ dependencies = [
 name = "hanafubuki-agent-app-server"
 version = "0.17.0"
 dependencies = [
+ "base64 0.23.1",
  "futures-util",
  "hanafubuki-agent",
  "hanafubuki-agent-app-server-protocol",

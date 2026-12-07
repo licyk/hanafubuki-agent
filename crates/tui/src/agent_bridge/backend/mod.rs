@@ -126,6 +126,24 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// The roots the driven Agent's workspace has.
+    fn workspace_roots(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
+
+    /// One document of it, and one of its directories.
+    fn read_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)>;
+    fn list_directory(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>>;
+
     /// A worktree on the driven Agent's machine, and the session bound to it.
     fn worktree_create(
         &self,

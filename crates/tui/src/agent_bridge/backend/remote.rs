@@ -204,6 +204,63 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn workspace_roots(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            let roots = self.service.fs_roots(peer).await?;
+            let roots: hanafubuki_agent_app_server_protocol::FsRootsResult =
+                serde_json::from_value(roots).map_err(|error| error.to_string())?;
+            Ok(roots
+                .roots
+                .into_iter()
+                .map(std::path::PathBuf::from)
+                .collect())
+        })
+    }
+
+    fn read_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)> {
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            let read = self
+                .service
+                .fs_read(peer, &path.to_string_lossy(), None)
+                .await?;
+            let read: hanafubuki_agent_app_server_protocol::FsReadResult =
+                serde_json::from_value(read).map_err(|error| error.to_string())?;
+            let bytes = base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                read.bytes_base64,
+            )
+            .map_err(|error| format!("the document did not decode: {error}"))?;
+            Ok((std::path::PathBuf::from(read.path), bytes))
+        })
+    }
+
+    fn list_directory(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>> {
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            let listed = self.service.fs_list(peer, &path.to_string_lossy()).await?;
+            let listed: hanafubuki_agent_app_server_protocol::FsListResult =
+                serde_json::from_value(listed).map_err(|error| error.to_string())?;
+            Ok(listed
+                .entries
+                .into_iter()
+                .map(|entry| (std::path::PathBuf::from(entry.path), entry.directory))
+                .collect())
+        })
+    }
+
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,

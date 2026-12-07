@@ -341,6 +341,40 @@ impl RemoteAgentService {
         .await
     }
 
+    /// The peer's workspace roots, one document of it, and a directory of it.
+    pub async fn fs_roots(&self, session_id: Option<u64>) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_ROOTS,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn fs_read(
+        &self,
+        session_id: Option<u64>,
+        path: &str,
+        max_bytes: Option<u64>,
+    ) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_READ,
+            serde_json::json!({
+                "sessionId": session_id,
+                "path": path,
+                "maxBytes": max_bytes,
+            }),
+        )
+        .await
+    }
+
+    pub async fn fs_list(&self, session_id: Option<u64>, path: &str) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_LIST,
+            serde_json::json!({ "sessionId": session_id, "path": path }),
+        )
+        .await
+    }
+
     /// A worktree the peer makes, and the session it binds to it.
     pub async fn worktree_create(&self, session_id: Option<u64>) -> Result<Value, String> {
         self.goal_call(

@@ -198,6 +198,47 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn workspace_roots(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+        let roots = match session_id {
+            Some(session_id) => self.agent.session_workspace_roots(session_id),
+            None => self.agent.workspace_roots(),
+        };
+        Box::pin(async move { Ok(roots?.roots().to_vec()) })
+    }
+
+    fn read_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)> {
+        let document = self.agent.read_workspace_document(
+            session_id,
+            &path,
+            hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES,
+        );
+        Box::pin(async move {
+            let document = document?;
+            Ok((document.path, document.bytes))
+        })
+    }
+
+    fn list_directory(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>> {
+        let entries = self.agent.browse_workspace_directory(session_id, &path);
+        Box::pin(async move {
+            Ok(entries?
+                .into_iter()
+                .map(|entry| (entry.path, entry.directory))
+                .collect())
+        })
+    }
+
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,

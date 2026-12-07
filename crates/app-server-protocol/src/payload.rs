@@ -167,6 +167,67 @@ pub struct SessionListSkillsParams {
     pub session_id: Option<u64>,
 }
 
+/// `fs/roots`: the roots the Agent's workspace has, or a session's own.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsRootsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+}
+
+/// `fs/roots`'s answer: the roots, the primary one first.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsRootsResult {
+    pub roots: Vec<String>,
+}
+
+/// `fs/read`: one document of the peer's workspace.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsReadParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+    pub path: String,
+    /// The bytes to carry at most; the server's own limit applies when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+}
+
+/// `fs/read`'s answer: the path it resolved to and the bytes, base64 so that
+/// a document that is not text crosses as it is.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsReadResult {
+    pub path: String,
+    pub bytes_base64: String,
+}
+
+/// `fs/list`: one directory of the peer's workspace.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+    pub path: String,
+}
+
+/// One entry of a listed directory.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsEntry {
+    pub name: String,
+    pub path: String,
+    pub directory: bool,
+}
+
+/// `fs/list`'s answer.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsListResult {
+    pub entries: Vec<FsEntry>,
+}
+
 /// `worktree/create`: a worktree for the session, if one owns it.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -18,7 +18,8 @@ use hanafubuki_agent_app_server_protocol::error::{RpcError, PROTOCOL_VERSION};
 use hanafubuki_agent_app_server_protocol::frame::Frame;
 use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
-    ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, GoalSetParams,
+    ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, FsEntry, FsListParams,
+    FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult, GoalSetParams,
     InitializeParams, InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams,
     SessionCreateResult, SessionEventsParams, SessionForkParams, SessionForkResult,
     SessionIdParams, SessionListParams, SessionListSkillsParams, SessionPromptParams,
@@ -142,6 +143,9 @@ impl AppServer {
             method::METHOD_HOOKS_LIST => self.hooks_list().await,
             method::METHOD_REVIEW_TARGETS => self.review_targets().await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
+            method::METHOD_FS_ROOTS => self.fs_roots(params),
+            method::METHOD_FS_READ => self.fs_read(params),
+            method::METHOD_FS_LIST => self.fs_list(params),
             method::METHOD_WORKTREE_BIND => self.worktree_bind(params).await,
             method::METHOD_GOAL_SET => self.goal_set(params).await,
             method::METHOD_GOAL_CLEAR => self.goal_clear(params).await,

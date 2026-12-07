@@ -5,10 +5,6 @@
 use super::*;
 
 impl AppServer {
-    /// The session's goal, if it has one.
-    /// The hooks the user's files and the plugins declare, which the hooks
-    /// browser shows and a new one is trusted through.
-    /// What `/review` offers on the peer: its branches, commits and so on.
     /// A worktree for the session, on **this** machine's file system — which
     /// is the peer's when this server is a peer.
     pub(super) async fn worktree_create(
@@ -165,5 +161,78 @@ impl AppServer {
             "packages": packages,
             "marketplaces": marketplaces,
         }))
+    }
+    /// The roots the workspace has, which the interface lists documents from.
+    pub(super) fn fs_roots(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsRootsParams = decode(params)?;
+        let roots = match params.session_id {
+            Some(session_id) => {
+                let session_id = self.known(session_id)?;
+                self.agent
+                    .session_workspace_roots(session_id)
+                    .map_err(RpcError::internal)?
+            }
+            None => self.agent.workspace_roots().map_err(RpcError::internal)?,
+        };
+        to_value(FsRootsResult {
+            roots: roots
+                .roots()
+                .iter()
+                .map(|root| root.to_string_lossy().to_string())
+                .collect(),
+        })
+    }
+
+    /// One document of **this** machine's workspace — the peer's, when this
+    /// server is a peer.
+    pub(super) fn fs_read(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsReadParams = decode(params)?;
+        let session = match params.session_id {
+            Some(session_id) => Some(self.known(session_id)?),
+            None => None,
+        };
+        let max_bytes = params
+            .max_bytes
+            .map_or(hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES, |bytes| {
+                usize::try_from(bytes).unwrap_or(hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES)
+            });
+        let document = self
+            .agent
+            .read_workspace_document(session, std::path::Path::new(&params.path), max_bytes)
+            .map_err(RpcError::internal)?;
+        to_value(FsReadResult {
+            path: document.path.to_string_lossy().to_string(),
+            bytes_base64: base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                &document.bytes,
+            ),
+        })
+    }
+
+    /// One directory of **this** machine's workspace.
+    pub(super) fn fs_list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsListParams = decode(params)?;
+        let session = match params.session_id {
+            Some(session_id) => Some(self.known(session_id)?),
+            None => None,
+        };
+        let entries = self
+            .agent
+            .browse_workspace_directory(session, std::path::Path::new(&params.path))
+            .map_err(RpcError::internal)?;
+        to_value(FsListResult {
+            entries: entries
+                .into_iter()
+                .map(|entry| FsEntry {
+                    name: entry
+                        .path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                    path: entry.path.to_string_lossy().to_string(),
+                    directory: entry.directory,
+                })
+                .collect(),
+        })
     }
 }
