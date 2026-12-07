@@ -96,6 +96,7 @@ pub(crate) async fn connect(
     service: Arc<AgentApplicationService>,
     options: AppServerOptions,
     config: RemoteConfig,
+    app_event_tx: crate::app_event::AppEventSender,
 ) -> Result<Arc<Remote>, String> {
     let Ends {
         from_server,
@@ -110,7 +111,14 @@ pub(crate) async fn connect(
         .connect_over(from_server, to_server, &url)
         .await
         .map_err(|error| format!("the in-process Agent was not reached: {error}"))?;
-    Ok(Arc::new(Remote::new(client)))
+    let remote = Arc::new(Remote::new(client.clone()));
+    // The session's events reach the interface the way a peer's do: the
+    // server reports them, and this loop hands them on.
+    let events = client
+        .subscribe()
+        .map_err(|error| format!("the in-process Agent's events: {error}"))?;
+    super::forward(events, remote.clone(), app_event_tx);
+    Ok(remote)
 }
 
 #[cfg(test)]

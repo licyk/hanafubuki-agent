@@ -128,6 +128,7 @@ pub fn run(
                 agent.service(),
                 served,
                 hanafubuki_agent::RemoteConfig::default(),
+                events.sender.clone(),
             ))
             .map_err(|failure| failure.to_string())?
             .map_err(|error| format!("the in-process Agent was not reached: {error}"))?;
