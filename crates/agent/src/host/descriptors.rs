@@ -516,16 +516,41 @@ pub(crate) struct AgentPluginDescriptors {
     by_name: BTreeMap<&'static str, AgentPluginDescriptor>,
 }
 
+/// The rows a host may mount in place of the Agent's own: the ones whose
+/// behaviour a host legitimately supplies — the `remote` row, whose
+/// approvals the Agent can only refuse, since answering them is the host's
+/// job. Every other row is the Agent's, so a host row cannot widen what a
+/// capability does by taking its name.
+pub(crate) const REPLACEABLE_ROWS: &[&str] = &["remote"];
+
 impl AgentPluginDescriptors {
-    /// The Agent's descriptors and the host's; a name described twice is
-    /// refused.
+    /// The Agent's descriptors and the host's.
+    ///
+    /// A host row may take a replaceable row's place ([`REPLACEABLE_ROWS`]):
+    /// its descriptor is the one kept, so the row it replaces is described by
+    /// the host's. Any other name described twice is refused, since two
+    /// descriptors for one row would leave which schema the settings are
+    /// checked against to chance.
     pub(crate) fn new(host: Vec<AgentPluginDescriptor>) -> Result<Self, String> {
         let mut by_name = BTreeMap::new();
-        for descriptor in agent_plugin_descriptors().into_iter().chain(host) {
+        for descriptor in agent_plugin_descriptors() {
+            by_name.insert(descriptor.name, descriptor);
+        }
+        let mut replaced = Vec::new();
+        for descriptor in host {
             let name = descriptor.name;
-            if by_name.insert(name, descriptor).is_some() {
-                return Err(format!("the Agent plugin `{name}` has two descriptors"));
+            if by_name.contains_key(name) {
+                if !REPLACEABLE_ROWS.contains(&name) {
+                    return Err(format!("the Agent plugin `{name}` has two descriptors"));
+                }
+                if replaced.contains(&name) {
+                    return Err(format!(
+                        "the host describes the Agent plugin `{name}` twice"
+                    ));
+                }
+                replaced.push(name);
             }
+            by_name.insert(name, descriptor);
         }
         Ok(Self { by_name })
     }

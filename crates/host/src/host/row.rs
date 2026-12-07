@@ -59,6 +59,12 @@ impl<K: HostProfile> ModuleRow<K> {
             stop_bound: None,
         }
     }
+
+    /// The name the row's plugin goes by, which is how it is looked up and
+    /// which another row of the same name replaces.
+    pub fn name(&self) -> Option<&str> {
+        self.def.plugin_name()
+    }
 }
 
 pub(super) struct HostedRow<K: HostProfile> {

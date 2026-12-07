@@ -68,3 +68,37 @@ async fn a_hosts_row_needs_its_own_descriptor() {
     assert!(refused.contains("`host-ui` has no descriptor"), "{refused}");
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+/// A host's `remote` row takes the built-in one's place: one row of that
+/// name runs, its status is the host's, and its options are the host's too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hosts_remote_row_replaces_the_built_in_one() {
+    let paths = test_paths("plugin-descriptor-remote");
+    let row = AgentPluginRow::unconfigured(
+        AgentPluginGroup::Capability,
+        kardia_core::PluginDef::new(|_, _| async { Ok(()) }).name("remote"),
+    );
+    let service = AgentApplicationService::new_with_test_plugins(
+        &paths,
+        AgentConfig::new(&paths.config_dir),
+        AgentStoragePaths::under(paths.data_dir.join("agent-test")),
+        SkillRoots {
+            system: paths.data_dir.join("agent-test/skills-bundled"),
+            user: paths.data_dir.join("agent-test/skills-user"),
+            install_bundled_system_skills: false,
+            state_file: paths.data_dir.join("agent-test/skills-state.json"),
+        },
+        vec![(
+            row,
+            AgentPluginDescriptor::new("remote", "the host's remote connection"),
+        )],
+    )
+    .unwrap();
+    let remotes: Vec<_> = service
+        .plugin_status()
+        .into_iter()
+        .filter(|status| status.name == "remote")
+        .collect();
+    assert_eq!(remotes.len(), 1, "one row of that name runs");
+    assert_eq!(remotes[0].summary, "the host's remote connection");
+}

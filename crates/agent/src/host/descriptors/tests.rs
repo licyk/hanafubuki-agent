@@ -25,6 +25,38 @@ fn a_row_without_a_descriptor_and_a_name_described_twice_are_refused() {
     assert!(twice.contains("`web` has two descriptors"), "{twice}");
 }
 
+/// A host may describe the `remote` row itself — its approvals are the
+/// host's to answer — and no other row: a host descriptor that took
+/// `execution`'s name would decide what a command may reach.
+#[test]
+fn a_host_may_replace_the_remote_row_and_no_other() {
+    let descriptors = AgentPluginDescriptors::new(vec![AgentPluginDescriptor::new(
+        "remote",
+        "the host's own remote connection",
+    )])
+    .unwrap();
+    assert_eq!(
+        descriptors.get("remote").unwrap().summary,
+        "the host's own remote connection"
+    );
+    let described_twice = AgentPluginDescriptors::new(vec![
+        AgentPluginDescriptor::new("remote", "one"),
+        AgentPluginDescriptor::new("remote", "two"),
+    ])
+    .err()
+    .unwrap();
+    assert!(
+        described_twice.contains("`remote` twice"),
+        "{described_twice}"
+    );
+    for name in ["execution", "web", "advisor"] {
+        let refused = AgentPluginDescriptors::new(vec![AgentPluginDescriptor::new(name, "mine")])
+            .err()
+            .unwrap();
+        assert!(refused.contains("two descriptors"), "{name}: {refused}");
+    }
+}
+
 #[test]
 fn every_option_of_a_descriptor_has_a_default_its_schema_accepts() {
     for descriptor in agent_plugin_descriptors() {

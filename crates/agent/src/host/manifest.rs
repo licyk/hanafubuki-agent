@@ -165,6 +165,19 @@ pub(crate) fn agent_plugin_manifest(
         AgentPluginRow::unconfigured(Capability, packages_plugin(inputs.packages)),
     ];
     let (host_rows, host_descriptors) = host.into_iter().unzip::<_, _, Vec<_>, Vec<_>>();
+    // A host row replaces the built-in row of a replaceable name rather than
+    // mounting beside it: two rows of one name are looked up and enabled as
+    // one, and the host's is the one that was asked for.
+    let replaced: Vec<String> = host_rows
+        .iter()
+        .filter_map(|row| row.name())
+        .filter(|name| super::descriptors::REPLACEABLE_ROWS.contains(name))
+        .map(str::to_string)
+        .collect();
+    rows.retain(|row| {
+        row.name()
+            .is_none_or(|name| !replaced.iter().any(|it| it == name))
+    });
     rows.extend(host_rows);
     rows.extend([
         AgentPluginRow::unconfigured(
