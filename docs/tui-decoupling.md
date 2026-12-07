@@ -80,6 +80,9 @@
 4. `sidebar_files.rs` 的 `fs/watch`（需要新协议方法）。
 5. 阶段 2 的进程内协议客户端（结构性，改动最大）。
 
+第 1、2 项已完成（`276ae645`）。其余每一项的写法、Codex 的对应物、代价与判据见
+[`tui-decoupling-design.md`](tui-decoupling-design.md)。
+
 ## 验证
 
 - `cargo xtask check`、`cargo clippy -D warnings`、`cargo test -p hanafubuki-agent-tui`
