@@ -216,6 +216,39 @@ pub struct RoleChoice {
     pub description: String,
 }
 
+/// `memory/set-contribution`: whether the session contributes to the memory
+/// store, at the revision the panel read.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryContributionParams {
+    pub session_id: u64,
+    pub revision: u64,
+    pub enabled: bool,
+}
+
+/// The session's contribution and the revision it now holds.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryContributionResult {
+    pub mode: String,
+    pub revision: u64,
+}
+
+/// `memory/reset`: the generation the panel read, so a store that changed
+/// meanwhile is not wiped under a stale confirmation.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryResetParams {
+    pub generation: u64,
+}
+
+/// `memory/reset`'s answer: the generation the store now holds.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryResetResult {
+    pub generation: u64,
+}
+
 /// `skills/list`: every Skill, or the ones a session may use.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

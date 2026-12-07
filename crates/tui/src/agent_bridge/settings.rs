@@ -124,8 +124,9 @@ impl AgentBridge {
     pub(super) fn settings_call(&mut self, call: SettingsCall) {
         let command = call.command();
         let session = self.session_id;
+        let backend = self.backend.clone();
         self.spawn(move |agent| async move {
-            let reply = run(&agent, session, call)
+            let reply = run(&agent, &*backend, session, call)
                 .await
                 .unwrap_or_else(|error| SettingsReply::Failed { command, error });
             Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Settings(
@@ -143,6 +144,7 @@ impl AgentBridge {
 
 async fn run(
     agent: &AgentHandle,
+    backend: &dyn super::backend::AgentBackend,
     session: Option<AgentSessionId>,
     call: SettingsCall,
 ) -> Result<SettingsReply, String> {
@@ -151,25 +153,39 @@ async fn run(
         SettingsCall::Memories => None,
         SettingsCall::SetContribution { enabled, revision } => {
             let session = session.ok_or("there is no session yet")?;
-            agent.set_memory_session_contribution(session, revision, enabled)?;
+            backend
+                .set_memory_contribution(session, revision, enabled)
+                .await?;
             None
         }
         SettingsCall::ResetMemory { generation } => {
-            agent.reset_memory(generation)?;
+            backend.reset_memory(generation).await?;
             Some("Memory was reset: the memories and their sources are gone.".to_string())
         }
     };
-    let enabled = agent.settings_view().await?.settings.memory.enabled;
+    // The store is the driven Agent's: a peer's memories are its own.
+    let enabled = backend.settings_view().await?.settings.memory.enabled;
     let contribution = match session {
-        Some(session) => Some(agent.memory_session_contribution(session)?),
+        Some(session) => Some(contribution_of(
+            backend.memory_contribution(session).await?,
+        )?),
         None => None,
     };
     Ok(SettingsReply::Memories(Box::new(MemoriesState {
         enabled,
-        status: agent.memory_status(),
+        status: backend.memory_status().await,
         contribution,
         note,
     })))
+}
+
+/// The panel's pair from what the backend reports.
+fn contribution_of(
+    result: hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult,
+) -> Result<(AgentMemoryContributionMode, u64), String> {
+    let mode = serde_json::from_value(serde_json::Value::String(result.mode))
+        .map_err(|error| format!("the contribution was not read: {error}"))?;
+    Ok((mode, result.revision))
 }
 
 /// Every warning the Agent holds now.

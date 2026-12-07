@@ -39,6 +39,67 @@ impl RemoteAgentService {
         .await
     }
 
+    /// The peer's memory store's status.
+    pub async fn memory_status(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MEMORY_STATUS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// Whether a peer session contributes to that store, and its revision.
+    pub async fn memory_contribution(&self, session_id: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MEMORY_CONTRIBUTION,
+            serde_json::json!({ "sessionId": session_id }),
+            &self.config,
+        )
+        .await
+    }
+
+    /// Turns it on or off, at the revision read.
+    pub async fn set_memory_contribution(
+        &self,
+        session_id: u64,
+        revision: u64,
+        enabled: bool,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MEMORY_SET_CONTRIBUTION,
+            serde_json::json!({
+                "sessionId": session_id,
+                "revision": revision,
+                "enabled": enabled,
+            }),
+            &self.config,
+        )
+        .await
+    }
+
+    /// Wipes the peer's store, at the generation the panel read.
+    pub async fn reset_memory(&self, generation: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MEMORY_RESET,
+            serde_json::json!({ "generation": generation }),
+            &self.config,
+        )
+        .await
+    }
+
     /// The roles the peer offers, which `/role` picks among.
     pub async fn roles(&self) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

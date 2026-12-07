@@ -3,7 +3,10 @@
 //! goal a session works toward.
 
 use super::*;
-use hanafubuki_agent_app_server_protocol::payload::RoleChoice;
+use hanafubuki_agent_app_server_protocol::payload::{
+    MemoryContributionParams, MemoryContributionResult, MemoryResetParams, MemoryResetResult,
+    RoleChoice,
+};
 
 impl AppServer {
     /// A worktree for the session, on **this** machine's file system — which
@@ -259,6 +262,52 @@ impl AppServer {
         to_value(roles)
     }
 
+    /// The memory store's status, which the Memory tab reports.
+    pub(super) fn memory_status(&mut self) -> Result<Value, RpcError> {
+        to_value(self.agent.memory_status().map_err(RpcError::internal)?)
+    }
+
+    /// Whether the session contributes to the store, and its revision.
+    pub(super) fn memory_contribution(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let (mode, revision) = self
+            .agent
+            .memory_session_contribution(session_id)
+            .map_err(RpcError::internal)?;
+        to_value(MemoryContributionResult {
+            mode: mode_name(mode),
+            revision,
+        })
+    }
+
+    /// Turns the session's contribution on or off, at the revision read.
+    pub(super) fn memory_set_contribution(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: MemoryContributionParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let (mode, revision) = self
+            .agent
+            .set_memory_session_contribution(session_id, params.revision, params.enabled)
+            .map_err(RpcError::internal)?;
+        to_value(MemoryContributionResult {
+            mode: mode_name(mode),
+            revision,
+        })
+    }
+
+    /// Wipes the store, at the generation the panel read.
+    pub(super) fn memory_reset(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: MemoryResetParams = decode(params)?;
+        let generation = self
+            .agent
+            .reset_memory(params.generation)
+            .map_err(RpcError::internal)?;
+        to_value(MemoryResetResult { generation })
+    }
+
     /// Every setting the peer has, which its settings center shows.
     pub(super) async fn settings_catalog(&mut self) -> Result<Value, RpcError> {
         let catalog = self
@@ -307,4 +356,12 @@ impl AppServer {
             .map_err(RpcError::internal)?;
         to_value(outcome)
     }
+}
+
+/// A contribution mode's name, as its own type writes it.
+fn mode_name(mode: hanafubuki_agent::AgentMemoryContributionMode) -> String {
+    serde_json::to_value(mode)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default()
 }

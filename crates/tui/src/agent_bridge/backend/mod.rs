@@ -68,6 +68,22 @@ pub(crate) fn permission_result(
     }
 }
 
+/// What the Memory tab reads of a session's contribution, from the two values
+/// the facade answers with.
+pub(crate) fn contribution_result(
+    mode: hanafubuki_agent::AgentMemoryContributionMode,
+    revision: u64,
+) -> hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult {
+    use hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult;
+    MemoryContributionResult {
+        mode: serde_json::to_value(mode)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_string))
+            .unwrap_or_default(),
+        revision,
+    }
+}
+
 /// What the interface asks of whichever Agent it drives.
 pub(crate) trait AgentBackend: Send + Sync {
     /// Whether this backend drives a peer rather than this machine's Agent.
@@ -277,6 +293,21 @@ pub(crate) trait AgentBackend: Send + Sync {
     fn roles(
         &self,
     ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>>;
+
+    /// The memory store's status, and a session's contribution to it, which
+    /// the Memory tab reports and changes.
+    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus>;
+    fn memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>;
+    fn set_memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+        revision: u64,
+        enabled: bool,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>;
+    fn reset_memory(&self, generation: u64) -> BackendFuture<'_, u64>;
 
     /// The session's goal, if it has one.
     fn goal(

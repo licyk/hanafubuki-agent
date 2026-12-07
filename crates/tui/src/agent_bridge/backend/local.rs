@@ -456,6 +456,47 @@ impl AgentBackend for Local {
         })
     }
 
+    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
+        Box::pin(async move {
+            self.agent
+                .memory_status()
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>
+    {
+        let result = self.agent.memory_session_contribution(session_id);
+        Box::pin(async move {
+            let (mode, revision) = result.map_err(|error| error.to_string())?;
+            Ok(super::contribution_result(mode, revision))
+        })
+    }
+
+    fn set_memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+        revision: u64,
+        enabled: bool,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>
+    {
+        let result = self
+            .agent
+            .set_memory_session_contribution(session_id, revision, enabled);
+        Box::pin(async move {
+            let (mode, revision) = result.map_err(|error| error.to_string())?;
+            Ok(super::contribution_result(mode, revision))
+        })
+    }
+
+    fn reset_memory(&self, generation: u64) -> BackendFuture<'_, u64> {
+        let result = self.agent.reset_memory(generation);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
     fn set_permission_mode(
         &self,
         session_id: AgentSessionId,

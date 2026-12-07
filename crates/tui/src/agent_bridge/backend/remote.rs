@@ -24,6 +24,8 @@ use parking_lot::Mutex;
 use super::{AgentBackend, BackendFuture};
 use std::future::Future;
 
+mod files;
+
 /// The Agent one `remote` row reaches.
 pub(crate) struct Remote {
     service: Arc<RemoteAgentService>,
@@ -132,8 +134,7 @@ impl AgentBackend for Remote {
             // The interface reads the session it made to fill its header, so
             // the peer's summary is read back rather than guessed.
             let snapshot = self.service.snapshot(peer).await?;
-            let mut snapshot: AgentSessionRuntimeSnapshot =
-                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            let mut snapshot: AgentSessionRuntimeSnapshot = decode(snapshot)?;
             snapshot.id = local;
             Ok(snapshot)
         })
@@ -218,7 +219,7 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let page = self.service.transcript_page(request).await?;
-            serde_json::from_value(page).map_err(|error| error.to_string())
+            decode(page)
         })
     }
 
@@ -233,8 +234,7 @@ impl AgentBackend for Remote {
                 .service
                 .edit_from_turn(peer?, &turn_id.to_string())
                 .await?;
-            let mut edited: hanafubuki_agent::AgentEditFromTurn =
-                serde_json::from_value(edited).map_err(|error| error.to_string())?;
+            let mut edited: hanafubuki_agent::AgentEditFromTurn = decode(edited)?;
             edited.session.id = session_id;
             Ok(edited)
         })
@@ -249,8 +249,7 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let renamed = self.service.rename_session(request).await?;
-            let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot =
-                serde_json::from_value(renamed).map_err(|error| error.to_string())?;
+            let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot = decode(renamed)?;
             if peer.is_some() {
                 snapshot.id = local;
             }
@@ -265,21 +264,21 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, Vec<String>> {
         Box::pin(async move {
             let messages = self.service.recent_messages(maximum, after).await?;
-            serde_json::from_value(messages).map_err(|error| error.to_string())
+            decode(messages)
         })
     }
 
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
         Box::pin(async move {
             let catalog = self.service.settings_catalog().await?;
-            serde_json::from_value(catalog).map_err(|error| error.to_string())
+            decode(catalog)
         })
     }
 
     fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
         Box::pin(async move {
             let view = self.service.settings_view().await?;
-            serde_json::from_value(view).map_err(|error| error.to_string())
+            decode(view)
         })
     }
 
@@ -290,7 +289,7 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let write = serde_json::to_value(write).map_err(|error| error.to_string())?;
             let outcome = self.service.settings_write(write).await?;
-            serde_json::from_value(outcome).map_err(|error| error.to_string())
+            decode(outcome)
         })
     }
 
@@ -301,7 +300,7 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let outcome = self.service.settings_action(request).await?;
-            serde_json::from_value(outcome).map_err(|error| error.to_string())
+            decode(outcome)
         })
     }
 
@@ -309,17 +308,11 @@ impl AgentBackend for Remote {
         &self,
         session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
-        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
-        Box::pin(async move {
-            let roots = self.service.fs_roots(peer).await?;
-            let roots: hanafubuki_agent_app_server_protocol::FsRootsResult =
-                serde_json::from_value(roots).map_err(|error| error.to_string())?;
-            Ok(roots
-                .roots
-                .into_iter()
-                .map(std::path::PathBuf::from)
-                .collect())
-        })
+        let (service, peer) = (
+            self.service.clone(),
+            session_id.and_then(|id| self.peer_id(id)),
+        );
+        Box::pin(async move { files::roots(&service, peer).await })
     }
 
     fn read_document(
@@ -327,21 +320,11 @@ impl AgentBackend for Remote {
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)> {
-        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
-        Box::pin(async move {
-            let read = self
-                .service
-                .fs_read(peer, &path.to_string_lossy(), None)
-                .await?;
-            let read: hanafubuki_agent_app_server_protocol::FsReadResult =
-                serde_json::from_value(read).map_err(|error| error.to_string())?;
-            let bytes = base64::Engine::decode(
-                &base64::engine::general_purpose::STANDARD,
-                read.bytes_base64,
-            )
-            .map_err(|error| format!("the document did not decode: {error}"))?;
-            Ok((std::path::PathBuf::from(read.path), bytes))
-        })
+        let (service, peer) = (
+            self.service.clone(),
+            session_id.and_then(|id| self.peer_id(id)),
+        );
+        Box::pin(async move { files::read(&service, peer, &path).await })
     }
 
     fn list_directory(
@@ -349,17 +332,11 @@ impl AgentBackend for Remote {
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>> {
-        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
-        Box::pin(async move {
-            let listed = self.service.fs_list(peer, &path.to_string_lossy()).await?;
-            let listed: hanafubuki_agent_app_server_protocol::FsListResult =
-                serde_json::from_value(listed).map_err(|error| error.to_string())?;
-            Ok(listed
-                .entries
-                .into_iter()
-                .map(|entry| (std::path::PathBuf::from(entry.path), entry.directory))
-                .collect())
-        })
+        let (service, peer) = (
+            self.service.clone(),
+            session_id.and_then(|id| self.peer_id(id)),
+        );
+        Box::pin(async move { files::list(&service, peer, &path).await })
     }
 
     fn worktree_create(
@@ -369,7 +346,7 @@ impl AgentBackend for Remote {
         let peer = session_id.and_then(|session_id| self.peer_id(session_id));
         Box::pin(async move {
             let worktree = self.service.worktree_create(peer).await?;
-            serde_json::from_value(worktree).map_err(|error| error.to_string())
+            decode(worktree)
         })
     }
 
@@ -389,14 +366,14 @@ impl AgentBackend for Remote {
     fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
         Box::pin(async move {
             let targets = self.service.review_targets().await?;
-            serde_json::from_value(targets).map_err(|error| error.to_string())
+            decode(targets)
         })
     }
 
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
         Box::pin(async move {
             let hooks = self.service.hooks_list().await?;
-            serde_json::from_value(hooks).map_err(|error| error.to_string())
+            decode(hooks)
         })
     }
 
@@ -407,7 +384,7 @@ impl AgentBackend for Remote {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.goal(peer?).await?;
-            serde_json::from_value(goal).map_err(|error| error.to_string())
+            decode(goal)
         })
     }
 
@@ -421,7 +398,7 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let budgets = serde_json::to_value(budgets).map_err(|error| error.to_string())?;
             let goal = self.service.set_goal(peer?, &objective, budgets).await?;
-            serde_json::from_value(goal).map_err(|error| error.to_string())
+            decode(goal)
         })
     }
 
@@ -429,7 +406,7 @@ impl AgentBackend for Remote {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let had = self.service.clear_goal(peer?).await?;
-            serde_json::from_value(had).map_err(|error| error.to_string())
+            decode(had)
         })
     }
 
@@ -440,7 +417,7 @@ impl AgentBackend for Remote {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.pause_goal(peer?).await?;
-            serde_json::from_value(goal).map_err(|error| error.to_string())
+            decode(goal)
         })
     }
 
@@ -451,7 +428,7 @@ impl AgentBackend for Remote {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.resume_goal(peer?).await?;
-            serde_json::from_value(goal).map_err(|error| error.to_string())
+            decode(goal)
         })
     }
 
@@ -558,6 +535,46 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
+        let service = self.service.clone();
+        Box::pin(async move { decode(service.memory_status().await?) })
+    }
+
+    fn memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>
+    {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move { decode(service.memory_contribution(peer?).await?) })
+    }
+
+    fn set_memory_contribution(
+        &self,
+        session_id: AgentSessionId,
+        revision: u64,
+        enabled: bool,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult>
+    {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move {
+            decode(
+                service
+                    .set_memory_contribution(peer?, revision, enabled)
+                    .await?,
+            )
+        })
+    }
+
+    fn reset_memory(&self, generation: u64) -> BackendFuture<'_, u64> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let answer: hanafubuki_agent_app_server_protocol::payload::MemoryResetResult =
+                decode(service.reset_memory(generation).await?)?;
+            Ok(answer.generation)
+        })
+    }
+
     fn set_permission_mode(
         &self,
         session_id: AgentSessionId,
@@ -594,7 +611,7 @@ impl AgentBackend for Remote {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let result = self.service.permission_modes(peer?).await?;
-            serde_json::from_value(result).map_err(|error| error.to_string())
+            decode(result)
         })
     }
 
@@ -604,7 +621,7 @@ impl AgentBackend for Remote {
         let service = self.service.clone();
         Box::pin(async move {
             let registry = service.providers_registry().await?;
-            serde_json::from_value(registry).map_err(|error| error.to_string())
+            decode(registry)
         })
     }
 
@@ -614,7 +631,7 @@ impl AgentBackend for Remote {
         let service = self.service.clone();
         Box::pin(async move {
             let roles = service.roles().await?;
-            serde_json::from_value(roles).map_err(|error| error.to_string())
+            decode(roles)
         })
     }
 
