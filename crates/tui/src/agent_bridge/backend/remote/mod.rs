@@ -14,10 +14,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentEvent, AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode,
-    AgentSessionRuntimeSnapshot, AgentTurnAccepted, AgentTurnId, AgentUserInputAnswer,
-    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision, RemoteAgentService,
-    RemoteEvent,
+    AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot,
+    AgentTurnAccepted, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequestId,
+    ApprovalRequestId, ApprovalUserDecision, RemoteAgentService,
 };
 use parking_lot::Mutex;
 
@@ -25,6 +24,8 @@ use super::{AgentBackend, BackendFuture};
 use std::future::Future;
 
 mod files;
+mod pump;
+pub(crate) use pump::forward;
 
 /// A backend over a connection the host already made: it subscribes to the
 /// connection's events and hands them into `events`' loop, which is what the
@@ -844,33 +845,4 @@ fn name_of<T: serde::Serialize>(mode: T) -> Result<String, String> {
         .ok()
         .and_then(|value| value.as_str().map(str::to_string))
         .ok_or_else(|| "the mode has no name".to_string())
-}
-
-/// Puts the peer's events into the interface's own event channel, with the
-/// local id of the session each belongs to.
-pub(crate) fn forward(
-    mut events: tokio::sync::broadcast::Receiver<RemoteEvent>,
-    ids: Arc<Remote>,
-    sender: crate::app_event::AppEventSender,
-) {
-    tokio::spawn(async move {
-        loop {
-            let Ok(event) = events.recv().await else {
-                continue;
-            };
-            let RemoteEvent::SessionEvent { session_id, event } = event else {
-                continue;
-            };
-            let Ok(peer) = session_id.parse::<u64>() else {
-                continue;
-            };
-            let Ok(mut event) = serde_json::from_value::<AgentEvent>(event) else {
-                continue;
-            };
-            // The peer's id is rewritten to the one the interface knows, so
-            // every comparison the widget makes holds.
-            event.session_id = ids.local_id(peer);
-            sender.send(crate::app_event::AppEvent::Agent(Box::new(event)));
-        }
-    });
 }

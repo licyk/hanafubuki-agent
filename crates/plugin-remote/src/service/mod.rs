@@ -29,6 +29,22 @@ pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
 /// A tunnel this service started, kept so a reconnect reuses it.
 type TunnelHandle = Arc<Tunnel>;
 
+/// The sessions this client drives, with the last sequence it handed on for
+/// each. A reconnect works from here: the peer kept running them while this
+/// side was away, so taking each back over is how their turns resume.
+#[derive(Default)]
+struct Driven {
+    /// Each session's last sequence this client handed on.
+    sessions: std::collections::BTreeMap<u64, u64>,
+}
+
+impl Driven {
+    /// The sessions to resume, and where each resumes from.
+    fn clone_entries(&self) -> Vec<(u64, u64)> {
+        self.sessions.iter().map(|(id, at)| (*id, *at)).collect()
+    }
+}
+
 /// The host API onto a remote deepseek-harness agent.
 #[derive(Clone)]
 pub struct RemoteAgentService {
@@ -38,6 +54,8 @@ pub struct RemoteAgentService {
     cancellation: CancellationToken,
     live: Arc<Mutex<Option<Live>>>,
     tunnel: Arc<Mutex<Option<TunnelHandle>>>,
+    /// The sessions to take back over after a drop.
+    driven: Arc<Mutex<Driven>>,
 }
 
 impl RemoteAgentService {
@@ -56,6 +74,7 @@ impl RemoteAgentService {
             cancellation,
             live: Arc::new(Mutex::new(None)),
             tunnel: Arc::new(Mutex::new(None)),
+            driven: Arc::new(Mutex::new(Driven::default())),
         }
     }
 
@@ -261,7 +280,7 @@ impl RemoteAgentService {
             &self.config,
         )
         .await?;
-        result
+        let session_id = result
             .get("sessionId")
             .and_then(Value::as_u64)
             .ok_or_else(|| {
@@ -269,7 +288,11 @@ impl RemoteAgentService {
                     "the server's session was not understood: {}",
                     protocol::snippet(&result)
                 )
-            })
+            })?;
+        // A session this client made is one it drives: a reconnect takes it
+        // back over so a turn that ran while the client was away is not lost.
+        self.drive(session_id);
+        Ok(session_id)
     }
 
     /// Stops the session's running turn.
@@ -378,6 +401,69 @@ impl RemoteAgentService {
     /// serves is reported, so a subscriber filters by [`RemoteEvent::session_id`].
     pub fn subscribe(&self) -> Result<broadcast::Receiver<RemoteEvent>, String> {
         Ok(self.handle()?.0.subscribe())
+    }
+
+    /// Takes back the sessions this client was driving, after a drop.
+    ///
+    /// The peer kept running them: its turns did not stop because this side
+    /// went away. So each is resumed from the last sequence this client
+    /// handed on, and the events in the answer are re-broadcast to the
+    /// subscribers that were already listening — the interface sees the rest
+    /// of a turn it never saw start.
+    ///
+    /// A session the peer no longer has is dropped from the list rather than
+    /// retried on every reconnect.
+    pub async fn resume_driven(&self) -> Vec<(String, String)> {
+        let driven = self.driven.lock().clone_entries();
+        let mut refused = Vec::new();
+        for (session_id, from) in driven {
+            match self.resume_from(session_id, Some(from)).await {
+                Ok(answer) => {
+                    self.record_events(session_id, &answer);
+                }
+                Err(error) => refused.push((session_id.to_string(), error)),
+            }
+        }
+        {
+            let mut held = self.driven.lock();
+            for (session_id, _) in &refused {
+                if let Ok(session_id) = session_id.parse::<u64>() {
+                    held.sessions.remove(&session_id);
+                }
+            }
+        }
+        refused
+    }
+
+    /// Notes that this client drives `session_id`, and the sequence it has
+    /// handed on so far: a reconnect resumes from here.
+    pub fn drive(&self, session_id: u64) {
+        self.driven.lock().sessions.entry(session_id).or_insert(0);
+    }
+
+    /// Re-broadcasts the events a resume answer carried, and moves the
+    /// session's watermark on: what the answer ended at is where the next
+    /// reconnect resumes from.
+    fn record_events(&self, session_id: u64, answer: &Value) {
+        let Some(shared) = self.live.lock().as_ref().map(|live| live.shared.clone()) else {
+            return;
+        };
+        if let Some(events) = answer.get("events").and_then(Value::as_array) {
+            for event in events {
+                let sequence = event.get("sequence").and_then(Value::as_u64).unwrap_or(0);
+                shared.publish(RemoteEvent::SessionEvent {
+                    session_id: session_id.to_string(),
+                    event: event.clone(),
+                });
+                self.driven.lock().sessions.insert(session_id, sequence);
+            }
+        }
+        if let Some(next) = answer.get("nextSequence").and_then(Value::as_u64) {
+            self.driven
+                .lock()
+                .sessions
+                .insert(session_id, next.saturating_sub(1));
+        }
     }
 
     /// Asks the peer to shut its runtime down, then closes the connection.

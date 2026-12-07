@@ -197,9 +197,20 @@ impl RemoteConfig {
         Ok(TunnelConfig {
             host: host.to_string(),
             ssh: self.tunnel_ssh.clone(),
-            user: self.tunnel_user.clone(),
+            // The same for the login name: blank means `~/.ssh/config`'s.
+            user: self
+                .tunnel_user
+                .as_ref()
+                .map(|user| user.trim().to_string())
+                .filter(|user| !user.is_empty()),
             port: self.tunnel_port,
-            identity_file: self.tunnel_identity_file.clone(),
+            // A key path left blank is no key path: writing `-i ""` would
+            // make ssh warn about a file called nothing and use no key.
+            identity_file: self
+                .tunnel_identity_file
+                .as_ref()
+                .map(|path| path.trim().to_string())
+                .filter(|path| !path.is_empty()),
             remote_port: self.tunnel_remote_port,
             local_port: self.tunnel_local_port,
             options: self.tunnel_options.clone(),

@@ -87,6 +87,31 @@ pub struct SessionIdParams {
     pub session_id: u64,
 }
 
+/// `session/resume`: the session a reconnecting client takes over, and how
+/// much of what it missed to send back with the answer.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionResumeParams {
+    pub session_id: u64,
+    /// The last sequence the client saw; omitted asks for everything kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_sequence: Option<u64>,
+}
+
+/// `session/resume`'s answer: the session as it is now, and the events the
+/// client missed, so taking a session over and catching up is one call rather
+/// than three.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionResumeResult {
+    /// The session as the server has it.
+    pub snapshot: serde_json::Value,
+    /// What happened while the client was away.
+    pub events: Vec<serde_json::Value>,
+    /// The sequence the next event will carry.
+    pub next_sequence: u64,
+}
+
 /// `session/list`: which sessions to read, and how many.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

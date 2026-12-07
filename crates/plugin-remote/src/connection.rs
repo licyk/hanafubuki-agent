@@ -59,6 +59,13 @@ impl Shared {
         self.events.subscribe()
     }
 
+    /// Hands an event to the subscribers, for one this side made rather than
+    /// read off the socket: a resume answer carries the events a reconnect
+    /// missed, and they go to the same listeners the live ones do.
+    pub(crate) fn publish(&self, event: RemoteEvent) {
+        let _ = self.events.send(event);
+    }
+
     fn fail_all(&self, reason: &str) {
         let mut requests = self.requests.lock();
         for (_, waiter) in std::mem::take(&mut *requests) {

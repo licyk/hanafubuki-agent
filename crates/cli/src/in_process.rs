@@ -1,4 +1,4 @@
-//! Selling the Agent to the interface over the app-server protocol in this
+//! Serving the Agent to the interface over the app-server protocol in this
 //! same process: `app-server` runs here and the frames travel on channels
 //! rather than a socket.
 //!

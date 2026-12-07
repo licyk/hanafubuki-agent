@@ -61,6 +61,11 @@ pub fn remote_plugin(
                     if cancellation.is_cancelled() {
                         return;
                     }
+                    // The peer kept the sessions running while this side was
+                    // away, so taking them back over is where their turns
+                    // pick up: the answer carries what was missed, and it
+                    // goes to the same listeners the live events do.
+                    let _ = connection.resume_driven().await;
                     tokio::time::sleep(delay).await;
                 }
             })?;

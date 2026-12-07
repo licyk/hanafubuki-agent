@@ -11,19 +11,34 @@ use crate::protocol;
 use super::RemoteAgentService;
 
 impl RemoteAgentService {
-    pub async fn resume(&self, session_id: u64) -> Result<(), String> {
+    pub async fn resume(&self, session_id: u64) -> Result<Value, String> {
+        self.resume_from(session_id, None).await
+    }
+
+    /// Takes the session over and asks for what happened after
+    /// `from_sequence`: the answer carries the snapshot and those events, so
+    /// a reconnecting client catches up in one call.
+    pub async fn resume_from(
+        &self,
+        session_id: u64,
+        from_sequence: Option<u64>,
+    ) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
-            .map_err(|error| format!("the resume could not be encoded: {error}"))?;
-        connection::request(
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "fromSequence": from_sequence,
+        });
+        let answer = connection::request(
             &shared,
             &writer,
             protocol::method::METHOD_SESSION_RESUME,
             params,
             &self.config,
         )
-        .await
-        .map(|_| ())
+        .await?;
+        // Taking a session over is what puts it on the reconnect list.
+        self.drive(session_id);
+        Ok(answer)
     }
 
     /// Archives a session on the peer, so its resume picker shows it there.
