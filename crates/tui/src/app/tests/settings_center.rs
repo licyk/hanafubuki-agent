@@ -258,24 +258,14 @@ fn the_remote_rows_provider_and_model_open_the_repository_pickers() {
     harness.pump_until("the peer's provider is saved", |harness| {
         harness.config_file().contains(r#"provider = "peer""#)
     });
-    // The picker lists the Provider's catalogue, and that request is made
-    // when the picker opens — so an answer that has not arrived leaves a
-    // picker with nothing to list, and it closes again. The row is opened
-    // until the model it should list is there.
-    let mut screen = String::new();
-    for _ in 0..10 {
-        harness.select_setting("Model");
-        harness.key(KeyCode::Enter);
-        harness.pump_until("the model picker", |harness| {
-            let shown = harness.screen();
-            shown.contains("peer-model") || shown.contains("(empty)")
-        });
-        screen = harness.screen();
-        if screen.contains("peer-model") {
-            break;
-        }
-    }
-    assert!(screen.contains("peer-model"), "{screen}");
+    // The settings center refuses a second edit while the first is still
+    // being written — it says `Wait for the last change to be saved.` — and
+    // the file reaches the disk before the center has finished with it.
+    // Waiting for `Saved` is waiting for the center.
+    harness.pump_until_screen_shows("Saved");
+    harness.select_setting("Model");
+    harness.key(KeyCode::Enter);
+    let screen = harness.pump_until_screen_shows("peer-model");
     assert!(screen.contains("200K"), "{screen}");
     harness.key(KeyCode::Enter);
     harness.pump_until("the peer's model is saved", |harness| {
