@@ -98,3 +98,4 @@ impl AsyncWrite for UnixStream {
         Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
     }
 }
+
