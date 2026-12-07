@@ -250,10 +250,27 @@ impl Harness {
         for character in text.chars() {
             self.key(KeyCode::Char(character));
         }
-        // Keys this fast read as a paste, whose Enter is a newline: let
-        // the burst end first, as a person's pause does.
-        std::thread::sleep(Duration::from_millis(100));
-        self.app.draw(&mut self.tui).unwrap();
+        // Keys this fast read as a paste, whose Enter is a newline: let the
+        // burst end first, as a person's pause does. The composer settles on
+        // the whole text when the burst is over, so the wait is on that
+        // rather than on a fixed sleep a loaded machine can outlast.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut last = self.app.chat_widget.composer_text();
+        loop {
+            self.app.draw(&mut self.tui).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            self.app.draw(&mut self.tui).unwrap();
+            let now = self.app.chat_widget.composer_text();
+            if now == last {
+                break;
+            }
+            last = now;
+            assert!(
+                Instant::now() < deadline,
+                "the composer never settled: {}",
+                self.screen()
+            );
+        }
         self.key(KeyCode::Enter);
     }
 
