@@ -282,11 +282,22 @@ impl AgentBridge {
     ) -> Result<AgentSessionPage, String> {
         // The picker lists the sessions of the Agent being driven: a peer's
         // session is the one a reconnecting client needs to find.
-        let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
-            backend.list_sessions(request).await
-        })
-        .map_err(|error| format!("the sessions were not listed: {error}"))
+        //
+        // This machine's Agent answers synchronously, and it is asked that
+        // way: the caller is the app loop, and blocking it on the Agent's
+        // runtime for a call that needs nothing from that runtime is what
+        // made the resume picker time out under a loaded machine.
+        let page = if !self.backend.is_remote() {
+            self.agent
+                .list_sessions_page(request)
+                .map_err(|error| error.to_string())
+        } else {
+            let backend = self.backend.clone();
+            super::workspace::block_on_backend(&self.agent, move || async move {
+                backend.list_sessions(request).await
+            })
+        };
+        page.map_err(|error| format!("the sessions were not listed: {error}"))
     }
 
     /// The interface's preferences (`[tui]`); the defaults when the

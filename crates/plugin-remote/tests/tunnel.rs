@@ -326,6 +326,11 @@ async fn a_peer_behind_a_forward_is_reached_through_it() {
 
 /// An idle tunnel is stopped: the forward does not outlive the connection
 /// that needed it by more than the configured idle time.
+///
+/// The wait is a deadline rather than a count of sleeps: the sweeper runs on
+/// its own interval, so how many polls it takes is a property of how loaded
+/// the machine is, not of whether the tunnel stops. A fixed number of sleeps
+/// failed under a full parallel run for that reason alone.
 #[tokio::test]
 async fn an_idle_tunnel_is_stopped() {
     let (port, _peer) = peer().await;
@@ -338,16 +343,20 @@ async fn an_idle_tunnel_is_stopped() {
     );
 
     client.disconnect();
-    for _ in 0..200 {
+    // One second of idle plus at most one sweep interval, with room for a
+    // runner that is busy with other suites.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
         if client.tunnel_state().map(|state| state.phase) == Some(TunnelPhase::Inactive) {
             return;
         }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the idle tunnel was not stopped within 30s: {:?}",
+            client.tunnel_state()
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!(
-        "the idle tunnel was not stopped: {:?}",
-        client.tunnel_state()
-    );
 }
 
 /// Stopping the service stops the forward.
