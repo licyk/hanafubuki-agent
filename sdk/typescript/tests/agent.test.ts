@@ -29,6 +29,31 @@ function available(): boolean {
   }
 }
 
+/**
+ * Whether a model can actually be reached.
+ *
+ * A turn needs a Provider, and a CI runner has none: the protocol tests still
+ * run there, and only the one test that makes the model speak is skipped.
+ * Testing the SDK against a real model is worth doing, but not at the price
+ * of a suite that fails wherever the Agent has no credentials.
+ */
+function modelsAvailable(): boolean {
+  if (process.env.HANAFUBUKI_SDK_NO_MODEL === "1") {
+    return false;
+  }
+  try {
+    const providers = execFileSync(binary(), ["providers", "list"], {
+      stdio: "pipe",
+      encoding: "utf8",
+    });
+    // With nothing configured, `providers list` says `model: (none)`; a
+    // configured Agent names the model it would run.
+    return !/\(none\)/.test(providers);
+  } catch {
+    return false;
+  }
+}
+
 describe.skipIf(!available())("a session and a turn", () => {
   let directory: string;
   let agent: Agent;
@@ -70,7 +95,7 @@ describe.skipIf(!available())("a session and a turn", () => {
     expect(again.id).toBe(session.id);
   });
 
-  test("a turn streams events and ends with a final response", async () => {
+  test.skipIf(!modelsAvailable())("a turn streams events and ends with a final response", async () => {
     const session = await agent.startSession();
     const events: string[] = [];
     const streamed = session.runStreamed("Answer with the single word: pong");

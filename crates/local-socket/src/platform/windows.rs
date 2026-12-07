@@ -27,7 +27,7 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 pub(crate) struct Stream(Compat<Async<WindowsUnixStream>>);
 
 impl Stream {
-    pub(super) fn ensure_non_elevated_peer(&self) -> IoResult<()> {
+    pub(crate) fn ensure_non_elevated_peer(&self) -> IoResult<()> {
         crate::windows_peer::ensure_non_elevated_peer(self.0.get_ref().get_ref().as_raw_socket())
     }
 }

@@ -15,6 +15,9 @@ use tokio::io::AsyncRead;
 use tokio::io::AsyncWrite;
 use tokio::io::ReadBuf;
 
+#[cfg(windows)]
+pub use crate::windows_socket_validation::validate_private_socket_path;
+
 /// Creates `socket_dir` if needed and restricts it to the current user as
 /// supported by the platform (0700 on Unix, a protected user-only DACL on Windows).
 /// Windows rejects existing directories unless they already have that owner and DACL;

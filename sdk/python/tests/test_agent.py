@@ -25,6 +25,29 @@ def available() -> bool:
     return shutil.which(binary()) is not None or os.path.exists(binary())
 
 
+def models_available() -> bool:
+    """Whether a model can actually be reached.
+
+    A turn needs a Provider, and a CI runner has none: the protocol tests
+    still run there, and only the one test that makes the model speak is
+    skipped. Testing the SDK against a real model is worth doing, but not at
+    the price of a suite that fails wherever the Agent has no credentials.
+    """
+    if os.environ.get("HANAFUBUKI_SDK_NO_MODEL") == "1":
+        return False
+    try:
+        listed = subprocess.run(
+            [binary(), "providers", "list"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # With nothing configured, `providers list` says `model: (none)`.
+    return listed.returncode == 0 and "(none)" not in listed.stdout
+
+
 @unittest.skipUnless(available(), "the hanafubuki-agent binary is not on this machine")
 class TheAgent(unittest.TestCase):
     def setUp(self) -> None:
@@ -58,6 +81,7 @@ class TheAgent(unittest.TestCase):
         again = self.agent.resume_session(session.id)
         self.assertEqual(again.id, session.id)
 
+    @unittest.skipUnless(models_available(), "no model can be reached")
     def test_a_turn_streams_events_and_ends(self) -> None:
         session = self.agent.start_session()
         kinds = []

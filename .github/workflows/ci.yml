@@ -113,6 +113,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libcap-dev pkg-config
       - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo build --bin hanafubuki-agent
+      # The binary's own path, resolved by the shell that just built it: a
+      # Windows runner's workspace is a `D:\` path, which the environment
+      # variable would otherwise carry with its separators intact into Node
+      # and Python.
+      - name: Point the SDKs at the built binary
+        shell: bash
+        run: echo "HANAFUBUKI_AGENT=$(cd target/debug && pwd)/hanafubuki-agent$( [ "$RUNNER_OS" = Windows ] && echo .exe )" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
       - name: TypeScript SDK
         working-directory: sdk/typescript
@@ -120,8 +127,6 @@ jobs:
           bun install --frozen-lockfile
           bunx tsc --noEmit
           bun test
-        env:
-          HANAFUBUKI_AGENT: ${{ github.workspace }}/target/debug/hanafubuki-agent${{ runner.os == 'Windows' && '.exe' || '' }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -129,5 +134,4 @@ jobs:
         working-directory: sdk/python
         run: python -m unittest discover -s tests -v
         env:
-          HANAFUBUKI_AGENT: ${{ github.workspace }}/target/debug/hanafubuki-agent${{ runner.os == 'Windows' && '.exe' || '' }}
           PYTHONPATH: ${{ github.workspace }}/sdk/python/src
