@@ -1,0 +1,25 @@
+"""Drive the hanafubuki-agent from another application.
+
+    from hanafubuki_agent_sdk import Agent
+
+    with Agent.connect_socket("/run/hanafubuki-agent/app-server.sock") as agent:
+        session = agent.start_session()
+        turn = session.run("Diagnose the failing test")
+        print(turn.final_response)
+
+The terms are the protocol's: a **session** is a conversation, and a **turn**
+is one prompt and everything it caused.
+"""
+
+from .agent import Agent, AgentError
+from .protocol import AgentEvent, ServerInfo, Turn
+from .session import Session
+
+__all__ = [
+    "Agent",
+    "AgentError",
+    "AgentEvent",
+    "ServerInfo",
+    "Session",
+    "Turn",
+]
