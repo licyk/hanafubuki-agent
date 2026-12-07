@@ -18,8 +18,9 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, InitializeParams,
     InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams, SessionCreateResult,
     SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionPromptParams, SessionPromptResult, SessionSetModelParams, SessionStatus,
-    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    SessionPromptParams, SessionPromptResult, SessionSetEffortParams, SessionSetModeParams,
+    SessionSetModelParams, SessionSetRoleParams, SessionStatus, SessionStatusParams,
+    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -116,6 +117,9 @@ impl AppServer {
             method::METHOD_SESSION_EVENTS => self.events(params),
             method::METHOD_SESSION_SNAPSHOT => self.session_snapshot(params),
             method::METHOD_SESSION_SET_MODEL => self.set_model(params).await,
+            method::METHOD_SESSION_SET_MODE => self.set_mode(params),
+            method::METHOD_SESSION_SET_ROLE => self.set_role(params).await,
+            method::METHOD_SESSION_SET_EFFORT => self.set_effort(params).await,
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),
             method::METHOD_SESSION_ARCHIVE => self.archive(params),
@@ -317,6 +321,73 @@ impl AppServer {
                 revision: current.revision,
                 provider_id: params.provider_id,
                 model: params.model,
+            })
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
+    /// Switches the session to `mode`, as `/mode` does on this machine.
+    fn set_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetModeParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let mode = match params.mode.as_str() {
+            "default" => hanafubuki_agent::AgentSessionMode::Default,
+            "plan" => hanafubuki_agent::AgentSessionMode::Plan,
+            other => {
+                return Err(RpcError::invalid_params(
+                    "mode",
+                    format!("`{other}` is neither `default` nor `plan`"),
+                ))
+            }
+        };
+        let current = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let snapshot = self
+            .agent
+            .set_session_mode(session_id, current.generation, current.revision, mode)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
+    /// Switches the session to `role`, as `/role` does on this machine.
+    async fn set_role(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetRoleParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .set_session_role(session_id, &params.role)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
+    /// Sets the session's reasoning effort, as `/effort` does on this machine.
+    async fn set_effort(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetEffortParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let current = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let effort = params
+            .effort
+            .as_deref()
+            .map(|effort| {
+                serde_json::from_value(serde_json::Value::String(effort.to_string())).map_err(
+                    |_| RpcError::invalid_params("effort", format!("`{effort}` is not an effort")),
+                )
+            })
+            .transpose()?;
+        let snapshot = self
+            .agent
+            .set_session_reasoning_effort(hanafubuki_agent::AgentSessionReasoningEffortRequest {
+                session_id,
+                generation: current.generation,
+                revision: current.revision,
+                effort,
             })
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;

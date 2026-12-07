@@ -3,8 +3,7 @@
 //! effort set, or stepped a level (Alt+, and Alt+.).
 
 use hanafubuki_agent::{
-    AgentHandle, AgentSessionReasoningEffortRequest, AgentSessionRuntimeSnapshot, ModelMetadata,
-    ModelReasoningEffort,
+    AgentHandle, AgentSessionRuntimeSnapshot, ModelMetadata, ModelReasoningEffort,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -52,39 +51,43 @@ impl AgentBridge {
                 ))))
             }),
             EffortCall::Set(effort) => {
-                self.spawn(move |agent| async move { set_effort(agent, session, effort).await })
+                let backend = self.backend.clone();
+                self.spawn(move |_agent| async move { set_effort(backend, session, effort).await })
             }
-            EffortCall::Step { raise } => self.spawn(move |agent| async move {
-                // Steps sent quicker than they are set (a key held) race:
-                // the one refused for a stale revision steps again from the
-                // effort the other set.
-                let mut attempts = 0;
-                loop {
-                    let session = agent
-                        .snapshot(session.id)
-                        .map_err(|error| error.to_string())?;
-                    let selected = session.selected_model();
-                    let known = selected_model_metadata(&agent, &session)
-                        .await?
-                        .known_reasoning();
-                    let current = selected
-                        .reasoning_effort
-                        .as_ref()
-                        .map(|effort| effort.as_str());
-                    let effort = match step_effort(&known, current, raise) {
-                        EffortStep::To(effort) => effort,
-                        EffortStep::Stays(why) => {
-                            return Ok(Some(AgentReply::Update(Box::new(
-                                TurnUpdate::EffortUnchanged(why),
-                            ))))
+            EffortCall::Step { raise } => {
+                let backend = self.backend.clone();
+                self.spawn(move |agent| async move {
+                    // Steps sent quicker than they are set (a key held) race:
+                    // the one refused for a stale revision steps again from the
+                    // effort the other set.
+                    let mut attempts = 0;
+                    loop {
+                        let session = agent
+                            .snapshot(session.id)
+                            .map_err(|error| error.to_string())?;
+                        let selected = session.selected_model();
+                        let known = selected_model_metadata(&agent, &session)
+                            .await?
+                            .known_reasoning();
+                        let current = selected
+                            .reasoning_effort
+                            .as_ref()
+                            .map(|effort| effort.as_str());
+                        let effort = match step_effort(&known, current, raise) {
+                            EffortStep::To(effort) => effort,
+                            EffortStep::Stays(why) => {
+                                return Ok(Some(AgentReply::Update(Box::new(
+                                    TurnUpdate::EffortUnchanged(why),
+                                ))))
+                            }
+                        };
+                        match set_effort(backend.clone(), session, Some(effort)).await {
+                            Err(_) if attempts < STEP_ATTEMPTS => attempts += 1,
+                            result => return result,
                         }
-                    };
-                    match set_effort(agent.clone(), session, Some(effort)).await {
-                        Err(_) if attempts < STEP_ATTEMPTS => attempts += 1,
-                        result => return result,
                     }
-                }
-            }),
+                })
+            }
         }
         Ok(())
     }
@@ -107,17 +110,12 @@ pub(super) async fn selected_model_metadata(
 }
 
 async fn set_effort(
-    agent: AgentHandle,
+    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
     session: AgentSessionRuntimeSnapshot,
     effort: Option<ModelReasoningEffort>,
 ) -> Result<Option<AgentReply>, String> {
-    let session = agent
-        .set_session_reasoning_effort(AgentSessionReasoningEffortRequest {
-            session_id: session.id,
-            generation: session.generation,
-            revision: session.revision,
-            effort,
-        })
+    let session = backend
+        .set_session_effort(session, effort)
         .await
         .map_err(|error| format!("the reasoning effort was not changed: {error}"))?;
     Ok(Some(AgentReply::Update(Box::new(

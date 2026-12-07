@@ -114,6 +114,50 @@ impl AgentBackend for Local {
         })
     }
 
+    fn set_session_mode(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        mode: AgentSessionMode,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let result =
+            self.agent
+                .set_session_mode(session.id, session.generation, session.revision, mode);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
+    fn set_session_role(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        Box::pin(async move {
+            self.agent
+                .set_session_role(session.id, role.as_deref().unwrap_or("default"))
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_session_effort(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        effort: Option<hanafubuki_agent::ModelReasoningEffort>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        Box::pin(async move {
+            self.agent
+                .set_session_reasoning_effort(
+                    hanafubuki_agent::AgentSessionReasoningEffortRequest {
+                        session_id: session.id,
+                        generation: session.generation,
+                        revision: session.revision,
+                        effort,
+                    },
+                )
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

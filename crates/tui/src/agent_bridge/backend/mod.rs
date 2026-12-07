@@ -77,6 +77,27 @@ pub(crate) trait AgentBackend: Send + Sync {
         model: String,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// `session` switched to `mode`.
+    fn set_session_mode(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        mode: AgentSessionMode,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
+    /// `session` switched to the role `role` names, `None` for `default`.
+    fn set_session_role(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
+    /// `session`'s reasoning effort, `None` for the Provider's default.
+    fn set_session_effort(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        effort: Option<hanafubuki_agent::ModelReasoningEffort>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
     /// Answers an approval the turn asked for.
     fn resolve_approval(
         &self,

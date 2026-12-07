@@ -155,9 +155,10 @@ impl AgentBridge {
             }
             AgentCommand::SetRole(role) => {
                 let session = self.current()?;
-                self.spawn(move |agent| async move {
-                    let session = agent
-                        .set_session_role(session.id, &role)
+                let backend = self.backend.clone();
+                self.spawn(move |_agent| async move {
+                    let session = backend
+                        .set_session_role(session, Some(role))
                         .await
                         .map_err(|error| format!("the role was not changed: {error}"))?;
                     Ok(Some(AgentReply::Update(Box::new(TurnUpdate::RoleChanged(
@@ -167,11 +168,17 @@ impl AgentBridge {
             }
             AgentCommand::SetMode(mode) => {
                 let session = self.current()?;
-                let session = self
-                    .agent
-                    .set_session_mode(session.id, session.generation, session.revision, mode)
-                    .map_err(|error| format!("the mode was not changed: {error}"))?;
-                return Ok(Some(TurnUpdate::ModeChanged(session.mode)));
+                let backend = self.backend.clone();
+                self.spawn(move |_agent| async move {
+                    let session = backend
+                        .set_session_mode(session, mode)
+                        .await
+                        .map_err(|error| format!("the mode was not changed: {error}"))?;
+                    Ok(Some(AgentReply::Update(Box::new(TurnUpdate::ModeChanged(
+                        session.mode,
+                    )))))
+                });
+                return Ok(None);
             }
             AgentCommand::Status => {
                 let session = self.current()?;

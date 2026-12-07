@@ -134,6 +134,31 @@ pub struct SessionSetModelParams {
     pub model: String,
 }
 
+/// `session/set-mode`: `default` or `plan`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetModeParams {
+    pub session_id: u64,
+    pub mode: String,
+}
+
+/// `session/set-role`: the role the session takes, `default` for none.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetRoleParams {
+    pub session_id: u64,
+    pub role: String,
+}
+
+/// `session/set-effort`: the reasoning effort, `None` for the Provider's.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetEffortParams {
+    pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
 /// `session/working-directory/set`: where the peer's turns run from now on.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

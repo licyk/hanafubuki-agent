@@ -224,6 +224,66 @@ impl AgentBackend for Remote {
             Ok(snapshot)
         })
     }
+
+    fn set_session_mode(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        mode: AgentSessionMode,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let peer = self.peer_id(session.id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
+            let name = match mode {
+                AgentSessionMode::Default => "default",
+                AgentSessionMode::Plan => "plan",
+            };
+            let snapshot = self.service.set_session_mode(peer, name).await?;
+            let mut snapshot: AgentSessionRuntimeSnapshot =
+                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            snapshot.id = session.id;
+            Ok(snapshot)
+        })
+    }
+
+    fn set_session_role(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let peer = self.peer_id(session.id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
+            let role = role.unwrap_or_else(|| "default".to_string());
+            let snapshot = self.service.set_session_role(peer, &role).await?;
+            let mut snapshot: AgentSessionRuntimeSnapshot =
+                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            snapshot.id = session.id;
+            Ok(snapshot)
+        })
+    }
+
+    fn set_session_effort(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        effort: Option<hanafubuki_agent::ModelReasoningEffort>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let peer = self.peer_id(session.id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
+            let effort = effort
+                .map(|effort| serde_json::to_value(effort).map_err(|error| error.to_string()))
+                .transpose()?
+                .and_then(|value| value.as_str().map(str::to_string));
+            let snapshot = self
+                .service
+                .set_session_effort(peer, effort.as_deref())
+                .await?;
+            let mut snapshot: AgentSessionRuntimeSnapshot =
+                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            snapshot.id = session.id;
+            Ok(snapshot)
+        })
+    }
 }
 
 /// Puts the peer's events into the interface's own event channel, with the

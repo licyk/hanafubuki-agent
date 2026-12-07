@@ -244,6 +244,51 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Switches a session to `mode`, and to `role`, and sets its effort:
+    /// each answers with the session as the peer now has it.
+    pub async fn set_session_mode(&self, session_id: u64, mode: &str) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "mode": mode });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_MODE,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    pub async fn set_session_role(&self, session_id: u64, role: &str) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "role": role });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_ROLE,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    pub async fn set_session_effort(
+        &self,
+        session_id: u64,
+        effort: Option<&str>,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "effort": effort });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_EFFORT,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
     /// Answers the approval `request_id` names.
     pub async fn answer_approval(
         &self,
