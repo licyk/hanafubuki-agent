@@ -77,10 +77,13 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 | `mcp/snapshot`                              | —                                                            | MCP 服务器状态                                               |
 | `packages/status`                           | —                                                            | 已安装的包与市场                                             |
 | `hooks/list`                                | —                                                            | 每个事件有哪些 hook                                          |
+| `background/tasks`                          | `sessionId`                                                  | 一棵会话树的子代理、终端与排队的唤醒                         |
 | `review/targets`                            | —                                                            | `/review` 提供什么                                           |
 | `fs/roots`                                  | `sessionId?`                                                 | `roots`，主根在前                                            |
 | `fs/read`                                   | `sessionId?`、`path`、`maxBytes?`                            | 解析后的 `path`、`bytesBase64`                               |
 | `fs/list`                                   | `sessionId?`、`path`                                         | 该目录的 `entries`                                           |
+| `fs/watch`                                  | `sessionId?`、`path`、`watchId`                              | 它解析到的 `path`                                            |
+| `fs/unwatch`                                | `watchId`                                                    | —                                                            |
 | `worktree/create`                           | `sessionId?`                                                 | worktree 的 `path`、`branch`                                 |
 | `worktree/bind`                             | `sessionId`、`path`                                          | —                                                            |
 | `goal/get`                                  | `sessionId`                                                  | 目标，或没有                                                 |
@@ -115,6 +118,7 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 
 | 通知              | 载荷                                      |
 | ----------------- | ----------------------------------------- |
+| `fs.changed`      | `watchId`、`changedPaths`                 |
 | `session.event`   | `sessionId`、`event`                      |
 | `session.status`  | `sessionId`、`status`（`idle`/`running`） |
 | `server.shutdown` | `reason?`                                 |

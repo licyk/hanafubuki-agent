@@ -77,10 +77,13 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | `mcp/snapshot`                              | —                                                            | the MCP servers' status                                                                                    |
 | `packages/status`                           | —                                                            | installed packages, marketplaces                                                                           |
 | `hooks/list`                                | —                                                            | the hooks each event has                                                                                   |
+| `background/tasks`                          | `sessionId`                                                  | a tree's sub-agents, terminals and queued wakes                                                            |
 | `review/targets`                            | —                                                            | what `/review` offers                                                                                      |
 | `fs/roots`                                  | `sessionId?`                                                 | `roots`, the primary one first                                                                             |
 | `fs/read`                                   | `sessionId?`, `path`, `maxBytes?`                            | the resolved `path`, `bytesBase64`                                                                         |
 | `fs/list`                                   | `sessionId?`, `path`                                         | the directory's `entries`                                                                                  |
+| `fs/watch`                                  | `sessionId?`, `path`, `watchId`                              | the `path` it resolved to                                                                                  |
+| `fs/unwatch`                                | `watchId`                                                    | —                                                                                                          |
 | `worktree/create`                           | `sessionId?`                                                 | the worktree's `path`, `branch`                                                                            |
 | `worktree/bind`                             | `sessionId`, `path`                                          | —                                                                                                          |
 | `goal/get`                                  | `sessionId`                                                  | the goal, or none                                                                                          |
@@ -115,6 +118,7 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 
 | Notification      | Params                                   |
 | ----------------- | ---------------------------------------- |
+| `fs.changed`      | `watchId`, `changedPaths`                |
 | `session.event`   | `sessionId`, `event`                     |
 | `session.status`  | `sessionId`, `status` (`idle`/`running`) |
 | `server.shutdown` | `reason?`                                |
