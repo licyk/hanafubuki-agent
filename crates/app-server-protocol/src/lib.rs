@@ -32,7 +32,7 @@ pub use method::{
 pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
     ClientInfo, ContentBlock, InitializeParams, InitializeResult, QuestionAnswer, QuestionAsked,
-    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionIdParams,
-    SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
+    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
+    SessionIdParams, SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
     SessionSteerParams, SessionSteerResult,
 };

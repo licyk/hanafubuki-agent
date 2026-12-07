@@ -59,6 +59,12 @@ impl AgentHandle {
     pub fn runtime(&self) -> &ContainedRuntime {
         &self.runtime
     }
+
+    /// The service itself, for a caller that must hold it beyond this
+    /// handle's borrowing: the app-server keeps one for a whole connection.
+    pub fn service(&self) -> Arc<AgentApplicationService> {
+        self.service.clone()
+    }
 }
 
 impl Deref for AgentHandle {

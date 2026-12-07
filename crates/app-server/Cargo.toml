@@ -1,0 +1,21 @@
+[package]
+name = "hanafubuki-agent-app-server"
+description = "Serves this Agent over the app-server protocol, so another application can drive it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent.workspace = true
+hanafubuki-agent-app-server-protocol.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "io-std", "sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+hanafubuki-agent = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["full"] }

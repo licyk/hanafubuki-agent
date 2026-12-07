@@ -29,6 +29,11 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
     ("hanafubuki-agent-app-server-protocol", &[]),
+    // The server over the protocol, driving the Agent through the facade.
+    (
+        "hanafubuki-agent-app-server",
+        &[FACADE, "hanafubuki-agent-app-server-protocol"],
+    ),
     ("hanafubuki-agent-process", &[FOUNDATION]),
     ("hanafubuki-agent-runtime", &[FOUNDATION]),
     (HOST, &[FOUNDATION]),
@@ -187,7 +192,13 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("hanafubuki-agent-update", &[FOUNDATION]),
     (
         "hanafubuki-agent-cli",
-        &[FACADE, "hanafubuki-agent-tui", "hanafubuki-agent-update"],
+        &[
+            FACADE,
+            "hanafubuki-agent-app-server",
+            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-tui",
+            "hanafubuki-agent-update",
+        ],
     ),
     ("xtask", &[]),
 ];

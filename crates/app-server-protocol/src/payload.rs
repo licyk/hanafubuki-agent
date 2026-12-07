@@ -87,6 +87,17 @@ pub struct SessionIdParams {
     pub session_id: u64,
 }
 
+/// `session/events`: the session's history, from a sequence on. The history
+/// is replayed on request rather than pushed, so a client that reconnects
+/// asks for what it missed instead of receiving everything again.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionEventsParams {
+    pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_sequence: Option<u64>,
+}
+
 /// The content of a prompt, as the Agent takes it: text, or an image it was
 /// given a path to.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -162,6 +173,8 @@ pub struct ApprovalAnswer {
     pub turn_id: String,
     pub generation: u64,
     pub request_id: String,
+    /// The client's decision. An approval is answered as its own call, so
+    /// this is what the server settles the waiting request with.
     pub decision: ApprovalDecision,
 }
 

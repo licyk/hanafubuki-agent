@@ -153,6 +153,10 @@ pub(crate) enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Serves this Agent to another application over the app-server
+    /// protocol: frames on standard input and output, diagnostics on
+    /// standard error.
+    AppServer,
 }
 
 #[derive(Debug, Args)]

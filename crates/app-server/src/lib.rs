@@ -1,0 +1,24 @@
+//! Serves this Agent over the app-server protocol, so another application —
+//! the `remote` row of another installation included — can drive it.
+//!
+//! The server owns a [`AgentApplicationService`] and nothing else: it
+//! registers the sessions its client created, forwards every event they
+//! produce as `session.event`, and answers the client's calls with the
+//! service's own methods. An approval or a question is a request *to* the
+//! client ([`approval`]); a client that did not say it answers them is never
+//! asked, and the approval is refused, so an unanswering client narrows what
+//! the Agent does rather than widening it.
+//!
+//! Frames arrive over a carrier ([`transport`]); the server knows nothing
+//! about which one, and a carrier knows nothing about what a frame means.
+
+mod approval;
+pub mod dispatch;
+mod registry;
+mod sink;
+pub mod transport;
+
+pub use approval::Pending;
+pub use dispatch::{AppServer, AppServerOptions};
+pub use registry::Sessions;
+pub use sink::EventForwarder;

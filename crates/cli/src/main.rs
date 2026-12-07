@@ -2,6 +2,7 @@
 //! (site/content/docs/cli-reference.en.mdx).
 
 mod agent;
+mod app_server;
 mod cli;
 mod config;
 mod doctor;
@@ -49,6 +50,7 @@ fn main() -> ExitCode {
         Some(Command::Roles(command)) => roles::run(global, command).map(|()| SUCCESS),
         Some(Command::Doctor { online }) => doctor::run(global, online),
         Some(Command::Update { check, force }) => update::run(global, check, force),
+        Some(Command::AppServer) => app_server::run(global).map(|()| SUCCESS),
     };
     match result {
         Ok(code) => ExitCode::from(code),
