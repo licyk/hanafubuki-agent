@@ -397,3 +397,23 @@ fn clicking_a_filtered_slash_row_dispatches_the_command_in_both_modes() {
         harness.pump_until_screen_shows("Current working directory:");
     }
 }
+
+#[test]
+fn remote_alone_says_which_agent_is_driven_and_local_keeps_the_session() {
+    let mut harness = Harness::start(vec![assistant_events("Here.")]);
+    harness.exchange("Hello", "Here.");
+    let session = harness.app.bridge.session_id().unwrap();
+
+    harness.type_and_submit("/remote");
+    harness.pump_until_screen_shows("driving local");
+    let said = harness.transcript().matches("driving local").count();
+
+    // Already driving this machine's Agent: it says so again, and the
+    // session stays instead of being left behind for a switch that did not
+    // happen.
+    harness.type_and_submit("/remote local");
+    harness.pump_until("a second answer", |harness| {
+        harness.transcript().matches("driving local").count() > said
+    });
+    assert_eq!(harness.app.bridge.session_id(), Some(session));
+}

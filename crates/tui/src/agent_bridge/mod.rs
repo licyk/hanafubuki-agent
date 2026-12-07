@@ -502,9 +502,10 @@ impl AgentBridge {
     pub(crate) fn reply(&mut self, reply: AgentReply) -> Option<TurnUpdate> {
         match reply {
             AgentReply::RemoteConnected(backend) => {
-                // From here on the interface drives the peer: the session it
-                // was showing stays in this Agent, and a new one is made on
-                // the peer by the next message.
+                // From here on the interface drives `backend`, whichever way
+                // it switched: the session it was showing stays with the
+                // Agent it is leaving, and the next message makes a new one
+                // where it now drives.
                 self.backend = backend;
                 self.session_id = None;
                 self.turn = None;

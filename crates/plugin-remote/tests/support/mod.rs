@@ -230,8 +230,7 @@ where
             )
             .await;
         }
-        "session/resume" | "session/cancel" | "session/wait" | "session/working-directory/set"
-        | "shutdown" => {
+        "session/resume" | "session/cancel" | "session/working-directory/set" | "shutdown" => {
             send(socket, json!({ "jsonrpc": "2.0", "id": id, "result": {} })).await
         }
         "session/steer" => {

@@ -8,17 +8,22 @@
 //! Only the endpoint comes from the argument. The token, the mode and the
 //! forward come from `[pluginOptions.remote]`, which is where a deployment
 //! writes the credential — a command line is the wrong place for it.
+//!
+//! `/remote local` drives this machine's Agent again. Both directions reset
+//! what is shown the same way (`AgentReply::RemoteConnected`), because the
+//! session the interface was in belongs to the Agent it is leaving.
 
 use std::sync::Arc;
 
 use hanafubuki_agent::{AgentApplicationService, RemoteAgentService, RemoteConfig};
 
-use super::backend::Remote;
+use super::backend::{AgentBackend, Local, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
 
 impl AgentBridge {
-    /// Drives the peer `url` names, or says which Agent is being driven.
+    /// Drives the peer `url` names, or this machine's Agent again for
+    /// `local`; with no argument, says which Agent is being driven.
     pub(super) fn remote(&mut self, url: Option<String>) -> Option<TurnUpdate> {
         let Some(url) = url else {
             return Some(TurnUpdate::Notice(format!(
@@ -26,11 +31,21 @@ impl AgentBridge {
                 self.backend.label()
             )));
         };
+        let url = url.trim();
+        if url == "local" {
+            // Already here: the session stays, since nothing changed.
+            if !self.backend.is_remote() {
+                return Some(TurnUpdate::Notice("driving local".to_string()));
+            }
+            let local: Arc<dyn AgentBackend> = Arc::new(Local::new(self.agent.clone()));
+            return self.reply(AgentReply::RemoteConnected(local));
+        }
         let app_event_tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
+        let url = url.to_string();
         self.spawn_with(move |runtime| async move {
             let _ = &runtime;
-            let config = match remote_config(&agent, url.trim()).await {
+            let config = match remote_config(&agent, &url).await {
                 Ok(config) => config,
                 Err(error) => {
                     app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(error)));

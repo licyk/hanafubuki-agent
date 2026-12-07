@@ -8,7 +8,6 @@ pub const METHOD_SESSION_RESUME: &str = "session/resume";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
 pub const METHOD_SESSION_STEER: &str = "session/steer";
 pub const METHOD_SESSION_CANCEL: &str = "session/cancel";
-pub const METHOD_SESSION_WAIT: &str = "session/wait";
 pub const METHOD_SESSION_EVENTS: &str = "session/events";
 pub const METHOD_SESSION_SNAPSHOT: &str = "session/snapshot";
 pub const METHOD_SESSION_SET_MODEL: &str = "session/set-model";
