@@ -153,6 +153,8 @@ impl AppServer {
             method::METHOD_SKILLS_LIST => self.skills_list(params),
             method::METHOD_MCP_SNAPSHOT => self.mcp_snapshot().await,
             method::METHOD_PACKAGES_STATUS => self.packages_status().await,
+            method::METHOD_PACKAGES_GRANT_PERMISSIONS => self.packages_grant(params).await,
+            method::METHOD_PACKAGES_SET_SETTINGS => self.packages_settings(params).await,
             method::METHOD_GOAL_GET => self.goal_get(params).await,
             method::METHOD_HOOKS_LIST => self.hooks_list().await,
             method::METHOD_REVIEW_TARGETS => self.review_targets().await,

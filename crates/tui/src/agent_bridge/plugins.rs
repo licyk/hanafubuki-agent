@@ -201,11 +201,13 @@ async fn run(
             notice(format!("Trusted {count} hook(s)."))
         }
         PluginsCall::GrantPermissions { id, permissions } => {
-            agent.grant_package_permissions(&id, permissions).await?;
+            backend
+                .grant_package_permissions(id.clone(), permissions)
+                .await?;
             notice(format!("Granted {id} its permissions."))
         }
         PluginsCall::SetSettings { id, settings } => {
-            agent.set_package_settings(&id, settings).await?;
+            backend.set_package_settings(id.clone(), settings).await?;
             notice(format!("Saved the settings of {id}."))
         }
         PluginsCall::SetPackageOptions { id, options } => {

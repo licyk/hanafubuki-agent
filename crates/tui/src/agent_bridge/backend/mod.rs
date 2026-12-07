@@ -309,6 +309,19 @@ pub(crate) trait AgentBackend: Send + Sync {
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// Grants a plugin the permissions a person chose, and saves its
+    /// settings, on the driven Agent.
+    fn grant_package_permissions(
+        &self,
+        id: String,
+        permissions: hanafubuki_agent::PackagePermissions,
+    ) -> BackendFuture<'_, ()>;
+    fn set_package_settings(
+        &self,
+        id: String,
+        settings: serde_json::Value,
+    ) -> BackendFuture<'_, ()>;
+
     /// Runs a review of `target`, reporting into the session that runs there.
     /// Its three endings are the review's own: it finished, it was
     /// interrupted, or it could not run and why.

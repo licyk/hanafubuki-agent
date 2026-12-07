@@ -456,6 +456,34 @@ impl AgentBackend for Local {
         })
     }
 
+    fn grant_package_permissions(
+        &self,
+        id: String,
+        permissions: hanafubuki_agent::PackagePermissions,
+    ) -> BackendFuture<'_, ()> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            agent
+                .grant_package_permissions(&id, permissions)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_package_settings(
+        &self,
+        id: String,
+        settings: serde_json::Value,
+    ) -> BackendFuture<'_, ()> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            agent
+                .set_package_settings(&id, settings)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn start_review(
         &self,
         session_id: AgentSessionId,

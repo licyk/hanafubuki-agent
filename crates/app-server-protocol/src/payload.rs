@@ -526,3 +526,20 @@ pub struct ReviewStartParams {
     pub session_id: u64,
     pub target: serde_json::Value,
 }
+
+/// `packages/grant-permissions`: what a plugin was granted. The permissions
+/// are carried as the manifest's own type writes them.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageGrantParams {
+    pub id: String,
+    pub permissions: serde_json::Value,
+}
+
+/// `packages/set-settings`: a plugin's settings object, or `null` for none.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageSettingsParams {
+    pub id: String,
+    pub settings: serde_json::Value,
+}

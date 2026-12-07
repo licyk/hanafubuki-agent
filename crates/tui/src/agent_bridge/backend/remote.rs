@@ -547,6 +547,28 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn grant_package_permissions(
+        &self,
+        id: String,
+        permissions: hanafubuki_agent::PackagePermissions,
+    ) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let permissions =
+                serde_json::to_value(permissions).map_err(|error| error.to_string())?;
+            service.grant_package_permissions(&id, permissions).await
+        })
+    }
+
+    fn set_package_settings(
+        &self,
+        id: String,
+        settings: serde_json::Value,
+    ) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        Box::pin(async move { service.set_package_settings(&id, settings).await })
+    }
+
     fn start_review(
         &self,
         session_id: AgentSessionId,

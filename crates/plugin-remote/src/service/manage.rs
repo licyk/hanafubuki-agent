@@ -39,6 +39,44 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Grants a peer plugin the permissions a person chose.
+    pub async fn grant_package_permissions(
+        &self,
+        id: &str,
+        permissions: serde_json::Value,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "id": id, "permissions": permissions });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PACKAGES_GRANT_PERMISSIONS,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Saves a peer plugin's settings object.
+    pub async fn set_package_settings(
+        &self,
+        id: &str,
+        settings: serde_json::Value,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "id": id, "settings": settings });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PACKAGES_SET_SETTINGS,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// Runs a review of `target` on the peer, reporting into its session.
     pub async fn review_start(
         &self,

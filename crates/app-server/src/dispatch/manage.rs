@@ -5,7 +5,7 @@
 use super::*;
 use hanafubuki_agent_app_server_protocol::payload::{
     MemoryContributionParams, MemoryContributionResult, MemoryResetParams, MemoryResetResult,
-    ReviewStartParams, RoleChoice,
+    PackageGrantParams, PackageSettingsParams, ReviewStartParams, RoleChoice,
 };
 
 impl AppServer {
@@ -260,6 +260,38 @@ impl AppServer {
             })
             .collect();
         to_value(roles)
+    }
+
+    /// Grants a plugin the permissions a person chose.
+    pub(super) async fn packages_grant(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: PackageGrantParams = decode(params)?;
+        let permissions = serde_json::from_value(params.permissions).map_err(|error| {
+            RpcError::invalid_params(
+                "permissions",
+                format!("the permissions are not ones: {error}"),
+            )
+        })?;
+        self.agent
+            .grant_package_permissions(&params.id, permissions)
+            .await
+            .map_err(RpcError::internal)?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    /// Saves a plugin's settings object.
+    pub(super) async fn packages_settings(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: PackageSettingsParams = decode(params)?;
+        self.agent
+            .set_package_settings(&params.id, params.settings)
+            .await
+            .map_err(RpcError::internal)?;
+        Ok(Value::Object(serde_json::Map::new()))
     }
 
     /// Runs a review of what the target names, reporting into the session.
