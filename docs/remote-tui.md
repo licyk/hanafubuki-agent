@@ -90,9 +90,11 @@ worktree 同理：在对端创建与绑定，不是拒绝。
 
 其中 `read_workspace_document`、`workspace_roots`、`preview_patch`、`present_tool_call` 读的是**对端**的文件，需要 `fs/*` 通道（对照 Codex 的 `fs.rs`）。
 
-### 5. 管理面的写操作（同样走协议）
+### 5. 管理面的写操作（已完成，MCP 登录除外）
 
-插件启停、包更新卸载、MCP 登录、hook 的启用与信任、review 的运行：改的是**被驱动的那个 Agent** 的状态，所以走协议。界面必须让人看清改的是哪个 Agent。
+插件启停、包更新卸载、hook 的启用与信任、review 的运行都走协议：它们本来就经由 `run_settings_action`，而那个调用已在 `fef2280f` 迁到 backend。
+
+**MCP 登录保留本地**：它是 OAuth，需要浏览器打开一个地址、回调再进来、以及一个可取消的等待。远端化要把回调推过协议，是另一个特性。
 
 ## 判据
 

@@ -4,7 +4,9 @@
 //! catalog's `hooks` actions; and the check at start for hooks that wait to
 //! be trusted.
 
-use hanafubuki_agent::{AgentHandle, AgentHooks, HookTrust, SettingsActionRequest};
+use std::sync::Arc;
+
+use hanafubuki_agent::{AgentHooks, HookTrust, SettingsActionRequest};
 use serde_json::{json, Map, Value};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -35,18 +37,18 @@ pub(crate) enum HooksReply {
 impl AgentBridge {
     pub(super) fn hooks_call(&mut self, call: HooksCall) -> Option<TurnUpdate> {
         let backend = self.backend.clone();
-        self.spawn(move |agent| async move {
+        self.spawn(move |_agent| async move {
             let check = call == HooksCall::Check;
             let written = match call {
                 HooksCall::Load | HooksCall::Check => Ok(()),
                 HooksCall::SetEnabled { key, enabled } => {
                     let values = json!({ "enabled": enabled });
-                    hooks_action(&agent, key, "save", values).await
+                    hooks_action(&backend, key, "save", values).await
                 }
                 HooksCall::Trust(keys) => {
                     let mut trusted = Ok(());
                     for key in keys {
-                        trusted = hooks_action(&agent, key, "trust", json!({})).await;
+                        trusted = hooks_action(&backend, key, "trust", json!({})).await;
                         if trusted.is_err() {
                             break;
                         }
@@ -87,7 +89,7 @@ pub(crate) fn needing_review(hooks: &AgentHooks) -> usize {
 /// Runs `action` of the settings catalog's `hooks` collection on the hook
 /// `key`.
 async fn hooks_action(
-    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
     key: String,
     action: &str,
     values: Value,
@@ -102,5 +104,5 @@ async fn hooks_action(
             _ => Map::new(),
         },
     };
-    agent.run_settings_action(request).await.map(drop)
+    backend.settings_action(request).await.map(drop)
 }

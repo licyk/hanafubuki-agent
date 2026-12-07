@@ -6,6 +6,8 @@
 //! a consent given for what the browser showed, and the raw JSON settings
 //! of a code plugin whose manifest does not describe them.
 
+use std::sync::Arc;
+
 use hanafubuki_agent::{
     package_setting_key, AgentHandle, AgentMarketplace, AgentPackageStatus, AgentPluginStatus,
     PackagePermissions, SettingChange, SettingWriteOp, SettingsActionOutcome,
@@ -108,7 +110,7 @@ impl AgentBridge {
         let safe_mode = self.slot.status().safe_mode;
         let backend = self.backend.clone();
         self.spawn(move |agent| async move {
-            let done = run(&agent, call).await;
+            let done = run(&agent, &backend, call).await;
             let state = load(backend, safe_mode).await;
             let reply = match (done, state) {
                 (Ok(done), Ok(state)) => PluginsReply::Loaded {
@@ -129,21 +131,42 @@ impl AgentBridge {
     }
 }
 
-async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDone>, String> {
+async fn run(
+    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    call: PluginsCall,
+) -> Result<Option<PluginsDone>, String> {
     let notice = |text: String| Ok(Some(PluginsDone::Notice(text)));
     match call {
         PluginsCall::Load => Ok(None),
         PluginsCall::Install(source) => {
-            let outcome = action(agent, "packages", Some(source), "add", json!({})).await?;
+            let outcome =
+                action(agent, backend, "packages", Some(source), "add", json!({})).await?;
             installed(agent, outcome.record.unwrap_or_default()).await
         }
         PluginsCall::Update(id) => {
-            action(agent, "packages", Some(id.clone()), "update", json!({})).await?;
+            action(
+                agent,
+                backend,
+                "packages",
+                Some(id.clone()),
+                "update",
+                json!({}),
+            )
+            .await?;
             installed(agent, id).await
         }
         PluginsCall::Uninstall { id, purge_data } => {
             let verb = if purge_data { "purge" } else { "delete" };
-            action(agent, "packages", Some(id.clone()), verb, json!({})).await?;
+            action(
+                agent,
+                backend,
+                "packages",
+                Some(id.clone()),
+                verb,
+                json!({}),
+            )
+            .await?;
             if purge_data {
                 notice(format!("Uninstalled {id} and deleted its data."))
             } else {
@@ -152,11 +175,19 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         }
         PluginsCall::SetEnabled { id, enabled } => {
             let values = json!({ "enabled": enabled });
-            action(agent, "packages", Some(id.clone()), "save", values).await?;
+            action(agent, backend, "packages", Some(id.clone()), "save", values).await?;
             notice(format!("{id} is {}.", on_or_off(enabled)))
         }
         PluginsCall::Retry(id) => {
-            let outcome = action(agent, "packages", Some(id.clone()), "retry", json!({})).await?;
+            let outcome = action(
+                agent,
+                backend,
+                "packages",
+                Some(id.clone()),
+                "retry",
+                json!({}),
+            )
+            .await?;
             notice(format!(
                 "{id} was {}.",
                 outcome.message.as_deref().unwrap_or("loaded again")
@@ -165,7 +196,7 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         PluginsCall::TrustHooks(keys) => {
             let count = keys.len();
             for key in keys {
-                action(agent, "hooks", Some(key), "trust", json!({})).await?;
+                action(agent, backend, "hooks", Some(key), "trust", json!({})).await?;
             }
             notice(format!("Trusted {count} hook(s)."))
         }
@@ -186,7 +217,7 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         }
         PluginsCall::AddMarketplace(source) => {
             let values = json!({ "source": source });
-            let outcome = action(agent, "marketplaces", None, "add", values).await?;
+            let outcome = action(agent, backend, "marketplaces", None, "add", values).await?;
             let name = outcome.record.unwrap_or_default();
             if outcome.message.is_some() {
                 notice(format!("Marketplace {name} is already added."))
@@ -197,6 +228,7 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         PluginsCall::UpgradeMarketplace(name) => {
             let outcome = action(
                 agent,
+                backend,
                 "marketplaces",
                 Some(name.clone()),
                 "upgrade",
@@ -212,6 +244,7 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         PluginsCall::RemoveMarketplace(name) => {
             action(
                 agent,
+                backend,
                 "marketplaces",
                 Some(name.clone()),
                 "delete",
@@ -222,7 +255,15 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
         }
         PluginsCall::SetBuiltinEnabled { name, enabled } => {
             let values = json!({ "enabled": enabled });
-            action(agent, "plugins", Some(name.clone()), "save", values).await?;
+            action(
+                agent,
+                backend,
+                "plugins",
+                Some(name.clone()),
+                "save",
+                values,
+            )
+            .await?;
             notice(format!(
                 "The built-in plugin {name} is {}.",
                 on_or_off(enabled)
@@ -236,7 +277,15 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
             notice(format!("Saved the options of the built-in plugin {name}."))
         }
         PluginsCall::RetryBuiltin(name) => {
-            action(agent, "plugins", Some(name.clone()), "retry", json!({})).await?;
+            action(
+                agent,
+                backend,
+                "plugins",
+                Some(name.clone()),
+                "retry",
+                json!({}),
+            )
+            .await?;
             notice(format!("The built-in plugin {name} was started again."))
         }
     }
@@ -245,6 +294,7 @@ async fn run(agent: &AgentHandle, call: PluginsCall) -> Result<Option<PluginsDon
 /// Runs `action` of the catalog's collection `collection`, on `record`.
 async fn action(
     agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
     collection: &str,
     record: Option<String>,
     action: &str,
@@ -260,7 +310,8 @@ async fn action(
             _ => Map::new(),
         },
     };
-    agent.run_settings_action(request).await
+    let _ = agent;
+    backend.settings_action(request).await
 }
 
 /// The options a form changed as a write by key: a value set, `null` back
