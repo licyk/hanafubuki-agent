@@ -2521,9 +2521,11 @@ version = "0.17.0"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-app-server-protocol",
+ "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-local-socket",
+ "hanafubuki-agent-tool-contracts",
  "kardia-core",
  "log",
  "parking_lot 0.12.5",

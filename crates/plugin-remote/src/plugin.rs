@@ -14,6 +14,8 @@ use std::time::Duration;
 use hanafubuki_agent_contracts::{spawn_scoped_worker, CancellationToken, PluginFaults};
 use kardia_core::{Context, Disposer, Inject, PluginDef, Service};
 
+use hanafubuki_agent_contracts::ToolRegistry;
+
 use crate::config::RemoteConfig;
 use crate::event::{ApprovalDecider, RejectAll};
 use crate::question::{DismissAll, QuestionAnswerer};
@@ -42,7 +44,17 @@ pub fn remote_plugin(
             );
             let provided = Arc::new(service.clone());
             ctx.provide_arc_as(REMOTE_AGENT_SERVICE, provided.clone())?;
-            ctx.provide_arc_as(REMOTE_PLUGIN, provided)?;
+            ctx.provide_arc_as(REMOTE_PLUGIN, provided.clone())?;
+            // Driving the peer is the host API by default. Offering it to the
+            // model as well is a decision an operator makes, so the tool is
+            // registered only when the row says so.
+            if options.expose_as_tool {
+                use hanafubuki_agent_contracts::{Register, ToolRegistry};
+                let tools = ctx.get::<ToolRegistry>()?;
+                tools.register(Arc::new(
+                    crate::tool::RemoteAgentTool::new(provided).map_err(kardia_core::Error::new)?,
+                ))?;
+            }
             // The connection outlives a single request: the worker opens it,
             // reconnects after a drop, and is cancelled when the row stops.
             let connection = service.clone();
@@ -81,7 +93,13 @@ pub fn remote_plugin(
     })
     .name(REMOTE_PLUGIN)
     .provides([REMOTE_AGENT_SERVICE, REMOTE_PLUGIN])
-    .inject(Inject::new().with(PluginFaults::NAME))
+    .inject(
+        Inject::new()
+            .with(PluginFaults::NAME)
+            // The registry is what an exposed tool is registered in; a row
+            // that does not expose one simply never asks for it.
+            .with(ToolRegistry::NAME),
+    )
 }
 
 /// The `remote` row that grants no approval and dismisses every question.

@@ -145,7 +145,9 @@ const LAYERS: &[(&str, &[&str])] = &[
     (
         "hanafubuki-agent-plugin-remote",
         &[
+            APPROVAL,
             "hanafubuki-agent-local-socket",
+            TOOL_CONTRACTS,
             CONTRACTS,
             FOUNDATION,
             HOST,

@@ -21,6 +21,7 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "reasoningEffort",
     "maxTokens",
     "userQuestions",
+    "exposeAsTool",
     "requestTimeoutSeconds",
     "reconnectDelaySeconds",
     "tunnelHost",
@@ -121,6 +122,10 @@ pub struct RemoteConfig {
     pub max_tokens: Option<u64>,
     /// Whether the peer may ask a person a question.
     pub user_questions: bool,
+    /// Whether driving the peer is offered to the model as a tool. Off: the
+    /// host API is the default way to reach a peer, and a tool that reaches
+    /// one is a decision an operator makes rather than one they inherit.
+    pub expose_as_tool: bool,
     /// How long a request waits for its response before it fails.
     pub request_timeout_seconds: u64,
     /// How long to wait before reconnecting after the connection drops.
@@ -165,6 +170,7 @@ impl Default for RemoteConfig {
             reasoning_effort: None,
             max_tokens: None,
             user_questions: false,
+            expose_as_tool: false,
             request_timeout_seconds: 60,
             reconnect_delay_seconds: 2,
             tunnel_host: String::new(),

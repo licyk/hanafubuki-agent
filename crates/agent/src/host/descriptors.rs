@@ -253,6 +253,13 @@ fn remote_option_schema() -> PluginOptionSchema {
             ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
         },
         SettingSpec {
+            summary: "Offer driving the peer to the model as a tool, instead of only to the \
+                      host application"
+                .to_string(),
+            default: Some(SettingValue::Boolean(false)),
+            ..SettingSpec::new("exposeAsTool", "Offer as a tool", SettingKind::Boolean)
+        },
+        SettingSpec {
             summary: "The reasoning effort the peer is asked to run with".to_string(),
             reasoning_effort: true,
             default: Some(SettingValue::Null),

@@ -27,6 +27,7 @@ mod plugin;
 mod protocol;
 mod question;
 mod service;
+mod tool;
 mod tunnel;
 
 pub use config::{
