@@ -116,10 +116,7 @@ impl AgentToolHandler for RemoteAgentTool {
                     .await
                     .map_err(AgentToolError::Failed)?,
             };
-            let mut events = self
-                .service
-                .subscribe()
-                .map_err(AgentToolError::Failed)?;
+            let mut events = self.service.subscribe().map_err(AgentToolError::Failed)?;
             let receipt = self
                 .service
                 .prompt(session_id, prompt)

@@ -94,3 +94,40 @@ jobs:
       - run: cargo test --workspace --all-features --no-fail-fast
         env:
           HANAFUBUKI_TEST_ELEVATED_SANDBOX: ${{ runner.os == 'Windows' && '1' || '' }}
+
+  # The SDKs speak the app-server protocol, so their tests drive the real
+  # binary rather than a stub. Built once here and handed to both, which is
+  # also the check that a published SDK matches a published Agent.
+  sdks:
+    name: SDKs (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libcap-dev pkg-config
+      - uses: Swatinem/rust-cache@v2.9.3
+      - run: cargo build --bin hanafubuki-agent
+      - uses: oven-sh/setup-bun@v2
+      - name: TypeScript SDK
+        working-directory: sdk/typescript
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test
+        env:
+          HANAFUBUKI_AGENT: ${{ github.workspace }}/target/debug/hanafubuki-agent${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Python SDK
+        working-directory: sdk/python
+        run: python -m unittest discover -s tests -v
+        env:
+          HANAFUBUKI_AGENT: ${{ github.workspace }}/target/debug/hanafubuki-agent${{ runner.os == 'Windows' && '.exe' || '' }}
+          PYTHONPATH: ${{ github.workspace }}/sdk/python/src

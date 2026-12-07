@@ -8,7 +8,9 @@
         print(turn.final_response)
 
 The terms are the protocol's: a **session** is a conversation, and a **turn**
-is one prompt and everything it caused.
+is one prompt and everything it caused. (The Codex SDK calls a session a
+*thread*; that name is an alias, so a migration is a rename rather than a
+rewrite.)
 """
 
 from .agent import Agent, AgentError

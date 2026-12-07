@@ -84,6 +84,11 @@ class Session:
                 except queue.Empty:
                     raise TimeoutError(f"the turn did not move within {timeout}s")
                 if item is _END:
+                    # A turn that ended badly raises here, as the TypeScript
+                    # client does: a caller that only iterates would otherwise
+                    # see a stream end and never learn why.
+                    if failure:
+                        raise RuntimeError(failure["message"])
                     return
                 event: AgentEvent = item
                 if event.type in ("turn_cancelled", "turn_failed"):

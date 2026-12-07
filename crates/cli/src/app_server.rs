@@ -127,14 +127,26 @@ async fn socket(service: Arc<AgentApplicationService>, args: AppServerArgs) -> R
     // `shutdown` over the socket — ends it at once.
     let settings = idle_settings(&idle_agent).await?;
     let idle_connections = listening.standing.clone();
-    let idle = idle_exit(settings, idle_agent, idle_connections);
+    // A `shutdown` over the socket asks the process to end, but a turn that is
+    // running is work somebody asked for: it finishes before the daemon does.
+    // Signalling the process instead would kill it mid-step, which is exactly
+    // what the daemon exists to prevent.
+    let draining_agent = idle_agent.clone();
+    let idle = idle_exit(settings, idle_agent.clone(), idle_connections);
     // The idle clock runs beside the stop request: whichever happens first
     // ends the process, and the clock is pinned so `select!` polls it rather
     // than consuming it.
     let mut idle = idle.map(Box::pin);
     let stopping = Box::pin(stopping.wait());
     tokio::select! {
-        _ = stopping => {}
+                _ = stopping => {
+                    // Wait for the work, not for a deadline: a long turn is
+                    // normal, and killing it here would make `stop` a thing
+                    // an operator learns to avoid.
+                    while turn_running(&draining_agent) {
+                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    }
+                }
         _ = async {
             match idle.as_mut() {
                 Some(idle) => idle.await,

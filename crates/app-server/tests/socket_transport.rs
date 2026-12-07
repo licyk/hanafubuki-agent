@@ -1,0 +1,146 @@
+//! The socket carrier, over a real path: a listener binds it, a client
+//! connects, one `initialize` is answered, and the path is this user's alone.
+//!
+//! The carrier is the same one `daemon start` serves, so this is the
+//! "start, connect, one question, stop" walk that a host does — without the
+//! process management, which `daemon`'s own commands cover.
+
+use hanafubuki_agent_app_server::transport::socket::{default_socket_path, listen};
+use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
+use hanafubuki_agent_app_server_protocol::frame::Frame;
+use hanafubuki_agent_app_server_protocol::RequestId;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// Serves `initialize` and nothing else, so the test needs no Agent.
+async fn serve_initialize(
+    carrier: hanafubuki_agent_app_server::transport::Carrier,
+) -> Result<(), String> {
+    let hanafubuki_agent_app_server::transport::Carrier {
+        mut inbound,
+        outbound,
+        running,
+    } = carrier;
+    let running = tokio::spawn(running);
+    while let Some(frame) = inbound.recv().await {
+        let Frame::Request { id, method, .. } = frame else {
+            continue;
+        };
+        if method != "initialize" {
+            continue;
+        }
+        let _ = outbound.send(Frame::response(
+            id,
+            serde_json::json!({
+                "serverInfo": { "name": "hanafubuki-agent", "version": "test" },
+                "protocolVersion": PROTOCOL_VERSION,
+            }),
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    running.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_host_reaches_the_server_over_a_socket_and_is_answered() {
+    let directory = std::env::temp_dir().join(format!(
+        "hanafubuki-socket-transport-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("app-server.sock");
+    let listening = listen(path.clone(), serve_initialize)
+        .await
+        .expect("the socket is bound");
+    assert_eq!(listening.path, path);
+
+    let mut stream = hanafubuki_agent_local_socket::UnixStream::connect(&path)
+        .await
+        .expect("the socket is reached");
+    let request = Frame::request(
+        RequestId::Number(1),
+        "initialize",
+        Some(serde_json::json!({ "cwd": "/work", "protocolVersion": PROTOCOL_VERSION })),
+    );
+    stream
+        .write_all(request.to_line().expect("a line").as_bytes())
+        .await
+        .expect("the request is written");
+
+    let mut buffer = vec![0u8; 4096];
+    let read = tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut buffer))
+        .await
+        .expect("an answer arrives")
+        .expect("the socket is readable");
+    let answer: serde_json::Value =
+        serde_json::from_slice(&buffer[..read]).expect("the answer is one frame");
+    assert_eq!(answer["result"]["serverInfo"]["name"], "hanafubuki-agent");
+
+    listening.stop();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The rendezvous path is this user's alone: a socket another account could
+/// open would be the credential the socket transport does not ask for.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_bound_socket_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory =
+        std::env::temp_dir().join(format!("hanafubuki-socket-perms-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("app-server.sock");
+    let listening = listen(path.clone(), serve_initialize)
+        .await
+        .expect("the socket is bound");
+
+    let mode = std::fs::metadata(&path)
+        .expect("the socket exists")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "the socket is {mode:o}, not 0600");
+    let directory_mode = std::fs::metadata(&directory)
+        .expect("the directory exists")
+        .permissions()
+        .mode();
+    assert_eq!(
+        directory_mode & 0o777,
+        0o700,
+        "the directory is {directory_mode:o}, not 0700"
+    );
+
+    listening.stop();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A daemon that is gone leaves a socket path behind; the next one binds over
+/// it rather than failing on a file nobody is listening at.
+#[tokio::test]
+async fn a_stale_socket_path_is_rebound() {
+    let directory =
+        std::env::temp_dir().join(format!("hanafubuki-socket-stale-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let path = directory.join("app-server.sock");
+    let first = listen(path.clone(), serve_initialize)
+        .await
+        .expect("the socket is bound");
+    first.stop();
+    // The path is still there and is a socket; binding again has to work.
+    let second = listen(path.clone(), serve_initialize)
+        .await
+        .expect("a stale path is rebound");
+    second.stop();
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The default path is under the runtime directory a session owns.
+#[test]
+fn the_default_path_is_a_named_socket_under_the_runtime_directory() {
+    let path = default_socket_path();
+    assert!(
+        path.ends_with("hanafubuki-agent/app-server.sock"),
+        "{}",
+        path.display()
+    );
+}
