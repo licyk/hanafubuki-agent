@@ -97,6 +97,7 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 | `permissions/approve`                       | `sessionId`、`reviewId`                                      | —                                                            |
 | `providers/registry`                        | —                                                            | `/model` 列出的 Provider                                     |
 | `roles/list`                                | —                                                            | 每个角色的名字与描述                                         |
+| `model/metadata`                            | `sessionId`，或 `providerId` 与 `model`                      | 关于该模型已知的事实                                         |
 | `memory/status`                             | —                                                            | 记忆库的状态                                                 |
 | `memory/contribution`                       | `sessionId`                                                  | 会话的贡献及其 revision                                      |
 | `memory/set-contribution`                   | `sessionId`、`revision`、`enabled`                           | 贡献及其新的 revision                                        |
