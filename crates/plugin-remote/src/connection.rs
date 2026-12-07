@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::config::RemoteConfig;
 use crate::event::{ApprovalDecider, RemoteEvent, ServerInfo};
+use crate::frames::FrameSink;
 use crate::framing::{frame_text, FrameDecoder};
 use crate::protocol;
 use crate::question::{PendingQuestions, QuestionAnswerer, QuestionOutcome};
@@ -122,11 +123,12 @@ pub(crate) async fn connect(
     let (stream, _) = tokio_tungstenite::connect_async(request_for(&url)?)
         .await
         .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
-    let (mut sink, mut source) = stream.split();
+    let (sink, source) = stream.split();
     let (outbound, mut outbound_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
     tokio::spawn(async move {
+        let mut sink = crate::frames::SocketSink(sink);
         while let Some(message) = outbound_rx.recv().await {
-            if sink.send(message).await.is_err() {
+            if !sink.send(message).await {
                 return;
             }
         }
@@ -140,12 +142,59 @@ pub(crate) async fn connect(
         // The read loop runs until the peer closes or the token cancels; its
         // handle is dropped because nothing joins it.
         drop(tokio::spawn(async move {
+            let mut source = crate::frames::SocketSource(source);
             read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
         }));
     }
 
-    // The capabilities are what this client promises to answer: a server
-    // asks nothing else, and settles what it cannot ask alone.
+    let server = initialize(&shared, &writer, config).await?;
+    Ok(Live {
+        shared,
+        writer,
+        server,
+        _tunnel: tunnel,
+    })
+}
+
+/// Opens a connection over channels this crate did not make: a host that
+/// runs the server in its own process hands both ends over, and everything
+/// above them is the code a WebSocket uses.
+pub async fn connect_over(
+    from_server: tokio::sync::mpsc::UnboundedReceiver<Message>,
+    to_server: tokio::sync::mpsc::UnboundedSender<Message>,
+    config: &RemoteConfig,
+) -> Result<Live, String> {
+    let shared = Arc::new(Shared::new());
+    let writer = Writer {
+        outbound: to_server,
+    };
+    drop(tokio::spawn({
+        let shared = shared.clone();
+        let writer = writer.clone();
+        let decider = Arc::new(crate::event::RejectAll) as Arc<dyn ApprovalDecider>;
+        let answerer = Arc::new(crate::question::DismissAll) as Arc<dyn QuestionAnswerer>;
+        let cancellation = hanafubuki_agent_contracts::CancellationToken::default();
+        let mut source = crate::frames::ChannelSource(from_server);
+        async move {
+            read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
+        }
+    }));
+    let server = initialize(&shared, &writer, config).await?;
+    Ok(Live {
+        shared,
+        writer,
+        server,
+        _tunnel: None,
+    })
+}
+
+/// `initialize`, which every connection opens with: what this client
+/// promises to answer, and what the server says it is.
+async fn initialize(
+    shared: &Arc<Shared>,
+    writer: &Writer,
+    config: &RemoteConfig,
+) -> Result<ServerInfo, String> {
     let params = serde_json::to_value(InitializeParams {
         cwd: config.cwd.clone(),
         protocol_version: PROTOCOL_VERSION,
@@ -160,8 +209,8 @@ pub(crate) async fn connect(
     })
     .map_err(|error| format!("the initialize parameters could not be encoded: {error}"))?;
     let result = request(
-        &shared,
-        &writer,
+        shared,
+        writer,
         protocol::method::METHOD_INITIALIZE,
         params,
         config,
@@ -169,14 +218,9 @@ pub(crate) async fn connect(
     .await?;
     let initialized: InitializeResult = serde_json::from_value(result)
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
-    Ok(Live {
-        shared,
-        writer,
-        server: ServerInfo {
-            name: initialized.server_info.name,
-            version: initialized.server_info.version,
-        },
-        _tunnel: tunnel,
+    Ok(ServerInfo {
+        name: initialized.server_info.name,
+        version: initialized.server_info.version,
     })
 }
 
@@ -281,16 +325,14 @@ pub(crate) async fn request(
 
 /// Reads frames until the peer closes or the plugin stops, answering what it
 /// must and handing everything else to the subscribers.
-async fn read_loop<S>(
-    source: &mut S,
+async fn read_loop(
+    source: &mut dyn crate::frames::FrameSource,
     shared: Arc<Shared>,
     writer: Writer,
     decider: Arc<dyn ApprovalDecider>,
     answerer: Arc<dyn QuestionAnswerer>,
     cancellation: hanafubuki_agent_contracts::CancellationToken,
-) where
-    S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
-{
+) {
     let mut decoder = FrameDecoder::default();
     // The token is the foundation's blocking primitive: it is polled on the
     // connection's own tick rather than awaited.
@@ -311,14 +353,7 @@ async fn read_loop<S>(
                     shared.fail_all("the peer closed the connection");
                     return;
                 };
-                let message = match message {
-                    Ok(message) => message,
-                    Err(error) => {
-                        shared.dismiss_questions();
-                        shared.fail_all(&format!("the connection failed: {error}"));
-                        return;
-                    }
-                };
+                let message = message;
                 let chunk = match message {
                     Message::Text(text) => text.as_str().as_bytes().to_vec(),
                     Message::Binary(bytes) => bytes.to_vec(),

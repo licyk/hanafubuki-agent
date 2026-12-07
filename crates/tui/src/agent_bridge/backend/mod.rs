@@ -10,9 +10,11 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
+mod inprocess;
 mod local;
 pub(crate) mod remote;
 
+pub(crate) use inprocess::connect as connect_in_process;
 pub(crate) use local::Local;
 pub(crate) use remote::{forward, Remote};
 

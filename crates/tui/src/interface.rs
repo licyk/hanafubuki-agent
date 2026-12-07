@@ -107,13 +107,47 @@ pub fn run(
     agent: &AgentHandle,
     options: TuiOptions,
 ) -> Result<Option<AgentSessionId>, String> {
-    let bridge = AgentBridge::new(
-        runtime.clone(),
-        agent.clone(),
-        options.model.clone(),
-        options.role.clone(),
-        events.sender.clone(),
+    // `HANAFUBUKI_TUI_IN_PROCESS` puts the interface's own Agent behind the
+    // app-server protocol, with the frames on channels: the same code a peer
+    // goes through, so a capability the protocol does not carry shows up in a
+    // local run instead of on another machine.
+    let in_process = matches!(
+        std::env::var("HANAFUBUKI_TUI_IN_PROCESS"),
+        Ok(value) if value != "0"
     );
+    let bridge = if in_process {
+        let served = hanafubuki_agent_app_server::AppServerOptions {
+            server: hanafubuki_agent_app_server_protocol::ServerInfo {
+                name: "hanafubuki-agent".to_string(),
+                version: env!("CARGO_PKG_VERSION").to_string(),
+            },
+        };
+        let remote = agent
+            .runtime()
+            .block_on(crate::agent_bridge::connect_in_process(
+                agent.service(),
+                served,
+                hanafubuki_agent::RemoteConfig::default(),
+            ))
+            .map_err(|failure| failure.to_string())?
+            .map_err(|error| format!("the in-process Agent was not reached: {error}"))?;
+        AgentBridge::with_backend(
+            runtime.clone(),
+            agent.clone(),
+            options.model.clone(),
+            options.role.clone(),
+            events.sender.clone(),
+            remote,
+        )
+    } else {
+        AgentBridge::new(
+            runtime.clone(),
+            agent.clone(),
+            options.model.clone(),
+            options.role.clone(),
+            events.sender.clone(),
+        )
+    };
     let model_override = options.model.is_some();
     let mut resumed = None;
     let opened = match resumed_session(agent, options.resume, options.model)? {

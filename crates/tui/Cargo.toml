@@ -12,6 +12,7 @@ exclude = ["assets/welcome/sources/**"]
 base64.workspace = true
 chrono = "0.4"
 hanafubuki-agent.workspace = true
+hanafubuki-agent-app-server.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-plugin-remote.workspace = true
 ignore.workspace = true

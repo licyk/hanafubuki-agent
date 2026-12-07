@@ -18,6 +18,8 @@
 mod config;
 mod connection;
 mod event;
+mod frames;
+pub use frames::CarrierMessage;
 mod framing;
 mod plugin;
 mod protocol;

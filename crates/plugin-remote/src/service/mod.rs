@@ -109,6 +109,27 @@ impl RemoteAgentService {
         Ok(connection)
     }
 
+    /// Connects over channels a host made: it runs `app-server` in this same
+    /// process and hands both ends of the carrier over. What arrives and
+    /// leaves is the same as over a socket, so nothing above this differs.
+    pub async fn connect_over(
+        &self,
+        from_server: tokio::sync::mpsc::UnboundedReceiver<crate::frames::CarrierMessage>,
+        to_server: tokio::sync::mpsc::UnboundedSender<crate::frames::CarrierMessage>,
+        url: &str,
+    ) -> Result<RemoteConnection, String> {
+        if let Some(connection) = self.connected() {
+            return Ok(connection);
+        }
+        let live = connection::connect_over(from_server, to_server, &self.config).await?;
+        let connection = RemoteConnection {
+            server: live.server.clone(),
+            url: url.to_string(),
+        };
+        *self.live.lock() = Some(live);
+        Ok(connection)
+    }
+
     /// The endpoint to dial, and the tunnel lease it is dialled through. The
     /// three modes differ only here: everything after this is one connection.
     async fn endpoint(&self) -> Result<(String, Option<TunnelLease>), String> {

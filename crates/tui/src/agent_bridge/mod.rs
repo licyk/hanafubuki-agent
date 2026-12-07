@@ -68,6 +68,8 @@ use hanafubuki_agent::{
 };
 use tokio::sync::oneshot;
 
+pub(crate) use backend::connect_in_process;
+
 use crate::app_event::{AppEvent, AppEventSender, Op};
 pub(crate) use background::BackgroundSink;
 pub(crate) use catalog::{CatalogCall, CatalogOutcome, CatalogReply};
@@ -337,11 +339,32 @@ impl AgentBridge {
         role: Option<String>,
         app_event_tx: AppEventSender,
     ) -> Self {
+        Self::with_backend(
+            runtime,
+            agent.clone(),
+            model,
+            role,
+            app_event_tx,
+            Arc::new(backend::Local::new(agent)),
+        )
+    }
+
+    /// The bridge over `backend`, which is this machine's Agent by default
+    /// and may instead be the same Agent reached over the app-server
+    /// protocol in this process.
+    pub(crate) fn with_backend(
+        runtime: Arc<AgentRuntime>,
+        agent: AgentHandle,
+        model: Option<String>,
+        role: Option<String>,
+        app_event_tx: AppEventSender,
+        backend: Arc<dyn backend::AgentBackend>,
+    ) -> Self {
         Self {
             mention_search: Default::default(),
             slot: runtime.slot().clone(),
             runtime,
-            backend: Arc::new(backend::Local::new(agent.clone())),
+            backend,
             agent,
             session_id: None,
             model,
