@@ -592,6 +592,15 @@ impl AgentBackend for Local {
         })
     }
 
+    fn events_since(
+        &self,
+        session_id: AgentSessionId,
+        after: Option<hanafubuki_agent::AgentEventSequence>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEventBatch> {
+        let result = self.agent.events_since(session_id, after);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
     fn read_snapshot(
         &self,
         session_id: AgentSessionId,

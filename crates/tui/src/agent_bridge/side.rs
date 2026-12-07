@@ -234,7 +234,11 @@ impl AgentBridge {
         turn: AgentTurnAccepted,
         after: AgentEventSequence,
     ) -> Vec<ApprovalRequest> {
-        let Ok(batch) = self.agent.events_since(turn.session_id, None) else {
+        // The journal is the driven Agent's, so what was asked is read there.
+        let backend = self.backend.clone();
+        let Ok(batch) = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.events_since(turn.session_id, None).await
+        }) else {
             return Vec::new();
         };
         let mut waiting: Vec<ApprovalRequest> = Vec::new();

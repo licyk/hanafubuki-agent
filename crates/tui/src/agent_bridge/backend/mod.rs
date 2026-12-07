@@ -302,6 +302,14 @@ pub(crate) trait AgentBackend: Send + Sync {
         &self,
     ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>>;
 
+    /// The session's events from `after` on, which a journal the interface
+    /// follows reads to see what it missed.
+    fn events_since(
+        &self,
+        session_id: AgentSessionId,
+        after: Option<hanafubuki_agent::AgentEventSequence>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEventBatch>;
+
     /// The session as the driven Agent has it now, which the status line
     /// reads: a peer's session is as much a session as this machine's.
     fn read_snapshot(

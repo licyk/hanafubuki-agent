@@ -535,6 +535,18 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn events_since(
+        &self,
+        session_id: AgentSessionId,
+        after: Option<hanafubuki_agent::AgentEventSequence>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEventBatch> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move {
+            let after = after.map(|after| after.value());
+            decode(service.events(peer?, after).await?)
+        })
+    }
+
     fn read_snapshot(
         &self,
         session_id: AgentSessionId,
