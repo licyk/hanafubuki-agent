@@ -34,6 +34,7 @@ The carrier moves lines; the protocol decides what they mean. Swapping one for a
 
 - **stdio** — one frame a line on stdin, one a line on stdout.
 - **WebSocket** — one connection carries one newline-delimited stream. **A message is not a frame**: the decoder finds the frames in whatever pieces the messages come in, so a frame split across two messages is still one frame. A connection is pinged every half minute and dropped when the pong does not return within ten seconds, which tells a dead peer from a quiet one.
+- **channels** — a pair of in-memory queues, for a server and its client in one process. The frames are the same lines; only the carrier differs, so a host that drives its own Agent this way sees exactly what a peer would (`/docs/embedding#interface-backend`).
 
 The WebSocket binds loopback only. Reaching it from another machine is an SSH forward or a relay, never a public listener; the `tunnel` and `relay` modes of the `remote` row are those two (`/docs/remote-control-protocol#access-modes`).
 

@@ -715,3 +715,20 @@ agent.set_advisor_active(session_id, true).await?;
 ```
 
 需要提交草稿、具名文件或追问时使用 `consult_advisor_with`。
+
+## 用自己的后端驱动界面 [#interface-backend]
+
+终端界面通常经门面驱动本机的 Agent。宿主若以别的方式到达同一个 Agent——在本进程里走 `app-server` 协议，或连一个对端——可以把自备的后端交给界面。`TuiOptions.backend` 接受一个；`None` 仍是门面那条路。
+
+后端是一个 `TuiBackend`：界面会做的每一次调用一个方法，只收窄到界面自己会问的东西。宿主用 `hanafubuki_agent_tui::backend_over_connection` 造一个，它接受一个已连好的 `RemoteAgentService`，并把它订阅到界面读的那条循环：
+
+```rust
+let events = TuiEvents::new();
+let service = RemoteAgentService::rejecting(config, cancellation);
+service.connect_over(from_server, to_server, "in-process").await?;
+let backend = hanafubuki_agent_tui::backend_over_connection(service, &mut events)?;
+let options = TuiOptions { backend: Some(backend), ..TuiOptions::default() };
+run(events, &runtime, &agent, options)?;
+```
+
+有两点要知道。`connect_over` 接受一条 `Message` 通道的两端，所以走这条路意味着宿主已经选定了载体：不论走套接字还是通道，帧都是 JSON-RPC 行。而宿主若想让自己的 Agent 也走协议，就自己构造并持有 `AppServer`——界面不构造它，因此同一个 `AgentApplicationService` 上永远不会出现第二个 server，各自的会话注册表、待决审批与 watch 都是自己的。`hanafubuki-agent --in-process` 就是这条路，只值得一个命令，用来看看本地会话走协议时是什么样。

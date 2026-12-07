@@ -34,6 +34,7 @@ hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFU
 
 - **stdio** —— 标准输入一行一帧，标准输出一行一帧。
 - **WebSocket** —— 一条连接承载一条换行分隔的流。**一条 message 不是一帧**：解码器在收到的片段里找出帧，所以被 socket 拆到两条 message 里的一帧仍然是一帧。连接每半分钟 ping 一次，十秒内没有 pong 就断开，以此区分对端是死了还是只是安静。
+- **channels** —— 一对内存队列，给同进程内的服务端与客户端用。帧仍是同样的行，只有载体不同，所以以这种方式驱动自己 Agent 的宿主看到的与对端完全相同（[用自己的后端驱动界面](/docs/embedding#interface-backend)）。
 
 WebSocket 只绑回环。要从别的机器访问，走 SSH 转发或中继，绝不开公网监听；`remote` 行的 `tunnel` 与 `relay` 两种模式就是这两条路（[跨机可达方式](/docs/remote-control-protocol#access-modes)）。
 
