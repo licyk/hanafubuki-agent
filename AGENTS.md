@@ -251,7 +251,12 @@ macOS.
 `cargo xtask version <patch|minor|major> [--dry-run]` raises
 `[workspace.package].version` and every internal `[workspace.dependencies]`
 requirement (and dependency snippets in `README.md` and the site's
-`.mdx` pages when the requirement users write changes), then refreshes `Cargo.lock`. Commit the
+`.mdx` pages when the requirement users write changes), and the SDKs'
+own versions (`sdk/typescript/package.json`, `sdk/python/pyproject.toml`,
+and the `clientInfo` literal each sends), then refreshes `Cargo.lock`. The
+SDKs are published separately from the crates, so nothing in
+`[workspace.dependencies]` reaches them; a bump that skipped them would ship
+a client claiming a version the release does not have. Commit the
 result; `cargo xtask tag [--push] [--dry-run]` then makes the annotated
 `v<version>` tag on a clean `HEAD`. `cargo xtask update [--dry-run]` moves
 every dependency to the newest version `Cargo.toml` allows; `cargo xtask lock

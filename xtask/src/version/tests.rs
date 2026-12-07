@@ -52,6 +52,85 @@ fn requirement_follows_semver_compatibility() {
 }
 
 #[test]
+fn an_sdk_package_json_keeps_its_other_fields_and_its_newline() {
+    let manifest = r#"{
+  "name": "@hanafubuki/agent-sdk",
+  "version": "0.1.3",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
+"#;
+    let bumped = bump_sdk_manifest(manifest, SdkManifest::Json, "0.2.0").unwrap();
+    // One token changed and nothing else: a bump is not a reason to reformat
+    // a manifest, so the byte-for-byte rest of the file is what the test
+    // checks rather than a parse of it.
+    assert_eq!(
+        bumped,
+        manifest.replace(r#""version": "0.1.3""#, r#""version": "0.2.0""#)
+    );
+    assert!(bumped.contains(r#""name": "@hanafubuki/agent-sdk""#));
+    assert!(bumped.contains(r#"".": "./src/index.ts""#));
+    assert!(bumped.ends_with("}\n"), "{bumped:?}");
+}
+
+#[test]
+fn an_sdk_pyproject_keeps_its_comment_and_other_tables() {
+    let manifest = r#"[project]
+name = "hanafubuki-agent-sdk"
+version = "0.1.3"   # released with the Agent
+requires-python = ">=3.9"
+
+[build-system]
+requires = ["hatchling"]
+"#;
+    let bumped = bump_sdk_manifest(manifest, SdkManifest::Toml, "0.2.0").unwrap();
+    assert!(bumped.contains(r#"version = "0.2.0""#), "{bumped}");
+    assert!(!bumped.contains("0.1.3"));
+    assert!(bumped.contains("# released with the Agent"), "{bumped}");
+    assert!(bumped.contains("requires-python = \">=3.9\""));
+    assert!(bumped.contains("[build-system]"));
+}
+
+#[test]
+fn a_client_info_literal_is_rewritten_in_both_spellings() {
+    let typescript = r#"      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.1.3" },"#;
+    let bumped = bump_client_info(
+        typescript,
+        "clientInfo: { name: \"@hanafubuki/agent-sdk\", version: \"",
+        "0.2.0",
+    );
+    assert_eq!(
+        bumped,
+        r#"      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.2.0" },"#
+    );
+
+    let python =
+        r#"                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.1.3"},"#;
+    let bumped = bump_client_info(
+        python,
+        "\"clientInfo\": {\"name\": \"hanafubuki-agent-sdk\", \"version\": \"",
+        "0.2.0",
+    );
+    assert_eq!(
+        bumped,
+        r#"                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.2.0"},"#
+    );
+}
+
+/// A source that does not carry the marker is left exactly as it was: a bump
+/// must not rewrite a file it does not understand.
+#[test]
+fn a_source_without_the_marker_is_untouched() {
+    let source = "const other = \"0.1.3\";\n";
+    assert_eq!(
+        bump_client_info(source, "clientInfo: { version: \"", "0.2.0"),
+        source
+    );
+}
+
+#[test]
 fn bumps_the_package_and_internal_dependency_versions_only() {
     assert_eq!(workspace_version(MANIFEST).unwrap(), version("0.1.3"));
     let bumped = bump_manifest(MANIFEST, version("0.2.0"), &members()).unwrap();

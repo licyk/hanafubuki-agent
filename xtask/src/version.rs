@@ -142,7 +142,134 @@ pub fn plan(root: &Path, level: Level) -> Result<(Version, Version, Vec<Change>)
             }
         }
     }
+    changes.extend(sdk_changes(root, new)?);
     Ok((old, new, changes))
+}
+
+/// The SDKs' own files that name their version: the two package manifests,
+/// and the two `clientInfo` literals a connection sends.
+///
+/// The SDKs are published separately from the crates, so nothing in
+/// `[workspace.dependencies]` reaches them; a bump that skipped these would
+/// ship a client claiming a version the release does not have.
+fn sdk_changes(root: &Path, new: Version) -> Result<Vec<Change>, String> {
+    let version = new.to_string();
+    let mut changes = Vec::new();
+    let files: [(&str, SdkManifest); 2] = [
+        ("sdk/typescript/package.json", SdkManifest::Json),
+        ("sdk/python/pyproject.toml", SdkManifest::Toml),
+    ];
+    for (relative, kind) in files {
+        let path = root.join(relative);
+        if !path.is_file() {
+            continue;
+        }
+        let text = read(&path)?;
+        let updated = bump_sdk_manifest(&text, kind, &version)?;
+        if updated != text {
+            changes.push(Change {
+                path,
+                contents: updated,
+            });
+        }
+    }
+    // The version each SDK introduces itself with. The string is a literal in
+    // the source, so it is rewritten in place rather than read at runtime:
+    // an SDK that reported its own package version would have to parse its
+    // own manifest, which is worse than one line the release keeps in step.
+    let literals: [(&str, &str); 2] = [
+        (
+            "sdk/typescript/src/agent.ts",
+            "clientInfo: { name: \"@hanafubuki/agent-sdk\", version: \"",
+        ),
+        (
+            "sdk/python/src/hanafubuki_agent_sdk/agent.py",
+            "\"clientInfo\": {\"name\": \"hanafubuki-agent-sdk\", \"version\": \"",
+        ),
+    ];
+    for (relative, marker) in literals {
+        let path = root.join(relative);
+        if !path.is_file() {
+            continue;
+        }
+        let text = read(&path)?;
+        let updated = bump_client_info(&text, marker, &version);
+        if updated != text {
+            changes.push(Change {
+                path,
+                contents: updated,
+            });
+        }
+    }
+    Ok(changes)
+}
+
+/// Which manifest format an SDK's version sits in.
+#[derive(Clone, Copy)]
+pub enum SdkManifest {
+    /// `package.json`, whose `"version"` is the package's own.
+    Json,
+    /// `pyproject.toml`, whose `[project] version` is the package's own.
+    Toml,
+}
+
+/// `text` with the SDK package's own version set to `new`, keeping the
+/// file's formatting: a manifest is read by people and reviewed in diffs.
+pub fn bump_sdk_manifest(text: &str, kind: SdkManifest, new: &str) -> Result<String, String> {
+    match kind {
+        SdkManifest::Json => {
+            // Read to prove it is a JSON object with a version, then set the
+            // one token in the text: a round trip through `serde_json` would
+            // reorder every key, and a bump is not a reason to reformat a
+            // manifest a person reviews in a diff.
+            let document: serde_json::Value =
+                serde_json::from_str(text).map_err(|error| format!("package.json: {error}"))?;
+            let current = document
+                .as_object()
+                .and_then(|object| object.get("version"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or("package.json has no top-level `version`")?;
+            let replaced = text.replacen(
+                &format!("\"version\": \"{current}\""),
+                &format!("\"version\": \"{new}\""),
+                1,
+            );
+            if replaced == text {
+                return Err(format!(
+                    "package.json: `\"version\": \"{current}\"` was not found as written"
+                ));
+            }
+            Ok(replaced)
+        }
+        SdkManifest::Toml => {
+            let mut document = parse("pyproject.toml", text)?;
+            let project = document
+                .get_mut("project")
+                .ok_or("pyproject.toml has no [project] table")?;
+            let version = project
+                .get_mut("version")
+                .ok_or("pyproject.toml has no [project] version")?;
+            set_keeping_decor(version, new);
+            Ok(document.to_string())
+        }
+    }
+}
+
+/// `text` with the version after `marker` replaced by `new`.
+pub fn bump_client_info(text: &str, marker: &str, new: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find(marker) {
+        let after = &rest[index + marker.len()..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        result.push_str(&rest[..index + marker.len()]);
+        result.push_str(new);
+        rest = &after[end..];
+    }
+    result.push_str(rest);
+    result
 }
 
 pub fn workspace_version(manifest: &str) -> Result<Version, String> {
