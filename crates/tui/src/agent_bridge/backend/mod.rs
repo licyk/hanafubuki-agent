@@ -126,6 +126,13 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// The person's recent messages.
+    fn recent_messages(
+        &self,
+        maximum: usize,
+        after: Option<u128>,
+    ) -> BackendFuture<'_, Vec<String>>;
+
     /// Every setting the driven Agent has, as its settings center shows them.
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
     fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView>;

@@ -18,14 +18,15 @@ use hanafubuki_agent_app_server_protocol::error::{RpcError, PROTOCOL_VERSION};
 use hanafubuki_agent_app_server_protocol::frame::Frame;
 use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
-    ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, FsEntry, FsListParams,
-    FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult, GoalSetParams,
-    InitializeParams, InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams,
-    SessionCreateResult, SessionEventsParams, SessionForkParams, SessionForkResult,
-    SessionIdParams, SessionListParams, SessionListSkillsParams, SessionPromptParams,
-    SessionPromptResult, SessionSetEffortParams, SessionSetModeParams, SessionSetModelParams,
-    SessionSetRoleParams, SessionStatus, SessionStatusParams, SessionSteerParams,
-    SessionSteerResult, SessionWorkingDirectorySetParams, WorktreeBindParams, WorktreeCreateParams,
+    ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, EditFromTurnParams,
+    FsEntry, FsListParams, FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult,
+    GoalSetParams, InitializeParams, InitializeResult, QuestionAnswer, RecentMessagesParams,
+    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventsParams, SessionForkParams,
+    SessionForkResult, SessionIdParams, SessionListParams, SessionListSkillsParams,
+    SessionPromptParams, SessionPromptResult, SessionSetEffortParams, SessionSetModeParams,
+    SessionSetModelParams, SessionSetRoleParams, SessionStatus, SessionStatusParams,
+    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams, WorktreeBindParams,
+    WorktreeCreateParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -144,6 +145,10 @@ impl AppServer {
             method::METHOD_REVIEW_TARGETS => self.review_targets().await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
             method::METHOD_FS_ROOTS => self.fs_roots(params),
+            method::METHOD_HISTORY_TRANSCRIPT => self.history_transcript(params),
+            method::METHOD_HISTORY_RECENT_MESSAGES => self.history_recent_messages(params),
+            method::METHOD_SESSION_RENAME => self.session_rename(params),
+            method::METHOD_SESSION_EDIT_FROM_TURN => self.session_edit_from_turn(params),
             method::METHOD_SETTINGS_CATALOG => self.settings_catalog().await,
             method::METHOD_SETTINGS_VIEW => self.settings_view().await,
             method::METHOD_SETTINGS_WRITE => self.settings_write(params).await,

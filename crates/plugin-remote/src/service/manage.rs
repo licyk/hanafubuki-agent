@@ -160,6 +160,38 @@ impl RemoteAgentService {
             .await
     }
 
+    /// One page of a session's transcript, the person's recent messages, a
+    /// rename and a backtrack — the history the interface replays.
+    pub async fn transcript_page(&self, request: Value) -> Result<Value, String> {
+        self.manage_call(protocol::method::METHOD_HISTORY_TRANSCRIPT, request)
+            .await
+    }
+
+    pub async fn recent_messages(
+        &self,
+        maximum: usize,
+        after: Option<u128>,
+    ) -> Result<Value, String> {
+        self.manage_call(
+            protocol::method::METHOD_HISTORY_RECENT_MESSAGES,
+            serde_json::json!({ "maximum": maximum, "after": after }),
+        )
+        .await
+    }
+
+    pub async fn rename_session(&self, request: Value) -> Result<Value, String> {
+        self.manage_call(protocol::method::METHOD_SESSION_RENAME, request)
+            .await
+    }
+
+    pub async fn edit_from_turn(&self, session_id: u64, turn_id: &str) -> Result<Value, String> {
+        self.manage_call(
+            protocol::method::METHOD_SESSION_EDIT_FROM_TURN,
+            serde_json::json!({ "sessionId": session_id, "turnId": turn_id }),
+        )
+        .await
+    }
+
     /// One management call: the connection's request with `params`.
     pub(super) async fn manage_call(&self, method: &str, params: Value) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

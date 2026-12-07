@@ -158,4 +158,60 @@ impl AppServer {
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(batch)
     }
+    /// One page of the session's transcript, which the interface replays.
+    pub(super) fn history_transcript(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let request: hanafubuki_agent::AgentTranscriptPageRequest = decode(params)?;
+        let page = self
+            .agent
+            .read_transcript_page(request)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(page)
+    }
+
+    /// The person's recent messages, for the `@` picker.
+    pub(super) fn history_recent_messages(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: RecentMessagesParams = decode(params)?;
+        let messages = self
+            .agent
+            .recent_user_messages(params.maximum, params.after)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(messages)
+    }
+
+    /// Renames the session, as `/rename` does on this machine.
+    pub(super) fn session_rename(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let request: hanafubuki_agent::AgentSessionTitleRenameRequest = decode(params)?;
+        let summary = self
+            .agent
+            .rename_session(request, &Discard)
+            .map_err(RpcError::internal)?;
+        to_value(summary)
+    }
+
+    /// Forks the session before a turn, so its message can be edited, as the
+    /// backtrack view does on this machine.
+    pub(super) fn session_edit_from_turn(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: EditFromTurnParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let edited = self
+            .agent
+            .edit_from_turn(session_id, parse_turn(&params.turn_id)?)
+            .map_err(RpcError::internal)?;
+        self.sessions.insert(edited.session.id);
+        to_value(edited)
+    }
+}
+
+/// A rename reports nothing a client has not asked for: the summary is the
+/// answer, and the events it would emit belong to a turn.
+struct Discard;
+
+impl hanafubuki_agent::AgentEventSink for Discard {
+    fn emit(&self, _event: hanafubuki_agent::AgentEvent) {}
 }

@@ -17,7 +17,7 @@ use std::sync::atomic::Ordering;
 /// What [`AgentApplicationService::edit_from_turn`] made: the fork that
 /// continues the conversation, and the message it was cut before, to edit
 /// and send again.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgentEditFromTurn {
     pub session: AgentSessionRuntimeSnapshot,
     pub restored_prompt: String,

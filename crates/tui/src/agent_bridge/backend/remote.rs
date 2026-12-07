@@ -204,6 +204,17 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn recent_messages(
+        &self,
+        maximum: usize,
+        after: Option<u128>,
+    ) -> BackendFuture<'_, Vec<String>> {
+        Box::pin(async move {
+            let messages = self.service.recent_messages(maximum, after).await?;
+            serde_json::from_value(messages).map_err(|error| error.to_string())
+        })
+    }
+
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
         Box::pin(async move {
             let catalog = self.service.settings_catalog().await?;

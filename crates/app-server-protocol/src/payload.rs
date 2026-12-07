@@ -167,6 +167,24 @@ pub struct SessionListSkillsParams {
     pub session_id: Option<u64>,
 }
 
+/// `history/recent-messages`: the person's recent messages.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentMessagesParams {
+    pub maximum: usize,
+    /// Only the messages after this time, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u128>,
+}
+
+/// `session/edit-from-turn`: the turn whose message is edited.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditFromTurnParams {
+    pub session_id: u64,
+    pub turn_id: String,
+}
+
 /// `fs/roots`: the roots the Agent's workspace has, or a session's own.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

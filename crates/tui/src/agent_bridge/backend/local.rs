@@ -198,6 +198,15 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn recent_messages(
+        &self,
+        maximum: usize,
+        after: Option<u128>,
+    ) -> BackendFuture<'_, Vec<String>> {
+        let messages = self.agent.recent_user_messages(maximum, after);
+        Box::pin(async move { messages.map_err(|error| error.to_string()) })
+    }
+
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
         Box::pin(async move { self.agent.settings_catalog().await })
     }
