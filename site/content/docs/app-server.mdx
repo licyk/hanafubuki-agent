@@ -12,17 +12,24 @@ icon: Server
 
 ```sh
 hanafubuki-agent app-server --transport stdio
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFUBUKI_APP_SERVER_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env HANAFUBUKI_APP_SERVER_TOKEN
 ```
 
-| 参数                    | 含义                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| `--transport stdio`     | 帧走标准输入输出，诊断走标准错误。默认值。                                            |
-| `--transport websocket` | 同样的帧作为文本走 WebSocket，监听回环端口。                                          |
-| `--port`                | WebSocket 监听的端口；默认 `8765`。                                                   |
-| `--token-env NAME`      | 连接所用 token 从哪个环境变量读取。它不存在时启动即报错，而不是开一个没有校验的端口。 |
-| `--allow-anonymous`     | 不校验 token，谁到这个端口就服务谁。这么做的服务端必须显式说出来。                    |
-| `--max-connections`     | 同时存在的连接数上限；默认 `16`。超出的连接在握手之前就被拒绝。                       |
+| 参数                            | 含义                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| `--transport stdio`             | 帧走标准输入输出，诊断走标准错误。默认值。                                            |
+| `--transport websocket`         | 同样的帧作为文本走 WebSocket。                                                        |
+| `--bind ADDR`                   | 监听地址；默认 `127.0.0.1:8765`。绑到别的地址必须配一种认证模式（见下）。              |
+| `--ws-auth MODE`                | `capability-token` 或 `signed-bearer-token`：调用方凭据按哪种方式校验。                |
+| `--ws-token-file PATH`          | capability token 的内容，启动时读一次；必须是绝对路径。                                |
+| `--ws-token-sha256 HEX`         | 直接给 token 的 SHA-256 摘要，替代 token 文件。                                        |
+| `--ws-shared-secret-file PATH`  | 验签 signed bearer token 的 HS256 密钥；至少 32 字节，绝对路径。                       |
+| `--ws-issuer NAME`              | signed bearer token 必须携带的 `iss`。                                                 |
+| `--ws-audience NAME`            | signed bearer token 必须携带的 `aud`；出现在列表里也算匹配。                           |
+| `--ws-max-clock-skew-seconds N` | 签名 token 允许的两端时钟偏差；默认 `30`。                                             |
+| `--token-env NAME`              | capability token 从哪个环境变量读——`--ws-auth capability-token` 的简写。              |
+| `--allow-anonymous`             | 不校验任何凭据，谁到这个地址就服务谁。这么做的服务端必须显式说出来。                   |
+| `--max-connections`             | 同时存在的连接数上限；默认 `16`。超出的连接在握手之前就被拒绝。                       |
 
 **标准输出只走帧**（stdio 下），与 `exec --json` 保持自己的流干净是同一个约束：所有提示、警告与日志都走标准错误。读标准输出的客户端只会看到帧。
 
@@ -36,13 +43,18 @@ hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFU
 - **WebSocket** —— 一条连接承载一条换行分隔的流。**一条 message 不是一帧**：解码器在收到的片段里找出帧，所以被 socket 拆到两条 message 里的一帧仍然是一帧。连接每半分钟 ping 一次，十秒内没有 pong 就断开，以此区分对端是死了还是只是安静。
 - **channels** —— 一对内存队列，给同进程内的服务端与客户端用。帧仍是同样的行，只有载体不同，所以以这种方式驱动自己 Agent 的宿主看到的与对端完全相同（[用自己的后端驱动界面](/docs/embedding#interface-backend)）。
 
-WebSocket 只绑回环。要从别的机器访问，走 SSH 转发或中继，绝不开公网监听；`remote` 行的 `tunnel` 与 `relay` 两种模式就是这两条路（[跨机可达方式](/docs/remote-control-protocol#access-modes)）。
+WebSocket 默认只绑 `127.0.0.1:8765`；`--bind` 可以改。绑到非回环地址而没有任何校验时，服务端直接拒绝启动，所以「别人能连上的地址」永远是部署显式要求的结果。要从别的机器访问而不暴露自己，仍走 `remote` 行的 `tunnel` 与 `relay` 两种模式（[跨机可达方式](/docs/remote-control-protocol#access-modes)）。
 
 ## 鉴权 [#authentication]
 
-token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任何一帧被读到：错的或缺失的 token 在握手处就被拒，而不是逐帧作答。既没有 `--token-env` 也没有 `--allow-anonymous` 的服务端直接拒绝启动，于是「端口对外开放」永远是部署显式要求的结果。
+凭据放在握手的 `Authorization: Bearer` 头里，**在任何一帧被读到之前校验**：错的或缺失的凭据在握手处就以 `401` 被拒，而不是逐帧作答。**URL 里的 token 不算凭据**——URL 会进日志与代理记录，所以没有任何代码去读查询参数。
 
-这个 token 是两个应用之间的共享密钥，不是用户凭据。它不写进配置：`remote` 的 `token` 选项与此处的 flag 都从环境变量读，客户端一侧的选项记录在[配置参考](/docs/config-reference#plugin-options)。
+两种模式，都没配的服务端直接拒绝启动：
+
+- **`capability-token`** —— 一个共享字符串。服务端只保留它的 SHA-256 摘要，比较时用常量时间。`--ws-token-file` 启动时读一次；`--ws-token-sha256` 直接给摘要；`--token-env` 是从环境变量读的简写。
+- **`signed-bearer-token`** —— HS256 签名的 JWT。共享密钥（`--ws-shared-secret-file`，至少 32 字节）验签，`exp` 与 `nbf` 按允许的时钟偏差校验，`--ws-issuer` / `--ws-audience` 收窄可接受的范围；`aud` 可以是单个名字，也可以是列表。
+
+两者都是两个应用之间的共享密钥，不是用户凭据。它们不写进配置：`remote` 的 `token` 选项与此处的 flag 都从文件或环境变量取材料，客户端一侧的选项记录在[配置参考](/docs/config-reference#plugin-options)。
 
 ## 协议 [#protocol]
 
@@ -159,6 +171,14 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 
 有两类形状是有意排除的。只借用的结构（`StateFile<'a>`）或只用于写出的结构（写到磁盘途中的元数据快照）保留单一的 `Serialize`；它们从不作为答复旅行。另外，值的**来源层**不写出，所以读回来的表不持有它：接收侧能说出一个值是什么，说不出是谁设置的。
 
+### 兼容性 [#stability]
+
+建在这个协议上的应用，得到的是 `exec --json` 同样的承诺（[兼容性](/docs/json-events#stability)）：
+
+- 新的方法、新的通知、新的字段或新的枚举值，可以在任何版本里**出现**。读方跳过它不认识的部分。
+- 1.0 之前，方法、通知或字段的**删除**或含义变化，只随 minor 版本发生（比如 0.1 到 0.2）。
+- 凭据永远是 `Authorization: Bearer`。读查询参数的版本不属于这个承诺；也从未发布过这样的版本。
+
 ## 被控 [#being-driven]
 
 一条连接的会话属于它自己。服务端登记客户端创建的每个会话，只转发这些会话的事件，对指名别人会话的调用直接拒绝而不是照做。于是同一个进程的两个客户端永远看不到对方的工作，终端界面的会话也都不对它们开放。
@@ -169,7 +189,7 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 
 ```sh
 # 本机上的服务端。
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env APP_TOKEN
 ```
 
 ```toml
@@ -183,7 +203,7 @@ url = "ws://127.0.0.1:8765"
 
 ```sh
 # B 上：提供服务。
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env APP_TOKEN
 ```
 
 ```toml

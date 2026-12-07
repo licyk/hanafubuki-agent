@@ -12,17 +12,24 @@ Both directions speak **one protocol**, this repository's own (`/docs/app-server
 
 ```sh
 hanafubuki-agent app-server --transport stdio
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFUBUKI_APP_SERVER_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env HANAFUBUKI_APP_SERVER_TOKEN
 ```
 
-| Flag                    | Means                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `--transport stdio`     | Frames on standard input and output, diagnostics on standard error. The default.                             |
-| `--transport websocket` | The same frames as text over a WebSocket, on a loopback port.                                                |
-| `--port`                | The port the WebSocket listens on; `8765` by default.                                                        |
-| `--token-env NAME`      | The variable the connection's token is read from. Its absence is an error at start rather than an open port. |
-| `--allow-anonymous`     | Serves anyone who can reach the port, with no token. A server that does this says so.                        |
-| `--max-connections`     | How many connections stand at once; `16` by default. A further connection is refused before its handshake.   |
+| Flag                       | Means                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--transport stdio`        | Frames on standard input and output, diagnostics on standard error. The default.                               |
+| `--transport websocket`    | The same frames as text over a WebSocket.                                                                      |
+| `--bind ADDR`              | The address it listens on; `127.0.0.1:8765` by default. Reaching any other address needs a mode (see below).   |
+| `--ws-auth MODE`           | `capability-token` or `signed-bearer-token`: what a caller's credential is checked against.                    |
+| `--ws-token-file PATH`     | The capability token, read once at start; must be absolute.                                                    |
+| `--ws-token-sha256 HEX`    | The token's SHA-256 digest instead of the token file.                                                          |
+| `--ws-shared-secret-file PATH` | The HS256 secret a signed bearer token is verified with; at least 32 bytes, absolute.                     |
+| `--ws-issuer NAME`         | The `iss` a signed bearer token must carry.                                                                    |
+| `--ws-audience NAME`       | The `aud` a signed bearer token must carry; one of a list matches too.                                         |
+| `--ws-max-clock-skew-seconds N` | How far a signed token's clocks may disagree; `30` by default.                                            |
+| `--token-env NAME`         | The variable a capability token is read from — the shorthand for `--ws-auth capability-token`.                 |
+| `--allow-anonymous`        | Serves anyone who can reach the address, with nothing checked. A server that does this says so.                |
+| `--max-connections`        | How many connections stand at once; `16` by default. A further connection is refused before its handshake.     |
 
 **Standard output carries frames and nothing else** on `stdio`, as `exec --json` keeps its own stream clean: every note, warning and log line goes to standard error. A client that reads stdout sees only frames.
 
@@ -36,13 +43,18 @@ The carrier moves lines; the protocol decides what they mean. Swapping one for a
 - **WebSocket** — one connection carries one newline-delimited stream. **A message is not a frame**: the decoder finds the frames in whatever pieces the messages come in, so a frame split across two messages is still one frame. A connection is pinged every half minute and dropped when the pong does not return within ten seconds, which tells a dead peer from a quiet one.
 - **channels** — a pair of in-memory queues, for a server and its client in one process. The frames are the same lines; only the carrier differs, so a host that drives its own Agent this way sees exactly what a peer would (`/docs/embedding#interface-backend`).
 
-The WebSocket binds loopback only. Reaching it from another machine is an SSH forward or a relay, never a public listener; the `tunnel` and `relay` modes of the `remote` row are those two (`/docs/remote-control-protocol#access-modes`).
+The WebSocket binds `127.0.0.1:8765` unless `--bind` names another address. A non-loopback address with nothing checked is refused at start, so an address others can reach is always something a deployment asked for — and the `tunnel` and `relay` modes of the `remote` row (`/docs/remote-control-protocol#access-modes`) remain the way to reach a peer without exposing it.
 
 ## Authentication [#authentication]
 
-The token rides in the connection's `?token=` query and is checked **in the handshake**, before any frame is read: a wrong or missing token is refused there, not answered frame by frame. A server started with neither `--token-env` nor `--allow-anonymous` refuses to start, so an open port is always something a deployment asked for.
+The credential rides in the handshake's `Authorization: Bearer` header and is checked **before any frame is read**: a wrong or missing one is refused there with `401`, not answered frame by frame. **A token in the URL is not a credential** — a URL ends up in logs and proxy records, so nothing reads a query parameter.
 
-The token is a shared secret between the two applications, not a user credential. Nothing about it is written to the configuration: `remote`'s `token` option and this flag both read it from the environment, and `/docs/config-reference#plugin-options` records the option for the client side.
+Two modes, and a server started with neither refuses to start:
+
+- **`capability-token`** — one shared string. The server keeps its SHA-256 digest and compares digests in constant time. `--ws-token-file` reads it once at start; `--ws-token-sha256` takes the digest directly; `--token-env` is the shorthand for reading it out of the environment.
+- **`signed-bearer-token`** — a JWT signed with HS256. The shared secret (`--ws-shared-secret-file`, at least 32 bytes) verifies the signature; `exp` and `nbf` are checked with the allowed clock skew, and `--ws-issuer` / `--ws-audience` narrow what the server accepts. `aud` may be one name or a list.
+
+Both are shared secrets between the two applications, not user credentials. Nothing about them is written to the configuration: `remote`'s `token` option and these flags read the material from a file or the environment, and `/docs/config-reference#plugin-options` records the client side.
 
 ## Protocol [#protocol]
 
@@ -157,6 +169,14 @@ A type an answer carries must be **both ways**: what the server writes, the clie
 
 This is a rule about the types the facade answers with, not about the protocol: `AgentPluginStatus`, `AgentPackageStatus`, `AgentMarketplace`, `McpApplicationSnapshot`, the settings view and a session's snapshot all derive `Deserialize` beside `Serialize`, and the tables they hold — a plugin option schema, a resolved option, the `AgentSettings` tree — derive it too. The round trip is tested (`crates/agent/tests/cross_process_types.rs`), so a type that loses it fails to compile rather than failing at a connection.
 
+### Compatibility [#stability]
+
+An application built on this protocol reads the same promise `exec --json` makes (`/docs/json-events#stability`):
+
+- A new method, a new notification, a new field or a new enum value may **appear** in any release. A reader skips what it does not know.
+- Before 1.0, a method, a notification or a field is **removed**, or changes its meaning, only with a new minor version (0.1 to 0.2, say).
+- The credential is always `Authorization: Bearer`. A version that read a query parameter is not part of this promise; none ever shipped.
+
 Two shapes are deliberately outside it. A struct that only borrows (`StateFile<'a>`) or exists only to be written (a metadata snapshot on its way to disk) keeps `Serialize` alone; it never travels as an answer. And a value's layer — where a setting came from — is not written, so a table read back holds none: the receiving side can say what a value _is_, not who set it.
 
 ## Being driven [#being-driven]
@@ -169,7 +189,7 @@ The server and the `remote` row are independent: one listens, the other dials. A
 
 ```sh
 # The server, on this machine.
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env APP_TOKEN
 ```
 
 ```toml
@@ -183,7 +203,7 @@ url = "ws://127.0.0.1:8765"
 
 ```sh
 # On B: serve.
-hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+hanafubuki-agent app-server --transport websocket --token-env APP_TOKEN
 ```
 
 ```toml

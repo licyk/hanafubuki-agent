@@ -1,4 +1,4 @@
-//! The WebSocket carrier's own promises: a token is required when one is
+//! The WebSocket carrier's own promises: a credential is required when one is
 //! configured, a full server refuses rather than serves, and a frame split
 //! across messages is still one frame.
 
@@ -50,11 +50,12 @@ async fn serve_initialize(carrier: Carrier) -> Result<(), String> {
     Ok(())
 }
 
-/// What one connection to `url` gets when it sends `initialize`.
+/// What one connection to `url` gets when it sends `initialize`, presenting
+/// `credential` as its `Authorization` header (`None` presents none).
 ///
 /// The request is built here rather than handed to `connect_async` as text,
-/// so the query — which carries the token — is certain to be the one sent.
-async fn initialize(url: &str) -> Result<serde_json::Value, String> {
+/// so the header is certain to be the one sent.
+async fn initialize(url: &str, credential: Option<&str>) -> Result<serde_json::Value, String> {
     let rest = url.split("//").nth(1).unwrap_or(url);
     let (authority, target) = match rest.find('?') {
         Some(index) => (&rest[..index], &rest[index + 1..]),
@@ -74,7 +75,7 @@ async fn initialize(url: &str) -> Result<serde_json::Value, String> {
         format!("ws://{authority}{path_and_query}")
             .parse()
             .map_err(|error| format!("the url was not understood: {error}"))?;
-    let request = tokio_tungstenite::tungstenite::handshake::client::Request::builder()
+    let mut builder = tokio_tungstenite::tungstenite::handshake::client::Request::builder()
         .method("GET")
         .uri(uri)
         .header("Host", authority)
@@ -84,9 +85,11 @@ async fn initialize(url: &str) -> Result<serde_json::Value, String> {
         .header(
             "Sec-WebSocket-Key",
             tokio_tungstenite::tungstenite::handshake::client::generate_key(),
-        )
-        .body(())
-        .map_err(|error| error.to_string())?;
+        );
+    if let Some(credential) = credential {
+        builder = builder.header("Authorization", credential);
+    }
+    let request = builder.body(()).map_err(|error| error.to_string())?;
     let (mut socket, _) = tokio_tungstenite::connect_async(request)
         .await
         .map_err(|error| format!("the connection was refused: {error}"))?;
@@ -129,8 +132,19 @@ async fn initialize(url: &str) -> Result<serde_json::Value, String> {
 fn options(token: Option<&str>, max_connections: usize) -> WebSocketOptions {
     WebSocketOptions {
         address: "127.0.0.1:0".parse().expect("an address"),
-        token: token.map(str::to_string),
+        auth: policy(token),
         max_connections,
+    }
+}
+
+/// The policy a token describes: a capability token the caller presents, or
+/// none at all.
+fn policy(token: Option<&str>) -> hanafubuki_agent_websocket_auth::WebsocketAuthPolicy {
+    match token {
+        Some(token) => {
+            hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::capability_token(token)
+        }
+        None => hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::none(),
     }
 }
 
@@ -144,30 +158,46 @@ async fn serving(token: Option<&str>, max_connections: usize) -> super::Listenin
 }
 
 #[tokio::test]
-async fn a_token_is_required_when_one_is_configured() {
-    for url_suffix in ["", "?token=nope"] {
+async fn a_credential_is_required_when_one_is_configured() {
+    for credential in [None, Some("Bearer nope"), Some("s3cret")] {
         let listening = serving(Some("s3cret"), 16).await;
-        let url = format!("ws://{}{url_suffix}", listening.address);
-        let refused = initialize(&url)
+        let url = format!("ws://{}", listening.address);
+        let refused = initialize(&url, credential)
             .await
-            .expect_err("the token is not the server's");
-        assert!(refused.contains("refused"), "{url_suffix}: {refused}");
+            .expect_err("the credential is not the server's");
+        assert!(refused.contains("refused"), "{credential:?}: {refused}");
         listening.stop();
     }
 
     let listening = serving(Some("s3cret"), 16).await;
-    let answered = initialize(&format!("ws://{}?token=s3cret", listening.address))
-        .await
-        .expect("the right token is served");
+    let answered = initialize(
+        &format!("ws://{}", listening.address),
+        Some("Bearer s3cret"),
+    )
+    .await
+    .expect("the right credential is served");
     assert_eq!(answered["cwd"], "/work");
     assert_eq!(answered["protocolVersion"], PROTOCOL_VERSION);
     listening.stop();
 }
 
+/// A token in the query is not a credential: only the header is read, so a
+/// URL that carries one proves nothing.
 #[tokio::test]
-async fn an_anonymous_server_serves_without_a_token() {
+async fn a_token_in_the_query_does_not_authorize_a_connection() {
+    let listening = serving(Some("s3cret"), 16).await;
+    let url = format!("ws://{}?token=s3cret", listening.address);
+    let refused = initialize(&url, None)
+        .await
+        .expect_err("a query parameter is not a credential");
+    assert!(refused.contains("refused"), "{refused}");
+    listening.stop();
+}
+
+#[tokio::test]
+async fn an_anonymous_server_serves_without_a_credential() {
     let listening = serving(None, 16).await;
-    let answered = initialize(&format!("ws://{}", listening.address))
+    let answered = initialize(&format!("ws://{}", listening.address), None)
         .await
         .expect("an anonymous server serves anyone");
     assert_eq!(answered["cwd"], "/work");
@@ -185,7 +215,7 @@ async fn a_full_server_refuses_a_further_connection() {
     let first = Arc::new(parking_lot::Mutex::new(first));
     // Let the accept task count it before the second attempt.
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let second = initialize(&url).await;
+    let second = initialize(&url, None).await;
     assert!(second.is_err(), "the second connection is refused");
     drop(first);
     listening.stop();

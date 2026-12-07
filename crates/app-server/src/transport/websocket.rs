@@ -33,19 +33,22 @@ const PONG_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Clone, Debug)]
 pub struct WebSocketOptions {
     pub address: SocketAddr,
-    /// The token a client must present as `?token=`; `None` serves anyone
-    /// who can reach the port, which the caller must ask for explicitly.
-    pub token: Option<String>,
+    /// What a caller's credential is checked against. An empty policy serves
+    /// anyone who can reach the port, which the caller must ask for.
+    pub auth: hanafubuki_agent_websocket_auth::WebsocketAuthPolicy,
     /// How many connections may stand at once.
     pub max_connections: usize,
 }
 
 impl WebSocketOptions {
-    /// The options `--token-env` and `--allow-anonymous` describe.
-    pub fn new(address: SocketAddr, token: Option<String>) -> Self {
+    /// The options a listener with `auth` at `address` serves with.
+    pub fn new(
+        address: SocketAddr,
+        auth: hanafubuki_agent_websocket_auth::WebsocketAuthPolicy,
+    ) -> Self {
         Self {
             address,
-            token,
+            auth,
             max_connections: 16,
         }
     }
@@ -121,7 +124,7 @@ where
     F: Fn(Carrier) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
 {
-    let socket = tokio_tungstenite::accept_hdr_async(stream, TokenCheck(options.token.clone()))
+    let socket = tokio_tungstenite::accept_hdr_async(stream, TokenCheck(options.auth.clone()))
         .await
         .map_err(|error| format!("the handshake failed: {error}"))?;
     let (mut sink, mut source) = socket.split();
@@ -192,9 +195,10 @@ where
     serve(carrier).await
 }
 
-/// The handshake's check: the connection's request must name this server's
-/// token, when it has one.
-struct TokenCheck(Option<String>);
+/// The handshake's check: the credential the request carries must be one this
+/// server accepts. The credential is an `Authorization` header and nothing
+/// else — a URL reaches logs, and a secret belongs nowhere near them.
+struct TokenCheck(hanafubuki_agent_websocket_auth::WebsocketAuthPolicy);
 
 impl tokio_tungstenite::tungstenite::handshake::server::Callback for TokenCheck {
     // The error type is a whole HTTP response by tungstenite's own design.
@@ -210,54 +214,23 @@ impl tokio_tungstenite::tungstenite::handshake::server::Callback for TokenCheck 
         tokio_tungstenite::tungstenite::handshake::server::Response,
         tokio_tungstenite::tungstenite::handshake::server::ErrorResponse,
     > {
-        if presented_token(request).as_deref() == self.0.as_deref() {
-            return Ok(response);
+        match hanafubuki_agent_websocket_auth::authorize_upgrade(request.headers(), &self.0) {
+            Ok(()) => Ok(response),
+            Err(error) => Err(refusal(error)),
         }
-        Err(unauthorized())
     }
 }
 
-fn presented_token(
-    request: &tokio_tungstenite::tungstenite::handshake::server::Request,
-) -> Option<String> {
-    request.uri().query().and_then(|query| {
-        query.split('&').find_map(|pair| {
-            let (key, value) = pair.split_once('=')?;
-            (key == "token").then(|| percent_decode(value))
-        })
-    })
-}
-
-/// The refusal a handshake with the wrong token gets.
-fn unauthorized() -> tokio_tungstenite::tungstenite::handshake::server::ErrorResponse {
+/// The refusal a handshake with an unacceptable credential gets: the status
+/// the policy named, and its message, which says no more than it must.
+fn refusal(
+    error: hanafubuki_agent_websocket_auth::WebsocketAuthError,
+) -> tokio_tungstenite::tungstenite::handshake::server::ErrorResponse {
     let mut refusal = tokio_tungstenite::tungstenite::handshake::server::ErrorResponse::new(Some(
-        "the token is not this server's".to_string(),
+        error.message().to_string(),
     ));
-    *refusal.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::UNAUTHORIZED;
+    *refusal.status_mut() = error.status_code();
     refusal
-}
-
-fn percent_decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = String::with_capacity(value.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
-            if let Some(byte) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(char::from(byte));
-                index += 3;
-                continue;
-            }
-        }
-        if bytes[index] == b'+' {
-            out.push(' ');
-        } else {
-            out.push(char::from(bytes[index]));
-        }
-        index += 1;
-    }
-    out
 }
 
 #[cfg(test)]

@@ -45,7 +45,10 @@ async fn served(name: &str, answers: &[&str]) -> Served {
     service.start_plugins().await;
     let serving = Arc::new(service.clone());
     let listening = listen(
-        WebSocketOptions::new(([127, 0, 0, 1], 0).into(), Some("token".to_string())),
+        WebSocketOptions::new(
+            ([127, 0, 0, 1], 0).into(),
+            hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::capability_token("token"),
+        ),
         move |carrier| {
             let serving = serving.clone();
             async move {

@@ -123,10 +123,9 @@ pub(crate) async fn connect(
     tunnel: Option<crate::tunnel::TunnelLease>,
     channels: crate::channel::Channels,
 ) -> Result<Live, String> {
-    let url = endpoint_url(url, config);
-    // The request is built rather than handed over as text: tungstenite's
-    // `&str` conversion drops a URL's query, and the token rides there.
-    let (stream, _) = tokio_tungstenite::connect_async(request_for(&url)?)
+    // The credential rides in the handshake's `Authorization` header, which
+    // is why the request is built rather than left to `connect_async(&url)`.
+    let (stream, _) = tokio_tungstenite::connect_async(request_for(url, config)?)
         .await
         .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
     let (sink, source) = stream.split();
@@ -231,10 +230,12 @@ async fn initialize(
     })
 }
 
-/// The endpoint with the token attached: the peer authenticates the query
-/// parameter, so a token is part of the URL rather than a frame.
+/// The handshake request for `url`, carrying the configured token as its
+/// `Authorization` header. The credential is never a query parameter: a URL
+/// reaches logs and proxy records, and a secret belongs nowhere near them.
 fn request_for(
     url: &str,
+    config: &RemoteConfig,
 ) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, String> {
     let parsed: tokio_tungstenite::tungstenite::http::Uri = url
         .parse()
@@ -258,7 +259,7 @@ fn request_for(
         format!("{scheme}://{authority}{path_and_query}")
             .parse()
             .map_err(|error| format!("`{url}` could not be requested: {error}"))?;
-    tokio_tungstenite::tungstenite::handshake::client::Request::builder()
+    let mut builder = tokio_tungstenite::tungstenite::handshake::client::Request::builder()
         .method("GET")
         .uri(uri)
         .header("Host", authority)
@@ -268,32 +269,14 @@ fn request_for(
         .header(
             "Sec-WebSocket-Key",
             tokio_tungstenite::tungstenite::handshake::client::generate_key(),
-        )
+        );
+    let token = config.resolved_token();
+    if !token.is_empty() {
+        builder = builder.header("Authorization", format!("Bearer {token}"));
+    }
+    builder
         .body(())
         .map_err(|error| format!("`{url}` could not be requested: {error}"))
-}
-
-fn endpoint_url(url: &str, config: &RemoteConfig) -> String {
-    let token = config.resolved_token();
-    if token.is_empty() {
-        return url.to_string();
-    }
-    let separator = if url.contains('?') { '&' } else { '?' };
-    format!("{url}{separator}token={}", urlencode(&token))
-}
-
-/// Percent-encodes what cannot appear literally in a query value.
-fn urlencode(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(char::from(byte))
-            }
-            other => encoded.push_str(&format!("%{other:02X}")),
-        }
-    }
-    encoded
 }
 
 /// Sends a request and waits for its answer.

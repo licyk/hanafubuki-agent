@@ -185,9 +185,10 @@ pub(crate) struct AppServerArgs {
     /// How frames are carried: `stdio`, or `websocket` on a loopback port.
     #[arg(long, value_enum, default_value_t = AppServerTransport::Stdio)]
     pub(crate) transport: AppServerTransport,
-    /// The loopback port the WebSocket listens on.
-    #[arg(long, default_value_t = 8765)]
-    pub(crate) port: u16,
+    /// The address the WebSocket listens on. Anything other than a loopback
+    /// address must be paired with an authentication mode.
+    #[arg(long, default_value = "127.0.0.1:8765", value_name = "ADDR")]
+    pub(crate) bind: std::net::SocketAddr,
     /// The environment variable the connection's token is read from; its
     /// absence refuses every connection rather than serving anyone.
     #[arg(long, value_name = "NAME")]
@@ -196,6 +197,9 @@ pub(crate) struct AppServerArgs {
     /// only loopback reaches still needs this said.
     #[arg(long)]
     pub(crate) allow_anonymous: bool,
+    /// The credential flags: `--ws-auth` and the material of each mode.
+    #[command(flatten)]
+    pub(crate) auth: hanafubuki_agent_websocket_auth::WebsocketAuthArgs,
     /// How many connections may stand at once.
     #[arg(long, default_value_t = 16)]
     pub(crate) max_connections: usize,

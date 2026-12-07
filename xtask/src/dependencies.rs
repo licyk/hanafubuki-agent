@@ -29,6 +29,9 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
     ("hanafubuki-agent-app-server-protocol", &[]),
+    // Which caller a listening server serves, from the credential it
+    // presents; it reaches nothing of this repository's.
+    ("hanafubuki-agent-websocket-auth", &[]),
     // The server over the protocol, driving the Agent through the facade.
     (
         "hanafubuki-agent-app-server",
@@ -36,6 +39,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             CONTRACTS,
             FACADE,
             "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-websocket-auth",
             "hanafubuki-agent-plugin-remote",
         ],
     ),
@@ -213,6 +217,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             FACADE,
             "hanafubuki-agent-app-server",
             "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-websocket-auth",
             "hanafubuki-agent-tui",
             "hanafubuki-agent-update",
         ],

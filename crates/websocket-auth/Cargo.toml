@@ -1,0 +1,21 @@
+[package]
+name = "hanafubuki-agent-websocket-auth"
+description = "Checks the credential a WebSocket client presents before an app-server connection is served"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+clap.workspace = true
+constant_time_eq.workspace = true
+hex.workspace = true
+http.workspace = true
+jsonwebtoken.workspace = true
+serde.workspace = true
+sha2.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -49,22 +49,20 @@ async fn websocket(
     service: Arc<AgentApplicationService>,
     args: AppServerArgs,
 ) -> Result<(), String> {
-    let token = match (&args.token_env, args.allow_anonymous) {
-        (Some(name), _) => Some(std::env::var(name).map_err(|_| {
-            format!("`{name}` is not set; the server would have no token to check")
-        })?),
-        (None, true) => None,
-        (None, false) => {
-            return Err(
-                "the server refuses every connection without a token: name one with \
-                 `--token-env`, or say `--allow-anonymous` to serve anyone who reaches the port"
-                    .to_string(),
-            )
-        }
-    };
+    let policy = credential(&args)?;
+    // A listener others can reach and no policy guards is refused rather
+    // than started: the caller has to mean it.
+    if hanafubuki_agent_websocket_auth::is_unauthenticated_non_loopback_listener(args.bind, &policy)
+    {
+        return Err(format!(
+            "refusing to start non-loopback websocket listener {} without authentication: \
+             configure `--ws-auth capability-token` or `--ws-auth signed-bearer-token`",
+            args.bind
+        ));
+    }
     let listening_options = WebSocketOptions {
-        address: ([127, 0, 0, 1], args.port).into(),
-        token,
+        address: args.bind,
+        auth: policy,
         max_connections: args.max_connections,
     };
     let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
@@ -95,4 +93,48 @@ fn options() -> AppServerOptions {
             version: env!("CARGO_PKG_VERSION").to_string(),
         },
     }
+}
+
+/// What a caller's credential is checked against, from the flags that named
+/// it.
+///
+/// `--ws-auth` is the full form. `--token-env` and `--allow-anonymous` stay as
+/// shorthands for the two cases a deployment writes most: a capability token
+/// kept in the environment, and a listener that asks nothing.
+fn credential(
+    args: &AppServerArgs,
+) -> Result<hanafubuki_agent_websocket_auth::WebsocketAuthPolicy, String> {
+    let named = args.auth.ws_auth.is_some();
+    if named && (args.token_env.is_some() || args.allow_anonymous) {
+        return Err(
+            "`--ws-auth` cannot be combined with `--token-env` or `--allow-anonymous`: \
+             they name the same choice"
+                .to_string(),
+        );
+    }
+    if let Some(name) = &args.token_env {
+        let token = std::env::var(name)
+            .map_err(|_| format!("`{name}` is not set; the server would have no token to check"))?;
+        return Ok(
+            hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::capability_token(token.trim()),
+        );
+    }
+    if args.allow_anonymous {
+        return Ok(hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::none());
+    }
+    let settings = args
+        .auth
+        .clone()
+        .try_into_settings()
+        .map_err(|error| format!("`--ws-auth`: {error}"))?;
+    if settings.config.is_none() {
+        return Err(
+            "the server refuses every connection without a credential: name one with \
+             `--ws-auth capability-token` (or `--token-env`), or say `--allow-anonymous` \
+             to serve anyone who reaches the address"
+                .to_string(),
+        );
+    }
+    hanafubuki_agent_websocket_auth::policy_from_settings(&settings)
+        .map_err(|error| format!("the credential could not be read: {error}"))
 }

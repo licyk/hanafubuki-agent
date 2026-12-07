@@ -46,17 +46,21 @@ hanafubuki-agent-tui = { path = "crates/tui", version = "0.17.0" }
 hanafubuki-agent-tool-contracts = { path = "crates/tool-contracts", version = "0.17.0" }
 hanafubuki-agent-update = { path = "crates/update", version = "0.17.0" }
 hanafubuki-agent-web-search = { path = "crates/web-search", version = "0.17.0" }
+hanafubuki-agent-websocket-auth = { path = "crates/websocket-auth", version = "0.17.0" }
 hanafubuki-agent-workspace-fs = { path = "crates/workspace-fs", version = "0.17.0" }
 hanafubuki-agent-worktree = { path = "crates/worktree", version = "0.17.0" }
 
 # Third-party crates more than one member uses; members add features.
 axum = "0.8"
 base64 = "0.23"
+clap = { version = "4.5", features = ["derive"] }
+constant_time_eq = "0.6"
 futures-util = "0.3"
 hex = "0.4"
 http = "1"
 ignore = "0.4"
 image = { version = "0.25", default-features = false }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }
 kardia-core = "0.12.1"
 kardia-macros = "0.12.0"
 log = "0.4"
@@ -72,6 +76,7 @@ serde_json = "1"
 serde_yaml = "0.9"
 sha2 = "0.11"
 tempfile = "3"
+time = "0.3"
 tokio = "1"
 tokio-tungstenite = "0.30"
 unicode-width = "0.2"
