@@ -2467,6 +2467,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "hanafubuki-agent",
+ "hanafubuki-agent-app-server",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-plugin-remote",
  "ignore",
