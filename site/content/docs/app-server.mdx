@@ -49,49 +49,49 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 
 ### 客户端 → 服务端 [#methods]
 
-| 方法                                  | 参数                                                         | 结果                            |
-| ------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
-| `initialize`                          | `cwd`、`protocolVersion`、`capabilities`、`clientInfo?`      | `serverInfo`、`protocolVersion` |
-| `session/create`                      | `mode?`（`default`/`plan`）、`role?`                         | `sessionId`、`mode`、`role`     |
-| `session/resume`                      | `sessionId`                                                  | —                               |
-| `session/prompt`                      | `sessionId`、`contentBlocks`、`timeZone?`                    | `turnId`、`generation`          |
-| `session/steer`                       | `sessionId`、`text`                                          | `accepted`                      |
-| `session/cancel`                      | `sessionId`                                                  | —                               |
-| `session/events`                      | `sessionId`、`fromSequence?`                                 | 事件批次                        |
-| `session/list`                        | `pageSize?`、`cursor?`、`lifecycle?`、`search?`、`cwd?`      | 会话页                          |
-| `session/fork`                        | `sessionId`、`beforeTurnId?`、`atHead?`                      | `sessionId`、`restoredPrompt?`  |
-| `session/archive` / `session/restore` | `sessionId`                                                  | —                               |
-| `session/delete`                      | `sessionId`                                                  | —                               |
-| `session/working-directory/get`/`set` | `sessionId`、`path?`                                         | `cwd`                           |
-| `session/snapshot`                    | `sessionId`                                                  | 会话快照                        |
-| `session/set-model`                   | `sessionId`、`providerId`、`model`                           | 会话快照                        |
-| `session/set-mode`                    | `sessionId`、`mode`                                          | 会话快照                        |
-| `session/set-role`                    | `sessionId`、`role`（`default` 表示不限定）                  | 会话快照                        |
-| `session/set-effort`                  | `sessionId`、`effort?`                                       | 会话快照                        |
-| `session/rename`                      | `sessionId`、`generation`、`revision`、`title`               | 改名后的摘要                    |
-| `session/edit-from-turn`              | `sessionId`、`turnId`                                        | 分叉，及其取回的原提示词        |
-| `approval/answer`                     | `sessionId`、`turnId`、`generation`、`requestId`、`decision` | —                               |
-| `question/answer`                     | `sessionId`、`turnId`、`generation`、`requestId`、`answers`  | —                               |
-| `plugins/status`                      | —                                                            | 每个插件行的状态                |
-| `skills/list`                         | `sessionId?`                                                 | Skill 目录                      |
-| `mcp/snapshot`                        | —                                                            | MCP 服务器状态                  |
-| `packages/status`                     | —                                                            | 已安装的包与市场                |
-| `hooks/list`                          | —                                                            | 每个事件有哪些 hook             |
-| `review/targets`                      | —                                                            | `/review` 提供什么              |
-| `fs/roots`                            | `sessionId?`                                                 | `roots`，主根在前               |
-| `fs/read`                             | `sessionId?`、`path`、`maxBytes?`                            | 解析后的 `path`、`bytesBase64`  |
-| `fs/list`                             | `sessionId?`、`path`                                         | 该目录的 `entries`              |
-| `worktree/create`                     | `sessionId?`                                                 | worktree 的 `path`、`branch`    |
-| `worktree/bind`                       | `sessionId`、`path`                                          | —                               |
-| `goal/get`                            | `sessionId`                                                  | 目标，或没有                    |
-| `goal/set`                            | `sessionId`、`objective`、`budgets?`                         | 目标                            |
-| `goal/clear` / `goal/pause` / `goal/resume` | `sessionId`                                            | — / 目标 / 目标                 |
-| `history/transcript`                  | 分页请求                                                     | 一页 transcript                 |
-| `history/recent-messages`             | `maximum`、`after?`                                          | 此人最近的消息                  |
-| `settings/catalog` / `settings/view`  | —                                                            | 全部设置，如设置中心所示        |
-| `settings/write`                      | `changes`                                                    | 写了什么、被哪层遮蔽、何时生效  |
-| `settings/action`                     | 动作请求                                                     | 动作的结果                      |
-| `shutdown`                            | —                                                            | —                               |
+| 方法                                        | 参数                                                         | 结果                            |
+| ------------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
+| `initialize`                                | `cwd`、`protocolVersion`、`capabilities`、`clientInfo?`      | `serverInfo`、`protocolVersion` |
+| `session/create`                            | `mode?`（`default`/`plan`）、`role?`                         | `sessionId`、`mode`、`role`     |
+| `session/resume`                            | `sessionId`                                                  | —                               |
+| `session/prompt`                            | `sessionId`、`contentBlocks`、`timeZone?`                    | `turnId`、`generation`          |
+| `session/steer`                             | `sessionId`、`text`                                          | `accepted`                      |
+| `session/cancel`                            | `sessionId`                                                  | —                               |
+| `session/events`                            | `sessionId`、`fromSequence?`                                 | 事件批次                        |
+| `session/list`                              | `pageSize?`、`cursor?`、`lifecycle?`、`search?`、`cwd?`      | 会话页                          |
+| `session/fork`                              | `sessionId`、`beforeTurnId?`、`atHead?`                      | `sessionId`、`restoredPrompt?`  |
+| `session/archive` / `session/restore`       | `sessionId`                                                  | —                               |
+| `session/delete`                            | `sessionId`                                                  | —                               |
+| `session/working-directory/get`/`set`       | `sessionId`、`path?`                                         | `cwd`                           |
+| `session/snapshot`                          | `sessionId`                                                  | 会话快照                        |
+| `session/set-model`                         | `sessionId`、`providerId`、`model`                           | 会话快照                        |
+| `session/set-mode`                          | `sessionId`、`mode`                                          | 会话快照                        |
+| `session/set-role`                          | `sessionId`、`role`（`default` 表示不限定）                  | 会话快照                        |
+| `session/set-effort`                        | `sessionId`、`effort?`                                       | 会话快照                        |
+| `session/rename`                            | `sessionId`、`generation`、`revision`、`title`               | 改名后的摘要                    |
+| `session/edit-from-turn`                    | `sessionId`、`turnId`                                        | 分叉，及其取回的原提示词        |
+| `approval/answer`                           | `sessionId`、`turnId`、`generation`、`requestId`、`decision` | —                               |
+| `question/answer`                           | `sessionId`、`turnId`、`generation`、`requestId`、`answers`  | —                               |
+| `plugins/status`                            | —                                                            | 每个插件行的状态                |
+| `skills/list`                               | `sessionId?`                                                 | Skill 目录                      |
+| `mcp/snapshot`                              | —                                                            | MCP 服务器状态                  |
+| `packages/status`                           | —                                                            | 已安装的包与市场                |
+| `hooks/list`                                | —                                                            | 每个事件有哪些 hook             |
+| `review/targets`                            | —                                                            | `/review` 提供什么              |
+| `fs/roots`                                  | `sessionId?`                                                 | `roots`，主根在前               |
+| `fs/read`                                   | `sessionId?`、`path`、`maxBytes?`                            | 解析后的 `path`、`bytesBase64`  |
+| `fs/list`                                   | `sessionId?`、`path`                                         | 该目录的 `entries`              |
+| `worktree/create`                           | `sessionId?`                                                 | worktree 的 `path`、`branch`    |
+| `worktree/bind`                             | `sessionId`、`path`                                          | —                               |
+| `goal/get`                                  | `sessionId`                                                  | 目标，或没有                    |
+| `goal/set`                                  | `sessionId`、`objective`、`budgets?`                         | 目标                            |
+| `goal/clear` / `goal/pause` / `goal/resume` | `sessionId`                                                  | — / 目标 / 目标                 |
+| `history/transcript`                        | 分页请求                                                     | 一页 transcript                 |
+| `history/recent-messages`                   | `maximum`、`after?`                                          | 此人最近的消息                  |
+| `settings/catalog` / `settings/view`        | —                                                            | 全部设置，如设置中心所示        |
+| `settings/write`                            | `changes`                                                    | 写了什么、被哪层遮蔽、何时生效  |
+| `settings/action`                           | 动作请求                                                     | 动作的结果                      |
+| `shutdown`                                  | —                                                            | —                               |
 
 `session/prompt` 回答的是**回执**，不是回合的结果：回合继续跑，并通过 `session.event` 报告。`session/resume` 只恢复会话，不重放历史；重连的客户端错过了什么，用 `session/events` 带 `fromSequence` 读。
 

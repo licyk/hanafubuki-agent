@@ -49,49 +49,49 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 
 ### Client to server [#methods]
 
-| Method                                | Params                                                       | Result                          |
-| ------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
-| `initialize`                          | `cwd`, `protocolVersion`, `capabilities`, `clientInfo?`      | `serverInfo`, `protocolVersion` |
-| `session/create`                      | `mode?` (`default`/`plan`), `role?`                          | `sessionId`, `mode`, `role`     |
-| `session/resume`                      | `sessionId`                                                  | —                               |
-| `session/prompt`                      | `sessionId`, `contentBlocks`, `timeZone?`                    | `turnId`, `generation`          |
-| `session/steer`                       | `sessionId`, `text`                                          | `accepted`                      |
-| `session/cancel`                      | `sessionId`                                                  | —                               |
-| `session/events`                      | `sessionId`, `fromSequence?`                                 | the event batch                 |
-| `session/list`                        | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`      | the session page                |
-| `session/fork`                        | `sessionId`, `beforeTurnId?`, `atHead?`                      | `sessionId`, `restoredPrompt?`  |
-| `session/archive` / `session/restore` | `sessionId`                                                  | —                               |
-| `session/delete`                      | `sessionId`                                                  | —                               |
-| `session/working-directory/get`/`set` | `sessionId`, `path?`                                         | `cwd`                           |
-| `session/snapshot`                    | `sessionId`                                                  | the session's snapshot          |
-| `session/set-model`                   | `sessionId`, `providerId`, `model`                            | the session's snapshot          |
-| `session/set-mode`                    | `sessionId`, `mode`                                          | the session's snapshot          |
-| `session/set-role`                    | `sessionId`, `role` (`default` for none)                     | the session's snapshot          |
-| `session/set-effort`                  | `sessionId`, `effort?`                                       | the session's snapshot          |
-| `session/rename`                      | `sessionId`, `generation`, `revision`, `title`               | the renamed summary             |
-| `session/edit-from-turn`              | `sessionId`, `turnId`                                        | the fork, its prompt restored   |
-| `approval/answer`                     | `sessionId`, `turnId`, `generation`, `requestId`, `decision` | —                               |
-| `question/answer`                     | `sessionId`, `turnId`, `generation`, `requestId`, `answers`  | —                               |
-| `plugins/status`                      | —                                                            | every plugin row's status       |
-| `skills/list`                         | `sessionId?`                                                 | the Skill catalog               |
-| `mcp/snapshot`                        | —                                                            | the MCP servers' status         |
-| `packages/status`                     | —                                                            | installed packages, marketplaces |
-| `hooks/list`                          | —                                                            | the hooks each event has        |
-| `review/targets`                      | —                                                            | what `/review` offers           |
-| `fs/roots`                            | `sessionId?`                                                 | `roots`, the primary one first  |
-| `fs/read`                             | `sessionId?`, `path`, `maxBytes?`                            | the resolved `path`, `bytesBase64` |
-| `fs/list`                             | `sessionId?`, `path`                                         | the directory's `entries`       |
-| `worktree/create`                     | `sessionId?`                                                 | the worktree's `path`, `branch` |
-| `worktree/bind`                       | `sessionId`, `path`                                          | —                               |
-| `goal/get`                            | `sessionId`                                                  | the goal, or none               |
-| `goal/set`                            | `sessionId`, `objective`, `budgets?`                         | the goal                        |
-| `goal/clear` / `goal/pause` / `goal/resume` | `sessionId`                                            | — / the goal / the goal         |
-| `history/transcript`                  | the page request                                             | one page of the transcript      |
-| `history/recent-messages`             | `maximum`, `after?`                                          | the person's recent messages    |
-| `settings/catalog` / `settings/view`  | —                                                            | every setting, as the center shows them |
-| `settings/write`                      | `changes`                                                    | what was written, what shadows it, when it applies |
-| `settings/action`                     | the action request                                           | the action's outcome            |
-| `shutdown`                            | —                                                            | —                               |
+| Method                                      | Params                                                       | Result                                             |
+| ------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------- |
+| `initialize`                                | `cwd`, `protocolVersion`, `capabilities`, `clientInfo?`      | `serverInfo`, `protocolVersion`                    |
+| `session/create`                            | `mode?` (`default`/`plan`), `role?`                          | `sessionId`, `mode`, `role`                        |
+| `session/resume`                            | `sessionId`                                                  | —                                                  |
+| `session/prompt`                            | `sessionId`, `contentBlocks`, `timeZone?`                    | `turnId`, `generation`                             |
+| `session/steer`                             | `sessionId`, `text`                                          | `accepted`                                         |
+| `session/cancel`                            | `sessionId`                                                  | —                                                  |
+| `session/events`                            | `sessionId`, `fromSequence?`                                 | the event batch                                    |
+| `session/list`                              | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`      | the session page                                   |
+| `session/fork`                              | `sessionId`, `beforeTurnId?`, `atHead?`                      | `sessionId`, `restoredPrompt?`                     |
+| `session/archive` / `session/restore`       | `sessionId`                                                  | —                                                  |
+| `session/delete`                            | `sessionId`                                                  | —                                                  |
+| `session/working-directory/get`/`set`       | `sessionId`, `path?`                                         | `cwd`                                              |
+| `session/snapshot`                          | `sessionId`                                                  | the session's snapshot                             |
+| `session/set-model`                         | `sessionId`, `providerId`, `model`                           | the session's snapshot                             |
+| `session/set-mode`                          | `sessionId`, `mode`                                          | the session's snapshot                             |
+| `session/set-role`                          | `sessionId`, `role` (`default` for none)                     | the session's snapshot                             |
+| `session/set-effort`                        | `sessionId`, `effort?`                                       | the session's snapshot                             |
+| `session/rename`                            | `sessionId`, `generation`, `revision`, `title`               | the renamed summary                                |
+| `session/edit-from-turn`                    | `sessionId`, `turnId`                                        | the fork, its prompt restored                      |
+| `approval/answer`                           | `sessionId`, `turnId`, `generation`, `requestId`, `decision` | —                                                  |
+| `question/answer`                           | `sessionId`, `turnId`, `generation`, `requestId`, `answers`  | —                                                  |
+| `plugins/status`                            | —                                                            | every plugin row's status                          |
+| `skills/list`                               | `sessionId?`                                                 | the Skill catalog                                  |
+| `mcp/snapshot`                              | —                                                            | the MCP servers' status                            |
+| `packages/status`                           | —                                                            | installed packages, marketplaces                   |
+| `hooks/list`                                | —                                                            | the hooks each event has                           |
+| `review/targets`                            | —                                                            | what `/review` offers                              |
+| `fs/roots`                                  | `sessionId?`                                                 | `roots`, the primary one first                     |
+| `fs/read`                                   | `sessionId?`, `path`, `maxBytes?`                            | the resolved `path`, `bytesBase64`                 |
+| `fs/list`                                   | `sessionId?`, `path`                                         | the directory's `entries`                          |
+| `worktree/create`                           | `sessionId?`                                                 | the worktree's `path`, `branch`                    |
+| `worktree/bind`                             | `sessionId`, `path`                                          | —                                                  |
+| `goal/get`                                  | `sessionId`                                                  | the goal, or none                                  |
+| `goal/set`                                  | `sessionId`, `objective`, `budgets?`                         | the goal                                           |
+| `goal/clear` / `goal/pause` / `goal/resume` | `sessionId`                                                  | — / the goal / the goal                            |
+| `history/transcript`                        | the page request                                             | one page of the transcript                         |
+| `history/recent-messages`                   | `maximum`, `after?`                                          | the person's recent messages                       |
+| `settings/catalog` / `settings/view`        | —                                                            | every setting, as the center shows them            |
+| `settings/write`                            | `changes`                                                    | what was written, what shadows it, when it applies |
+| `settings/action`                           | the action request                                           | the action's outcome                               |
+| `shutdown`                                  | —                                                            | —                                                  |
 
 `session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`. `session/resume` restores a session without replaying it; what a reconnecting client missed is `session/events` with `fromSequence`.
 
