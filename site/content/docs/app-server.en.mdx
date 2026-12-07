@@ -119,6 +119,8 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 
 The client reconnects on its own (`reconnectDelaySeconds`), and once a connection stands it resumes every session it was driving from the last sequence it handed on. It also says so in the interface: a dropped connection is not the end of the work, only of the view.
 
+**A turn that is still running is visible to the connection that took it over.** A turn's sink does not hold the frame channel of the connection that started it — that channel dies with the connection. Each event asks a process-wide table who holds the session now, so the connection that resumed it receives the rest of the turn as it happens, streaming deltas included. A session nobody holds sends its events nowhere but the history store, and `session/resume` hands them back. A session still has one holder: the table has one route each, which is what keeps two connections from seeing each other's work.
+
 ### Server to client [#notifications]
 
 | Notification      | Params                                   |
