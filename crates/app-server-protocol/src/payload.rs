@@ -1,0 +1,216 @@
+//! The payloads the methods carry, typed so that a field a side forgets does
+//! not reach a peer as an unexplained absence.
+
+use serde::{Deserialize, Serialize};
+
+/// What a client asks for when it opens a connection.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitializeParams {
+    /// The working directory the runtime opens in.
+    pub cwd: String,
+    /// The protocol version the client speaks ([`crate::error::PROTOCOL_VERSION`]).
+    pub protocol_version: u32,
+    /// What the client can be asked to do.
+    #[serde(default)]
+    pub capabilities: ClientCapabilities,
+    /// Who the client is, for a server that logs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_info: Option<ClientInfo>,
+}
+
+/// A client's version, as its own answer names it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientInfo {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// What a client says it will answer. A server asks nothing the client did
+/// not declare, and settles an approval the client cannot answer as a
+/// refusal, so an omission narrows what the Agent does rather than widening
+/// it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientCapabilities {
+    /// It answers `approval/request`.
+    #[serde(default)]
+    pub approval_requests: bool,
+    /// It answers `question/ask`.
+    #[serde(default)]
+    pub user_questions: bool,
+}
+
+/// The server's answer to `initialize`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitializeResult {
+    pub server_info: ServerInfo,
+    /// The version both sides settled on.
+    pub protocol_version: u32,
+}
+
+/// The server's own name and version.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    pub name: String,
+    pub version: String,
+}
+
+/// `session/create`: which kind of session, and which role narrows it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCreateParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+/// `session/create`'s answer: the session's id and what it was made as.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCreateResult {
+    pub session_id: u64,
+    pub mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+/// A payload that names one session.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionIdParams {
+    pub session_id: u64,
+}
+
+/// The content of a prompt, as the Agent takes it: text, or an image it was
+/// given a path to.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ContentBlock {
+    Text { text: String },
+}
+
+/// `session/prompt`: what to run, in which session.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPromptParams {
+    pub session_id: u64,
+    pub content_blocks: Vec<ContentBlock>,
+    /// The client's time zone, so a turn's clock reads as the user's does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+
+/// `session/prompt`'s answer: a receipt, not the turn's outcome. The turn
+/// runs on, and reports through `session.event`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPromptResult {
+    pub turn_id: String,
+    pub generation: u64,
+}
+
+/// `session/steer`: text put to the turn that is running.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSteerParams {
+    pub session_id: u64,
+    pub text: String,
+}
+
+/// `session/steer`'s answer: whether the running turn took it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSteerResult {
+    pub accepted: bool,
+}
+
+/// What a client decides about an approval. `aborted` and a timeout are the
+/// server's to produce, never the client's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    AllowOnce,
+    AllowForSession,
+    Deny,
+}
+
+/// `approval/request`: what the Agent needs settled, and by when.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalRequest {
+    pub session_id: u64,
+    pub turn_id: String,
+    pub generation: u64,
+    pub request_id: String,
+    /// What is being approved, as the tool describes it.
+    pub action: serde_json::Value,
+    pub offers_allow_for_session: bool,
+    pub expires_at_ms: u64,
+}
+
+/// `approval/answer`: the client's decision.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalAnswer {
+    pub session_id: u64,
+    pub turn_id: String,
+    pub generation: u64,
+    pub request_id: String,
+    pub decision: ApprovalDecision,
+}
+
+/// `question/ask`: what the Agent asks a person.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionAsked {
+    pub session_id: u64,
+    pub turn_id: String,
+    pub generation: u64,
+    pub request_id: String,
+    pub questions: serde_json::Value,
+}
+
+/// `question/answer`: the answers, or that the asking was cancelled.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionAnswer {
+    pub session_id: u64,
+    pub turn_id: String,
+    pub generation: u64,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<serde_json::Value>,
+    #[serde(default)]
+    pub cancelled: bool,
+}
+
+/// `session/event`: one `AgentEvent`, the shape `exec --json` writes, and the
+/// session it belongs to.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionEventParams {
+    pub session_id: u64,
+    pub event: serde_json::Value,
+}
+
+/// `session/status`: whether a session is working.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionStatusParams {
+    pub session_id: u64,
+    pub status: SessionStatus,
+}
+
+/// Whether a session has a turn running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionStatus {
+    Idle,
+    Running,
+}

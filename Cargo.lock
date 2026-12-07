@@ -1944,6 +1944,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hanafubuki-agent-app-server-protocol"
+version = "0.17.0"
+dependencies = [
+ "insta",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hanafubuki-agent-approval"
 version = "0.17.0"
 dependencies = [

@@ -1,0 +1,38 @@
+//! The protocol an application speaks to drive this Agent, and that the
+//! `remote` row speaks to drive another one.
+//!
+//! One crate holds the method names and the payloads so that the server and
+//! the client cannot disagree: both depend on it, so renaming a method or a
+//! field breaks both at compile time rather than at a connection.
+//!
+//! The framing is JSON-RPC 2.0, one object to a line: a request carries an
+//! id, a notification does not, a response answers a request's id, and the
+//! error codes are JSON-RPC's own where they apply ([`error`]).
+//!
+//! The payloads an event carries are this repository's own: [`frame`] wraps
+//! them, and the event itself is the one `exec --json` writes, so the
+//! terminal, a driven peer and a supervising client all read one shape.
+
+pub mod error;
+pub mod frame;
+pub mod method;
+pub mod payload;
+
+pub use error::RpcError;
+pub use frame::{Frame, RequestId};
+pub use method::{
+    METHOD_APPROVAL_ANSWER, METHOD_APPROVAL_REQUEST, METHOD_INITIALIZE, METHOD_QUESTION_ANSWER,
+    METHOD_QUESTION_ASK, METHOD_SERVER_SHUTDOWN, METHOD_SESSION_ARCHIVE, METHOD_SESSION_CANCEL,
+    METHOD_SESSION_CREATE, METHOD_SESSION_DELETE, METHOD_SESSION_EVENT, METHOD_SESSION_EVENTS,
+    METHOD_SESSION_FORK, METHOD_SESSION_LIST, METHOD_SESSION_PROMPT, METHOD_SESSION_RESTORE,
+    METHOD_SESSION_RESUME, METHOD_SESSION_STATUS, METHOD_SESSION_STEER, METHOD_SESSION_WAIT,
+    METHOD_SESSION_WORKING_DIRECTORY_GET, METHOD_SESSION_WORKING_DIRECTORY_SET, METHOD_SHUTDOWN,
+    NOTIFICATIONS, REQUESTS_FROM_SERVER,
+};
+pub use payload::{
+    ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
+    ClientInfo, ContentBlock, InitializeParams, InitializeResult, QuestionAnswer, QuestionAsked,
+    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionIdParams,
+    SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
+    SessionSteerParams, SessionSteerResult,
+};

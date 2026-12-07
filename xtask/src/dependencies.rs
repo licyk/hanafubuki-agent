@@ -28,6 +28,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     // Neutral mechanisms.
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
+    ("hanafubuki-agent-app-server-protocol", &[]),
     ("hanafubuki-agent-process", &[FOUNDATION]),
     ("hanafubuki-agent-runtime", &[FOUNDATION]),
     (HOST, &[FOUNDATION]),

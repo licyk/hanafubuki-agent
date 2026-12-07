@@ -1,0 +1,43 @@
+//! The method names, in one place: a rename breaks both sides at compile
+//! time rather than at a connection.
+
+// Client to server: the calls a client that drives an Agent makes.
+pub const METHOD_INITIALIZE: &str = "initialize";
+pub const METHOD_SESSION_CREATE: &str = "session/create";
+pub const METHOD_SESSION_RESUME: &str = "session/resume";
+pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
+pub const METHOD_SESSION_STEER: &str = "session/steer";
+pub const METHOD_SESSION_CANCEL: &str = "session/cancel";
+pub const METHOD_SESSION_WAIT: &str = "session/wait";
+pub const METHOD_SESSION_EVENTS: &str = "session/events";
+pub const METHOD_SESSION_LIST: &str = "session/list";
+pub const METHOD_SESSION_FORK: &str = "session/fork";
+pub const METHOD_SESSION_ARCHIVE: &str = "session/archive";
+pub const METHOD_SESSION_RESTORE: &str = "session/restore";
+pub const METHOD_SESSION_DELETE: &str = "session/delete";
+pub const METHOD_SESSION_WORKING_DIRECTORY_GET: &str = "session/working-directory/get";
+pub const METHOD_SESSION_WORKING_DIRECTORY_SET: &str = "session/working-directory/set";
+pub const METHOD_APPROVAL_ANSWER: &str = "approval/answer";
+pub const METHOD_QUESTION_ANSWER: &str = "question/answer";
+pub const METHOD_SHUTDOWN: &str = "shutdown";
+
+// Server to client: notifications, which are not answered.
+pub const METHOD_SESSION_EVENT: &str = "session.event";
+pub const METHOD_SESSION_STATUS: &str = "session.status";
+pub const METHOD_SERVER_SHUTDOWN: &str = "server.shutdown";
+
+// Server to client: requests, which are answered — the approvals and the
+// questions the Agent needs a person, or the client acting for one, to
+// settle. A client that did not say it handles them is never asked.
+pub const METHOD_APPROVAL_REQUEST: &str = "approval/request";
+pub const METHOD_QUESTION_ASK: &str = "question/ask";
+
+/// The notifications a server sends.
+pub const NOTIFICATIONS: &[&str] = &[
+    METHOD_SESSION_EVENT,
+    METHOD_SESSION_STATUS,
+    METHOD_SERVER_SHUTDOWN,
+];
+
+/// The requests a server makes of its client, each answered once.
+pub const REQUESTS_FROM_SERVER: &[&str] = &[METHOD_APPROVAL_REQUEST, METHOD_QUESTION_ASK];
