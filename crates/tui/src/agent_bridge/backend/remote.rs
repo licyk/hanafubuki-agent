@@ -204,6 +204,31 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn worktree_create(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree> {
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            let worktree = self.service.worktree_create(peer).await?;
+            serde_json::from_value(worktree).map_err(|error| error.to_string())
+        })
+    }
+
+    fn worktree_bind(
+        &self,
+        session_id: AgentSessionId,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, ()> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            self.service
+                .worktree_bind(peer, &path.to_string_lossy())
+                .await
+        })
+    }
+
     fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
         Box::pin(async move {
             let targets = self.service.review_targets().await?;

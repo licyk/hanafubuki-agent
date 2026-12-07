@@ -43,17 +43,28 @@
 
 凭据只来自 `[pluginOptions.remote]`，命令行只给端点。
 
+## 从 Codex 得到的判据
+
+Codex 的 TUI 与 exec **都只经 `codex-app-server-client` 走完整协议**，没有"本地直连 + 远端另开一条路"的双轨。它的 app-server 协议里连**文件系统**（`fs.rs`：读文件、写文件、建目录、元数据、读目录、删除、复制、watch）和**设置**（`config.rs`：`Config`、`ConfigLayerSource`、各配置块）都是一等方法。
+
+由此得到两条判据，替代先前"拒绝"的保守做法：
+
+1. **远端会话的设置改的是对端**，通过协议改，界面明确说改的是哪个 Agent。`tui_preferences` 例外：界面偏好属于本机。
+2. **远端会话的文件读的是对端**，因为会话运行在那边。需要一条 `fs/*` 通道（读文件、读目录、元数据），而不是拒绝。
+
+worktree 同理：在对端创建与绑定，不是拒绝。
+
 ## 剩余工作
 
 以下 54 个门面调用仍只在本地路径上。每块的做法与已完成的一致：**协议方法 → 服务端 → 客户端 → trait → 两端实现 → 迁移调用点**，每块一个提交。
 
-### 1. worktree
+### 1. worktree（已按判据改：做，不拒绝）
 
 `worktree_create`、`worktree_bind`（`crates/tui/src/agent_bridge/commands.rs` 的 `/worktree`）。
 
-协议：`worktree/create` `{ repository, name? }` → `{ path, branch }`；`worktree/bind` `{ sessionId, path }`。
+协议：`worktree/create` `{ repository, name? }` → `{ path, branch }`；`worktree/bind` `{ sessionId, path }`。路径是**对端**的路径。
 
-注意：worktree 是**本机文件系统**概念。远端会话的 worktree 在对端机器上，所以这条路只在"驱动对端、在对端开 worktree"时成立；本地 worktree 与远端会话不应混用。**先确认这一点再实现**。
+现状：`4fd49cc5` 曾改为远端时拒绝。按 Codex 的判据应改为走协议。
 
 ### 2. subagents
 
@@ -61,11 +72,11 @@
 
 协议：`background/status` `{ sessionId }` → 状态；`background/resume` `{ sessionId }`；`background/close-terminal` `{ sessionId, id }`。
 
-### 3. settings
+### 3. settings（读与写都走协议，`tui_preferences` 除外）
 
 `settings_catalog`、`settings_view`、`run_settings_action`、`write_setting_values`、`tui_preferences`、`write_tui_preferences`、`config_layer_warnings`、`provider_registry_snapshot`、`roles`、`sandbox_status`、`session_permission_mode`、`session_sandbox_mode`、`setup_default_windows_sandbox`。
 
-这是最大一块。`SettingsCatalog` 与 `AgentSettingsView` 已可跨进程；`settings/action` 与 `settings/write` 是写操作，改的是**对端**的配置 —— 实现时要明确提示这一点，避免用户以为改的是本机。
+这是最大一块。`SettingsCatalog` 与 `AgentSettingsView` 已可跨进程；`settings/action` 与 `settings/write` 改的是**对端**的配置，界面要明确说改的是哪个 Agent（Codex 的 `ConfigLayerSource` 就是这个作用）。
 
 `tui_preferences` 与 `write_tui_preferences` **不应**远端化：界面偏好是本机的。
 
@@ -73,11 +84,11 @@
 
 `read_transcript_page`、`recent_user_messages`、`read_workspace_document`、`preview_patch`、`present_tool_call`、`tool_display`、`edit_from_turn`、`rename_session`、`suggest_session_title`、`archive_session`、`restore_session`、`delete_session_confirmed`、`list_sessions_page`、`advisor_stats`、`advisor_session_status`、`memory_status`、`memory_session_contribution`、`set_memory_session_contribution`、`reset_memory`、`grant_package_permissions`、`set_package_settings`、`start_review`、`submit_wake_turn_with_sink`、`workspace_roots`。
 
-其中 `read_workspace_document`、`workspace_roots`、`preview_patch`、`present_tool_call` 是**本机文件系统**的读取：远端会话的文件在对端，需要单独的「对端文件」通道，不能简单套用。
+其中 `read_workspace_document`、`workspace_roots`、`preview_patch`、`present_tool_call` 读的是**对端**的文件，需要 `fs/*` 通道（对照 Codex 的 `fs.rs`）。
 
-### 5. 管理面的写操作（有意保留本地）
+### 5. 管理面的写操作（同样走协议）
 
-插件启停、包更新卸载、MCP 登录、hook 的启用与信任、review 的运行：这些改的是**执行它们的那个 Agent** 的状态，保留为本地调用是正确设计，不是遗漏。若将来要远端化，需要先决定"界面改的是本机还是对端"。
+插件启停、包更新卸载、MCP 登录、hook 的启用与信任、review 的运行：改的是**被驱动的那个 Agent** 的状态，所以走协议。界面必须让人看清改的是哪个 Agent。
 
 ## 判据
 

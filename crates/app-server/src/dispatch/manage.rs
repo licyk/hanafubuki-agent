@@ -9,6 +9,36 @@ impl AppServer {
     /// The hooks the user's files and the plugins declare, which the hooks
     /// browser shows and a new one is trusted through.
     /// What `/review` offers on the peer: its branches, commits and so on.
+    /// A worktree for the session, on **this** machine's file system — which
+    /// is the peer's when this server is a peer.
+    pub(super) async fn worktree_create(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: WorktreeCreateParams = decode(params)?;
+        let owner = match params.session_id {
+            Some(session_id) => Some(self.known(session_id)?),
+            None => None,
+        };
+        let worktree = self
+            .agent
+            .worktree_create(owner)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(worktree)
+    }
+
+    /// Binds the session to a worktree on **this** machine.
+    pub(super) async fn worktree_bind(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: WorktreeBindParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        self.agent
+            .worktree_bind(std::path::PathBuf::from(params.path), session_id)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
     pub(super) async fn review_targets(&mut self) -> Result<Value, RpcError> {
         let targets = self
             .agent

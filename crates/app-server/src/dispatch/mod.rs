@@ -24,7 +24,7 @@ use hanafubuki_agent_app_server_protocol::payload::{
     SessionIdParams, SessionListParams, SessionListSkillsParams, SessionPromptParams,
     SessionPromptResult, SessionSetEffortParams, SessionSetModeParams, SessionSetModelParams,
     SessionSetRoleParams, SessionStatus, SessionStatusParams, SessionSteerParams,
-    SessionSteerResult, SessionWorkingDirectorySetParams,
+    SessionSteerResult, SessionWorkingDirectorySetParams, WorktreeBindParams, WorktreeCreateParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -141,6 +141,8 @@ impl AppServer {
             method::METHOD_GOAL_GET => self.goal_get(params).await,
             method::METHOD_HOOKS_LIST => self.hooks_list().await,
             method::METHOD_REVIEW_TARGETS => self.review_targets().await,
+            method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
+            method::METHOD_WORKTREE_BIND => self.worktree_bind(params).await,
             method::METHOD_GOAL_SET => self.goal_set(params).await,
             method::METHOD_GOAL_CLEAR => self.goal_clear(params).await,
             method::METHOD_GOAL_PAUSE => self.goal_pause(params).await,

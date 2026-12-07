@@ -167,6 +167,22 @@ pub struct SessionListSkillsParams {
     pub session_id: Option<u64>,
 }
 
+/// `worktree/create`: a worktree for the session, if one owns it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeCreateParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+}
+
+/// `worktree/bind`: the worktree the session continues in.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeBindParams {
+    pub session_id: u64,
+    pub path: String,
+}
+
 /// `goal/set`: the objective the session works toward, with its budgets.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

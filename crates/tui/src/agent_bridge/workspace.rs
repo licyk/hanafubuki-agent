@@ -8,8 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentError, AgentHandle, AgentPluginState, AgentRuntime, AgentSessionId,
-    AgentSessionRuntimeSnapshot,
+    AgentHandle, AgentPluginState, AgentRuntime, AgentSessionId, AgentSessionRuntimeSnapshot,
 };
 
 use super::commands::no_session;
@@ -104,11 +103,12 @@ impl AgentBridge {
             None
         };
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let runtime = self.runtime.clone();
         let app_event_tx = self.app_event_tx.clone();
         std::thread::spawn(move || {
             let sink = EventSink(app_event_tx.clone());
-            let reply = match enter_worktree(&agent, &runtime, &sink, source, name) {
+            let reply = match enter_worktree(&agent, &backend, &runtime, &sink, source, name) {
                 Ok(entered) => AgentReply::EnteredWorktree(entered),
                 Err(error) => {
                     AgentReply::Update(Box::new(TurnUpdate::Session(SessionReply::Failed {
@@ -161,7 +161,7 @@ impl AgentBridge {
                 .worktree_list()
                 .await
                 .map(SessionReply::Worktrees)
-                .map_err(|error| worktree_error("the worktrees were not listed", error))
+                .map_err(|error| worktree_error("the worktrees were not listed", error.to_string()))
         });
     }
 
@@ -171,7 +171,7 @@ impl AgentBridge {
                 .worktree_remove(path.clone())
                 .await
                 .map(|()| SessionReply::WorktreeRemoved(path))
-                .map_err(|error| worktree_error("the worktree was not removed", error))
+                .map_err(|error| worktree_error("the worktree was not removed", error.to_string()))
         });
     }
 }
@@ -181,15 +181,18 @@ impl AgentBridge {
 /// failed is kept, and the failure says where (Codex's retained checkout).
 fn enter_worktree(
     agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
     runtime: &Arc<AgentRuntime>,
     sink: &EventSink,
     source: Option<AgentSessionRuntimeSnapshot>,
     name: Option<String>,
 ) -> Result<EnteredWorktree, String> {
-    let worktree = block_on(
-        agent,
-        |agent| async move { agent.worktree_create(None).await },
-    )?
+    let backend = backend.clone();
+    // The worktree is made where the session runs: a peer's machine when one
+    // is driven, and this one otherwise.
+    let worktree = block_on(agent, |_agent| async move {
+        backend.worktree_create(None).await
+    })?
     .map_err(|error| worktree_error("no worktree was made", error))?;
     let path = worktree.path;
     let kept = |error: String| {
@@ -206,7 +209,12 @@ fn enter_worktree(
                 agent.worktree_bind(bound, fork).await
             })
             .map_err(kept)?
-            .map_err(|error| kept(worktree_error("the fork was not bound to it", error)))?;
+            .map_err(|error| {
+                kept(worktree_error(
+                    "the fork was not bound to it",
+                    error.to_string(),
+                ))
+            })?;
             Some(fork)
         }
         None => None,
@@ -235,13 +243,10 @@ where
 }
 
 /// A worktree call's failure; without the `worktree` row, why it is down.
-fn worktree_error(what: &str, error: AgentError) -> String {
-    match error {
-        AgentError::FeatureUnavailable { reason, .. } => {
-            format!("worktrees are unavailable: {reason}")
-        }
-        error => format!("{what}: {error}"),
-    }
+/// Why a worktree call could not be made. A backend answers with a message
+/// already, which for a local one is the facade's own wording.
+fn worktree_error(what: &str, error: String) -> String {
+    format!("{what}: {error}")
 }
 
 /// Whether `directory` or a directory above it holds `.git` (a directory,

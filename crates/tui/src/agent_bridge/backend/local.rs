@@ -198,6 +198,31 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn worktree_create(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree> {
+        Box::pin(async move {
+            self.agent
+                .worktree_create(session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn worktree_bind(
+        &self,
+        session_id: AgentSessionId,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            self.agent
+                .worktree_bind(path, session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
         Box::pin(async move {
             self.agent

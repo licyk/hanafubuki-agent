@@ -341,6 +341,24 @@ impl RemoteAgentService {
         .await
     }
 
+    /// A worktree the peer makes, and the session it binds to it.
+    pub async fn worktree_create(&self, session_id: Option<u64>) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_WORKTREE_CREATE,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn worktree_bind(&self, session_id: u64, path: &str) -> Result<(), String> {
+        self.goal_call(
+            protocol::method::METHOD_WORKTREE_BIND,
+            serde_json::json!({ "sessionId": session_id, "path": path }),
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// What `/review` offers on the peer.
     pub async fn review_targets(&self) -> Result<Value, String> {
         self.goal_call(

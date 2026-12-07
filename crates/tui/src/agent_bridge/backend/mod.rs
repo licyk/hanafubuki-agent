@@ -126,6 +126,17 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// A worktree on the driven Agent's machine, and the session bound to it.
+    fn worktree_create(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree>;
+    fn worktree_bind(
+        &self,
+        session_id: AgentSessionId,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, ()>;
+
     /// What `/review` offers: the Agent's branches, commits and so on.
     fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets>;
 
