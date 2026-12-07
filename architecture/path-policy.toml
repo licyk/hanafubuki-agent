@@ -34,3 +34,44 @@ reason = """
 Test fixture. Resolves a temporary executable to assert program resolution
 returns the same location.
 """
+
+[[allow]]
+path = "crates/local-socket/src/windows_socket_validation.rs"
+reason = """
+A platform boundary, and Windows-only. The socket's rendezvous path is
+resolved and then held open on the handle the DACL is checked through, so
+the path a caller binds and the path that was validated cannot differ. That
+is a Win32 call on the system projection of a path this crate was handed,
+not a location the Agent resolves for a person or a model.
+"""
+
+[[allow]]
+path = "crates/local-socket/src/windows_security.rs"
+reason = """
+The same boundary as `windows_socket_validation.rs`, from the other side:
+the directory is canonicalized so its parent is created and the directory
+itself is created with a protected DACL through a Win32 call. A Windows-only
+platform boundary, on a path this crate was handed rather than one the
+Agent resolves.
+"""
+
+[[allow]]
+path = "crates/local-socket/src/platform/unix.rs"
+reason = """
+`sun_path` is 104 bytes on macOS and 108 on Linux, so a rendezvous path that
+is a symlink to a short socket path can exceed it as advertised while the
+socket itself is fine. The call happens only after the kernel refused the
+advertised path with `EINVAL`, and its result is handed straight back to
+`UnixStream::connect` — the resolved path never escapes this function, so it
+is a system-projection retry rather than a location the Agent records.
+"""
+
+[[allow]]
+path = "crates/local-socket/src/daemon_directory.rs"
+reason = """
+The rendezvous root must not depend on HOME, TMPDIR or the data directory —
+that is the property being established — so it is derived from `/tmp` as the
+system resolves it. On macOS `/tmp` is a symlink to `/private/tmp`, and a
+socket path written through the alias is a different path than the one a
+sandbox hides, so the alias is resolved once here and never re-read.
+"""
