@@ -25,7 +25,7 @@ pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCol
     let collection = SettingsCollection::new(
         ID,
         "Installed plugin defaults",
-        SettingsGroup::Plugins,
+        SettingsGroup::PluginManagement,
         fields.clone(),
     )
     .with_actions(vec![SettingsAction::record(SAVE, "Save")]);

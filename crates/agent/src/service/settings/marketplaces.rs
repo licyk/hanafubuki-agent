@@ -50,14 +50,19 @@ fn fields() -> Vec<SettingSpec> {
 }
 
 pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCollection {
-    let collection = SettingsCollection::new(ID, "Marketplaces", SettingsGroup::Plugins, fields())
-        .with_actions(vec![
-            SettingsAction::collection(ADD, "Add a marketplace"),
-            SettingsAction::record(UPGRADE, "Upgrade"),
-            SettingsAction::record(ENABLE, "Enable"),
-            SettingsAction::record(DISABLE, "Disable"),
-            SettingsAction::record(DELETE, "Remove").confirmed(),
-        ]);
+    let collection = SettingsCollection::new(
+        ID,
+        "Marketplaces",
+        SettingsGroup::PluginManagement,
+        fields(),
+    )
+    .with_actions(vec![
+        SettingsAction::collection(ADD, "Add a marketplace"),
+        SettingsAction::record(UPGRADE, "Upgrade"),
+        SettingsAction::record(ENABLE, "Enable"),
+        SettingsAction::record(DISABLE, "Disable"),
+        SettingsAction::record(DELETE, "Remove").confirmed(),
+    ]);
     let marketplaces = match service.marketplaces().await {
         Ok(marketplaces) => marketplaces,
         Err(error) => return collection.unavailable(error),

@@ -7,6 +7,7 @@ use hanafubuki_agent_mcp::{McpApprovalPolicy, McpTransportConfig};
 use super::*;
 
 mod pipeline_options;
+mod plugin_management;
 
 fn done(service: AgentApplicationService, paths: TestPaths) {
     let _ = service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE);

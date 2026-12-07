@@ -8,7 +8,7 @@ use hanafubuki_agent::{
 };
 
 /// The tabs, in their order.
-pub(super) const GROUPS: [SettingsGroup; 9] = [
+pub(super) const GROUPS: [SettingsGroup; 10] = [
     SettingsGroup::General,
     SettingsGroup::Model,
     SettingsGroup::Tools,
@@ -16,6 +16,7 @@ pub(super) const GROUPS: [SettingsGroup; 9] = [
     SettingsGroup::Context,
     SettingsGroup::Network,
     SettingsGroup::Interface,
+    SettingsGroup::PluginManagement,
     SettingsGroup::Plugins,
     SettingsGroup::Advanced,
 ];
@@ -29,6 +30,7 @@ pub(super) fn group_label(group: SettingsGroup) -> &'static str {
         SettingsGroup::Context => "Context",
         SettingsGroup::Network => "Network",
         SettingsGroup::Interface => "Interface",
+        SettingsGroup::PluginManagement => "Plugin management",
         SettingsGroup::Plugins => "Plugins",
         SettingsGroup::Advanced => "Advanced",
     }

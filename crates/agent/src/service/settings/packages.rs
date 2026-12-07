@@ -34,18 +34,22 @@ fn fields() -> Vec<SettingSpec> {
 }
 
 pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCollection {
-    let collection =
-        SettingsCollection::new(ID, "Installed plugins", SettingsGroup::Plugins, fields())
-            .with_actions(vec![
-                SettingsAction::collection(ADD, "Install a plugin")
-                    .named("Plugin (PLUGIN@MARKETPLACE) or a directory"),
-                SettingsAction::record(SAVE, "Save"),
-                SettingsAction::record(UPDATE, "Update"),
-                SettingsAction::record(RETRY, "Load again"),
-                SettingsAction::record(TRUST, "Trust its hooks").confirmed(),
-                SettingsAction::record(DELETE, "Uninstall, keep its data").confirmed(),
-                SettingsAction::record(PURGE, "Uninstall and delete its data").confirmed(),
-            ]);
+    let collection = SettingsCollection::new(
+        ID,
+        "Installed plugins",
+        SettingsGroup::PluginManagement,
+        fields(),
+    )
+    .with_actions(vec![
+        SettingsAction::collection(ADD, "Install a plugin")
+            .named("Plugin (PLUGIN@MARKETPLACE) or a directory"),
+        SettingsAction::record(SAVE, "Save"),
+        SettingsAction::record(UPDATE, "Update"),
+        SettingsAction::record(RETRY, "Load again"),
+        SettingsAction::record(TRUST, "Trust its hooks").confirmed(),
+        SettingsAction::record(DELETE, "Uninstall, keep its data").confirmed(),
+        SettingsAction::record(PURGE, "Uninstall and delete its data").confirmed(),
+    ]);
     let packages = match service.packages().await {
         Ok(packages) => packages,
         Err(error) => return collection.unavailable(error),

@@ -39,7 +39,7 @@ pub(crate) static PLUGINS: CommandSpec = CommandSpec {
 pub(crate) static PAGE: PageOverride = PageOverride {
     id: "plugin-browser",
     attach: Attach::Row {
-        group: SettingsGroup::Plugins,
+        group: SettingsGroup::PluginManagement,
         label: "Plugin browser",
         summary: "The marketplaces' plugins; a code plugin's grant and settings",
     },

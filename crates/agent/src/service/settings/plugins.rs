@@ -37,12 +37,11 @@ pub(super) fn collection(statuses: &[AgentPluginStatus]) -> SettingsCollection {
         .collect();
     SettingsCollection {
         records,
-        ..SettingsCollection::new(ID, "Plugins", SettingsGroup::Plugins, fields()).with_actions(
-            vec![
+        ..SettingsCollection::new(ID, "Plugins", SettingsGroup::PluginManagement, fields())
+            .with_actions(vec![
                 SettingsAction::record(SAVE, "Save"),
                 SettingsAction::record(RETRY, "Retry"),
-            ],
-        )
+            ])
     }
 }
 

@@ -56,6 +56,10 @@ pub enum SettingsGroup {
     Context,
     Network,
     Interface,
+    /// Managing the plugins themselves — what is installed, where it came
+    /// from, what a new one starts as — apart from the settings those plugins
+    /// read, which are a tab per row.
+    PluginManagement,
     Plugins,
     Advanced,
 }
