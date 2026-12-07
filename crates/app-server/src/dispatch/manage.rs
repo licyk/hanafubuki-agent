@@ -4,8 +4,9 @@
 
 use super::*;
 use hanafubuki_agent_app_server_protocol::payload::{
-    MemoryContributionParams, MemoryContributionResult, MemoryResetParams, MemoryResetResult,
-    ModelMetadataParams, PackageGrantParams, PackageSettingsParams, ReviewStartParams, RoleChoice,
+    FsChangedNotification, FsUnwatchParams, FsWatchParams, FsWatchResult, MemoryContributionParams,
+    MemoryContributionResult, MemoryResetParams, MemoryResetResult, ModelMetadataParams,
+    PackageGrantParams, PackageSettingsParams, ReviewStartParams, RoleChoice,
 };
 
 impl AppServer {
@@ -474,4 +475,46 @@ fn mode_name(mode: hanafubuki_agent::AgentMemoryContributionMode) -> String {
         .ok()
         .and_then(|value| value.as_str().map(str::to_string))
         .unwrap_or_default()
+}
+
+impl AppServer {
+    /// Follows a document for this connection: a change is reported as
+    /// `fs.changed` under the id the client gave, so the client never has to
+    /// correlate a watch it did not name.
+    pub(super) fn fs_watch(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsWatchParams = decode(params)?;
+        let session = match params.session_id {
+            Some(session_id) => Some(self.known(session_id)?),
+            None => None,
+        };
+        let watch_id = params.watch_id.clone();
+        let outbound = self.outbound.clone();
+        let announced = watch_id.clone();
+        let watch = self
+            .agent
+            .watch_workspace_document(session, std::path::Path::new(&params.path), move || {
+                let Some(outbound) = &outbound else {
+                    return;
+                };
+                if let Ok(params) = serde_json::to_value(FsChangedNotification {
+                    watch_id: announced.clone(),
+                    changed_paths: Vec::new(),
+                }) {
+                    let _ =
+                        outbound.send(Frame::notification(method::METHOD_FS_CHANGED, Some(params)));
+                }
+            })
+            .map_err(RpcError::internal)?;
+        // Held for as long as the connection is: dropping it stops the
+        // operating system's subscription.
+        self.watches.insert(watch_id, watch);
+        to_value(FsWatchResult { path: params.path })
+    }
+
+    /// Stops following a document.
+    pub(super) fn fs_unwatch(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsUnwatchParams = decode(params)?;
+        self.watches.remove(&params.watch_id);
+        Ok(Value::Object(serde_json::Map::new()))
+    }
 }

@@ -88,3 +88,33 @@ fn an_approval_names_the_session_and_the_denial() {
     );
     round_trip(approve);
 }
+#[test]
+fn a_watch_names_itself_and_what_changed() {
+    use hanafubuki_agent_app_server_protocol::{
+        FsChangedNotification, FsUnwatchParams, FsWatchParams,
+    };
+
+    let watch = FsWatchParams {
+        session_id: Some(7),
+        path: "/workspace/a.md".to_string(),
+        watch_id: "sidebar-1".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&watch).unwrap(),
+        serde_json::json!({
+            "sessionId": 7,
+            "path": "/workspace/a.md",
+            "watchId": "sidebar-1",
+        }),
+        "the id is the client's, so it survives the trip"
+    );
+    round_trip(watch);
+
+    round_trip(FsUnwatchParams {
+        watch_id: "sidebar-1".to_string(),
+    });
+    round_trip(FsChangedNotification {
+        watch_id: "sidebar-1".to_string(),
+        changed_paths: vec!["/workspace/a.md".to_string()],
+    });
+}

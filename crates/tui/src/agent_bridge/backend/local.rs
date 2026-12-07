@@ -605,6 +605,21 @@ impl AgentBackend for Local {
         })
     }
 
+    fn watch_document(
+        &self,
+        _session_id: Option<AgentSessionId>,
+        _path: std::path::PathBuf,
+        _watch_id: String,
+    ) -> BackendFuture<'_, ()> {
+        // This machine's watch is the callback the sidebar already installs,
+        // which reports into the interface directly.
+        Box::pin(async move { Ok(()) })
+    }
+
+    fn unwatch_document(&self, _watch_id: String) -> BackendFuture<'_, ()> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn events_since(
         &self,
         session_id: AgentSessionId,

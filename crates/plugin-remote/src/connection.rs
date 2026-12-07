@@ -560,6 +560,24 @@ fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
                 .and_then(Value::as_str)
                 .map(str::to_string),
         }),
+        protocol::method::METHOD_FS_CHANGED => {
+            let watch_id = params.get("watchId")?.as_str()?.to_string();
+            let changed_paths = params
+                .get("changedPaths")
+                .and_then(Value::as_array)
+                .map(|paths| {
+                    paths
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(RemoteEvent::FsChanged {
+                watch_id,
+                changed_paths,
+            })
+        }
         _ => None,
     }
 }

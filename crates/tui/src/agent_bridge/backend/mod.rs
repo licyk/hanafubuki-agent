@@ -311,6 +311,16 @@ pub(crate) trait AgentBackend: Send + Sync {
         root: AgentSessionId,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks>;
 
+    /// Follows a document where it lives, under `watch_id`; a change comes
+    /// back as the connection's `fs.changed`.
+    fn watch_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+        watch_id: String,
+    ) -> BackendFuture<'_, ()>;
+    fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()>;
+
     /// The session's events from `after` on, which a journal the interface
     /// follows reads to see what it missed.
     fn events_since(

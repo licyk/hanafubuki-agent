@@ -161,6 +161,44 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Follows a document on the peer, under `watch_id`; a change arrives as
+    /// `RemoteEvent::FsChanged` with that id.
+    pub async fn watch(
+        &self,
+        session_id: Option<u64>,
+        path: &str,
+        watch_id: &str,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "path": path,
+            "watchId": watch_id,
+        });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_FS_WATCH,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// Stops following it.
+    pub async fn unwatch(&self, watch_id: &str) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_FS_UNWATCH,
+            serde_json::json!({ "watchId": watch_id }),
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// The peer's memory store's status.
     pub async fn memory_status(&self) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

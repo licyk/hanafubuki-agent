@@ -55,6 +55,8 @@ pub const METHOD_SETTINGS_WRITE: &str = "settings/write";
 pub const METHOD_SETTINGS_ACTION: &str = "settings/action";
 pub const METHOD_FS_READ: &str = "fs/read";
 pub const METHOD_FS_LIST: &str = "fs/list";
+pub const METHOD_FS_WATCH: &str = "fs/watch";
+pub const METHOD_FS_UNWATCH: &str = "fs/unwatch";
 pub const METHOD_WORKTREE_CREATE: &str = "worktree/create";
 pub const METHOD_WORKTREE_BIND: &str = "worktree/bind";
 pub const METHOD_REVIEW_TARGETS: &str = "review/targets";
@@ -70,6 +72,7 @@ pub const METHOD_SHUTDOWN: &str = "shutdown";
 pub const METHOD_SESSION_EVENT: &str = "session.event";
 pub const METHOD_SESSION_STATUS: &str = "session.status";
 pub const METHOD_SERVER_SHUTDOWN: &str = "server.shutdown";
+pub const METHOD_FS_CHANGED: &str = "fs.changed";
 
 // Server to client: requests, which are answered — the approvals and the
 // questions the Agent needs a person, or the client acting for one, to
@@ -82,6 +85,7 @@ pub const NOTIFICATIONS: &[&str] = &[
     METHOD_SESSION_EVENT,
     METHOD_SESSION_STATUS,
     METHOD_SERVER_SHUTDOWN,
+    METHOD_FS_CHANGED,
 ];
 
 /// The requests a server makes of its client, each answered once.

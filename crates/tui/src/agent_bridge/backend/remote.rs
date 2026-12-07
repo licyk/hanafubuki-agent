@@ -543,6 +543,27 @@ impl AgentBackend for Remote {
         Box::pin(async move { decode(service.background_tasks(peer?).await?) })
     }
 
+    fn watch_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+        watch_id: String,
+    ) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            service
+                .watch(peer, &path.to_string_lossy(), &watch_id)
+                .await
+                .map(|_| ())
+        })
+    }
+
+    fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        Box::pin(async move { service.unwatch(&watch_id).await })
+    }
+
     fn events_since(
         &self,
         session_id: AgentSessionId,

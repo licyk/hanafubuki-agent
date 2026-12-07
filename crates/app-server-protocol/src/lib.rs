@@ -38,13 +38,13 @@ pub use method::{
 };
 pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
-    ClientInfo, ContentBlock, EditFromTurnParams, FsEntry, FsListParams, FsListResult,
-    FsReadParams, FsReadResult, FsRootsParams, FsRootsResult, GoalSetParams, InitializeParams,
-    InitializeResult, PermissionsApproveParams, QuestionAnswer, QuestionAsked,
-    RecentMessagesParams, RoleChoice, ServerInfo, SessionCreateParams, SessionCreateResult,
-    SessionEventParams, SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams,
-    SessionListParams, SessionPermissionModesResult, SessionPromptParams, SessionPromptResult,
-    SessionSetModelParams, SessionSetPermissionModeParams, SessionSetSandboxModeParams,
-    SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
-    SessionWorkingDirectorySetParams,
+    ClientInfo, ContentBlock, EditFromTurnParams, FsChangedNotification, FsEntry, FsListParams,
+    FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult, FsUnwatchParams,
+    FsWatchParams, FsWatchResult, GoalSetParams, InitializeParams, InitializeResult,
+    PermissionsApproveParams, QuestionAnswer, QuestionAsked, RecentMessagesParams, RoleChoice,
+    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
+    SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
+    SessionPermissionModesResult, SessionPromptParams, SessionPromptResult, SessionSetModelParams,
+    SessionSetPermissionModeParams, SessionSetSandboxModeParams, SessionStatus,
+    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };

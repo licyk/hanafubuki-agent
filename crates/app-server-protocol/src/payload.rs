@@ -558,3 +558,36 @@ pub struct ModelMetadataParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<u64>,
 }
+
+/// `fs/watch`: a document to follow. The id is the client's, so the
+/// notifications it gets name the watch it asked for.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsWatchParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+    pub path: String,
+    pub watch_id: String,
+}
+
+/// `fs/watch`'s answer: the path it resolved to.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsWatchResult {
+    pub path: String,
+}
+
+/// `fs/unwatch`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsUnwatchParams {
+    pub watch_id: String,
+}
+
+/// `fs.changed`: the watch that fired, and what it saw change.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsChangedNotification {
+    pub watch_id: String,
+    pub changed_paths: Vec<String>,
+}

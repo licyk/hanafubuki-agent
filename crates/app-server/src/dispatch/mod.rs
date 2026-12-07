@@ -55,6 +55,9 @@ pub struct AppServer {
     outbound: Option<UnboundedSender<Frame>>,
     /// Set once the client asks the server to stop.
     stop: bool,
+    /// The documents this connection follows, by the id it gave them. They
+    /// live as long as the connection, which is the client's own scope.
+    watches: std::collections::BTreeMap<String, hanafubuki_agent::AgentWorkspaceWatch>,
 }
 
 impl AppServer {
@@ -67,6 +70,7 @@ impl AppServer {
             capabilities: Arc::new(Mutex::new(ClientCapabilities::default())),
             outbound: None,
             stop: false,
+            watches: std::collections::BTreeMap::new(),
         }
     }
 
@@ -173,6 +177,8 @@ impl AppServer {
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,
             method::METHOD_FS_READ => self.fs_read(params),
             method::METHOD_FS_LIST => self.fs_list(params),
+            method::METHOD_FS_WATCH => self.fs_watch(params),
+            method::METHOD_FS_UNWATCH => self.fs_unwatch(params),
             method::METHOD_WORKTREE_BIND => self.worktree_bind(params).await,
             method::METHOD_GOAL_SET => self.goal_set(params).await,
             method::METHOD_GOAL_CLEAR => self.goal_clear(params).await,

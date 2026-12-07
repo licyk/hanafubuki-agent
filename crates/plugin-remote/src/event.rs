@@ -17,6 +17,12 @@ pub enum RemoteEvent {
     SessionStatus { session_id: String, status: Value },
     /// `server.shutdown`: the server is stopping, and says why.
     ServerShutdown { reason: Option<String> },
+    /// `fs.changed`: a watched document changed, under the id the client
+    /// gave that watch.
+    FsChanged {
+        watch_id: String,
+        changed_paths: Vec<String>,
+    },
 }
 
 impl RemoteEvent {
@@ -26,7 +32,7 @@ impl RemoteEvent {
             Self::SessionEvent { session_id, .. } | Self::SessionStatus { session_id, .. } => {
                 Some(session_id)
             }
-            Self::ServerShutdown { .. } => None,
+            Self::ServerShutdown { .. } | Self::FsChanged { .. } => None,
         }
     }
 }
