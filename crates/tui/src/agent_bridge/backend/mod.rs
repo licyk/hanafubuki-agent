@@ -98,6 +98,16 @@ pub(crate) trait AgentBackend: Send + Sync {
         effort: Option<hanafubuki_agent::ModelReasoningEffort>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// Every plugin row's status: what the interface shows of the Agent's
+    /// capabilities, and what `/plugins` turns on and off.
+    fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value>;
+
+    /// The Skills the Agent offers, and the ones a session may use.
+    fn list_skills(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot>;
+
     /// Answers an approval the turn asked for.
     fn resolve_approval(
         &self,

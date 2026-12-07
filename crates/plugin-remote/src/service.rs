@@ -289,6 +289,58 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Every plugin row's status on the peer.
+    pub async fn plugins_status(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PLUGINS_STATUS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The Skills the peer offers, and the ones a session may use.
+    pub async fn list_skills(&self, session_id: Option<u64>) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SKILLS_LIST,
+            serde_json::json!({ "sessionId": session_id }),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's installed packages and its marketplaces.
+    pub async fn packages(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PACKAGES_STATUS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's MCP servers' status.
+    pub async fn mcp_snapshot(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MCP_SNAPSHOT,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
     /// Answers the approval `request_id` names.
     pub async fn answer_approval(
         &self,

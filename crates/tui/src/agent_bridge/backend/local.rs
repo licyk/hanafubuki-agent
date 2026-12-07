@@ -158,6 +158,22 @@ impl AgentBackend for Local {
         })
     }
 
+    fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value> {
+        let statuses = self.agent.plugin_status();
+        Box::pin(async move { serde_json::to_value(statuses).map_err(|error| error.to_string()) })
+    }
+
+    fn list_skills(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot> {
+        let catalog = match session_id {
+            Some(session_id) => self.agent.list_skills_for_session(session_id),
+            None => self.agent.list_skills(),
+        };
+        Box::pin(async move { catalog })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

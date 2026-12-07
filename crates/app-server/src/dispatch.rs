@@ -18,9 +18,9 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, InitializeParams,
     InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams, SessionCreateResult,
     SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionPromptParams, SessionPromptResult, SessionSetEffortParams, SessionSetModeParams,
-    SessionSetModelParams, SessionSetRoleParams, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    SessionListSkillsParams, SessionPromptParams, SessionPromptResult, SessionSetEffortParams,
+    SessionSetModeParams, SessionSetModelParams, SessionSetRoleParams, SessionStatus,
+    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -130,6 +130,10 @@ impl AppServer {
             method::METHOD_APPROVAL_ANSWER => self.answer_approval(params),
             method::METHOD_QUESTION_ANSWER => self.answer_question(params),
             method::METHOD_SHUTDOWN => self.shutdown(),
+            method::METHOD_PLUGINS_STATUS => self.plugins_status(),
+            method::METHOD_SKILLS_LIST => self.skills_list(params),
+            method::METHOD_MCP_SNAPSHOT => self.mcp_snapshot().await,
+            method::METHOD_PACKAGES_STATUS => self.packages_status().await,
             other => Err(RpcError::method_not_found(other)),
         }
     }
@@ -556,6 +560,55 @@ impl AppServer {
     fn shutdown(&mut self) -> Result<Value, RpcError> {
         self.stop = true;
         Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    /// Every plugin row's status: what `/plugins` and the settings center
+    /// read, and what turning a row on or off goes through.
+    fn plugins_status(&mut self) -> Result<Value, RpcError> {
+        to_value(self.agent.plugin_status())
+    }
+
+    /// The Skills the Agent offers, and — with a session — the ones it may
+    /// use.
+    fn skills_list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionListSkillsParams = decode(params)?;
+        let catalog = match params.session_id {
+            Some(session_id) => {
+                let session_id = self.known(session_id)?;
+                self.agent.list_skills_for_session(session_id)
+            }
+            None => self.agent.list_skills(),
+        }
+        .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(catalog)
+    }
+
+    /// The installed packages and the marketplaces they come from.
+    async fn packages_status(&mut self) -> Result<Value, RpcError> {
+        let packages = self
+            .agent
+            .packages()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let marketplaces = self
+            .agent
+            .marketplaces()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(serde_json::json!({
+            "packages": packages,
+            "marketplaces": marketplaces,
+        }))
+    }
+
+    /// The MCP servers' status, which the interface's MCP page shows.
+    async fn mcp_snapshot(&mut self) -> Result<Value, RpcError> {
+        let snapshot = self
+            .agent
+            .mcp_snapshot()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
     }
 
     /// Where a turn's events go. A turn is only started once a carrier is

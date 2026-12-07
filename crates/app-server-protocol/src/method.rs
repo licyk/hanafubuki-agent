@@ -24,6 +24,10 @@ pub const METHOD_SESSION_WORKING_DIRECTORY_GET: &str = "session/working-director
 pub const METHOD_SESSION_WORKING_DIRECTORY_SET: &str = "session/working-directory/set";
 pub const METHOD_APPROVAL_ANSWER: &str = "approval/answer";
 pub const METHOD_QUESTION_ANSWER: &str = "question/answer";
+pub const METHOD_PLUGINS_STATUS: &str = "plugins/status";
+pub const METHOD_SKILLS_LIST: &str = "skills/list";
+pub const METHOD_MCP_SNAPSHOT: &str = "mcp/snapshot";
+pub const METHOD_PACKAGES_STATUS: &str = "packages/status";
 pub const METHOD_SHUTDOWN: &str = "shutdown";
 
 // Server to client: notifications, which are not answered.

@@ -149,6 +149,21 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value> {
+        Box::pin(async move { self.service.plugins_status().await })
+    }
+
+    fn list_skills(
+        &self,
+        session_id: Option<AgentSessionId>,
+    ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot> {
+        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        Box::pin(async move {
+            let catalog = self.service.list_skills(peer).await?;
+            serde_json::from_value(catalog).map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

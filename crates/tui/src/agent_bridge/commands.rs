@@ -240,11 +240,18 @@ impl AgentBridge {
             AgentCommand::LoadMentions => self.load_mentions(),
             AgentCommand::SearchMentionTasks(query) => self.search_mentions(query),
             AgentCommand::Skills => {
-                let catalog = self
-                    .agent
-                    .list_skills()
-                    .map_err(|error| format!("the Skills were not listed: {error}"))?;
-                return Ok(Some(TurnUpdate::Skills(catalog)));
+                let backend = self.backend.clone();
+                let session = self.session_id;
+                self.spawn(move |_agent| async move {
+                    let catalog = backend
+                        .list_skills(session)
+                        .await
+                        .map_err(|error| format!("the Skills were not listed: {error}"))?;
+                    Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Skills(
+                        catalog,
+                    )))))
+                });
+                return Ok(None);
             }
         }
         Ok(None)

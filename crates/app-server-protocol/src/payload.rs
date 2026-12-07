@@ -159,6 +159,14 @@ pub struct SessionSetEffortParams {
     pub effort: Option<String>,
 }
 
+/// `skills/list`: every Skill, or the ones a session may use.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionListSkillsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+}
+
 /// `session/working-directory/set`: where the peer's turns run from now on.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

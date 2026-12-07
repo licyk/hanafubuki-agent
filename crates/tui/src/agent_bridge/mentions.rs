@@ -10,19 +10,20 @@ use std::time::Duration;
 impl AgentBridge {
     pub(super) fn load_mentions(&self) {
         let session = self.session_id();
+        let backend = self.backend.clone();
         self.spawn(move |agent| async move {
-            let statuses = agent.plugin_status();
+            // Which capabilities the driven Agent has is asked of it, so a
+            // peer offers the mentions its own plugins allow.
+            let statuses = backend.plugin_status().await?;
             let enabled = |name: &str| {
-                statuses
-                    .iter()
-                    .any(|status| status.name == name && status.enabled)
+                statuses.as_array().is_some_and(|rows| {
+                    rows.iter().any(|row| {
+                        row["name"].as_str() == Some(name) && row["enabled"].as_bool() == Some(true)
+                    })
+                })
             };
             let skills = if enabled("skills") {
-                match session {
-                    Some(id) => agent.list_skills_for_session(id),
-                    None => agent.list_skills(),
-                }?
-                .entries
+                backend.list_skills(session).await?.entries
             } else {
                 Vec::new()
             };
