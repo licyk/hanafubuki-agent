@@ -1,114 +1,62 @@
 ---
-title: 远程控制协议
-description: 从另一个应用驱动 DeepSeek Harness agent——WebSocket 载体、换行分隔的 JSON-RPC 帧、方法集、审批与恢复，以及第三方实现需要满足什么。
+title: 驱动另一个 agent
+description: 这个 Agent 如何驱动另一个——`remote` 行、它拨的地址、三种可达方式，以及它回答的审批与提问。
 icon: Radio
 ---
 
-本页是“由另一个应用驱动 DeepSeek Harness agent”的线协议契约。它不发明语义：方法、载荷与错误规则都是 harness 自身的 SDK 协议，只有载体不同。
+`remote` 行让这个 Agent 成为**客户端**：它连到另一个 Agent，把提示放进对方的会话，跟随对方报告的事件，并结算对方发出的审批与提问。它说的是本仓库自己的协议，也就是 `hanafubuki-agent app-server` 提供、两边在同一个 crate 里共同声明的那一套（[协议](/docs/app-server#protocol)）——所以两个本仓库安装之间互控不需要任何映射层。
 
-## 为什么换载体 [#why]
+这一行不注册工具、不贡献上下文段，模型看不到它。宿主通过 `ctx.remoteAgent`，或门面的 `remote_agent` 使用它（[远程 agent](/docs/plugin-rules#remote-agent)）。
 
-harness 把 SDK 协议跑在 `stdin`/`stdout` 上，所以只有同机的父进程能驱动 agent；它的 HTTP 面拒绝非 loopback 监听，因此也不是远程载体。跨容器边界、跨机器或从桌面应用驱动 agent，需要一个真正的网络载体。
+## 端点 [#endpoint]
 
-选 WebSocket 而不是裸 TCP：它能过反向代理与浏览器，自带消息边界与心跳。选换行分隔的 JSON 而不是 WebSocket 二进制帧：harness 的 `JsonRpcLineTransport` 本来就是逐行读字节流，两端都不必改协议核心。
+| 选项               | 含义                                                         |
+| ------------------ | ------------------------------------------------------------ |
+| `url`              | 对端的 WebSocket 地址                                        |
+| `token`            | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN` |
+| `cwd`              | 对端运行时打开的工作目录                                     |
+| `provider`         | 对端运行时使用的提供商；从各提供商里选                       |
+| `model`            | 它使用的模型；从该提供商的模型里选                           |
+| `mode`             | `direct`、`tunnel` 或 `relay`（见下文）                      |
+| `approvalRequests` | 对端是否可以请本客户端决定一次审批（默认 `true`）            |
+| `userQuestions`    | 对端是否可以向人提问（默认 `false`）                         |
 
-## 传输 [#transport]
+每个选项都写在 `[pluginOptions.remote]` 下，并记录在配置参考里（[插件选项](/docs/config-reference#plugin-options)）。这一行在断开后重连，直到它停止；已经排队的提示不会重放，因为回执不是回合的结果。
 
-- 一条 WebSocket 连接承载一条 NDJSON 流：**一行一帧**，UTF-8，以 `\n` 结束。
-- 一帧是一个 JSON-RPC 2.0 对象。带 `id` 与 `method` 是请求，只有 `id` 是响应，只有 `method` 是通知。空行忽略。畸形行也忽略——绝不因此关闭连接。
-- 分帧必须处理粘包、半包，以及多字节 UTF-8 字符被拆到两个分块的情况。实现**不得**假设“一个 WebSocket message 等于一帧”。
-- 客户端先发 `initialize`。在此之前发出的其它请求一律以 JSON-RPC 错误拒绝。
+## 可达方式 [#access-modes]
 
-## 鉴权 [#authentication]
+方式只改变客户端拨号的地址，三种方式下的每一帧都相同。
 
-- 连接在 URL 里带 `?token=<secret>`，或在首帧 `initialize` 里带 `token`。
-- token 错误或缺失时回 JSON-RPC 错误并关闭套接字。
-- 默认监听 `127.0.0.1`。harness 拒绝绑定 `0.0.0.0`；要从另一台机器访问，走 SSH 隧道或反向代理，绝不在公网监听。
+| 方式     | 客户端拨的地址                          | 中间跑什么                                  |
+| -------- | --------------------------------------- | ------------------------------------------- |
+| `direct` | 配置里的 `url`                          | 什么都不跑：对端在该地址可达                |
+| `tunnel` | `ws://127.0.0.1:<本地端口><url 的路径>` | 客户端自起一个 `ssh -N -L` 转发             |
+| `relay`  | `url`，即中继的地址                     | 一个只转发帧的中继，供位于 NAT 后的对端使用 |
 
-## 跨机接入 [#access-modes]
+**`tunnel`。** 客户端运行 `ssh -N -L 127.0.0.1:<本地端口>:<tunnelHost>:<tunnelRemotePort>` 并拨那个回环端口。`ssh -N` 在转发就绪时不输出任何东西，所以客户端通过连该回环端口来判断隧道可用——正是它接下来 WebSocket 要走的路径。子进程的输出只作诊断。ssh 退出、或在 `tunnelProbeTimeoutSeconds` 内不接受连接，都让这次连接失败，而不是留下一个不断重连死端口的客户端。`tunnelLocalPort = 0` 会自动挑一个空闲端口；没有连接使用的隧道在 `tunnelIdleStopSeconds` 后被停止，`0` 表示一直保留。凭据不属于配置：系统的 ssh 读 `~/.ssh/config` 与它的 agent，`tunnelIdentityFile` 只给出密钥路径。`BatchMode=yes` 与 `ExitOnForwardFailure=yes` 总是被加上，所以 ssh 不会等这个进程没有的终端提示，被拒的转发也会退出而不是空跑。
 
-端点有三种接入模式，模式只改变客户端拨向何处——上面列出的每一帧在三种模式下完全相同。
+**`relay`。** 客户端像拨对端一样拨中继；中继把它与一条后端连接配对，并在两者之间搬运整行，不读方法名。客户端的 token 是中继的，后端的凭据永远不会到它这里。中继是私有网络之外唯一可达的方式，所以它是部署自己的组件，并且默认要求 token 且绑定连接数。
 
-| 模式     | 客户端拨向                               | 中间跑什么                                      |
-| -------- | ---------------------------------------- | ----------------------------------------------- |
-| `direct` | 配置里的 `url`                           | 无：对端就在那个地址上可达                      |
-| `tunnel` | `ws://127.0.0.1:<localPort><url 的路径>` | 客户端自己拉起的 `ssh -N -L` 转发               |
-| `relay`  | `url`，即中继的地址                      | 一台把帧转发给对端的中继，供 NAT 之后的对端使用 |
+## 客户端做什么 [#client]
 
-`initialize` 的可选成员由命名它们的插件行设置：`[pluginOptions.remote]` 除了 mode，还带 `approvalRequests`、`reasoningEffort` 与 `maxTokens`，所以经设置中心配置的 harness 无需客户端开口就带上推理强度与输出上限。这几个键也可以直接写进 `config.toml`，由分层照常解析。
-该行命名的 `provider` 与 `model` 从本仓库自带的选择器里选，模型列表就是该行指定的那个提供商，与 advisor 行一致。
+- **连接并初始化。** 连接把 `?token=` 放在 URL 里，并以 `initialize` 开场，声明 `capabilities.approvalRequests` 与 `capabilities.userQuestions`。**本页记录一处缺陷：** WebSocket 客户端必须显式构造握手请求，因为把 URL 字符串直接交给 `tokio-tungstenite` 会丢掉它的查询串——token 于是根本没被发出去，带 token 校验的服务端会拒绝这条连接。
+- **发提示。** `session/prompt` 回答的是回执（`turnId`、`generation`）；回合通过 `session.event` 报告，那就是 `exec --json` 写的同一个事件。
+- **回答审批。** `approval/request` 是服务端发出的请求；客户端以自己的 `approval/answer` 作答，携带 `allow_once`、`allow_for_session` 或 `deny`。没有 decider 的审批一律**拒绝**，绝不授予，所以无人值守的客户端不会因为省略而批准任何事。读不懂的请求同样被拒，不会被当成授权。
+- **回答提问。** `question/ask` 用 `question/answer` 作答——给出答案，或 `cancelled: true`，后者永远不表示批准。一个提问只回答一次；第二次答复会结算服务端已不再等待的东西。
+- **持续读取。** 人的决定需要时间，读循环在等待期间一直服务连接，所以两边都不会因为对方而卡住。
 
-**`tunnel`。** 客户端拉起 `ssh -N -L 127.0.0.1:<localPort>:<tunnelHost>:<tunnelRemotePort>` 并拨本地回环端口。`ssh -N` 在转发就绪时不打印任何东西，所以客户端**以能否连上该回环端口**判定隧道可用：这正是它的 WebSocket 下一步走的路。子进程的输出只作诊断。ssh 退出、或在 `tunnelProbeTimeoutSeconds` 内没有接受连接，都会让本次连接失败，而不是让客户端一直重连到一个死端口。`tunnelLocalPort = 0` 由系统挑一个空闲端口；没有任何连接持有的隧道在 `tunnelIdleStopSeconds` 后停止，`0` 表示一直保留。凭据不写进配置：默认用系统 ssh，读 `~/.ssh/config` 与它的 agent，`tunnelIdentityFile` 只给出密钥路径。始终追加 `BatchMode=yes` 与 `ExitOnForwardFailure=yes`，这样 ssh 不会卡在本进程没有的终端提示上，被拒绝的转发也会直接退出而不是在没有转发的情况下继续跑。
+## 两个 agent，一套协议 [#symmetry]
 
-**`relay`。** 客户端像直连对端一样拨中继；中继把这条连接与一条后端连接配对，按行搬运，一个方法名都不读。客户端出示的是中继的 token，后端凭据永远不落到它手上。中继是三种模式里唯一能从私网之外到达的，所以它是部署方自己的组件，默认要求 token 与连接数上限。
+因为两边说同样的方法与载荷，一套部署可以是其中任一，也可以都是：
 
-## 方法 [#methods]
+| 形态           | A                    | B            | 用途                       |
+| -------------- | -------------------- | ------------ | -------------------------- |
+| 单向           | `remote` 客户端      | `app-server` | 一台机器驱动另一台         |
+| 双向           | 两者都有             | 两者都有     | 互相驱动，各是各的会话     |
+| 同进程兼两角色 | 同一台机器上两者都有 | —            | 不必第二台机器就能验证协议 |
 
-### 客户端 → 服务端
-
-| 方法                            | 参数                                                                                       | 结果                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `initialize`                    | `{ cwd, provider, model, approvalRequests?, reasoningEffort?, maxTokens?, capabilities? }` | `{ serverInfo: { name, version } }`                                 |
-| `session/prompt`                | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ messageId }`——排队回执，不是结果                                 |
-| `session/query`                 | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ kind: 'prompt', messageId }` 或 `{ kind: 'command', execution }` |
-| `session/resume`                | `{ sessionId, permissionMode? }`                                                           | `{}`                                                                |
-| `session/wait`                  | `{ sessionId }`                                                                            | `{}`                                                                |
-| `session/working-directory/get` | `{ sessionId }`                                                                            | `{ cwd }`                                                           |
-| `session/working-directory/set` | `{ sessionId, path }`                                                                      | `{ cwd }`                                                           |
-| `shutdown`                      | 无                                                                                         | `{}`                                                                |
-
-`contentBlocks` 至少接受 `{ "type": "text", "text": "…" }`。
-
-### 服务端 → 客户端（请求）
-
-| 方法                | 参数                                        | 结果                                                       |
-| ------------------- | ------------------------------------------- | ---------------------------------------------------------- |
-| `approval/request`  | `{ sessionId, toolName, callId?, reason? }` | `{ outcome: "allowed-once" \| "rejected" \| "cancelled" }` |
-| `user-question/ask` | `{ requestId, sessionId, questions }`       | 答案，或 `{ cancelled: true }`                             |
-
-`approval/request` 只在 `initialize.approvalRequests` 为真时发送。只有 `allowed-once` 授权一次操作；超时、客户端报错或连接断开都必须按 fail-closed 处理，迟到的回复绝不能授权已被放弃的操作。
-
-`user-question/ask` 只在 `initialize.capabilities.userQuestions` 为真时发送。答案要么是 `{ answers: [ { id, selected, custom? } ] }`（每个原始问题 id 一条），要么是 `{ cancelled: true }`——明确的驳回，绝不表示同意。应答要等人，所以客户端在提问挂起期间必须继续读取连接，否则下面的撤回送不到它手上。针对挂起的 `requestId` 收到 `user-question.cancelled` 即该请求有了结果：客户端为用户关闭它、不发答案，并把已在途中的答案丢弃。
-
-### 服务端 → 客户端（通知）
-
-| 方法                                    | 载荷                                                                        |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| `session.event`                         | `{ sessionId, event }`——运行时中的**所有**会话，客户端须按 `sessionId` 过滤 |
-| `session.status`                        | 整个 agent 的 `running`/`idle` 迁移                                         |
-| `session.query.completed`               | `{ sessionId, commandId, finalResponse, finishReason }`                     |
-| `subagent.started`、`subagent.finished` | 子代理生命周期                                                              |
-| `user-question.cancelled`               | `{ requestId, sessionId }`                                                  |
-
-### 错误 [#errors]
-
-- 未知方法：`-32601`。
-- handler 抛错：`-32603`。
-- 错误响应保留线上的 `code` 与可选的 `data`；客户端不得丢弃 `data`。
-
-## 会话与恢复 [#sessions]
-
-- `sessionId` 由客户端命名；服务端首次见到它时才惰性创建 agent 与会话。
-- `session/resume` 恢复已持久化的会话。历史事件**不会**重放，因此客户端要自己保留已收到的历史。
-- `session/wait` 等该会话及其进程内子代理结束。
-
-## 一次最小交互 [#exchange]
-
-```text
-client → initialize { cwd, provider, model, approvalRequests: true }
-server → { serverInfo: { name, version } }
-client → session/prompt { sessionId: "s1", contentBlocks: [{ type: "text", text: "…" }] }
-server → { messageId: "…" }
-server → session.event { sessionId: "s1", event: { … } }          （若干条）
-server → approval/request { sessionId: "s1", toolName: "…" }      （启用时）
-client → { outcome: "allowed-once" }
-client → session/wait { sessionId: "s1" }
-server → {}
-```
+第三种形态就是第一条判据：数据目录的锁是共享锁，所以一个进程可以同时监听与拨号，而 `direct` 拨的就是自己的回环端口（[被控](/docs/app-server#being-driven)）。
 
 ## 参考实现 [#implementations]
 
-- 服务端：`dsh-ws-transport` 把 harness 的 SDK 协议架到 WebSocket 上。
-- 客户端：`crates/plugin-remote`，即 `remote` [插件](/docs/plugin-rules#remote-agent)，宿主通过 `ctx.remoteAgent` 使用。
-
-第三方实现只需满足上面的线格式，两个包都不是必需的。
+`crates/plugin-remote` 是本页描述的客户端，另一端的服务端是 `crates/app-server` 与 `crates/app-server-protocol`。两者都依赖协议 crate，所以谁也无法与对方走岔。

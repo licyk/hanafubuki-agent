@@ -227,6 +227,18 @@ What it sends: `GET https://api.github.com/repos/licyk/hanafubuki-agent/releases
 
 It exits with 0 when it updated or there was nothing to install, and with 1 when it could not ([Exit codes](/docs/exit-codes)). See also [Updating](/docs/installation#updating).
 
+## app-server [#app-server]
+
+| Command                                        | Does                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `app-server`                                   | Serves this Agent to another application over standard input and output: frames on stdout, diagnostics on stderr         |
+| `app-server --transport websocket --port 8765` | The same frames as text over a WebSocket on a loopback port                                                              |
+| `--token-env NAME`                             | The variable the connection's token is read from; without it, and without `--allow-anonymous`, the server does not start |
+| `--allow-anonymous`                            | Serves anyone who can reach the port, with no token                                                                      |
+| `--max-connections N`                          | How many connections stand at once (16 by default); a further one is refused before its handshake                        |
+
+It serves the same Agent every command starts and registers no tool, so the model never sees it. What it speaks, and how a client drives it, is [Being driven](/docs/app-server).
+
 ## Which commands start the Agent [#agent-start]
 
 `config`, `providers list`, `roles` and `doctor` without `--online` only read and write the configuration (`roles` and `doctor` also read the installed plugins, writing nothing there), and `update` reads it for its proxy: they do not start the Agent, and work while another Agent process runs. The other commands start it, including `mcp list`. They may share a data directory with other running instances; opening or changing a session already owned by another instance is refused ([Concurrent Agents](/docs/data-directory#lock)). The terminal interface's [update prompt](/docs/terminal-interface#update-prompt) comes before its start: "Update now" ends the program without starting the Agent.

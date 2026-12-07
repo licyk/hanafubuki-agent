@@ -1,33 +1,31 @@
 ---
-title: Remote control protocol
-description: Driving a DeepSeek Harness agent from another application — the WebSocket carrier, the newline-delimited JSON-RPC frames, the methods, approvals and recovery, and what a third-party implementation must satisfy.
+title: Driving another agent
+description: How this Agent drives another one — the `remote` row, the endpoint it dials, the three access modes, and the approvals and questions it answers.
 icon: Radio
 ---
 
-This page is the wire contract for driving a DeepSeek Harness agent from another application. It invents no semantics: the methods, payloads and error rules are the harness's own SDK protocol, and only the carrier differs.
+The `remote` row makes this Agent a **client**: it reaches another Agent, queues prompts into its sessions, follows the events it reports, and settles the approvals and questions it asks. The protocol it speaks is this repository's own, the one `hanafubuki-agent app-server` serves and both sides declare in one crate (`/docs/app-server#protocol`) — so two installations of this Agent drive each other with no translation layer between them.
 
-## Why the carrier changed [#why]
+The row registers no tool and contributes no context section: the model never sees it. A host drives it through `ctx.remoteAgent`, or through the facade's `remote_agent` (`/docs/plugin-rules#remote-agent`).
 
-The harness serves its SDK protocol over `stdin`/`stdout`, so only a parent process on the same machine can drive an agent; its HTTP face refuses a non-loopback bind, so it is not a remote carrier either. Reaching an agent across a container boundary, another machine or a desktop application needs a real network carrier.
+## The endpoint [#endpoint]
 
-WebSocket rather than bare TCP: it passes reverse proxies and browsers, and brings its own message boundaries and heartbeat. Newline-delimited JSON rather than WebSocket binary frames: the harness's `JsonRpcLineTransport` already reads a byte stream line by line, so neither wire end has to change its protocol core.
+| Option             | Means                                                                          |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `url`              | The peer's WebSocket endpoint                                                  |
+| `token`            | The token the endpoint is opened with; unset reads `HANAFUBUKI_REMOTE_TOKEN`   |
+| `cwd`              | The working directory the peer's runtime opens in                              |
+| `provider`         | The provider the peer's runtime serves; chosen from the Providers              |
+| `model`            | The model it serves; chosen from that provider's models                        |
+| `mode`             | `direct`, `tunnel` or `relay` (below)                                          |
+| `approvalRequests` | Whether the peer may ask this client to decide an approval (`true` by default) |
+| `userQuestions`    | Whether the peer may put a question to a person (`false` by default)           |
 
-## Transport [#transport]
+Every option is written under `[pluginOptions.remote]` and listed in the configuration reference (`/docs/config-reference#plugin-options`). The row reconnects after a drop until it stops; a prompt already queued is not replayed, since the receipt is not the turn's outcome.
 
-- One WebSocket connection carries one NDJSON stream: **one frame per line**, UTF-8, `\n`-terminated.
-- A frame is one JSON-RPC 2.0 object. `id` with `method` is a request, `id` alone a response, `method` alone a notification. Blank lines are ignored. A malformed line is ignored too — it never closes the connection.
-- Framing must handle coalesced frames, partial frames, and a multi-byte UTF-8 character split across chunks. An implementation must **not** assume one WebSocket message is one frame.
-- The client sends `initialize` first. Any other request before it is refused with a JSON-RPC error.
+## Access modes [#access-modes]
 
-## Authentication [#authentication]
-
-- The connection carries `?token=<secret>` in its URL, or `token` in the first `initialize` frame.
-- A wrong or missing token is answered with a JSON-RPC error and the socket is closed.
-- Listen on `127.0.0.1` by default. The harness refuses to bind `0.0.0.0`; reaching it from another machine means an SSH tunnel or a reverse proxy, never a public listener.
-
-## Reaching a peer on another machine [#access-modes]
-
-The endpoint is reached in one of three modes, and the mode changes only where the client dials — every frame above is identical in all three.
+The mode changes only where the client dials; every frame is identical in all three.
 
 | Mode     | The client dials                         | What runs in between                                           |
 | -------- | ---------------------------------------- | -------------------------------------------------------------- |
@@ -35,79 +33,30 @@ The endpoint is reached in one of three modes, and the mode changes only where t
 | `tunnel` | `ws://127.0.0.1:<localPort><url's path>` | an `ssh -N -L` forward the client runs                         |
 | `relay`  | `url`, which is the relay's address      | a relay that forwards frames to the peer, for peers behind NAT |
 
-The optional members of `initialize` are set on the row that names them: `[pluginOptions.remote]` carries `approvalRequests`, `reasoningEffort` and `maxTokens` beside the mode, so a harness the settings center configures sends the effort and the output limit without a client asking. Writing them in `config.toml` works too, and the layers resolve them as any other key. The `provider` and `model` the row names are chosen from the repository's own pickers, the model's list being the provider the row names, as an advisor row's are.
+**`tunnel`.** The client runs `ssh -N -L 127.0.0.1:<localPort>:<tunnelHost>:<tunnelRemotePort>` and dials the loopback port. `ssh -N` prints nothing when its forward is up, so the client decides the tunnel is usable by connecting to that loopback port — the same path its WebSocket takes next. The child's output is diagnostics only. A forward whose ssh exits, or that accepts no connection within `tunnelProbeTimeoutSeconds`, fails the connect rather than leaving a client reconnecting to a dead port. `tunnelLocalPort = 0` has a free port picked; a tunnel no connection holds for `tunnelIdleStopSeconds` is stopped, and `0` keeps it. Credentials are not part of the configuration: the system's ssh reads `~/.ssh/config` and its agent, and `tunnelIdentityFile` only names a key path. `BatchMode=yes` and `ExitOnForwardFailure=yes` are always added, so ssh never waits on a terminal prompt this process does not have, and a refused forward exits instead of running without one.
 
-**`tunnel`.** The client runs `ssh -N -L 127.0.0.1:<localPort>:<tunnelHost>:<tunnelRemotePort>` and dials the loopback port. `ssh -N` prints nothing when its forward is up, so the client decides the tunnel is usable by connecting to that loopback port: the same path its WebSocket takes next. The child's output is diagnostics only. A forward whose ssh exits, or that accepts no connection within `tunnelProbeTimeoutSeconds`, fails the connect rather than leaving a client reconnecting to a dead port. `tunnelLocalPort = 0` has a free port picked; a tunnel no connection holds for `tunnelIdleStopSeconds` is stopped, and `0` keeps it. Credentials are not part of the configuration: the system's ssh reads `~/.ssh/config` and its agent, and `tunnelIdentityFile` only names a key path. `BatchMode=yes` and `ExitOnForwardFailure=yes` are always added, so ssh never waits on a terminal prompt this process does not have, and a refused forward exits instead of running without one.
+**`relay`.** The client dials the relay exactly as it would dial the peer; the relay pairs that connection with a backend one and moves whole lines between them, reading no method name. The client's token is the relay's, and the backend's credential never reaches it. A relay is the one mode reachable from outside a private network, so it is a deployment's own component and requires both a token and a connection bound by default.
 
-**`relay`.** The client dials the relay exactly as it would dial the peer; the relay pairs that connection with a backend connection and moves whole lines between them, reading no method name. The client's token is the relay's, and the backend's credential never reaches it. A relay is the one mode that can be reached from outside a private network, so it is a deployment's own component and requires both a token and a connection bound by default.
+## What the client does [#client]
 
-## Methods [#methods]
+- **Connects and initializes.** The connection carries `?token=` in its URL and opens with `initialize`, declaring `capabilities.approvalRequests` and `capabilities.userQuestions`. **A defect this page records:** the WebSocket client must build its handshake request explicitly, because handing a URL string to `tokio-tungstenite` drops its query — the token would then travel nowhere and a token-checked server would refuse the connection.
+- **Prompts.** `session/prompt` answers a receipt (`turnId`, `generation`); the turn reports through `session.event`, which is the same event `exec --json` writes.
+- **Answers approvals.** `approval/request` is a request from the server; the client answers with its own `approval/answer`, carrying `allow_once`, `allow_for_session` or `deny`. An approval with no decider is **refused**, never granted, so an unattended client cannot approve anything by omission. A malformed request is refused too, never treated as a grant.
+- **Answers questions.** `question/ask` is answered with `question/answer` — the answers, or `cancelled: true`, which never means approval. A question is answered once; a second answer would settle something the server no longer waits for.
+- **Keeps reading.** A person's decision takes time, and the read loop keeps serving the connection while it does, so neither side stalls on the other.
 
-### Client to server
+## Two agents, one protocol [#symmetry]
 
-| Method                          | Params                                                                                     | Result                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `initialize`                    | `{ cwd, provider, model, approvalRequests?, reasoningEffort?, maxTokens?, capabilities? }` | `{ serverInfo: { name, version } }`                                 |
-| `session/prompt`                | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ messageId }` — a queue receipt, not a result                     |
-| `session/query`                 | `{ sessionId, contentBlocks, timeZone? }`                                                  | `{ kind: 'prompt', messageId }` or `{ kind: 'command', execution }` |
-| `session/resume`                | `{ sessionId, permissionMode? }`                                                           | `{}`                                                                |
-| `session/wait`                  | `{ sessionId }`                                                                            | `{}`                                                                |
-| `session/working-directory/get` | `{ sessionId }`                                                                            | `{ cwd }`                                                           |
-| `session/working-directory/set` | `{ sessionId, path }`                                                                      | `{ cwd }`                                                           |
-| `shutdown`                      | none                                                                                       | `{}`                                                                |
+Because both sides speak the same methods and payloads, a deployment can be either or both:
 
-`contentBlocks` accepts at least `{ "type": "text", "text": "…" }`.
+| Shape             | A                    | B            | Use                                            |
+| ----------------- | -------------------- | ------------ | ---------------------------------------------- |
+| One-way           | `remote` client      | `app-server` | one machine drives another                     |
+| Both ways         | both                 | both         | each drives the other, each its own sessions   |
+| One process, both | both, on one machine | —            | checking the protocol without a second machine |
 
-### Server to client — requests
+The third shape is the first acceptance criterion: the data directory's lock is shared, so a process may listen and dial at once, and `direct` reaches its own loopback port (`/docs/app-server#being-driven`).
 
-| Method              | Params                                      | Result                                                     |
-| ------------------- | ------------------------------------------- | ---------------------------------------------------------- |
-| `approval/request`  | `{ sessionId, toolName, callId?, reason? }` | `{ outcome: "allowed-once" \| "rejected" \| "cancelled" }` |
-| `user-question/ask` | `{ requestId, sessionId, questions }`       | an answer, or `{ cancelled: true }`                        |
+## Reference implementation [#implementations]
 
-`approval/request` is sent only when `initialize.approvalRequests` is true. Only `allowed-once` grants one operation; a timeout, a client error or a dropped connection must fail closed, and a late reply must never authorise an operation already abandoned.
-
-`user-question/ask` is sent only when `initialize.capabilities.userQuestions` is true. The answer is either `{ answers: [ { id, selected, custom? } ] }` with one entry per original question id, or `{ cancelled: true }` — an explicit dismissal, which never means approval. Answering takes a person's time, so the client must keep reading the connection while a question is pending; otherwise the withdrawal below cannot reach it. A `user-question.cancelled` for a pending `requestId` settles that request: the client closes it for the user, sends no answer, and drops any answer already on its way.
-
-### Server to client — notifications
-
-| Method                                  | Payload                                                                                         |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `session.event`                         | `{ sessionId, event }` — **every** session in the runtime, so the client filters by `sessionId` |
-| `session.status`                        | a whole-agent `running`/`idle` transition                                                       |
-| `session.query.completed`               | `{ sessionId, commandId, finalResponse, finishReason }`                                         |
-| `subagent.started`, `subagent.finished` | subagent lifecycle                                                                              |
-| `user-question.cancelled`               | `{ requestId, sessionId }`                                                                      |
-
-### Errors
-
-- Unknown method: `-32601`.
-- A handler that throws: `-32603`.
-- An error response keeps the wire `code` and its optional `data`; a client must not discard `data`.
-
-## Sessions and recovery [#sessions]
-
-- The client names a `sessionId`; the server creates the agent and session lazily on first sight of it.
-- `session/resume` restores a persisted session. Historical events are **not** replayed, so the client keeps the history it already received.
-- `session/wait` waits for that session and its in-process subagents to finish.
-
-## A minimal exchange [#exchange]
-
-```text
-client → initialize { cwd, provider, model, approvalRequests: true }
-server → { serverInfo: { name, version } }
-client → session/prompt { sessionId: "s1", contentBlocks: [{ type: "text", text: "…" }] }
-server → { messageId: "…" }
-server → session.event { sessionId: "s1", event: { … } }          (several)
-server → approval/request { sessionId: "s1", toolName: "…" }      (when enabled)
-client → { outcome: "allowed-once" }
-client → session/wait { sessionId: "s1" }
-server → {}
-```
-
-## Reference implementations [#implementations]
-
-- Serving side: `dsh-ws-transport` puts the harness's SDK protocol on WebSocket.
-- Client side: `crates/plugin-remote`, the `remote` [plugin](/docs/plugin-rules#remote-agent) a host drives through `ctx.remoteAgent`.
-
-A third-party implementation satisfies the wire format above; it needs neither package.
+`crates/plugin-remote` is the client this page describes, and `crates/app-server` with `crates/app-server-protocol` is the server on the other end. Both depend on the protocol crate, so neither can drift from the other.

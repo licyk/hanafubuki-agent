@@ -1,0 +1,139 @@
+---
+title: "被控端：app-server"
+description: 把这个 Agent 提供给别的应用驱动——命令、载体、两边共用的协议，以及它转发的审批。
+icon: Server
+---
+
+`remote` 行让这个 Agent 成为另一个 Agent 的**客户端**。app-server 让它成为**服务端**：`hanafubuki-agent app-server` 把终端界面所驱动的同一个 Agent 提供出去，于是另一个应用——另一个本仓库安装、桌面客户端、脚本——可以建会话、跑回合、跟随事件、回答审批。
+
+两个方向说的是**同一套协议**，即本仓库自己的协议（[协议](#protocol)），所以两个安装之间互控不需要任何映射层。
+
+## 命令 [#command]
+
+```sh
+hanafubuki-agent app-server --transport stdio
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFUBUKI_APP_SERVER_TOKEN
+```
+
+| 参数                    | 含义                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `--transport stdio`     | 帧走标准输入输出，诊断走标准错误。默认值。                                            |
+| `--transport websocket` | 同样的帧作为文本走 WebSocket，监听回环端口。                                          |
+| `--port`                | WebSocket 监听的端口；默认 `8765`。                                                   |
+| `--token-env NAME`      | 连接所用 token 从哪个环境变量读取。它不存在时启动即报错，而不是开一个没有校验的端口。 |
+| `--allow-anonymous`     | 不校验 token，谁到这个端口就服务谁。这么做的服务端必须显式说出来。                    |
+| `--max-connections`     | 同时存在的连接数上限；默认 `16`。超出的连接在握手之前就被拒绝。                       |
+
+**标准输出只走帧**（stdio 下），与 `exec --json` 保持自己的流干净是同一个约束：所有提示、警告与日志都走标准错误。读标准输出的客户端只会看到帧。
+
+服务端不额外起运行时：它驱动的就是每条命令都会起的那个 Agent，数据目录的锁是共享锁，所以一个进程可以同时被控与主控——这正是第三条判据所验证的（[被控](#being-driven)）。
+
+## 载体 [#carriers]
+
+载体只搬运一行一帧，帧里说的是什么由协议决定。换载体不动任何载荷。
+
+- **stdio** —— 标准输入一行一帧，标准输出一行一帧。
+- **WebSocket** —— 一条连接承载一条换行分隔的流。**一条 message 不是一帧**：解码器在收到的片段里找出帧，所以被 socket 拆到两条 message 里的一帧仍然是一帧。连接每半分钟 ping 一次，十秒内没有 pong 就断开，以此区分对端是死了还是只是安静。
+
+WebSocket 只绑回环。要从别的机器访问，走 SSH 转发或中继，绝不开公网监听；`remote` 行的 `tunnel` 与 `relay` 两种模式就是这两条路（[跨机可达方式](/docs/remote-control-protocol#access-modes)）。
+
+## 鉴权 [#authentication]
+
+token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任何一帧被读到：错的或缺失的 token 在握手处就被拒，而不是逐帧作答。既没有 `--token-env` 也没有 `--allow-anonymous` 的服务端直接拒绝启动，于是「端口对外开放」永远是部署显式要求的结果。
+
+这个 token 是两个应用之间的共享密钥，不是用户凭据。它不写进配置：`remote` 的 `token` 选项与此处的 flag 都从环境变量读，客户端一侧的选项记录在[配置参考](/docs/config-reference#plugin-options)。
+
+## 协议 [#protocol]
+
+帧是 JSON-RPC 2.0，一行一个对象。方法名与载荷只在一处声明，即 `hanafubuki-agent-app-server-protocol`，两边都依赖这个 crate——改一个名字会让客户端与服务端同时在编译期失败，而不是在连接时失败。
+
+### 客户端 → 服务端 [#methods]
+
+| 方法                                  | 参数                                                         | 结果                            |
+| ------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
+| `initialize`                          | `cwd`、`protocolVersion`、`capabilities`、`clientInfo?`      | `serverInfo`、`protocolVersion` |
+| `session/create`                      | `mode?`（`default`/`plan`）、`role?`                         | `sessionId`、`mode`、`role`     |
+| `session/resume`                      | `sessionId`                                                  | —                               |
+| `session/prompt`                      | `sessionId`、`contentBlocks`、`timeZone?`                    | `turnId`、`generation`          |
+| `session/steer`                       | `sessionId`、`text`                                          | `accepted`                      |
+| `session/cancel`                      | `sessionId`                                                  | —                               |
+| `session/events`                      | `sessionId`、`fromSequence?`                                 | 事件批次                        |
+| `session/list`                        | `pageSize?`、`cursor?`、`lifecycle?`、`search?`、`cwd?`      | 会话页                          |
+| `session/fork`                        | `sessionId`、`beforeTurnId?`、`atHead?`                      | `sessionId`、`restoredPrompt?`  |
+| `session/archive` / `session/restore` | `sessionId`                                                  | —                               |
+| `session/delete`                      | `sessionId`                                                  | —                               |
+| `session/working-directory/get`/`set` | `sessionId`、`path?`                                         | `cwd`                           |
+| `approval/answer`                     | `sessionId`、`turnId`、`generation`、`requestId`、`decision` | —                               |
+| `question/answer`                     | `sessionId`、`turnId`、`generation`、`requestId`、`answers`  | —                               |
+| `shutdown`                            | —                                                            | —                               |
+
+`session/prompt` 回答的是**回执**，不是回合的结果：回合继续跑，并通过 `session.event` 报告。`session/resume` 只恢复会话，不重放历史；重连的客户端错过了什么，用 `session/events` 带 `fromSequence` 读。
+
+### 服务端 → 客户端 [#notifications]
+
+| 通知              | 载荷                                      |
+| ----------------- | ----------------------------------------- |
+| `session.event`   | `sessionId`、`event`                      |
+| `session.status`  | `sessionId`、`status`（`idle`/`running`） |
+| `server.shutdown` | `reason?`                                 |
+
+`event` 就是 `exec --json` 写出的那个 `AgentEvent`，一字不改：信封（`sessionId`、`turnId`、`generation`、`sequence`、`activity`）加上 `kind`，由 `kind.type` 判别（[JSON 事件](/docs/json-events)）。已经会读那条流的客户端也会读这条。
+
+### 服务端请求 [#requests]
+
+审批与提问是**服务端发出的请求**，客户端以自己的调用作答，而不是作为回应的回复：
+
+| 请求               | 参数                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `approval/request` | `sessionId`、`turnId`、`generation`、`requestId`、`action`、`offersAllowForSession`、`expiresAtMs` |
+| `question/ask`     | `sessionId`、`turnId`、`generation`、`requestId`、`questions`                                      |
+
+`approval/answer` 携带 `allow_once`、`allow_for_session` 或 `deny`。客户端作答期间回合继续等待，所以人的决定需要多久都行，连接在这期间一直可读。
+
+客户端在 `initialize.capabilities` 里声明它是否回答审批（`approvalRequests`）与提问（`userQuestions`）。**服务端不会问客户端没有声明的请求**：客户端无法决定的审批立刻被拒，而不是把回合挂到超时；没人能回答的提问会取消该回合，与 `exec` 取消自己的回合一致。请求关闭之后才到的答复不会再结算任何东西。
+
+### 错误 [#errors]
+
+没有这个方法给 `-32601`，参数不可用给 `-32602`（`data` 指出字段名），方法出错给 `-32603` 并附消息。两边协议版本不一致是 `-32010`，它的 `data` 给出双方版本，客户端据此说明该升级哪一边，而不是猜。
+
+## 被控 [#being-driven]
+
+一条连接的会话属于它自己。服务端登记客户端创建的每个会话，只转发这些会话的事件，对指名别人会话的调用直接拒绝而不是照做。于是同一个进程的两个客户端永远看不到对方的工作，终端界面的会话也都不对它们开放。
+
+### 同机兼任两角色 [#both-roles]
+
+服务端与 `remote` 行彼此独立：一个监听，一个拨号。一个进程可以同时做两件事，这也是不必第二台机器就能验证协议的方式：
+
+```sh
+# 本机上的服务端。
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+```
+
+```toml
+# 同一台机器的 config.toml：客户端拨自己的回环端口。
+[pluginOptions.remote]
+mode = "direct"
+url = "ws://127.0.0.1:8765"
+```
+
+### 两台机器 [#two-machines]
+
+```sh
+# B 上：提供服务。
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+```
+
+```toml
+# A 上：驱动 B，转发由本侧自起。
+[pluginOptions.remote]
+mode = "tunnel"
+url = "ws://127.0.0.1:8765"
+tunnelHost = "b-host"
+token = "…"
+```
+
+两台机器也可以各自兼任两个角色，于是彼此都拿到对方的会话：A 的连接驱动 B 的会话，B 的连接驱动 A 的会话，各是一组，从不相交。
+
+## 模型看到什么 [#model]
+
+什么都看不到。app-server 不注册工具、不贡献上下文段：它是宿主 API 的传输封装，客户端驱动的是 Agent 本身，而不是向它询问自己。把对端的 Agent 作为工具暴露给模型是某个插件的选择，不是这条命令的。

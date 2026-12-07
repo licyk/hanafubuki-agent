@@ -1,0 +1,139 @@
+---
+title: "Being driven: the app-server"
+description: Serving this Agent to another application — the command, its carriers, the protocol both sides share, and the approvals it forwards.
+icon: Server
+---
+
+The `remote` row makes this Agent a **client** of another one. The app-server makes it a **server**: `hanafubuki-agent app-server` serves the same Agent that the terminal interface drives, so another application — another installation of this Agent, a desktop client, a script — can create sessions, run turns, follow their events and answer their approvals.
+
+Both directions speak **one protocol**, this repository's own (`/docs/app-server#protocol`), so two installations drive each other with no translation layer between them.
+
+## The command [#command]
+
+```sh
+hanafubuki-agent app-server --transport stdio
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env HANAFUBUKI_APP_SERVER_TOKEN
+```
+
+| Flag                    | Means                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `--transport stdio`     | Frames on standard input and output, diagnostics on standard error. The default.                             |
+| `--transport websocket` | The same frames as text over a WebSocket, on a loopback port.                                                |
+| `--port`                | The port the WebSocket listens on; `8765` by default.                                                        |
+| `--token-env NAME`      | The variable the connection's token is read from. Its absence is an error at start rather than an open port. |
+| `--allow-anonymous`     | Serves anyone who can reach the port, with no token. A server that does this says so.                        |
+| `--max-connections`     | How many connections stand at once; `16` by default. A further connection is refused before its handshake.   |
+
+**Standard output carries frames and nothing else** on `stdio`, as `exec --json` keeps its own stream clean: every note, warning and log line goes to standard error. A client that reads stdout sees only frames.
+
+The server starts no runtime of its own beyond the Agent every command starts: it drives the same sessions the interface would. The data directory's lock is shared, so a process may serve and be driven at once — which is what the third acceptance criterion checks (`/docs/app-server#being-driven`).
+
+## Carriers [#carriers]
+
+The carrier moves lines; the protocol decides what they mean. Swapping one for another leaves every payload as it is.
+
+- **stdio** — one frame a line on stdin, one a line on stdout.
+- **WebSocket** — one connection carries one newline-delimited stream. **A message is not a frame**: the decoder finds the frames in whatever pieces the messages come in, so a frame split across two messages is still one frame. A connection is pinged every half minute and dropped when the pong does not return within ten seconds, which tells a dead peer from a quiet one.
+
+The WebSocket binds loopback only. Reaching it from another machine is an SSH forward or a relay, never a public listener; the `tunnel` and `relay` modes of the `remote` row are those two (`/docs/remote-control-protocol#access-modes`).
+
+## Authentication [#authentication]
+
+The token rides in the connection's `?token=` query and is checked **in the handshake**, before any frame is read: a wrong or missing token is refused there, not answered frame by frame. A server started with neither `--token-env` nor `--allow-anonymous` refuses to start, so an open port is always something a deployment asked for.
+
+The token is a shared secret between the two applications, not a user credential. Nothing about it is written to the configuration: `remote`'s `token` option and this flag both read it from the environment, and `/docs/config-reference#plugin-options` records the option for the client side.
+
+## Protocol [#protocol]
+
+The frames are JSON-RPC 2.0, one object a line. The method names and the payloads are declared once, in `hanafubuki-agent-app-server-protocol`, and both sides depend on that crate — a rename breaks the client and the server at compile time rather than at a connection.
+
+### Client to server [#methods]
+
+| Method                                | Params                                                       | Result                          |
+| ------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
+| `initialize`                          | `cwd`, `protocolVersion`, `capabilities`, `clientInfo?`      | `serverInfo`, `protocolVersion` |
+| `session/create`                      | `mode?` (`default`/`plan`), `role?`                          | `sessionId`, `mode`, `role`     |
+| `session/resume`                      | `sessionId`                                                  | —                               |
+| `session/prompt`                      | `sessionId`, `contentBlocks`, `timeZone?`                    | `turnId`, `generation`          |
+| `session/steer`                       | `sessionId`, `text`                                          | `accepted`                      |
+| `session/cancel`                      | `sessionId`                                                  | —                               |
+| `session/events`                      | `sessionId`, `fromSequence?`                                 | the event batch                 |
+| `session/list`                        | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`      | the session page                |
+| `session/fork`                        | `sessionId`, `beforeTurnId?`, `atHead?`                      | `sessionId`, `restoredPrompt?`  |
+| `session/archive` / `session/restore` | `sessionId`                                                  | —                               |
+| `session/delete`                      | `sessionId`                                                  | —                               |
+| `session/working-directory/get`/`set` | `sessionId`, `path?`                                         | `cwd`                           |
+| `approval/answer`                     | `sessionId`, `turnId`, `generation`, `requestId`, `decision` | —                               |
+| `question/answer`                     | `sessionId`, `turnId`, `generation`, `requestId`, `answers`  | —                               |
+| `shutdown`                            | —                                                            | —                               |
+
+`session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`. `session/resume` restores a session without replaying it; what a reconnecting client missed is `session/events` with `fromSequence`.
+
+### Server to client [#notifications]
+
+| Notification      | Params                                   |
+| ----------------- | ---------------------------------------- |
+| `session.event`   | `sessionId`, `event`                     |
+| `session.status`  | `sessionId`, `status` (`idle`/`running`) |
+| `server.shutdown` | `reason?`                                |
+
+`event` is the `AgentEvent` `exec --json` writes, unchanged: the envelope (`sessionId`, `turnId`, `generation`, `sequence`, `activity`) and `kind`, whose `type` discriminates it (`/docs/json-events`). A client that already reads that stream reads this one.
+
+### Server requests [#requests]
+
+An approval or a question is a **request from the server**, which the client answers as its own call rather than as a reply:
+
+| Request            | Params                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `approval/request` | `sessionId`, `turnId`, `generation`, `requestId`, `action`, `offersAllowForSession`, `expiresAtMs` |
+| `question/ask`     | `sessionId`, `turnId`, `generation`, `requestId`, `questions`                                      |
+
+`approval/answer` carries `allow_once`, `allow_for_session` or `deny`. The client answers while the turn keeps waiting, so a person's decision takes as long as it takes and the connection stays readable meanwhile.
+
+A client declares in `initialize.capabilities` whether it answers approvals (`approvalRequests`) and questions (`userQuestions`). **A server asks nothing the client did not declare**: an approval the client cannot decide is refused at once rather than holding the turn until it expires, and a turn whose question nobody can answer is cancelled, as `exec` cancels its own. An answer that arrives after its request closed settles nothing.
+
+### Errors [#errors]
+
+`-32601` for a method this server does not have, `-32602` for params it cannot use — `data` names the field — and `-32603` when the method failed, with its message. A protocol version the two sides do not share is `-32010`, whose `data` gives both versions, so a client can say which side to upgrade instead of guessing.
+
+## Being driven [#being-driven]
+
+A connection's sessions are its own. The server registers every session its client created, forwards the events of those and no others, and refuses a call that names another connection's session rather than serving it. Two clients of one process therefore never see each other's work, and the sessions of the terminal interface are not reachable from either.
+
+### One machine, both roles [#both-roles]
+
+The server and the `remote` row are independent: one listens, the other dials. A process may do both, which is how the protocol is checked without a second machine:
+
+```sh
+# The server, on this machine.
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+```
+
+```toml
+# config.toml of the same machine: the client dials its own loopback port.
+[pluginOptions.remote]
+mode = "direct"
+url = "ws://127.0.0.1:8765"
+```
+
+### Two machines [#two-machines]
+
+```sh
+# On B: serve.
+hanafubuki-agent app-server --transport websocket --port 8765 --token-env APP_TOKEN
+```
+
+```toml
+# On A: drive B, through an SSH forward this side runs.
+[pluginOptions.remote]
+mode = "tunnel"
+url = "ws://127.0.0.1:8765"
+tunnelHost = "b-host"
+token = "…"
+```
+
+Both machines may do both at once, which gives each the other's sessions: A's connection drives B's sessions and B's drives A's, each its own set, and the two never cross.
+
+## What the model sees [#model]
+
+Nothing. The app-server registers no tool and contributes no context section: it is a carrier for the host API, and a client drives the Agent rather than asking it about itself. Exposing a peer's Agent to the model as tools is a plugin's decision, not this command's.
