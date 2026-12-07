@@ -4,7 +4,7 @@
 //! catalog's `hooks` actions; and the check at start for hooks that wait to
 //! be trusted.
 
-use hanafubuki_agent::{AgentError, AgentHandle, AgentHooks, HookTrust, SettingsActionRequest};
+use hanafubuki_agent::{AgentHandle, AgentHooks, HookTrust, SettingsActionRequest};
 use serde_json::{json, Map, Value};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -34,6 +34,7 @@ pub(crate) enum HooksReply {
 
 impl AgentBridge {
     pub(super) fn hooks_call(&mut self, call: HooksCall) -> Option<TurnUpdate> {
+        let backend = self.backend.clone();
         self.spawn(move |agent| async move {
             let check = call == HooksCall::Check;
             let written = match call {
@@ -53,9 +54,11 @@ impl AgentBridge {
                     trusted
                 }
             };
+            // The list is read from whichever Agent is driven, so a peer's
+            // hooks are shown after a call that changed them there.
             let listed = match written {
-                Ok(()) => agent.hooks_list().await,
-                Err(error) => Err(AgentError::InvalidInput(error)),
+                Ok(()) => backend.hooks_list().await,
+                Err(error) => Err(error),
             };
             let reply = match listed {
                 Ok(hooks) if check => match needing_review(&hooks) {
@@ -64,10 +67,7 @@ impl AgentBridge {
                 },
                 Ok(hooks) => HooksReply::Loaded(hooks),
                 Err(_) if check => return Ok(None),
-                Err(AgentError::FeatureUnavailable { reason, .. }) => {
-                    HooksReply::Failed(format!("hooks are unavailable: {reason}"))
-                }
-                Err(error) => HooksReply::Failed(error.to_string()),
+                Err(error) => HooksReply::Failed(error),
             };
             Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Hooks(reply)))))
         });

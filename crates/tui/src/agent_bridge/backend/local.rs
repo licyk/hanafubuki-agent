@@ -194,6 +194,15 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
+        Box::pin(async move {
+            self.agent
+                .hooks_list()
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn goal(
         &self,
         session_id: AgentSessionId,

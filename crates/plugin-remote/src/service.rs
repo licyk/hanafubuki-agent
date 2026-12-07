@@ -341,6 +341,12 @@ impl RemoteAgentService {
         .await
     }
 
+    /// The hooks the peer's files and plugins declare.
+    pub async fn hooks_list(&self) -> Result<Value, String> {
+        self.goal_call(protocol::method::METHOD_HOOKS_LIST, serde_json::json!({}))
+            .await
+    }
+
     /// The session's goal, if it has one; set, clear, pause and resume do
     /// what `/goal` does on this machine.
     pub async fn goal(&self, session_id: u64) -> Result<Value, String> {

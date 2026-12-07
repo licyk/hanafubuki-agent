@@ -28,6 +28,7 @@ pub const METHOD_PLUGINS_STATUS: &str = "plugins/status";
 pub const METHOD_SKILLS_LIST: &str = "skills/list";
 pub const METHOD_MCP_SNAPSHOT: &str = "mcp/snapshot";
 pub const METHOD_PACKAGES_STATUS: &str = "packages/status";
+pub const METHOD_HOOKS_LIST: &str = "hooks/list";
 pub const METHOD_GOAL_GET: &str = "goal/get";
 pub const METHOD_GOAL_SET: &str = "goal/set";
 pub const METHOD_GOAL_CLEAR: &str = "goal/clear";

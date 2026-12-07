@@ -6,6 +6,17 @@ use super::*;
 
 impl AppServer {
     /// The session's goal, if it has one.
+    /// The hooks the user's files and the plugins declare, which the hooks
+    /// browser shows and a new one is trusted through.
+    pub(super) async fn hooks_list(&mut self) -> Result<Value, RpcError> {
+        let hooks = self
+            .agent
+            .hooks_list()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(hooks)
+    }
+
     pub(super) async fn goal_get(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
         let session_id = self.known(params.session_id)?;

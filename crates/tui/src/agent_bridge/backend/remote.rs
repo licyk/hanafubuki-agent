@@ -200,6 +200,13 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
+        Box::pin(async move {
+            let hooks = self.service.hooks_list().await?;
+            serde_json::from_value(hooks).map_err(|error| error.to_string())
+        })
+    }
+
     fn goal(
         &self,
         session_id: AgentSessionId,

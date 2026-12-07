@@ -121,6 +121,9 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// The hooks the Agent's files and plugins declare.
+    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks>;
+
     /// The session's goal, if it has one.
     fn goal(
         &self,
