@@ -121,9 +121,12 @@ jobs:
       - name: Configure a Provider for the protocol tests
         shell: bash
         run: |
-          config="${RUNNER_TEMP:-/tmp}/hanafubuki-agent-config"
-          mkdir -p "$config/hanafubuki-agent"
-          cat > "$config/hanafubuki-agent/providers.toml" <<'TOML'
+          # `HANAFUBUKI_AGENT_HOME` is the directory the Agent reads its
+          # configuration from; `XDG_CONFIG_HOME` is not, and the two systems
+          # disagree about the default anyway.
+          home="${RUNNER_TEMP:-/tmp}/hanafubuki-agent-home"
+          mkdir -p "$home"
+          cat > "$home/providers.toml" <<'TOML'
           revision = 1
           defaultProviderId = "test-provider"
 
@@ -139,7 +142,7 @@ jobs:
           protocol = "responses"
           requestHeaders = []
           TOML
-          echo "XDG_CONFIG_HOME=$config" >> "$GITHUB_ENV"
+          echo "HANAFUBUKI_AGENT_HOME=$home" >> "$GITHUB_ENV"
       # The binary's own path, resolved by the shell that just built it: a
       # Windows runner's workspace is a `D:\` path, which the environment
       # variable would otherwise carry with its separators intact into Node

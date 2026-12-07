@@ -1,6 +1,8 @@
 // Modified from OpenAI Codex (Apache-2.0).
 
 use std::io::ErrorKind;
+#[cfg(windows)]
+use std::path::Path;
 
 use pretty_assertions::assert_eq;
 use tokio::io::AsyncReadExt;
