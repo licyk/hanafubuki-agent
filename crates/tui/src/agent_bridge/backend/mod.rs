@@ -309,6 +309,13 @@ pub(crate) trait AgentBackend: Send + Sync {
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// What is known of a model: one a session is switching to, named by its
+    /// Provider and id, or the one a session runs.
+    fn model_metadata(
+        &self,
+        model: hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams,
+    ) -> BackendFuture<'_, hanafubuki_agent::ModelMetadata>;
+
     /// Grants a plugin the permissions a person chose, and saves its
     /// settings, on the driven Agent.
     fn grant_package_permissions(

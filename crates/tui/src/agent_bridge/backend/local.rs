@@ -456,6 +456,24 @@ impl AgentBackend for Local {
         })
     }
 
+    fn model_metadata(
+        &self,
+        model: hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams,
+    ) -> BackendFuture<'_, hanafubuki_agent::ModelMetadata> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            match (model.session_id, model.provider_id, model.model) {
+                (Some(session_id), _, _) => agent
+                    .session_model_metadata(AgentSessionId::new(session_id))
+                    .map_err(|error| error.to_string()),
+                (None, Some(provider_id), Some(model)) => {
+                    agent.model_metadata(&provider_id, &model).await
+                }
+                _ => Err("a model is named by a session, or by its Provider and id".to_string()),
+            }
+        })
+    }
+
     fn grant_package_permissions(
         &self,
         id: String,

@@ -39,6 +39,34 @@ impl RemoteAgentService {
         .await
     }
 
+    /// What the peer knows of a model, by its Provider and id.
+    pub async fn model_metadata(&self, provider_id: &str, model: &str) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "providerId": provider_id, "model": model });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MODEL_METADATA,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// What the peer knows of the model a session runs.
+    pub async fn session_model_metadata(&self, session_id: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_MODEL_METADATA,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
     /// Grants a peer plugin the permissions a person chose.
     pub async fn grant_package_permissions(
         &self,

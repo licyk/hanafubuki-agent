@@ -2,9 +2,7 @@
 //! model, which the efforts offered are drawn from, and the session's
 //! effort set, or stepped a level (Alt+, and Alt+.).
 
-use hanafubuki_agent::{
-    AgentHandle, AgentSessionRuntimeSnapshot, ModelMetadata, ModelReasoningEffort,
-};
+use hanafubuki_agent::{AgentSessionRuntimeSnapshot, ModelMetadata, ModelReasoningEffort};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::model_facts::{step_effort, EffortStep};
@@ -39,34 +37,39 @@ impl AgentBridge {
     pub(super) fn effort_call(&mut self, call: EffortCall) -> Result<(), String> {
         let session = self.current()?;
         match call {
-            EffortCall::List => self.spawn(move |agent| async move {
-                let selected = session.selected_model();
-                let metadata = selected_model_metadata(&agent, &session).await?;
-                Ok(Some(AgentReply::Update(Box::new(
-                    TurnUpdate::EffortChoices(EffortChoices {
-                        model: selected.model,
-                        current: selected.reasoning_effort,
-                        metadata,
-                    }),
-                ))))
-            }),
+            EffortCall::List => {
+                let backend = self.backend.clone();
+                self.spawn(move |agent| async move {
+                    let _ = &agent;
+                    let selected = session.selected_model();
+                    let metadata = selected_model_metadata(&*backend, &session).await?;
+                    Ok(Some(AgentReply::Update(Box::new(
+                        TurnUpdate::EffortChoices(EffortChoices {
+                            model: selected.model,
+                            current: selected.reasoning_effort,
+                            metadata,
+                        }),
+                    ))))
+                })
+            }
             EffortCall::Set(effort) => {
                 let backend = self.backend.clone();
                 self.spawn(move |_agent| async move { set_effort(backend, session, effort).await })
             }
             EffortCall::Step { raise } => {
                 let backend = self.backend.clone();
-                self.spawn(move |agent| async move {
+                self.spawn(move |_| async move {
                     // Steps sent quicker than they are set (a key held) race:
                     // the one refused for a stale revision steps again from the
                     // effort the other set.
                     let mut attempts = 0;
+                    let reader = backend.clone();
                     loop {
-                        let session = agent
-                            .snapshot(session.id)
-                            .map_err(|error| error.to_string())?;
+                        // The session is the driven Agent's, so each attempt
+                        // reads the effort it now holds from there.
+                        let session = reader.read_snapshot(session.id).await?;
                         let selected = session.selected_model();
-                        let known = selected_model_metadata(&agent, &session)
+                        let known = selected_model_metadata(&*reader, &session)
                             .await?
                             .known_reasoning();
                         let current = selected
@@ -93,20 +96,29 @@ impl AgentBridge {
     }
 }
 
+/// What is known of the model `session` would run: the one it is switching
+/// to, or its own. The facts are the driven Agent's, since they are what its
+/// turns are sized and reasoned with.
 pub(super) async fn selected_model_metadata(
-    agent: &AgentHandle,
+    backend: &dyn super::backend::AgentBackend,
     session: &AgentSessionRuntimeSnapshot,
 ) -> Result<ModelMetadata, String> {
-    if let Some(selected) = &session.pending_selection {
-        if selected.model != session.model || selected.provider_id != session.provider_id {
-            return agent
-                .model_metadata(&selected.provider_id, &selected.model)
-                .await;
-        }
-    }
-    agent
-        .session_model_metadata(session.id)
-        .map_err(|error| error.to_string())
+    use hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams;
+    let switching = session.pending_selection.as_ref().filter(|selected| {
+        selected.model != session.model || selected.provider_id != session.provider_id
+    });
+    let params = match switching {
+        Some(selected) => ModelMetadataParams {
+            provider_id: Some(selected.provider_id.clone()),
+            model: Some(selected.model.clone()),
+            session_id: None,
+        },
+        None => ModelMetadataParams {
+            session_id: Some(session.id.value()),
+            ..ModelMetadataParams::default()
+        },
+    };
+    backend.model_metadata(params).await
 }
 
 async fn set_effort(

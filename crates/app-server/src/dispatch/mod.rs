@@ -132,6 +132,7 @@ impl AppServer {
             method::METHOD_SESSION_PERMISSION_MODES => self.permission_modes(params).await,
             method::METHOD_PERMISSIONS_APPROVE => self.approve_denial(params),
             method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
+            method::METHOD_MODEL_METADATA => self.model_metadata(params).await,
             method::METHOD_ROLES_LIST => self.roles(),
             method::METHOD_ADVISOR_STATUS => self.advisor_status(params),
             method::METHOD_ADVISOR_STATS => self.advisor_stats().await,

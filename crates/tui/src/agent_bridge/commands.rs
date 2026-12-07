@@ -189,19 +189,29 @@ impl AgentBridge {
             }
             AgentCommand::Status => {
                 let session = self.current()?;
-                self.spawn(move |agent| async move {
-                    // The session's own mode, else the configured one.
-                    let permission_mode = match agent
-                        .session_permission_mode(session.id)
-                        .map_err(|error| error.to_string())?
-                    {
-                        Some(mode) => mode,
-                        None => agent.settings_view().await?.settings.permission_mode,
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    // Everything `/status` reports is the driven Agent's.
+                    let modes = backend.permission_modes(session.id).await?;
+                    let permission_mode = match modes.permission.as_deref() {
+                        Some(mode) => {
+                            serde_json::from_value(serde_json::Value::String(mode.to_string()))
+                                .map_err(|error| {
+                                    format!("the permission mode was not read: {error}")
+                                })?
+                        }
+                        None => backend.settings_view().await?.settings.permission_mode,
                     };
-                    let registry = agent.provider_registry_snapshot().await?;
-                    let roots = agent.workspace_roots()?.into_vec();
+                    let registry = backend.provider_registry().await?;
+                    let roots = backend
+                        .workspace_roots(Some(session.id))
+                        .await?
+                        .into_iter()
+                        .collect::<Vec<_>>();
+                    // The session's own mode, else the configured one.
                     let selected = session.selected_model();
-                    let metadata = super::effort::selected_model_metadata(&agent, &session).await?;
+                    let metadata =
+                        super::effort::selected_model_metadata(&*backend, &session).await?;
                     let provider = registry
                         .providers
                         .iter()
@@ -210,9 +220,10 @@ impl AgentBridge {
                             || selected.provider_id.clone(),
                             |provider| provider.display_name.clone(),
                         );
+                    let advisor = backend.advisor_status(session.id).await?;
                     Ok(Some(AgentReply::Update(Box::new(
                         TurnUpdate::StatusReport(Box::new(StatusReport {
-                            advisor: agent.advisor_session_status(session.id),
+                            advisor,
                             session,
                             provider,
                             permission_mode,
@@ -539,9 +550,11 @@ impl AgentBridge {
         let session_id = self
             .session_id
             .ok_or_else(|| "there is no session yet".to_string())?;
-        self.agent
-            .snapshot(session_id)
-            .map_err(|error| error.to_string())
+        // The session is the driven Agent's, so it is read where it runs.
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.read_snapshot(session_id).await
+        })
     }
 }
 

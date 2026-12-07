@@ -5,7 +5,7 @@
 use super::*;
 use hanafubuki_agent_app_server_protocol::payload::{
     MemoryContributionParams, MemoryContributionResult, MemoryResetParams, MemoryResetResult,
-    PackageGrantParams, PackageSettingsParams, ReviewStartParams, RoleChoice,
+    ModelMetadataParams, PackageGrantParams, PackageSettingsParams, ReviewStartParams, RoleChoice,
 };
 
 impl AppServer {
@@ -260,6 +260,35 @@ impl AppServer {
             })
             .collect();
         to_value(roles)
+    }
+
+    /// What is known of a model, by its Provider and id or by the session
+    /// that runs it.
+    pub(super) async fn model_metadata(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: ModelMetadataParams = decode(params)?;
+        let metadata = match (params.session_id, params.provider_id, params.model) {
+            (Some(session_id), _, _) => {
+                let session_id = self.known(session_id)?;
+                self.agent
+                    .session_model_metadata(session_id)
+                    .map_err(|error| RpcError::internal(error.to_string()))?
+            }
+            (None, Some(provider_id), Some(model)) => self
+                .agent
+                .model_metadata(&provider_id, &model)
+                .await
+                .map_err(RpcError::internal)?,
+            _ => {
+                return Err(RpcError::invalid_params(
+                    "sessionId",
+                    "a model is named by a session, or by its Provider and id".to_string(),
+                ))
+            }
+        };
+        to_value(metadata)
     }
 
     /// Grants a plugin the permissions a person chose.

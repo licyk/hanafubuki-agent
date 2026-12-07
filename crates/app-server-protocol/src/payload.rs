@@ -543,3 +543,18 @@ pub struct PackageSettingsParams {
     pub id: String,
     pub settings: serde_json::Value,
 }
+
+/// `model/metadata`: what is known of one model, named either by its
+/// Provider and id (a model a session is switching to) or by the session that
+/// runs it (the facts its own model was learned with). Exactly one of the two
+/// forms is used.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelMetadataParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<u64>,
+}

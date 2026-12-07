@@ -547,6 +547,26 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn model_metadata(
+        &self,
+        model: hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams,
+    ) -> BackendFuture<'_, hanafubuki_agent::ModelMetadata> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let answer = match (model.session_id, model.provider_id, model.model) {
+                (Some(session_id), _, _) => {
+                    let peer = self.peer_of(AgentSessionId::new(session_id))?;
+                    service.session_model_metadata(peer).await?
+                }
+                (None, Some(provider_id), Some(model)) => {
+                    service.model_metadata(&provider_id, &model).await?
+                }
+                _ => return Err("a model is named by a session, or by its Provider and id".into()),
+            };
+            decode(answer)
+        })
+    }
+
     fn grant_package_permissions(
         &self,
         id: String,
