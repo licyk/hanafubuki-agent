@@ -133,6 +133,8 @@ impl AppServer {
             method::METHOD_PERMISSIONS_APPROVE => self.approve_denial(params),
             method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
             method::METHOD_ROLES_LIST => self.roles(),
+            method::METHOD_ADVISOR_STATUS => self.advisor_status(params),
+            method::METHOD_ADVISOR_STATS => self.advisor_stats().await,
             method::METHOD_MEMORY_STATUS => self.memory_status(),
             method::METHOD_MEMORY_CONTRIBUTION => self.memory_contribution(params),
             method::METHOD_MEMORY_SET_CONTRIBUTION => self.memory_set_contribution(params),

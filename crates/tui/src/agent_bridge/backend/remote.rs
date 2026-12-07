@@ -547,6 +547,19 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn advisor_status(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AdvisorSessionStatus>> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move { decode(service.advisor_status(peer?).await?) })
+    }
+
+    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent::AdvisorStats> {
+        let service = self.service.clone();
+        Box::pin(async move { decode(service.advisor_stats().await?) })
+    }
+
     fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
         let service = self.service.clone();
         Box::pin(async move { decode(service.memory_status().await?) })

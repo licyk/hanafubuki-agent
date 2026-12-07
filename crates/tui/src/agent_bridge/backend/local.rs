@@ -456,6 +456,23 @@ impl AgentBackend for Local {
         })
     }
 
+    fn advisor_status(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AdvisorSessionStatus>> {
+        let status = self.agent.advisor_session_status(session_id);
+        Box::pin(async move { Ok(status) })
+    }
+
+    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent::AdvisorStats> {
+        Box::pin(async move {
+            self.agent
+                .advisor_stats()
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn read_snapshot(
         &self,
         session_id: AgentSessionId,

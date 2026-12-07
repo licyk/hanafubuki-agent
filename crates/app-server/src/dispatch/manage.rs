@@ -262,6 +262,24 @@ impl AppServer {
         to_value(roles)
     }
 
+    /// What the advisor holds for a session, which `/status` and the status
+    /// line report.
+    pub(super) fn advisor_status(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        to_value(self.agent.advisor_session_status(session_id))
+    }
+
+    /// The advisor's retained outcomes, which `/advisor stats` writes out.
+    pub(super) async fn advisor_stats(&mut self) -> Result<Value, RpcError> {
+        let stats = self
+            .agent
+            .advisor_stats()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(stats)
+    }
+
     /// The memory store's status, which the Memory tab reports.
     pub(super) fn memory_status(&mut self) -> Result<Value, RpcError> {
         to_value(self.agent.memory_status().map_err(RpcError::internal)?)

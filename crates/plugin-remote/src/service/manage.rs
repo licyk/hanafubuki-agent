@@ -39,6 +39,32 @@ impl RemoteAgentService {
         .await
     }
 
+    /// What the peer's advisor holds for a session.
+    pub async fn advisor_status(&self, session_id: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_ADVISOR_STATUS,
+            serde_json::json!({ "sessionId": session_id }),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The peer's advisor's retained outcomes.
+    pub async fn advisor_stats(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_ADVISOR_STATS,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
     /// The peer's memory store's status.
     pub async fn memory_status(&self) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

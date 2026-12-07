@@ -82,6 +82,12 @@ impl AgentBridge {
         // A peer's background work is the peer's own, and this machine cannot
         // ask its status (`background_status` below); everything else the
         // line shows travels with the session.
+        let advisor = super::workspace::block_on_backend(&self.agent, {
+            let backend = self.backend.clone();
+            move || async move { backend.advisor_status(session_id).await }
+        })
+        .ok()
+        .flatten();
         let snapshot = super::workspace::block_on_backend(&self.agent, {
             let backend = self.backend.clone();
             move || async move { backend.read_snapshot(session_id).await }
@@ -112,7 +118,7 @@ impl AgentBridge {
             background
         };
         Some(TurnUpdate::SessionStatus(Box::new(SessionStatus {
-            advisor: self.agent.advisor_session_status(session_id),
+            advisor,
             session_id,
             agent_label: match snapshot.origin {
                 Some(hanafubuki_agent::AgentSessionOrigin::Side) => "Side conversation".to_string(),

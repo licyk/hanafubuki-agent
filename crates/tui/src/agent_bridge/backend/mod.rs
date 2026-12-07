@@ -301,6 +301,13 @@ pub(crate) trait AgentBackend: Send + Sync {
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// What the advisor holds for the session, and its retained outcomes.
+    fn advisor_status(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AdvisorSessionStatus>>;
+    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent::AdvisorStats>;
+
     /// The memory store's status, and a session's contribution to it, which
     /// the Memory tab reports and changes.
     fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus>;
