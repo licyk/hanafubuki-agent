@@ -59,10 +59,28 @@ pub struct AppServer {
     /// The documents this connection follows, by the id it gave them. They
     /// live as long as the connection, which is the client's own scope.
     watches: std::collections::BTreeMap<String, hanafubuki_agent::AgentWorkspaceWatch>,
+    /// Where each session's events go now, shared by every connection of this
+    /// process: a turn outlives the one that started it.
+    routes: Arc<crate::Routes>,
+    /// This connection's own number, which is what a route is compared to.
+    connection: u64,
 }
 
 impl AppServer {
     pub fn new(agent: Arc<AgentApplicationService>, options: AppServerOptions) -> Self {
+        Self::over(agent, options, Arc::new(crate::Routes::new()), 1)
+    }
+
+    /// The server over one connection of a process that has more than one.
+    /// `routes` is shared: a session another connection takes over is where
+    /// its events go from then on. `connection` tells this one's routes from
+    /// that one's.
+    pub fn over(
+        agent: Arc<AgentApplicationService>,
+        options: AppServerOptions,
+        routes: Arc<crate::Routes>,
+        connection: u64,
+    ) -> Self {
         Self {
             agent,
             options,
@@ -72,6 +90,8 @@ impl AppServer {
             outbound: None,
             stop: false,
             watches: std::collections::BTreeMap::new(),
+            routes,
+            connection,
         }
     }
 
@@ -95,6 +115,9 @@ impl AppServer {
             }
         }
         carrier_task.abort();
+        // The connection is over: its sessions have nobody to send to until a
+        // reconnecting client takes them back over.
+        self.routes.release(self.connection);
         Ok(())
     }
 
@@ -221,7 +244,7 @@ impl AppServer {
             .create_session(mode, params.role)
             .await
             .map_err(RpcError::internal)?;
-        self.sessions.insert(snapshot.id);
+        self.hold(snapshot.id);
         to_value(SessionCreateResult {
             session_id: snapshot.id.value(),
             mode: mode_name(snapshot.mode).to_string(),
@@ -325,7 +348,7 @@ impl AppServer {
                 format!("no session {} to resume: {error}", params.session_id),
             )
         })?;
-        self.sessions.insert(session_id);
+        self.hold(session_id);
         // What the client missed, so taking a session over and catching up is
         // one call rather than three.
         let after = params
@@ -580,12 +603,8 @@ impl AppServer {
     /// Where a turn's events go. A turn is only started once a carrier is
     /// serving, so the sender is there; the fallback keeps the type total.
     fn sink(&self) -> Arc<dyn AgentEventSink> {
-        let outbound = match &self.outbound {
-            Some(outbound) => outbound.clone(),
-            None => tokio::sync::mpsc::unbounded_channel().0,
-        };
         EventForwarder::new(
-            outbound,
+            self.routes.clone(),
             self.sessions.clone(),
             self.pending.clone(),
             self.capabilities.clone(),
@@ -601,6 +620,16 @@ impl AppServer {
             ));
         }
         Ok(AgentSessionId::new(session_id))
+    }
+
+    /// Takes `session_id` on this connection: it is this connection's to
+    /// drive, and its events go here from now on.
+    fn hold(&mut self, session_id: AgentSessionId) {
+        self.sessions.insert(session_id);
+        if let Some(outbound) = &self.outbound {
+            self.routes
+                .hold(session_id.value(), self.connection, outbound.clone());
+        }
     }
 
     fn status(&self, session_id: u64, status: SessionStatus) {

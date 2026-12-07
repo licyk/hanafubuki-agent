@@ -67,7 +67,7 @@ impl AppServer {
                 .map_err(RpcError::internal)?;
             (outcome.session.id, Some(outcome.restored_prompt))
         };
-        self.sessions.insert(forked);
+        self.hold(forked);
         to_value(SessionForkResult {
             session_id: forked.value(),
             restored_prompt,
@@ -203,7 +203,7 @@ impl AppServer {
             .agent
             .edit_from_turn(session_id, parse_turn(&params.turn_id)?)
             .map_err(RpcError::internal)?;
-        self.sessions.insert(edited.session.id);
+        self.hold(edited.session.id);
         to_value(edited)
     }
 }

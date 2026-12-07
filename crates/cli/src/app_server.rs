@@ -67,10 +67,17 @@ async fn websocket(
         token,
         max_connections: args.max_connections,
     };
+    let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
+    let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let listing = listen(listening_options, move |carrier| {
         let service = service.clone();
+        // The routes belong to the process, not to a connection: a turn
+        // outlives the connection that started it, so a client that reconnects
+        // and takes a session over is where the rest of that turn goes.
+        let routes = routes.clone();
+        let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
-            let mut server = AppServer::new(service, options());
+            let mut server = AppServer::over(service, options(), routes, connection);
             server.serve(carrier).await
         }
     })

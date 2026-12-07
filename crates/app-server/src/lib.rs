@@ -15,10 +15,12 @@
 mod approval;
 pub mod dispatch;
 mod registry;
+mod routes;
 mod sink;
 pub mod transport;
 
 pub use approval::Pending;
 pub use dispatch::{AppServer, AppServerOptions};
 pub use registry::Sessions;
+pub use routes::Routes;
 pub use sink::EventForwarder;

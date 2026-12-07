@@ -24,7 +24,11 @@ use tokio::sync::mpsc::UnboundedSender;
 /// session idle, so a client that only follows statuses knows when to stop
 /// waiting.
 pub struct EventForwarder {
-    outbound: UnboundedSender<Frame>,
+    /// Where each session's events go *now*. A turn outlives the connection
+    /// that started it, so this cannot be that connection's channel: a client
+    /// that reconnects and takes the session over is where the rest of the
+    /// turn belongs.
+    routes: Arc<super::Routes>,
     sessions: Arc<super::Sessions>,
     pending: Arc<super::Pending>,
     capabilities: Arc<Mutex<ClientCapabilities>>,
@@ -36,20 +40,30 @@ pub struct EventForwarder {
 
 impl EventForwarder {
     pub fn new(
-        outbound: UnboundedSender<Frame>,
+        routes: Arc<super::Routes>,
         sessions: Arc<super::Sessions>,
         pending: Arc<super::Pending>,
         capabilities: Arc<Mutex<ClientCapabilities>>,
         agent: Arc<hanafubuki_agent::AgentApplicationService>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            outbound,
+            routes,
             sessions,
             pending,
             capabilities,
             agent,
             next_request: Arc::new(Mutex::new(0)),
         })
+    }
+
+    /// This session's outbound, wherever it goes now.
+    ///
+    /// Not restricted to `self.connection`: a turn outlives the connection
+    /// that started it, so its sink must be able to reach the connection that
+    /// has taken the session over. What keeps two connections apart is the
+    /// table — a session has one route — not this check.
+    fn outbound_of(&self, session_id: u64) -> Option<UnboundedSender<Frame>> {
+        self.routes.route(session_id).map(|(outbound, _)| outbound)
     }
 }
 
@@ -81,9 +95,18 @@ impl AgentEventSink for EventForwarder {
             session_id,
             event: serde_json::json!(&event),
         });
+        // No connection holds the session, so there is nobody to tell. The
+        // history store keeps the event, and whoever takes the session over is
+        // handed it by `session/resume`.
+        let Some(outbound) = self.outbound_of(session_id) else {
+            if ended {
+                self.sessions.idle(session_id);
+            }
+            return;
+        };
         match params.map(|params| Frame::notification(METHOD_SESSION_EVENT, Some(params))) {
             Ok(frame) => {
-                if self.outbound.send(frame).is_err() {
+                if outbound.send(frame).is_err() {
                     // The connection is gone; the turn's own end still
                     // reaches the history store, which is authoritative.
                     return;
@@ -101,9 +124,7 @@ impl AgentEventSink for EventForwarder {
                 status: SessionStatus::Idle,
             };
             if let Ok(params) = serde_json::to_value(status) {
-                let _ = self
-                    .outbound
-                    .send(Frame::notification(METHOD_SESSION_STATUS, Some(params)));
+                let _ = outbound.send(Frame::notification(METHOD_SESSION_STATUS, Some(params)));
             }
         }
     }
@@ -138,12 +159,13 @@ impl EventForwarder {
             offers_allow_for_session: request.offers_allow_for_session,
             expires_at_ms: u64::try_from(request.expires_at_ms).unwrap_or(u64::MAX),
         };
+        let Some(outbound) = self.outbound_of(session_id) else {
+            return;
+        };
         let id = self.next_id();
         match serde_json::to_value(params) {
             Ok(params) => {
-                let _ =
-                    self.outbound
-                        .send(Frame::request(id, METHOD_APPROVAL_REQUEST, Some(params)));
+                let _ = outbound.send(Frame::request(id, METHOD_APPROVAL_REQUEST, Some(params)));
             }
             Err(error) => log::debug!("an approval could not be encoded: {error}"),
         }
@@ -173,12 +195,13 @@ impl EventForwarder {
             request_id,
             questions: serde_json::to_value(&request.questions).unwrap_or(serde_json::Value::Null),
         };
+        let Some(outbound) = self.outbound_of(session_id) else {
+            return;
+        };
         let id = self.next_id();
         match serde_json::to_value(params) {
             Ok(params) => {
-                let _ = self
-                    .outbound
-                    .send(Frame::request(id, METHOD_QUESTION_ASK, Some(params)));
+                let _ = outbound.send(Frame::request(id, METHOD_QUESTION_ASK, Some(params)));
             }
             Err(error) => log::debug!("a question could not be encoded: {error}"),
         }
