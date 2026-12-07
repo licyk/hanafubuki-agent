@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use hanafubuki_agent_config::{
     AgentSettings, PluginOptionSchema, PluginOptionsSettings, ResolvedPluginOptions, SettingKind,
-    SettingSpec, SettingValue,
+    SettingPicker, SettingSpec, SettingValue,
 };
 use hanafubuki_agent_plugin_execution::{
     COMMAND_TIMEOUT_MINUTES_LIMITS, DEFAULT_COMMAND_TIMEOUT_MINUTES,
@@ -210,6 +210,7 @@ fn remote_option_schema() -> PluginOptionSchema {
         },
         SettingSpec {
             summary: "The provider the peer's runtime serves".to_string(),
+            picker: Some(SettingPicker::Provider),
             default: Some(SettingValue::Text(String::new())),
             ..SettingSpec::new(
                 "provider",
@@ -223,6 +224,9 @@ fn remote_option_schema() -> PluginOptionSchema {
         },
         SettingSpec {
             summary: "The model the peer's runtime serves".to_string(),
+            picker: Some(SettingPicker::Model {
+                provider_key: "provider".into(),
+            }),
             default: Some(SettingValue::Text(String::new())),
             ..SettingSpec::new(
                 "model",

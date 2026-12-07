@@ -228,3 +228,42 @@ fn a_click_selects_a_tab_and_a_row_and_a_second_click_toggles_it() {
     harness.pump_until_screen_shows("Saved");
     assert!(harness.config_file().contains("generateMemories = false"));
 }
+
+/// The `remote` row's peer provider and model are the repository's own
+/// choices: a Provider row offers the Providers, and the model after it the
+/// models that Provider serves.
+#[test]
+fn the_remote_rows_provider_and_model_open_the_repository_pickers() {
+    let listing = || FakeListing::ok(r#"{"data":[{"id":"peer-model","context_window":200000}]}"#);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let peer = runtime.block_on(hanafubuki_agent::test_support::FakeServer::with_listings(
+        Vec::new(),
+        vec![listing()],
+    ));
+    let mut harness = Harness::listing(Vec::new(), TranscriptMode::Owned, |config| {
+        hanafubuki_agent::test_support::add_test_provider(
+            config,
+            "peer",
+            "Peer Provider",
+            &peer.base_url,
+        )
+    });
+    harness.type_and_submit("/config pluginOptions.remote");
+    harness.pump_until_screen_shows("Endpoint");
+    harness.select_setting("Provider");
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Peer Provider");
+    harness.key(KeyCode::Down);
+    harness.key(KeyCode::Enter);
+    harness.pump_until("the peer's provider is saved", |harness| {
+        harness.config_file().contains(r#"provider = "peer""#)
+    });
+    harness.select_setting("Model");
+    harness.key(KeyCode::Enter);
+    let screen = harness.pump_until_screen_shows("peer-model");
+    assert!(screen.contains("200K"), "{screen}");
+    harness.key(KeyCode::Enter);
+    harness.pump_until("the peer's model is saved", |harness| {
+        harness.config_file().contains(r#"model = "peer-model""#)
+    });
+}

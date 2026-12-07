@@ -67,3 +67,29 @@ fn a_rows_schema_covers_every_key_its_configuration_reads() {
         }
     }
 }
+
+/// The remote row names a provider and a model, so the settings center
+/// offers the repository's own pickers for them: the model's list is the
+/// provider the row names, as the advisor's is.
+#[test]
+fn the_remote_rows_provider_and_model_use_the_pickers() {
+    let descriptor = agent_plugin_descriptors()
+        .into_iter()
+        .find(|descriptor| descriptor.name == "remote")
+        .expect("the remote row has a descriptor");
+    let option = |key: &str| {
+        descriptor
+            .options
+            .iter()
+            .flat_map(|schema| schema.options.iter())
+            .find(|option| option.key == key)
+            .unwrap_or_else(|| panic!("the remote row has `{key}`"))
+    };
+    assert_eq!(option("provider").picker, Some(SettingPicker::Provider));
+    assert_eq!(
+        option("model").picker,
+        Some(SettingPicker::Model {
+            provider_key: "provider".into()
+        })
+    );
+}
