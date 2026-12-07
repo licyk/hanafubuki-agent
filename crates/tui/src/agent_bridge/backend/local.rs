@@ -23,6 +23,10 @@ impl Local {
 }
 
 impl AgentBackend for Local {
+    fn is_remote(&self) -> bool {
+        false
+    }
+
     fn label(&self) -> String {
         "local".to_string()
     }

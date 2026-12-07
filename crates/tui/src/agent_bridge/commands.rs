@@ -354,6 +354,7 @@ impl AgentBridge {
         let worktree = self.pending_worktree.take();
         let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
+        let backend_is_remote = self.backend.is_remote();
         self.agent.runtime().handle().spawn(async move {
             let reply = match new_session(backend.clone(), model, role).await {
                 Ok(session) => {
@@ -369,8 +370,18 @@ impl AgentBridge {
                             app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(failed)));
                         }
                     }
+                    // A worktree is this machine's file system: a peer's
+                    // session runs where the peer is, so it is not bound to
+                    // one here.
                     if let Some(path) = worktree {
-                        if let Err(error) = agent.worktree_bind(path.clone(), session.id).await {
+                        if backend_is_remote {
+                            app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(
+                                "a worktree is this machine's; a remote session runs on the peer"
+                                    .to_string(),
+                            )));
+                        } else if let Err(error) =
+                            agent.worktree_bind(path.clone(), session.id).await
+                        {
                             let failed = format!(
                                 "the session was not bound to the worktree {}: {error}",
                                 path.display()

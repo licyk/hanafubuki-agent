@@ -32,6 +32,11 @@ pub(crate) type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Str
 
 /// What the interface asks of whichever Agent it drives.
 pub(crate) trait AgentBackend: Send + Sync {
+    /// Whether this backend drives a peer rather than this machine's Agent.
+    /// What a caller asks before using something only this machine has — a
+    /// worktree, a local document.
+    fn is_remote(&self) -> bool;
+
     /// What the header says about it.
     fn label(&self) -> String;
 

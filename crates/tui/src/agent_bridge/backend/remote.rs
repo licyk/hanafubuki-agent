@@ -76,6 +76,10 @@ impl Remote {
 pub(crate) const REMOTE_ID_BASE: u64 = 1_000_000_000;
 
 impl AgentBackend for Remote {
+    fn is_remote(&self) -> bool {
+        true
+    }
+
     fn label(&self) -> String {
         format!("remote {}", self.service.url())
     }
