@@ -21,6 +21,7 @@
 //! [`AgentReply`].
 
 mod agents;
+pub(crate) mod backend;
 mod background;
 mod catalog;
 mod center_reads;
@@ -268,7 +269,12 @@ pub(crate) struct AgentBridge {
     mention_search: Arc<std::sync::atomic::AtomicU64>,
     /// The standalone runtime, which moves the working directory (`/cd`).
     runtime: Arc<AgentRuntime>,
+    /// This machine's Agent. It stays while the calls below are moved onto
+    /// `backend`, which is where a remote session's go.
     agent: AgentHandle,
+    /// Where the session the interface drives lives: this machine's Agent, or
+    /// one the `remote` row reaches.
+    backend: Arc<dyn backend::AgentBackend>,
     slot: AgentSlot,
     /// The session the interface drives, once there is one.
     session_id: Option<AgentSessionId>,
@@ -329,6 +335,7 @@ impl AgentBridge {
             mention_search: Default::default(),
             slot: runtime.slot().clone(),
             runtime,
+            backend: Arc::new(backend::Local::new(agent.clone())),
             agent,
             session_id: None,
             model,
@@ -438,18 +445,23 @@ impl AgentBridge {
                     return answered;
                 }
                 let turn = self.turn?;
-                self.agent
-                    .resolve_approval(
-                        turn.session_id,
-                        turn.turn_id,
-                        turn.generation,
-                        request_id,
-                        decision,
-                    )
-                    .err()
-                    .map(|error| {
-                        TurnUpdate::Error(format!("the approval was not answered: {error}"))
-                    })
+                // The answer may go to a peer, so it is sent as a call and
+                // its refusal comes back as a reply rather than here.
+                let backend = self.backend.clone();
+                self.spawn_with(move |runtime| async move {
+                    let _ = runtime;
+                    backend
+                        .resolve_approval(
+                            turn.session_id,
+                            turn.turn_id,
+                            turn.generation,
+                            request_id,
+                            decision,
+                        )
+                        .await
+                        .map_err(|error| format!("the approval was not answered: {error}"))
+                });
+                None
             }
             Op::UserInputAnswer {
                 request_id,
@@ -460,16 +472,21 @@ impl AgentBridge {
                     Err(answers) => answers,
                 };
                 let turn = self.turn?;
-                self.agent
-                    .resolve_user_input(
-                        turn.session_id,
-                        turn.turn_id,
-                        turn.generation,
-                        request_id,
-                        answers,
-                    )
-                    .err()
-                    .map(|error| TurnUpdate::Error(format!("the answer was not taken: {error}")))
+                let backend = self.backend.clone();
+                self.spawn_with(move |runtime| async move {
+                    let _ = runtime;
+                    backend
+                        .resolve_user_input(
+                            turn.session_id,
+                            turn.turn_id,
+                            turn.generation,
+                            request_id,
+                            answers,
+                        )
+                        .await
+                        .map_err(|error| format!("the answer was not taken: {error}"))
+                });
+                None
             }
             Op::Command(command) => self.command(command),
         }
@@ -618,6 +635,24 @@ impl AgentBridge {
                 Err(message) => {
                     app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(message)))
                 }
+            }
+        });
+    }
+
+    /// Runs a call that needs no handle of its own — a backend's, which may
+    /// be a peer's — on this process's runtime, reporting a refusal as a
+    /// reply. The runtime is given so a caller can spawn what it must.
+    fn spawn_with<F, Fut>(&self, call: F)
+    where
+        F: FnOnce(Arc<tokio::runtime::Handle>) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let app_event_tx = self.app_event_tx.clone();
+        let handle = self.agent.runtime().handle();
+        let runtime = Arc::new(handle.clone());
+        handle.spawn(async move {
+            if let Err(message) = call(runtime).await {
+                app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(message)));
             }
         });
     }
