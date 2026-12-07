@@ -8,6 +8,16 @@ impl AppServer {
     /// The session's goal, if it has one.
     /// The hooks the user's files and the plugins declare, which the hooks
     /// browser shows and a new one is trusted through.
+    /// What `/review` offers on the peer: its branches, commits and so on.
+    pub(super) async fn review_targets(&mut self) -> Result<Value, RpcError> {
+        let targets = self
+            .agent
+            .review_targets()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(targets)
+    }
+
     pub(super) async fn hooks_list(&mut self) -> Result<Value, RpcError> {
         let hooks = self
             .agent

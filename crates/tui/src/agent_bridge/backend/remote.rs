@@ -200,6 +200,13 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
+        Box::pin(async move {
+            let targets = self.service.review_targets().await?;
+            serde_json::from_value(targets).map_err(|error| error.to_string())
+        })
+    }
+
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
         Box::pin(async move {
             let hooks = self.service.hooks_list().await?;

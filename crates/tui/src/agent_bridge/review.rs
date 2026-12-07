@@ -57,14 +57,9 @@ impl AgentBridge {
         let reply = match call {
             ReviewCall::Open => match self.reviewable() {
                 Ok(_) => {
-                    self.spawn(|agent| async move {
-                        let targets = match agent.review_targets().await {
-                            Ok(targets) => Ok(targets),
-                            Err(AgentError::FeatureUnavailable { reason, .. }) => {
-                                return Ok(Some(reply(ReviewReply::Failed(unavailable(reason)))))
-                            }
-                            Err(error) => Err(error.to_string()),
-                        };
+                    let backend = self.backend.clone();
+                    self.spawn(move |_agent| async move {
+                        let targets = backend.review_targets().await;
                         Ok(Some(reply(ReviewReply::Ready(targets))))
                     });
                     return None;

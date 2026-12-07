@@ -341,6 +341,15 @@ impl RemoteAgentService {
         .await
     }
 
+    /// What `/review` offers on the peer.
+    pub async fn review_targets(&self) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_REVIEW_TARGETS,
+            serde_json::json!({}),
+        )
+        .await
+    }
+
     /// The hooks the peer's files and plugins declare.
     pub async fn hooks_list(&self) -> Result<Value, String> {
         self.goal_call(protocol::method::METHOD_HOOKS_LIST, serde_json::json!({}))
