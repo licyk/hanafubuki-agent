@@ -100,13 +100,26 @@ async fn initialize(url: &str) -> Result<serde_json::Value, String> {
         .send(Message::Text(line.into()))
         .await
         .map_err(|error| error.to_string())?;
-    let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
-        .await
-        .map_err(|_| "the server did not answer".to_string())?
-        .ok_or_else(|| "the server closed".to_string())?
-        .map_err(|error| error.to_string())?;
-    let Message::Text(text) = message else {
-        return Err("the server sent something that is not a frame".to_string());
+    // The server pings on its own schedule, so the first message is not
+    // necessarily the answer: control frames are answered and skipped.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let text = loop {
+        let message = tokio::time::timeout_at(deadline, socket.next())
+            .await
+            .map_err(|_| "the server did not answer".to_string())?
+            .ok_or_else(|| "the server closed".to_string())?
+            .map_err(|error| error.to_string())?;
+        match message {
+            Message::Text(text) => break text,
+            Message::Ping(payload) => {
+                socket
+                    .send(Message::Pong(payload))
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
+            Message::Close(_) => return Err("the server closed".to_string()),
+            _ => {}
+        }
     };
     let frame: serde_json::Value =
         serde_json::from_str(text.as_str()).map_err(|error| error.to_string())?;

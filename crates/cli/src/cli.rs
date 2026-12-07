@@ -156,6 +156,22 @@ pub(crate) enum Command {
     /// Serves this Agent to another application over the app-server
     /// protocol: frames on standard input and output, or on a WebSocket.
     AppServer(AppServerArgs),
+    /// Drives another Agent through this one's `remote` row: the endpoint
+    /// `[pluginOptions.remote]` names, one prompt, and its events.
+    Remote(RemoteArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct RemoteArgs {
+    /// The prompt to put to the peer; `-`, or none with standard input not a
+    /// terminal, reads standard input.
+    pub(crate) prompt: Option<String>,
+    /// The role the peer's new session takes.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) role: Option<String>,
+    /// The peer's session to drive, instead of creating one.
+    #[arg(long, value_name = "ID")]
+    pub(crate) session: Option<u64>,
 }
 
 #[derive(Debug, Args)]

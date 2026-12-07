@@ -13,6 +13,7 @@ mod mcp;
 mod memory;
 mod plugins;
 mod providers;
+mod remote;
 mod roles;
 mod sessions;
 mod skills;
@@ -51,6 +52,7 @@ fn main() -> ExitCode {
         Some(Command::Doctor { online }) => doctor::run(global, online),
         Some(Command::Update { check, force }) => update::run(global, check, force),
         Some(Command::AppServer(args)) => app_server::run(global, args).map(|()| SUCCESS),
+        Some(Command::Remote(args)) => remote::run(global, args),
     };
     match result {
         Ok(code) => ExitCode::from(code),
