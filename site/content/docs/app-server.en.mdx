@@ -54,7 +54,7 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | ------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `initialize`                                | `cwd`, `protocolVersion`, `capabilities`, `clientInfo?`      | `serverInfo`, `protocolVersion`                                                                            |
 | `session/create`                            | `mode?` (`default`/`plan`), `role?`                          | `sessionId`, `mode`, `role`                                                                                |
-| `session/resume`                            | `sessionId`                                                  | —                                                                                                          |
+| `session/resume`                            | `sessionId`, `fromSequence?`                                 | the session's snapshot, the events since `fromSequence`, and the next sequence                             |
 | `session/prompt`                            | `sessionId`, `contentBlocks`, `timeZone?`                    | `turnId`, `generation`                                                                                     |
 | `session/steer`                             | `sessionId`, `text`                                          | `accepted`                                                                                                 |
 | `session/cancel`                            | `sessionId`                                                  | —                                                                                                          |
@@ -113,7 +113,11 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | `packages/set-settings`                     | `id`, `settings`                                             | —                                                                                                          |
 | `shutdown`                                  | —                                                            | —                                                                                                          |
 
-`session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`. `session/resume` restores a session without replaying it; what a reconnecting client missed is `session/events` with `fromSequence`.
+`session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`.
+
+`session/resume` is how a client takes a session back over after its connection dropped. A peer's turns do not stop because a client went away: the session lives in the Agent, and the connection only carried the view of it. Resuming answers with the snapshot as it now is, the events since `fromSequence` — so a client catches up and rejoins a turn it never saw start — and the sequence the next event will carry. A session the server does not have is `-32602` rather than a resume that succeeds and leaves the client to discover the session is gone.
+
+The client reconnects on its own (`reconnectDelaySeconds`), and once a connection stands it resumes every session it was driving from the last sequence it handed on. It also says so in the interface: a dropped connection is not the end of the work, only of the view.
 
 ### Server to client [#notifications]
 

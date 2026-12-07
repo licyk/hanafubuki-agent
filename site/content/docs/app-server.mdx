@@ -113,7 +113,11 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 | `packages/set-settings`                     | `id`、`settings`                                             | —                                                            |
 | `shutdown`                                  | —                                                            | —                                                            |
 
-`session/prompt` 回答的是**回执**，不是回合的结果：回合继续跑，并通过 `session.event` 报告。`session/resume` 只恢复会话，不重放历史；重连的客户端错过了什么，用 `session/events` 带 `fromSequence` 读。
+`session/prompt` 回答的是**回执**，不是回合的结果：回合继续跑，并通过 `session.event` 报告。
+
+`session/resume` 是客户端在连接断开后**把会话接回来**的方式。对端的回合不会因为客户端离开而停止：会话活在 Agent 里，连接只承载了对它的**视图**。resume 的应答带回它现在的快照、`fromSequence` 之后的事件（于是客户端一次调用就能补齐，并重新加入一个它没看见开始的回合），以及下一个事件将用的序号。服务端没有这个会话时是 `-32602`，而不是「resume 成功、让客户端自己去发现会话已经不在」。
+
+客户端会自行重连（`reconnectDelaySeconds`）；连接重新站住后，它把自己驱动过的每个会话，从最后交出去的序号起逐个 resume。界面上也会说：连接断开不是工作的结束，只是视图的结束。
 
 ### 服务端 → 客户端 [#notifications]
 
