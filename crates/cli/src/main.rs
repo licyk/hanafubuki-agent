@@ -5,6 +5,7 @@ mod agent;
 mod app_server;
 mod cli;
 mod config;
+mod daemon;
 mod doctor;
 mod exec;
 mod exit;
@@ -53,6 +54,7 @@ fn main() -> ExitCode {
         Some(Command::Doctor { online }) => doctor::run(global, online),
         Some(Command::Update { check, force }) => update::run(global, check, force),
         Some(Command::AppServer(args)) => app_server::run(global, args).map(|()| SUCCESS),
+        Some(Command::Daemon(args)) => daemon::run(global, args).map(|()| SUCCESS),
         Some(Command::Remote(args)) => remote::run(global, args),
     };
     match result {

@@ -64,11 +64,12 @@ pub use roles::{
 };
 pub use sections::{config_sections, SettingState, SettingsGroup, SettingsSection};
 pub use settings::{
-    AgentBackgroundCompactionSettings, AgentCompactionSettings, AgentCompactionStrategy,
-    AgentHierarchicalCompactionSettings, AgentMemorySettings, AgentModelDiscovery,
-    AgentModelMetadataSettings, AgentPermissionMode, AgentSandboxMode, AgentSandboxWorkspaceWrite,
-    AgentSettings, AgentSettingsPatch, AgentWebSearchProvider, AgentWindowsSandbox,
-    AgentWindowsSettings, MAX_AGENT_DISABLED_PLUGINS, MAX_AGENT_PLUGIN_NAME_BYTES,
+    AgentAppServerSettings, AgentBackgroundCompactionSettings, AgentCompactionSettings,
+    AgentCompactionStrategy, AgentHierarchicalCompactionSettings, AgentMemorySettings,
+    AgentModelDiscovery, AgentModelMetadataSettings, AgentPermissionMode, AgentSandboxMode,
+    AgentSandboxWorkspaceWrite, AgentSettings, AgentSettingsPatch, AgentWebSearchProvider,
+    AgentWindowsSandbox, AgentWindowsSettings, MAX_AGENT_DISABLED_PLUGINS,
+    MAX_AGENT_PLUGIN_NAME_BYTES,
 };
 pub use standalone::{
     AgentLogLevel, AgentNetworkSettings, AgentStandaloneSettings, AgentStandaloneSettingsPatch,

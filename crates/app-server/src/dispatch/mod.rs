@@ -56,6 +56,10 @@ pub struct AppServer {
     outbound: Option<UnboundedSender<Frame>>,
     /// Set once the client asks the server to stop.
     stop: bool,
+    /// The whole process's stop, when this connection is one of many: asking
+    /// this connection to stop ends it, and asking the process ends all of
+    /// them.
+    shutdown: Option<Arc<crate::ShutdownSignal>>,
     /// The documents this connection follows, by the id it gave them. They
     /// live as long as the connection, which is the client's own scope.
     watches: std::collections::BTreeMap<String, hanafubuki_agent::AgentWorkspaceWatch>,
@@ -81,6 +85,19 @@ impl AppServer {
         routes: Arc<crate::Routes>,
         connection: u64,
     ) -> Self {
+        Self::over_process(agent, options, routes, connection, None)
+    }
+
+    /// [`Self::over`], for a connection of a process that must be told when
+    /// the whole process is asked to end: `shutdown` carries that request to
+    /// whoever owns the listener.
+    pub fn over_process(
+        agent: Arc<AgentApplicationService>,
+        options: AppServerOptions,
+        routes: Arc<crate::Routes>,
+        connection: u64,
+        shutdown: Option<Arc<crate::ShutdownSignal>>,
+    ) -> Self {
         Self {
             agent,
             options,
@@ -89,6 +106,7 @@ impl AppServer {
             capabilities: Arc::new(Mutex::new(ClientCapabilities::default())),
             outbound: None,
             stop: false,
+            shutdown,
             watches: std::collections::BTreeMap::new(),
             routes,
             connection,
@@ -597,6 +615,12 @@ impl AppServer {
 
     fn shutdown(&mut self) -> Result<Value, RpcError> {
         self.stop = true;
+        // A process that serves many connections has to be told as a whole
+        // that it is ending: `stop` alone ends this connection, and the next
+        // one would be served as if nothing happened.
+        if let Some(signal) = self.shutdown.as_ref() {
+            signal.notify();
+        }
         Ok(Value::Object(serde_json::Map::new()))
     }
 

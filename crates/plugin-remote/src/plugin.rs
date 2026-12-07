@@ -48,7 +48,13 @@ pub fn remote_plugin(
             let connection = service.clone();
             spawn_scoped_worker(&ctx, "remote-connection", move |cancellation| async move {
                 loop {
-                    let _ = connection.connect().await;
+                    // A connection that fails is logged once per attempt: a
+                    // silent retry loop looks exactly like a peer that never
+                    // answers, and the reason it failed is the only thing
+                    // that tells the two apart.
+                    if let Err(error) = connection.connect().await {
+                        log::warn!("the remote row could not connect: {error}");
+                    }
                     // The read loop owns the socket from here; this worker
                     // only retries until a connection stands and again after
                     // one is lost.

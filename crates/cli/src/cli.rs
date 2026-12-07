@@ -162,6 +162,9 @@ pub(crate) enum Command {
     /// Serves this Agent to another application over the app-server
     /// protocol: frames on standard input and output, or on a WebSocket.
     AppServer(AppServerArgs),
+    /// Starts, stops or reports the app-server daemon: one server on this
+    /// machine, reached by a host at its control socket.
+    Daemon(DaemonArgs),
     /// Drives another Agent through this one's `remote` row: the endpoint
     /// `[pluginOptions.remote]` names, one prompt, and its events.
     Remote(RemoteArgs),
@@ -203,6 +206,29 @@ pub(crate) struct AppServerArgs {
     /// How many connections may stand at once.
     #[arg(long, default_value_t = 16)]
     pub(crate) max_connections: usize,
+    /// The path the socket transport listens on; the daemon's own when unset.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) socket_path: Option<std::path::PathBuf>,
+}
+
+/// `daemon`: the app-server one process serves every host on this machine
+/// from.
+#[derive(Debug, Args)]
+pub(crate) struct DaemonArgs {
+    #[command(subcommand)]
+    pub(crate) command: DaemonCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum DaemonCommand {
+    /// Starts the daemon unless one is already running.
+    Start,
+    /// Asks the running daemon to stop; a turn in flight is not interrupted.
+    Stop,
+    /// Stops the daemon and starts it again.
+    Restart,
+    /// Reports whether a daemon is running, and what it is.
+    Status,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -212,6 +238,8 @@ pub(crate) enum AppServerTransport {
     Stdio,
     /// A WebSocket on a loopback port.
     Websocket,
+    /// A Unix domain socket, which a host on this machine connects to.
+    Socket,
 }
 
 #[derive(Debug, Args)]

@@ -59,6 +59,55 @@ where
 /// what the server reads.
 pub struct ChannelSource(pub(crate) tokio::sync::mpsc::UnboundedReceiver<Message>);
 
+/// A byte stream, as a local socket carries: one message holds whatever one
+/// read returned, and the protocol's own decoder finds the frames in it.
+pub(crate) struct StreamSource<S>(pub(crate) S);
+
+impl<S> FrameSource for StreamSource<S>
+where
+    S: tokio::io::AsyncRead + Unpin + Send,
+{
+    fn next(&mut self) -> Pin<Box<dyn std::future::Future<Output = Option<Message>> + Send + '_>> {
+        Box::pin(async move {
+            use tokio::io::AsyncReadExt;
+            let mut buffer = vec![0u8; 64 * 1024];
+            match self.0.read(&mut buffer).await {
+                Ok(0) | Err(_) => None,
+                Ok(read) => {
+                    buffer.truncate(read);
+                    Some(Message::Binary(buffer.into()))
+                }
+            }
+        })
+    }
+}
+
+/// The writing half of the same stream.
+pub(crate) struct StreamSink<S>(pub(crate) S);
+
+impl<S> FrameSink for StreamSink<S>
+where
+    S: tokio::io::AsyncWrite + Unpin + Send,
+{
+    fn send(
+        &mut self,
+        message: Message,
+    ) -> Pin<Box<dyn std::future::Future<Output = bool> + Send + '_>> {
+        Box::pin(async move {
+            use tokio::io::AsyncWriteExt;
+            let bytes = match message {
+                Message::Text(text) => text.as_str().as_bytes().to_vec(),
+                Message::Binary(bytes) => bytes.to_vec(),
+                _ => return true,
+            };
+            match self.0.write_all(&bytes).await {
+                Ok(()) => self.0.flush().await.is_ok(),
+                Err(_) => false,
+            }
+        })
+    }
+}
+
 impl FrameSource for ChannelSource {
     fn next(&mut self) -> Pin<Box<dyn std::future::Future<Output = Option<Message>> + Send + '_>> {
         Box::pin(async move { self.0.recv().await })

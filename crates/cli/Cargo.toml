@@ -16,6 +16,7 @@ path = "src/main.rs"
 hanafubuki-agent.workspace = true
 hanafubuki-agent-app-server.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
+hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-websocket-auth.workspace = true
 hanafubuki-agent-tui.workspace = true
 # `update`, the check at launch and the prompt.

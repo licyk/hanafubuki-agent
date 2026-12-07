@@ -12,6 +12,7 @@ hanafubuki-agent.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
+hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-websocket-auth.workspace = true
 log.workspace = true
 parking_lot.workspace = true

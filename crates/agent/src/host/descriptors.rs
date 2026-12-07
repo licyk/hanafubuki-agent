@@ -315,14 +315,15 @@ fn tunnel_options() -> Vec<SettingSpec> {
     vec![
         SettingSpec {
             summary: "How the peer is reached: `direct` connects to the endpoint, `tunnel` \
-                      runs an SSH forward to it, `relay` connects to a frame relay there"
+                      runs an SSH forward to it, `relay` connects to a frame relay there, \
+                      `socket` opens this machine's control socket at the path `url` names"
                 .to_string(),
             default: Some(SettingValue::Text("direct".to_string())),
             ..SettingSpec::new(
                 "mode",
                 "Access mode",
                 SettingKind::Choice {
-                    values: ["direct", "tunnel", "relay"]
+                    values: ["direct", "tunnel", "relay", "socket"]
                         .into_iter()
                         .map(|value| SettingChoice::new(value, value))
                         .collect(),

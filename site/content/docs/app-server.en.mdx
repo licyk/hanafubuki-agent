@@ -56,6 +56,23 @@ Two modes, and a server started with neither refuses to start:
 
 Both are shared secrets between the two applications, not user credentials. Nothing about them is written to the configuration: `remote`'s `token` option and these flags read the material from a file or the environment, and `/docs/config-reference#plugin-options` records the client side.
 
+## The daemon [#daemon]
+
+A host on this machine should not start the Agent: it should connect to one that is already there. `app-server daemon` keeps one process, reached at a control socket, and any number of hosts connect to it.
+
+```sh
+hanafubuki-agent daemon start     # idempotent: says so when one is already up
+hanafubuki-agent daemon status    # one initialize over the socket
+hanafubuki-agent daemon stop      # asks the process to end; a running turn is not interrupted
+hanafubuki-agent daemon restart
+```
+
+- **The socket is the access control.** It lives in a directory only this user can traverse (`0700`, and the socket itself `0600`), so a daemon asks for no token: nothing else can reach the path. `direct`, `relay` and `tunnel` are the modes for a peer across a machine; `socket` is the mode for one at a path.
+- **A turn outlives its client.** A host that disconnects does not stop the work; it reconnects and takes the session back over with `session/resume` (`/docs/app-server#authentication` covers the credential, which a socket does not need).
+- **`stop` ends the process, not the connection.** A server that served many connections would otherwise end the caller's and serve the next one as if nothing had happened.
+
+**An idle daemon can end itself.** `[appServer]` (`/docs/config-reference#app-server`) sets how long it waits and whether a standing connection alone keeps it up. A turn that is running always does — the point of the daemon is that work survives its client, and a timer that killed it would undo exactly that.
+
 ## Protocol [#protocol]
 
 The frames are JSON-RPC 2.0, one object a line. The method names and the payloads are declared once, in `hanafubuki-agent-app-server-protocol`, and both sides depend on that crate — a rename breaks the client and the server at compile time rather than at a connection.

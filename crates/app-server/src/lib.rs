@@ -16,6 +16,7 @@ mod approval;
 pub mod dispatch;
 mod registry;
 mod routes;
+mod shutdown;
 mod sink;
 pub mod transport;
 
@@ -23,4 +24,5 @@ pub use approval::Pending;
 pub use dispatch::{AppServer, AppServerOptions};
 pub use registry::Sessions;
 pub use routes::Routes;
+pub use shutdown::ShutdownSignal;
 pub use sink::EventForwarder;

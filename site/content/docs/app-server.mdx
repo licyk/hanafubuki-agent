@@ -56,6 +56,23 @@ WebSocket 默认只绑 `127.0.0.1:8765`；`--bind` 可以改。绑到非回环�
 
 两者都是两个应用之间的共享密钥，不是用户凭据。它们不写进配置：`remote` 的 `token` 选项与此处的 flag 都从文件或环境变量取材料，客户端一侧的选项记录在[配置参考](/docs/config-reference#plugin-options)。
 
+## 守护进程 [#daemon]
+
+本机的宿主不该去启动 Agent，而该连一个已经在那里的。`app-server daemon` 维持一个进程，经由控制 socket 提供访问，任意多个宿主连上来。
+
+```sh
+hanafubuki-agent daemon start     # 幂等：已在跑就直说
+hanafubuki-agent daemon status    # 经由 socket 问一次 initialize
+hanafubuki-agent daemon stop      # 请进程结束；正在跑的回合不会被打断
+hanafubuki-agent daemon restart
+```
+
+- **socket 本身就是访问控制。** 它待在一个只有本用户能穿过的目录里（`0700`，socket 本身 `0600`），所以守护进程不要求 token：没有别的东西能到达这个路径。`direct`、`relay`、`tunnel` 是跨机器对端的方式，`socket` 是同机路径的方式。
+- **回合比它的客户端活得久。** 宿主断开不会停止工作；它重新连上并用 `session/resume` 把会话接回来（凭据见[鉴权](/docs/app-server#authentication)，socket 不需要它）。
+- **`stop` 结束的是进程，不是连接。** 否则服务过多条连接的服务端只会结束调用方那一条，然后像什么都没发生一样继续服务下一个。
+
+**闲置的守护进程可以自己结束。** `[appServer]`（[配置参考](/docs/config-reference#app-server)）设置它等多久，以及仅凭一条连接是否足以让它继续。正在跑的回合永远足以——守护进程存在的意义就是工作能活过客户端，一个把它杀掉的计时器恰好毁掉这一点。
+
 ## 协议 [#protocol]
 
 帧是 JSON-RPC 2.0，一行一个对象。方法名与载荷只在一处声明，即 `hanafubuki-agent-app-server-protocol`，两边都依赖这个 crate——改一个名字会让客户端与服务端同时在编译期失败，而不是在连接时失败。

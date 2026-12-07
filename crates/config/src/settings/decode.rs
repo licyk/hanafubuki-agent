@@ -54,6 +54,7 @@ pub(crate) fn decode_settings(
         &defaults.web_fetch_resolve_through_proxy,
         no_rule,
     );
+    let app_server = crate::settings::app_server::decode(&mut read);
     let compaction = decode_compaction(&mut read, &defaults.compaction);
     let model_metadata = read.read("modelMetadata", &defaults.model_metadata, no_rule);
     let fields = read.fields();
@@ -61,6 +62,7 @@ pub(crate) fn decode_settings(
     let marketplaces = decode_marketplaces(fields, &defaults.marketplaces);
     let plugin_options = decode_plugin_options(&mut read, &defaults.plugin_options, layer);
     AgentSettings {
+        app_server,
         permission_mode,
         sandbox_mode,
         sandbox_workspace_write,

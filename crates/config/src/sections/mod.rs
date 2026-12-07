@@ -147,6 +147,7 @@ fn sections() -> Vec<SettingsSection> {
 fn agent_sections() -> Vec<SettingsSection> {
     vec![
         settings::general_section(),
+        settings::app_server::section(),
         sandbox::section(),
         memory::section(),
         web::section(),

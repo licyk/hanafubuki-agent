@@ -112,6 +112,48 @@ pub(crate) struct Live {
     pub(crate) _tunnel: Option<crate::tunnel::TunnelLease>,
 }
 
+/// A peer on this machine at its control socket: the same frames, over a
+/// byte stream rather than a WebSocket message stream.
+async fn connect_over_socket(
+    path: &str,
+    config: &RemoteConfig,
+    decider: Arc<dyn ApprovalDecider>,
+    answerer: Arc<dyn QuestionAnswerer>,
+    cancellation: hanafubuki_agent_contracts::CancellationToken,
+    channels: crate::channel::Channels,
+) -> Result<Live, String> {
+    let stream = hanafubuki_agent_local_socket::UnixStream::connect(path)
+        .await
+        .map_err(|error| format!("the socket at {path} was not reached: {error}"))?;
+    let (source, sink) = tokio::io::split(stream);
+    let (outbound, mut outbound_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    tokio::spawn(async move {
+        let mut sink = crate::frames::StreamSink(sink);
+        while let Some(message) = outbound_rx.recv().await {
+            if !sink.send(message).await {
+                return;
+            }
+        }
+    });
+    let shared = Arc::new(Shared::new(channels));
+    let writer = Writer { outbound };
+    {
+        let shared = shared.clone();
+        let writer = writer.clone();
+        drop(tokio::spawn(async move {
+            let mut source = crate::frames::StreamSource(source);
+            read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
+        }));
+    }
+    let server = initialize(&shared, &writer, config).await?;
+    Ok(Live {
+        shared,
+        writer,
+        server,
+        _tunnel: None,
+    })
+}
+
 /// Opens `url`, runs `initialize`, and starts the read loop. `tunnel` is the
 /// lease the connection is made through, if any.
 pub(crate) async fn connect(
@@ -123,6 +165,12 @@ pub(crate) async fn connect(
     tunnel: Option<crate::tunnel::TunnelLease>,
     channels: crate::channel::Channels,
 ) -> Result<Live, String> {
+    // A peer on this machine is reached at a path, not a WebSocket: the
+    // socket's directory is what bounds access, so nothing is authenticated
+    // beyond being able to open it.
+    if config.mode == crate::config::RemoteMode::Socket {
+        return connect_over_socket(url, config, decider, answerer, cancellation, channels).await;
+    }
     // The credential rides in the handshake's `Authorization` header, which
     // is why the request is built rather than left to `connect_async(&url)`.
     let (stream, _) = tokio_tungstenite::connect_async(request_for(url, config)?)

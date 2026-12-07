@@ -3,6 +3,7 @@
 //! for another leaves the protocol as it is.
 
 pub mod memory;
+pub mod socket;
 pub mod stdio;
 pub mod websocket;
 

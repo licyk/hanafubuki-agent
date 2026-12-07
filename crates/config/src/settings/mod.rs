@@ -14,6 +14,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::plugin_options::PluginOptionsSettings;
 use crate::sections::{check_specs, described, SettingsGroup, SettingsSection};
 
+pub(crate) mod app_server;
+pub use app_server::AgentAppServerSettings;
 pub(crate) mod compaction;
 mod decode;
 pub(crate) mod memory;
@@ -35,6 +37,8 @@ pub use web::AgentWebSearchProvider;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettings {
+    /// `[appServer]`: when the daemon ends itself.
+    pub app_server: app_server::AgentAppServerSettings,
     pub permission_mode: AgentPermissionMode,
     /// What the commands the model runs can reach. `None` is the
     /// platform's default (`hanafubuki_agent_sandbox::platform_default_mode`),
@@ -90,6 +94,7 @@ impl AgentSettings {
 impl Default for AgentSettings {
     fn default() -> Self {
         Self {
+            app_server: crate::settings::app_server::AgentAppServerSettings::default(),
             // The most restrictive mode, so an unreadable mode never grants
             // more than the user chose.
             permission_mode: AgentPermissionMode::Manual,

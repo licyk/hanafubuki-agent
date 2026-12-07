@@ -32,6 +32,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                     .await
                 }
                 AppServerTransport::Websocket => websocket(service, args).await,
+                AppServerTransport::Socket => socket(service, args).await,
             }
         })
     })
@@ -84,6 +85,132 @@ async fn websocket(
     // The listener runs until the process stops; a signal ends it there.
     std::future::pending::<()>().await;
     Ok(())
+}
+
+/// A Unix domain socket on this machine, serving every connection it accepts
+/// until the process is stopped. Its directory is this user's alone, which is
+/// what stands in for a credential: nothing else can reach the path.
+async fn socket(service: Arc<AgentApplicationService>, args: AppServerArgs) -> Result<(), String> {
+    // What the idle check reads: the Agent (for a turn still running) and how
+    // many connections stand.
+    let idle_agent = service.clone();
+    let path = args
+        .socket_path
+        .clone()
+        .unwrap_or_else(crate::daemon::socket_path);
+    let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
+    let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    // A host that asks the daemon to stop ends the process, not only its own
+    // connection: the next connection would otherwise be served as if
+    // nothing had happened.
+    let shutdown = hanafubuki_agent_app_server::ShutdownSignal::new();
+    let stopping = shutdown.clone();
+    let listening = hanafubuki_agent_app_server::transport::socket::listen(path, move |carrier| {
+        let service = service.clone();
+        // The routes belong to the process: a turn outlives the connection
+        // that started it, so a host that reconnects and takes a session over
+        // is where the rest of that turn goes.
+        let routes = routes.clone();
+        let shutdown = shutdown.clone();
+        let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        async move {
+            let mut server =
+                AppServer::over_process(service, options(), routes, connection, Some(shutdown));
+            server.serve(carrier).await
+        }
+    })
+    .await?;
+    eprintln!("app-server listening on {}", listening.path.display());
+    let bound = listening.path.clone();
+    // A daemon asked to end itself when nothing is happening waits for both
+    // an empty machine and no connection; anything else — a signal, or a
+    // `shutdown` over the socket — ends it at once.
+    let settings = idle_settings(&idle_agent).await?;
+    let idle_connections = listening.standing.clone();
+    let idle = idle_exit(settings, idle_agent, idle_connections);
+    // The idle clock runs beside the stop request: whichever happens first
+    // ends the process, and the clock is pinned so `select!` polls it rather
+    // than consuming it.
+    let mut idle = idle.map(Box::pin);
+    let stopping = Box::pin(stopping.wait());
+    tokio::select! {
+        _ = stopping => {}
+        _ = async {
+            match idle.as_mut() {
+                Some(idle) => idle.await,
+                // No clock was configured: this arm never fires, which is
+                // what leaves only the stop request.
+                None => std::future::pending().await,
+            }
+        } => log_idle_exit(),
+    }
+    listening.stop();
+    // The rendezvous path is a socket, not a record: a daemon that is gone
+    // leaves nothing behind for the next one to trip over.
+    let _ = std::fs::remove_file(&bound);
+    Ok(())
+}
+
+/// The `[appServer]` settings, as the Agent's configuration resolved them.
+async fn idle_settings(
+    agent: &Arc<AgentApplicationService>,
+) -> Result<hanafubuki_agent::AgentAppServerSettings, String> {
+    let view = agent.settings_view().await?;
+    Ok(view.settings.app_server)
+}
+
+/// When a daemon that nothing is asking anything should end itself, when the
+/// configuration asks for that at all.
+///
+/// The condition is checked afresh on every tick: a turn that started while
+/// the clock ran — or a connection that arrived — resets it, so the daemon
+/// never ends while something is happening. A turn already running is the one
+/// thing that always holds it up, which is what keeps the "a turn outlives
+/// its client" property from being undone by a timer.
+fn idle_exit(
+    settings: hanafubuki_agent::AgentAppServerSettings,
+    agent: Arc<AgentApplicationService>,
+    connections: hanafubuki_agent_app_server::transport::socket::Standing,
+) -> Option<impl std::future::Future<Output = ()>> {
+    let idle_for = settings.idle_exit()?;
+    let needs_no_connections = settings.idle_exit_when_no_connections;
+    Some(async move {
+        loop {
+            tokio::time::sleep(idle_for).await;
+            // Re-checked after the wait rather than before it: the point of
+            // the timer is to fire when the machine went quiet, not to fire
+            // an interval later regardless.
+            if needs_no_connections && connections.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+                continue;
+            }
+            if turn_running(&agent) {
+                continue;
+            }
+            return;
+        }
+    })
+}
+
+/// Whether any session of this Agent is in the middle of a turn.
+fn turn_running(agent: &AgentApplicationService) -> bool {
+    let Ok(page) = agent.list_sessions_page(hanafubuki_agent::AgentSessionListRequest {
+        page_size: 200,
+        ..Default::default()
+    }) else {
+        // A machine whose sessions cannot be read has no turn this daemon can
+        // see running, and a daemon that can never end is worse than one that
+        // ends: the next `start` brings it back.
+        return false;
+    };
+    page.sessions.iter().any(|session| {
+        session
+            .latest_turn_phase
+            .is_some_and(|phase| !phase.is_terminal())
+    })
+}
+
+fn log_idle_exit() {
+    log::info!("the app-server daemon exited: nothing was running and nothing was connected");
 }
 
 fn options() -> AppServerOptions {

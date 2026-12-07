@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 hanafubuki-agent-app-server-protocol.workspace = true
+hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-foundation.workspace = true
 futures-util.workspace = true

@@ -50,6 +50,10 @@ pub enum RemoteMode {
     Tunnel,
     /// Through a frame relay at `url`, which forwards to the peer.
     Relay,
+    /// To a peer on this machine at its control socket, named by `url` as a
+    /// path. The socket's directory is what bounds access, so no token is
+    /// sent.
+    Socket,
 }
 
 impl RemoteMode {
@@ -59,6 +63,7 @@ impl RemoteMode {
             "direct" => Some(Self::Direct),
             "tunnel" => Some(Self::Tunnel),
             "relay" => Some(Self::Relay),
+            "socket" => Some(Self::Socket),
             _ => None,
         }
     }
@@ -69,6 +74,7 @@ impl RemoteMode {
             Self::Direct => "direct",
             Self::Tunnel => "tunnel",
             Self::Relay => "relay",
+            Self::Socket => "socket",
         }
     }
 }
@@ -84,7 +90,8 @@ impl<'de> Deserialize<'de> for RemoteMode {
         let name = String::deserialize(deserializer)?;
         Ok(Self::parse(&name).unwrap_or_else(|| {
             log::warn!(
-                "the remote mode `{name}` is not one of direct, tunnel or relay; direct is used"
+                "the remote mode `{name}` is not one of direct, tunnel, relay or socket; \
+                 direct is used"
             );
             Self::Direct
         }))

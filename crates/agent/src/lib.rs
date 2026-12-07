@@ -223,8 +223,8 @@ use std::path::Path;
 /// and the standalone Agent layers.
 pub use hanafubuki_agent_config::{
     config_sections, parse_config_value, write_atomic, AgentAgentsGrouping, AgentAlternateScreen,
-    AgentBackgroundCompactionSettings, AgentCompactionSettings, AgentCompactionStrategy,
-    AgentConfig, AgentConfigProblem, AgentConfigRecovery, AgentDirs,
+    AgentAppServerSettings, AgentBackgroundCompactionSettings, AgentCompactionSettings,
+    AgentCompactionStrategy, AgentConfig, AgentConfigProblem, AgentConfigRecovery, AgentDirs,
     AgentHierarchicalCompactionSettings, AgentImageInputPolicy, AgentInputCapabilitiesSettings,
     AgentLogLevel, AgentMemorySettings, AgentModelDiscovery, AgentModelImageInput,
     AgentModelMetadataSettings, AgentModelOverrideSettings, AgentModelPolicySettings,
