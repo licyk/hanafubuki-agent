@@ -280,9 +280,13 @@ impl AgentBridge {
         &self,
         request: AgentSessionListRequest,
     ) -> Result<AgentSessionPage, String> {
-        self.agent
-            .list_sessions_page(request)
-            .map_err(|error| format!("the sessions were not listed: {error}"))
+        // The picker lists the sessions of the Agent being driven: a peer's
+        // session is the one a reconnecting client needs to find.
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.list_sessions(request).await
+        })
+        .map_err(|error| format!("the sessions were not listed: {error}"))
     }
 
     /// The interface's preferences (`[tui]`); the defaults when the
@@ -474,10 +478,46 @@ impl AgentBridge {
         &self,
         session_id: AgentSessionId,
     ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
-        let mut opened = self
-            .agent
-            .open_session(session_id, self.page_size)
-            .map_err(|error| format!("the session was not opened: {error}"))?;
+        // The session is the driven Agent's: its transcript and the snapshot
+        // that describes it are read there, so a peer's session opens the way
+        // this machine's does.
+        // This machine's Agent opens a session through the facade, which is
+        // one call and loads it; a peer is asked to resume it, then read.
+        let mut opened = if !self.backend.is_remote() {
+            self.agent
+                .open_session(session_id, self.page_size)
+                .map_err(|error| format!("the session was not opened: {error}"))?
+        } else {
+            let backend = self.backend.clone();
+            let page_size = self.page_size;
+            let (transcript, runtime) =
+                super::workspace::block_on_backend(&self.agent, move || async move {
+                    // A session the Agent has not touched since it started is on
+                    // disk, and reading it before it is loaded fails; this is the
+                    // load. On a peer it is `session/resume`, which is also what
+                    // makes the session this connection's.
+                    backend.load_session(session_id, page_size).await?;
+                    let page = backend
+                        .transcript_page(AgentTranscriptPageRequest {
+                            session_id,
+                            page_size,
+                            cursor: None,
+                            direction: hanafubuki_agent::AgentHistorySortDirection::Descending,
+                            through_revision: None,
+                        })
+                        .await?;
+                    let runtime = backend.read_snapshot(session_id).await?;
+                    Ok((page, runtime))
+                })
+                .map_err(|error| format!("the session was not opened: {error}"))?;
+            let next_event_sequence = runtime.next_event_sequence;
+            hanafubuki_agent::AgentSessionOpenResult {
+                runtime,
+                through_revision: transcript.through_revision,
+                transcript,
+                next_event_sequence,
+            }
+        };
         let side = opened.runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
         if side {
             keep_side_history(&mut opened.transcript, session_id);

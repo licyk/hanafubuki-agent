@@ -127,6 +127,9 @@ pub struct SessionListParams {
     pub search: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// `list` in the direction the caller reads: `descending` when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<String>,
 }
 
 /// `session/fork`: the session to copy, and where to cut it.

@@ -258,6 +258,28 @@ where
             )
             .await
         }
+        "session/list" => {
+            send(
+                socket,
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "sessions": [], "nextCursor": null },
+                }),
+            )
+            .await
+        }
+        "session/snapshot" => {
+            send(
+                socket,
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "nextEventSequence": 1 },
+                }),
+            )
+            .await
+        }
         other => {
             send(
                 socket,

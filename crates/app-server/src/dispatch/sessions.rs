@@ -27,6 +27,18 @@ impl AppServer {
                 lifecycle,
                 search: params.search,
                 cwd: params.cwd,
+                direction: match params.direction.as_deref() {
+                    None | Some("descending") => {
+                        hanafubuki_agent::AgentHistorySortDirection::Descending
+                    }
+                    Some("ascending") => hanafubuki_agent::AgentHistorySortDirection::Ascending,
+                    Some(other) => {
+                        return Err(RpcError::invalid_params(
+                            "direction",
+                            format!("`{other}` is neither `ascending` nor `descending`"),
+                        ))
+                    }
+                },
                 ..Default::default()
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;

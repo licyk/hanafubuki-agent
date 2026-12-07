@@ -15,8 +15,10 @@
 //! `tunnel` runs its own `ssh -N -L` forward and connects through it. The
 //! modes differ only in the endpoint; the connection is the same one.
 
+mod channel;
 mod config;
 mod connection;
+mod driven;
 mod event;
 mod frames;
 pub use frames::CarrierMessage;

@@ -239,7 +239,14 @@ pub(crate) enum TurnEnd {
 /// The outcome of a call into the Agent that ran as a task.
 pub(crate) enum AgentReply {
     /// `/remote` reached a peer: from now on the interface drives it.
-    RemoteConnected(Arc<dyn backend::AgentBackend>),
+    /// The interface now drives `backend`. `reached` is the peer it reaches,
+    /// when it is one: a peer keeps its sessions — and their turns — running
+    /// while no connection carries them, so reaching the peer the session
+    /// shown belongs to rejoins it rather than starting over.
+    RemoteConnected {
+        backend: Arc<dyn backend::AgentBackend>,
+        reached: Option<String>,
+    },
     /// The peer's connection is gone. The turn it was waiting on is still
     /// running there: the interface stops waiting for it — the reason the
     /// notice beside this one gives — and `/remote` takes the session back
@@ -276,6 +283,12 @@ pub(crate) enum AgentReply {
     WakeTurn(Result<Option<AgentWakeTurnAccepted>, String>),
 }
 
+/// A peer this interface reached, and the backend that reaches it.
+pub(crate) struct ReachedPeer {
+    pub(crate) url: String,
+    pub(crate) backend: Arc<dyn backend::AgentBackend>,
+}
+
 pub(crate) struct AgentBridge {
     mention_search: Arc<std::sync::atomic::AtomicU64>,
     /// The standalone runtime, which moves the working directory (`/cd`).
@@ -286,6 +299,11 @@ pub(crate) struct AgentBridge {
     /// Where the session the interface drives lives: this machine's Agent, or
     /// one the `remote` row reaches.
     backend: Arc<dyn backend::AgentBackend>,
+    /// Each peer this interface has reached, and the backend it reached it
+    /// by: the peer's session ids are mapped to this interface's by that
+    /// backend, so reaching the same peer again reuses it rather than
+    /// starting from ids that mean nothing.
+    peers: Vec<ReachedPeer>,
     slot: AgentSlot,
     /// The session the interface drives, once there is one.
     session_id: Option<AgentSessionId>,
@@ -368,6 +386,7 @@ impl AgentBridge {
             slot: runtime.slot().clone(),
             runtime,
             backend,
+            peers: Vec::new(),
             agent,
             session_id: None,
             model,
@@ -527,19 +546,8 @@ impl AgentBridge {
 
     pub(crate) fn reply(&mut self, reply: AgentReply) -> Option<TurnUpdate> {
         match reply {
-            AgentReply::RemoteConnected(backend) => {
-                // From here on the interface drives `backend`, whichever way
-                // it switched: the session it was showing stays with the
-                // Agent it is leaving, and the next message makes a new one
-                // where it now drives.
-                self.backend = backend;
-                self.session_id = None;
-                self.turn = None;
-                self.turn_running = false;
-                Some(TurnUpdate::Notice(format!(
-                    "driving {}",
-                    self.backend.label()
-                )))
+            AgentReply::RemoteConnected { backend, reached } => {
+                Some(self.connected(backend, reached))
             }
             AgentReply::TurnAccepted(turn) => {
                 self.turn = Some(turn);

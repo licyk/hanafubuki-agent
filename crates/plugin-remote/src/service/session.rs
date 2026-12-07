@@ -15,6 +15,19 @@ impl RemoteAgentService {
         self.resume_from(session_id, None).await
     }
 
+    /// One page of the peer's sessions, as its resume picker lists them.
+    pub async fn list_sessions(&self, request: Value) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_LIST,
+            request,
+            &self.config,
+        )
+        .await
+    }
+
     /// Takes the session over and asks for what happened after
     /// `from_sequence`: the answer carries the snapshot and those events, so
     /// a reconnecting client catches up in one call.
@@ -38,6 +51,12 @@ impl RemoteAgentService {
         .await?;
         // Taking a session over is what puts it on the reconnect list.
         self.drive(session_id);
+        // Where the answer ended is where this client has followed the
+        // session to, so a later reconnect resumes from there rather than
+        // replaying what this call already carried.
+        if let Some(next) = answer.get("nextSequence").and_then(Value::as_u64) {
+            self.advance(session_id, next.saturating_sub(1));
+        }
         Ok(answer)
     }
 

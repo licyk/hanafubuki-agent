@@ -31,6 +31,12 @@ impl AgentBackend for Local {
         "local".to_string()
     }
 
+    /// This machine's Agent is always there: a call that would reconnect has
+    /// nothing to do.
+    fn reconnect(&self) -> BackendFuture<'_, ()> {
+        Box::pin(async move { Ok(()) })
+    }
+
     fn create_session(
         &self,
         mode: AgentSessionMode,
@@ -618,6 +624,21 @@ impl AgentBackend for Local {
 
     fn unwatch_document(&self, _watch_id: String) -> BackendFuture<'_, ()> {
         Box::pin(async move { Ok(()) })
+    }
+
+    fn load_session(&self, session_id: AgentSessionId, page_size: usize) -> BackendFuture<'_, ()> {
+        // The facade's own open: it loads the session and reads the page the
+        // caller is about to ask for.
+        let result = self.agent.open_session(session_id, page_size);
+        Box::pin(async move { result.map(|_| ()).map_err(|error| error.to_string()) })
+    }
+
+    fn list_sessions(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage> {
+        let result = self.agent.list_sessions_page(request);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
     }
 
     fn events_since(

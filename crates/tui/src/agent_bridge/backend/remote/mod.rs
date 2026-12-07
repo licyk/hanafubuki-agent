@@ -151,6 +151,20 @@ impl AgentBackend for Remote {
         format!("remote {}", self.service.url())
     }
 
+    /// Opens the connection again, on the same service: the id mapping and
+    /// the driven sessions stay, so a session the interface was showing is
+    /// still the one this backend answers for after the drop.
+    fn reconnect(&self) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            // Taking the session back over is `load_session`'s, which the
+            // bridge calls right after this: it resumes the session and reads
+            // its transcript, so the interface rejoins what kept running
+            // rather than replaying what it already showed.
+            service.connect().await.map(|_| ())
+        })
+    }
+
     fn create_session(
         &self,
         mode: AgentSessionMode,
@@ -248,8 +262,12 @@ impl AgentBackend for Remote {
         &self,
         request: hanafubuki_agent::AgentTranscriptPageRequest,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage> {
+        // The page is the peer's, asked for by the session id this interface
+        // knows: the peer numbers its own sessions its own way.
+        let peer = self.peer_of(request.session_id);
         Box::pin(async move {
-            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let mut request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            request["sessionId"] = serde_json::json!(peer?);
             let page = self.service.transcript_page(request).await?;
             decode(page)
         })
@@ -594,6 +612,38 @@ impl AgentBackend for Remote {
     fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()> {
         let service = self.service.clone();
         Box::pin(async move { service.unwatch(&watch_id).await })
+    }
+
+    fn load_session(&self, session_id: AgentSessionId, _page_size: usize) -> BackendFuture<'_, ()> {
+        let service = self.service.clone();
+        let peer = self.peer_of(session_id);
+        Box::pin(async move {
+            // `session/resume` is the peer's load: it takes the session over
+            // and answers with the snapshot. The events it carries are not
+            // re-broadcast here — the transcript read next is the whole of
+            // what the interface shows — and the watermark it leaves behind
+            // is where a later reconnect resumes from.
+            service.resume_from(peer?, None).await.map(|_| ())
+        })
+    }
+
+    fn list_sessions(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let mut page: hanafubuki_agent::AgentSessionPage =
+                decode(service.list_sessions(request).await?)?;
+            // Each summary names a session of the peer's, and the interface
+            // resumes one by its own id: the ids are handed out here, so
+            // picking one of the peer's sessions is something it can act on.
+            for summary in &mut page.sessions {
+                summary.session_id = self.local_id(summary.session_id.value());
+            }
+            Ok(page)
+        })
     }
 
     fn events_since(

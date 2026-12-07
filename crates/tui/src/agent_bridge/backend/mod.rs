@@ -104,6 +104,11 @@ pub trait AgentBackend: Send + Sync {
     /// What the header says about it.
     fn label(&self) -> String;
 
+    /// Opens the connection again when it dropped, keeping what this backend
+    /// already knows: a peer's session ids stay the ones the interface holds,
+    /// which is what lets the session shown be taken back over.
+    fn reconnect(&self) -> BackendFuture<'_, ()>;
+
     /// Makes a session, as `mode` and `role` narrow it.
     fn create_session(
         &self,
@@ -320,6 +325,18 @@ pub trait AgentBackend: Send + Sync {
         watch_id: String,
     ) -> BackendFuture<'_, ()>;
     fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()>;
+
+    /// Loads the session so it can be read: one the Agent has not touched
+    /// since it started is on disk. On a peer this is `session/resume`, which
+    /// is also what makes the session this connection's.
+    fn load_session(&self, session_id: AgentSessionId, page_size: usize) -> BackendFuture<'_, ()>;
+
+    /// One page of the driven Agent's sessions, which the resume picker
+    /// lists.
+    fn list_sessions(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage>;
 
     /// The session's events from `after` on, which a journal the interface
     /// follows reads to see what it missed.

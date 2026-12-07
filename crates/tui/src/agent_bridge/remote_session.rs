@@ -9,13 +9,14 @@
 //! forward come from `[pluginOptions.remote]`, which is where a deployment
 //! writes the credential — a command line is the wrong place for it.
 //!
-//! `/remote local` drives this machine's Agent again. Both directions reset
-//! what is shown the same way (`AgentReply::RemoteConnected`), because the
-//! session the interface was in belongs to the Agent it is leaving.
+//! `/remote local` drives this machine's Agent again. The session shown is
+//! the driven Agent's, so switching away leaves it where it ran. A peer that
+//! dropped keeps its sessions — and their turns — running, so reaching the
+//! same peer again takes back over the session this interface was in.
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentApplicationService, RemoteAgentService, RemoteConfig};
+use hanafubuki_agent::{AgentApplicationService, AgentSessionId, RemoteAgentService, RemoteConfig};
 
 use super::backend::{AgentBackend, Local, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -38,7 +39,43 @@ impl AgentBridge {
                 return Some(TurnUpdate::Notice("driving local".to_string()));
             }
             let local: Arc<dyn AgentBackend> = Arc::new(Local::new(self.agent.clone()));
-            return self.reply(AgentReply::RemoteConnected(local));
+            // This machine's Agent is where this machine's sessions are; a
+            // peer's session stays on the peer.
+            return self.reply(AgentReply::RemoteConnected {
+                backend: local,
+                reached: None,
+            });
+        }
+        // The peer already reached, when it is this one: reusing its backend
+        // is what makes rejoining possible, because the peer's session ids
+        // are only mapped to this interface's by that backend.
+        if let Some(backend) = self
+            .peers
+            .iter()
+            .find(|peer| peer.url == url)
+            .map(|peer| peer.backend.clone())
+        {
+            let same = Arc::ptr_eq(&self.backend, &backend);
+            let reached = url.to_string();
+            let app_event_tx = self.app_event_tx.clone();
+            self.spawn_with(move |runtime| async move {
+                let _ = &runtime;
+                if let Err(error) = backend.reconnect().await {
+                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
+                        "the peer at {reached} was not reached: {error}"
+                    ))));
+                    return Ok(());
+                }
+                app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
+                    backend,
+                    reached: Some(reached),
+                }));
+                Ok(())
+            });
+            // Whether the session shown belongs to that peer is for
+            // `RemoteConnected` to decide: it knows what was driving.
+            let _ = same;
+            return None;
         }
         let app_event_tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
@@ -73,10 +110,93 @@ impl AgentBridge {
             };
             let remote = Arc::new(Remote::new(service));
             super::backend::forward(events, remote.clone(), app_event_tx.clone());
-            app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected(remote)));
+            app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
+                backend: remote,
+                reached: Some(url),
+            }));
             Ok(())
         });
         None
+    }
+}
+
+impl AgentBridge {
+    /// The interface drives `backend` from here on, and reaches `reached`
+    /// through it when it is a peer.
+    ///
+    /// A session the Agent now driven had is taken back over, so the
+    /// interface rejoins what it kept running; one it never had stays with
+    /// the Agent it was made against, and the next message makes a new
+    /// session where the interface now drives.
+    pub(super) fn connected(
+        &mut self,
+        backend: Arc<dyn AgentBackend>,
+        reached: Option<String>,
+    ) -> TurnUpdate {
+        let had_it = self
+            .session_id
+            .filter(|_| Arc::ptr_eq(&self.backend, &backend));
+        if let Some(url) = reached {
+            match self.peers.iter_mut().find(|peer| peer.url == url) {
+                Some(peer) => peer.backend = backend.clone(),
+                None => self.peers.push(super::ReachedPeer {
+                    url,
+                    backend: backend.clone(),
+                }),
+            }
+        }
+        self.backend = backend;
+        self.turn = None;
+        self.turn_running = false;
+        match had_it {
+            Some(session_id) => self.reconnected(session_id),
+            None => {
+                self.session_id = None;
+                TurnUpdate::Notice(format!("driving {}", self.backend.label()))
+            }
+        }
+    }
+
+    /// Takes `session_id` back over on the Agent the interface now drives.
+    ///
+    /// A peer keeps a session — and a turn — running while no connection
+    /// carries it, so this rejoins the session rather than starting from an
+    /// empty conversation: the peer is asked to resume it, its transcript is
+    /// read back into the view, and what the turn is doing now is what the
+    /// status line shows. When the peer no longer has the session, the
+    /// interface says so instead of showing a conversation it cannot follow.
+    pub(super) fn reconnected(&mut self, session_id: AgentSessionId) -> TurnUpdate {
+        let backend = self.backend.clone();
+        let reconnected = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.reconnect().await
+        });
+        let label = self.backend.label();
+        let failure = |error: String| {
+            TurnUpdate::Error(format!(
+                "driving {label}, but the session was not taken back over: {error}"
+            ))
+        };
+        if let Err(error) = reconnected {
+            self.session_id = None;
+            return failure(error);
+        }
+        self.session_id = Some(session_id);
+        self.load_session_status();
+        if !self.watch_only {
+            self.read_child_requests();
+        }
+        match self.open(session_id) {
+            Ok(opened) => {
+                self.reply(AgentReply::SessionOpened(opened))
+                    .unwrap_or(TurnUpdate::Notice(format!(
+                        "driving {label}, in session {session_id}"
+                    )))
+            }
+            Err(error) => {
+                self.session_id = None;
+                failure(error)
+            }
+        }
     }
 }
 

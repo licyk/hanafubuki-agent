@@ -24,11 +24,6 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ClientCapabilities, ClientInfo, InitializeParams, InitializeResult,
 };
 
-/// How many notifications a subscriber may fall behind before it loses the
-/// oldest: a subscriber that cannot keep up misses events rather than
-/// stalling the connection.
-const EVENT_QUEUE: usize = 256;
-
 /// What the read loop shares with the request side.
 pub(crate) struct Shared {
     requests: Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>,
@@ -36,34 +31,30 @@ pub(crate) struct Shared {
     questions: PendingQuestions,
     next_id: AtomicU64,
     closed: Mutex<Option<String>>,
+    /// Where each driven session has been followed to: a reconnect resumes
+    /// from here, so the events a subscriber already saw are not handed on
+    /// again.
+    driven: crate::driven::SharedDriven,
 }
 
 impl Shared {
-    pub(crate) fn new() -> Self {
-        let (events, _) = broadcast::channel(EVENT_QUEUE);
+    /// `events` is the service's own channel, not this connection's: a
+    /// subscriber keeps listening across a reconnect, which is what lets a
+    /// turn that kept running on the peer be followed by the interface that
+    /// was showing it before the drop.
+    pub(crate) fn new(channels: crate::channel::Channels) -> Self {
         Self {
             requests: Mutex::new(BTreeMap::new()),
-            events,
+            events: channels.events,
             questions: PendingQuestions::default(),
             next_id: AtomicU64::new(1),
             closed: Mutex::new(None),
+            driven: channels.driven,
         }
     }
 
     fn next_request_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
-    }
-
-    /// A subscription to the peer's notifications from now on.
-    pub(crate) fn subscribe(&self) -> broadcast::Receiver<RemoteEvent> {
-        self.events.subscribe()
-    }
-
-    /// Hands an event to the subscribers, for one this side made rather than
-    /// read off the socket: a resume answer carries the events a reconnect
-    /// missed, and they go to the same listeners the live ones do.
-    pub(crate) fn publish(&self, event: RemoteEvent) {
-        let _ = self.events.send(event);
     }
 
     fn fail_all(&self, reason: &str) {
@@ -130,6 +121,7 @@ pub(crate) async fn connect(
     answerer: Arc<dyn QuestionAnswerer>,
     cancellation: hanafubuki_agent_contracts::CancellationToken,
     tunnel: Option<crate::tunnel::TunnelLease>,
+    channels: crate::channel::Channels,
 ) -> Result<Live, String> {
     let url = endpoint_url(url, config);
     // The request is built rather than handed over as text: tungstenite's
@@ -147,7 +139,7 @@ pub(crate) async fn connect(
             }
         }
     });
-    let shared = Arc::new(Shared::new());
+    let shared = Arc::new(Shared::new(channels));
     let writer = Writer { outbound };
 
     {
@@ -177,8 +169,9 @@ pub async fn connect_over(
     from_server: tokio::sync::mpsc::UnboundedReceiver<Message>,
     to_server: tokio::sync::mpsc::UnboundedSender<Message>,
     config: &RemoteConfig,
+    channels: crate::channel::Channels,
 ) -> Result<Live, String> {
-    let shared = Arc::new(Shared::new());
+    let shared = Arc::new(Shared::new(channels));
     let writer = Writer {
         outbound: to_server,
     };
@@ -422,6 +415,17 @@ fn handle_frame(
         return;
     }
     if let Some(event) = notification_event(frame) {
+        // A driven session's watermark moves with the live events, so a
+        // reconnect resumes from what was actually handed on: replaying them
+        // would show the interface the same turn twice.
+        if let RemoteEvent::SessionEvent { session_id, event } = &event {
+            if let (Ok(session_id), Some(sequence)) = (
+                session_id.parse::<u64>(),
+                event.get("sequence").and_then(Value::as_u64),
+            ) {
+                shared.driven.lock().advance(session_id, sequence);
+            }
+        }
         let _ = shared.events.send(event);
     }
 }

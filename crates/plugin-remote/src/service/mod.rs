@@ -29,22 +29,6 @@ pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
 /// A tunnel this service started, kept so a reconnect reuses it.
 type TunnelHandle = Arc<Tunnel>;
 
-/// The sessions this client drives, with the last sequence it handed on for
-/// each. A reconnect works from here: the peer kept running them while this
-/// side was away, so taking each back over is how their turns resume.
-#[derive(Default)]
-struct Driven {
-    /// Each session's last sequence this client handed on.
-    sessions: std::collections::BTreeMap<u64, u64>,
-}
-
-impl Driven {
-    /// The sessions to resume, and where each resumes from.
-    fn clone_entries(&self) -> Vec<(u64, u64)> {
-        self.sessions.iter().map(|(id, at)| (*id, *at)).collect()
-    }
-}
-
 /// The host API onto a remote deepseek-harness agent.
 #[derive(Clone)]
 pub struct RemoteAgentService {
@@ -54,8 +38,12 @@ pub struct RemoteAgentService {
     cancellation: CancellationToken,
     live: Arc<Mutex<Option<Live>>>,
     tunnel: Arc<Mutex<Option<TunnelHandle>>>,
-    /// The sessions to take back over after a drop.
-    driven: Arc<Mutex<Driven>>,
+    /// What every connection of this service hands on to: the peer's
+    /// notifications — one channel for the service rather than one per
+    /// connection, so a subscriber keeps listening across a reconnect — and
+    /// where each driven session has been followed to, which is where that
+    /// reconnect resumes from.
+    channels: crate::channel::Channels,
 }
 
 impl RemoteAgentService {
@@ -74,7 +62,7 @@ impl RemoteAgentService {
             cancellation,
             live: Arc::new(Mutex::new(None)),
             tunnel: Arc::new(Mutex::new(None)),
-            driven: Arc::new(Mutex::new(Driven::default())),
+            channels: crate::channel::Channels::new(),
         }
     }
 
@@ -119,6 +107,7 @@ impl RemoteAgentService {
             self.answerer.clone(),
             self.cancellation.clone(),
             tunnel,
+            self.channels.clone(),
         )
         .await?;
         let connection = RemoteConnection {
@@ -141,7 +130,9 @@ impl RemoteAgentService {
         if let Some(connection) = self.connected() {
             return Ok(connection);
         }
-        let live = connection::connect_over(from_server, to_server, &self.config).await?;
+        let live =
+            connection::connect_over(from_server, to_server, &self.config, self.channels.clone())
+                .await?;
         let connection = RemoteConnection {
             server: live.server.clone(),
             url: url.to_string(),
@@ -399,8 +390,10 @@ impl RemoteAgentService {
 
     /// A subscription to the peer's notifications. Every session the peer
     /// serves is reported, so a subscriber filters by [`RemoteEvent::session_id`].
+    /// The channel outlives a connection, so a subscriber taken before a drop
+    /// keeps receiving once the worker has reconnected.
     pub fn subscribe(&self) -> Result<broadcast::Receiver<RemoteEvent>, String> {
-        Ok(self.handle()?.0.subscribe())
+        Ok(self.channels.events.subscribe())
     }
 
     /// Takes back the sessions this client was driving, after a drop.
@@ -414,7 +407,7 @@ impl RemoteAgentService {
     /// A session the peer no longer has is dropped from the list rather than
     /// retried on every reconnect.
     pub async fn resume_driven(&self) -> Vec<(String, String)> {
-        let driven = self.driven.lock().clone_entries();
+        let driven = self.channels.driven.lock().entries();
         let mut refused = Vec::new();
         for (session_id, from) in driven {
             match self.resume_from(session_id, Some(from)).await {
@@ -425,10 +418,10 @@ impl RemoteAgentService {
             }
         }
         {
-            let mut held = self.driven.lock();
+            let mut held = self.channels.driven.lock();
             for (session_id, _) in &refused {
                 if let Ok(session_id) = session_id.parse::<u64>() {
-                    held.sessions.remove(&session_id);
+                    held.forget(session_id);
                 }
             }
         }
@@ -438,31 +431,36 @@ impl RemoteAgentService {
     /// Notes that this client drives `session_id`, and the sequence it has
     /// handed on so far: a reconnect resumes from here.
     pub fn drive(&self, session_id: u64) {
-        self.driven.lock().sessions.entry(session_id).or_insert(0);
+        self.channels.driven.lock().drive(session_id);
+    }
+
+    /// Moves `session_id` on to `sequence`, which this client has now been
+    /// handed on through.
+    fn advance(&self, session_id: u64, sequence: u64) {
+        self.channels.driven.lock().advance(session_id, sequence);
     }
 
     /// Re-broadcasts the events a resume answer carried, and moves the
     /// session's watermark on: what the answer ended at is where the next
     /// reconnect resumes from.
     fn record_events(&self, session_id: u64, answer: &Value) {
-        let Some(shared) = self.live.lock().as_ref().map(|live| live.shared.clone()) else {
-            return;
-        };
         if let Some(events) = answer.get("events").and_then(Value::as_array) {
             for event in events {
                 let sequence = event.get("sequence").and_then(Value::as_u64).unwrap_or(0);
-                shared.publish(RemoteEvent::SessionEvent {
+                // The service's channel, not the connection's: the subscriber
+                // that was listening before the drop is on this one.
+                let _ = self.channels.events.send(RemoteEvent::SessionEvent {
                     session_id: session_id.to_string(),
                     event: event.clone(),
                 });
-                self.driven.lock().sessions.insert(session_id, sequence);
+                self.channels.driven.lock().advance(session_id, sequence);
             }
         }
         if let Some(next) = answer.get("nextSequence").and_then(Value::as_u64) {
-            self.driven
+            self.channels
+                .driven
                 .lock()
-                .sessions
-                .insert(session_id, next.saturating_sub(1));
+                .advance(session_id, next.saturating_sub(1));
         }
     }
 

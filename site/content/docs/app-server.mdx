@@ -59,7 +59,7 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 | `session/steer`                             | `sessionId`、`text`                                          | `accepted`                                                   |
 | `session/cancel`                            | `sessionId`                                                  | —                                                            |
 | `session/events`                            | `sessionId`、`fromSequence?`                                 | 事件批次                                                     |
-| `session/list`                              | `pageSize?`、`cursor?`、`lifecycle?`、`search?`、`cwd?`      | 会话页                                                       |
+| `session/list`                              | `pageSize?`、`cursor?`、`lifecycle?`、`search?`、`cwd?`、`direction?` | 会话页                                                       |
 | `session/fork`                              | `sessionId`、`beforeTurnId?`、`atHead?`                      | `sessionId`、`restoredPrompt?`                               |
 | `session/archive` / `session/restore`       | `sessionId`                                                  | —                                                            |
 | `session/delete`                            | `sessionId`                                                  | —                                                            |
@@ -118,6 +118,8 @@ token 放在连接的 `?token=` 查询里，**在握手时校验**，早于任�
 `session/resume` 是客户端在连接断开后**把会话接回来**的方式。对端的回合不会因为客户端离开而停止：会话活在 Agent 里，连接只承载了对它的**视图**。resume 的应答带回它现在的快照、`fromSequence` 之后的事件（于是客户端一次调用就能补齐，并重新加入一个它没看见开始的回合），以及下一个事件将用的序号。服务端没有这个会话时是 `-32602`，而不是「resume 成功、让客户端自己去发现会话已经不在」。
 
 客户端会自行重连（`reconnectDelaySeconds`）；连接重新站住后，它把自己驱动过的每个会话，从最后交出去的序号起逐个 resume。界面上也会说：连接断开不是工作的结束，只是视图的结束。
+
+终端界面走的是同一条线。`/remote` 对已经到达过的对端复用同一个 backend，因此它正显示的会话会被 resume 回来：transcript 重新读入，对端继续跑着的回合接着流进同一个视图。`/resume` 列出的是所驱动 Agent 的会话，所以在对端上打开的选择器给出的是对端的对话，而不是本机的。
 
 **仍在进行的回合，接手的连接看得见。** 回合的 sink 不持有「开始它的那条连接」的帧通道——那条通道随连接一起消失。每条事件都问一张**进程级**的路由表「现在谁持有这个会话」，于是 resume 上来的连接能实时收到回合的剩余部分，包括流式的增量。没人持有的会话，事件只进历史存储，由 `session/resume` 交回。会话仍然只有一个持有者：表里一个会话一条路由，这正是两条连接互不可见的原因。
 
