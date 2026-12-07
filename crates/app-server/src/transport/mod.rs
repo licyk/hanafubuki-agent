@@ -4,6 +4,7 @@
 
 pub mod memory;
 pub mod stdio;
+pub mod websocket;
 
 use std::future::Future;
 use std::pin::Pin;

@@ -184,4 +184,10 @@ impl LineDecoder {
     pub fn has_partial(&self) -> bool {
         !self.pending.is_empty()
     }
+
+    /// How many bytes of the frame being assembled have arrived, so a
+    /// carrier that caps a frame's size can refuse one before it is whole.
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
 }

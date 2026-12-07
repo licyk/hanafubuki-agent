@@ -1,0 +1,217 @@
+//! The second and third acceptance criteria over a real WebSocket: one Agent
+//! serves, a `remote` client of another drives it, and two such connections
+//! never see each other's sessions.
+//!
+//! The two "machines" are two Agents in one process here, which is what the
+//! criteria are about: the protocol is symmetric, so what works across a
+//! network works across two instances. The SSH forward the deployment uses is
+//! checked by `plugin-remote`'s own tunnel suite.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use hanafubuki_agent::test_support::{
+    assistant_events, configure_test_provider, service_with_host, shutdown_service, test_host,
+};
+use hanafubuki_agent_app_server::transport::websocket::{listen, WebSocketOptions};
+use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
+use hanafubuki_agent_app_server_protocol::payload::ServerInfo;
+use hanafubuki_agent_plugin_remote::{
+    DismissAll, RejectAll, RemoteAgentService, RemoteConfig, RemoteEvent,
+};
+
+/// A served Agent: what listens, and the Agents behind it.
+struct Served {
+    address: std::net::SocketAddr,
+    listening: hanafubuki_agent_app_server::transport::websocket::Listening,
+    service: hanafubuki_agent::AgentApplicationService,
+    /// Held for as long as the Agent that answers through it runs: dropping
+    /// it stops the model the turn asks.
+    _model: hanafubuki_agent::test_support::FakeServer,
+}
+
+/// An Agent that answers `answers` turns and then serves them over loopback.
+async fn served(name: &str, answers: &[&str]) -> Served {
+    let responses = answers
+        .iter()
+        .map(|text| (assistant_events(text), Duration::ZERO))
+        .collect();
+    let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
+    let (service, _paths, _config) = service_with_host(name, test_host, |_, config| {
+        configure_test_provider(config, &model.base_url, None);
+        config.set_plugin_disabled("titles", true).unwrap();
+        config.set_plugin_disabled("remote", true).unwrap();
+    });
+    service.start_plugins().await;
+    let serving = Arc::new(service.clone());
+    let listening = listen(
+        WebSocketOptions::new(([127, 0, 0, 1], 0).into(), Some("token".to_string())),
+        move |carrier| {
+            let serving = serving.clone();
+            async move {
+                let mut server = AppServer::new(
+                    serving,
+                    AppServerOptions {
+                        server: ServerInfo {
+                            name: "hanafubuki-agent".to_string(),
+                            version: "0".to_string(),
+                        },
+                    },
+                );
+                server.serve(carrier).await
+            }
+        },
+    )
+    .await
+    .expect("the port is bound");
+    let address = listening.address;
+    Served {
+        address,
+        listening,
+        service,
+        _model: model,
+    }
+}
+
+/// A `remote` client pointed at `address`.
+fn client(address: std::net::SocketAddr) -> RemoteAgentService {
+    RemoteAgentService::new(
+        RemoteConfig {
+            url: format!("ws://{address}"),
+            token: Some("token".to_string()),
+            cwd: "/work".to_string(),
+            provider: "fixture".to_string(),
+            model: "fixture-model".to_string(),
+            request_timeout_seconds: 30,
+            ..RemoteConfig::default()
+        },
+        Arc::new(RejectAll),
+        Arc::new(DismissAll),
+        hanafubuki_agent_contracts::CancellationToken::default(),
+    )
+}
+
+/// Drives one turn through `client` and returns the answer it reported.
+async fn drive(client: &RemoteAgentService, session_id: u64, text: &str) -> String {
+    let mut events = client.subscribe().expect("a subscription");
+    client
+        .prompt(session_id, text)
+        .await
+        .expect("the prompt is queued");
+    let mut answer = String::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(60), events.recv())
+            .await
+            .expect("the turn reports its events")
+            .expect("the stream is open");
+        let RemoteEvent::SessionEvent {
+            session_id: from,
+            event,
+        } = event
+        else {
+            continue;
+        };
+        if from != session_id.to_string() {
+            continue;
+        }
+        let text = event.to_string();
+        if let Some(index) = text.find("The answer") {
+            answer.push_str(&text[index..]);
+        }
+        match event["kind"]["type"].as_str().unwrap_or_default() {
+            "turn_completed" => return answer,
+            "turn_failed" | "turn_cancelled" => panic!("the turn ended: {event}"),
+            _ => {}
+        }
+    }
+}
+
+/// One Agent drives another: the session is created on the server, the turn
+/// runs on the server's model, and its events arrive at the client.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_agent_drives_another_over_websocket() {
+    let server = served("app-server-driven", &["The answer is 7."]).await;
+    let driving = client(server.address);
+    let connection = driving.connect().await.expect("the server is reached");
+    assert_eq!(connection.server.name, "hanafubuki-agent");
+
+    let session = driving
+        .create_session(None, None)
+        .await
+        .expect("a session is created on the server");
+    let answer = drive(&driving, session, "What is the answer?").await;
+    assert!(answer.contains("The answer is 7."), "{answer}");
+
+    driving.shutdown().await.ok();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+/// Two clients of one server: each drives its own session, and neither sees
+/// the other's events.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_connections_never_see_each_others_sessions() {
+    let server = served(
+        "app-server-two-clients",
+        &["The answer is A.", "The answer is B."],
+    )
+    .await;
+    let first = client(server.address);
+    let second = client(server.address);
+    first.connect().await.expect("the first is reached");
+    second.connect().await.expect("the second is reached");
+    let first_session = first.create_session(None, None).await.expect("its session");
+    let second_session = second
+        .create_session(None, None)
+        .await
+        .expect("its session");
+    assert_ne!(
+        first_session, second_session,
+        "each connection makes its own"
+    );
+
+    let mut first_events = first.subscribe().expect("a subscription");
+    let mut second_events = second.subscribe().expect("a subscription");
+    first
+        .prompt(first_session, "Ask A.")
+        .await
+        .expect("the prompt is queued");
+    second
+        .prompt(second_session, "Ask B.")
+        .await
+        .expect("the prompt is queued");
+
+    // Neither stream carries the other session's id.
+    for _ in 0..8 {
+        if let Ok(Ok(RemoteEvent::SessionEvent { session_id, .. })) =
+            tokio::time::timeout(Duration::from_secs(20), first_events.recv()).await
+        {
+            assert_eq!(
+                session_id,
+                first_session.to_string(),
+                "the first stream carries only its own session"
+            );
+        }
+        if let Ok(Ok(RemoteEvent::SessionEvent { session_id, .. })) =
+            tokio::time::timeout(Duration::from_secs(20), second_events.recv()).await
+        {
+            assert_eq!(
+                session_id,
+                second_session.to_string(),
+                "the second stream carries only its own session"
+            );
+        }
+    }
+
+    // A session one connection did not create is refused, not served.
+    let refused = second
+        .prompt(first_session, "Not mine.")
+        .await
+        .expect_err("another connection's session is refused");
+    assert!(refused.contains("does not drive"), "{refused}");
+
+    first.shutdown().await.ok();
+    second.shutdown().await.ok();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

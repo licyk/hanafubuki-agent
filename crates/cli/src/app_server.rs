@@ -1,38 +1,91 @@
-//! `app-server`: serves this Agent over standard input and output, so
-//! another application can drive it.
+//! `app-server`: serves this Agent to another application.
 //!
-//! Standard output carries frames and nothing else, so a client reading it
-//! never meets a diagnostic; every note goes to standard error, as `exec
-//! --json` keeps its own stream clean.
+//! Over stdio, standard output carries frames and nothing else, so a client
+//! reading it never meets a diagnostic; every note goes to standard error, as
+//! `exec --json` keeps its own stream clean. Over a WebSocket the same frames
+//! travel as text, and the carrier owns only what is about the carrier: the
+//! token, how many connections stand at once, and a ping that tells a dead
+//! peer from a quiet one.
 
 use std::sync::Arc;
 
+use hanafubuki_agent::AgentApplicationService;
+use hanafubuki_agent_app_server::transport::websocket::{listen, WebSocketOptions};
+use hanafubuki_agent_app_server::transport::Carrier;
+use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
 use hanafubuki_agent_app_server_protocol::payload::ServerInfo;
 
 use crate::agent::{block_on, with_agent};
-use crate::cli::GlobalArgs;
+use crate::cli::{AppServerArgs, AppServerTransport, GlobalArgs};
 use crate::exit::Failure;
 
-pub(crate) fn run(global: &GlobalArgs) -> Result<(), Failure> {
+pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failure> {
     with_agent(global, |agent| {
         block_on(agent, |agent| async move {
             let service = agent.service();
-            serve(service).await
+            match args.transport {
+                AppServerTransport::Stdio => {
+                    serve(
+                        service,
+                        hanafubuki_agent_app_server::transport::stdio::carrier(),
+                    )
+                    .await
+                }
+                AppServerTransport::Websocket => websocket(service, args).await,
+            }
         })
     })
 }
 
-/// Serves one connection until the client closes it.
-async fn serve(service: Arc<hanafubuki_agent::AgentApplicationService>) -> Result<(), String> {
-    let carrier = hanafubuki_agent_app_server::transport::stdio::carrier();
-    let mut server = hanafubuki_agent_app_server::AppServer::new(
-        service,
-        hanafubuki_agent_app_server::AppServerOptions {
-            server: ServerInfo {
-                name: "hanafubuki-agent".to_string(),
-                version: env!("CARGO_PKG_VERSION").to_string(),
-            },
-        },
-    );
+/// One connection over stdio, until the client closes it.
+async fn serve(service: Arc<AgentApplicationService>, carrier: Carrier) -> Result<(), String> {
+    let mut server = AppServer::new(service, options());
     server.serve(carrier).await
+}
+
+/// A WebSocket server on loopback, serving every connection it accepts until
+/// the process is stopped.
+async fn websocket(
+    service: Arc<AgentApplicationService>,
+    args: AppServerArgs,
+) -> Result<(), String> {
+    let token = match (&args.token_env, args.allow_anonymous) {
+        (Some(name), _) => Some(std::env::var(name).map_err(|_| {
+            format!("`{name}` is not set; the server would have no token to check")
+        })?),
+        (None, true) => None,
+        (None, false) => {
+            return Err(
+                "the server refuses every connection without a token: name one with \
+                 `--token-env`, or say `--allow-anonymous` to serve anyone who reaches the port"
+                    .to_string(),
+            )
+        }
+    };
+    let listening_options = WebSocketOptions {
+        address: ([127, 0, 0, 1], args.port).into(),
+        token,
+        max_connections: args.max_connections,
+    };
+    let listing = listen(listening_options, move |carrier| {
+        let service = service.clone();
+        async move {
+            let mut server = AppServer::new(service, options());
+            server.serve(carrier).await
+        }
+    })
+    .await?;
+    eprintln!("app-server listening on ws://{}", listing.address);
+    // The listener runs until the process stops; a signal ends it there.
+    std::future::pending::<()>().await;
+    Ok(())
+}
+
+fn options() -> AppServerOptions {
+    AppServerOptions {
+        server: ServerInfo {
+            name: "hanafubuki-agent".to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+        },
+    }
 }

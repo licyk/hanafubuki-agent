@@ -1,0 +1,179 @@
+//! The WebSocket carrier's own promises: a token is required when one is
+//! configured, a full server refuses rather than serves, and a frame split
+//! across messages is still one frame.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
+use hanafubuki_agent_app_server_protocol::frame::Frame;
+use tokio_tungstenite::tungstenite::Message;
+
+use super::{listen, WebSocketOptions};
+use crate::transport::Carrier;
+
+/// Serves `initialize` over `carrier` and nothing else, so a test sees the
+/// handshake's effect without an Agent behind it.
+async fn serve_initialize(carrier: Carrier) -> Result<(), String> {
+    let Carrier {
+        mut inbound,
+        outbound,
+        running,
+    } = carrier;
+    let carrier_task = tokio::spawn(running);
+    while let Some(frame) = inbound.recv().await {
+        let Frame::Request {
+            id, method, params, ..
+        } = frame
+        else {
+            continue;
+        };
+        if method != "initialize" {
+            continue;
+        }
+        let asked: serde_json::Value = params.unwrap_or_default();
+        let answer = Frame::response(
+            id,
+            serde_json::json!({
+                "serverInfo": { "name": "test", "version": "0" },
+                "protocolVersion": PROTOCOL_VERSION,
+                "cwd": asked["cwd"],
+            }),
+        );
+        let _ = outbound.send(answer);
+        // The answer leaves through the carrier's own task, so this one waits
+        // for it to be written rather than dropping the sender first.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    carrier_task.abort();
+    Ok(())
+}
+
+/// What one connection to `url` gets when it sends `initialize`.
+///
+/// The request is built here rather than handed to `connect_async` as text,
+/// so the query — which carries the token — is certain to be the one sent.
+async fn initialize(url: &str) -> Result<serde_json::Value, String> {
+    let rest = url.split("//").nth(1).unwrap_or(url);
+    let (authority, target) = match rest.find('?') {
+        Some(index) => (&rest[..index], &rest[index + 1..]),
+        None => match rest.find('/') {
+            Some(index) => (&rest[..index], &rest[index..]),
+            None => (rest, ""),
+        },
+    };
+    let path_and_query = if target.is_empty() {
+        "/".to_string()
+    } else if target.starts_with('/') {
+        target.to_string()
+    } else {
+        format!("/?{target}")
+    };
+    let uri: tokio_tungstenite::tungstenite::http::Uri =
+        format!("ws://{authority}{path_and_query}")
+            .parse()
+            .map_err(|error| format!("the url was not understood: {error}"))?;
+    let request = tokio_tungstenite::tungstenite::handshake::client::Request::builder()
+        .method("GET")
+        .uri(uri)
+        .header("Host", authority)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header(
+            "Sec-WebSocket-Key",
+            tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+        )
+        .body(())
+        .map_err(|error| error.to_string())?;
+    let (mut socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .map_err(|error| format!("the connection was refused: {error}"))?;
+    let request = Frame::request(
+        hanafubuki_agent_app_server_protocol::RequestId::Number(1),
+        "initialize",
+        Some(serde_json::json!({ "cwd": "/work", "protocolVersion": PROTOCOL_VERSION })),
+    );
+    let line = request.to_line()?;
+    socket
+        .send(Message::Text(line.into()))
+        .await
+        .map_err(|error| error.to_string())?;
+    let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+        .await
+        .map_err(|_| "the server did not answer".to_string())?
+        .ok_or_else(|| "the server closed".to_string())?
+        .map_err(|error| error.to_string())?;
+    let Message::Text(text) = message else {
+        return Err("the server sent something that is not a frame".to_string());
+    };
+    let frame: serde_json::Value =
+        serde_json::from_str(text.as_str()).map_err(|error| error.to_string())?;
+    Ok(frame["result"].clone())
+}
+
+fn options(token: Option<&str>, max_connections: usize) -> WebSocketOptions {
+    WebSocketOptions {
+        address: "127.0.0.1:0".parse().expect("an address"),
+        token: token.map(str::to_string),
+        max_connections,
+    }
+}
+
+/// The server a test talks to, and the port it listens on.
+async fn serving(token: Option<&str>, max_connections: usize) -> super::Listening {
+    listen(options(token, max_connections), |carrier| async move {
+        serve_initialize(carrier).await
+    })
+    .await
+    .expect("the port is bound")
+}
+
+#[tokio::test]
+async fn a_token_is_required_when_one_is_configured() {
+    for url_suffix in ["", "?token=nope"] {
+        let listening = serving(Some("s3cret"), 16).await;
+        let url = format!("ws://{}{url_suffix}", listening.address);
+        let refused = initialize(&url)
+            .await
+            .expect_err("the token is not the server's");
+        assert!(refused.contains("refused"), "{url_suffix}: {refused}");
+        listening.stop();
+    }
+
+    let listening = serving(Some("s3cret"), 16).await;
+    let answered = initialize(&format!("ws://{}?token=s3cret", listening.address))
+        .await
+        .expect("the right token is served");
+    assert_eq!(answered["cwd"], "/work");
+    assert_eq!(answered["protocolVersion"], PROTOCOL_VERSION);
+    listening.stop();
+}
+
+#[tokio::test]
+async fn an_anonymous_server_serves_without_a_token() {
+    let listening = serving(None, 16).await;
+    let answered = initialize(&format!("ws://{}", listening.address))
+        .await
+        .expect("an anonymous server serves anyone");
+    assert_eq!(answered["cwd"], "/work");
+    listening.stop();
+}
+
+#[tokio::test]
+async fn a_full_server_refuses_a_further_connection() {
+    // One standing connection, kept open by holding the socket.
+    let listening = serving(None, 1).await;
+    let url = format!("ws://{}", listening.address);
+    let (first, _) = tokio_tungstenite::connect_async(url.as_str())
+        .await
+        .expect("the first connection is served");
+    let first = Arc::new(parking_lot::Mutex::new(first));
+    // Let the accept task count it before the second attempt.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let second = initialize(&url).await;
+    assert!(second.is_err(), "the second connection is refused");
+    drop(first);
+    listening.stop();
+}

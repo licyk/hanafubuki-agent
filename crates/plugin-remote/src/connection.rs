@@ -117,7 +117,9 @@ pub(crate) async fn connect(
     tunnel: Option<crate::tunnel::TunnelLease>,
 ) -> Result<Live, String> {
     let url = endpoint_url(url, config);
-    let (stream, _) = tokio_tungstenite::connect_async(url.as_str())
+    // The request is built rather than handed over as text: tungstenite's
+    // `&str` conversion drops a URL's query, and the token rides there.
+    let (stream, _) = tokio_tungstenite::connect_async(request_for(&url)?)
         .await
         .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
     let (mut sink, mut source) = stream.split();
@@ -180,6 +182,46 @@ pub(crate) async fn connect(
 
 /// The endpoint with the token attached: the peer authenticates the query
 /// parameter, so a token is part of the URL rather than a frame.
+fn request_for(
+    url: &str,
+) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, String> {
+    let parsed: tokio_tungstenite::tungstenite::http::Uri = url
+        .parse()
+        .map_err(|error| format!("`{url}` is not a WebSocket endpoint: {error}"))?;
+    let authority = parsed
+        .authority()
+        .map(|authority| authority.as_str().to_string())
+        .ok_or_else(|| format!("`{url}` names no host"))?;
+    // A URL that names no path still makes a request for `/`; without this an
+    // endpoint like `ws://host?token=x` would send no target at all.
+    let path_and_query = parsed
+        .path_and_query()
+        .map(|path| path.as_str().to_string())
+        .filter(|path| path.starts_with('/'))
+        .unwrap_or_else(|| match parsed.query() {
+            Some(query) => format!("/?{query}"),
+            None => "/".to_string(),
+        });
+    let scheme = parsed.scheme_str().unwrap_or("ws");
+    let uri: tokio_tungstenite::tungstenite::http::Uri =
+        format!("{scheme}://{authority}{path_and_query}")
+            .parse()
+            .map_err(|error| format!("`{url}` could not be requested: {error}"))?;
+    tokio_tungstenite::tungstenite::handshake::client::Request::builder()
+        .method("GET")
+        .uri(uri)
+        .header("Host", authority)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header(
+            "Sec-WebSocket-Key",
+            tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+        )
+        .body(())
+        .map_err(|error| format!("`{url}` could not be requested: {error}"))
+}
+
 fn endpoint_url(url: &str, config: &RemoteConfig) -> String {
     let token = config.resolved_token();
     if token.is_empty() {

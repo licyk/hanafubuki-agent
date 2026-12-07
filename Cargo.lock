@@ -1947,13 +1947,17 @@ dependencies = [
 name = "hanafubuki-agent-app-server"
 version = "0.17.0"
 dependencies = [
+ "futures-util",
  "hanafubuki-agent",
  "hanafubuki-agent-app-server-protocol",
+ "hanafubuki-agent-contracts",
+ "hanafubuki-agent-plugin-remote",
  "log",
  "parking_lot 0.12.5",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

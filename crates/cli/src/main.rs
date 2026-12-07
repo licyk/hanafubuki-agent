@@ -50,7 +50,7 @@ fn main() -> ExitCode {
         Some(Command::Roles(command)) => roles::run(global, command).map(|()| SUCCESS),
         Some(Command::Doctor { online }) => doctor::run(global, online),
         Some(Command::Update { check, force }) => update::run(global, check, force),
-        Some(Command::AppServer) => app_server::run(global).map(|()| SUCCESS),
+        Some(Command::AppServer(args)) => app_server::run(global, args).map(|()| SUCCESS),
     };
     match result {
         Ok(code) => ExitCode::from(code),

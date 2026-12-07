@@ -32,7 +32,12 @@ const LAYERS: &[(&str, &[&str])] = &[
     // The server over the protocol, driving the Agent through the facade.
     (
         "hanafubuki-agent-app-server",
-        &[FACADE, "hanafubuki-agent-app-server-protocol"],
+        &[
+            CONTRACTS,
+            FACADE,
+            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-plugin-remote",
+        ],
     ),
     ("hanafubuki-agent-process", &[FOUNDATION]),
     ("hanafubuki-agent-runtime", &[FOUNDATION]),

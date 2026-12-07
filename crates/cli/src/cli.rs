@@ -154,9 +154,38 @@ pub(crate) enum Command {
         force: bool,
     },
     /// Serves this Agent to another application over the app-server
-    /// protocol: frames on standard input and output, diagnostics on
-    /// standard error.
-    AppServer,
+    /// protocol: frames on standard input and output, or on a WebSocket.
+    AppServer(AppServerArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AppServerArgs {
+    /// How frames are carried: `stdio`, or `websocket` on a loopback port.
+    #[arg(long, value_enum, default_value_t = AppServerTransport::Stdio)]
+    pub(crate) transport: AppServerTransport,
+    /// The loopback port the WebSocket listens on.
+    #[arg(long, default_value_t = 8765)]
+    pub(crate) port: u16,
+    /// The environment variable the connection's token is read from; its
+    /// absence refuses every connection rather than serving anyone.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) token_env: Option<String>,
+    /// Serves anyone who can reach the port, with no token. A server that
+    /// only loopback reaches still needs this said.
+    #[arg(long)]
+    pub(crate) allow_anonymous: bool,
+    /// How many connections may stand at once.
+    #[arg(long, default_value_t = 16)]
+    pub(crate) max_connections: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub(crate) enum AppServerTransport {
+    /// Standard input and output.
+    #[default]
+    Stdio,
+    /// A WebSocket on a loopback port.
+    Websocket,
 }
 
 #[derive(Debug, Args)]
