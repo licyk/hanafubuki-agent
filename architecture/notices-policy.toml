@@ -509,6 +509,18 @@ path = "crates/tui/src/agent_bridge/backend/mod.rs"
 reason = "Where the interface's calls go — this machine's Agent or one driven over the app-server protocol. Codex drives one Agent in-process and has no peer."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/remote.rs"
+reason = "An Agent on another machine reached over the app-server protocol, with its session ids renumbered into the interface's own space. Codex drives only its own in-process Agent."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/remote_session.rs"
+reason = "`/remote`: connecting the interface to the peer `[pluginOptions.remote]` names and switching which Agent it drives."
+
+[[original]]
+path = "crates/tui/src/commands/remote.rs"
+reason = "The `/remote` command's spec, which Codex has no counterpart for."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"
 reason = "This machine's Agent reached through the facade, unchanged; the other half of that pair."
 

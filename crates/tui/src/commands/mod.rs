@@ -41,6 +41,7 @@ pub(crate) mod providers;
 mod pwd;
 mod raw;
 mod recap;
+mod remote;
 mod rename;
 mod reports;
 mod resume;
@@ -92,7 +93,7 @@ pub(crate) use subagents::SUBAGENTS;
 pub(crate) use warnings::{show_warnings, WARNINGS};
 
 /// Every command, in presentation order: the most used first.
-pub(crate) static COMMANDS: [&CommandSpec; 59] = [
+pub(crate) static COMMANDS: [&CommandSpec; 60] = [
     &advisor::ADVISOR,
     &advisor::OFF,
     &advisor::MANUAL,
@@ -136,6 +137,7 @@ pub(crate) static COMMANDS: [&CommandSpec; 59] = [
     &pwd::PWD,
     &cd::CD,
     &plugins::PLUGINS,
+    &remote::REMOTE,
     &mcp::MCP,
     &hooks::HOOKS,
     &raw::RAW,

@@ -333,6 +333,7 @@ impl AgentBridge {
     pub(super) fn create_session(&mut self, waiting: Vec<Op>) {
         self.creating = Some(waiting);
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let model = self.model.clone();
         let role = self.role.clone();
         let title = self.pending_title.take();
@@ -340,7 +341,7 @@ impl AgentBridge {
         let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
         self.agent.runtime().handle().spawn(async move {
-            let reply = match new_session(&agent, model, role).await {
+            let reply = match new_session(backend.clone(), model, role).await {
                 Ok(session) => {
                     if let Some(title) = title {
                         let request = AgentSessionTitleRenameRequest {
@@ -563,17 +564,20 @@ pub(super) async fn no_session(agent: &AgentHandle, model: Option<String>) -> Op
 /// A new session in the default mode, with `model` and `role` when they
 /// are given.
 async fn new_session(
-    agent: &AgentHandle,
+    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
     model: Option<String>,
     role: Option<String>,
 ) -> Result<AgentSessionRuntimeSnapshot, String> {
-    let session = agent
+    let session = backend
         .create_session(AgentSessionMode::Default, role)
         .await
         .map_err(|error| format!("the session was not created: {error}"))?;
     match model {
-        Some(model) => with_model(agent, session, model).await,
-        None => Ok(session),
+        Some(model) => backend
+            .set_session_model(session, model)
+            .await
+            .map_err(|error| format!("the model was not set: {error}")),
+        _ => Ok(session),
     }
 }
 

@@ -1,9 +1,12 @@
 //! This machine's Agent, reached as it always was: every call is the
 //! facade's own, with nothing between.
 
+use std::sync::Arc;
+
 use hanafubuki_agent::{
-    AgentGeneration, AgentHandle, AgentSessionId, AgentTurnId, AgentUserInputAnswer,
-    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+    AgentEventSink, AgentGeneration, AgentHandle, AgentSessionId, AgentSessionMode,
+    AgentSessionRuntimeSnapshot, AgentTurnAccepted, AgentTurnId, AgentTurnRequest,
+    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
 
 use super::{AgentBackend, BackendFuture};
@@ -20,6 +23,97 @@ impl Local {
 }
 
 impl AgentBackend for Local {
+    fn label(&self) -> String {
+        "local".to_string()
+    }
+
+    fn create_session(
+        &self,
+        mode: AgentSessionMode,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        Box::pin(async move {
+            self.agent
+                .create_session(mode, role)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn submit_turn(
+        &self,
+        session_id: AgentSessionId,
+        input: AgentTurnRequest,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted> {
+        Box::pin(async move {
+            self.agent
+                .submit_turn_with_sink(session_id, input, sink)
+                .await
+        })
+    }
+
+    fn steer_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+        text: String,
+        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, (u64, u64)> {
+        Box::pin(async move {
+            self.agent
+                .steer_turn_with_sink(
+                    session_id,
+                    turn_id,
+                    generation,
+                    hanafubuki_agent::AgentSteeringRequest {
+                        text,
+                        images,
+                        host: Default::default(),
+                    },
+                    sink,
+                )
+                .await
+                .map(|accepted| (accepted.sequence.value(), accepted.revision.value()))
+        })
+    }
+
+    fn cancel_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            self.agent
+                .cancel_turn(session_id, turn_id, generation)
+                .await
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_session_model(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        model: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        Box::pin(async move {
+            self.agent
+                .set_session_model(hanafubuki_agent::AgentSessionModelSelectionRequest {
+                    session_id: session.id,
+                    generation: session.generation,
+                    revision: session.revision,
+                    provider_id: session.provider_id,
+                    model,
+                })
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

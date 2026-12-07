@@ -23,6 +23,7 @@ impl AgentBridge {
         let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         self.agent.runtime().handle().spawn(async move {
             let accepted = match start {
                 Start::Message(message) => {
@@ -32,7 +33,9 @@ impl AgentBridge {
                         skills: Vec::new(),
                         host: Default::default(),
                     };
-                    let accepted = agent.submit_turn_with_sink(session_id, request, sink).await;
+                    // A peer cannot run `!` commands, which are this
+                    // machine's shell: those stay the facade's own call.
+                    let accepted = backend.submit_turn(session_id, request, sink).await;
                     if accepted.is_ok() {
                         message.remove_pasted_files();
                     }

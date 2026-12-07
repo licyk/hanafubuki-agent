@@ -197,7 +197,8 @@ pub use workspace_roots::{agent_workspace_roots_from, AgentWorkspaceRoots, Works
 /// What a running tool reports (`AgentEventKind::ExecutionProgress`'s
 /// `update`): a process's start, output and status.
 pub use hanafubuki_agent_contracts::{
-    AgentExecutionProgressStatus, AgentToolProgressUpdate, DisableAsyncUserInput,
+    AgentExecutionProgressStatus, AgentToolProgressUpdate,
+    CancellationToken as AgentCancellationToken, DisableAsyncUserInput,
 };
 /// What an interface shows of a tool call, from the tool's presenter
 /// (`AgentHandle::tool_display`, `present_tool_call`).

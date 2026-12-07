@@ -198,7 +198,14 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     // The terminal interface over the facade, the binary's self-update over
     // the foundation, and the command line over all three.
-    ("hanafubuki-agent-tui", &[FACADE]),
+    (
+        "hanafubuki-agent-tui",
+        &[
+            FACADE,
+            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-plugin-remote",
+        ],
+    ),
     ("hanafubuki-agent-update", &[FOUNDATION]),
     (
         "hanafubuki-agent-cli",

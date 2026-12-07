@@ -18,8 +18,8 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, InitializeParams,
     InitializeResult, QuestionAnswer, ServerInfo, SessionCreateParams, SessionCreateResult,
     SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionPromptParams, SessionPromptResult, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    SessionPromptParams, SessionPromptResult, SessionSetModelParams, SessionStatus,
+    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -114,6 +114,8 @@ impl AppServer {
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,
             method::METHOD_SESSION_RESUME => self.resume(params),
             method::METHOD_SESSION_EVENTS => self.events(params),
+            method::METHOD_SESSION_SNAPSHOT => self.session_snapshot(params),
+            method::METHOD_SESSION_SET_MODEL => self.set_model(params).await,
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),
             method::METHOD_SESSION_ARCHIVE => self.archive(params),
@@ -211,7 +213,8 @@ impl AppServer {
         let sink = self.sink();
         // `Ok` is the acceptance: a steering the turn would not take is an
         // error, so reaching here means it was queued.
-        self.agent
+        let accepted = self
+            .agent
             .steer_turn_with_sink(
                 session_id,
                 parse_turn(&turn.turn_id)?,
@@ -225,7 +228,11 @@ impl AppServer {
             )
             .await
             .map_err(RpcError::internal)?;
-        to_value(SessionSteerResult { accepted: true })
+        to_value(SessionSteerResult {
+            accepted: true,
+            sequence: accepted.sequence.value(),
+            revision: accepted.revision.value(),
+        })
     }
 
     async fn cancel(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
@@ -279,6 +286,41 @@ impl AppServer {
             .session_summary(session_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(serde_json::json!({ "cwd": summary.cwd }))
+    }
+
+    /// The session as this Agent has it: what a client reads after creating
+    /// one, to fill a header without guessing.
+    fn session_snapshot(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
+    /// Switches the session to `model` on its own Provider, as `/model` does
+    /// on this machine, and answers with the session as it now is.
+    async fn set_model(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetModelParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let current = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let snapshot = self
+            .agent
+            .set_session_model(hanafubuki_agent::AgentSessionModelSelectionRequest {
+                session_id,
+                generation: current.generation,
+                revision: current.revision,
+                provider_id: params.provider_id,
+                model: params.model,
+            })
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
     }
 
     fn set_working_directory(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

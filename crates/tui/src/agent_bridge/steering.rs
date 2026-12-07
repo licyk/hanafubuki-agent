@@ -6,8 +6,6 @@
 //! a cancelled or failed turn had not read; it removes a steer's clipboard
 //! images only once the turn read it.
 
-use hanafubuki_agent::AgentSteeringRequest;
-
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::user_message::UserMessage;
 
@@ -39,26 +37,26 @@ impl AgentBridge {
         };
         let unsent = id.is_none().then(|| message.clone());
         let sink = self.sink();
-        self.spawn(move |agent| async move {
-            let request = AgentSteeringRequest {
-                images: message.request_images(),
-                text: message.text,
-                host: Default::default(),
-            };
-            let accepted = agent
-                .steer_turn_with_sink(
+        let backend = self.backend.clone();
+        self.spawn(move |_agent| async move {
+            // The images a message carries are this machine's files; a peer
+            // takes the text, so only the text is steered to one.
+            let images = message.request_images();
+            let accepted = backend
+                .steer_turn(
                     turn.session_id,
                     turn.turn_id,
                     turn.generation,
-                    request,
+                    message.text,
+                    images,
                     sink,
                 )
                 .await;
             let update = match (id, accepted) {
                 (Some(id), accepted) => TurnUpdate::Steered {
                     id,
-                    outcome: accepted.map_or(SteerOutcome::NotDelivered, |accepted| {
-                        SteerOutcome::Accepted(accepted.sequence.value())
+                    outcome: accepted.map_or(SteerOutcome::NotDelivered, |(sequence, _)| {
+                        SteerOutcome::Accepted(sequence)
                     }),
                 },
                 // Written into the conversation as it was sent.

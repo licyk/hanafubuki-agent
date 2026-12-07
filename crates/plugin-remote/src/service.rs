@@ -204,6 +204,103 @@ impl RemoteAgentService {
     }
 
     /// Creates a session on the server and returns its id.
+    /// The session as the server has it, which is what the interface reads to
+    /// fill its header after creating one.
+    pub async fn snapshot(&self, session_id: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
+            .map_err(|error| format!("the snapshot could not be encoded: {error}"))?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SNAPSHOT,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// Switches a session to `model` on its own Provider, answering with the
+    /// session as the peer now has it.
+    pub async fn set_session_model(
+        &self,
+        session_id: u64,
+        provider_id: &str,
+        model: &str,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "providerId": provider_id,
+            "model": model,
+        });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_MODEL,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// Answers the approval `request_id` names.
+    pub async fn answer_approval(
+        &self,
+        session_id: u64,
+        turn_id: &str,
+        generation: u64,
+        request_id: u64,
+        decision: protocol::ApprovalDecision,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "turnId": turn_id,
+            "generation": generation,
+            "requestId": request_id.to_string(),
+            "decision": decision,
+        });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_APPROVAL_ANSWER,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Answers the question `request_id` names.
+    pub async fn answer_question(
+        &self,
+        session_id: u64,
+        turn_id: &str,
+        generation: u64,
+        request_id: u64,
+        answers: Value,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({
+            "sessionId": session_id,
+            "turnId": turn_id,
+            "generation": generation,
+            "requestId": request_id.to_string(),
+            "answers": answers,
+            "cancelled": false,
+        });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_QUESTION_ANSWER,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub async fn create_session(
         &self,
         mode: Option<&str>,
@@ -247,7 +344,7 @@ impl RemoteAgentService {
     }
 
     /// Steers the turn the session is running.
-    pub async fn steer(&self, session_id: u64, text: &str) -> Result<bool, String> {
+    pub async fn steer(&self, session_id: u64, text: &str) -> Result<(u64, u64), String> {
         let (shared, writer) = self.handle()?;
         let params = serde_json::json!({ "sessionId": session_id, "text": text });
         let result = connection::request(
@@ -258,10 +355,16 @@ impl RemoteAgentService {
             &self.config,
         )
         .await?;
-        Ok(result
-            .get("accepted")
-            .and_then(Value::as_bool)
-            .unwrap_or(false))
+        Ok((
+            result
+                .get("sequence")
+                .and_then(Value::as_u64)
+                .unwrap_or_default(),
+            result
+                .get("revision")
+                .and_then(Value::as_u64)
+                .unwrap_or_default(),
+        ))
     }
 
     /// The session's working directory on the server.

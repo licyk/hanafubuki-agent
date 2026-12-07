@@ -25,7 +25,8 @@ pub use method::{
     METHOD_QUESTION_ASK, METHOD_SERVER_SHUTDOWN, METHOD_SESSION_ARCHIVE, METHOD_SESSION_CANCEL,
     METHOD_SESSION_CREATE, METHOD_SESSION_DELETE, METHOD_SESSION_EVENT, METHOD_SESSION_EVENTS,
     METHOD_SESSION_FORK, METHOD_SESSION_LIST, METHOD_SESSION_PROMPT, METHOD_SESSION_RESTORE,
-    METHOD_SESSION_RESUME, METHOD_SESSION_STATUS, METHOD_SESSION_STEER, METHOD_SESSION_WAIT,
+    METHOD_SESSION_RESUME, METHOD_SESSION_SET_MODEL, METHOD_SESSION_SNAPSHOT,
+    METHOD_SESSION_STATUS, METHOD_SESSION_STEER, METHOD_SESSION_WAIT,
     METHOD_SESSION_WORKING_DIRECTORY_GET, METHOD_SESSION_WORKING_DIRECTORY_SET, METHOD_SHUTDOWN,
     NOTIFICATIONS, REQUESTS_FROM_SERVER,
 };
@@ -34,6 +35,6 @@ pub use payload::{
     ClientInfo, ContentBlock, InitializeParams, InitializeResult, QuestionAnswer, QuestionAsked,
     ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
     SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams, SessionPromptParams,
-    SessionPromptResult, SessionStatus, SessionStatusParams, SessionSteerParams,
-    SessionSteerResult, SessionWorkingDirectorySetParams,
+    SessionPromptResult, SessionSetModelParams, SessionStatus, SessionStatusParams,
+    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };

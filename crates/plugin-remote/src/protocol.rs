@@ -11,6 +11,7 @@ use serde_json::Value;
 
 pub(crate) use hanafubuki_agent_app_server_protocol::error::RpcError;
 pub(crate) use hanafubuki_agent_app_server_protocol::method;
+pub(crate) use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 pub(crate) use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalRequest as ApprovalAskedParams, ContentBlock, SessionEventParams,
     SessionIdParams, SessionStatusParams, SessionWorkingDirectorySetParams,

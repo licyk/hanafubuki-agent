@@ -125,6 +125,15 @@ pub struct SessionForkResult {
     pub restored_prompt: Option<String>,
 }
 
+/// `session/set-model`: the model the session runs, on its own Provider.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetModelParams {
+    pub session_id: u64,
+    pub provider_id: String,
+    pub model: String,
+}
+
 /// `session/working-directory/set`: where the peer's turns run from now on.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +194,12 @@ pub struct SessionSteerParams {
 #[serde(rename_all = "camelCase")]
 pub struct SessionSteerResult {
     pub accepted: bool,
+    /// Where the message landed in the turn, and the session revision it
+    /// leaves: the interface shows a steered message's position.
+    #[serde(default)]
+    pub sequence: u64,
+    #[serde(default)]
+    pub revision: u64,
 }
 
 /// What a client decides about an approval. `aborted` and a timeout are the

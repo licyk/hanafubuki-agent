@@ -1,0 +1,256 @@
+//! An Agent on another machine, driven over the app-server protocol.
+//!
+//! The `remote` row is this repository's client of that protocol, and this is
+//! the interface's use of it: a call the interface makes on "the Agent" is a
+//! method the peer serves, and the peer's `session.event` carries the very
+//! `AgentEvent` a local turn produces, so it is put into the app loop the way
+//! a local event is and the widget renders it without knowing the difference.
+//!
+//! Session ids are the peer's, renumbered into the interface's own space: the
+//! interface compares ids with the ones it created, and a peer's numbering
+//! has nothing to do with this machine's.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use hanafubuki_agent::{
+    AgentEvent, AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode,
+    AgentSessionRuntimeSnapshot, AgentTurnAccepted, AgentTurnId, AgentUserInputAnswer,
+    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision, RemoteAgentService,
+    RemoteEvent,
+};
+use parking_lot::Mutex;
+
+use super::{AgentBackend, BackendFuture};
+
+/// The Agent one `remote` row reaches.
+pub(crate) struct Remote {
+    service: Arc<RemoteAgentService>,
+    /// This interface's id for each of the peer's.
+    ids: Mutex<Ids>,
+}
+
+#[derive(Default)]
+struct Ids {
+    /// The peer's session id, by this interface's.
+    by_local: BTreeMap<u64, u64>,
+    /// This interface's id, by the peer's.
+    by_peer: BTreeMap<u64, u64>,
+    /// The next id this interface hands out. It starts above every local
+    /// session's, so the two spaces cannot meet.
+    next: u64,
+}
+
+impl Remote {
+    pub(crate) fn new(service: Arc<RemoteAgentService>) -> Self {
+        Self {
+            service,
+            ids: Mutex::new(Ids {
+                next: REMOTE_ID_BASE,
+                ..Ids::default()
+            }),
+        }
+    }
+
+    /// The peer's id for `local`, once one was handed out.
+    fn peer_id(&self, local: AgentSessionId) -> Option<u64> {
+        self.ids.lock().by_local.get(&local.value()).copied()
+    }
+
+    /// This interface's id for `peer`, handing one out the first time.
+    fn local_id(&self, peer: u64) -> AgentSessionId {
+        let mut ids = self.ids.lock();
+        if let Some(local) = ids.by_peer.get(&peer) {
+            return AgentSessionId::new(*local);
+        }
+        let local = ids.next;
+        ids.next += 1;
+        ids.by_local.insert(local, peer);
+        ids.by_peer.insert(peer, local);
+        AgentSessionId::new(local)
+    }
+}
+
+/// The first id a remote session is given: high enough that no local
+/// session, which counts from one, can be mistaken for one.
+pub(crate) const REMOTE_ID_BASE: u64 = 1_000_000_000;
+
+impl AgentBackend for Remote {
+    fn label(&self) -> String {
+        format!("remote {}", self.service.url())
+    }
+
+    fn create_session(
+        &self,
+        mode: AgentSessionMode,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let mode = match mode {
+            AgentSessionMode::Default => None,
+            AgentSessionMode::Plan => Some("plan"),
+        };
+        Box::pin(async move {
+            let peer = self.service.create_session(mode, role.as_deref()).await?;
+            let local = self.local_id(peer);
+            // The interface reads the session it made to fill its header, so
+            // the peer's summary is read back rather than guessed.
+            let snapshot = self.service.snapshot(peer).await?;
+            let mut snapshot: AgentSessionRuntimeSnapshot =
+                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            snapshot.id = local;
+            Ok(snapshot)
+        })
+    }
+
+    fn submit_turn(
+        &self,
+        session_id: AgentSessionId,
+        input: hanafubuki_agent::AgentTurnRequest,
+        _sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let receipt = self.service.prompt(peer, &input.text).await?;
+            Ok(AgentTurnAccepted {
+                session_id,
+                turn_id: AgentTurnId::new(receipt.turn_id.parse().unwrap_or_default()),
+                generation: AgentGeneration::new(receipt.generation),
+            })
+        })
+    }
+
+    fn steer_turn(
+        &self,
+        session_id: AgentSessionId,
+        _turn_id: AgentTurnId,
+        _generation: AgentGeneration,
+        text: String,
+        _images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        _sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, (u64, u64)> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            self.service.steer(peer, &text).await
+        })
+    }
+
+    fn cancel_turn(
+        &self,
+        session_id: AgentSessionId,
+        _turn_id: AgentTurnId,
+        _generation: AgentGeneration,
+    ) -> BackendFuture<'_, ()> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            self.service.cancel(peer).await
+        })
+    }
+
+    fn resolve_approval(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+        request_id: ApprovalRequestId,
+        decision: ApprovalUserDecision,
+    ) -> BackendFuture<'_, ()> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            self.service
+                .answer_approval(
+                    peer,
+                    &turn_id.to_string(),
+                    generation.value(),
+                    request_id.value(),
+                    match decision {
+                        ApprovalUserDecision::AllowOnce => {
+                            hanafubuki_agent_app_server_protocol::payload::ApprovalDecision::AllowOnce
+                        }
+                        ApprovalUserDecision::AllowForSession => {
+                            hanafubuki_agent_app_server_protocol::payload::ApprovalDecision::AllowForSession
+                        }
+                        ApprovalUserDecision::Deny => {
+                            hanafubuki_agent_app_server_protocol::payload::ApprovalDecision::Deny
+                        }
+                    },
+                )
+                .await
+        })
+    }
+
+    fn resolve_user_input(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+        request_id: AgentUserInputRequestId,
+        answers: Vec<AgentUserInputAnswer>,
+    ) -> BackendFuture<'_, ()> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            self.service
+                .answer_question(
+                    peer,
+                    &turn_id.to_string(),
+                    generation.value(),
+                    request_id.value(),
+                    serde_json::to_value(&answers).map_err(|error| error.to_string())?,
+                )
+                .await
+        })
+    }
+
+    fn set_session_model(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        model: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let peer = self.peer_id(session.id);
+        let provider = session.provider_id.clone();
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
+            let snapshot = self
+                .service
+                .set_session_model(peer, &provider, &model)
+                .await?;
+            let mut snapshot: AgentSessionRuntimeSnapshot =
+                serde_json::from_value(snapshot).map_err(|error| error.to_string())?;
+            snapshot.id = session.id;
+            Ok(snapshot)
+        })
+    }
+}
+
+/// Puts the peer's events into the interface's own event channel, with the
+/// local id of the session each belongs to.
+pub(crate) fn forward(
+    mut events: tokio::sync::broadcast::Receiver<RemoteEvent>,
+    ids: Arc<Remote>,
+    sender: crate::app_event::AppEventSender,
+) {
+    tokio::spawn(async move {
+        loop {
+            let Ok(event) = events.recv().await else {
+                continue;
+            };
+            let RemoteEvent::SessionEvent { session_id, event } = event else {
+                continue;
+            };
+            let Ok(peer) = session_id.parse::<u64>() else {
+                continue;
+            };
+            let Ok(mut event) = serde_json::from_value::<AgentEvent>(event) else {
+                continue;
+            };
+            // The peer's id is rewritten to the one the interface knows, so
+            // every comparison the widget makes holds.
+            event.session_id = ids.local_id(peer);
+            sender.send(crate::app_event::AppEvent::Agent(Box::new(event)));
+        }
+    });
+}

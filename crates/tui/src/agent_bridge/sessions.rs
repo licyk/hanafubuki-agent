@@ -30,6 +30,9 @@ const LAST_ANSWER_ITEMS: usize = 64;
 /// What the session commands ask of the Agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionCall {
+    /// `/remote [url]`: drive the Agent another installation serves, or with
+    /// no argument say which one this interface is driving and stop.
+    Remote(Option<String>),
     /// `/rename`'s prompt: the current title at once, then a suggestion.
     RenamePrompt,
     Rename(String),
@@ -170,6 +173,7 @@ impl SessionCall {
     /// The command whose call this is.
     fn command(&self) -> &'static str {
         match self {
+            Self::Remote(_) => "remote",
             Self::RenamePrompt | Self::Rename(_) => "rename",
             Self::Archive => "archive",
             Self::Delete => "delete",
@@ -361,6 +365,7 @@ impl AgentBridge {
             }
             SessionCall::AdvisorManual(question) => return self.consult_advisor(question),
             SessionCall::AdvisorActive(active) => return self.activate_advisor(active),
+            SessionCall::Remote(url) => return Ok(self.remote(url)),
             SessionCall::Recap => {
                 let session_id = self.current_id()?;
                 self.spawn_session_call("recap", move |agent| async move {

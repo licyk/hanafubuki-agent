@@ -11,15 +11,19 @@
 //! taken.
 
 mod local;
+pub(crate) mod remote;
 
 pub(crate) use local::Local;
+pub(crate) use remote::{forward, Remote};
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentGeneration, AgentSessionId, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequestId,
-    ApprovalRequestId, ApprovalUserDecision,
+    AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot,
+    AgentTurnAccepted, AgentTurnId, AgentTurnRequest, AgentUserInputAnswer,
+    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
 
 /// A future the backend returns, boxed so the trait stays object-safe: the
@@ -28,6 +32,51 @@ pub(crate) type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, Str
 
 /// What the interface asks of whichever Agent it drives.
 pub(crate) trait AgentBackend: Send + Sync {
+    /// What the header says about it.
+    fn label(&self) -> String;
+
+    /// Makes a session, as `mode` and `role` narrow it.
+    fn create_session(
+        &self,
+        mode: AgentSessionMode,
+        role: Option<String>,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
+    /// Starts a turn; its progress arrives as events.
+    fn submit_turn(
+        &self,
+        session_id: AgentSessionId,
+        input: AgentTurnRequest,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted>;
+
+    /// Puts `text` to the turn that is running.
+    fn steer_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+        text: String,
+        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, (u64, u64)>;
+
+    /// Stops the turn that is running.
+    fn cancel_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+    ) -> BackendFuture<'_, ()>;
+
+    /// The session's events after `after`, for a transcript the interface
+    /// `session` switched to `model` on its own Provider.
+    fn set_session_model(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        model: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
     /// Answers an approval the turn asked for.
     fn resolve_approval(
         &self,

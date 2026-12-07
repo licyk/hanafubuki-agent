@@ -114,6 +114,9 @@ impl ChatWidget {
             TurnUpdate::Error(message) => {
                 self.add_to_history(history_cell::new_error_event(message))
             }
+            TurnUpdate::Notice(message) => {
+                self.add_to_history(history_cell::new_info_event(message, None))
+            }
             TurnUpdate::BackgroundUpdates(summaries) => {
                 self.add_to_history(history_cell::new_background_updates(summaries))
             }

@@ -41,6 +41,7 @@ mod permissions;
 mod plugins;
 mod providers;
 mod recent_messages;
+mod remote_session;
 mod replay;
 mod review;
 mod sessions;
@@ -173,6 +174,9 @@ pub(crate) enum TurnUpdate {
     Ended(TurnEnd),
     /// A call into the Agent failed.
     Error(String),
+    /// What a command says that is neither a failure nor an answer: which
+    /// Agent the interface is driving, for one.
+    Notice(String),
     /// What the session's background work reported, one line per event: a
     /// woken turn opens with it.
     BackgroundUpdates(Vec<String>),
@@ -234,6 +238,8 @@ pub(crate) enum TurnEnd {
 
 /// The outcome of a call into the Agent that ran as a task.
 pub(crate) enum AgentReply {
+    /// `/remote` reached a peer: from now on the interface drives it.
+    RemoteConnected(Arc<dyn backend::AgentBackend>),
     TurnAccepted(AgentTurnAccepted),
     TurnRejected(String),
     Failed(String),
@@ -428,8 +434,9 @@ impl AgentBridge {
             Op::Interrupt if self.review_running() => self.review_call(ReviewCall::Cancel),
             Op::Interrupt => {
                 let turn = self.turn?;
-                self.spawn(move |agent| async move {
-                    agent
+                let backend = self.backend.clone();
+                self.spawn(move |_agent| async move {
+                    backend
                         .cancel_turn(turn.session_id, turn.turn_id, turn.generation)
                         .await
                         .map(|_| None)
@@ -494,6 +501,19 @@ impl AgentBridge {
 
     pub(crate) fn reply(&mut self, reply: AgentReply) -> Option<TurnUpdate> {
         match reply {
+            AgentReply::RemoteConnected(backend) => {
+                // From here on the interface drives the peer: the session it
+                // was showing stays in this Agent, and a new one is made on
+                // the peer by the next message.
+                self.backend = backend;
+                self.session_id = None;
+                self.turn = None;
+                self.turn_running = false;
+                Some(TurnUpdate::Notice(format!(
+                    "driving {}",
+                    self.backend.label()
+                )))
+            }
             AgentReply::TurnAccepted(turn) => {
                 self.turn = Some(turn);
                 None
