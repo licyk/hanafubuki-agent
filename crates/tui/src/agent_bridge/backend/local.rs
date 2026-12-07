@@ -9,7 +9,7 @@ use hanafubuki_agent::{
     AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
 
-use super::{permission_result, AgentBackend, BackendFuture};
+use super::{permission_result, AgentBackend, BackendFuture, ReviewRun};
 
 /// The Agent this process runs.
 pub(crate) struct Local {
@@ -453,6 +453,23 @@ impl AgentBackend for Local {
                     },
                 )
                 .collect())
+        })
+    }
+
+    fn start_review(
+        &self,
+        session_id: AgentSessionId,
+        target: hanafubuki_agent::AgentReviewTarget,
+    ) -> BackendFuture<'_, ReviewRun> {
+        Box::pin(async move {
+            Ok(match self.agent.start_review(session_id, target).await {
+                Ok(output) => super::ReviewRun::Finished(Box::new(output)),
+                Err(hanafubuki_agent::AgentError::Cancelled) => super::ReviewRun::Cancelled,
+                Err(hanafubuki_agent::AgentError::FeatureUnavailable { reason, .. }) => {
+                    super::ReviewRun::Unavailable(reason)
+                }
+                Err(error) => return Err(error.to_string()),
+            })
         })
     }
 

@@ -6,7 +6,7 @@
 //! reads what the review found.
 
 use hanafubuki_agent::{
-    AgentError, AgentReviewOutput, AgentReviewTarget, AgentReviewTargets, AgentSessionId,
+    AgentReviewOutput, AgentReviewTarget, AgentReviewTargets, AgentSessionId,
     AgentSessionListRequest, AgentSessionOrigin, AgentSessionParentFilter, AgentTurnPhase,
 };
 
@@ -108,11 +108,16 @@ impl AgentBridge {
         let parent = self.reviewable()?;
         let hint = target_hint(&target);
         self.review = Some(RunningReview { parent });
-        self.spawn(move |agent| async move {
-            let end = match agent.start_review(parent, target).await {
-                Ok(output) => ReviewEnd::Finished(Box::new(output)),
-                Err(AgentError::Cancelled) => ReviewEnd::Cancelled,
-                Err(AgentError::FeatureUnavailable { reason, .. }) => {
+        // The review runs where the session does, so a peer reviews its own
+        // repository. What it did is the backend's word: a review it could not
+        // run there says so in the reviewer's language, and an interrupt is
+        // still an interrupt.
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let end = match backend.start_review(parent, target).await {
+                Ok(super::backend::ReviewRun::Finished(output)) => ReviewEnd::Finished(output),
+                Ok(super::backend::ReviewRun::Cancelled) => ReviewEnd::Cancelled,
+                Ok(super::backend::ReviewRun::Unavailable(reason)) => {
                     ReviewEnd::Failed(unavailable(reason))
                 }
                 Err(error) => ReviewEnd::Failed(format!("the review failed: {error}")),

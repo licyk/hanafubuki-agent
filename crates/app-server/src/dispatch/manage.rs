@@ -5,7 +5,7 @@
 use super::*;
 use hanafubuki_agent_app_server_protocol::payload::{
     MemoryContributionParams, MemoryContributionResult, MemoryResetParams, MemoryResetResult,
-    RoleChoice,
+    ReviewStartParams, RoleChoice,
 };
 
 impl AppServer {
@@ -260,6 +260,21 @@ impl AppServer {
             })
             .collect();
         to_value(roles)
+    }
+
+    /// Runs a review of what the target names, reporting into the session.
+    pub(super) async fn review_start(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: ReviewStartParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let target = serde_json::from_value(params.target).map_err(|error| {
+            RpcError::invalid_params("target", format!("the target is not one: {error}"))
+        })?;
+        let output = self
+            .agent
+            .start_review(session_id, target)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(output)
     }
 
     /// What the advisor holds for a session, which `/status` and the status

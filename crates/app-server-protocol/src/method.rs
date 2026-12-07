@@ -54,6 +54,7 @@ pub const METHOD_FS_LIST: &str = "fs/list";
 pub const METHOD_WORKTREE_CREATE: &str = "worktree/create";
 pub const METHOD_WORKTREE_BIND: &str = "worktree/bind";
 pub const METHOD_REVIEW_TARGETS: &str = "review/targets";
+pub const METHOD_REVIEW_START: &str = "review/start";
 pub const METHOD_GOAL_GET: &str = "goal/get";
 pub const METHOD_GOAL_SET: &str = "goal/set";
 pub const METHOD_GOAL_CLEAR: &str = "goal/clear";

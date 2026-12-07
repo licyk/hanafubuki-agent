@@ -39,6 +39,23 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Runs a review of `target` on the peer, reporting into its session.
+    pub async fn review_start(
+        &self,
+        session_id: u64,
+        target: serde_json::Value,
+    ) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_REVIEW_START,
+            serde_json::json!({ "sessionId": session_id, "target": target }),
+            &self.config,
+        )
+        .await
+    }
+
     /// What the peer's advisor holds for a session.
     pub async fn advisor_status(&self, session_id: u64) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

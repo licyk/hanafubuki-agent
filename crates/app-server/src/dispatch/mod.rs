@@ -156,6 +156,7 @@ impl AppServer {
             method::METHOD_GOAL_GET => self.goal_get(params).await,
             method::METHOD_HOOKS_LIST => self.hooks_list().await,
             method::METHOD_REVIEW_TARGETS => self.review_targets().await,
+            method::METHOD_REVIEW_START => self.review_start(params).await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
             method::METHOD_FS_ROOTS => self.fs_roots(params),
             method::METHOD_HISTORY_TRANSCRIPT => self.history_transcript(params),

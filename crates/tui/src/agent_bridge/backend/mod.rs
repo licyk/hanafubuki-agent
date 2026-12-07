@@ -30,6 +30,14 @@ use hanafubuki_agent::{
 /// interface holds one `Arc<dyn AgentBackend>`.
 pub(crate) type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+/// How a review ended, as a backend can tell it apart: a cancellation is the
+/// person's interrupt, not a failure, and a review that cannot run says why.
+pub(crate) enum ReviewRun {
+    Finished(Box<hanafubuki_agent::AgentReviewOutput>),
+    Cancelled,
+    Unavailable(String),
+}
+
 /// What `/permissions` reports, from the three answers a backend has: the
 /// session's own mode, the Agent's configured one, and the sandbox in effect
 /// with what this machine can give it. Both backends build it here, so a
@@ -300,6 +308,15 @@ pub(crate) trait AgentBackend: Send + Sync {
         &self,
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
+    /// Runs a review of `target`, reporting into the session that runs there.
+    /// Its three endings are the review's own: it finished, it was
+    /// interrupted, or it could not run and why.
+    fn start_review(
+        &self,
+        session_id: AgentSessionId,
+        target: hanafubuki_agent::AgentReviewTarget,
+    ) -> BackendFuture<'_, ReviewRun>;
 
     /// What the advisor holds for the session, and its retained outcomes.
     fn advisor_status(

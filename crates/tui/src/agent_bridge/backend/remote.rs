@@ -547,6 +547,19 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn start_review(
+        &self,
+        session_id: AgentSessionId,
+        target: hanafubuki_agent::AgentReviewTarget,
+    ) -> BackendFuture<'_, super::ReviewRun> {
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
+        Box::pin(async move {
+            let target = serde_json::to_value(target).map_err(|error| error.to_string())?;
+            let output = service.review_start(peer?, target).await?;
+            Ok(super::ReviewRun::Finished(Box::new(decode(output)?)))
+        })
+    }
+
     fn advisor_status(
         &self,
         session_id: AgentSessionId,
