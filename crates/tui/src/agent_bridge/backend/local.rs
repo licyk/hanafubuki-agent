@@ -427,6 +427,35 @@ impl AgentBackend for Local {
         Box::pin(async move { result.map(|_| ()) })
     }
 
+    fn provider_registry(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProviderRegistrySnapshot> {
+        Box::pin(async move {
+            self.agent
+                .provider_registry_snapshot()
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn roles(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>> {
+        Box::pin(async move {
+            Ok(self
+                .agent
+                .roles()
+                .roles()
+                .map(
+                    |role| hanafubuki_agent_app_server_protocol::payload::RoleChoice {
+                        name: role.name.clone(),
+                        description: role.description.clone(),
+                    },
+                )
+                .collect())
+        })
+    }
+
     fn set_permission_mode(
         &self,
         session_id: AgentSessionId,

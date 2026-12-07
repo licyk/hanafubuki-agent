@@ -58,6 +58,13 @@ impl Remote {
         self.ids.lock().by_local.get(&local.value()).copied()
     }
 
+    /// The peer's id for the session the interface shows, which every call
+    /// that names a session needs.
+    fn peer_of(&self, session_id: AgentSessionId) -> Result<u64, String> {
+        self.peer_id(session_id)
+            .ok_or_else(|| format!("session {session_id} is not on the peer"))
+    }
+
     /// This interface's id for `peer`, handing one out the first time.
     fn local_id(&self, peer: u64) -> AgentSessionId {
         let mut ids = self.ids.lock();
@@ -138,10 +145,9 @@ impl AgentBackend for Remote {
         input: hanafubuki_agent::AgentTurnRequest,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let receipt = self.service.prompt(peer, &input.text).await?;
+            let receipt = self.service.prompt(peer?, &input.text).await?;
             Ok(AgentTurnAccepted {
                 session_id,
                 turn_id: AgentTurnId::new(receipt.turn_id.parse().unwrap_or_default()),
@@ -159,11 +165,8 @@ impl AgentBackend for Remote {
         _images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, (u64, u64)> {
-        let peer = self.peer_id(session_id);
-        Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            self.service.steer(peer, &text).await
-        })
+        let peer = self.peer_of(session_id);
+        Box::pin(async move { self.service.steer(peer?, &text).await })
     }
 
     fn cancel_turn(
@@ -172,15 +175,13 @@ impl AgentBackend for Remote {
         _turn_id: AgentTurnId,
         _generation: AgentGeneration,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
-        Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            self.service.cancel(peer).await
-        })
+        let peer = self.peer_of(session_id);
+        Box::pin(async move { self.service.cancel(peer?).await })
     }
 
     fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value> {
-        Box::pin(async move { self.service.plugins_status().await })
+        let service = self.service.clone();
+        Box::pin(async move { service.plugins_status().await })
     }
 
     fn list_skills(
@@ -188,46 +189,26 @@ impl AgentBackend for Remote {
         session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot> {
         let peer = session_id.and_then(|session_id| self.peer_id(session_id));
-        Box::pin(async move {
-            let catalog = self.service.list_skills(peer).await?;
-            serde_json::from_value(catalog).map_err(|error| error.to_string())
-        })
+        let service = self.service.clone();
+        Box::pin(async move { decode(service.list_skills(peer).await?) })
     }
 
     fn mcp_snapshot(
         &self,
         _session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot> {
-        Box::pin(async move {
-            let snapshot = self.service.mcp_snapshot().await?;
-            serde_json::from_value(snapshot).map_err(|error| error.to_string())
-        })
+        let service = self.service.clone();
+        Box::pin(async move { decode(service.mcp_snapshot().await?) })
     }
 
     fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>> {
-        Box::pin(async move {
-            let status = self.service.packages().await?;
-            serde_json::from_value(
-                status
-                    .get("packages")
-                    .cloned()
-                    .unwrap_or(serde_json::Value::Array(Vec::new())),
-            )
-            .map_err(|error| error.to_string())
-        })
+        let service = self.service.clone();
+        Box::pin(async move { decode(installed(&service.packages().await?, "packages")) })
     }
 
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>> {
-        Box::pin(async move {
-            let status = self.service.packages().await?;
-            serde_json::from_value(
-                status
-                    .get("marketplaces")
-                    .cloned()
-                    .unwrap_or(serde_json::Value::Array(Vec::new())),
-            )
-            .map_err(|error| error.to_string())
-        })
+        let service = self.service.clone();
+        Box::pin(async move { decode(installed(&service.packages().await?, "marketplaces")) })
     }
 
     fn transcript_page(
@@ -246,12 +227,11 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
             let edited = self
                 .service
-                .edit_from_turn(peer, &turn_id.to_string())
+                .edit_from_turn(peer?, &turn_id.to_string())
                 .await?;
             let mut edited: hanafubuki_agent::AgentEditFromTurn =
                 serde_json::from_value(edited).map_err(|error| error.to_string())?;
@@ -398,11 +378,10 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
             self.service
-                .worktree_bind(peer, &path.to_string_lossy())
+                .worktree_bind(peer?, &path.to_string_lossy())
                 .await
         })
     }
@@ -425,10 +404,9 @@ impl AgentBackend for Remote {
         &self,
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let goal = self.service.goal(peer).await?;
+            let goal = self.service.goal(peer?).await?;
             serde_json::from_value(goal).map_err(|error| error.to_string())
         })
     }
@@ -439,20 +417,18 @@ impl AgentBackend for Remote {
         objective: String,
         budgets: hanafubuki_agent::AgentGoalBudgets,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
             let budgets = serde_json::to_value(budgets).map_err(|error| error.to_string())?;
-            let goal = self.service.set_goal(peer, &objective, budgets).await?;
+            let goal = self.service.set_goal(peer?, &objective, budgets).await?;
             serde_json::from_value(goal).map_err(|error| error.to_string())
         })
     }
 
     fn clear_goal(&self, session_id: AgentSessionId) -> BackendFuture<'_, bool> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let had = self.service.clear_goal(peer).await?;
+            let had = self.service.clear_goal(peer?).await?;
             serde_json::from_value(had).map_err(|error| error.to_string())
         })
     }
@@ -461,10 +437,9 @@ impl AgentBackend for Remote {
         &self,
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let goal = self.service.pause_goal(peer).await?;
+            let goal = self.service.pause_goal(peer?).await?;
             serde_json::from_value(goal).map_err(|error| error.to_string())
         })
     }
@@ -473,10 +448,9 @@ impl AgentBackend for Remote {
         &self,
         session_id: AgentSessionId,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let goal = self.service.resume_goal(peer).await?;
+            let goal = self.service.resume_goal(peer?).await?;
             serde_json::from_value(goal).map_err(|error| error.to_string())
         })
     }
@@ -489,12 +463,11 @@ impl AgentBackend for Remote {
         request_id: ApprovalRequestId,
         decision: ApprovalUserDecision,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
             self.service
                 .answer_approval(
-                    peer,
+                    peer?,
                     &turn_id.to_string(),
                     generation.value(),
                     request_id.value(),
@@ -522,12 +495,11 @@ impl AgentBackend for Remote {
         request_id: AgentUserInputRequestId,
         answers: Vec<AgentUserInputAnswer>,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
             self.service
                 .answer_question(
-                    peer,
+                    peer?,
                     &turn_id.to_string(),
                     generation.value(),
                     request_id.value(),
@@ -591,11 +563,10 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         mode: hanafubuki_agent::AgentPermissionMode,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            self.service
-                .set_session_permission_mode(peer, &name_of(mode)?)
+            service
+                .set_session_permission_mode(peer?, &name_of(mode)?)
                 .await
         })
     }
@@ -605,11 +576,10 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         mode: hanafubuki_agent::AgentSandboxMode,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
+        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            self.service
-                .set_session_sandbox_mode(peer, &name_of(mode)?)
+            service
+                .set_session_sandbox_mode(peer?, &name_of(mode)?)
                 .await
         })
     }
@@ -621,11 +591,30 @@ impl AgentBackend for Remote {
         '_,
         hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult,
     > {
-        let peer = self.peer_id(session_id);
+        let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            let result = self.service.permission_modes(peer).await?;
+            let result = self.service.permission_modes(peer?).await?;
             serde_json::from_value(result).map_err(|error| error.to_string())
+        })
+    }
+
+    fn provider_registry(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProviderRegistrySnapshot> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let registry = service.providers_registry().await?;
+            serde_json::from_value(registry).map_err(|error| error.to_string())
+        })
+    }
+
+    fn roles(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let roles = service.roles().await?;
+            serde_json::from_value(roles).map_err(|error| error.to_string())
         })
     }
 
@@ -634,12 +623,22 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         review_id: String,
     ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_id(session_id);
-        Box::pin(async move {
-            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
-            self.service.approve_denied(peer, &review_id).await
-        })
+        let peer = self.peer_of(session_id);
+        Box::pin(async move { self.service.approve_denied(peer?, &review_id).await })
     }
+}
+
+/// A peer's answer, decoded into the type the interface names.
+fn decode<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+/// One table of the packages answer; a peer that omits it lists none.
+fn installed(value: &serde_json::Value, table: &str) -> serde_json::Value {
+    value
+        .get(table)
+        .cloned()
+        .unwrap_or(serde_json::Value::Array(Vec::new()))
 }
 
 /// A mode's name, as the protocol writes it.

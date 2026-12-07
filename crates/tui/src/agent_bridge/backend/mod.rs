@@ -268,6 +268,16 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The hooks the Agent's files and plugins declare.
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks>;
 
+    /// Every Provider the driven Agent has configured, which `/model` lists.
+    fn provider_registry(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProviderRegistrySnapshot>;
+
+    /// The roles it offers, which `/role` picks among.
+    fn roles(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>>;
+
     /// The session's goal, if it has one.
     fn goal(
         &self,

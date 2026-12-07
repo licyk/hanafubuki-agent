@@ -3,6 +3,7 @@
 //! goal a session works toward.
 
 use super::*;
+use hanafubuki_agent_app_server_protocol::payload::RoleChoice;
 
 impl AppServer {
     /// A worktree for the session, on **this** machine's file system — which
@@ -235,6 +236,29 @@ impl AppServer {
                 .collect(),
         })
     }
+    /// Every Provider the peer has configured, which `/model` lists.
+    pub(super) async fn providers_registry(&mut self) -> Result<Value, RpcError> {
+        let registry = self
+            .agent
+            .provider_registry_snapshot()
+            .await
+            .map_err(RpcError::internal)?;
+        to_value(registry)
+    }
+
+    /// The roles the peer offers, which `/role` picks among.
+    pub(super) fn roles(&mut self) -> Result<Value, RpcError> {
+        let catalog = self.agent.roles();
+        let roles: Vec<RoleChoice> = catalog
+            .roles()
+            .map(|role| RoleChoice {
+                name: role.name.clone(),
+                description: role.description.clone(),
+            })
+            .collect();
+        to_value(roles)
+    }
+
     /// Every setting the peer has, which its settings center shows.
     pub(super) async fn settings_catalog(&mut self) -> Result<Value, RpcError> {
         let catalog = self

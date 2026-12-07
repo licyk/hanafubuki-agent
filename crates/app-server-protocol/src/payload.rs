@@ -206,6 +206,16 @@ pub struct PermissionsApproveParams {
     pub review_id: String,
 }
 
+/// `roles/list`'s answer: what `/role` offers, which is a role's name and
+/// what it is for. A role's whole definition stays with the Agent that
+/// applies it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleChoice {
+    pub name: String,
+    pub description: String,
+}
+
 /// `skills/list`: every Skill, or the ones a session may use.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

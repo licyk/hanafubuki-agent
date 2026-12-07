@@ -26,6 +26,32 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Every Provider the peer has configured, which `/model` lists.
+    pub async fn providers_registry(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PROVIDERS_REGISTRY,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
+    /// The roles the peer offers, which `/role` picks among.
+    pub async fn roles(&self) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_ROLES_LIST,
+            serde_json::json!({}),
+            &self.config,
+        )
+        .await
+    }
+
     /// The Skills the peer offers, and the ones a session may use.
     pub async fn list_skills(&self, session_id: Option<u64>) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

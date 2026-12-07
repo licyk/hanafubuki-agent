@@ -131,6 +131,8 @@ impl AppServer {
             method::METHOD_SESSION_SET_SANDBOX_MODE => self.set_sandbox_mode(params),
             method::METHOD_SESSION_PERMISSION_MODES => self.permission_modes(params).await,
             method::METHOD_PERMISSIONS_APPROVE => self.approve_denial(params),
+            method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
+            method::METHOD_ROLES_LIST => self.roles(),
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),
             method::METHOD_SESSION_ARCHIVE => self.archive(params),

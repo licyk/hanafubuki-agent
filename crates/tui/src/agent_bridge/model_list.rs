@@ -136,7 +136,8 @@ async fn start(
     backend: &Arc<dyn super::backend::AgentBackend>,
     session: Option<AgentSessionRuntimeSnapshot>,
 ) -> Result<ModelListStart, String> {
-    let registry = agent.provider_registry_snapshot().await?;
+    // The Providers are the driven Agent's: a peer lists its own.
+    let registry = backend.provider_registry().await?;
     let models_dev = backend
         .settings_view()
         .await

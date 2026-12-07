@@ -142,16 +142,23 @@ impl AgentBridge {
             }
             AgentCommand::ListRoles => {
                 let session = self.current()?;
-                let roles = self
-                    .agent
-                    .roles()
-                    .roles()
-                    .map(|role| (role.name.clone(), role.description.clone()))
-                    .collect();
-                return Ok(Some(TurnUpdate::RoleChoices(RoleChoices {
-                    current: session.role,
-                    roles,
-                })));
+                // The roles are the driven Agent's: a peer offers its own.
+                let backend = self.backend.clone();
+                self.spawn(|_| async move {
+                    let roles = backend
+                        .roles()
+                        .await?
+                        .into_iter()
+                        .map(|role| (role.name, role.description))
+                        .collect();
+                    Ok(Some(AgentReply::Update(Box::new(TurnUpdate::RoleChoices(
+                        RoleChoices {
+                            current: session.role,
+                            roles,
+                        },
+                    )))))
+                });
+                return Ok(None);
             }
             AgentCommand::SetRole(role) => {
                 let session = self.current()?;
