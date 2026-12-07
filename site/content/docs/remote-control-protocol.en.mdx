@@ -61,7 +61,9 @@ The third shape is the first acceptance criterion: the data directory's lock is 
 
 `/remote URL` makes the terminal interface a client of this protocol, and `/remote local` drives this machine's Agent again. Everything the interface does then happens on the peer — a session is made there, its events arrive as the `AgentEvent` the chat already renders, and an approval, a question, a model change and the settings center's reads and writes all go there (`/docs/terminal-interface#commands`). The session belongs to the Agent it is leaving either way, so a switch starts the next session where it now drives.
 
-Two things stay on this machine. The interface preferences (`tui_preferences`) are the person's, not the Agent's. And a session's permission and sandbox modes are kept in the store of the Agent that runs the session: a peer's session is renumbered into this machine's id space, so reading them here would find a session this machine does not have. `/new` and `/clear` once failed on a remote session for exactly that reason; the next session a peer makes now takes the peer's configured modes instead.
+The session's own state goes with it: its permissions and sandbox (`session/permission-modes`, the two setters and `permissions/approve`), its Providers (`providers/registry`), the roles the peer offers (`roles/list`), its memory store (`memory/*`), its advisor (`advisor/*`) and a review of the peer's own repository (`review/start`). The status line reads the session where it runs rather than showing nothing.
+
+Three things stay on this machine, and each for its own reason. The interface preferences (`tui_preferences`) are the person's, not the Agent's. A peer's background work is the peer's own to take, so its wakes are not this interface's to retry (`2396e659`). And the interface's own presentation — the tool rows a replayed transcript draws — comes from this machine's tool displays even for a peer's turns, since it is a rendering decision and not the Agent's state.
 
 ## Reference implementation [#implementations]
 
