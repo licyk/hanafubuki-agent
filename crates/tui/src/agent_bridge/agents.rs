@@ -26,19 +26,19 @@ impl AgentBridge {
         title: String,
     ) -> Result<(), String> {
         let session = self.listed(session_id)?;
-        let sink = self.sink();
-        self.agent
-            .rename_session(
-                AgentSessionTitleRenameRequest {
-                    session_id: session.id,
-                    generation: session.generation,
-                    revision: session.revision,
-                    title,
-                },
-                &*sink,
-            )
-            .map(drop)
-            .map_err(|error| format!("the session was not renamed: {error}"))
+        // The name is written where the session is: a peer's session is
+        // renamed on the peer.
+        let request = AgentSessionTitleRenameRequest {
+            session_id: session.id,
+            generation: session.generation,
+            revision: session.revision,
+            title,
+        };
+        let backend = self.backend.clone();
+        crate::agent_bridge::workspace::block_on_backend(&self.agent, move || async move {
+            backend.rename_session(request).await.map(drop)
+        })
+        .map_err(|error| format!("the session was not renamed: {error}"))
     }
 
     /// Deletes `session_id` and its children.

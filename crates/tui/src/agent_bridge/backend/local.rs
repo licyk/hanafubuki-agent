@@ -198,6 +198,33 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn transcript_page(
+        &self,
+        request: hanafubuki_agent::AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage> {
+        let page = self.agent.read_transcript_page(request);
+        Box::pin(async move { page.map_err(|error| error.to_string()) })
+    }
+
+    fn edit_from_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn> {
+        let edited = self.agent.edit_from_turn(session_id, turn_id);
+        Box::pin(async move { edited })
+    }
+
+    fn rename_session(
+        &self,
+        request: hanafubuki_agent::AgentSessionTitleRenameRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot> {
+        let renamed = self
+            .agent
+            .rename_session(request, &super::super::events::DiscardSink);
+        Box::pin(async move { renamed })
+    }
+
     fn recent_messages(
         &self,
         maximum: usize,

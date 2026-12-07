@@ -38,7 +38,10 @@ impl AgentBridge {
             .session_id
             .ok_or_else(|| "the conversation is not saved yet".to_string())?;
         let turn_id = self.prompt_turn(session_id, prompts)?;
-        let edited = self.agent.edit_from_turn(session_id, turn_id)?;
+        let backend = self.backend.clone();
+        let edited = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.edit_from_turn(session_id, turn_id).await
+        })?;
         let opened = self.open(edited.session.id)?;
         let images = edited
             .restored_images
@@ -68,16 +71,19 @@ impl AgentBridge {
         let mut cursor = None;
         let mut through_revision = None;
         loop {
-            let page = self
-                .agent
-                .read_transcript_page(AgentTranscriptPageRequest {
-                    session_id,
-                    page_size: self.page_size,
-                    cursor,
-                    direction: AgentHistorySortDirection::Descending,
-                    through_revision,
-                })
-                .map_err(|error| format!("the conversation was not read: {error}"))?;
+            // The transcript is the driven Agent's, so a peer's is read there.
+            let backend = self.backend.clone();
+            let request = AgentTranscriptPageRequest {
+                session_id,
+                page_size: self.page_size,
+                cursor,
+                direction: AgentHistorySortDirection::Descending,
+                through_revision,
+            };
+            let page = super::workspace::block_on_backend(&self.agent, move || async move {
+                backend.transcript_page(request).await
+            })
+            .map_err(|error| format!("the conversation was not read: {error}"))?;
             for item in &page.items {
                 if let Some(turn_id) = scan.push(&item.content)? {
                     return Ok(turn_id);

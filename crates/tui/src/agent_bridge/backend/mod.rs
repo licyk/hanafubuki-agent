@@ -126,6 +126,25 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// One page of the session's transcript.
+    fn transcript_page(
+        &self,
+        request: hanafubuki_agent::AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage>;
+
+    /// Forks the session before a turn, so its message can be edited.
+    fn edit_from_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn>;
+
+    /// Renames the session.
+    fn rename_session(
+        &self,
+        request: hanafubuki_agent::AgentSessionTitleRenameRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot>;
+
     /// The person's recent messages.
     fn recent_messages(
         &self,

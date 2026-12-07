@@ -204,6 +204,54 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn transcript_page(
+        &self,
+        request: hanafubuki_agent::AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage> {
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let page = self.service.transcript_page(request).await?;
+            serde_json::from_value(page).map_err(|error| error.to_string())
+        })
+    }
+
+    fn edit_from_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let edited = self
+                .service
+                .edit_from_turn(peer, &turn_id.to_string())
+                .await?;
+            let mut edited: hanafubuki_agent::AgentEditFromTurn =
+                serde_json::from_value(edited).map_err(|error| error.to_string())?;
+            edited.session.id = session_id;
+            Ok(edited)
+        })
+    }
+
+    fn rename_session(
+        &self,
+        request: hanafubuki_agent::AgentSessionTitleRenameRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot> {
+        let local = request.session_id;
+        let peer = self.peer_id(local);
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let renamed = self.service.rename_session(request).await?;
+            let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot =
+                serde_json::from_value(renamed).map_err(|error| error.to_string())?;
+            if peer.is_some() {
+                snapshot.id = local;
+            }
+            Ok(snapshot)
+        })
+    }
+
     fn recent_messages(
         &self,
         maximum: usize,

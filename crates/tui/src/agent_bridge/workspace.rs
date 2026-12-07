@@ -242,6 +242,20 @@ where
         .map_err(|failure| failure.to_string())
 }
 
+/// Waits on `call` from a caller that must stay synchronous. The Agent's
+/// runtime carries it, as it carries every call into the Agent.
+pub(crate) fn block_on_backend<T, F, Fut>(agent: &AgentHandle, call: F) -> Result<T, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>> + Send + 'static,
+    T: Send + 'static,
+{
+    agent
+        .runtime()
+        .block_on(call())
+        .map_err(|failure| failure.to_string())?
+}
+
 /// A worktree call's failure; without the `worktree` row, why it is down.
 /// Why a worktree call could not be made. A backend answers with a message
 /// already, which for a local one is the facade's own wording.

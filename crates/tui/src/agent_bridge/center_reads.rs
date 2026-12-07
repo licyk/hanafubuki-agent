@@ -12,6 +12,7 @@
 //! touches no store.
 
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::{
@@ -121,18 +122,24 @@ impl AgentBridge {
     pub(crate) fn center_reader(&self, app_event_tx: AppEventSender) -> CenterReader {
         let (jobs, receiver) = channel();
         let agent = self.agent.clone();
-        std::thread::spawn(move || run(&agent, &receiver, &app_event_tx));
+        let backend = self.backend.clone();
+        std::thread::spawn(move || run(&agent, &backend, &receiver, &app_event_tx));
         CenterReader { jobs }
     }
 }
 
-fn run(agent: &AgentHandle, jobs: &Receiver<CenterJob>, app_event_tx: &AppEventSender) {
+fn run(
+    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    jobs: &Receiver<CenterJob>,
+    app_event_tx: &AppEventSender,
+) {
     let mut last = None;
     let mut next_watch = Instant::now();
     loop {
         let wait = next_watch.saturating_duration_since(Instant::now());
         match jobs.recv_timeout(wait) {
-            Ok(job) => send(app_event_tx, read(agent, job)),
+            Ok(job) => send(app_event_tx, read(agent, backend, job)),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -153,7 +160,11 @@ fn send(app_event_tx: &AppEventSender, read: CenterRead) {
     app_event_tx.send(AppEvent::Workspace(event));
 }
 
-fn read(agent: &AgentHandle, job: CenterJob) -> CenterRead {
+fn read(
+    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    job: CenterJob,
+) -> CenterRead {
     match job {
         CenterJob::Roots {
             epoch,
@@ -177,7 +188,7 @@ fn read(agent: &AgentHandle, job: CenterJob) -> CenterRead {
         },
         CenterJob::Exchange(session_id) => CenterRead::Exchange {
             session_id,
-            exchange: read_exchange(agent, session_id),
+            exchange: read_exchange(agent, backend, session_id),
         },
     }
 }
@@ -211,13 +222,23 @@ fn read_roots(
 
 /// The latest message you sent and the latest answer, among the session's
 /// last items; a failed read reads as neither.
-fn read_exchange(agent: &AgentHandle, session_id: AgentSessionId) -> Exchange {
-    let page = agent.read_transcript_page(AgentTranscriptPageRequest {
+fn read_exchange(
+    agent: &AgentHandle,
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    session_id: AgentSessionId,
+) -> Exchange {
+    // The transcript is the driven Agent's, so a peer's exchange is read
+    // there; the read is synchronous here because the center's thread is.
+    let backend = backend.clone();
+    let request = AgentTranscriptPageRequest {
         session_id,
         page_size: EXCHANGE_ITEMS,
         cursor: None,
         direction: AgentHistorySortDirection::Descending,
         through_revision: None,
+    };
+    let page = super::workspace::block_on_backend(agent, move || async move {
+        backend.transcript_page(request).await
     });
     let mut exchange = Exchange::default();
     for item in page.map(|page| page.items).unwrap_or_default() {

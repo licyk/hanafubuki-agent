@@ -80,11 +80,9 @@ worktree 同理：在对端创建与绑定，不是拒绝。
 
 `tui_preferences` 与 `write_tui_preferences` **不应**远端化：界面偏好是本机的。
 
-### 4. 历史与文档（部分完成）
+### 4. 历史与文档（已完成）
 
-已完成：`recent_user_messages` 走协议（`history/recent-messages`）。
-
-未迁移，原因是**它们在同步上下文里**：`read_transcript_page`、`edit_from_turn`、`rename_session`。三者的调用链（`read_exchange`、`prompt_turn`、`edit_prompt`、`rename_listed`）都是同步函数，远端化要把整条链改成异步，波及 `center_reads`、`edit`、`agents` 三处。协议方法已就位（`history/transcript`、`session/edit-from-turn`、`session/rename`），只差调用链的异步化。
+`recent_user_messages`、`read_transcript_page`、`edit_from_turn`、`rename_session` 都走协议。同步的调用方用 `workspace::block_on_backend` 桥接——界面自己的线程原本就是同步的，改动只在于「答案来自哪个 Agent」。
 
 原状描述：
 
