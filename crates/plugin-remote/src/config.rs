@@ -24,6 +24,7 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "requestTimeoutSeconds",
     "reconnectDelaySeconds",
     "tunnelHost",
+    "tunnelDestination",
     "tunnelSsh",
     "tunnelUser",
     "tunnelPort",
@@ -117,8 +118,11 @@ pub struct RemoteConfig {
     pub request_timeout_seconds: u64,
     /// How long to wait before reconnecting after the connection drops.
     pub reconnect_delay_seconds: u64,
-    /// The `tunnel` mode's SSH destination, which its forward reaches.
+    /// The `tunnel` mode's SSH destination: the machine ssh logs into.
     pub tunnel_host: String,
+    /// Where that forward lands, as `tunnelHost` reads it. Unset is the
+    /// peer's own loopback, which is where it listens.
+    pub tunnel_destination: Option<String>,
     /// The ssh program: the system's by default, another when the deployment
     /// keeps ssh outside `PATH`.
     pub tunnel_ssh: String,
@@ -157,6 +161,7 @@ impl Default for RemoteConfig {
             request_timeout_seconds: 60,
             reconnect_delay_seconds: 2,
             tunnel_host: String::new(),
+            tunnel_destination: None,
             tunnel_ssh: "ssh".to_string(),
             tunnel_user: None,
             tunnel_port: None,
@@ -196,6 +201,14 @@ impl RemoteConfig {
         }
         Ok(TunnelConfig {
             host: host.to_string(),
+            // A name that is blank is no name: the forward lands on the
+            // peer's own loopback.
+            destination: self
+                .tunnel_destination
+                .as_ref()
+                .map(|destination| destination.trim().to_string())
+                .filter(|destination| !destination.is_empty())
+                .unwrap_or_else(|| "127.0.0.1".to_string()),
             ssh: self.tunnel_ssh.clone(),
             // The same for the login name: blank means `~/.ssh/config`'s.
             user: self
@@ -223,8 +236,12 @@ impl RemoteConfig {
 /// The SSH forward the `tunnel` mode runs, as [`RemoteConfig::tunnel`] read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TunnelConfig {
-    /// The destination to forward to, as ssh names it.
+    /// The machine ssh logs into, as ssh names it.
     pub host: String,
+    /// Where the forward lands, read **on `host`**. Loopback by default,
+    /// which is where the peer listens; another name serves a peer that is
+    /// reachable from `host` but not from here.
+    pub destination: String,
     /// The ssh program.
     pub ssh: String,
     pub user: Option<String>,

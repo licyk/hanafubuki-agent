@@ -23,6 +23,10 @@ pub enum RemoteEvent {
         watch_id: String,
         changed_paths: Vec<String>,
     },
+    /// The connection is gone. Nothing will arrive on it until the worker
+    /// reconnects, and a caller that was waiting on a turn has to be told:
+    /// the turn itself is still running on the peer.
+    ConnectionLost { reason: String },
 }
 
 impl RemoteEvent {
@@ -32,7 +36,9 @@ impl RemoteEvent {
             Self::SessionEvent { session_id, .. } | Self::SessionStatus { session_id, .. } => {
                 Some(session_id)
             }
-            Self::ServerShutdown { .. } | Self::FsChanged { .. } => None,
+            Self::ServerShutdown { .. } | Self::FsChanged { .. } | Self::ConnectionLost { .. } => {
+                None
+            }
         }
     }
 }

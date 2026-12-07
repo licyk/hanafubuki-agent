@@ -52,8 +52,11 @@ fn fixtures() -> &'static Path {
 }
 
 /// The scripts that hold their forward open, and so record a start.
-const HOLDING: [&str; 7] = [
+const HOLDING: [&str; 8] = [
     "arguments",
+    // Its own script, so its log is its own: two tests writing one file can
+    // interleave, and then neither can assert cleanly.
+    "destination",
     "picked-port",
     "never-listens",
     "path",
@@ -126,19 +129,59 @@ async fn the_forward_is_run_with_the_configured_destination() {
     let client = service(&ssh, 8765, 9_100, 1);
 
     let _ = client.connect().await;
+    // The log is shared by every test in this binary, so the assertion is on
+    // the last forward started rather than on the only one.
     let lines = starts("arguments");
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    let arguments = &lines[0];
+    let arguments = lines
+        .last()
+        .unwrap_or_else(|| panic!("no forward: {lines:?}"));
     for expected in [
         "-N",
         "-L",
-        "127.0.0.1:9100:build-box:8765",
+        // The destination is read on the far side, so it is the peer's own
+        // loopback rather than the machine ssh logs into: `build-box` does not
+        // resolve there.
+        "127.0.0.1:9100:127.0.0.1:8765",
         "BatchMode=yes",
         "ExitOnForwardFailure=yes",
         "build-box",
     ] {
         assert!(arguments.contains(expected), "{arguments}");
     }
+}
+
+/// A peer reachable from `build-box` but not from here: the destination is
+/// the configuration's, and it is still read on the far side.
+#[tokio::test]
+async fn a_named_destination_is_what_the_forward_lands_on() {
+    let ssh = script("destination");
+    let client = RemoteAgentService::rejecting(
+        RemoteConfig {
+            mode: RemoteMode::Tunnel,
+            url: "ws://127.0.0.1:1/sdk".to_string(),
+            cwd: "/work".to_string(),
+            provider: "deepseek".to_string(),
+            model: "deepseek-chat".to_string(),
+            request_timeout_seconds: 10,
+            tunnel_ssh: ssh.to_string(),
+            tunnel_host: "build-box".to_string(),
+            tunnel_destination: Some("10.0.0.7".to_string()),
+            tunnel_remote_port: 8765,
+            tunnel_local_port: 9_100,
+            tunnel_probe_timeout_seconds: 1,
+            ..RemoteConfig::default()
+        },
+        CancellationToken::default(),
+    );
+
+    let _ = client.connect().await;
+    let lines = starts("destination");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("127.0.0.1:9100:10.0.0.7:8765"),
+        "{}",
+        lines[0]
+    );
 }
 
 /// A tunnel with no configured port has one picked, and dials that one.

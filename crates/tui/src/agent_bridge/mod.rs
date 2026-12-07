@@ -240,6 +240,11 @@ pub(crate) enum TurnEnd {
 pub(crate) enum AgentReply {
     /// `/remote` reached a peer: from now on the interface drives it.
     RemoteConnected(Arc<dyn backend::AgentBackend>),
+    /// The peer's connection is gone. The turn it was waiting on is still
+    /// running there: the interface stops waiting for it — the reason the
+    /// notice beside this one gives — and `/remote` takes the session back
+    /// over.
+    ConnectionLost,
     TurnAccepted(AgentTurnAccepted),
     TurnRejected(String),
     Failed(String),
@@ -545,6 +550,16 @@ impl AgentBridge {
                 Some(TurnUpdate::Ended(TurnEnd::Failed(message)))
             }
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
+            AgentReply::ConnectionLost => {
+                // The turn is still running on the peer, but this side cannot
+                // follow it any more. Ending it here is what stops the
+                // interface waiting — the "Working …" line, and the commands a
+                // running turn refuses, `/remote` above all — so the session
+                // can be taken back over. Nothing is cancelled on the peer.
+                self.turn = None;
+                self.turn_running = false;
+                Some(TurnUpdate::Ended(TurnEnd::Interrupted))
+            }
             AgentReply::SessionCreated(session_id) => {
                 if let Err(message) = self.apply_pending_permissions(session_id) {
                     return self.reply(AgentReply::SessionNotCreated(message));

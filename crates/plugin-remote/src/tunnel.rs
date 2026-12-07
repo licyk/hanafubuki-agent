@@ -380,9 +380,13 @@ pub(crate) fn local_url(url: &str, port: u16) -> String {
 /// destination's own details, then the caller's, then the destination.
 fn arguments(config: &TunnelConfig, local_port: u16) -> Vec<String> {
     let mut args = vec!["-N".to_string(), "-L".to_string()];
+    // The forward's destination is read **on the far side**, so it is not
+    // `config.host`: that is the machine ssh logs into, and a name like
+    // `build-box` does not resolve there. It is the peer as `host` can reach
+    // it — its loopback unless the configuration names another.
     args.push(format!(
         "127.0.0.1:{local_port}:{}:{}",
-        bracket(&config.host),
+        bracket(&config.destination),
         config.remote_port
     ));
     if let Some(port) = config.port {

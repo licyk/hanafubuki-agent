@@ -72,6 +72,13 @@ impl Shared {
             let _ = waiter.send(Err(reason.to_string()));
         }
         *self.closed.lock() = Some(reason.to_string());
+        // The read loop is the only thing that knows the connection ended.
+        // Without this, a caller waiting on a turn waits for its request to
+        // time out and never learns why — while the turn itself is still
+        // running on the peer.
+        let _ = self.events.send(RemoteEvent::ConnectionLost {
+            reason: reason.to_string(),
+        });
     }
 
     /// Stops waiting for every question: a connection dropped or stopped

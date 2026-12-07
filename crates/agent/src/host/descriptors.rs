@@ -343,6 +343,20 @@ fn tunnel_options() -> Vec<SettingSpec> {
             )
         },
         SettingSpec {
+            summary: "Where the forward lands, as the ssh host reads it; its loopback when empty"
+                .to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "tunnelDestination",
+                "Tunnel destination",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
             summary: "The ssh program; the system's when empty".to_string(),
             default: Some(SettingValue::Text("ssh".to_string())),
             ..SettingSpec::new(

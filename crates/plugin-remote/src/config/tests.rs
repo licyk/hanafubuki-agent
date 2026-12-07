@@ -66,6 +66,7 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
         tunnel,
         TunnelConfig {
             host: "build-box".to_string(),
+            destination: "127.0.0.1".to_string(),
             ssh: "ssh".to_string(),
             user: Some("dev".to_string()),
             port: Some(2222),
