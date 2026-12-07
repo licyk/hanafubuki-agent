@@ -12,7 +12,7 @@ use std::path::PathBuf;
 /// which are available and which the current turn already adopted. Those are
 /// the only two states a Skill has — a Skill is on or off in the catalog, and
 /// a turn either adopted it or did not.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSkillSessionState {
     pub session_id: AgentSessionId,

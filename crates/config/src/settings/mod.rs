@@ -32,7 +32,7 @@ pub use model_metadata::{AgentModelDiscovery, AgentModelMetadataSettings};
 pub use sandbox::{AgentSandboxWorkspaceWrite, AgentWindowsSettings};
 pub use web::AgentWebSearchProvider;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettings {
     pub permission_mode: AgentPermissionMode,

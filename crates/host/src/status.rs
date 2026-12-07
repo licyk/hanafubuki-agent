@@ -3,12 +3,12 @@
 use std::fmt;
 
 use kardia_core::{Fiber, FiberState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::PluginError;
 
 /// The coarse state of one row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ModuleState {
     /// Not started yet, waiting for a dependency, or (re)starting.
@@ -24,7 +24,7 @@ pub enum ModuleState {
 }
 
 /// Why a row cannot be turned off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ModuleLock {
     /// Its host does not run without it.
@@ -53,7 +53,7 @@ pub trait ModuleGroup: Copy + Eq + fmt::Debug + Send + Sync + 'static {
 
 /// A row's automatic restarts, on a host that restarts a faulted row by
 /// itself (`ModuleHostOptions::automatic_restarts`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleRestart {
     /// Automatic restarts counted in the current window.

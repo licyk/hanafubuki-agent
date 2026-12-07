@@ -30,7 +30,7 @@ use parking_lot::RwLock;
 use crate::conversation_reader::AgentConversationReader;
 use options::{ActivationScope, AdvisorOptions};
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AdvisorSessionStatus {
     pub active: bool,
     pub consultations: usize,

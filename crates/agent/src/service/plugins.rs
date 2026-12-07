@@ -7,7 +7,7 @@ use super::AgentApplicationService;
 
 /// The Agent's settings, with their defaults. A settings page reads their
 /// descriptions from the catalog ([`AgentApplicationService::settings_catalog`]).
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettingsView {
     pub settings: AgentSettings,

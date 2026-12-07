@@ -30,7 +30,7 @@ use hanafubuki_agent_contracts::{
 };
 use hanafubuki_agent_kernel::{AgentSessionId, ModelReasoningEffort};
 use kardia_core::{Context, Inject, PluginDef, Service};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub(crate) use self::options::subagents_option_schema;
 use self::options::{SubagentLimits, SubagentsOptions};
@@ -46,7 +46,7 @@ use crate::wake::Wakes;
 pub(crate) const SUBAGENTS_PLUGIN: &str = "subagents";
 
 /// A subagent of a session, as an interface lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSubagentStatus {
     pub session_id: AgentSessionId,
@@ -70,7 +70,7 @@ pub struct AgentSubagentStatus {
 }
 
 /// Whether a subagent runs a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentSubagentState {
     Running,

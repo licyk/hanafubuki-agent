@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use hanafubuki_agent_kernel::AgentSessionId;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The most woken turns a tree runs between two of the person's messages.
 pub const MAXIMUM_WOKEN_TURNS: usize = 100;
 
 /// Why a root's wakes are paused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentWakePause {
     /// The person interrupted one of its turns.
@@ -26,7 +26,7 @@ pub enum AgentWakePause {
 }
 
 /// Whether a session is woken for its background work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum AgentWakeState {
     On,

@@ -6,7 +6,7 @@ use hanafubuki_agent_packages::{
 };
 use hanafubuki_agent_plugin_packages::GuestStatus;
 use hanafubuki_agent_skills::SkillCatalogEntry;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::LoadedPackage;
@@ -14,7 +14,7 @@ use crate::host::AgentPluginOptionsStatus;
 
 /// One installed package: whether it is on, what it contributes and what
 /// is wrong with it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageStatus {
     /// `<plugin>@<marketplace>`.
@@ -41,7 +41,7 @@ pub struct AgentPackageStatus {
     pub issues: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageContent {
     /// The ids of its Skills (`plugin:<id>:<path>`).
@@ -55,7 +55,7 @@ pub struct AgentPackageContent {
 }
 
 /// A code package's guest: what it may reach and how it runs.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageGuest {
     /// What runs its code: a process, or a WebAssembly module, which

@@ -16,7 +16,7 @@ pub struct AgentProviderModelCatalogRequest {
     pub provider_ids: Option<Vec<String>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentProviderModelCatalogResult {
     pub provider_id: String,
@@ -26,7 +26,7 @@ pub struct AgentProviderModelCatalogResult {
 }
 
 /// A model of a Provider's listing, with what is known of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentListedModel {
     /// What the listing reported, as it reported it.

@@ -10,10 +10,10 @@ use hanafubuki_agent_kernel::{
     request_reasoning_effort, AgentError, AgentSessionId, ModelError, ModelEvent, ModelInputItem,
     ModelOutputItem, ModelReasoningConfig, ModelRequest, ModelToolChoice, ModelUsage,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdvisorAnswer {
     pub advice_id: String,

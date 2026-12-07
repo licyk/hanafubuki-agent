@@ -17,7 +17,7 @@ use hanafubuki_agent_kernel::{
 };
 use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName};
 use kardia_core::{Context, Inject, PluginDef, Service};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::conversation_reader::AgentConversationReader;
@@ -82,7 +82,7 @@ struct ThreadPage {
     through_revision: AgentRevision,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct ThreadMessage {
     role: &'static str,
     text: String,

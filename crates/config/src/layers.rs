@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use hanafubuki_agent_foundation::paths::ResolvedPath;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::fields::unknown_keys;
@@ -56,7 +56,7 @@ pub enum ConfigLayerSource {
 
 /// The layer a setting's value comes from: the highest whose document sets
 /// it to a value the settings use.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",

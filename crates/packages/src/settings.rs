@@ -11,14 +11,14 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::PluginId;
 
 /// `[plugins]`: which installed packages are on. An unset value serializes
 /// as `null`, which a configuration write removes from the file.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginsSettings {
     /// `[plugins._default]`: for a package whose entry does not say.
     #[serde(rename = "_default")]
@@ -28,13 +28,13 @@ pub struct PluginsSettings {
     pub packages: BTreeMap<String, PluginSettings>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginDefaults {
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSettings {
     pub enabled: Option<bool>,
@@ -51,7 +51,7 @@ pub struct PluginSettings {
 
 /// A package's MCP server as the user restricts it; how it runs stays the
 /// package's.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginMcpServerSettings {
     /// Unset is on.
@@ -61,7 +61,7 @@ pub struct PluginMcpServerSettings {
 }
 
 /// `[marketplaces.<name>]`: a marketplace the user added.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketplaceRecord {
     pub source_type: MarketplaceSourceType,

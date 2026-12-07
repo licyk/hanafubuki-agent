@@ -4,10 +4,9 @@
 //! them; the store keeps them. Each is read on its own: a block that cannot
 //! be used is dropped with an issue, and so is one entry of a list.
 
-use std::time::Duration;
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::time::Duration;
 
 use super::fields::{kind, Fields};
 
@@ -37,7 +36,7 @@ impl PackageRuntime {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuntimeKind {
     Process,

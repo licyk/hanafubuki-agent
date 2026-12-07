@@ -14,7 +14,7 @@ mod lower;
 mod resolve;
 
 use hanafubuki_agent_foundation::settings::{SettingSpec, SettingValue};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use lower::lower_config_schema;
@@ -24,7 +24,7 @@ pub use lower::lower_config_schema;
 pub const MAX_PLUGIN_OPTIONS: usize = 64;
 
 /// A plugin's options, in the order a form shows them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginOptionSchema {
     /// A built-in row's options always have a default; a `configSchema`
@@ -34,7 +34,7 @@ pub struct PluginOptionSchema {
 }
 
 /// A plugin's options as its settings set them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedPluginOptions {
     /// One per option of the schema, in its order.
@@ -44,7 +44,7 @@ pub struct ResolvedPluginOptions {
     pub issues: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedPluginOption {
     pub key: String,

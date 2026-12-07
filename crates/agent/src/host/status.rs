@@ -6,12 +6,12 @@ pub use hanafubuki_agent_host::ModuleLock as AgentPluginLock;
 /// The coarse state of one Agent plugin: a row's state on the generic host.
 pub use hanafubuki_agent_host::ModuleState as AgentPluginState;
 use hanafubuki_agent_host::{ModuleGroup, ModuleRestart, ModuleStatus};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::AgentPluginDescriptor;
 
 /// Where a plugin sits in the Agent's composition.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentPluginGroup {
     /// Tools and tool sources the model can call, with their rules.
@@ -29,7 +29,7 @@ impl ModuleGroup for AgentPluginGroup {
 }
 
 /// One context contributor and the section kinds it declares.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPluginContextContribution {
     pub id: String,
@@ -38,7 +38,7 @@ pub struct AgentPluginContextContribution {
 
 /// What a plugin has registered in the kernel registries now, in
 /// registration order. Empty while it is not running.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPluginContributions {
     /// Registered tool names (`ToolRegistry`).
@@ -54,7 +54,7 @@ pub struct AgentPluginContributions {
 
 /// A plugin's options: what it takes, what each is now and where that was
 /// set, and what its settings set that could not be used.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPluginOptionsStatus {
     pub schema: PluginOptionSchema,
@@ -73,7 +73,7 @@ impl AgentPluginOptionsStatus {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPluginStatus {
     pub name: String,

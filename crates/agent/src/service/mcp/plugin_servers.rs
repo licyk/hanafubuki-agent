@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use hanafubuki_agent_mcp::{McpServerConfig, McpServerId, McpSettings};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::AgentMcpApplication;
 
 /// A server an installed plugin runs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpPluginServer {
     /// The plugin, `<plugin>@<marketplace>`.
@@ -21,7 +21,7 @@ pub struct McpPluginServer {
 }
 
 /// A plugin's server as the MCP manager shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpPluginServerSnapshot {
     pub plugin: String,

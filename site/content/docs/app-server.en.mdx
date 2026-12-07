@@ -96,6 +96,14 @@ A client declares in `initialize.capabilities` whether it answers approvals (`ap
 
 `-32601` for a method this server does not have, `-32602` for params it cannot use — `data` names the field — and `-32603` when the method failed, with its message. A protocol version the two sides do not share is `-32010`, whose `data` gives both versions, so a client can say which side to upgrade instead of guessing.
 
+### What a type must be to cross [#crossing]
+
+A type an answer carries must be **both ways**: what the server writes, the client reads back as the same value. A type that only serialises is a type the client cannot name, and the interface that renders it cannot exist.
+
+This is a rule about the types the facade answers with, not about the protocol: `AgentPluginStatus`, `AgentPackageStatus`, `AgentMarketplace`, `McpApplicationSnapshot`, the settings view and a session's snapshot all derive `Deserialize` beside `Serialize`, and the tables they hold — a plugin option schema, a resolved option, the `AgentSettings` tree — derive it too. The round trip is tested (`crates/agent/tests/cross_process_types.rs`), so a type that loses it fails to compile rather than failing at a connection.
+
+Two shapes are deliberately outside it. A struct that only borrows (`StateFile<'a>`) or exists only to be written (a metadata snapshot on its way to disk) keeps `Serialize` alone; it never travels as an answer. And a value's layer — where a setting came from — is not written, so a table read back holds none: the receiving side can say what a value _is_, not who set it.
+
 ## Being driven [#being-driven]
 
 A connection's sessions are its own. The server registers every session its client created, forwards the events of those and no others, and refuses a call that names another connection's session rather than serving it. Two clients of one process therefore never see each other's work, and the sessions of the terminal interface are not reachable from either.

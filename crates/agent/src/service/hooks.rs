@@ -11,13 +11,13 @@ use hanafubuki_agent_hooks::{
 };
 use hanafubuki_agent_kernel::AgentError;
 use hanafubuki_agent_plugin_hooks::{HooksService, WorkingDirectory, HOOKS_PLUGIN};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::AgentApplicationService;
 
 /// The hooks configured now, and what in their configuration could not be
 /// used.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHooks {
     pub hooks: Vec<AgentHook>,
@@ -26,7 +26,7 @@ pub struct AgentHooks {
 
 /// One configured hook. Only an enabled hook whose trust is `trusted`
 /// runs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHook {
     /// What `set_hook_enabled` and `trust_hooks` name it by.
@@ -43,7 +43,7 @@ pub struct AgentHook {
     pub current_hash: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",

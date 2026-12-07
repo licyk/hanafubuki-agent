@@ -6,10 +6,10 @@ use std::sync::Arc;
 use hanafubuki_agent_contracts::ContextSectionKind;
 use hanafubuki_agent_host::{RestartPolicy, RestartWindow};
 use kardia_hmr::{ExitCause, GuestExit, GuestHandle};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Where a guest is in its lifecycle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GuestState {
     /// Not running: its package is off, or the guest host is.
@@ -29,7 +29,7 @@ pub enum GuestState {
 
 /// A guest's status: its state, why it is not running, and how its last
 /// process ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuestStatus {
     pub state: GuestState,
@@ -51,7 +51,7 @@ pub struct GuestStatus {
 }
 
 /// How a guest's process ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuestExitReport {
     pub cause: GuestExitCause,
@@ -63,7 +63,7 @@ pub struct GuestExitReport {
     pub status: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GuestExitCause {
     /// It exited on its own.

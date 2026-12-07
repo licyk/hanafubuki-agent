@@ -2,7 +2,7 @@ use crate::{SkillAvailabilityState, SkillToolDependency};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpApplicationSnapshot {
     pub settings: hanafubuki_agent_mcp::McpSettings,
@@ -29,7 +29,7 @@ pub struct McpApplicationSnapshot {
 /// Diagnostics are read by the Agent model and surfaced in status output, so
 /// they report only that a value exists. The value itself belongs to the
 /// settings surface the user edits, never to a tool result.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpCredentialPresence {
     pub key: hanafubuki_agent_mcp::McpCredentialKey,
@@ -37,7 +37,7 @@ pub struct McpCredentialPresence {
     pub generation: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpToolSnapshot {
     pub server_id: hanafubuki_agent_mcp::McpServerId,
@@ -58,7 +58,7 @@ pub struct McpToolSnapshot {
     pub schema_digest: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpLocalStatusSnapshot {
     pub verbose: bool,
@@ -76,7 +76,7 @@ pub struct McpLocalStatusSnapshot {
     pub servers: Vec<McpLocalServerStatus>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpLocalServerStatus {
     pub server_id: hanafubuki_agent_mcp::McpServerId,
@@ -103,7 +103,7 @@ pub struct McpLocalServerStatus {
     pub diagnostics: Option<hanafubuki_agent_mcp::McpDiagnosticSnapshot>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpLocalPolicySummary {
     pub connect_timeout_seconds: u64,
@@ -119,7 +119,7 @@ pub struct McpLocalPolicySummary {
     pub tool_exposure_policies: BTreeMap<String, hanafubuki_agent_mcp::McpExposurePolicy>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillMcpDependencyStatus {
     pub dependency: SkillToolDependency,

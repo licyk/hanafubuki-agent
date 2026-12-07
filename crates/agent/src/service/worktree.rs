@@ -9,12 +9,12 @@ use std::sync::Arc;
 use hanafubuki_agent_kernel::{AgentError, AgentSessionId};
 use hanafubuki_agent_plugin_worktree::{WorktreeService, WORKTREE_PLUGIN};
 use hanafubuki_agent_worktree::Worktree;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::AgentApplicationService;
 
 /// A worktree under the data directory's `worktrees/`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentWorktree {
     /// Its root.

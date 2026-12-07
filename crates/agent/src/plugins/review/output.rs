@@ -23,11 +23,11 @@ use hanafubuki_agent_kernel::{
     AgentContinuationHookGeneration, AgentContinuationHookId, AgentContinuationHookProviderId,
     AgentSessionId, ConversationItem,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// What a review found, read from its reviewer's final answer.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReviewOutput {
     pub findings: Vec<AgentReviewFinding>,
@@ -42,7 +42,7 @@ pub struct AgentReviewOutput {
 }
 
 /// One issue the reviewer flagged.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReviewFinding {
     pub title: String,
@@ -53,7 +53,7 @@ pub struct AgentReviewFinding {
     pub code_location: Option<AgentReviewCodeLocation>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReviewCodeLocation {
     pub absolute_file_path: PathBuf,
@@ -61,7 +61,7 @@ pub struct AgentReviewCodeLocation {
 }
 
 /// Inclusive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentReviewLineRange {
     pub start: u32,
     pub end: u32,

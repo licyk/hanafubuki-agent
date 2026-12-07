@@ -56,7 +56,7 @@ pub enum AgentReviewTarget {
 
 /// What the review targets are chosen from: the working directory's
 /// repository.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReviewTargets {
     /// The local branches, the default one (`main`, else `master`) first.
@@ -67,7 +67,7 @@ pub struct AgentReviewTargets {
     pub commits: Vec<AgentReviewCommit>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReviewCommit {
     pub sha: String,

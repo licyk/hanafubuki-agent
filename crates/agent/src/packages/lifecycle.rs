@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use hanafubuki_agent_packages::{MarketplaceSourceType, PackagePermissions};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::AgentPackageStatus;
 use crate::AgentHook;
@@ -36,7 +36,7 @@ pub enum AgentPackageSource {
 
 /// What an install or an update did, and what the package asks for before
 /// all of it works.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageInstall {
     /// The package as it is now: on, its content loaded.
@@ -58,7 +58,7 @@ pub struct AgentPackageInstall {
 }
 
 /// What an uninstall did.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageUninstall {
     pub id: String,
@@ -68,7 +68,7 @@ pub struct AgentPackageUninstall {
 
 /// A change to an installed package, as the plugin event sink is told of
 /// it (`AgentPluginEventSink::package_changed`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageChange {
     /// `<plugin>@<marketplace>`.
@@ -78,7 +78,7 @@ pub struct AgentPackageChange {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentPackageChangeKind {
     Installed,
@@ -91,7 +91,7 @@ pub enum AgentPackageChangeKind {
 }
 
 /// A marketplace the user added (`[marketplaces]`), with its plugins.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMarketplace {
     pub name: String,
@@ -117,7 +117,7 @@ pub struct AgentMarketplace {
 }
 
 /// A plugin a marketplace offers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMarketplacePlugin {
     /// `<plugin>@<marketplace>`.
@@ -135,7 +135,7 @@ pub struct AgentMarketplacePlugin {
 }
 
 /// What adding a marketplace did.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMarketplaceAdded {
     pub name: String,
@@ -145,7 +145,7 @@ pub struct AgentMarketplaceAdded {
 }
 
 /// What upgrading one marketplace did.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMarketplaceUpgrade {
     pub name: String,

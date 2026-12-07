@@ -4,7 +4,7 @@ use hanafubuki_agent_contracts::TurnExtensions;
 use ignore::WalkBuilder;
 
 use super::AgentApplicationService;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MAXIMUM_FILE_QUERY_BYTES: usize = 512;
 const MAXIMUM_FILE_RESULTS: usize = 50;
@@ -18,7 +18,7 @@ pub struct AgentFileSearch {
     pub limit: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFileCandidate {
     pub path: String,
@@ -26,7 +26,7 @@ pub struct AgentFileCandidate {
     pub root_label: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFileSearchResult {
     pub candidates: Vec<AgentFileCandidate>,

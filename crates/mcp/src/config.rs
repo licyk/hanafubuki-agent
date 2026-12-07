@@ -42,7 +42,7 @@ pub struct McpServerConfig {
 /// form from this; the id, the transport's own fields and the per-tool maps
 /// start empty. A server in the settings file takes these for the keys it
 /// leaves out (`repair_settings`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerDefaults {
     pub enabled: bool,

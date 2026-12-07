@@ -50,7 +50,7 @@ pub enum SettingWriteOp {
 }
 
 /// What a write did.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsWriteOutcome {
     /// The keys written, in the order of the changes.

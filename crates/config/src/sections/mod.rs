@@ -20,7 +20,7 @@ mod read;
 use std::sync::LazyLock;
 
 use hanafubuki_agent_foundation::settings::{SettingSpec, SettingValue};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub(crate) use read::{check_specs, no_rule, LayerRead, SettingsRead};
@@ -30,7 +30,7 @@ use crate::settings::{compaction, memory, model_metadata, sandbox, web};
 use crate::{settings, standalone, tui, AgentConfig, SettingSource};
 
 /// One heading of settings, in the order a settings page lists them.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsSection {
     pub id: String,
@@ -46,7 +46,7 @@ pub struct SettingsSection {
 }
 
 /// The tabs of a settings page, in their order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsGroup {
     General,
@@ -65,7 +65,7 @@ pub enum SettingsGroup {
 }
 
 /// One setting's value as the configuration resolves it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingState {
     pub key: String,

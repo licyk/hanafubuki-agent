@@ -7,14 +7,14 @@
 
 use hanafubuki_agent_execution::AgentBackgroundTerminalSnapshot;
 use hanafubuki_agent_kernel::{AgentBackgroundWork, AgentError, AgentSessionId, AgentWakePolicy};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{AgentWakeState, Wakes};
 use crate::plugins::AgentSubagentStatus;
 use crate::session_driver::AgentSessionDriver;
 
 /// What a session's background work holds open, and what came of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackgroundStatus {
     /// Its sub-agents still working and model-started terminals still running.
@@ -25,7 +25,7 @@ pub struct AgentBackgroundStatus {
 }
 
 /// A root's background work in full: what a task manager lists.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackgroundTasks {
     /// The tree’s live work, including agents whose last turn failed.
@@ -40,7 +40,7 @@ pub struct AgentBackgroundTasks {
 }
 
 /// A background terminal of a session in a tree.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackgroundTerminal {
     /// The session whose `exec_command` started it.

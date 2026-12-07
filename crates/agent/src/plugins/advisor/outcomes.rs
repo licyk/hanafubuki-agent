@@ -40,7 +40,7 @@ struct Record {
     timestamp: u64,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct AdvisorStats {
     pub total: usize,
     pub by_trigger: BTreeMap<AdvisorTrigger, usize>,

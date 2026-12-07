@@ -12,13 +12,13 @@
 
 mod read;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use read::SettingProblem;
 
 /// One setting.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingSpec {
     /// Its key, camelCase, relative to where its owner keeps it: dotted
@@ -80,7 +80,7 @@ impl SettingSpec {
 
 /// Catalog-backed editors for provider, model and tool settings. Keys are
 /// relative to the owning section or record.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -98,7 +98,7 @@ pub enum SettingPicker {
 }
 
 /// What values a setting takes. Bounds are inclusive; `None` is unbounded.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -154,7 +154,7 @@ pub enum SettingKind {
 }
 
 /// One value of a choice.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingChoice {
     pub value: String,
@@ -177,7 +177,7 @@ impl SettingChoice {
 }
 
 /// One setting's value, as its kind reads it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SettingValue {
     Boolean(bool),
@@ -204,7 +204,7 @@ impl SettingValue {
 }
 
 /// When a change takes effect.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingApply {
     /// In the running Agent, its sessions included.
@@ -217,7 +217,7 @@ pub enum SettingApply {
 
 /// A setting shown only while the setting `key` of the same owner is
 /// `equals`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingCondition {
     pub key: String,

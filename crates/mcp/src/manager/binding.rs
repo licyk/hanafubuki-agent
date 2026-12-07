@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use super::*;
 use crate::McpCatalogGeneration;
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpResourcePage<T> {
     pub server: McpServerId,

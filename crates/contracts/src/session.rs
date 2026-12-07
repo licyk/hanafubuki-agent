@@ -40,7 +40,7 @@ pub enum AgentTurnOrigin {
 /// What a session's background work holds open, which the session is woken
 /// for when it ends: its sub-agents still working (running a turn, or
 /// waiting on work of their own) and its background terminals.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackgroundWork {
     pub agents: usize,

@@ -17,7 +17,7 @@ use hanafubuki_agent_contracts::BlockingService;
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use hanafubuki_agent_kernel::{AgentError, AgentSessionId};
 use kardia_core::{Context, Disposer, Inject, PluginDef, Service};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::conversation_reader::AgentConversationReader;
 use crate::plugins::structured_request::request_structured;
@@ -27,7 +27,7 @@ use history::{recap_history, RecentExchanges};
 pub(crate) const RECAP_PLUGIN: &str = "recap";
 
 /// A catch-up on a session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRecap {
     /// The goal, the progress made and what blocks it, in plain text.

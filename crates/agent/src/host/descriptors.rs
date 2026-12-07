@@ -12,12 +12,12 @@ use hanafubuki_agent_config::{
 use hanafubuki_agent_plugin_execution::{
     COMMAND_TIMEOUT_MINUTES_LIMITS, DEFAULT_COMMAND_TIMEOUT_MINUTES,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::plugins::subagents_option_schema;
 
 /// One row's descriptor.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPluginDescriptor {
     /// The row's plugin name, as its `PluginDef` names it.

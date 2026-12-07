@@ -10,12 +10,12 @@ use hanafubuki_agent_packages::{
     PluginId,
 };
 use hanafubuki_agent_plugin_packages::check_package;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::LOCAL_MARKETPLACE;
 
 /// A plugin's directory as `plugins validate` found it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageValidation {
     /// Its manifest's name: the plugin part of its id.

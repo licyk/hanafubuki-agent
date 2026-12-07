@@ -422,7 +422,7 @@ pub struct AgentRecoveryLoadFailure {
 /// A session recovery skipped because it failed to load or validate. Nothing
 /// of it was rewritten or deleted; until a later start recovers it, opening it
 /// fails with its unresolved recovery obligation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentQuarantinedSession {
     pub session_id: AgentSessionId,

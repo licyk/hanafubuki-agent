@@ -4,10 +4,10 @@
 use std::fmt;
 
 use hanafubuki_agent_kernel::AgentQuarantinedSession;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Why the Agent is off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentDisabledReason {
     /// The `agent` module is turned off (`disabledModules`, at start-up), or
@@ -19,7 +19,7 @@ pub enum AgentDisabledReason {
 }
 
 /// The start-up stage an Agent failure happened in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentStartStage {
     /// Building the service: settings, workspace, stores, the plugin host.
@@ -52,7 +52,7 @@ pub struct AgentStartOptions {
 }
 
 /// Where the Agent is, as the interface and diagnostics see it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "state",
     rename_all = "camelCase",
@@ -120,7 +120,7 @@ impl AgentAvailability {
 
 /// The slot's state with what recovery found, for `agent_status` and the
 /// diagnostic bundle.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentStatus {
     #[serde(flatten)]

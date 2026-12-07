@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use hanafubuki_agent_packages::{PluginOptionSchema, ResolvedPluginOptions};
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::keys::{parse_key, PACKAGE_SETTINGS, PLUGINS, PLUGIN_OPTIONS};
@@ -46,7 +46,41 @@ impl Serialize for PluginOptionsSettings {
     }
 }
 
+impl<'de> Deserialize<'de> for PluginOptionsSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = Map::deserialize(deserializer)?;
+        Ok(Self::from_values(&map))
+    }
+}
+
 impl PluginOptionsSettings {
+    /// Reads the table [`Serialize`] writes: each row's options by key. The
+    /// layer a value came from is not written, so a table read back holds
+    /// none — which is what a table that crossed a process can say.
+    fn from_values(map: &Map<String, Value>) -> Self {
+        let mut rows = BTreeMap::new();
+        for (row, options) in map {
+            let Some(options) = options.as_object() else {
+                continue;
+            };
+            rows.insert(
+                row.clone(),
+                options
+                    .iter()
+                    .map(|(key, value)| {
+                        (
+                            key.clone(),
+                            PluginOptionSetting {
+                                value: value.clone(),
+                                layer: Default::default(),
+                            },
+                        )
+                    })
+                    .collect(),
+            );
+        }
+        Self { rows }
+    }
     /// The options of the plugin `row` against its `schema`. A key its
     /// table sets that the schema does not have is kept in the file and
     /// ignored, with an issue.

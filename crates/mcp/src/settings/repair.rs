@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::{
@@ -95,7 +95,7 @@ const TIMEOUT_FIELDS: [&str; 5] = [
 ///
 /// It names what was repaired, never a value from the file, so it can be shown
 /// beside the settings and written to the log.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpSettingsRepair {
     pub kind: McpSettingsRepairKind,
@@ -108,7 +108,7 @@ pub struct McpSettingsRepair {
     pub detail: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum McpSettingsRepairKind {
     /// The document could not be read and was replaced by the defaults.

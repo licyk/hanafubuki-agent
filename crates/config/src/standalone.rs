@@ -16,7 +16,7 @@ use crate::sections::{
 use crate::tui::read_tui;
 use crate::{AgentProxy, AgentTuiPreferences};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentStandaloneSettings {
     /// `[network]`.

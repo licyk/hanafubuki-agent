@@ -50,7 +50,7 @@ pub use model_policy::reasoning_effort_choices;
 pub use package_settings::package_setting_key;
 
 /// Every setting, as a settings page shows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsCatalog {
     pub tool_choices: SettingsToolChoices,
@@ -59,7 +59,7 @@ pub struct SettingsCatalog {
 }
 
 /// Suggestions for editable tool fields. MCP filters use original server names.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsToolChoices {
     pub agent: Vec<String>,
@@ -93,7 +93,7 @@ impl AgentApplicationService {
 /// A list of records edited one at a time (the Providers, the MCP
 /// servers), each record's fields described by `record`, their defaults
 /// what an `add` writes when a field is left out.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsCollection {
     pub id: String,
@@ -112,7 +112,7 @@ pub struct SettingsCollection {
 }
 
 /// One record of a collection.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsRecord {
     pub id: String,
@@ -135,7 +135,7 @@ pub struct SettingsRecord {
 /// What can be done to a collection or to one of its records. `add`,
 /// `save` and `delete` take the values and remove the record; the others
 /// are the owner's (`set_default`, `list_models`, `connect`, `trust`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsAction {
     pub id: String,
@@ -149,7 +149,7 @@ pub struct SettingsAction {
     pub names_record: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsActionScope {
     Collection,
@@ -193,7 +193,7 @@ impl std::fmt::Debug for SettingsActionRequest {
 }
 
 /// What an action did.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsActionOutcome {
     /// The record it made, for `add`.
