@@ -74,21 +74,28 @@ impl RecentDenials {
 }
 
 impl AgentBridge {
-    pub(super) fn remember_permissions(&mut self) -> Result<(), String> {
-        if let Some(id) = self.session_id {
-            self.pending_permissions = (
-                self.agent
-                    .session_permission_mode(id)
-                    .map_err(|error| error.to_string())?,
-                self.agent
-                    .session_sandbox_mode(id)
-                    .map_err(|error| error.to_string())?,
-            );
-        }
-        Ok(())
+    /// Reads the session's modes so the next session the interface creates
+    /// keeps them. They are this machine's per-session state, kept in its
+    /// own store: a peer's session carries its id into this machine's
+    /// numbering and nothing more, so reading it here would either fail or
+    /// find a different session. A peer's next session takes the peer's
+    /// configured modes instead, which is where its preset lives.
+    pub(super) fn remember_permissions(&mut self) {
+        let (Some(id), false) = (self.session_id, self.backend.is_remote()) else {
+            return;
+        };
+        self.pending_permissions = (
+            self.agent.session_permission_mode(id).ok().flatten(),
+            self.agent.session_sandbox_mode(id).ok().flatten(),
+        );
     }
 
     pub(super) fn apply_pending_permissions(&self, id: AgentSessionId) -> Result<(), String> {
+        // A session the peer made takes the peer's own modes; this machine's
+        // preset is for the sessions it runs.
+        if self.backend.is_remote() {
+            return Ok(());
+        }
         if let Some(mode) = self.pending_permissions.0 {
             self.agent
                 .set_session_permission_mode(id, mode)
