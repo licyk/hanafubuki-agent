@@ -37,7 +37,7 @@ fn fixture() -> Tasks {
             }], pending_wake_events: 2, wake: AgentWakeState::On,
             work: AgentBackgroundWork { agents: 2, terminals: 1 },
         },
-        details: [(AgentSessionId::new(2),AgentDetails{task:"Inspect the API and delegate its tests.".into(),role:"explorer".into(),work:Some(AgentBackgroundWork{agents:1,terminals:1})})].into(),
+        details: [(AgentSessionId::new(2),AgentDetails{task:"Inspect the API and delegate its tests.".into(),role:"explorer".into(),work:Some(AgentBackgroundWork{agents:1,terminals:1}),work_known:true})].into(),
     }));
     tasks
 }

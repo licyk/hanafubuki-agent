@@ -117,12 +117,13 @@ impl Tasks {
                             AgentSubagentState::Closed => "closed",
                         };
                         let state = if agent.status == AgentSubagentState::Waiting {
-                            view.details
-                                .get(&agent.session_id)
-                                .and_then(|detail| detail.work)
-                                .map_or_else(
-                                    || state.into(),
-                                    |work| {
+                            let detail = view.details.get(&agent.session_id);
+                            match (detail, detail.map(|detail| detail.work_known)) {
+                                // Its work is read where it runs, which this
+                                // interface is not.
+                                (Some(_), Some(false)) => "waiting (on the peer)".to_string(),
+                                (_, Some(true)) => match detail.and_then(|detail| detail.work) {
+                                    Some(work) => {
                                         format!(
                                             "waiting ({} {} · {} {})",
                                             work.agents,
@@ -134,8 +135,11 @@ impl Tasks {
                                                 "terminals"
                                             }
                                         )
-                                    },
-                                )
+                                    }
+                                    None => "waiting".into(),
+                                },
+                                _ => state.into(),
+                            }
                         } else {
                             state.into()
                         };

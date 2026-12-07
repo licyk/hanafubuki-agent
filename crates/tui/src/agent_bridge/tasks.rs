@@ -13,8 +13,9 @@ use crate::tasks::{AgentDetails, TaskAction, TaskView, TasksEvent};
 impl AgentBridge {
     pub(crate) fn read_tasks(&self, root: AgentSessionId, sender: AppEventSender) {
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         std::thread::spawn(move || {
-            let result = read(&agent, root);
+            let result = read(&agent, &backend, root);
             sender.send(AppEvent::Workspace(WorkspaceEvent::Tasks(Box::new(
                 TasksEvent::Read { root, result },
             ))));
@@ -62,26 +63,41 @@ impl AgentBridge {
     }
 }
 
-fn read(agent: &AgentHandle, root: AgentSessionId) -> Result<TaskView, String> {
-    let reader = agent.clone();
-    let tasks = agent
-        .runtime()
-        .block_on(async move { reader.background_tasks(root).await })
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())?;
+fn read(
+    agent: &AgentHandle,
+    backend: &std::sync::Arc<dyn super::backend::AgentBackend>,
+    root: AgentSessionId,
+) -> Result<TaskView, String> {
+    // The tree is the driven Agent's, so it is read there.
+    let reader = backend.clone();
+    let tasks = super::workspace::block_on_backend(agent, move || async move {
+        reader.background_tasks(root).await
+    })?;
     let mut details = BTreeMap::new();
     for child in &tasks.agents {
-        let role = agent
-            .snapshot(child.session_id)
-            .ok()
-            .and_then(|snapshot| snapshot.role)
-            .unwrap_or_else(|| "default".into());
+        let reader = backend.clone();
+        let child_id = child.session_id;
+        let role = super::workspace::block_on_backend(agent, move || async move {
+            reader.read_snapshot(child_id).await
+        })
+        .ok()
+        .and_then(|snapshot| snapshot.role)
+        .unwrap_or_else(|| "default".into());
         let task = first_task(agent, child.session_id);
-        let work = agent
-            .background_status(child.session_id)
-            .ok()
-            .map(|status| status.work);
-        details.insert(child.session_id, AgentDetails { task, role, work });
+        // A subagent's own work is read on this machine only: a peer's
+        // subagents report to the peer, which its own interface shows.
+        let own = (!backend.is_remote())
+            .then(|| agent.background_status(child.session_id).ok())
+            .flatten();
+        details.insert(
+            child.session_id,
+            AgentDetails {
+                task,
+                role,
+                work: own.as_ref().map(|status| status.work),
+                work_known: own.is_some(),
+            },
+        );
     }
     Ok(TaskView { tasks, details })
 }
