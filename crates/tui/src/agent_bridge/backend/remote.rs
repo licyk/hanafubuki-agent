@@ -535,6 +535,14 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn background_tasks(
+        &self,
+        root: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks> {
+        let (service, peer) = (self.service.clone(), self.peer_of(root));
+        Box::pin(async move { decode(service.background_tasks(peer?).await?) })
+    }
+
     fn events_since(
         &self,
         session_id: AgentSessionId,

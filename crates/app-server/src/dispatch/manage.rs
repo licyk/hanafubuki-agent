@@ -338,6 +338,22 @@ impl AppServer {
         to_value(output)
     }
 
+    /// A session tree's background work: the sub-agents, the terminals and
+    /// the wakes still queued, which `/subagents` and `/tasks` list.
+    pub(super) async fn background_tasks(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let root = self.known(params.session_id)?;
+        let tasks = self
+            .agent
+            .background_tasks(root)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(tasks)
+    }
+
     /// What the advisor holds for a session, which `/status` and the status
     /// line report.
     pub(super) fn advisor_status(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

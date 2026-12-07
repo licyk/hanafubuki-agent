@@ -21,8 +21,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent::{
-    AgentError, AgentEventKind, AgentEventSequence, AgentHandle, AgentSessionId,
-    AgentSubagentState, AgentSubagentStatus, AgentTurnAccepted, AgentTurnId, ModelReasoningEffort,
+    AgentEventKind, AgentEventSequence, AgentHandle, AgentSessionId, AgentSubagentState,
+    AgentSubagentStatus, AgentTurnAccepted, AgentTurnId, ModelReasoningEffort,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -65,8 +65,9 @@ impl AgentBridge {
                 let Some(parent) = self.session_id else {
                     return Some(reply(SubagentsReply::Listed(Vec::new())));
                 };
-                self.spawn(move |agent| async move {
-                    let listed = match navigation_agents(&agent, parent).await {
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    let listed = match navigation_agents(&*backend, parent).await {
                         Ok(statuses) => SubagentsReply::Listed(statuses),
                         Err(error) => SubagentsReply::Failed(subagents_error(error)),
                     };
@@ -79,6 +80,7 @@ impl AgentBridge {
 
     pub(crate) fn list_sidebar_sessions(&self, parent: AgentSessionId) {
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let sender = self.app_event_tx.untagged();
         self.agent.runtime().handle().spawn(async move {
             let for_history = agent.clone();
@@ -98,7 +100,7 @@ impl AgentBridge {
                             })
                             .collect()
                     });
-            let agents = navigation_agents(&agent, parent)
+            let agents = navigation_agents(&*backend, parent)
                 .await
                 .map(|agents| agents.into_iter().skip(1).collect())
                 .map_err(subagents_error);
@@ -113,10 +115,10 @@ impl AgentBridge {
     /// The subagents of `parent`, read off the interface's thread, for
     /// Alt+Left or Alt+Right (`forward`) to step through.
     pub(crate) fn list_subagents_to_step(&self, parent: AgentSessionId, forward: bool) {
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
         self.agent.runtime().handle().spawn(async move {
-            let listed = navigation_agents(&agent, parent)
+            let listed = navigation_agents(&*backend, parent)
                 .await
                 .map(|statuses| {
                     statuses
@@ -140,12 +142,20 @@ impl AgentBridge {
         let Some(session) = self.session_id else {
             return;
         };
-        if navigation_root(&self.agent, session).ok() != Some(root) {
+        // The tree is the driven Agent's, so its root is read there.
+        let root_of_session = {
+            let backend = self.backend.clone();
+            super::workspace::block_on_backend(&self.agent, move || async move {
+                super::subagents::navigation_root(&*backend, session).await
+            })
+        };
+        if root_of_session.ok() != Some(root) {
             return;
         }
         self.send_session_status();
-        self.spawn(move |agent| async move {
-            let read = navigation_agents(&agent, root)
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let read = navigation_agents(&*backend, root)
                 .await
                 .map_err(|error| format!("the subagents were not read: {error}"))?;
             let changed = reply(SubagentsReply::Changed(read));
@@ -191,13 +201,9 @@ fn reply(reply: SubagentsReply) -> TurnUpdate {
     TurnUpdate::Subagents(reply)
 }
 
-fn subagents_error(error: AgentError) -> String {
-    match error {
-        AgentError::FeatureUnavailable { reason, .. } => {
-            format!("subagents are unavailable: {reason}")
-        }
-        error => error.to_string(),
-    }
+/// A backend's failure, which carries the facade's own wording already.
+fn subagents_error(error: String) -> String {
+    error
 }
 
 fn run_follow(
@@ -242,22 +248,24 @@ impl From<AgentSubagentStatus> for NavigationAgent {
     }
 }
 
-pub(super) fn navigation_root(
-    agent: &AgentHandle,
+/// The root of the tree `session` belongs to. The parent chain is the
+/// session's own, so it is read where the session runs.
+pub(super) async fn navigation_root(
+    backend: &dyn super::backend::AgentBackend,
     mut session: AgentSessionId,
-) -> Result<AgentSessionId, AgentError> {
-    while let Some(parent) = agent.snapshot(session)?.parent_session_id {
+) -> Result<AgentSessionId, String> {
+    while let Some(parent) = backend.read_snapshot(session).await?.parent_session_id {
         session = parent;
     }
     Ok(session)
 }
 
 async fn navigation_agents(
-    agent: &AgentHandle,
+    backend: &dyn super::backend::AgentBackend,
     session: AgentSessionId,
-) -> Result<Vec<NavigationAgent>, AgentError> {
-    let root = navigation_root(agent, session)?;
-    let snapshot = agent.snapshot(root)?;
+) -> Result<Vec<NavigationAgent>, String> {
+    let root = navigation_root(backend, session).await?;
+    let snapshot = backend.read_snapshot(root).await?;
     let mut agents = vec![NavigationAgent {
         session_id: root,
         title: snapshot.title.map_or_else(
@@ -277,7 +285,7 @@ async fn navigation_agents(
         last_answer: None,
     }];
     agents.extend(
-        agent
+        backend
             .background_tasks(root)
             .await?
             .agents

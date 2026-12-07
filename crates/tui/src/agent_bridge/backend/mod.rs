@@ -302,6 +302,13 @@ pub(crate) trait AgentBackend: Send + Sync {
         &self,
     ) -> BackendFuture<'_, Vec<hanafubuki_agent_app_server_protocol::payload::RoleChoice>>;
 
+    /// A session tree's background work: the sub-agents, the terminals and
+    /// the wakes still queued.
+    fn background_tasks(
+        &self,
+        root: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks>;
+
     /// The session's events from `after` on, which a journal the interface
     /// follows reads to see what it missed.
     fn events_since(

@@ -122,6 +122,19 @@ impl RemoteAgentService {
         .await
     }
 
+    /// A peer session tree's background work.
+    pub async fn background_tasks(&self, root: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_BACKGROUND_TASKS,
+            serde_json::json!({ "sessionId": root }),
+            &self.config,
+        )
+        .await
+    }
+
     /// What the peer's advisor holds for a session.
     pub async fn advisor_status(&self, session_id: u64) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;

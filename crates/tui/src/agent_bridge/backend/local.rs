@@ -592,6 +592,19 @@ impl AgentBackend for Local {
         })
     }
 
+    fn background_tasks(
+        &self,
+        root: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks> {
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            agent
+                .background_tasks(root)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn events_since(
         &self,
         session_id: AgentSessionId,

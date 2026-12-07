@@ -110,9 +110,16 @@ impl AgentBridge {
         let background = (!self.backend.is_remote())
             .then(|| self.agent.background_status(session_id).ok())
             .flatten();
-        let tree_background = if snapshot.parent_session_id.is_some() {
-            super::subagents::navigation_root(&self.agent, session_id)
-                .ok()
+        // The tree's background work is the peer's too, so a remote session
+        // reports its own and nothing above it.
+        let tree_background = if snapshot.parent_session_id.is_some() && !self.backend.is_remote() {
+            let root = {
+                let backend = self.backend.clone();
+                super::workspace::block_on_backend(&self.agent, move || async move {
+                    super::subagents::navigation_root(&*backend, session_id).await
+                })
+            };
+            root.ok()
                 .and_then(|root| self.agent.background_status(root).ok())
         } else {
             background

@@ -134,6 +134,7 @@ impl AppServer {
             method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
             method::METHOD_MODEL_METADATA => self.model_metadata(params).await,
             method::METHOD_ROLES_LIST => self.roles(),
+            method::METHOD_BACKGROUND_TASKS => self.background_tasks(params).await,
             method::METHOD_ADVISOR_STATUS => self.advisor_status(params),
             method::METHOD_ADVISOR_STATS => self.advisor_stats().await,
             method::METHOD_MEMORY_STATUS => self.memory_status(),
