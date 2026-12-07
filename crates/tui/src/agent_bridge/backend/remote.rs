@@ -200,6 +200,66 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let goal = self.service.goal(peer).await?;
+            serde_json::from_value(goal).map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_goal(
+        &self,
+        session_id: AgentSessionId,
+        objective: String,
+        budgets: hanafubuki_agent::AgentGoalBudgets,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let budgets = serde_json::to_value(budgets).map_err(|error| error.to_string())?;
+            let goal = self.service.set_goal(peer, &objective, budgets).await?;
+            serde_json::from_value(goal).map_err(|error| error.to_string())
+        })
+    }
+
+    fn clear_goal(&self, session_id: AgentSessionId) -> BackendFuture<'_, bool> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let had = self.service.clear_goal(peer).await?;
+            serde_json::from_value(had).map_err(|error| error.to_string())
+        })
+    }
+
+    fn pause_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let goal = self.service.pause_goal(peer).await?;
+            serde_json::from_value(goal).map_err(|error| error.to_string())
+        })
+    }
+
+    fn resume_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        let peer = self.peer_id(session_id);
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {session_id} is not on the peer"))?;
+            let goal = self.service.resume_goal(peer).await?;
+            serde_json::from_value(goal).map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

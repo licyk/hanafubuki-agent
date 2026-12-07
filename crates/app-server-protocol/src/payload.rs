@@ -167,6 +167,16 @@ pub struct SessionListSkillsParams {
     pub session_id: Option<u64>,
 }
 
+/// `goal/set`: the objective the session works toward, with its budgets.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalSetParams {
+    pub session_id: u64,
+    pub objective: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budgets: Option<serde_json::Value>,
+}
+
 /// `session/working-directory/set`: where the peer's turns run from now on.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

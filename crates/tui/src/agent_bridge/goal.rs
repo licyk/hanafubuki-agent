@@ -3,9 +3,7 @@
 //! session's goal. Every reply carries the goal as it is now, which the
 //! status line takes (the session's events carry it only during a turn).
 
-use hanafubuki_agent::{
-    AgentError, AgentGoal, AgentGoalBudgets, AgentGoalStatus, AgentHandle, AgentSessionId,
-};
+use hanafubuki_agent::{AgentGoal, AgentGoalBudgets, AgentGoalStatus, AgentSessionId};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
@@ -75,8 +73,9 @@ impl AgentBridge {
                 "there is no session yet".to_string(),
             )));
         };
-        self.spawn(move |agent| async move {
-            let reply = run(&agent, session_id, call)
+        let backend = self.backend.clone();
+        self.spawn(move |_agent| async move {
+            let reply = run(backend, session_id, call)
                 .await
                 .unwrap_or_else(GoalReply::Failed);
             Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Goal(reply)))))
@@ -99,10 +98,11 @@ impl AgentBridge {
 }
 
 async fn run(
-    agent: &AgentHandle,
+    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
     session_id: AgentSessionId,
     call: GoalCall,
 ) -> Result<GoalReply, String> {
+    let agent = backend.as_ref();
     let reply = match call {
         GoalCall::Menu => GoalReply::Menu(agent.goal(session_id).await.map_err(failed)?),
         GoalCall::Edit | GoalCall::Budget => {
@@ -152,11 +152,8 @@ async fn run(
     Ok(reply)
 }
 
-fn failed(error: AgentError) -> String {
-    match error {
-        AgentError::FeatureUnavailable { reason, .. } => {
-            format!("goals are unavailable: {reason}")
-        }
-        error => error.to_string(),
-    }
+/// Why a goal call could not be made. A backend answers with a message
+/// already, which for a local one is the facade's own wording.
+fn failed(error: String) -> String {
+    error
 }

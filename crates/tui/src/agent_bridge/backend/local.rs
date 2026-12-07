@@ -194,6 +194,65 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.marketplaces().await })
     }
 
+    fn goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>> {
+        Box::pin(async move {
+            self.agent
+                .goal(session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn set_goal(
+        &self,
+        session_id: AgentSessionId,
+        objective: String,
+        budgets: hanafubuki_agent::AgentGoalBudgets,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        Box::pin(async move {
+            self.agent
+                .set_goal(session_id, objective, budgets)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn clear_goal(&self, session_id: AgentSessionId) -> BackendFuture<'_, bool> {
+        Box::pin(async move {
+            self.agent
+                .clear_goal(session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn pause_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        Box::pin(async move {
+            self.agent
+                .pause_goal(session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    fn resume_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        Box::pin(async move {
+            self.agent
+                .resume_goal(session_id)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn resolve_approval(
         &self,
         session_id: AgentSessionId,

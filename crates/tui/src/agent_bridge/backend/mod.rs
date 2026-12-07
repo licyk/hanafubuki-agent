@@ -121,6 +121,33 @@ pub(crate) trait AgentBackend: Send + Sync {
     /// The marketplaces those packages come from.
     fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
 
+    /// The session's goal, if it has one.
+    fn goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>>;
+
+    /// Sets the session's goal, which continues its turn until it is met.
+    fn set_goal(
+        &self,
+        session_id: AgentSessionId,
+        objective: String,
+        budgets: hanafubuki_agent::AgentGoalBudgets,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+
+    /// Removes the goal; whether the session had one.
+    fn clear_goal(&self, session_id: AgentSessionId) -> BackendFuture<'_, bool>;
+
+    /// Pauses the goal, and resumes it.
+    fn pause_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+    fn resume_goal(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+
     /// Answers an approval the turn asked for.
     fn resolve_approval(
         &self,

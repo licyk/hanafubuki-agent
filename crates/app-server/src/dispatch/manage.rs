@@ -1,0 +1,118 @@
+//! What a client reads of the Agent rather than of a session: its plugin rows,
+//! the Skills they offer, the MCP servers, the installed packages, and the
+//! goal a session works toward.
+
+use super::*;
+
+impl AppServer {
+    /// The session's goal, if it has one.
+    pub(super) async fn goal_get(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let goal = self
+            .agent
+            .goal(session_id)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(goal)
+    }
+
+    /// Sets the session's goal, which continues its turn until it is met.
+    pub(super) async fn goal_set(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: GoalSetParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let budgets: hanafubuki_agent::AgentGoalBudgets = match params.budgets {
+            Some(budgets) => serde_json::from_value(budgets)
+                .map_err(|error| RpcError::invalid_params("budgets", error.to_string()))?,
+            None => Default::default(),
+        };
+        let goal = self
+            .agent
+            .set_goal(session_id, params.objective, budgets)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(goal)
+    }
+
+    pub(super) async fn goal_clear(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let had = self
+            .agent
+            .clear_goal(session_id)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(had)
+    }
+
+    pub(super) async fn goal_pause(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let goal = self
+            .agent
+            .pause_goal(session_id)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(goal)
+    }
+
+    pub(super) async fn goal_resume(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let goal = self
+            .agent
+            .resume_goal(session_id)
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(goal)
+    }
+
+    /// Every plugin row's status: what `/plugins` and the settings center
+    /// read, and what turning a row on or off goes through.
+    pub(super) fn plugins_status(&mut self) -> Result<Value, RpcError> {
+        to_value(self.agent.plugin_status())
+    }
+
+    /// The Skills the Agent offers, and — with a session — the ones it may
+    /// use.
+    pub(super) fn skills_list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionListSkillsParams = decode(params)?;
+        let catalog = match params.session_id {
+            Some(session_id) => {
+                let session_id = self.known(session_id)?;
+                self.agent.list_skills_for_session(session_id)
+            }
+            None => self.agent.list_skills(),
+        }
+        .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(catalog)
+    }
+
+    /// The MCP servers' status, which the interface's MCP page shows.
+    pub(super) async fn mcp_snapshot(&mut self) -> Result<Value, RpcError> {
+        let snapshot = self
+            .agent
+            .mcp_snapshot()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
+    /// The installed packages and the marketplaces they come from.
+    pub(super) async fn packages_status(&mut self) -> Result<Value, RpcError> {
+        let packages = self
+            .agent
+            .packages()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let marketplaces = self
+            .agent
+            .marketplaces()
+            .await
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(serde_json::json!({
+            "packages": packages,
+            "marketplaces": marketplaces,
+        }))
+    }
+}

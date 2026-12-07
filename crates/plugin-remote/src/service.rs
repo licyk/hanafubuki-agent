@@ -341,6 +341,62 @@ impl RemoteAgentService {
         .await
     }
 
+    /// The session's goal, if it has one; set, clear, pause and resume do
+    /// what `/goal` does on this machine.
+    pub async fn goal(&self, session_id: u64) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_GOAL_GET,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn set_goal(
+        &self,
+        session_id: u64,
+        objective: &str,
+        budgets: Value,
+    ) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_GOAL_SET,
+            serde_json::json!({
+                "sessionId": session_id,
+                "objective": objective,
+                "budgets": budgets,
+            }),
+        )
+        .await
+    }
+
+    pub async fn clear_goal(&self, session_id: u64) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_GOAL_CLEAR,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn pause_goal(&self, session_id: u64) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_GOAL_PAUSE,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    pub async fn resume_goal(&self, session_id: u64) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_GOAL_RESUME,
+            serde_json::json!({ "sessionId": session_id }),
+        )
+        .await
+    }
+
+    async fn goal_call(&self, method: &str, params: Value) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        connection::request(&shared, &writer, method, params, &self.config).await
+    }
+
     /// Answers the approval `request_id` names.
     pub async fn answer_approval(
         &self,

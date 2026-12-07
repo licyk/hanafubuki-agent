@@ -21,7 +21,8 @@ pub mod payload;
 pub use error::RpcError;
 pub use frame::{Frame, RequestId};
 pub use method::{
-    METHOD_APPROVAL_ANSWER, METHOD_APPROVAL_REQUEST, METHOD_INITIALIZE, METHOD_MCP_SNAPSHOT,
+    METHOD_APPROVAL_ANSWER, METHOD_APPROVAL_REQUEST, METHOD_GOAL_CLEAR, METHOD_GOAL_GET,
+    METHOD_GOAL_PAUSE, METHOD_GOAL_RESUME, METHOD_GOAL_SET, METHOD_INITIALIZE, METHOD_MCP_SNAPSHOT,
     METHOD_PACKAGES_STATUS, METHOD_PLUGINS_STATUS, METHOD_QUESTION_ANSWER, METHOD_QUESTION_ASK,
     METHOD_SERVER_SHUTDOWN, METHOD_SESSION_ARCHIVE, METHOD_SESSION_CANCEL, METHOD_SESSION_CREATE,
     METHOD_SESSION_DELETE, METHOD_SESSION_EVENT, METHOD_SESSION_EVENTS, METHOD_SESSION_FORK,
@@ -33,9 +34,9 @@ pub use method::{
 };
 pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
-    ClientInfo, ContentBlock, InitializeParams, InitializeResult, QuestionAnswer, QuestionAsked,
-    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
-    SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams, SessionPromptParams,
-    SessionPromptResult, SessionSetModelParams, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    ClientInfo, ContentBlock, GoalSetParams, InitializeParams, InitializeResult, QuestionAnswer,
+    QuestionAsked, ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams,
+    SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
+    SessionPromptParams, SessionPromptResult, SessionSetModelParams, SessionStatus,
+    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
 };
