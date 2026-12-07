@@ -57,6 +57,12 @@ Because both sides speak the same methods and payloads, a deployment can be eith
 
 The third shape is the first acceptance criterion: the data directory's lock is shared, so a process may listen and dial at once, and `direct` reaches its own loopback port (`/docs/app-server#being-driven`).
 
+## The terminal interface as a client [#interface]
+
+`/remote URL` makes the terminal interface a client of this protocol, and `/remote local` drives this machine's Agent again. Everything the interface does then happens on the peer — a session is made there, its events arrive as the `AgentEvent` the chat already renders, and an approval, a question, a model change and the settings center's reads and writes all go there (`/docs/terminal-interface#commands`). The session belongs to the Agent it is leaving either way, so a switch starts the next session where it now drives.
+
+Two things stay on this machine. The interface preferences (`tui_preferences`) are the person's, not the Agent's. And a session's permission and sandbox modes are kept in the store of the Agent that runs the session: a peer's session is renumbered into this machine's id space, so reading them here would find a session this machine does not have. `/new` and `/clear` once failed on a remote session for exactly that reason; the next session a peer makes now takes the peer's configured modes instead.
+
 ## Reference implementation [#implementations]
 
 `crates/plugin-remote` is the client this page describes, and `crates/app-server` with `crates/app-server-protocol` is the server on the other end. Both depend on the protocol crate, so neither can drift from the other.

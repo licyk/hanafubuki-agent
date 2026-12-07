@@ -57,6 +57,12 @@ icon: Radio
 
 第三种形态就是第一条判据：数据目录的锁是共享锁，所以一个进程可以同时监听与拨号，而 `direct` 拨的就是自己的回环端口（[被控](/docs/app-server#being-driven)）。
 
+## 终端界面作为客户端 [#interface]
+
+`/remote URL` 让终端界面成为本协议的客户端，`/remote local` 重新驱动本机的 Agent。此后界面做的一切都发生在对端——会话在那边创建，它的事件就是聊天已经在渲染的 `AgentEvent`，审批、提问、换模型，以及设置中心的读与写，也都发往那边（[终端界面](/docs/terminal-interface#commands)）。无论往哪个方向切，会话都属于被离开的那个 Agent，所以切换之后的下一条消息在新的地方开会话。
+
+有两样留在这台机器上。界面偏好（`tui_preferences`）是人的，不是 Agent 的。会话的权限与沙箱模式则存在**运行该会话的那个 Agent** 的 store 里：对端的会话被重编号进本机的 id 空间，在这里读只会去读一个本机并不存在的会话。远端会话上的 `/new` 与 `/clear` 曾正因此失败；现在对端的下一个会话改用对端配置的模式。
+
 ## 参考实现 [#implementations]
 
 `crates/plugin-remote` 是本页描述的客户端，另一端的服务端是 `crates/app-server` 与 `crates/app-server-protocol`。两者都依赖协议 crate，所以谁也无法与对方走岔。
