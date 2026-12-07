@@ -113,6 +113,33 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libcap-dev pkg-config
       - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo build --bin hanafubuki-agent
+      # The SDK suites drive a real `app-server`, and a session cannot be made
+      # without a Provider configured — that is true of `session/create`, not
+      # only of a turn. So the runner gets a Provider pointed at nothing: the
+      # protocol is exercised, and the one test that needs a model to answer
+      # skips itself (`providers list` reports the model it would use).
+      - name: Configure a Provider for the protocol tests
+        shell: bash
+        run: |
+          config="${RUNNER_TEMP:-/tmp}/hanafubuki-agent-config"
+          mkdir -p "$config/hanafubuki-agent"
+          cat > "$config/hanafubuki-agent/providers.toml" <<'TOML'
+          revision = 1
+          defaultProviderId = "test-provider"
+
+          [modelPolicy]
+          model = "test-model"
+
+          [[providers]]
+          apiToken = "not-a-real-token"
+          baseUrl = "http://127.0.0.1:9/v1"
+          displayName = "test"
+          enabled = true
+          id = "test-provider"
+          protocol = "responses"
+          requestHeaders = []
+          TOML
+          echo "XDG_CONFIG_HOME=$config" >> "$GITHUB_ENV"
       # The binary's own path, resolved by the shell that just built it: a
       # Windows runner's workspace is a `D:\` path, which the environment
       # variable would otherwise carry with its separators intact into Node
