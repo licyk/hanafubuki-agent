@@ -76,6 +76,11 @@ impl AgentBridge {
     /// The session's status now; `None` with no session, or when it cannot
     /// be read (the line keeps what it shows).
     pub(super) fn session_status(&self) -> Option<TurnUpdate> {
+        // The status line reads this machine's snapshot and its background
+        // work; a peer's session is not here, so the line stays as it is.
+        if self.backend.is_remote() {
+            return None;
+        }
         let session_id = self.session_id?;
         let snapshot = self.agent.snapshot(session_id).ok()?;
         let selected = snapshot.selected_model();

@@ -103,6 +103,11 @@ impl AgentBridge {
         if !std::mem::take(&mut self.missed_wake) {
             return;
         }
+        // A peer's background work is the peer's: its wakes are its own to
+        // take, and this interface cannot ask its status from here.
+        if self.backend.is_remote() {
+            return;
+        }
         let Some(session_id) = self.session_id else {
             return;
         };
