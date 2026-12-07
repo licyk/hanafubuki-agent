@@ -20,13 +20,14 @@ use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, EditFromTurnParams,
     FsEntry, FsListParams, FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult,
-    GoalSetParams, InitializeParams, InitializeResult, QuestionAnswer, RecentMessagesParams,
-    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventsParams, SessionForkParams,
-    SessionForkResult, SessionIdParams, SessionListParams, SessionListSkillsParams,
-    SessionPromptParams, SessionPromptResult, SessionSetEffortParams, SessionSetModeParams,
-    SessionSetModelParams, SessionSetRoleParams, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams, WorktreeBindParams,
-    WorktreeCreateParams,
+    GoalSetParams, InitializeParams, InitializeResult, PermissionsApproveParams, QuestionAnswer,
+    RecentMessagesParams, ServerInfo, SessionCreateParams, SessionCreateResult,
+    SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
+    SessionListSkillsParams, SessionPermissionModesResult, SessionPromptParams,
+    SessionPromptResult, SessionSetEffortParams, SessionSetModeParams, SessionSetModelParams,
+    SessionSetPermissionModeParams, SessionSetRoleParams, SessionSetSandboxModeParams,
+    SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
+    SessionWorkingDirectorySetParams, WorktreeBindParams, WorktreeCreateParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -126,6 +127,10 @@ impl AppServer {
             method::METHOD_SESSION_SET_MODE => self.set_mode(params),
             method::METHOD_SESSION_SET_ROLE => self.set_role(params).await,
             method::METHOD_SESSION_SET_EFFORT => self.set_effort(params).await,
+            method::METHOD_SESSION_SET_PERMISSION_MODE => self.set_permission_mode(params),
+            method::METHOD_SESSION_SET_SANDBOX_MODE => self.set_sandbox_mode(params),
+            method::METHOD_SESSION_PERMISSION_MODES => self.permission_modes(params).await,
+            method::METHOD_PERMISSIONS_APPROVE => self.approve_denial(params),
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),
             method::METHOD_SESSION_ARCHIVE => self.archive(params),
@@ -399,6 +404,96 @@ impl AppServer {
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(snapshot)
+    }
+
+    /// Sets who approves what the session's commands do, as `/permissions`
+    /// does on this machine.
+    fn set_permission_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetPermissionModeParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let mode = serde_json::from_value(serde_json::Value::String(params.mode.clone())).map_err(
+            |_| {
+                RpcError::invalid_params(
+                    "mode",
+                    format!("`{}` is not a permission mode", params.mode),
+                )
+            },
+        )?;
+        self.agent
+            .set_session_permission_mode(session_id, mode)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    /// Sets what those commands can reach.
+    fn set_sandbox_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionSetSandboxModeParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let mode = serde_json::from_value(serde_json::Value::String(params.mode.clone())).map_err(
+            |_| {
+                RpcError::invalid_params("mode", format!("`{}` is not a sandbox mode", params.mode))
+            },
+        )?;
+        self.agent
+            .set_session_sandbox_mode(session_id, mode)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
+    /// What `/permissions` reports of a session.
+    async fn permission_modes(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let read = |error: hanafubuki_agent::AgentError| RpcError::internal(error.to_string());
+        let permission = self
+            .agent
+            .session_permission_mode(session_id)
+            .map_err(read)?;
+        let session_sandbox = self.agent.session_sandbox_mode(session_id).map_err(read)?;
+        let settings = self
+            .agent
+            .settings_view()
+            .await
+            .map_err(RpcError::internal)?
+            .settings;
+        let status = self.agent.sandbox_status().map_err(read)?;
+        let name =
+            |value: serde_json::Value| value.as_str().map(str::to_string).unwrap_or_default();
+        to_value(SessionPermissionModesResult {
+            permission: permission
+                .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
+            configured: name(
+                serde_json::to_value(settings.permission_mode).unwrap_or(serde_json::Value::Null),
+            ),
+            sandbox_override: session_sandbox
+                .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
+            sandbox: name(
+                serde_json::to_value(
+                    session_sandbox
+                        .or(settings.sandbox_mode)
+                        .unwrap_or_else(hanafubuki_agent::sandbox::platform_default_mode),
+                )
+                .unwrap_or(serde_json::Value::Null),
+            ),
+            sandbox_available: matches!(
+                status,
+                hanafubuki_agent::sandbox::SandboxStatus::Available { .. }
+            ),
+            sandbox_reason: match status {
+                hanafubuki_agent::sandbox::SandboxStatus::Unavailable { reason } => Some(reason),
+                _ => None,
+            },
+        })
+    }
+
+    /// Approves one retry of an action automatic review denied.
+    fn approve_denial(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: PermissionsApproveParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        self.agent
+            .approve_denied_action(session_id, &params.review_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        Ok(Value::Object(serde_json::Map::new()))
     }
 
     fn answer_approval(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

@@ -314,7 +314,7 @@ impl AgentBridge {
             }
             SessionCall::Fork(name) | SessionCall::ForkHere(name) => return self.fork(name),
             SessionCall::Clear(name) => {
-                self.remember_permissions();
+                self.remember_permissions()?;
                 self.pending_title = name;
                 let model = self.model.clone();
                 self.spawn(|agent| async move {
@@ -437,14 +437,23 @@ impl AgentBridge {
                 self.permission_modes()?;
                 return Ok(None);
             }
-            SessionCall::SetPermissionMode(mode) => self.set_permission_mode(mode)?,
-            SessionCall::SetPreset(mode, sandbox) => self.set_preset(mode, sandbox)?,
+            SessionCall::SetPermissionMode(mode) => {
+                self.set_permission_mode(mode);
+                return Ok(None);
+            }
+            SessionCall::SetPreset(mode, sandbox) => {
+                self.set_preset(mode, sandbox);
+                return Ok(None);
+            }
             SessionCall::SetupWindowsSandbox => {
                 self.setup_windows_sandbox();
                 return Ok(None);
             }
             SessionCall::Denials => self.denials(),
-            SessionCall::ApproveDenial(review_id) => self.approve_denial(review_id)?,
+            SessionCall::ApproveDenial(review_id) => {
+                self.approve_denial(review_id);
+                return Ok(None);
+            }
             SessionCall::ChangeDirectory(path) => {
                 self.change_directory(path);
                 return Ok(None);

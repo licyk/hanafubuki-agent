@@ -587,6 +587,13 @@ impl AgentBridge {
                     Some(TurnUpdate::EffortChanged(effort))
                 }
                 TurnUpdate::Goal(reply) => self.goal_reply(reply),
+                // The modes the Agent now holds are the status line's, read
+                // once the write came back rather than before it.
+                TurnUpdate::Session(SessionReply::PermissionModeSet(_))
+                | TurnUpdate::Session(SessionReply::PresetSet(..)) => {
+                    self.send_session_status();
+                    Some(*update)
+                }
                 // `/cd` moved: the status line's branch is the new root's.
                 TurnUpdate::Session(reply) if reply.working_directory().is_some() => {
                     self.send_session_status();

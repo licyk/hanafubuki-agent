@@ -9,7 +9,7 @@ use hanafubuki_agent::{
     AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
 
-use super::{AgentBackend, BackendFuture};
+use super::{permission_result, AgentBackend, BackendFuture};
 
 /// The Agent this process runs.
 pub(crate) struct Local {
@@ -425,5 +425,63 @@ impl AgentBackend for Local {
             .agent
             .resolve_user_input(session_id, turn_id, generation, request_id, answers);
         Box::pin(async move { result.map(|_| ()) })
+    }
+
+    fn set_permission_mode(
+        &self,
+        session_id: AgentSessionId,
+        mode: hanafubuki_agent::AgentPermissionMode,
+    ) -> BackendFuture<'_, ()> {
+        let result = self.agent.set_session_permission_mode(session_id, mode);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
+    fn set_sandbox_mode(
+        &self,
+        session_id: AgentSessionId,
+        mode: hanafubuki_agent::AgentSandboxMode,
+    ) -> BackendFuture<'_, ()> {
+        let result = self.agent.set_session_sandbox_mode(session_id, mode);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+
+    fn permission_modes(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<
+        '_,
+        hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult,
+    > {
+        Box::pin(async move {
+            let read = |error: hanafubuki_agent::AgentError| error.to_string();
+            let permission = self
+                .agent
+                .session_permission_mode(session_id)
+                .map_err(read)?;
+            let session_sandbox = self.agent.session_sandbox_mode(session_id).map_err(read)?;
+            let settings = self
+                .agent
+                .settings_view()
+                .await
+                .map_err(|error| error.to_string())?
+                .settings;
+            let status = self.agent.sandbox_status().map_err(read)?;
+            Ok(permission_result(
+                permission,
+                settings.permission_mode,
+                session_sandbox,
+                settings.sandbox_mode,
+                status,
+            ))
+        })
+    }
+
+    fn approve_denial(
+        &self,
+        session_id: AgentSessionId,
+        review_id: String,
+    ) -> BackendFuture<'_, ()> {
+        let result = self.agent.approve_denied_action(session_id, &review_id);
+        Box::pin(async move { result.map_err(|error| error.to_string()) })
     }
 }

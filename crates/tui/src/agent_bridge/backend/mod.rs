@@ -30,6 +30,44 @@ use hanafubuki_agent::{
 /// interface holds one `Arc<dyn AgentBackend>`.
 pub(crate) type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+/// What `/permissions` reports, from the three answers a backend has: the
+/// session's own mode, the Agent's configured one, and the sandbox in effect
+/// with what this machine can give it. Both backends build it here, so a
+/// local and a remote session read the same way.
+pub(crate) fn permission_result(
+    permission: Option<hanafubuki_agent::AgentPermissionMode>,
+    configured: hanafubuki_agent::AgentPermissionMode,
+    own_sandbox: Option<hanafubuki_agent::AgentSandboxMode>,
+    configured_sandbox: Option<hanafubuki_agent::AgentSandboxMode>,
+    status: hanafubuki_agent::sandbox::SandboxStatus,
+) -> hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult {
+    use hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult;
+    let name = |value: serde_json::Value| value.as_str().map(str::to_string).unwrap_or_default();
+    SessionPermissionModesResult {
+        permission: permission
+            .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
+        configured: name(serde_json::to_value(configured).unwrap_or(serde_json::Value::Null)),
+        sandbox_override: own_sandbox
+            .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
+        sandbox: name(
+            serde_json::to_value(
+                own_sandbox
+                    .or(configured_sandbox)
+                    .unwrap_or_else(hanafubuki_agent::sandbox::platform_default_mode),
+            )
+            .unwrap_or(serde_json::Value::Null),
+        ),
+        sandbox_available: matches!(
+            status,
+            hanafubuki_agent::sandbox::SandboxStatus::Available { .. }
+        ),
+        sandbox_reason: match status {
+            hanafubuki_agent::sandbox::SandboxStatus::Unavailable { reason } => Some(reason),
+            _ => None,
+        },
+    }
+}
+
 /// What the interface asks of whichever Agent it drives.
 pub(crate) trait AgentBackend: Send + Sync {
     /// Whether this backend drives a peer rather than this machine's Agent.
@@ -102,6 +140,36 @@ pub(crate) trait AgentBackend: Send + Sync {
         session: AgentSessionRuntimeSnapshot,
         effort: Option<hanafubuki_agent::ModelReasoningEffort>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
+    /// Who approves what the session's commands do, and what they can reach:
+    /// `/permissions`' two halves, on the Agent that runs the session.
+    fn set_permission_mode(
+        &self,
+        session_id: AgentSessionId,
+        mode: hanafubuki_agent::AgentPermissionMode,
+    ) -> BackendFuture<'_, ()>;
+    fn set_sandbox_mode(
+        &self,
+        session_id: AgentSessionId,
+        mode: hanafubuki_agent::AgentSandboxMode,
+    ) -> BackendFuture<'_, ()>;
+
+    /// What `/permissions` reports: the session's own mode, the driven
+    /// Agent's configured one, and the sandbox in effect.
+    fn permission_modes(
+        &self,
+        session_id: AgentSessionId,
+    ) -> BackendFuture<
+        '_,
+        hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult,
+    >;
+
+    /// Approves one retry of an action automatic review denied.
+    fn approve_denial(
+        &self,
+        session_id: AgentSessionId,
+        review_id: String,
+    ) -> BackendFuture<'_, ()>;
 
     /// Every plugin row's status: what the interface shows of the Agent's
     /// capabilities, and what `/plugins` turns on and off.

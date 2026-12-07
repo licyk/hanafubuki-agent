@@ -159,6 +159,53 @@ pub struct SessionSetEffortParams {
     pub effort: Option<String>,
 }
 
+/// `session/set-permission-mode`: who approves what the session's commands
+/// do.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetPermissionModeParams {
+    pub session_id: u64,
+    pub mode: String,
+}
+
+/// `session/set-sandbox-mode`: what those commands can reach.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSetSandboxModeParams {
+    pub session_id: u64,
+    pub mode: String,
+}
+
+/// `session/permission-modes`: what `/permissions` reports of a session — its
+/// own mode, the configured one, the sandbox in effect and whether this
+/// machine can give it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPermissionModesResult {
+    /// The session's own permission mode; none for the configured one.
+    pub permission: Option<String>,
+    pub configured: String,
+    /// The sandbox in effect: the session's own, else the Agent's
+    /// configured one, else the platform's default.
+    pub sandbox: String,
+    /// The session's own sandbox mode, when it set one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_override: Option<String>,
+    pub sandbox_available: bool,
+    /// Why the sandbox is unavailable, when it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_reason: Option<String>,
+}
+
+/// `permissions/approve`: the action automatic review denied, approved for
+/// one retry.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionsApproveParams {
+    pub session_id: u64,
+    pub review_id: String,
+}
+
 /// `skills/list`: every Skill, or the ones a session may use.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

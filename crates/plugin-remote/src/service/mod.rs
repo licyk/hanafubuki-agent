@@ -261,6 +261,75 @@ impl RemoteAgentService {
         .await
     }
 
+    /// Sets the peer session's permission mode, as `/permissions` does where
+    /// the session runs.
+    pub async fn set_session_permission_mode(
+        &self,
+        session_id: u64,
+        mode: &str,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "mode": mode });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_PERMISSION_MODE,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Sets the peer session's sandbox mode.
+    pub async fn set_session_sandbox_mode(
+        &self,
+        session_id: u64,
+        mode: &str,
+    ) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "mode": mode });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_SET_SANDBOX_MODE,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// What the peer's session reports of its permissions: its own mode, the
+    /// peer's configured one, and the sandbox in effect.
+    pub async fn permission_modes(&self, session_id: u64) -> Result<Value, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_PERMISSION_MODES,
+            params,
+            &self.config,
+        )
+        .await
+    }
+
+    /// Approves one retry of an action the peer's automatic review denied.
+    pub async fn approve_denied(&self, session_id: u64, review_id: &str) -> Result<(), String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::json!({ "sessionId": session_id, "reviewId": review_id });
+        connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_PERMISSIONS_APPROVE,
+            params,
+            &self.config,
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub async fn set_session_role(&self, session_id: u64, role: &str) -> Result<Value, String> {
         let (shared, writer) = self.handle()?;
         let params = serde_json::json!({ "sessionId": session_id, "role": role });
