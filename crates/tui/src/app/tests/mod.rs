@@ -21,6 +21,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::App;
 use crate::agent_bridge::{AgentBridge, AgentReply, BackgroundSink, StatusSink};
 use crate::app_event::{AppEvent, AppEventSender};
+use crate::bottom_pane::BottomPane;
 use crate::chatwidget::{ChatWidget, ChatWidgetInit};
 use crate::custom_terminal::Terminal;
 use crate::history_cell::HistoryRenderMode;
@@ -251,23 +252,24 @@ impl Harness {
             self.key(KeyCode::Char(character));
         }
         // Keys this fast read as a paste, whose Enter is a newline: let the
-        // burst end first, as a person's pause does. The composer settles on
-        // the whole text when the burst is over, so the wait is on that
-        // rather than on a fixed sleep a loaded machine can outlast.
+        // burst end first, as a person's pause does.
+        //
+        // The wait advances the burst clock, not the screen: a burst is
+        // flushed by the composer's own tick, and the Enter below flushes
+        // whatever is still buffered before it is handled. Drawing here would
+        // render the whole viewport for a keystroke nobody sees the result of
+        // — which is what made a suite of these take minutes on Windows.
+        //
+        // The wait is bounded by wall time rather than a count of ticks: on
+        // Windows a burst is held for 60ms before it flushes and 8ms
+        // elsewhere, so how many ticks it takes is a property of the platform
+        // and not of whether it ends.
         let deadline = Instant::now() + Duration::from_secs(10);
-        let mut last = self.app.chat_widget.composer_text();
-        loop {
-            self.app.draw(&mut self.tui).unwrap();
-            std::thread::sleep(Duration::from_millis(20));
-            self.app.draw(&mut self.tui).unwrap();
-            let now = self.app.chat_widget.composer_text();
-            if now == last {
-                break;
-            }
-            last = now;
+        while self.app.chat_widget.handle_paste_burst_tick() {
+            std::thread::sleep(BottomPane::paste_burst_flush_delay());
             assert!(
                 Instant::now() < deadline,
-                "the composer never settled: {}",
+                "the paste burst never ended: {}",
                 self.screen()
             );
         }

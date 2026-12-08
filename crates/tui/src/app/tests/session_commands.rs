@@ -298,6 +298,15 @@ fn permissions_survive_new_clear_and_resume_without_changing_defaults() {
         )),
     ));
     let agent = harness.runtime.slot().agent().unwrap();
+    // The preset is written off the app loop, so the session it is written to
+    // has it only once that call lands. Waiting on it here is what the reads
+    // below depend on; before, the wait was the draw the harness did for the
+    // next keystroke, which is why removing that draw broke this test.
+    harness.pump_until("the preset to land", |_| {
+        agent.session_permission_mode(first).ok().flatten() == Some(AgentPermissionMode::FullAccess)
+            && agent.session_sandbox_mode(first).ok().flatten()
+                == Some(AgentSandboxMode::FullAccess)
+    });
     for (command, prompt, answer) in [("/new", "Second", "Second."), ("/clear", "Third", "Third.")]
     {
         harness.type_and_submit(command);
