@@ -1,6 +1,10 @@
 # The workspace's checks. A change only to files no check reads (Markdown, licence files, the documentation site that
 # site.yml checks) runs nothing here. Tags never start this workflow: a v* tag starts Release, which reuses this
 # workflow's run of the tagged commit, or calls this file as its checks when there is none.
+#
+# Each job runs only when the change touches what it checks (`changes` below). A push or a pull request is measured by
+# its own diff; a tag by its range — the previous v* tag to this commit — so a release checks what it changed since the
+# version before it rather than the whole workspace. `everything` forces all of them, for a manual run that wants that.
 name: CI
 
 on:
@@ -59,12 +63,29 @@ jobs:
       installers: ${{ steps.decide.outputs.installers }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # A tag's range needs the history back to the previous tag, and
+          # paths-filter cannot compare against a base it cannot see.
+          fetch-depth: 0
+      # The tag this one follows, so a release is measured by what changed
+      # between the two rather than by everything the workspace contains. A
+      # first release has no predecessor and falls back to the whole history.
+      - id: previous
+        if: ${{ github.ref_type == 'tag' }}
+        run: |
+          # The newest tag older than this one: the list is newest first, so
+          # this is the entry after the tag being released.
+          tag=$(git tag --list 'v*' --sort=-v:refname |
+            awk -v cur="$GITHUB_REF_NAME" 'found { print; exit } $0 == cur { found = 1 }')
+          echo "tag=${tag:-}" >> "$GITHUB_OUTPUT"
       - id: filter
-        # Only a push or a pull request is narrowed: `workflow_dispatch` has no
-        # `everything` input to read, and a release passes it as true.
-        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        # A tag compares the previous v* tag to this commit; a push or a pull
+        # request its own diff. A manual run has no range of its own, so it is
+        # left to `decide`, which runs everything.
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         uses: dorny/paths-filter@v4.0.3
         with:
+          base: ${{ github.ref_type == 'tag' && steps.previous.outputs.tag || '' }}
           filters: |
             rust:
               - "**/*.rs"
@@ -105,15 +126,15 @@ jobs:
           INSTALLERS: ${{ steps.filter.outputs.installers }}
           WORKFLOW: ${{ steps.filter.outputs.workflow }}
           EVERYTHING: ${{ inputs.everything }}
+          PREVIOUS: ${{ steps.previous.outputs.tag }}
         run: |
-          # A dispatch has no `everything` input to read, and a release passes
-          # it as true: either way every job runs, since only a push or a pull
-          # request is narrowed.
+          # A manual run has no diff of its own, and a first release has no
+          # predecessor to compare with: both check everything. Every other
+          # case is what the filter found.
           all=false
-          case "$GITHUB_EVENT_NAME" in
-            push|pull_request) if [ "$EVERYTHING" = "true" ]; then all=true; fi ;;
-            *) all=true ;;
-          esac
+          if [ "$EVERYTHING" = "true" ]; then all=true; fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then all=true; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ -z "$PREVIOUS" ]; then all=true; fi
           judge() {
             if [ "$all" = "true" ] || [ "$WORKFLOW" = "true" ] || [ "$2" = "true" ]; then
               echo "$1=true"

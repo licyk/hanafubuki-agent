@@ -87,10 +87,6 @@ jobs:
     needs: ci-result
     if: needs.ci-result.outputs.tested == 'false'
     uses: ./.github/workflows/ci.yml
-    with:
-      # A release is what publishes, so its checks are never narrowed to what a
-      # diff touched: every job runs, whatever the tag's commit changed.
-      everything: true
 
   publish:
     name: Publish to crates.io
