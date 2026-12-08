@@ -67,7 +67,7 @@ export class Agent {
       cwd: this.cwd,
       protocolVersion: 1,
       capabilities: { approvalRequests: false, userQuestions: false },
-      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.19.0" },
+      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.19.1" },
     })) as { serverInfo?: ServerInfo };
     if (!result.serverInfo) {
       throw new Error("the Agent answered initialize without naming itself");
