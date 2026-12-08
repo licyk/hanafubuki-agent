@@ -5,6 +5,13 @@ use crate::store::*;
 /// compression chain).
 const INDEX_SCHEMA_VERSION: i64 = 6;
 
+// The index is derived: every row of it is projected again from the canonical
+// JSONL rollouts, which `synchronous = FULL` keeps durable on their own writer.
+// A commit lost to a crash here is therefore not lost history but a projection
+// the next `materialize_path` redoes, so `NORMAL` under WAL is enough for it
+// and avoids a second full flush per append — on Windows each of those costs
+// milliseconds, and an append makes one.
+
 impl FileAgentHistoryStore {
     pub(in crate::store) fn initialize_database(&self) -> Result<(), AgentHistoryStoreError> {
         let _database = self.inner.database_gate.lock();
@@ -22,7 +29,7 @@ impl FileAgentHistoryStore {
                 r#"
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
-PRAGMA synchronous = FULL;
+PRAGMA synchronous = NORMAL;
 PRAGMA user_version = 6;
 
 CREATE TABLE IF NOT EXISTS agent_store_state (
