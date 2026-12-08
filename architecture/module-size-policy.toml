@@ -14,8 +14,8 @@ production-function = 200
 
 [[exceptions]]
 path = "crates/kernel/src/activity.rs"
-ceiling = 655
-reason = "The activity tracker and its output preview, including the initiating call retained across later execution progress; observe is an exhaustive event dispatch with no catch-all arm."
+ceiling = 656
+reason = "The activity tracker and its output preview, including the initiating call retained across later execution progress and the retention bound's eviction of an execution whose process ended while its terminal stayed open; observe is an exhaustive event dispatch with no catch-all arm."
 
 [[exceptions]]
 path = "crates/agent/src/memory/supervisor.rs"
@@ -37,8 +37,8 @@ reason = "Over the limit when the limit was introduced; not yet reviewed for sho
 # at, so growth still fails.
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/mod.rs"
-ceiling = 624
-reason = "The bridge's public surface: its fields, `TurnUpdate` and `AgentReply`, and the one dispatch that settles both. The behaviour each arm carries lives in its own module; what is here is the vocabulary they share, which a split would only move."
+ceiling = 627
+reason = "The bridge's public surface: its fields, `TurnUpdate` and `AgentReply`, and the one dispatch that settles both. The behaviour each arm carries lives in its own module; what is here is the vocabulary they share, which a split would only move. `TurnUpdate::PatchPreview` names its call, so the preview's entry is its own."
 
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"

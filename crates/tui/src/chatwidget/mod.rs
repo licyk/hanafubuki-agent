@@ -93,6 +93,9 @@ pub(crate) struct ChatWidget {
     /// The reasoning items the model is thinking in, in the order they
     /// started.
     live_thinking: Vec<(AgentReasoningId, Arc<LiveCell<ThinkingCell>>)>,
+    /// The patch the model is still writing, as its own entry: it is
+    /// replaced in place until the call itself starts.
+    live_patch_preview: Option<(String, Arc<LiveCell<history_cell::PatchPreviewCell>>)>,
     work_entries: std::collections::HashMap<String, Arc<LiveCell<history_cell::WorkCell>>>,
     stream_controller: Option<StreamController>,
     plan_stream_controller: Option<PlanStreamController>,
@@ -100,7 +103,7 @@ pub(crate) struct ChatWidget {
     adaptive_chunking: AdaptiveChunkingPolicy,
     last_rendered_width: Cell<Option<usize>>,
     had_work_activity: bool,
-    /// A retry or preview temporarily replaced the working status.
+    /// A retry temporarily replaced the working status.
     transient_status: bool,
     quit_shortcut_expires_at: Option<Instant>,
     quit_shortcut_key: Option<KeyBinding>,
@@ -170,6 +173,7 @@ impl ChatWidget {
             tool_group: None,
             session_header: None,
             live_thinking: Vec::new(),
+            live_patch_preview: None,
             work_entries: std::collections::HashMap::new(),
             stream_controller: None,
             plan_stream_controller: None,
@@ -566,6 +570,7 @@ impl ChatWidget {
     /// spinner are drawn again.
     pub(crate) fn has_live_entries(&self) -> bool {
         !self.live_thinking.is_empty()
+            || self.live_patch_preview.is_some()
             || !self.running_tools.is_empty()
             || !self.executing_tools.is_empty()
             || self

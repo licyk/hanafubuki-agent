@@ -127,7 +127,10 @@ pub(crate) enum TurnUpdate {
     MessageCompleted,
     PlanDelta(String),
     PlanCompleted,
-    PatchPreview(hanafubuki_agent::AgentPatchPreview),
+    PatchPreview {
+        call_id: String,
+        preview: hanafubuki_agent::AgentPatchPreview,
+    },
     ToolStarted {
         user_shell: bool,
         call_id: String,

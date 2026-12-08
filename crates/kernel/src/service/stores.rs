@@ -253,6 +253,10 @@ impl AgentHistoryStore for SessionStores {
         self.store(session_id).discard_live_session(session_id);
     }
 
+    fn release_session_claim(&self, session_id: AgentSessionId) {
+        self.store(session_id).release_session_claim(session_id);
+    }
+
     fn load_recovery_candidates(
         &self,
     ) -> Result<Vec<Result<AgentRecoveredSession, AgentRecoveryLoadFailure>>, AgentHistoryStoreError>

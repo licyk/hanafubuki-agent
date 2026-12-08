@@ -70,9 +70,12 @@ impl AgentBridge {
             AgentEventKind::ProposedPlanDelta { delta, .. } => TurnUpdate::PlanDelta(delta),
             AgentEventKind::ProposedPlanCompleted { .. } => TurnUpdate::PlanCompleted,
             AgentEventKind::ToolInputPreview {
+                call_id,
                 display: hanafubuki_agent::AgentToolDisplay::Patch { preview },
-                ..
-            } => TurnUpdate::PatchPreview(preview),
+            } => TurnUpdate::PatchPreview {
+                call_id: call_id.clone(),
+                preview,
+            },
             AgentEventKind::ToolStarted {
                 call_id,
                 name,

@@ -523,3 +523,108 @@ fn an_unfinished_line_never_grows_the_bounded_tail() {
     assert_eq!(output.tail.first().map(String::as_str), Some("line-5"));
     assert_eq!(output.omitted_lines, 1);
 }
+
+/// A model's command whose process ended but whose terminal is still open:
+/// its activity stays unfinished until the disposal arrives.
+fn ended_execution(tracker: &mut AgentActivityTracker, execution_id: u64, now: u128) {
+    tracker.observe(
+        AgentEventSequence::new(execution_id),
+        &AgentEventKind::ExecutionProgress {
+            call_id: None,
+            update: AgentToolProgressUpdate::ExecutionStarted {
+                execution_id,
+                generation: 1,
+                action: AgentActivityAction::fixed("exec_command"),
+                status: AgentExecutionProgressStatus::Running,
+            },
+        },
+        now,
+    );
+    tracker.observe(
+        AgentEventSequence::new(execution_id + 1_000),
+        &AgentEventKind::ExecutionProgress {
+            call_id: None,
+            update: AgentToolProgressUpdate::ExecutionStatus {
+                execution_id,
+                generation: 1,
+                status: AgentExecutionProgressStatus::Exited,
+                exit_code: Some(0),
+                cleanup_required: false,
+            },
+        },
+        now,
+    );
+}
+
+/// Retained activities stay bounded even when none of them is finished: a
+/// session that ran many background terminals kept its latest commands, and
+/// the snapshot it wrote never grew past the bound the reader accepted.
+#[test]
+fn retained_activities_stay_bounded_without_a_finished_one() {
+    let mut tracker = AgentActivityTracker::default();
+    for execution_id in 1..=80 {
+        ended_execution(&mut tracker, execution_id, u128::from(execution_id));
+    }
+    let snapshots = tracker.persisted_snapshots();
+    assert_eq!(snapshots.len(), MAX_RETAINED_ACTIVITIES);
+    // The newest are kept, oldest first, and they are the last ones started.
+    let last = snapshots.last().unwrap().execution.as_ref().unwrap();
+    assert_eq!(last.execution_id, 80);
+    let first = snapshots.first().unwrap().execution.as_ref().unwrap();
+    assert_eq!(first.execution_id, 81 - MAX_RETAINED_ACTIVITIES as u64);
+}
+
+/// A snapshot written before the bound was enforced is readable: its newest
+/// activities are the ones kept, and every id is still spent so none is
+/// handed out twice.
+#[test]
+fn a_restore_keeping_the_newest_activities_never_reuses_an_id() {
+    // What an older build could write: no activity finished, one per
+    // execution, and more of them than the bound the reader accepts.
+    let oversized = (1..=80)
+        .map(|execution_id| AgentActivitySnapshot {
+            id: AgentActivityId::new(execution_id),
+            call_id: None,
+            revision: 1,
+            kind: AgentActivityKind::Execution,
+            phase: AgentActivityPhase::Running,
+            presentation: AgentActivityPresentation {
+                action: AgentActivityAction::fixed("exec_command"),
+                subject: None,
+            },
+            attempt: None,
+            started_at: u128::from(execution_id),
+            updated_at: u128::from(execution_id),
+            finished_at: None,
+            execution: Some(AgentExecutionActivityRef {
+                execution_id,
+                generation: 1,
+                initiating_call_id: None,
+                status: AgentExecutionProgressStatus::Exited,
+                exit_code: Some(0),
+            }),
+            output: None,
+        })
+        .collect::<Vec<_>>();
+    assert!(oversized.len() > MAX_RETAINED_ACTIVITIES);
+
+    let mut restored = AgentActivityTracker::restore(oversized);
+    assert_eq!(
+        restored.persisted_snapshots().len(),
+        MAX_RETAINED_ACTIVITIES
+    );
+    let next = restored
+        .observe(
+            AgentEventSequence::new(1),
+            &tool_event("after-restore", AgentActivityAction::fixed("read_file")),
+            10,
+        )
+        .unwrap();
+    let ids = restored
+        .persisted_snapshots()
+        .into_iter()
+        .map(|activity| activity.id)
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(ids.len(), restored.persisted_snapshots().len());
+    assert!(ids.contains(&next.id));
+}

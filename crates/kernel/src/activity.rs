@@ -73,14 +73,16 @@ impl Default for AgentActivityTracker {
 impl AgentActivityTracker {
     pub(crate) fn restore(snapshots: Vec<AgentActivitySnapshot>) -> Self {
         let mut tracker = Self::default();
-        for snapshot in snapshots.into_iter().take(MAX_RETAINED_ACTIVITIES) {
-            tracker.next_activity_id = tracker.next_activity_id.max(
-                snapshot
-                    .id
-                    .value()
-                    .checked_add(1)
-                    .expect("agent activity id exhausted"),
-            );
+        // A snapshot written before the retention bound was enforced holds
+        // more than it: the newest are kept, and every id is spent so none
+        // is reused.
+        tracker.next_activity_id = snapshots
+            .iter()
+            .map(|snapshot| snapshot.id.value().saturating_add(1))
+            .max()
+            .unwrap_or(1);
+        let excess = snapshots.len().saturating_sub(MAX_RETAINED_ACTIVITIES);
+        for snapshot in snapshots.into_iter().skip(excess) {
             let source = snapshot
                 .execution
                 .as_ref()
@@ -578,12 +580,18 @@ impl AgentActivityTracker {
     }
 
     fn trim(&mut self) {
+        // A model's command outlives its call: its process may end while its
+        // terminal stays open, so the activity is not finished. Those go
+        // first, oldest first; a running execution keeps its record.
         while self.activities.len() > MAX_RETAINED_ACTIVITIES {
-            let removable = self
-                .activities
-                .iter()
-                .position(|record| record.snapshot.phase.is_terminal());
-            let Some(index) = removable else {
+            let Some(index) = self.activities.iter().position(|record| {
+                record.snapshot.phase.is_terminal()
+                    || record
+                        .snapshot
+                        .execution
+                        .as_ref()
+                        .is_some_and(|execution| execution.status.is_terminal())
+            }) else {
                 break;
             };
             self.activities.remove(index);

@@ -151,6 +151,12 @@ pub trait AgentHistoryStore: Send + Sync {
     fn flush_session(&self, session_id: AgentSessionId) -> Result<(), AgentHistoryStoreError>;
     fn shutdown_session(&self, session_id: AgentSessionId) -> Result<(), AgentHistoryStoreError>;
     fn discard_live_session(&self, session_id: AgentSessionId);
+    /// Gives up this process's claim on `session_id`, so another Agent can
+    /// open it: the recovery pass loads every candidate before it settles
+    /// them, and a session it could not keep (quarantined) must not stay
+    /// owned by a process that will never write it. A store keeping no
+    /// locks does nothing.
+    fn release_session_claim(&self, session_id: AgentSessionId);
     /// Every session that needs recovery, oldest id first, each loaded on
     /// its own: one that fails to load is its own entry's error, and only a
     /// failure to read the index fails the whole call.

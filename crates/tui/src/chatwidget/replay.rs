@@ -45,6 +45,7 @@ impl ChatWidget {
         }
         self.tool_group = None;
         self.live_thinking.clear();
+        self.live_patch_preview = None;
         self.work_entries.clear();
         self.stream_controller = None;
         self.plan_stream_controller = None;

@@ -10,6 +10,7 @@ mod context;
 mod live;
 mod markdown_cache;
 mod messages;
+mod patch_preview;
 mod plan;
 mod reports;
 mod status;
@@ -42,6 +43,7 @@ pub(crate) use messages::{
     stream_span, user_prompt, AgentMarkdownCell, AgentMessageCell, StreamId, StreamTailCell,
     UserHistoryCell,
 };
+pub(crate) use patch_preview::PatchPreviewCell;
 pub(crate) use plan::{new_proposed_plan_stream, PlanUpdateCell, ProposedPlanCell};
 pub(crate) use reports::{new_mcp_output, new_skills_output};
 pub(crate) use status::{format_tokens_compact, new_status_output, permission_mode_name};

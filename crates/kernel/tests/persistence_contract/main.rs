@@ -474,6 +474,10 @@ impl AgentHistoryStore for RecordingHistoryStore {
         self.inner.discard_live_session(session_id);
     }
 
+    fn release_session_claim(&self, session_id: AgentSessionId) {
+        self.inner.release_session_claim(session_id);
+    }
+
     fn load_recovery_candidates(
         &self,
     ) -> Result<

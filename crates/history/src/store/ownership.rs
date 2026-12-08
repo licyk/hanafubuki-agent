@@ -34,4 +34,13 @@ impl FileAgentHistoryStore {
             )))
         }
     }
+
+    /// Gives the session up, so another store may claim it: the lock file's
+    /// descriptor is dropped, which releases the advisory lock even when the
+    /// file stays. A store that loads a session only to find it cannot use
+    /// it (a quarantined recovery) gives it up rather than keeping every
+    /// other Agent out of it for this run.
+    pub(in crate::store) fn release_session(&self, session_id: AgentSessionId) {
+        self.inner.session_owners.lock().remove(&session_id);
+    }
 }

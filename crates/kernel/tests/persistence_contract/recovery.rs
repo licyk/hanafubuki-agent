@@ -654,3 +654,110 @@ fn recorded_steering_reads_back_with_or_without_a_host_context() {
     assert_eq!(context.kind.as_str(), "host_location");
     assert_eq!(context.content, "{\"page\":\"chooser\"}");
 }
+
+/// A session whose older build persisted more execution activities than the
+/// tracker now retains must still open: the activities are usable, so the
+/// reader keeps their newest instead of quarantining the whole session.
+#[test]
+fn a_session_persisting_more_activities_than_are_retained_still_recovers() {
+    let session_id = AgentSessionId::new(11);
+    let store = Arc::new(EphemeralAgentHistoryStore::default());
+    let mut runtime: hanafubuki_agent_kernel::PersistedAgentRuntimeState =
+        serde_json::from_value(json!({
+            "id": session_id,
+            "forkedFromSessionId": null,
+            "generation": 1,
+            "revision": 1,
+            "config": {
+                "providerId": "provider-1",
+                "providerProtocol": "responses",
+                "model": "fixture",
+                "instructions": "test",
+                "skillSnapshot": {"catalogRevision": 0, "entries": []},
+                "mode": "default",
+                "reasoningEffort": null,
+                "inputCapabilities": {"imageInput": "auto"},
+                "contextWindowTokens": null,
+                "autoCompactionEnabled": true,
+                "autoCompactThresholdPercent": 80,
+                "compactionCapability": "local_summary",
+                "samplingRetryPolicy": {
+                    "maximumRetries": 2,
+                    "initialBackoffMillis": 100,
+                    "maximumBackoffMillis": 2000
+                }
+            },
+            "turnBudgetPolicy": hanafubuki_agent_kernel::AgentTurnBudgetPolicy::default(),
+            "lifecycle": "available",
+            "usage": null,
+            "contextWindow": hanafubuki_agent_kernel::AgentContextWindowSnapshot::initial(),
+            "compaction": null,
+            "turn": null,
+            "activities": [],
+            "taskPlan": null,
+            "pendingUserInput": null,
+            "nextMessageId": 1,
+            "nextHistoryItemId": 1,
+            "modelContextBoundary": {"type": "full"},
+            "historyBase": null,
+            "createdAt": 1,
+            "updatedAt": 80
+        }))
+        .unwrap();
+    // Commands whose process ended while their terminals stayed open: no
+    // activity finished, which is what let the count grow past the bound.
+    runtime.activities = (1..=80)
+        .map(
+            |execution_id| hanafubuki_agent_kernel::AgentActivitySnapshot {
+                id: hanafubuki_agent_kernel::AgentActivityId::new(execution_id),
+                call_id: None,
+                revision: 2,
+                kind: hanafubuki_agent_kernel::AgentActivityKind::Execution,
+                phase: hanafubuki_agent_kernel::AgentActivityPhase::Running,
+                presentation: hanafubuki_agent_kernel::AgentActivityPresentation {
+                    action: hanafubuki_agent_kernel::AgentActivityAction::fixed("exec_command"),
+                    subject: Some(format!("command {execution_id}")),
+                },
+                attempt: None,
+                started_at: u128::from(execution_id),
+                updated_at: u128::from(execution_id),
+                finished_at: None,
+                execution: Some(hanafubuki_agent_kernel::AgentExecutionActivityRef {
+                    execution_id,
+                    generation: 1,
+                    initiating_call_id: Some(format!("call-{execution_id}")),
+                    status: hanafubuki_agent_kernel::AgentExecutionProgressStatus::Exited,
+                    exit_code: Some(0),
+                }),
+                output: None,
+            },
+        )
+        .collect();
+    store
+        .create_session(AgentConversationCommit {
+            runtime,
+            history_mutations: Vec::new(),
+        })
+        .unwrap();
+    let service = AgentService::without_default_model_with_history_store(
+        AgentKernelRegistries::default(),
+        store.clone(),
+    );
+
+    let report = service.recover_sessions().unwrap();
+    assert_eq!(report.restored, 1, "{:?}", report.quarantined);
+    assert!(report.quarantined.is_empty());
+    // They are settled as interrupted, which is what the restart does with
+    // an execution the previous process left behind.
+    let snapshot = service.snapshot(session_id).unwrap();
+    assert!(snapshot.active_activities.is_empty());
+    assert!(snapshot.recent_activities.len() <= 32);
+    assert!(
+        store
+            .load_runtime_state(session_id)
+            .unwrap()
+            .activities
+            .len()
+            <= 64
+    );
+}

@@ -41,11 +41,6 @@ pub(in crate::service) fn bounded_diagnostic(mut message: String) -> String {
 pub(in crate::service) fn validate_persisted_activities(
     activities: &[crate::AgentActivitySnapshot],
 ) -> Result<(), AgentError> {
-    if activities.len() > 64 {
-        return Err(AgentError::Persistence(
-            "Agent activity snapshot exceeds the retained activity limit".to_string(),
-        ));
-    }
     let mut ids = HashSet::new();
     for activity in activities {
         if !ids.insert(activity.id) {

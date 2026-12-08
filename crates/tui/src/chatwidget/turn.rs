@@ -51,7 +51,7 @@ impl ChatWidget {
             TurnUpdate::MessageCompleted => self.finish_message(),
             TurnUpdate::PlanDelta(delta) => self.on_plan_delta(delta),
             TurnUpdate::PlanCompleted => self.finish_plan(),
-            TurnUpdate::PatchPreview(preview) => self.on_patch_preview(preview),
+            TurnUpdate::PatchPreview { call_id, preview } => self.on_patch_preview(call_id, preview),
             TurnUpdate::ToolStarted {
                 user_shell,
                 call_id,
@@ -183,31 +183,35 @@ impl ChatWidget {
         self.complete_live_entry(cell);
     }
 
-    fn on_patch_preview(&mut self, preview: hanafubuki_agent::AgentPatchPreview) {
-        if let Some(file) = preview.files.last() {
-            use hanafubuki_agent::AgentPatchLineKind;
-            let tail = &file.lines[file.lines.len().saturating_sub(3)..];
-            let details = tail
-                .iter()
-                .map(|line| {
-                    let prefix = match line.kind {
-                        AgentPatchLineKind::Added => "+",
-                        AgentPatchLineKind::Removed => "-",
-                        AgentPatchLineKind::Context => " ",
-                        _ => "",
-                    };
-                    format!("{prefix}{}", line.text)
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            self.transient_status = true;
-            self.bottom_pane.update_status(
-                format!(
-                    "Previewing {} (+{} -{})",
-                    file.path, file.added, file.removed
-                ),
-                Some(details),
-            );
+    /// The patch still being written shows as its own entry, so the status
+    /// line keeps saying **Working**: one update replaces the entry in
+    /// place, and the call's own entry replaces it when it starts.
+    fn on_patch_preview(&mut self, call_id: String, preview: hanafubuki_agent::AgentPatchPreview) {
+        if let Some((id, cell)) = &self.live_patch_preview {
+            if id == &call_id {
+                let cell = cell.clone();
+                cell.update(|cell| cell.update(preview));
+                self.request_redraw();
+                return;
+            }
+        }
+        self.finish_patch_preview();
+        if preview.files.is_empty() {
+            return;
+        }
+        let cell = LiveCell::new(history_cell::PatchPreviewCell::new(
+            call_id.clone(),
+            preview,
+        ));
+        self.insert_live_entry(cell.clone());
+        self.live_patch_preview = Some((call_id, cell));
+    }
+
+    /// The preview's call started, or the turn ended: the entry stays as it
+    /// last stood, done.
+    fn finish_patch_preview(&mut self) {
+        if let Some((_, cell)) = self.live_patch_preview.take() {
+            self.complete_live_entry(cell);
         }
     }
 
@@ -220,6 +224,13 @@ impl ChatWidget {
         user_shell: bool,
     ) {
         self.had_work_activity = true;
+        if self
+            .live_patch_preview
+            .as_ref()
+            .is_some_and(|(id, _)| id == &call_id)
+        {
+            self.finish_patch_preview();
+        }
         self.restore_working_status();
         let group = ToolGroup::for_name(&name);
         let mut call = history_cell::new_tool_call(call_id.clone(), name, subject);
@@ -341,6 +352,7 @@ impl ChatWidget {
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
         self.finish_message();
+        self.finish_patch_preview();
         // A turn that failed mid-stream sends no completion: its thinking
         // ends with the time so far.
         for (_, cell) in std::mem::take(&mut self.live_thinking) {
@@ -413,7 +425,8 @@ impl ChatWidget {
 fn adds_entry(update: &TurnUpdate) -> bool {
     matches!(
         update,
-        TurnUpdate::ReasoningStarted(_)
+        TurnUpdate::PatchPreview { .. }
+            | TurnUpdate::ReasoningStarted(_)
             | TurnUpdate::ToolStarted { .. }
             | TurnUpdate::SteeringConsumed(..)
             | TurnUpdate::Work(_)

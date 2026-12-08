@@ -10,6 +10,7 @@ use super::*;
 use crate::app_event::AppCommand;
 use crate::history_cell::insert_before;
 use crate::streaming::controller::{StreamUpdate, TailRows};
+use crate::test_support::{patch_file, patch_preview};
 
 /// A cell's lines, collapsed or expanded, as text.
 fn cell_lines(cell: &dyn HistoryCell, expanded: bool) -> String {
@@ -862,4 +863,62 @@ fn a_finished_stream_hands_over_the_cell_of_its_markdown() {
             (streams[1], "Second part.".to_string()),
         ]
     );
+}
+
+/// The patch being written is its own entry, so the status line keeps
+/// **Working**: one update repaints the entry in place, and the call's own
+/// entry replaces it when the call starts.
+#[test]
+fn a_patch_preview_is_an_entry_of_its_own_beside_working() {
+    let (mut chat, events) = chat_in(false);
+    let mut entries = Vec::new();
+    chat.handle_turn_update(TurnUpdate::Started);
+    transcript(&events, &mut entries);
+    entries.clear();
+
+    let preview = patch_preview(vec![patch_file(
+        "update",
+        "src/lib.rs",
+        None,
+        "@@ 1 1\n context\n-old\n+new",
+    )]);
+    chat.handle_turn_update(TurnUpdate::PatchPreview {
+        call_id: "call-patch".to_string(),
+        preview: preview.clone(),
+    });
+    assert!(!transcript(&events, &mut entries));
+    assert_eq!(entries.len(), 1);
+    let text = cell_text(entries[0].as_ref());
+    assert!(text.contains("Previewing src/lib.rs (+1 -1)"), "{text}");
+    assert!(text.contains("+new"), "{text}");
+    assert!(text.contains("-old"), "{text}");
+    // The status line still says Working, with nothing added under it.
+    let shown = screen(&chat, 80);
+    assert!(shown.contains("Working"), "{shown}");
+    assert!(!shown.contains("Previewing"), "{shown}");
+
+    // The next frame replaces the same entry, which the transcript keeps once.
+    let revision = entries[0].revision();
+    chat.handle_turn_update(TurnUpdate::PatchPreview {
+        call_id: "call-patch".to_string(),
+        preview: patch_preview(vec![patch_file(
+            "update",
+            "src/lib.rs",
+            None,
+            "@@ 1 1\n context\n-old\n+new\n+another",
+        )]),
+    });
+    assert!(!transcript(&events, &mut entries));
+    assert_eq!(entries.len(), 1);
+    assert_ne!(entries[0].revision(), revision);
+    let text = cell_text(entries[0].as_ref());
+    assert!(text.contains("(+2 -1)"), "{text}");
+    assert!(text.contains("+another"), "{text}");
+
+    // Its call started: the preview is told done (Scrollback's tail may
+    // write it), and the call is its own entry.
+    tool_started(&mut chat, "call-patch", "apply_patch", None);
+    assert!(transcript(&events, &mut entries));
+    assert_eq!(entries.len(), 2);
+    assert!(cell_text(entries[1].as_ref()).contains("Editing files"));
 }

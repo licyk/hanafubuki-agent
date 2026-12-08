@@ -272,6 +272,8 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
 
     fn discard_live_session(&self, _session_id: AgentSessionId) {}
 
+    fn release_session_claim(&self, _session_id: AgentSessionId) {}
+
     fn write_compression_store(
         &self,
         session_id: AgentSessionId,

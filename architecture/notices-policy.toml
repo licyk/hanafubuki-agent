@@ -941,6 +941,10 @@ path = "crates/tui/src/history_cell/thinking/tests.rs"
 reason = "The thinking cell's states, written with it."
 
 [[original]]
+path = "crates/tui/src/history_cell/patch_preview.rs"
+reason = "The entry for a patch the model is still writing: it reads the Agent's own streamed preview and was written for the Agent."
+
+[[original]]
 path = "crates/tui/src/commands/tests/mod.rs"
 reason = "The command registry's lookups and flags, written for the port."
 

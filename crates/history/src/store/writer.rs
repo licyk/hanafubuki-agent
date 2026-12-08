@@ -389,6 +389,7 @@ impl FileAgentHistoryStore {
 
     pub(in crate::store) fn discard_live_session_inner(&self, session_id: AgentSessionId) {
         self.inner.writers.lock().remove(&session_id);
+        self.release_session(session_id);
     }
 
     pub(in crate::store) fn shutdown_inner(

@@ -171,6 +171,7 @@ mod kept_dependents;
 mod lifecycle;
 mod memory;
 mod multiprocess;
+mod ownership;
 mod paging;
 mod projection;
 mod quarantine;

@@ -64,6 +64,10 @@ impl AgentService {
                         session_id,
                         reason: error.to_string(),
                     });
+                    // The load claimed the session; a quarantined one is
+                    // never loaded here, so holding it would refuse it to
+                    // every other Agent until this process exits.
+                    self.inner.history_store.release_session_claim(session_id);
                 }
             }
         }
