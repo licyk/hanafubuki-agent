@@ -53,10 +53,10 @@ jobs:
     name: What changed
     runs-on: ubuntu-latest
     outputs:
-      rust: ${{ steps.filter.outputs.rust || steps.filter.outputs.workflow || steps.all.outputs.rust }}
-      typescript: ${{ steps.filter.outputs.typescript || steps.filter.outputs.workflow || steps.all.outputs.typescript }}
-      python: ${{ steps.filter.outputs.python || steps.filter.outputs.workflow || steps.all.outputs.python }}
-      installers: ${{ steps.filter.outputs.installers || steps.filter.outputs.workflow || steps.all.outputs.installers }}
+      rust: ${{ steps.decide.outputs.rust }}
+      typescript: ${{ steps.decide.outputs.typescript }}
+      python: ${{ steps.decide.outputs.python }}
+      installers: ${{ steps.decide.outputs.installers }}
     steps:
       - uses: actions/checkout@v7.0.1
       - id: filter
@@ -93,12 +93,40 @@ jobs:
               # Release reuses this workflow's run as the checks of what it is
               # about to publish, so a change to it is checked just as fully.
               - ".github/workflows/release.yml"
-      - id: all
-        if: ${{ github.event_name != 'push' && github.event_name != 'pull_request' || inputs.everything }}
+      # The job outputs are settled here rather than by `||` over the filter's
+      # own outputs: paths-filter writes the string `false`, which a GitHub
+      # expression treats as a present value, so `filter.outputs.rust ||
+      # filter.outputs.workflow` yields `false` and never falls through.
+      - id: decide
+        env:
+          RUST: ${{ steps.filter.outputs.rust }}
+          TYPESCRIPT: ${{ steps.filter.outputs.typescript }}
+          PYTHON: ${{ steps.filter.outputs.python }}
+          INSTALLERS: ${{ steps.filter.outputs.installers }}
+          WORKFLOW: ${{ steps.filter.outputs.workflow }}
+          EVERYTHING: ${{ inputs.everything }}
         run: |
-          for name in rust typescript python installers; do
-            echo "$name=true" >> "$GITHUB_OUTPUT"
-          done
+          # A dispatch has no `everything` input to read, and a release passes
+          # it as true: either way every job runs, since only a push or a pull
+          # request is narrowed.
+          all=false
+          case "$GITHUB_EVENT_NAME" in
+            push|pull_request) if [ "$EVERYTHING" = "true" ]; then all=true; fi ;;
+            *) all=true ;;
+          esac
+          judge() {
+            if [ "$all" = "true" ] || [ "$WORKFLOW" = "true" ] || [ "$2" = "true" ]; then
+              echo "$1=true"
+            else
+              echo "$1=false"
+            fi
+          }
+          {
+            judge rust "$RUST"
+            judge typescript "$TYPESCRIPT"
+            judge python "$PYTHON"
+            judge installers "$INSTALLERS"
+          } >> "$GITHUB_OUTPUT"
 
   installers:
     needs: changes
