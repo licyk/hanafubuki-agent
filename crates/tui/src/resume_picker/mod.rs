@@ -18,6 +18,7 @@
 //! ([`ResumePicker::take_archive_request`]). Enter on an archived session
 //! restores it too, where Codex also resumes it.
 
+mod filter_tabs;
 mod lookup;
 
 use chrono::{DateTime, Utc};
@@ -65,6 +66,9 @@ pub(crate) enum SessionFilter {
 }
 
 impl SessionFilter {
+    /// Both filters, in the order the tabs show them.
+    const ALL: [Self; 2] = [Self::Cwd, Self::All];
+
     fn toggled(self) -> Self {
         match self {
             Self::Cwd => Self::All,
@@ -72,7 +76,7 @@ impl SessionFilter {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::Cwd => "Directory",
             Self::All => "All workspaces",
@@ -110,6 +114,8 @@ pub(crate) struct ResumePicker {
     /// for the sessions of every workspace.
     filter_cwd: Option<String>,
     filter: SessionFilter,
+    /// Where the last frame drew the filter tabs, for the pointer.
+    filter_tabs: Vec<filter_tabs::TabHit>,
     /// The session the interface shows, which `/archive` archives instead.
     current: Option<AgentSessionId>,
     archive_request: Option<ArchiveRequest>,
@@ -143,6 +149,7 @@ impl ResumePicker {
             archived: false,
             filter_cwd: cwd,
             filter,
+            filter_tabs: Vec::new(),
             current,
             archive_request: None,
             notice: None,
@@ -160,6 +167,25 @@ impl ResumePicker {
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            let at = (mouse.column, mouse.row);
+            if let Some(hit) = self
+                .filter_tabs
+                .iter()
+                .find(|hit| hit.area.contains(at.into()))
+            {
+                // The tabs and the arrows are one control: a click is the
+                // arrow that reaches the tab, and none when it is the one
+                // already shown.
+                if hit.filter == self.filter {
+                    return None;
+                }
+                return Some(match hit.filter {
+                    SessionFilter::Cwd => KeyCode::Left,
+                    SessionFilter::All => KeyCode::Right,
+                });
+            }
+        }
         if !self.list_area.contains((mouse.column, mouse.row).into()) {
             return None;
         }
@@ -407,11 +433,8 @@ impl ResumePicker {
         // rows they need from the list.
         let hint_lines = crate::key_hint::hint_lines(&hints, area.width);
         let hint_height = hint_lines.len().max(1) as u16;
-        // The title carries its filter beside it; a narrow screen moves the
-        // filter to its own row rather than cutting its brackets off or
-        // splitting the `←/→` it names.
-        let header_lines = self.header_lines(area.width);
-        let header_height = header_lines.len().max(1) as u16;
+        // The title, and the filter tabs on the row under it.
+        let header_height = 2;
         let [header, search, columns, list, hint] = Layout::vertical([
             Constraint::Length(header_height),
             Constraint::Length(1),
@@ -428,16 +451,8 @@ impl ResumePicker {
         self.list_area = list;
         self.update_view_rows(list.height as usize);
 
-        // Header
-        for (offset, line) in header_lines.into_iter().enumerate() {
-            if offset as u16 >= header.height {
-                break;
-            }
-            line.render(
-                Rect::new(header.x, header.y + offset as u16, header.width, 1),
-                buf,
-            );
-        }
+        // The title, and the filter tabs under it
+        self.header(header, buf);
 
         // Search line, or what the last archiving said
         let line = match &self.notice {
@@ -474,25 +489,32 @@ impl ResumePicker {
             ("resume", "archived", "archive")
         };
         format!(
-            "enter {enter_label} · esc {esc_label} · tab {tab_label} · ctrl + a \
-             {archive_label} · ctrl + c quit"
+            "enter {enter_label} · esc {esc_label} · tab {tab_label} · ←/→ filter · \
+             ctrl + a {archive_label} · ctrl + c quit"
         )
     }
 
-    /// The title above the list, with the filter it shows beside it while
-    /// the width holds both; else the filter takes the row after it, whole.
-    fn header_lines(&self, width: u16) -> Vec<Line<'static>> {
-        let title = if self.archived {
+    /// The title on one row and the filter tabs on the next, as Codex's
+    /// picker keeps its toolbar below the title. Where the tabs were drawn
+    /// comes back for the pointer, since a tab is clicked as well as moved
+    /// between with the arrows.
+    fn header(&mut self, area: Rect, buf: &mut Buffer) {
+        let title = Line::from(self.title().bold().cyan());
+        title.render(Rect { height: 1, ..area }, buf);
+        let tabs = Rect {
+            y: area.y + 1,
+            height: area.height.saturating_sub(1),
+            ..area
+        };
+        self.filter_tabs = filter_tabs::render(self.filter, tabs, buf);
+    }
+
+    fn title(&self) -> &'static str {
+        if self.archived {
             "Archived sessions"
         } else {
             "Resume a previous session"
-        };
-        let filter = format!("[{} ←/→]", self.filter.label());
-        let both = Line::from(vec![title.bold().cyan(), "  ".into(), filter.clone().dim()]);
-        if both.width() <= usize::from(width) {
-            return vec![both];
         }
-        vec![Line::from(title.bold().cyan()), Line::from(filter.dim())]
     }
 
     fn render_list(&self, buf: &mut Buffer, area: Rect, metrics: &ColumnMetrics) {

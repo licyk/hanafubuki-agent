@@ -2,12 +2,12 @@
 source: crates/tui/src/resume_picker/tests.rs
 expression: snapshot
 ---
-Resume a previous session  [All workspaces ←/→]
+Resume a previous session
+Filter:  Directory   All workspaces 
 Type to search
   Updated  Conversation
 No sessions yet
 
 
-
-
-enter resume · esc start new · tab archived · ctrl + a archive · ctrl + c quit
+enter resume · esc start new · tab archived · ←/→ filter · ctrl + a archive
+ctrl + c quit

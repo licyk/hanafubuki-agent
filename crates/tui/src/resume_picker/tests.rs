@@ -33,6 +33,16 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
+fn click(column: u16, row: u16) -> ratatui::crossterm::event::MouseEvent {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
 /// The picker narrows to the working directory until the arrows widen it,
 /// as Codex's does.
 #[test]
@@ -61,6 +71,74 @@ fn a_picker_without_a_working_directory_lists_every_workspace() {
     let picker = ResumePicker::new(true, None, None);
     assert_eq!(picker.filter, SessionFilter::All);
     assert_eq!(picker.page_request().expect("the first page").cwd, None);
+}
+
+/// A tab is what the pointer picks a filter with, and the tab already shown
+/// is not a request to change anything.
+#[test]
+fn clicking_a_tab_selects_its_filter() {
+    let mut picker = ResumePicker::new(true, None, Some("/work/app".to_string()));
+    picker.loaded = true;
+    picker.rows = rows(3);
+    picker.update_view_rows(3);
+    assert_eq!(picker.filter, SessionFilter::Cwd);
+    let area = Rect::new(0, 0, 80, 9);
+    let mut buffer = Buffer::empty(area);
+    picker.render(area, &mut buffer);
+
+    let all = *picker
+        .filter_tabs
+        .iter()
+        .find(|hit| hit.filter == SessionFilter::All)
+        .expect("the every-workspace tab");
+    assert_eq!(
+        picker.pointer_key(click(all.area.x + 1, all.area.y)),
+        Some(KeyCode::Right)
+    );
+    assert_eq!(
+        picker.pointer_key(click(all.area.x + 1, all.area.y)),
+        Some(KeyCode::Right),
+        "the tab shown is still the directory's until the key is handled"
+    );
+
+    picker.handle_key(key(KeyCode::Right));
+    assert_eq!(picker.filter, SessionFilter::All);
+    let selected = *picker
+        .filter_tabs
+        .iter()
+        .find(|hit| hit.filter == SessionFilter::All)
+        .expect("the every-workspace tab");
+    assert_eq!(
+        picker.pointer_key(click(selected.area.x + 1, selected.area.y)),
+        None,
+        "the filter already shown"
+    );
+    let directory = *picker
+        .filter_tabs
+        .iter()
+        .find(|hit| hit.filter == SessionFilter::Cwd)
+        .expect("the directory tab");
+    assert_eq!(
+        picker.pointer_key(click(directory.area.x + 1, directory.area.y)),
+        Some(KeyCode::Left)
+    );
+}
+
+/// The tabs take the row under the title whichever width the picker has,
+/// as Codex's toolbar does, so the title never shares its row with them.
+#[test]
+fn the_tabs_take_the_row_under_the_title() {
+    for width in [20, 46, 80] {
+        let mut picker = picker_with(rows(3), 3);
+        let area = Rect::new(0, 0, width, 10);
+        let mut buffer = Buffer::empty(area);
+        picker.render(area, &mut buffer);
+        assert_eq!(
+            picker.filter_tabs.first().expect("a tab").area.y,
+            1,
+            "the row under the title at width {width}"
+        );
+    }
 }
 
 #[test]
