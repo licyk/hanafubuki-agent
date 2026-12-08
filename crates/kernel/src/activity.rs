@@ -72,16 +72,18 @@ impl Default for AgentActivityTracker {
 
 impl AgentActivityTracker {
     pub(crate) fn restore(snapshots: Vec<AgentActivitySnapshot>) -> Self {
-        let mut tracker = Self::default();
-        // A snapshot written before the retention bound was enforced holds
-        // more than it: the newest are kept, and every id is spent so none
-        // is reused.
-        tracker.next_activity_id = snapshots
+        // A snapshot written before the retention bound was enforced holds more
+        // than it: the newest are kept, and every id is spent so none is reused.
+        let excess = snapshots.len().saturating_sub(MAX_RETAINED_ACTIVITIES);
+        let next_activity_id = snapshots
             .iter()
             .map(|snapshot| snapshot.id.value().saturating_add(1))
             .max()
             .unwrap_or(1);
-        let excess = snapshots.len().saturating_sub(MAX_RETAINED_ACTIVITIES);
+        let mut tracker = Self {
+            next_activity_id,
+            ..Self::default()
+        };
         for snapshot in snapshots.into_iter().skip(excess) {
             let source = snapshot
                 .execution

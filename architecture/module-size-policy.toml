@@ -14,8 +14,8 @@ production-function = 200
 
 [[exceptions]]
 path = "crates/kernel/src/activity.rs"
-ceiling = 656
-reason = "The activity tracker and its output preview, including the initiating call retained across later execution progress and the retention bound's eviction of an execution whose process ended while its terminal stayed open; observe is an exhaustive event dispatch with no catch-all arm."
+ceiling = 659
+reason = "The activity tracker and its output preview, including the initiating call retained across later execution progress and the retention bound's eviction of an execution whose process ended while its terminal stayed open; observe is an exhaustive event dispatch with no catch-all arm. `restore` builds its id counter in the initializer, which clippy requires over a field assignment on `Default::default()`."
 
 [[exceptions]]
 path = "crates/agent/src/memory/supervisor.rs"
