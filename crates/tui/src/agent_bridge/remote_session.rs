@@ -81,6 +81,7 @@ impl AgentBridge {
         let app_event_tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
         let approvals = self.peer_approvals.clone();
+        let questions = self.peer_questions.clone();
         let url = url.to_string();
         self.spawn_with(move |runtime| async move {
             let _ = &runtime;
@@ -99,10 +100,14 @@ impl AgentBridge {
                 approvals: approvals.clone(),
                 events: app_event_tx.clone(),
             });
+            let answerer = Arc::new(super::approvals::PeerAnswerer {
+                questions: questions.clone(),
+                events: app_event_tx.clone(),
+            });
             let service = Arc::new(RemoteAgentService::new(
                 config,
                 decider,
-                Arc::new(hanafubuki_agent::DismissAll),
+                answerer,
                 hanafubuki_agent::AgentCancellationToken::default(),
             ));
             if let Err(error) = service.connect().await {

@@ -571,14 +571,7 @@ impl AppServer {
     }
 
     fn answer_question(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
-        let answer: QuestionAnswer = decode(params)?;
-        if !self.pending.answer_question(&answer) {
-            return Err(RpcError::invalid_params(
-                "requestId",
-                "no question of that id waits for an answer",
-            ));
-        }
-        Ok(Value::Object(serde_json::Map::new()))
+        self.settle_question(params)
     }
 
     fn shutdown(&mut self) -> Result<Value, RpcError> {
@@ -663,6 +656,15 @@ fn parse_turn(text: &str) -> Result<AgentTurnId, RpcError> {
 
 fn parse_generation(generation: u64) -> Result<hanafubuki_agent::AgentGeneration, RpcError> {
     Ok(hanafubuki_agent::AgentGeneration::new(generation))
+}
+
+/// A question's id, which the kernel numbers.
+fn parse_user_input(text: &str) -> Result<hanafubuki_agent::AgentUserInputRequestId, RpcError> {
+    text.parse::<u64>()
+        .map(hanafubuki_agent::AgentUserInputRequestId::new)
+        .map_err(|_| {
+            RpcError::invalid_params("requestId", format!("`{text}` is not a question id"))
+        })
 }
 
 fn parse_request(text: &str) -> Result<ApprovalRequestId, RpcError> {

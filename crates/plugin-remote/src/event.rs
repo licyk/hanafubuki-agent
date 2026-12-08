@@ -84,6 +84,14 @@ pub type DecisionFuture<'a> = Pin<Box<dyn Future<Output = ApprovalDecision> + Se
 pub trait ApprovalDecider: Send + Sync {
     /// The outcome for `request`.
     fn decide<'a>(&'a self, request: &'a ApprovalRequest) -> DecisionFuture<'a>;
+
+    /// Whether a person is there to decide. The handshake declares exactly
+    /// this, so `true` and "always says no" cannot both be true: a client
+    /// that cannot ask declares that it cannot, and the peer refuses locally
+    /// instead of spending a round trip on a question nobody will see.
+    fn answers(&self) -> bool {
+        true
+    }
 }
 
 /// An approval the server asked for: what is being approved, and which turn
@@ -107,5 +115,10 @@ pub struct RejectAll;
 impl ApprovalDecider for RejectAll {
     fn decide<'a>(&'a self, _request: &'a ApprovalRequest) -> DecisionFuture<'a> {
         Box::pin(async { ApprovalDecision::Deny })
+    }
+
+    /// Nobody is there: `Deny` is this decider's answer, not a person's.
+    fn answers(&self) -> bool {
+        false
     }
 }

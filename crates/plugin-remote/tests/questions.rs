@@ -48,7 +48,6 @@ fn config(address: std::net::SocketAddr) -> RemoteConfig {
         url: format!("ws://{address}/sdk"),
         provider: "deepseek".to_string(),
         model: "deepseek-chat".to_string(),
-        user_questions: true,
         request_timeout_seconds: 10,
         ..RemoteConfig::default()
     }
@@ -155,35 +154,39 @@ async fn a_question_is_answered_once_and_never_twice() {
 }
 
 #[tokio::test]
-async fn the_questions_capability_follows_its_configuration() {
-    let (asking, asking_script) = support::start_peer().await;
-    RemoteAgentService::rejecting(config(asking), CancellationToken::default())
+async fn the_questions_capability_follows_who_answers() {
+    // `rejecting` composes `DismissAll`, which has nobody behind it: the
+    // client says it does not answer, so the peer cancels rather than
+    // asking — the choice that costs the turn, and a true statement.
+    let (silent, silent_script) = support::start_peer().await;
+    RemoteAgentService::rejecting(config(silent), CancellationToken::default())
         .connect()
         .await
         .expect("the peer is reached");
     assert_eq!(
-        asking_script.params_of("initialize").expect("initialize")["capabilities"]["userQuestions"],
-        true
+        silent_script.params_of("initialize").expect("initialize")["capabilities"]["userQuestions"],
+        false
     );
 
-    let (silent, silent_script) = support::start_peer().await;
-    RemoteAgentService::rejecting(
-        RemoteConfig {
-            user_questions: false,
-            ..config(silent)
-        },
+    // A service given a real answerer says it answers.
+    let (asking, asking_script) = support::start_peer().await;
+    let (answerer, _release, _asked) = manual();
+    RemoteAgentService::new(
+        config(asking),
+        Arc::new(Rejecting),
+        answerer,
         CancellationToken::default(),
     )
     .connect()
     .await
     .expect("the peer is reached");
     assert_eq!(
-        silent_script.params_of("initialize").expect("initialize")["capabilities"]["userQuestions"],
-        false
+        asking_script.params_of("initialize").expect("initialize")["capabilities"]["userQuestions"],
+        true
     );
 }
 
-/// The client's `question/answer`, once it is sent.
+/// The params of the client's answer to a question, once it settles.
 async fn answer_to(script: &support::Script) -> Value {
     for _ in 0..500 {
         if let Some(params) = script.params_of("question/answer") {

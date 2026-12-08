@@ -137,6 +137,7 @@ async fn connect_over_socket(
     });
     let shared = Arc::new(Shared::new(channels));
     let writer = Writer { outbound };
+    let capabilities = capabilities(&decider, &answerer);
     {
         let shared = shared.clone();
         let writer = writer.clone();
@@ -145,7 +146,7 @@ async fn connect_over_socket(
             read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
         }));
     }
-    let server = initialize(&shared, &writer, config).await?;
+    let server = initialize(&shared, &writer, config, capabilities).await?;
     Ok(Live {
         shared,
         writer,
@@ -188,6 +189,7 @@ pub(crate) async fn connect(
     });
     let shared = Arc::new(Shared::new(channels));
     let writer = Writer { outbound };
+    let capabilities = capabilities(&decider, &answerer);
 
     {
         let shared = shared.clone();
@@ -200,7 +202,7 @@ pub(crate) async fn connect(
         }));
     }
 
-    let server = initialize(&shared, &writer, config).await?;
+    let server = initialize(&shared, &writer, config, capabilities).await?;
     Ok(Live {
         shared,
         writer,
@@ -233,7 +235,16 @@ pub async fn connect_over(
             read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
         }
     }));
-    let server = initialize(&shared, &writer, config).await?;
+    let server = initialize(
+        &shared,
+        &writer,
+        config,
+        ClientCapabilities {
+            approval_requests: false,
+            user_questions: false,
+        },
+    )
+    .await?;
     Ok(Live {
         shared,
         writer,
@@ -242,19 +253,34 @@ pub async fn connect_over(
     })
 }
 
+/// What this client promises to answer, from the two things that answer it.
+///
+/// `approvalRequests` is not a setting and cannot disagree with reality: it
+/// is whether a decider with a person behind it was composed. A client whose
+/// decider is [`RejectAll`] says it does not answer, and the peer refuses
+/// locally — one round trip fewer, and a true statement instead of a false
+/// one.
+fn capabilities(
+    decider: &Arc<dyn ApprovalDecider>,
+    answerer: &Arc<dyn QuestionAnswerer>,
+) -> ClientCapabilities {
+    ClientCapabilities {
+        approval_requests: decider.answers(),
+        user_questions: answerer.answers(),
+    }
+}
+
 /// `initialize`, which every connection opens with: what this client
 /// promises to answer, and what the server says it is.
 async fn initialize(
     shared: &Arc<Shared>,
     writer: &Writer,
     config: &RemoteConfig,
+    capabilities: ClientCapabilities,
 ) -> Result<ServerInfo, String> {
     let params = serde_json::to_value(InitializeParams {
         protocol_version: PROTOCOL_VERSION,
-        capabilities: ClientCapabilities {
-            approval_requests: config.approval_requests,
-            user_questions: config.user_questions,
-        },
+        capabilities,
         client_info: Some(ClientInfo {
             name: "hanafubuki-agent".to_string(),
             version: Some(env!("CARGO_PKG_VERSION").to_string()),

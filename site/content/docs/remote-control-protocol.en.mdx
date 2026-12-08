@@ -10,15 +10,13 @@ The row registers no tool and contributes no context section: the model never se
 
 ## The endpoint [#endpoint]
 
-| Option             | Means                                                                          |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `url`              | The peer's WebSocket endpoint                                                  |
-| `token`            | The token the endpoint is opened with; unset reads `HANAFUBUKI_REMOTE_TOKEN`   |
-| `provider`         | The provider the peer's runtime serves; chosen from the Providers              |
-| `model`            | The model it serves; chosen from that provider's models                        |
-| `mode`             | `direct`, `tunnel` or `relay` (below)                                          |
-| `approvalRequests` | Whether the peer may ask this client to decide an approval (`true` by default) |
-| `userQuestions`    | Whether the peer may put a question to a person (`false` by default)           |
+| Option     | Means                                                                        |
+| ---------- | ---------------------------------------------------------------------------- |
+| `url`      | The peer's WebSocket endpoint                                                |
+| `token`    | The token the endpoint is opened with; unset reads `HANAFUBUKI_REMOTE_TOKEN` |
+| `provider` | The provider the peer's runtime serves; chosen from the Providers            |
+| `model`    | The model it serves; chosen from that provider's models                      |
+| `mode`     | `direct`, `tunnel` or `relay` (below)                                        |
 
 Every option is written under `[pluginOptions.remote]` and listed in the configuration reference (`/docs/config-reference#plugin-options`). The row reconnects after a drop until it stops; a prompt already queued is not replayed, since the receipt is not the turn's outcome.
 
@@ -38,7 +36,7 @@ The mode changes only where the client dials; every frame is identical in all th
 
 ## What the client does [#client]
 
-- **Connects and initializes.** The connection carries `?token=` in its URL and opens with `initialize`, declaring `capabilities.approvalRequests` and `capabilities.userQuestions`. **A defect this page records:** the WebSocket client must build its handshake request explicitly, because handing a URL string to `tokio-tungstenite` drops its query — the token would then travel nowhere and a token-checked server would refuse the connection.
+- **Connects and initializes.** The connection opens with `initialize`, declaring `capabilities.approvalRequests` and `capabilities.userQuestions` — and those two are not settings: each is whether the client was composed with something that has a person behind it. A `RejectAll` decider says it does not answer approvals, so the peer refuses locally; `DismissAll` says it does not answer questions, because a question nobody answers cancels the whole turn there. The credential rides in the handshake's `Authorization: Bearer` header. **A defect this page records:** the WebSocket client must build its handshake request explicitly, because handing a URL string to `tokio-tungstenite` drops its query — the token would then travel nowhere and a token-checked server would refuse the connection.
 - **Prompts.** `session/prompt` answers a receipt (`turnId`, `generation`); the turn reports through `session.event`, which is the same event `exec --json` writes.
 - **Answers approvals.** `approval/request` is a request from the server; the client answers with its own `approval/answer`, carrying `allow_once`, `allow_for_session` or `deny`. An approval with no decider is **refused**, never granted, so an unattended client cannot approve anything by omission. A malformed request is refused too, never treated as a grant.
 - **Answers questions.** `question/ask` is answered with `question/answer` — the answers, or `cancelled: true`, which never means approval. A question is answered once; a second answer would settle something the server no longer waits for.
@@ -59,6 +57,8 @@ The third shape is the first acceptance criterion: the data directory's lock is 
 ## The terminal interface as a client [#interface]
 
 `/remote URL` makes the terminal interface a client of this protocol, and `/remote local` drives this machine's Agent again. Everything the interface does then happens on the peer — a session is made there, its events arrive as the `AgentEvent` the chat already renders, and an approval, a question, a model change and the settings center's reads and writes all go there (`/docs/terminal-interface#commands`). The session belongs to the Agent it is leaving either way, so a switch starts the next session where it now drives.
+
+**Approvals and questions go to the person.** The terminal interface composes its connection with a decider and an answerer that put each request to the overlay a local turn's uses; the choice goes back as `approval/answer` or `question/answer`. A peer's approval is labelled with the backend's name, because a person approving a command must know it is another machine's. `exec` and a host that supplies nothing keep `RejectAll` and `DismissAll`, which is what "nobody can answer" means — and, since the capability now follows the decider, the peer is told so instead of asking.
 
 The session's own state goes with it: its permissions and sandbox (`session/permission-modes`, the two setters and `permissions/approve`), its Providers (`providers/registry`), the roles the peer offers (`roles/list`), its memory store (`memory/*`), its advisor (`advisor/*`) and a review of the peer's own repository (`review/start`). The status line reads the session where it runs rather than showing nothing.
 

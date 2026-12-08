@@ -219,6 +219,43 @@ impl AppServer {
         to_value(edited)
     }
 
+    pub(super) fn settle_question(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let answer: QuestionAnswer = decode(params)?;
+        let session_id = self.known(answer.session_id)?;
+        // The answer goes to the turn that is waiting for it, as a local
+        // one's does. Without this the slot was settled and the kernel never
+        // learned the answers, which left the question open on the server
+        // while the client believed it had answered.
+        let answers: Vec<hanafubuki_agent::AgentUserInputAnswer> = if answer.cancelled {
+            Vec::new()
+        } else {
+            serde_json::from_value(answer.answers.clone().unwrap_or(Value::Null)).map_err(
+                |error| {
+                    RpcError::invalid_params(
+                        "answers",
+                        format!("the answers were not read: {error}"),
+                    )
+                },
+            )?
+        };
+        self.agent
+            .resolve_user_input(
+                session_id,
+                parse_turn(&answer.turn_id)?,
+                parse_generation(answer.generation)?,
+                parse_user_input(&answer.request_id)?,
+                answers,
+            )
+            .map_err(RpcError::internal)?;
+        if !self.pending.answer_question(&answer) {
+            return Err(RpcError::invalid_params(
+                "requestId",
+                "no question of that id waits for an answer",
+            ));
+        }
+        Ok(Value::Object(serde_json::Map::new()))
+    }
+
     pub(super) fn resume(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionResumeParams = decode(params)?;
         let session_id = AgentSessionId::new(params.session_id);

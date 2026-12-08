@@ -98,9 +98,9 @@ impl PeerApprovals {
         if !self.is_waiting(shown) {
             return None;
         }
-        let Some(_) = self.peers.lock().get(&shown) else {
+        if !self.peers.lock().contains_key(&shown) {
             return None;
-        };
+        }
         if self.decide(shown, peer_decision(decision)) {
             return Some(None);
         }
@@ -137,6 +137,22 @@ impl hanafubuki_agent::ApprovalDecider for PeerDecider {
     }
 }
 
+/// The answerer the same connection is composed with: every question the peer
+/// asks is put to the person, and the answers go back.
+pub(crate) struct PeerAnswerer {
+    pub(crate) questions: Arc<PeerQuestions>,
+    pub(crate) events: AppEventSender,
+}
+
+impl hanafubuki_agent::QuestionAnswerer for PeerAnswerer {
+    fn answer<'a>(
+        &'a self,
+        request: &'a hanafubuki_agent::QuestionRequest,
+    ) -> hanafubuki_agent::AnswerFuture<'a> {
+        self.questions.ask(&self.events, request)
+    }
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -162,6 +178,124 @@ pub(crate) fn show(
         request.action.summary
     );
     Some(crate::agent_bridge::TurnUpdate::ApprovalRequested(request))
+}
+
+/// The peer's questions, answered by the person at this interface.
+///
+/// The mirror of [`PeerApprovals`]: the plugin's `QuestionAnswerer` hands
+/// each question to the overlay the chat already uses for a local turn's,
+/// and waits. Declaring that this client answers questions is safe only
+/// because there is somebody to ask — a question nobody answers cancels the
+/// whole turn on the peer, which is worse than not being asked at all.
+#[derive(Default)]
+pub(crate) struct PeerQuestions {
+    waiting: Mutex<BTreeMap<u64, oneshot::Sender<hanafubuki_agent::AgentUserInputAnswer>>>,
+    /// The peer's own request id for each question shown here.
+    peers: Mutex<BTreeMap<u64, String>>,
+    next: Mutex<u64>,
+}
+
+impl PeerQuestions {
+    /// The id this interface shows the peer's `request_id` under.
+    fn local_request_id(&self, request_id: &str) -> u64 {
+        let mut peers = self.peers.lock();
+        if let Some((shown, _)) = peers.iter().find(|(_, peer)| *peer == request_id) {
+            return *shown;
+        }
+        let mut next = self.next.lock();
+        *next += 1;
+        let shown = *next;
+        peers.insert(shown, request_id.to_string());
+        shown
+    }
+
+    /// Whether the question shown as `shown` is the peer's and still waits.
+    pub(crate) fn is_waiting(&self, shown: u64) -> bool {
+        self.waiting.lock().contains_key(&shown)
+    }
+
+    /// Hands `request` to the person at `events` and waits for the answers.
+    ///
+    /// The questions travel as the peer wrote them: the overlay reads the
+    /// same shape a local turn's request carries, so nothing is translated
+    /// on the way in. What comes back is one answer per question, in the
+    /// shape the plugin sends back.
+    pub(crate) fn ask(
+        self: &Arc<Self>,
+        events: &AppEventSender,
+        request: &hanafubuki_agent::QuestionRequest,
+    ) -> hanafubuki_agent::AnswerFuture<'_> {
+        let Ok(session_id) = request.session_id.parse::<u64>() else {
+            return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
+        };
+        let Ok(questions) = serde_json::from_value::<Vec<hanafubuki_agent::AgentUserInputQuestion>>(
+            request.questions.clone(),
+        ) else {
+            // A question this build cannot read is dismissed, never answered
+            // with something the person did not say.
+            return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
+        };
+        let shown = self.local_request_id(&request.request_id);
+        let (sender, answers) = oneshot::channel();
+        self.waiting.lock().insert(shown, sender);
+        events.send(AppEvent::AgentReply(
+            crate::agent_bridge::AgentReply::PeerQuestion {
+                session_id: hanafubuki_agent::AgentSessionId::new(session_id),
+                request: Box::new(hanafubuki_agent::AgentUserInputRequest {
+                    request_id: hanafubuki_agent::AgentUserInputRequestId::new(shown),
+                    call_id: request.request_id.clone(),
+                    questions,
+                    is_blocking: true,
+                    requested_at: 0,
+                }),
+            },
+        ));
+        Box::pin(async move {
+            match answers.await {
+                Ok(answer) => hanafubuki_agent::QuestionOutcome::Answered(
+                    serde_json::to_value(vec![answer]).unwrap_or(serde_json::Value::Null),
+                ),
+                Err(_) => hanafubuki_agent::QuestionOutcome::Cancelled,
+            }
+        })
+    }
+
+    /// The person's `answers` for the question shown as `shown`, when it is
+    /// a peer's: `None` hands the answer to the local path.
+    ///
+    /// The overlay answers every question of the request it showed; the
+    /// peer's slot takes them, and what comes back is whether the peer was
+    /// still waiting.
+    pub(crate) fn answer(
+        &self,
+        shown: u64,
+        answers: Vec<hanafubuki_agent::AgentUserInputAnswer>,
+    ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
+        let answer = answers.into_iter().next()?;
+        let waiting = self.waiting.lock().remove(&shown)?;
+        if waiting.send(answer).is_ok() {
+            Some(None)
+        } else {
+            Some(Some(crate::agent_bridge::TurnUpdate::Notice(
+                "the peer is no longer waiting for that question".to_string(),
+            )))
+        }
+    }
+}
+
+/// What the interface shows for a peer's question, in the overlay a local
+/// turn's question uses. A question for a session the interface is not
+/// showing is dropped: the peer's own countdown answers it, which is what a
+/// question nobody is looking at gets.
+pub(crate) fn show_question(
+    shown_session: Option<hanafubuki_agent::AgentSessionId>,
+    session_id: hanafubuki_agent::AgentSessionId,
+    request: hanafubuki_agent::AgentUserInputRequest,
+) -> Option<crate::agent_bridge::TurnUpdate> {
+    if Some(session_id) != shown_session {
+        return None;
+    }
+    Some(crate::agent_bridge::TurnUpdate::UserInputRequested(request))
 }
 
 /// The plugin's decision for the person's choice: a different vocabulary

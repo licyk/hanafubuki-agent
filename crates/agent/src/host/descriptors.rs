@@ -226,20 +226,6 @@ fn remote_option_schema() -> PluginOptionSchema {
             )
         },
         SettingSpec {
-            summary: "Whether the peer may ask this client to decide an approval".to_string(),
-            default: Some(SettingValue::Boolean(true)),
-            ..SettingSpec::new(
-                "approvalRequests",
-                "Approval requests",
-                SettingKind::Boolean,
-            )
-        },
-        SettingSpec {
-            summary: "Whether the peer may put a question to a person".to_string(),
-            default: Some(SettingValue::Boolean(false)),
-            ..SettingSpec::new("userQuestions", "User questions", SettingKind::Boolean)
-        },
-        SettingSpec {
             summary: "Offer driving the peer to the model as a tool, instead of only to the \
                       host application"
                 .to_string(),

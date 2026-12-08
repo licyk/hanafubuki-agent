@@ -16,10 +16,8 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "token",
     "provider",
     "model",
-    "approvalRequests",
     "reasoningEffort",
     "maxTokens",
-    "userQuestions",
     "exposeAsTool",
     "requestTimeoutSeconds",
     "reconnectDelaySeconds",
@@ -111,14 +109,10 @@ pub struct RemoteConfig {
     /// The provider and model the peer's runtime serves.
     pub provider: String,
     pub model: String,
-    /// Whether the peer may ask this client to decide an approval. Off, the
-    /// peer is told it may not, and any it sends anyway is refused.
-    pub approval_requests: bool,
     /// The reasoning effort and output limit the peer is asked to run with.
     pub reasoning_effort: Option<String>,
     pub max_tokens: Option<u64>,
     /// Whether the peer may ask a person a question.
-    pub user_questions: bool,
     /// Whether driving the peer is offered to the model as a tool. Off: the
     /// host API is the default way to reach a peer, and a tool that reaches
     /// one is a decision an operator makes rather than one they inherit.
@@ -162,10 +156,8 @@ impl Default for RemoteConfig {
             token: None,
             provider: String::new(),
             model: String::new(),
-            approval_requests: true,
             reasoning_effort: None,
             max_tokens: None,
-            user_questions: false,
             expose_as_tool: false,
             request_timeout_seconds: 60,
             reconnect_delay_seconds: 2,

@@ -10,15 +10,13 @@ icon: Radio
 
 ## 端点 [#endpoint]
 
-| 选项               | 含义                                                         |
-| ------------------ | ------------------------------------------------------------ |
-| `url`              | 对端的 WebSocket 地址                                        |
-| `token`            | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN` |
-| `provider`         | 对端运行时使用的提供商；从各提供商里选                       |
-| `model`            | 它使用的模型；从该提供商的模型里选                           |
-| `mode`             | `direct`、`tunnel` 或 `relay`（见下文）                      |
-| `approvalRequests` | 对端是否可以请本客户端决定一次审批（默认 `true`）            |
-| `userQuestions`    | 对端是否可以向人提问（默认 `false`）                         |
+| 选项       | 含义                                                         |
+| ---------- | ------------------------------------------------------------ |
+| `url`      | 对端的 WebSocket 地址                                        |
+| `token`    | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN` |
+| `provider` | 对端运行时使用的提供商；从各提供商里选                       |
+| `model`    | 它使用的模型；从该提供商的模型里选                           |
+| `mode`     | `direct`、`tunnel` 或 `relay`（见下文）                      |
 
 每个选项都写在 `[pluginOptions.remote]` 下，并记录在配置参考里（[插件选项](/docs/config-reference#plugin-options)）。这一行在断开后重连，直到它停止；已经排队的提示不会重放，因为回执不是回合的结果。
 
@@ -38,7 +36,7 @@ icon: Radio
 
 ## 客户端做什么 [#client]
 
-- **连接并初始化。** 连接把 `?token=` 放在 URL 里，并以 `initialize` 开场，声明 `capabilities.approvalRequests` 与 `capabilities.userQuestions`。**本页记录一处缺陷：** WebSocket 客户端必须显式构造握手请求，因为把 URL 字符串直接交给 `tokio-tungstenite` 会丢掉它的查询串——token 于是根本没被发出去，带 token 校验的服务端会拒绝这条连接。
+- **连接并初始化。** 连接以 `initialize` 开场，声明 `capabilities.approvalRequests` 与 `capabilities.userQuestions`——这两个都不是配置项：各自表示「客户端是否被装配了一个背后有人的回答者」。`RejectAll` 决策器说自己不回答审批，于是对端在本地就拒绝；`DismissAll` 说自己不回答问题，因为没人回答的问题会取消对端整个回合。凭据走在握手的 `Authorization: Bearer` 头里。
 - **发提示。** `session/prompt` 回答的是回执（`turnId`、`generation`）；回合通过 `session.event` 报告，那就是 `exec --json` 写的同一个事件。
 - **回答审批。** `approval/request` 是服务端发出的请求；客户端以自己的 `approval/answer` 作答，携带 `allow_once`、`allow_for_session` 或 `deny`。没有 decider 的审批一律**拒绝**，绝不授予，所以无人值守的客户端不会因为省略而批准任何事。读不懂的请求同样被拒，不会被当成授权。
 - **回答提问。** `question/ask` 用 `question/answer` 作答——给出答案，或 `cancelled: true`，后者永远不表示批准。一个提问只回答一次；第二次答复会结算服务端已不再等待的东西。

@@ -257,6 +257,12 @@ pub(crate) enum AgentReply {
         session_id: AgentSessionId,
         request: Box<ApprovalRequest>,
     },
+    /// A question the peer asked, to be shown in the overlay a local turn's
+    /// uses.
+    PeerQuestion {
+        session_id: AgentSessionId,
+        request: Box<AgentUserInputRequest>,
+    },
     /// The peer's connection is gone. The turn it was waiting on is still
     /// running there: the interface stops waiting for it — the reason the
     /// notice beside this one gives — and `/remote` takes the session back
@@ -360,6 +366,8 @@ pub(crate) struct AgentBridge {
     /// The peer's approvals, which its decider waits on while the person
     /// decides here.
     peer_approvals: Arc<approvals::PeerApprovals>,
+    /// The peer's questions, which its answerer waits on the same way.
+    peer_questions: Arc<approvals::PeerQuestions>,
     /// The journal of the subagent this bridge shows, followed.
     following: Option<subagents::Following>,
     /// While the session's woken turn is being submitted: what was asked
@@ -425,6 +433,7 @@ impl AgentBridge {
             pending_remote_workspace: None,
             children: children::ChildRequests::default(),
             peer_approvals: Arc::new(approvals::PeerApprovals::default()),
+            peer_questions: Arc::new(approvals::PeerQuestions::default()),
             following: None,
             waking: None,
             missed_wake: false,
@@ -543,6 +552,12 @@ impl AgentBridge {
                 request_id,
                 answers,
             } => {
+                if self.peer_questions.is_waiting(request_id.value()) {
+                    return self
+                        .peer_questions
+                        .answer(request_id.value(), answers)
+                        .flatten();
+                }
                 let answers = match self.resolve_child_question(request_id, answers) {
                     Ok(answered) => return answered,
                     Err(answers) => answers,
@@ -577,6 +592,10 @@ impl AgentBridge {
                 session_id,
                 request,
             } => approvals::show(self.session_id, self.backend.label(), session_id, *request),
+            AgentReply::PeerQuestion {
+                session_id,
+                request,
+            } => approvals::show_question(self.session_id, session_id, *request),
             AgentReply::TurnAccepted(turn) => {
                 self.turn = Some(turn);
                 None

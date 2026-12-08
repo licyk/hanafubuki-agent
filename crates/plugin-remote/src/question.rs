@@ -39,6 +39,13 @@ pub type AnswerFuture<'a> = Pin<Box<dyn Future<Output = QuestionOutcome> + Send 
 pub trait QuestionAnswerer: Send + Sync {
     /// The outcome for `request`.
     fn answer<'a>(&'a self, request: &'a QuestionRequest) -> AnswerFuture<'a>;
+
+    /// Whether a person is there to answer. Declaring `true` without one is
+    /// worse than declaring `false`: a question the peer cannot be answered
+    /// cancels the whole turn, so a client with nobody to ask must say so.
+    fn answers(&self) -> bool {
+        true
+    }
 }
 
 /// Dismisses every question. A client with no answerer composes this, so an
@@ -49,6 +56,11 @@ pub struct DismissAll;
 impl QuestionAnswerer for DismissAll {
     fn answer<'a>(&'a self, _request: &'a QuestionRequest) -> AnswerFuture<'a> {
         Box::pin(async { QuestionOutcome::Cancelled })
+    }
+
+    /// Nobody is there: dismissing is this answerer's answer.
+    fn answers(&self) -> bool {
+        false
     }
 }
 
