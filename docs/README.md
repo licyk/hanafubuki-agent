@@ -37,7 +37,7 @@
 
 | 文档 | 内容 | 规模 |
 | --- | --- | --- |
-| [`cd-picker.md`](cd-picker.md) | `/cd` 不带参数时打开路径选择器，避免手输与猜路径；按 backend 自动在本机/对端的目录树里工作 | 中：复用 `list_directory` 与 `ListSelectionView` |
+| [`cd-picker.md`](cd-picker.md) | `/cd` 不带参数时打开路径选择器，避免手输与猜路径；按 backend 自动在本机/对端的目录树里工作，**可浏览工作区外** | 中：新增 `fs/list-directories` + `ListSelectionView` |
 
 ### 纯文档
 
