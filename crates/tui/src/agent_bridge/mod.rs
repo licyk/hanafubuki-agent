@@ -341,6 +341,12 @@ pub(crate) struct AgentBridge {
     /// The worktree the next session the interface creates is bound to
     /// (`/worktree`'s new conversation).
     pending_worktree: Option<PathBuf>,
+    /// A `/cd` typed against a peer before its session existed. A peer's
+    /// workspace belongs to a session, so there is nothing to move yet; the
+    /// path waits here and is applied once the session is created. Memory,
+    /// not configuration: it is what this connection asked for, not a
+    /// property of the deployment.
+    pending_remote_workspace: Option<PathBuf>,
     /// What the session's subagents ask, shown as the session's.
     children: children::ChildRequests,
     /// The journal of the subagent this bridge shows, followed.
@@ -363,12 +369,12 @@ impl AgentBridge {
         app_event_tx: AppEventSender,
     ) -> Self {
         Self::with_backend(
-            runtime,
+            runtime.clone(),
             agent.clone(),
             model,
             role,
             app_event_tx,
-            Arc::new(backend::Local::new(agent)),
+            Arc::new(backend::Local::new(agent, runtime.clone())),
         )
     }
 
@@ -405,6 +411,7 @@ impl AgentBridge {
             review: None,
             denials: permissions::RecentDenials::default(),
             pending_worktree: None,
+            pending_remote_workspace: None,
             children: children::ChildRequests::default(),
             following: None,
             waking: None,
@@ -572,6 +579,9 @@ impl AgentBridge {
             }
             AgentReply::SessionCreated(session_id) => {
                 if let Err(message) = self.apply_pending_permissions(session_id) {
+                    return self.reply(AgentReply::SessionNotCreated(message));
+                }
+                if let Err(message) = self.apply_pending_remote_workspace(session_id) {
                     return self.reply(AgentReply::SessionNotCreated(message));
                 }
                 self.session_id = Some(session_id);

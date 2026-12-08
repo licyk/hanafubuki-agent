@@ -30,15 +30,68 @@ pub(crate) struct EnteredWorktree {
 }
 
 impl AgentBridge {
+    /// Applies a `/cd` typed against a peer before its session existed: the
+    /// path was remembered, and now there is a session to move.
+    pub(super) fn apply_pending_remote_workspace(
+        &mut self,
+        session_id: AgentSessionId,
+    ) -> Result<(), String> {
+        let Some(path) = self.pending_remote_workspace.take() else {
+            return Ok(());
+        };
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend
+                .set_working_directory(session_id, path)
+                .await
+                .map(|_| ())
+        })
+        .map_err(|error| format!("the working directory was not changed: {error}"))
+    }
+
     /// Makes `path` the working directory, off the interface's thread.
     pub(super) fn change_directory(&mut self, path: PathBuf) {
         self.pending_worktree = None;
-        let runtime = self.runtime.clone();
-        self.blocking_session_call("cd", move |_| {
-            runtime
-                .set_working_directory(&path)
-                .map(|roots| SessionReply::DirectoryChanged(roots.into_vec()))
-                .map_err(|error| format!("the working directory was not changed: {error}"))
+        if !self.backend.is_remote() {
+            let runtime = self.runtime.clone();
+            self.blocking_session_call("cd", move |_| {
+                runtime
+                    .set_working_directory(&path)
+                    .map(|roots| SessionReply::DirectoryChanged(roots.into_vec()))
+                    .map_err(|error| format!("the working directory was not changed: {error}"))
+            });
+            return;
+        }
+        // A peer's workspace is a session's, so a `/cd` with no session yet
+        // has nothing to move. It is remembered and applied when the session
+        // is created, and the interface shows it at once — `/cd` is an
+        // immediate command, and a person who typed it should see the change
+        // rather than wait for a session to exist.
+        let Some(session_id) = self.session_id else {
+            self.pending_remote_workspace = Some(path.clone());
+            self.app_event_tx
+                .send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+                    super::sessions::reply(SessionReply::DirectoryChanged(vec![path])),
+                ))));
+            return;
+        };
+        let backend = self.backend.clone();
+        let agent = self.agent.clone();
+        let app_event_tx = self.app_event_tx.clone();
+        std::thread::spawn(move || {
+            let done = super::workspace::block_on_backend(&agent, {
+                let backend = backend.clone();
+                let path = path.clone();
+                move || async move { backend.set_working_directory(session_id, path).await }
+            })
+            .map(SessionReply::DirectoryChanged)
+            .unwrap_or_else(|error| SessionReply::Failed {
+                command: "cd",
+                error: format!("the working directory was not changed: {error}"),
+            });
+            app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+                super::sessions::reply(done),
+            ))));
         });
     }
 

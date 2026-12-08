@@ -623,7 +623,7 @@ impl AgentBridge {
     }
 }
 
-fn reply(reply: SessionReply) -> TurnUpdate {
+pub(super) fn reply(reply: SessionReply) -> TurnUpdate {
     TurnUpdate::Session(reply)
 }
 

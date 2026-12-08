@@ -14,7 +14,6 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "mode",
     "url",
     "token",
-    "cwd",
     "provider",
     "model",
     "approvalRequests",
@@ -109,8 +108,6 @@ pub struct RemoteConfig {
     pub url: String,
     /// The query parameter's value; `None` reads [`TOKEN_ENVIRONMENT`].
     pub token: Option<String>,
-    /// The working directory the peer's runtime opens in.
-    pub cwd: String,
     /// The provider and model the peer's runtime serves.
     pub provider: String,
     pub model: String,
@@ -163,7 +160,6 @@ impl Default for RemoteConfig {
             mode: RemoteMode::Direct,
             url: String::new(),
             token: None,
-            cwd: String::new(),
             provider: String::new(),
             model: String::new(),
             approval_requests: true,

@@ -82,7 +82,6 @@ fn client(address: std::net::SocketAddr) -> RemoteAgentService {
         RemoteConfig {
             url: format!("ws://{address}"),
             token: Some("token".to_string()),
-            cwd: "/work".to_string(),
             provider: "fixture".to_string(),
             model: "fixture-model".to_string(),
             request_timeout_seconds: 30,
@@ -127,6 +126,58 @@ async fn drive(client: &RemoteAgentService, session_id: u64, text: &str) -> Stri
             _ => {}
         }
     }
+}
+
+/// `/cd` against a peer moves that session's workspace on the peer, and the
+/// roots the client reads back are the peer's paths — not this machine's.
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_the_directory_of_a_peer_session_moves_it_there() {
+    let server = served("app-server-workspace", &["The answer is 3."]).await;
+    let driving = client(server.address);
+    driving.connect().await.expect("the server is reached");
+    let session = driving
+        .create_session(None, None)
+        .await
+        .expect("a session on the peer");
+    let before = driving
+        .fs_roots(Some(session))
+        .await
+        .expect("the peer's roots are readable");
+
+    // A directory that exists on the peer: its own data directory, which is
+    // created whether or not a project lives there.
+    let target = std::env::temp_dir().join(format!(
+        "hanafubuki-peer-cd-{}-{}",
+        std::process::id(),
+        session
+    ));
+    std::fs::create_dir_all(&target).unwrap();
+    driving
+        .set_working_directory(session, &target.to_string_lossy())
+        .await
+        .expect("the peer's session moves");
+
+    // Read back from the peer rather than assumed.
+    let after = driving
+        .fs_roots(Some(session))
+        .await
+        .expect("the peer's roots are readable");
+    assert_ne!(
+        before, after,
+        "the peer's workspace moved: {before:?} -> {after:?}"
+    );
+    let roots: hanafubuki_agent_app_server_protocol::payload::FsRootsResult =
+        serde_json::from_value(after).expect("a roots answer");
+    assert_eq!(
+        roots.roots.first().map(String::as_str),
+        Some(target.to_string_lossy().as_ref()),
+        "{roots:?}"
+    );
+    let _ = std::fs::remove_dir_all(&target);
+
+    driving.shutdown().await.ok();
+    server.listening.stop();
+    shutdown_service(server.service).await;
 }
 
 /// One Agent drives another: the session is created on the server, the turn

@@ -250,7 +250,6 @@ async fn initialize(
     config: &RemoteConfig,
 ) -> Result<ServerInfo, String> {
     let params = serde_json::to_value(InitializeParams {
-        cwd: config.cwd.clone(),
         protocol_version: PROTOCOL_VERSION,
         capabilities: ClientCapabilities {
             approval_requests: config.approval_requests,

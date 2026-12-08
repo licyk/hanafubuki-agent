@@ -53,7 +53,6 @@ fn config(path: &std::path::Path) -> RemoteConfig {
     RemoteConfig {
         mode: RemoteMode::Socket,
         url: path.to_string_lossy().to_string(),
-        cwd: "/work".to_string(),
         provider: "provider".to_string(),
         model: "model".to_string(),
         request_timeout_seconds: 10,

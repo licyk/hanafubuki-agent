@@ -7,8 +7,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeParams {
-    /// The working directory the runtime opens in.
-    pub cwd: String,
     /// The protocol version the client speaks ([`crate::error::PROTOCOL_VERSION`]).
     pub protocol_version: u32,
     /// What the client can be asked to do.

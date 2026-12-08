@@ -196,19 +196,6 @@ fn remote_option_schema() -> PluginOptionSchema {
             )
         },
         SettingSpec {
-            summary: "The working directory the peer's runtime opens in".to_string(),
-            default: Some(SettingValue::Text(String::new())),
-            ..SettingSpec::new(
-                "cwd",
-                "Working directory",
-                SettingKind::Text {
-                    maximum_chars: None,
-                    secret: false,
-                    nullable: false,
-                },
-            )
-        },
-        SettingSpec {
             summary: "The provider the peer's runtime serves".to_string(),
             picker: Some(SettingPicker::Provider),
             default: Some(SettingValue::Text(String::new())),

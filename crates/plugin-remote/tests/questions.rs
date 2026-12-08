@@ -46,7 +46,6 @@ impl QuestionAnswerer for Manual {
 fn config(address: std::net::SocketAddr) -> RemoteConfig {
     RemoteConfig {
         url: format!("ws://{address}/sdk"),
-        cwd: "/work".to_string(),
         provider: "deepseek".to_string(),
         model: "deepseek-chat".to_string(),
         user_questions: true,

@@ -38,7 +38,8 @@ impl AgentBridge {
             if !self.backend.is_remote() {
                 return Some(TurnUpdate::Notice("driving local".to_string()));
             }
-            let local: Arc<dyn AgentBackend> = Arc::new(Local::new(self.agent.clone()));
+            let local: Arc<dyn AgentBackend> =
+                Arc::new(Local::new(self.agent.clone(), self.runtime.clone()));
             // This machine's Agent is where this machine's sessions are; a
             // peer's session stays on the peer.
             return self.reply(AgentReply::RemoteConnected {

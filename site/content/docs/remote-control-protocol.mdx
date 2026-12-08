@@ -14,7 +14,6 @@ icon: Radio
 | ------------------ | ------------------------------------------------------------ |
 | `url`              | 对端的 WebSocket 地址                                        |
 | `token`            | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN` |
-| `cwd`              | 对端运行时打开的工作目录                                     |
 | `provider`         | 对端运行时使用的提供商；从各提供商里选                       |
 | `model`            | 它使用的模型；从该提供商的模型里选                           |
 | `mode`             | `direct`、`tunnel` 或 `relay`（见下文）                      |
@@ -62,6 +61,10 @@ icon: Radio
 `/remote URL` 让终端界面成为本协议的客户端，`/remote local` 重新驱动本机的 Agent。此后界面做的一切都发生在对端——会话在那边创建，它的事件就是聊天已经在渲染的 `AgentEvent`，审批、提问、换模型，以及设置中心的读与写，也都发往那边（[终端界面](/docs/terminal-interface#commands)）。无论往哪个方向切，会话都属于被离开的那个 Agent，所以切换之后的下一条消息在新的地方开会话。
 
 会话自身的状态也跟着走：它的权限与沙箱（`session/permission-modes`、两个 setter 与 `permissions/approve`）、它的 Provider（`providers/registry`）、对端提供的角色（`roles/list`）、它的记忆库（`memory/*`）、它的顾问（`advisor/*`），以及对对端自己仓库的评审（`review/start`）。状态行读的是会话运行的地方，而不是一片空白。
+
+**`/cd` 改的是对端的目录，不是本机的。** 两个 Agent 在这里有意不同：本机的 `/cd` 是进程级的——一次调用移动 standalone Agent 的工作根，每个会话在它的下一个回合读到——而对端的是会话自己的，走 `session/working-directory/set`。一个对端服务多个客户端，其中一个人改掉所有人的工作区会是另一个功能。还没有会话时打的 `/cd` 无从移动（路径是会话的属性），界面会记住它，并在会话创建时应用；这份记忆只活在这条连接上，而路径本身立刻显示出来。此后界面渲染的东西——顶部框、页脚的 `current-dir`、`/status`、侧边栏——都从对端读（`fs/roots`），所以显示的是对端的路径。
+
+两个后果值得写出来，而不是让人自己去发现。会话的工作区在对端重启后仍然保留，因为 `cwd` 与 `executionRoot` 在会话记录里（[app-server](/docs/app-server#session-lifecycle)）。而一条尚未创建会话的连接记住的那个 `/cd` 不保留：新会话从对端进程启动时所在的目录开始。
 
 有三样留在这台机器上，各有各的理由。界面偏好（`tui_preferences`）是人的，不是 Agent 的。对端的后台工作是对端自己的，唤醒不该由这个界面去重试（`2396e659`）。而界面对回放记录的呈现——工具行怎么画——来自本机的工具展示器，即便那些回合是对端的，因为那是渲染决定，不是 Agent 的状态。
 

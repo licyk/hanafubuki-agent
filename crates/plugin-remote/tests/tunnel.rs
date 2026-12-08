@@ -106,7 +106,6 @@ fn service(
         RemoteConfig {
             mode: RemoteMode::Tunnel,
             url: "ws://127.0.0.1:1/sdk".to_string(),
-            cwd: "/work".to_string(),
             provider: "deepseek".to_string(),
             model: "deepseek-chat".to_string(),
             request_timeout_seconds: 10,
@@ -159,7 +158,6 @@ async fn a_named_destination_is_what_the_forward_lands_on() {
         RemoteConfig {
             mode: RemoteMode::Tunnel,
             url: "ws://127.0.0.1:1/sdk".to_string(),
-            cwd: "/work".to_string(),
             provider: "deepseek".to_string(),
             model: "deepseek-chat".to_string(),
             request_timeout_seconds: 10,
@@ -379,7 +377,6 @@ fn forwarding(ssh: String, port: u16, idle_seconds: u64) -> RemoteAgentService {
         RemoteConfig {
             mode: RemoteMode::Tunnel,
             url: format!("ws://127.0.0.1:{port}/sdk"),
-            cwd: "/work".to_string(),
             provider: "deepseek".to_string(),
             model: "deepseek-chat".to_string(),
             request_timeout_seconds: 10,

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentEventSink, AgentGeneration, AgentHandle, AgentSessionId, AgentSessionMode,
+    AgentEventSink, AgentGeneration, AgentHandle, AgentRuntime, AgentSessionId, AgentSessionMode,
     AgentSessionRuntimeSnapshot, AgentTurnAccepted, AgentTurnId, AgentTurnRequest,
     AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
@@ -14,11 +14,15 @@ use super::{permission_result, AgentBackend, BackendFuture, ReviewRun};
 /// The Agent this process runs.
 pub(crate) struct Local {
     agent: AgentHandle,
+    /// The standalone runtime, which holds the process-wide working
+    /// directory: `/cd` moves it here, and a session reads it at its next
+    /// turn. A peer's `/cd` moves that session instead.
+    runtime: Arc<AgentRuntime>,
 }
 
 impl Local {
-    pub(crate) fn new(agent: AgentHandle) -> Self {
-        Self { agent }
+    pub(crate) fn new(agent: AgentHandle, runtime: Arc<AgentRuntime>) -> Self {
+        Self { agent, runtime }
     }
 }
 
@@ -271,6 +275,25 @@ impl AgentBackend for Local {
             None => self.agent.workspace_roots(),
         };
         Box::pin(async move { Ok(roots?.roots().to_vec()) })
+    }
+
+    fn set_working_directory(
+        &self,
+        session_id: AgentSessionId,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+        // This machine's `/cd` is the process-wide one, unchanged: it moves
+        // the standalone Agent's root, which every session reads at its next
+        // turn. Asking for the session's roots afterwards is how the answer
+        // is the same whatever the Agent did.
+        let result = self.runtime.set_working_directory(&path);
+        let agent = self.agent.clone();
+        Box::pin(async move {
+            result.map_err(|error| format!("the working directory was not changed: {error}"))?;
+            agent
+                .session_workspace_roots(session_id)
+                .map(|roots| roots.roots().to_vec())
+        })
     }
 
     fn read_document(

@@ -119,7 +119,6 @@ impl Client {
             .call(
                 method::METHOD_INITIALIZE,
                 serde_json::to_value(InitializeParams {
-                    cwd: String::new(),
                     protocol_version: PROTOCOL_VERSION,
                     capabilities: ClientCapabilities::default(),
                     client_info: None,
@@ -226,7 +225,7 @@ async fn one_process_drives_a_real_turn_through_the_protocol() {
         Duration::ZERO,
     )])
     .await;
-    let (service, paths, _config) =
+    let (service, _paths, _config) =
         service_with_host("app-server-one-process", test_host, |_, config| {
             configure_test_provider(config, &server.base_url, None);
             // Its title request would take the one scripted answer.
@@ -256,7 +255,6 @@ async fn one_process_drives_a_real_turn_through_the_protocol() {
         .call(
             method::METHOD_INITIALIZE,
             serde_json::to_value(InitializeParams {
-                cwd: paths.app_data_dir.to_string_lossy().to_string(),
                 protocol_version: PROTOCOL_VERSION,
                 capabilities: ClientCapabilities::default(),
                 client_info: None,

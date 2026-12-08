@@ -32,7 +32,6 @@ fn config(address: std::net::SocketAddr) -> RemoteConfig {
     RemoteConfig {
         url: format!("ws://{address}/sdk"),
         token: Some("secret token".to_string()),
-        cwd: "/work".to_string(),
         provider: "deepseek".to_string(),
         model: "deepseek-chat".to_string(),
         request_timeout_seconds: 10,

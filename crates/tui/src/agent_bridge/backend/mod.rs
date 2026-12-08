@@ -270,6 +270,20 @@ pub trait AgentBackend: Send + Sync {
         session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
 
+    /// `session`'s workspace becomes `path`, resolved by the Agent that owns
+    /// the session; the roots after the change.
+    ///
+    /// The two Agents differ here on purpose, and the difference is written
+    /// down rather than smoothed over: this machine's is process-wide (one
+    /// `/cd` moves every session's root), a peer's is per session — a peer
+    /// serves several clients, and one of them changing everyone's
+    /// workspace would be a different feature.
+    fn set_working_directory(
+        &self,
+        session_id: AgentSessionId,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
+
     /// One document of it, and one of its directories.
     fn read_document(
         &self,

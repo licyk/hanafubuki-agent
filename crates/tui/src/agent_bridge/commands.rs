@@ -343,10 +343,15 @@ impl AgentBridge {
     /// The workspace roots, the first the one relative paths are read
     /// against.
     pub(crate) fn workspace_roots(&self) -> Vec<PathBuf> {
-        self.agent
-            .workspace_roots()
-            .map(|roots| roots.into_vec())
-            .unwrap_or_default()
+        // The roots of the Agent being driven: a peer's are asked of it, so
+        // everything that renders a directory (`/status`, the sidebar, the
+        // header) names the machine the work happens on.
+        let backend = self.backend.clone();
+        let session_id = self.session_id;
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.workspace_roots(session_id).await
+        })
+        .unwrap_or_default()
     }
 
     /// The working directory as a session records it: the primary root.
