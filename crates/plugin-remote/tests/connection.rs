@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hanafubuki_agent_contracts::CancellationToken;
 use hanafubuki_agent_plugin_remote::{
-    ApprovalDecider, ApprovalDecision, ApprovalRequest, DismissAll, RemoteAgentService,
-    RemoteConfig, RemoteEvent,
+    ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, DismissAll,
+    RemoteAgentService, RemoteConfig, RemoteEvent,
 };
 
 /// Records the approvals it was asked to decide and answers with `outcome`.
@@ -19,12 +19,13 @@ struct Fixed {
 }
 
 impl ApprovalDecider for Fixed {
-    fn decide(&self, request: &ApprovalRequest) -> ApprovalDecision {
+    fn decide<'a>(&'a self, request: &'a ApprovalRequest) -> DecisionFuture<'a> {
         self.asked
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push(request.clone());
-        self.outcome
+        let outcome = self.outcome;
+        Box::pin(async move { outcome })
     }
 }
 
@@ -76,7 +77,9 @@ async fn a_prompt_is_queued_and_its_session_events_arrive() {
     assert_eq!(receipt.generation, 1);
 
     let initialize = script.params_of("initialize").expect("initialize was sent");
-    assert_eq!(initialize["cwd"], "/work");
+    // No working directory: a peer's workspace belongs to a session, and
+    // `/cd` sets it per session (`/docs/remote-control-protocol#interface`).
+    assert!(initialize.get("cwd").is_none(), "{initialize}");
     assert_eq!(initialize["protocolVersion"], 1);
     assert_eq!(initialize["capabilities"]["approvalRequests"], true);
 
@@ -164,4 +167,79 @@ async fn approval_answer(script: &support::Script) -> serde_json::Value {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the client never answered the approval request");
+}
+/// A decider that waits for a person, as a terminal's does: it holds the
+/// decision until the test releases it.
+struct Waits {
+    release: tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    decision: ApprovalDecision,
+}
+
+impl ApprovalDecider for Waits {
+    fn decide<'a>(&'a self, _request: &'a ApprovalRequest) -> DecisionFuture<'a> {
+        Box::pin(async move {
+            let waiting = self.release.lock().await.take();
+            if let Some(waiting) = waiting {
+                let _ = waiting.await;
+            }
+            self.decision
+        })
+    }
+}
+
+/// A decider that waits for a person does not hold the connection: the peer
+/// keeps being served meanwhile, which is what makes a person deciding
+/// possible at all.
+#[tokio::test]
+async fn a_pending_approval_does_not_hold_the_connection() {
+    let (address, script) = support::start_peer().await;
+    let (release, waiting) = tokio::sync::oneshot::channel();
+    let decider = Arc::new(Waits {
+        release: tokio::sync::Mutex::new(Some(waiting)),
+        decision: ApprovalDecision::AllowOnce,
+    });
+    let client = RemoteAgentService::new(
+        config(address),
+        decider,
+        Arc::new(DismissAll),
+        CancellationToken::default(),
+    );
+    client.connect().await.expect("the peer is reached");
+    let mut events = client.subscribe().expect("a subscription");
+
+    client
+        .prompt(1, "run it")
+        .await
+        .expect("the prompt is queued");
+    // The approval is pending: nothing has been answered yet.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        script.params_of("approval/answer").is_none(),
+        "the decision is still with the person"
+    );
+
+    // The loop still serves the peer: a frame pushed while the decision is
+    // pending arrives.
+    script
+        .push(serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "session/event",
+            "params": {
+                "sessionId": 1,
+                "event": { "kind": "turn/started", "sequence": 99 }
+            },
+        }))
+        .await;
+    let event = tokio::time::timeout(Duration::from_secs(10), events.recv())
+        .await
+        .expect("the connection still delivers events")
+        .expect("the stream is open");
+    assert!(
+        matches!(event, RemoteEvent::SessionEvent { .. }),
+        "the frame was read while the decision waited"
+    );
+
+    // The person answers, and the decision goes back.
+    let _ = release.send(());
+    assert_eq!(approval_answer(&script).await["decision"], "allow_once");
 }

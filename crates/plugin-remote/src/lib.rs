@@ -35,8 +35,8 @@ pub use config::{
     TOKEN_ENVIRONMENT,
 };
 pub use event::{
-    ApprovalDecider, ApprovalDecision, ApprovalRequest, PromptReceipt, RejectAll, RemoteConnection,
-    RemoteEvent, ServerInfo,
+    ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, PromptReceipt, RejectAll,
+    RemoteConnection, RemoteEvent, ServerInfo,
 };
 pub use plugin::{remote_plugin, remote_plugin_rejecting, REMOTE_PLUGIN};
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};

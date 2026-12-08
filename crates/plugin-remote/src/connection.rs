@@ -497,20 +497,27 @@ fn answer_request(
                 action: asked.action,
                 offers_allow_for_session: asked.offers_allow_for_session,
             };
-            let decision = decider.decide(&request);
-            let answer = protocol::ApprovalAnswer {
-                session_id: asked.session_id,
-                turn_id: asked.turn_id,
-                generation: asked.generation,
-                request_id: asked.request_id,
-                decision,
-            };
-            if let Ok(params) = serde_json::to_value(answer) {
-                let _ = writer.send(notification_like(
-                    protocol::method::METHOD_APPROVAL_ANSWER,
-                    params,
-                ));
-            }
+            // Spawned, as a question is: the decision may wait for a person,
+            // and the loop must go on serving the peer meanwhile. The peer
+            // waits for the answer either way.
+            let writer = writer.clone();
+            let decider = decider.clone();
+            drop(tokio::spawn(async move {
+                let decision = decider.decide(&request).await;
+                let answer = protocol::ApprovalAnswer {
+                    session_id: asked.session_id,
+                    turn_id: asked.turn_id,
+                    generation: asked.generation,
+                    request_id: asked.request_id,
+                    decision,
+                };
+                if let Ok(params) = serde_json::to_value(answer) {
+                    let _ = writer.send(notification_like(
+                        protocol::method::METHOD_APPROVAL_ANSWER,
+                        params,
+                    ));
+                }
+            }));
         }
         protocol::method::METHOD_QUESTION_ASK => answer_question(frame, shared, writer, answerer),
         other => {

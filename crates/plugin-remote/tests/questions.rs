@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hanafubuki_agent_contracts::CancellationToken;
 use hanafubuki_agent_plugin_remote::{
-    AnswerFuture, ApprovalDecider, ApprovalDecision, ApprovalRequest, DismissAll, QuestionAnswerer,
-    QuestionOutcome, QuestionRequest, RemoteAgentService, RemoteConfig,
+    AnswerFuture, ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, DismissAll,
+    QuestionAnswerer, QuestionOutcome, QuestionRequest, RemoteAgentService, RemoteConfig,
 };
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -19,8 +19,8 @@ use tokio::sync::oneshot;
 struct Rejecting;
 
 impl ApprovalDecider for Rejecting {
-    fn decide(&self, _request: &ApprovalRequest) -> ApprovalDecision {
-        ApprovalDecision::Deny
+    fn decide<'a>(&'a self, _request: &'a ApprovalRequest) -> DecisionFuture<'a> {
+        Box::pin(async { ApprovalDecision::Deny })
     }
 }
 

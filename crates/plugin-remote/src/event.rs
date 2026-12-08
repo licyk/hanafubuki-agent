@@ -2,6 +2,9 @@
 //! this plugin carries, with `session.event` bound to its session so a
 //! subscriber that follows one session need not filter.
 
+use std::future::Future;
+use std::pin::Pin;
+
 use serde_json::Value;
 
 pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
@@ -67,12 +70,20 @@ pub struct RemoteConnection {
     pub url: String,
 }
 
+/// A decision, awaited: an approval waits on a person, and a person is not a
+/// synchronous call.
+pub type DecisionFuture<'a> = Pin<Box<dyn Future<Output = ApprovalDecision> + Send + 'a>>;
+
 /// Decides an approval the peer asks for. The plugin calls it with the
 /// request and answers with one of the three decisions the server accepts.
+///
+/// Asynchronous for the same reason [`QuestionAnswerer`] is: the peer keeps
+/// waiting, and the connection must go on serving it meanwhile — a person
+/// deciding at a terminal takes as long as they take. A synchronous decision
+/// cannot be made by a person at all, which is what this shape is for.
 pub trait ApprovalDecider: Send + Sync {
-    /// The outcome for `request`. Called from the connection's read loop, so
-    /// it must not block for long; the peer waits for the answer.
-    fn decide(&self, request: &ApprovalRequest) -> ApprovalDecision;
+    /// The outcome for `request`.
+    fn decide<'a>(&'a self, request: &'a ApprovalRequest) -> DecisionFuture<'a>;
 }
 
 /// An approval the server asked for: what is being approved, and which turn
@@ -94,7 +105,7 @@ pub struct ApprovalRequest {
 pub struct RejectAll;
 
 impl ApprovalDecider for RejectAll {
-    fn decide(&self, _request: &ApprovalRequest) -> ApprovalDecision {
-        ApprovalDecision::Deny
+    fn decide<'a>(&'a self, _request: &'a ApprovalRequest) -> DecisionFuture<'a> {
+        Box::pin(async { ApprovalDecision::Deny })
     }
 }
