@@ -31,6 +31,11 @@ on:
       - ".github/workflows/site.yml"
   workflow_dispatch:
   workflow_call:
+    inputs:
+      everything:
+        description: Run every check whatever changed, as a release does
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -42,11 +47,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # What this change touches, so each job below can skip what it cannot affect. A release calls this workflow with
+  # `everything`, because what publishes is never narrowed to a diff; a push or a pull request is.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust || steps.filter.outputs.workflow || steps.all.outputs.rust }}
+      typescript: ${{ steps.filter.outputs.typescript || steps.filter.outputs.workflow || steps.all.outputs.typescript }}
+      python: ${{ steps.filter.outputs.python || steps.filter.outputs.workflow || steps.all.outputs.python }}
+      installers: ${{ steps.filter.outputs.installers || steps.filter.outputs.workflow || steps.all.outputs.installers }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: filter
+        # Only a push or a pull request is narrowed: `workflow_dispatch` has no
+        # `everything` input to read, and a release passes it as true.
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          filters: |
+            rust:
+              - "**/*.rs"
+              - "**/Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "about.toml"
+              - "architecture/**"
+              - "crates/**"
+              - "xtask/**"
+              - ".cargo/**"
+            typescript:
+              - "sdk/typescript/**"
+            python:
+              - "sdk/python/**"
+            installers:
+              - "install.sh"
+              - "install.ps1"
+              - "tests/installers/**"
+              - ".github/workflows/installers.yml"
+            # The workflow that runs these jobs: a change to it is checked by
+            # every job it describes, so none is skipped.
+            workflow:
+              - ".github/workflows/ci.yml"
+              - ".github/workflows/installers.yml"
+              # Release reuses this workflow's run as the checks of what it is
+              # about to publish, so a change to it is checked just as fully.
+              - ".github/workflows/release.yml"
+      - id: all
+        if: ${{ github.event_name != 'push' && github.event_name != 'pull_request' || inputs.everything }}
+        run: |
+          for name in rust typescript python installers; do
+            echo "$name=true" >> "$GITHUB_OUTPUT"
+          done
+
   installers:
+    needs: changes
+    if: needs.changes.outputs.installers == 'true'
     uses: ./.github/workflows/installers.yml
 
   rust:
     name: Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     # A run takes 8 to 18 minutes, a cold macOS build alone about 10: a hang fails instead of holding the runner.
     timeout-minutes: 60
@@ -100,6 +162,8 @@ jobs:
   # also the check that a published SDK matches a published Agent.
   sdks:
     name: SDKs (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.python == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -151,16 +215,20 @@ jobs:
         shell: bash
         run: echo "HANAFUBUKI_AGENT=$(cd target/debug && pwd)/hanafubuki-agent$( [ "$RUNNER_OS" = Windows ] && echo .exe )" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
+        if: needs.changes.outputs.typescript == 'true'
       - name: TypeScript SDK
+        if: needs.changes.outputs.typescript == 'true'
         working-directory: sdk/typescript
         run: |
           bun install --frozen-lockfile
           bunx tsc --noEmit
           bun test
       - uses: actions/setup-python@v6
+        if: needs.changes.outputs.python == 'true'
         with:
           python-version: "3.12"
       - name: Python SDK
+        if: needs.changes.outputs.python == 'true'
         working-directory: sdk/python
         run: python -m unittest discover -s tests -v
         env:
