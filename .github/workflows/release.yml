@@ -200,7 +200,7 @@ jobs:
         working-directory: sdk/python
         env:
           TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+          TWINE_PASSWORD: ${{ secrets.TWINE_PASSWORD }}
         run: |
           version=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
           if curl -sf -A "hanafubuki-agent release workflow" "https://pypi.org/pypi/hanafubuki-agent-sdk/$version/json" > /dev/null; then
