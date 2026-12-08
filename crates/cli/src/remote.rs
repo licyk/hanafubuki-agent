@@ -42,6 +42,15 @@ pub(crate) fn run(global: &GlobalArgs, args: RemoteArgs) -> Result<u8, Failure> 
                 None => remote.create_session(None, role.as_deref()).await?,
             };
             eprintln!("driving session {session_id} on {}", remote.url());
+            // This command has no terminal of its own to ask: the row is
+            // composed with `RejectAll` and `DismissAll`, so the handshake
+            // tells the peer it answers neither. Saying so here is what stops
+            // a person reading a failed tool as a fault of the peer's.
+            eprintln!(
+                "approvals and questions go to nobody: this command composes no decider, so the \
+                 peer refuses an approval and cancels a turn whose question it cannot ask \
+                 (standard output stays the event stream)"
+            );
             let receipt = remote.prompt(session_id, &text).await?;
             eprintln!(
                 "turn {} (generation {}) queued",
