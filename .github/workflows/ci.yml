@@ -216,6 +216,11 @@ jobs:
         run: echo "HANAFUBUKI_AGENT=$(cd target/debug && pwd)/hanafubuki-agent$( [ "$RUNNER_OS" = Windows ] && echo .exe )" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
         if: needs.changes.outputs.typescript == 'true'
+        with:
+          # 1.4.2 hands a `#`-prefixed import to the test as if it were a
+          # package specifier and the test fails on a missing dependency; 1.4.5
+          # resolves it through the package's own `imports`.
+          bun-version: 1.4.5
       - name: TypeScript SDK
         if: needs.changes.outputs.typescript == 'true'
         working-directory: sdk/typescript

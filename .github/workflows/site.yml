@@ -41,7 +41,7 @@ jobs:
       # keep in step with packageManager in package.json
       - uses: oven-sh/setup-bun@v2.2.0
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run format:check:site
       - run: bun run site:check
