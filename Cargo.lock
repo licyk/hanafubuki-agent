@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2119,7 +2119,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-app-server"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -2139,7 +2139,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-app-server-protocol"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "insta",
  "serde",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-approval"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "log",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-cli"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "chrono",
  "clap",
@@ -2185,7 +2185,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-compression"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "regex",
  "serde",
@@ -2195,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-config"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "dirs",
  "hanafubuki-agent-foundation",
@@ -2212,7 +2212,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-contracts"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-foundation",
@@ -2230,7 +2230,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-execution"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-foundation",
@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-foundation"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "http",
  "log",
@@ -2262,7 +2262,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-history"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "chrono",
  "hanafubuki-agent-foundation",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-hooks"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-packages",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-host"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "kardia-core",
@@ -2311,7 +2311,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-kernel"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "hanafubuki-agent-approval",
@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-local-socket"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "async-io",
  "libc",
@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-mcp"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-memory"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-model-api",
@@ -2393,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-model-api"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2411,7 +2411,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-packages"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "chrono",
  "flate2",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-execution"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2450,7 +2450,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-hooks"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-mcp"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-approval",
@@ -2487,7 +2487,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-packages"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-approval",
@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-remote"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "futures-util",
  "hanafubuki-agent-app-server-protocol",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-web"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-workspace-fs"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
@@ -2569,7 +2569,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-plugin-worktree"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
@@ -2583,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-process"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "encoding_rs",
@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-runtime"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "parking_lot 0.12.5",
@@ -2612,7 +2612,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-sandbox"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "cc",
  "hanafubuki-agent-foundation",
@@ -2629,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-skills"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hex",
@@ -2646,7 +2646,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-tool-contracts"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -2656,7 +2656,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-tui"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -2691,7 +2691,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-update"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "flate2",
  "hanafubuki-agent-foundation",
@@ -2711,7 +2711,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-web-search"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2737,7 +2737,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-websocket-auth"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "clap",
  "constant_time_eq",
@@ -2752,7 +2752,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-workspace-fs"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "getrandom 0.4.3",
  "grep-matcher",
@@ -2773,7 +2773,7 @@ dependencies = [
 
 [[package]]
 name = "hanafubuki-agent-worktree"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-process",

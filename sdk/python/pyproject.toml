@@ -1,6 +1,6 @@
 [project]
 name = "hanafubuki-agent-sdk"
-version = "0.17.0"
+version = "0.18.0"
 description = "Drive the hanafubuki-agent from another application: a session, a turn, and the events it reports"
 readme = "README.md"
 requires-python = ">=3.9"
