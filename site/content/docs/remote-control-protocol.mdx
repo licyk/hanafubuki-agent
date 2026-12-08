@@ -22,15 +22,18 @@ icon: Radio
 
 ## 可达方式 [#access-modes]
 
-方式只改变客户端拨号的地址，三种方式下的每一帧都相同。
+方式只改变客户端拨号的地址，四种方式下的每一帧都相同。
 
-| 方式     | 客户端拨的地址                          | 中间跑什么                                  |
-| -------- | --------------------------------------- | ------------------------------------------- |
-| `direct` | 配置里的 `url`                          | 什么都不跑：对端在该地址可达                |
-| `tunnel` | `ws://127.0.0.1:<本地端口><url 的路径>` | 客户端自起一个 `ssh -N -L` 转发             |
-| `relay`  | `url`，即中继的地址                     | 一个只转发帧的中继，供位于 NAT 后的对端使用 |
+| 方式     | 客户端拨的地址                          | 中间跑什么                                                |
+| -------- | --------------------------------------- | --------------------------------------------------------- |
+| `direct` | 配置里的 `url`                          | 什么都不跑：对端在该地址可达                              |
+| `tunnel` | `ws://127.0.0.1:<本地端口><url 的路径>` | 客户端自起一个 `ssh -N -L` 转发                           |
+| `relay`  | `url`，即中继的地址                     | 一个只转发帧的中继，供位于 NAT 后的对端使用               |
+| `socket` | `url` 处的本地 socket                   | 什么都不跑：Unix socket（Windows 上是命名管道），没有 TCP |
 
 **`tunnel`。** 客户端运行 `ssh -N -L 127.0.0.1:<本地端口>:<tunnelHost>:<tunnelRemotePort>` 并拨那个回环端口。`ssh -N` 在转发就绪时不输出任何东西，所以客户端通过连该回环端口来判断隧道可用——正是它接下来 WebSocket 要走的路径。子进程的输出只作诊断。ssh 退出、或在 `tunnelProbeTimeoutSeconds` 内不接受连接，都让这次连接失败，而不是留下一个不断重连死端口的客户端。`tunnelLocalPort = 0` 会自动挑一个空闲端口；没有连接使用的隧道在 `tunnelIdleStopSeconds` 后被停止，`0` 表示一直保留。凭据不属于配置：系统的 ssh 读 `~/.ssh/config` 与它的 agent，`tunnelIdentityFile` 只给出密钥路径。`BatchMode=yes` 与 `ExitOnForwardFailure=yes` 总是被加上，所以 ssh 不会等这个进程没有的终端提示，被拒的转发也会退出而不是空跑。
+
+**`socket`。** 供同一台机器上的 Agent 使用：`url` 是路径而不是地址，客户端连本地 socket 而不是端口。没有网络跳转需要认证，因此不涉及 token——socket 自己的权限就是边界，由服务端在创建它时设定。
 
 **`relay`。** 客户端像拨对端一样拨中继；中继把它与一条后端连接配对，并在两者之间搬运整行，不读方法名。客户端的 token 是中继的，后端的凭据永远不会到它这里。中继是私有网络之外唯一可达的方式，所以它是部署自己的组件，并且默认要求 token 且绑定连接数。
 
@@ -40,7 +43,49 @@ icon: Radio
 - **发提示。** `session/prompt` 回答的是回执（`turnId`、`generation`）；回合通过 `session.event` 报告，那就是 `exec --json` 写的同一个事件。
 - **回答审批。** `approval/request` 是服务端发出的请求；客户端以自己的 `approval/answer` 作答，携带 `allow_once`、`allow_for_session` 或 `deny`。没有 decider 的审批一律**拒绝**，绝不授予，所以无人值守的客户端不会因为省略而批准任何事。读不懂的请求同样被拒，不会被当成授权。
 - **回答提问。** `question/ask` 用 `question/answer` 作答——给出答案，或 `cancelled: true`，后者永远不表示批准。一个提问只回答一次；第二次答复会结算服务端已不再等待的东西。
-- **持续读取。** 人的决定需要时间，读循环在等待期间一直服务连接，所以两边都不会因为对方而卡住。
+- **持续读取。** 人的决定需要时间，读循环在等待期间一直服务连接——审批与提问都一样——所以两边都不会因为对方而卡住。这正是「等人」能够实现的前提：决定跑在自己的任务上，对端的事件在此期间照常到达。
+
+## 在两台机器上跑起来 [#two-machines]
+
+按两个进程所在的位置，有三种形态：
+
+| 位置                     | 服务端                               | 客户端的 `mode`                |
+| ------------------------ | ------------------------------------ | ------------------------------ |
+| 同一台机器               | `hanafubuki-agent daemon start`      | `socket`，`url` 是 socket 路径 |
+| 两台机器（推荐）         | `app-server --bind 127.0.0.1:<port>` | `tunnel`，客户端自己起 ssh     |
+| 两台机器，已有隧道或中继 | 同上，或部署一个 relay               | `direct`                       |
+
+**服务端**只监听自己的 loopback：
+
+```sh
+export HANAFUBUKI_TOKEN=<随机串>
+hanafubuki-agent app-server \
+  --transport websocket \
+  --bind 127.0.0.1:8788 \
+  --token-env HANAFUBUKI_TOKEN
+```
+
+`--bind` 用 loopback，是因为 ssh 转发把连接送进来。非 loopback 且没有认证模式时程序拒绝启动，所以不存在「不小心把端口无认证地暴露出去」。
+
+**客户端**（`~/.config/hanafubuki-agent/config.toml`）：
+
+```toml
+[pluginOptions.remote]
+mode = "tunnel"
+url = "ws://127.0.0.1:8788"
+token = "<与服务端相同的串>"
+provider = "provider-1"
+model = "glm-5-turbo"
+
+tunnelHost = "root@192.0.2.33"
+tunnelPort = 2222
+tunnelRemotePort = 8788
+tunnelOptions = ["-F", "/dev/null", "-o", "StrictHostKeyChecking=no"]
+```
+
+然后一次性任务用 `hanafubuki-agent remote "任务"`，或起 `hanafubuki-agent` 后在 TUI 里 `/remote ws://127.0.0.1:8788`。
+
+**三个要花时间才会发现的事。** `~/.ssh/config` 里的 `LocalForward` 或 `ControlMaster` 会与客户端加的 `-L` 冲突，ssh 报 `mux_client_forward: forwarding request failed`；用 `tunnelOptions = ["-F", "/dev/null", …]` 忽略那个文件，代价是要像上面那样显式写 user 与 port。会话的工作区在对端，所以移动它的是 `/cd`——对端不存在的路径在对端被拒绝，而不是在这里。审批由「谁在看」来决定：`exec` 与 `hanafubuki-agent remote` 装配的是会拒绝的决策器，因此需要审批的命令会失败并说明原因；终端界面会把它显示出来。
 
 ## 两个 agent，一套协议 [#symmetry]
 
