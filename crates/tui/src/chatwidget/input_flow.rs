@@ -63,7 +63,11 @@ impl ChatWidget {
         if message.text.trim().is_empty() {
             return false;
         }
-        if self.setup_needed && !self.session_open {
+        // A Provider is the one absence with nothing to do here: the message
+        // is kept while it is added. Without a model the message is sent as
+        // it is: the Agent refuses the turn, and its own refusal is the
+        // accurate account of what is missing.
+        if self.setup_needed.provider && !self.session_open {
             self.bottom_pane.set_composer_message(message);
             self.add_info_message(
                 "Set up a model Provider and choose a model first; your message is kept."

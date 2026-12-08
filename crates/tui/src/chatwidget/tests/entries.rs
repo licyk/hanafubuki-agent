@@ -447,7 +447,7 @@ fn a_replayed_reasoning_item_is_a_completed_cell() {
             ReplayedItem::Assistant("Here is why.".to_string()),
         ],
         older: None,
-        setup_needed: false,
+        setup_needed: Default::default(),
     }));
     let (cells, _) = drain(&events);
     assert_eq!(cells[2], "• Thought · 12.0s", "{cells:?}");
@@ -741,7 +741,7 @@ fn a_replayed_run_of_exploring_calls_is_one_entry_as_it_was_live() {
             tool("search-1", "search_text", "\"x\" in src"),
         ],
         older: None,
-        setup_needed: false,
+        setup_needed: Default::default(),
     }));
     let (cells, _) = drain(&events);
     assert_eq!(

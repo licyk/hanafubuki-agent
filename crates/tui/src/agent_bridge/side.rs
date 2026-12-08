@@ -9,7 +9,7 @@ use hanafubuki_agent::{
     AgentTurnAccepted, ApprovalRequest,
 };
 
-use super::{AgentBridge, OpenedSession, TurnUpdate};
+use super::{AgentBridge, OpenedSession, SetupNeeded, TurnUpdate};
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
 
@@ -132,7 +132,7 @@ impl AgentBridge {
                         // there: the side starts empty, as Codex's.
                         transcript: Vec::new(),
                         older: None,
-                        setup_needed: false,
+                        setup_needed: SetupNeeded::default(),
                     },
                 })
                 .map_err(side_error);

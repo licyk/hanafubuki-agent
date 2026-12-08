@@ -12,7 +12,7 @@ use serde_json::json;
 use unicode_width::UnicodeWidthStr;
 
 use super::models::ModelPicker;
-use crate::agent_bridge::{setup_needed, ProviderModels};
+use crate::agent_bridge::{setup_needed, ProviderModels, SetupNeeded};
 use crate::app::{SettingsPageAction, WorkspaceEvent};
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::bottom_pane::{BottomPaneView, LoadingLine};
@@ -22,14 +22,28 @@ use crate::render::renderable::Renderable;
 #[test]
 fn the_setup_is_needed_without_a_default_provider_or_a_model() {
     let mut registry = AgentProviderRegistrySnapshot::default();
-    assert!(setup_needed(&registry, false));
-    assert!(setup_needed(&registry, true));
+    // Nothing at all: the Providers page is where one is added, and the
+    // missing model is not a second thing to go and do.
+    assert_eq!(
+        setup_needed(&registry, false),
+        SetupNeeded {
+            provider: true,
+            model: false
+        }
+    );
     registry.default_provider_id = Some("provider-1".into());
-    assert!(setup_needed(&registry, false));
+    // A Provider, no model: `/model` is the way, not the Providers page.
+    assert_eq!(
+        setup_needed(&registry, false),
+        SetupNeeded {
+            provider: false,
+            model: true
+        }
+    );
     // `-m` gives the sessions their model.
-    assert!(!setup_needed(&registry, true));
+    assert_eq!(setup_needed(&registry, true), SetupNeeded::default());
     registry.model_policy.model = "gpt-5.1".into();
-    assert!(!setup_needed(&registry, false));
+    assert_eq!(setup_needed(&registry, false), SetupNeeded::default());
 }
 
 const PROVIDER: &str = "anthropic";

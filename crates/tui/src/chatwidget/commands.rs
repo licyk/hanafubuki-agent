@@ -11,7 +11,8 @@ use hanafubuki_agent::AgentProviderRegistrySnapshot;
 use super::input_queue::Ending;
 use super::ChatWidget;
 use crate::agent_bridge::{
-    setup_needed, ReviewEnd, ReviewReply, SettingsReply, TurnUpdate, Warning, WarningSource,
+    setup_needed, ReviewEnd, ReviewReply, SettingsReply, SetupNeeded, TurnUpdate, Warning,
+    WarningSource,
 };
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, Op};
@@ -186,7 +187,7 @@ impl ChatWidget {
             }),
             TurnUpdate::ModelChanged(model) => {
                 self.session_open = true;
-                self.setup_needed = false;
+                self.setup_needed = SetupNeeded::default();
                 self.appearance.values_mut().model = model.clone();
                 self.sync_status_line();
                 let changed = if self.bottom_pane.is_task_running() {

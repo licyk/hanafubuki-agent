@@ -201,7 +201,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
             cursor: "older".to_string(),
             through_revision: AgentRevision::new(1),
         }),
-        setup_needed: false,
+        setup_needed: Default::default(),
     }));
     let (cells, _) = drain(&events);
     assert_eq!(cells.len(), 5, "{cells:?}");
@@ -607,7 +607,7 @@ fn the_hooks_are_checked_once_a_run_and_waiting_ones_are_a_warning() {
         mode: hanafubuki_agent::AgentSessionMode::Default,
         transcript: Vec::new(),
         older: None,
-        setup_needed: false,
+        setup_needed: Default::default(),
     };
     chat.handle_turn_update(TurnUpdate::SessionOpened(opened(None)));
     assert_eq!(
@@ -869,7 +869,7 @@ fn a_session_opened_drops_what_waited_for_the_previous_one() {
         mode: hanafubuki_agent::AgentSessionMode::Default,
         transcript: Vec::new(),
         older: None,
-        setup_needed: false,
+        setup_needed: Default::default(),
     }));
     assert!(!chat.has_pending_input());
     assert!(!screen(&chat, 80).contains("Queued follow-up inputs"));

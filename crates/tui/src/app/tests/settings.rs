@@ -69,12 +69,6 @@ impl Harness {
             .unwrap()
             .unwrap()
     }
-
-    fn pump_until_transcript_shows(&mut self, text: &str) {
-        self.pump_until(&format!("the transcript to show {text:?}"), |harness| {
-            harness.transcript().contains(text)
-        });
-    }
 }
 
 #[test]
@@ -158,25 +152,22 @@ fn without_a_provider_the_setup_opens_and_the_first_message_waits_for_it() {
 }
 
 #[test]
-fn with_a_provider_but_no_model_the_setup_is_the_providers_model_page() {
-    let mut harness = Harness::start(vec![models(&["model-a"])]);
+fn with_a_provider_but_no_model_the_chat_names_the_command_that_chooses_one() {
+    let mut harness = Harness::start(Vec::new());
     harness.write_model("");
     // `/new` looks again, as a start does.
     harness.type_and_submit("/new");
-    harness.pump_until_screen_shows("Settings › Providers");
-    harness.select_setting("Fixture Provider");
-    harness.key(KeyCode::Enter);
-    harness.select_setting("Choose the model");
-    harness.key(KeyCode::Enter);
-    let picker = harness.pump_until_screen_shows("model-a");
-    assert!(
-        picker.contains("Fixture Provider becomes the default"),
-        "{picker}"
-    );
-    harness.key(KeyCode::Enter);
-    harness.pump_until("the model to be saved", |harness| {
-        harness.registry().model_policy.model == "model-a"
-    });
+    harness.pump_until_transcript_shows("No model is chosen yet");
+    // The Providers page is where one is added, not where a model is
+    // chosen: with a Provider there is nothing to do on it.
+    let screen = harness.screen();
+    assert!(!screen.contains("Settings › Providers"), "{screen}");
+
+    // A message is not held back: the Agent refuses the turn, and its
+    // refusal is the accurate account of what is missing.
+    harness.type_and_submit("What is the answer?");
+    harness.pump_until_transcript_shows("No model is selected for this conversation");
+    assert!(!harness.screen().contains("Settings › Providers"));
 }
 
 #[test]

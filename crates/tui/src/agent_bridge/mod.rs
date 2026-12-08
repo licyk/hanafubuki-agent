@@ -74,7 +74,9 @@ pub(crate) use catalog::{CatalogCall, CatalogOutcome, CatalogReply};
 pub(crate) use center_reads::{
     CenterJob, CenterRead, CenterReader, Exchange, LiveSession, RootsRead, Waiting,
 };
-pub(crate) use commands::{setup_needed, with_model, RoleChoices, StatusReport};
+pub(crate) use commands::{
+    setup_needed, with_model, RoleChoices, SetupNeeded, StatusReport, MODEL_NOT_CHOSEN,
+};
 pub(crate) use effort::{EffortCall, EffortChoices};
 pub(crate) use events::StatusSink;
 use events::{DiscardSink, EventSink};

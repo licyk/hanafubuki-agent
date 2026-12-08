@@ -271,8 +271,10 @@ fn a_session_model_can_answer_with_no_global_model() {
                 .unwrap();
         },
     );
-    harness.pump_until_screen_shows("Settings › Providers");
-    harness.leave_settings();
+    // A Provider with no model is not the Providers page's business: the
+    // conversation opens and `/model` is named.
+    harness.pump_until_transcript_shows("No model is chosen yet");
+    assert!(!harness.screen().contains("Settings › Providers"));
     harness.type_and_submit("/model");
     harness.pump_until_screen_shows("Agents-A1");
     harness.key(KeyCode::Enter);
@@ -280,11 +282,7 @@ fn a_session_model_can_answer_with_no_global_model() {
         h.transcript().contains("Model changed to Agents-A1")
     });
     harness.type_and_submit("Which model is answering?");
-    harness.pump_until("a reply or the setup prompt", |h| {
-        let transcript = h.transcript();
-        transcript.contains("Session model answered.")
-            || transcript.contains("your message is kept")
-    });
+    harness.pump_until_transcript_shows("Session model answered.");
     assert!(harness.transcript().contains("Session model answered."));
     assert!(harness.registry().model_policy.model.is_empty());
     let requests = harness.server.requests();
@@ -292,5 +290,7 @@ fn a_session_model_can_answer_with_no_global_model() {
     assert_eq!(body["model"], "Agents-A1");
     harness.pump_until_turn_ends();
     harness.type_and_submit("/new");
-    harness.pump_until_screen_shows("Settings › Providers");
+    // `/new` looks again, and again says which command chooses a model.
+    harness.pump_until_transcript_shows("No model is chosen yet");
+    assert!(!harness.screen().contains("Settings › Providers"));
 }

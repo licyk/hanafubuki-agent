@@ -38,7 +38,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
 
-use crate::agent_bridge::Warning;
+use crate::agent_bridge::{SetupNeeded, Warning};
 use crate::app_event::{AppCommand, AppEvent, AppEventSender, Op};
 use crate::appearance::Appearance;
 use crate::bottom_pane::{BottomPane, BottomPaneParams, CancellationEvent, InputResult};
@@ -126,9 +126,9 @@ pub(crate) struct ChatWidget {
     dismissed_warnings: HashSet<String>,
     /// The interface shows a session, or the first message is creating one.
     session_open: bool,
-    /// With no session: no Provider or no model is set up, so a message
-    /// opens the setup instead of failing.
-    setup_needed: bool,
+    /// With no session: what is not set up yet, so a message opens the
+    /// setup instead of failing.
+    setup_needed: SetupNeeded,
     model_override: bool,
     /// The hooks waiting to be trusted were looked for, once per run.
     hooks_checked: bool,
@@ -192,7 +192,7 @@ impl ChatWidget {
             },
             dismissed_warnings: HashSet::new(),
             session_open: false,
-            setup_needed: false,
+            setup_needed: SetupNeeded::default(),
             model_override,
             hooks_checked: false,
             input_queue: input_queue::InputQueue::default(),

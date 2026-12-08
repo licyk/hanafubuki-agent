@@ -99,8 +99,13 @@ impl ChatWidget {
             }
         }
         self.had_work_activity = false;
-        if self.setup_needed {
+        // Only a missing Provider has anything to do on the Providers page.
+        // A missing model is chosen with `/model` (or by the policy), so the
+        // person is told and stays where the conversation will run.
+        if self.setup_needed.provider {
             self.open_setup();
+        } else if self.setup_needed.model {
+            self.add_info_message(crate::agent_bridge::MODEL_NOT_CHOSEN.to_string());
         }
         if !self.hooks_checked {
             self.hooks_checked = true;

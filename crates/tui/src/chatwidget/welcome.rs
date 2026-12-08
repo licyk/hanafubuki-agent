@@ -11,11 +11,11 @@ impl ChatWidget {
     }
 
     pub(crate) fn welcome_needs_space(&self) -> bool {
-        self.welcome.needs_space() && self.no_modal_or_popup_active() && !self.setup_needed
+        self.welcome.needs_space() && self.no_modal_or_popup_active() && !self.setup_needed.provider
     }
 
     pub(crate) fn render_welcome(&mut self, available: Rect, buf: &mut Buffer, ordinary: bool) {
-        if !ordinary || !self.no_modal_or_popup_active() || self.setup_needed {
+        if !ordinary || !self.no_modal_or_popup_active() || self.setup_needed.provider {
             self.welcome.hide();
             return;
         }

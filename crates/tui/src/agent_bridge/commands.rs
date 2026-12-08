@@ -24,13 +24,36 @@ use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
 /// and how many more each earlier page holds.
 pub(super) const REPLAYED_ITEMS: usize = 200;
 
-/// Whether the interface must set up a Provider before a session can
-/// run a turn: no Provider is the default, or no model is chosen (and none
-/// given with `-m`).
-pub(crate) fn setup_needed(registry: &AgentProviderRegistrySnapshot, model_override: bool) -> bool {
-    registry.default_provider_id.is_none()
-        || (!model_override && registry.model_policy.model.trim().is_empty())
+/// What a first message still lacks, each absence sending the person
+/// somewhere else: a Provider is added in the settings center's Providers,
+/// a model is chosen with `/model` (or by the model policy, which the
+/// sessions created afterwards take).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SetupNeeded {
+    /// No default Provider: the Providers page is the only place to add one.
+    pub(crate) provider: bool,
+    /// A Provider, but no model for the first turn: `/model` chooses one.
+    pub(crate) model: bool,
 }
+
+/// What the interface still needs set up before a session can run a turn.
+pub(crate) fn setup_needed(
+    registry: &AgentProviderRegistrySnapshot,
+    model_override: bool,
+) -> SetupNeeded {
+    let provider = registry.default_provider_id.is_none();
+    SetupNeeded {
+        provider,
+        // `-m` gives the session its model, so the policy's being empty
+        // does not stand in the way.
+        model: !provider && !model_override && registry.model_policy.model.trim().is_empty(),
+    }
+}
+
+/// What the person is told when a Provider is there but no model is: the
+/// two ways to choose one do different things.
+pub(crate) const MODEL_NOT_CHOSEN: &str = "No model is chosen yet. Pick one with `/model`, \
+ or set the model policy in the settings center.";
 
 /// What `/role` offers: the usable roles, by name with their
 /// descriptions, and the session's (`None` for `default`).
@@ -550,7 +573,7 @@ impl AgentBridge {
             model: opened.runtime.model.clone(),
             mode: opened.runtime.mode,
             transcript: replay::transcript(&self.agent, items),
-            setup_needed: false,
+            setup_needed: SetupNeeded::default(),
             older: opened
                 .transcript
                 .older_cursor
@@ -640,7 +663,8 @@ pub(super) async fn no_session(agent: &AgentHandle, model: Option<String>) -> Op
     let registry = agent.provider_registry_snapshot().await.ok();
     let setup_needed = registry
         .as_ref()
-        .is_some_and(|registry| setup_needed(registry, model.is_some()));
+        .map(|registry| setup_needed(registry, model.is_some()))
+        .unwrap_or_default();
     let model = match model {
         Some(model) => model,
         None => registry

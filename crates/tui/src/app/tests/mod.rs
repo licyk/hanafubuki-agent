@@ -293,6 +293,14 @@ impl Harness {
         self.screen()
     }
 
+    /// Runs the app loop's steps until the conversation shows `text`, which
+    /// may be scrolled off the screen.
+    fn pump_until_transcript_shows(&mut self, text: &str) {
+        self.pump_until(&format!("the transcript to show {text:?}"), |harness| {
+            harness.transcript().contains(text)
+        });
+    }
+
     /// Down in the settings center until the selected row is `label`, then
     /// up when it is above.
     ///
