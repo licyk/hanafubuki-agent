@@ -36,6 +36,11 @@ reason = "Over the limit when the limit was introduced; not yet reviewed for sho
 # would mean choosing a file. They are listed at the size they were reviewed
 # at, so growth still fails.
 [[exceptions]]
+path = "crates/tui/src/agent_bridge/mod.rs"
+ceiling = 608
+reason = "The bridge's public surface: its fields, `TurnUpdate` and `AgentReply`, and the one dispatch that settles both. The behaviour each arm carries lives in its own module; what is here is the vocabulary they share, which a split would only move."
+
+[[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"
 ceiling = 712
 reason = "The local backend's whole trait implementation: one small body a method, no topic to split on that would not split the trait itself."

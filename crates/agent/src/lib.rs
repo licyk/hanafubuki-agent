@@ -115,9 +115,9 @@ pub use hanafubuki_agent_plugin_packages::{
 };
 pub use hanafubuki_agent_plugin_remote::{
     ApprovalDecider, ApprovalDecision, ApprovalRequest as RemoteApprovalRequest, CarrierMessage,
-    PromptReceipt, RejectAll, RemoteAgentService, RemoteConfig, RemoteConnection, RemoteEvent,
-    RemoteMode, ServerInfo, TunnelPhase, TunnelState, REMOTE_AGENT_SERVICE, REMOTE_CONFIG_KEYS,
-    REMOTE_PLUGIN, TOKEN_ENVIRONMENT,
+    DecisionFuture, DismissAll, PromptReceipt, RejectAll, RemoteAgentService, RemoteConfig,
+    RemoteConnection, RemoteEvent, RemoteMode, ServerInfo, TunnelPhase, TunnelState,
+    REMOTE_AGENT_SERVICE, REMOTE_CONFIG_KEYS, REMOTE_PLUGIN, TOKEN_ENVIRONMENT,
 };
 pub use host::{
     agent_plugin_descriptors, AgentPluginContextContribution, AgentPluginContributions,

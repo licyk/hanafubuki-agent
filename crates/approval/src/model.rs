@@ -15,6 +15,12 @@ macro_rules! typed_id {
         pub struct $name(u64);
 
         impl $name {
+            /// An id from the number a caller that keeps its own numbering
+            /// holds: a peer's approval, shown under this interface's id.
+            pub const fn from_number(value: u64) -> Self {
+                Self(value)
+            }
+
             pub(crate) const fn new(value: u64) -> Self {
                 Self(value)
             }

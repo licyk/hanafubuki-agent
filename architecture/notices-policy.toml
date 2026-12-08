@@ -109,6 +109,14 @@ path = "crates/tui/src/agent_bridge/recovery.rs"
 reason = "What a session still lacks — a Provider, a model — and where each is set up; the interface's own question, which Codex answers inside its chat widget."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/approvals.rs"
+reason = "A peer's approvals put to the person at this interface: the adapter between the plugin's asynchronous decider and the overlay a local turn's approval already uses. Codex has one agent with no peer to decide for."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/approvals/tests.rs"
+reason = "Tests the adapter above: the person's choice is what the peer is answered, and what cannot be shown is refused."
+
+[[original]]
 path = "crates/tui/src/app/workspace/panes/snapshot.rs"
 reason = "A closed pane's last picture, copied from ratatui's buffer and drawn narrowed as the pane slides out; Codex tears a closing pane down without a slide."
 

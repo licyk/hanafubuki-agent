@@ -21,6 +21,7 @@
 //! [`AgentReply`].
 
 mod agents;
+mod approvals;
 pub mod backend;
 mod background;
 mod catalog;
@@ -249,6 +250,13 @@ pub(crate) enum AgentReply {
         backend: Arc<dyn backend::AgentBackend>,
         reached: Option<String>,
     },
+    /// An approval the peer asked for, to be shown in the same overlay a
+    /// local turn's uses. It is the peer's command, so the overlay says so;
+    /// the choice goes back through `Op::PeerApproval`.
+    PeerApproval {
+        session_id: AgentSessionId,
+        request: Box<ApprovalRequest>,
+    },
     /// The peer's connection is gone. The turn it was waiting on is still
     /// running there: the interface stops waiting for it — the reason the
     /// notice beside this one gives — and `/remote` takes the session back
@@ -349,6 +357,9 @@ pub(crate) struct AgentBridge {
     pending_remote_workspace: Option<PathBuf>,
     /// What the session's subagents ask, shown as the session's.
     children: children::ChildRequests,
+    /// The peer's approvals, which its decider waits on while the person
+    /// decides here.
+    peer_approvals: Arc<approvals::PeerApprovals>,
     /// The journal of the subagent this bridge shows, followed.
     following: Option<subagents::Following>,
     /// While the session's woken turn is being submitted: what was asked
@@ -413,6 +424,7 @@ impl AgentBridge {
             pending_worktree: None,
             pending_remote_workspace: None,
             children: children::ChildRequests::default(),
+            peer_approvals: Arc::new(approvals::PeerApprovals::default()),
             following: None,
             waking: None,
             missed_wake: false,
@@ -502,6 +514,9 @@ impl AgentBridge {
                 request_id,
                 decision,
             } => {
+                if let Some(answered) = self.peer_approvals.answer(request_id.value(), decision) {
+                    return answered;
+                }
                 if let Some(answered) = self.resolve_child_approval(request_id, decision) {
                     return answered;
                 }
@@ -558,6 +573,10 @@ impl AgentBridge {
             AgentReply::RemoteConnected { backend, reached } => {
                 Some(self.connected(backend, reached))
             }
+            AgentReply::PeerApproval {
+                session_id,
+                request,
+            } => approvals::show(self.session_id, self.backend.label(), session_id, *request),
             AgentReply::TurnAccepted(turn) => {
                 self.turn = Some(turn);
                 None

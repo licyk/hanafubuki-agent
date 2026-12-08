@@ -80,6 +80,7 @@ impl AgentBridge {
         }
         let app_event_tx = self.app_event_tx.clone();
         let agent = self.agent.clone();
+        let approvals = self.peer_approvals.clone();
         let url = url.to_string();
         self.spawn_with(move |runtime| async move {
             let _ = &runtime;
@@ -90,8 +91,18 @@ impl AgentBridge {
                     return Ok(());
                 }
             };
-            let service = Arc::new(RemoteAgentService::rejecting(
+            // The person decides the peer's approvals here: the decider
+            // hands each to the overlay and waits, which is why it had to be
+            // asynchronous. Questions stay dismissed until their own wiring
+            // lands, so the peer is not told it can ask one.
+            let decider = Arc::new(super::approvals::PeerDecider {
+                approvals: approvals.clone(),
+                events: app_event_tx.clone(),
+            });
+            let service = Arc::new(RemoteAgentService::new(
                 config,
+                decider,
+                Arc::new(hanafubuki_agent::DismissAll),
                 hanafubuki_agent::AgentCancellationToken::default(),
             ));
             if let Err(error) = service.connect().await {
