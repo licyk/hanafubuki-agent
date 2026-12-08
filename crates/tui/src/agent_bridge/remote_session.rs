@@ -163,6 +163,10 @@ impl AgentBridge {
             }
         }
         self.backend = backend;
+        // A `/cd` remembered for one peer's next session is that peer's
+        // directory, not this one's: switching to another Agent — or back to
+        // this machine — must not move a session there.
+        self.pending_remote_workspace = None;
         self.turn = None;
         self.turn_running = false;
         match had_it {
