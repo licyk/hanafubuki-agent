@@ -21,7 +21,7 @@
 
 读懂这个分类比逐份读更有用——同类缺陷的修法往往相似。
 
-## 二、六份文档
+## 二、七份文档
 
 ### 行为缺陷
 
@@ -32,6 +32,12 @@
 | [`session-recovery.md`](session-recovery.md) | 服务端重启后会话接不回；接回后也没模型可用 | 中：两个入口 + 三级回退 |
 | [`remote-workspace.md`](remote-workspace.md) | `[pluginOptions.remote] cwd` 配了不生效；远端 `/cd` 改的是本机 | 中：backend trait + 分两路 |
 | [`remote-approvals.md`](remote-approvals.md) | 远端审批永远自动拒绝，人看不到审批框 | 大：`ApprovalDecider` 要改异步 |
+
+### 新功能
+
+| 文档 | 内容 | 规模 |
+| --- | --- | --- |
+| [`cd-picker.md`](cd-picker.md) | `/cd` 不带参数时打开路径选择器，避免手输与猜路径；按 backend 自动在本机/对端的目录树里工作 | 中：复用 `list_directory` 与 `ListSelectionView` |
 
 ### 纯文档
 
@@ -52,9 +58,11 @@
 4. remote-workspace
      ↓
 5. tui-header-stale 的 directory 一半  ← 依赖 4，见下
+     ↓
+6. cd-picker               ← 依赖 4 与 5
 
-6. remote-approvals        ← 独立，但工作量大
-7. remote-usage-docs       ← 独立，纯文档
+7. remote-approvals        ← 独立，但工作量大
+8. remote-usage-docs       ← 独立，纯文档
 ```
 
 ### 3.1 为什么 `tui-setup-flow` 必须最先
@@ -75,7 +83,14 @@
 **model 那一半没有这个依赖**（`TurnUpdate::ModelChanged` 与 backend 无关），
 可以先做。
 
-### 3.3 两处代码冲突
+### 3.3 为什么 `cd-picker` 依赖前面两步
+
+选择器从「当前工作目录」开始浏览。在 `remote-workspace` 之前，`/cd` 改的是
+本机目录；在 `tui-header-stale` 之前，界面显示的是启动参数。
+两者都没修时，远端的选择器会从一个**本机路径**开始浏览，
+然后把结果应用在**本机**——看不出错，但完全不对。
+
+### 3.4 两处代码冲突
 
 `remote-workspace` 的 4.1/4.2 与 `remote-approvals` 都要改
 `crates/tui/src/agent_bridge/backend/` 的 trait 与 `Remote` backend。
