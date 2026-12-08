@@ -13,26 +13,31 @@
   },
   "imports": {
     "#agent": {
+      "bun": "./src/agent.ts",
       "source": "./src/agent.ts",
       "types": "./dist/agent.d.ts",
       "default": "./dist/agent.js"
     },
     "#connection": {
+      "bun": "./src/connection.ts",
       "source": "./src/connection.ts",
       "types": "./dist/connection.d.ts",
       "default": "./dist/connection.js"
     },
     "#protocol": {
+      "bun": "./src/protocol.ts",
       "source": "./src/protocol.ts",
       "types": "./dist/protocol.d.ts",
       "default": "./dist/protocol.js"
     },
     "#session": {
+      "bun": "./src/session.ts",
       "source": "./src/session.ts",
       "types": "./dist/session.d.ts",
       "default": "./dist/session.js"
     },
     "#index": {
+      "bun": "./src/index.ts",
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
