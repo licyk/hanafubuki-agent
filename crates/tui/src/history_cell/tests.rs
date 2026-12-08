@@ -88,6 +88,24 @@ fn session_header_names_the_model_and_the_directory() {
 }
 
 #[test]
+fn session_header_shows_a_model_and_a_directory_changed_after_it_was_made() {
+    let cell = SessionHeaderHistoryCell::new(
+        "fixture-model".to_string(),
+        "/home/someone/project".to_string(),
+        "0.1.0",
+    );
+    let before = cell.revision();
+    cell.set_model("glm-5-turbo".to_string());
+    cell.set_directory("/tmp".to_string());
+    let rendered = render_lines(&cell.display_lines(48)).join("\n");
+    assert!(rendered.contains("glm-5-turbo"), "{rendered}");
+    assert!(rendered.contains("/tmp"), "{rendered}");
+    assert!(!rendered.contains("fixture-model"), "{rendered}");
+    // The revision moves so the previous layout is not reused.
+    assert_ne!(cell.revision(), before);
+}
+
+#[test]
 fn session_header_wraps_the_update_and_keeps_it_in_raw_output() {
     let cell = SessionHeaderHistoryCell::new(
         "模型-with-reasoning".to_string(),

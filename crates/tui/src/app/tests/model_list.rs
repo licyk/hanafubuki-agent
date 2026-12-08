@@ -281,6 +281,15 @@ fn a_session_model_can_answer_with_no_global_model() {
     harness.pump_until("the session model to change", |h| {
         h.transcript().contains("Model changed to Agents-A1")
     });
+    // The header under the conversation and the footer name the same model:
+    // two places disagreeing is worse than either being stale.
+    let screen = harness.pump_until_screen_shows("Agents-A1");
+    assert!(
+        screen
+            .lines()
+            .any(|line| line.contains("model:") && line.contains("Agents-A1")),
+        "the header follows the model change:\n{screen}"
+    );
     harness.type_and_submit("Which model is answering?");
     harness.pump_until_transcript_shows("Session model answered.");
     assert!(harness.transcript().contains("Session model answered."));

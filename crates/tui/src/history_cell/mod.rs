@@ -312,6 +312,17 @@ impl SessionHeaderHistoryCell {
         self.content
             .update(|header| header.update_notice = Some(notice));
     }
+
+    /// The model the session runs from now on, which the header under the
+    /// conversation names.
+    pub(crate) fn set_model(&self, model: String) {
+        self.content.update(|header| header.model = model);
+    }
+
+    /// The directory the session works in from now on.
+    pub(crate) fn set_directory(&self, directory: String) {
+        self.content.update(|header| header.directory = directory);
+    }
 }
 
 impl HistoryCell for SessionHeaderHistoryCell {

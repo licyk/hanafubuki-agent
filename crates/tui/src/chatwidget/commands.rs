@@ -189,6 +189,11 @@ impl ChatWidget {
                 self.session_open = true;
                 self.setup_needed = SetupNeeded::default();
                 self.appearance.values_mut().model = model.clone();
+                // The header under the conversation names the model too, and
+                // two places disagreeing is worse than either being wrong.
+                if let Some(header) = &self.session_header {
+                    header.set_model(model.clone());
+                }
                 self.sync_status_line();
                 let changed = if self.bottom_pane.is_task_running() {
                     format!("Model will change to {model} on the next model request")
@@ -272,10 +277,20 @@ impl ChatWidget {
                 commands::on_settings_reply(context, reply)
             }),
             TurnUpdate::Session(reply) => {
-                // `/cd` and `/worktree` moved: the next session's header
-                // names the new directory.
+                // `/cd` and `/worktree` moved: the header under the
+                // conversation names the new directory, and so does the
+                // next session's.
                 if let Some(directory) = reply.working_directory() {
-                    self.directory = directory.display().to_string();
+                    let directory = directory.display().to_string();
+                    self.directory = directory.clone();
+                    if let Some(header) = &self.session_header {
+                        header.set_directory(directory.clone());
+                    }
+                    // The footer's `current-dir` reads the appearance, which
+                    // was given the launch directory once and never told
+                    // otherwise. One value, one source: the chat's.
+                    self.appearance.values_mut().directory = directory;
+                    self.sync_status_line();
                 }
                 if let Some(command) = commands::session_reply_command(&reply) {
                     self.run_command(command, |context| {

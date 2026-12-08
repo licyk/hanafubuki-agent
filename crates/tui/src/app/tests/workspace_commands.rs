@@ -231,10 +231,25 @@ fn approve_without_denials_says_so() {
 fn cd_moves_the_working_directory_and_refuses_a_missing_one() {
     let mut harness = Harness::start(Vec::new());
     std::fs::create_dir_all(harness.home.path().join("other")).unwrap();
+    // The first frame draws the header the session opened with.
+    let header_before = harness.pump_until_screen_shows("directory:");
+    assert!(
+        header_before.contains("directory:"),
+        "the header names a directory: {header_before}"
+    );
     harness.type_and_submit("/cd ../other");
     harness.pump_until_screen_shows("Working directory changed to");
     let moved = harness.working_directory();
     assert!(moved.ends_with("other"), "{}", moved.display());
+    // The header under the conversation and the footer both name where the
+    // session works now: they read one value, so they cannot disagree.
+    let screen = harness.pump_until_screen_shows("other");
+    assert!(
+        screen
+            .lines()
+            .any(|line| line.contains("directory:") && line.contains("other")),
+        "the header follows the move:\n{screen}"
+    );
     assert!(harness
         .transcript()
         .contains("stays the one read at start until you restart"));
