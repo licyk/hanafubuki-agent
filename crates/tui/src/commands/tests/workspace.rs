@@ -259,11 +259,14 @@ fn cd_moves_to_the_path_typed_or_home_and_reports_the_new_roots() {
             "../other"
         )))]
     );
-    let home = std::env::home_dir().expect("the tests run with a home directory");
+    // No path asks where rather than answering with the home directory: the
+    // picker starts at the directory the session works in, which only the
+    // Agent that runs it knows.
     assert_eq!(
         run(&mut chat, &events, "cd"),
-        [call(SessionCall::ChangeDirectory(home.clone()))]
+        [call(SessionCall::ListDirectories(None))]
     );
+    let home = std::env::home_dir().expect("the tests run with a home directory");
     assert_eq!(
         run(&mut chat, &events, "cd ~/src"),
         [call(SessionCall::ChangeDirectory(home.join("src")))]

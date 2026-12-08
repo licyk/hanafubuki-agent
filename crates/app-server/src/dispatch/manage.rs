@@ -168,6 +168,32 @@ impl AppServer {
         }))
     }
     /// The roots the workspace has, which the interface lists documents from.
+    /// `fs/list-directories`: the subdirectories of one directory, with no
+    /// workspace boundary. It answers where a session could work, which is
+    /// what `/cd`'s picker needs; `fs/list` stays inside the workspace,
+    /// because that is what a conversation's documents are.
+    pub(super) fn fs_list_directories(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsListDirectoriesParams = decode(params)?;
+        let entries = self
+            .agent
+            .list_directories(std::path::Path::new(&params.path))
+            .map_err(|error| RpcError::invalid_params("path", error))?;
+        to_value(FsListResult {
+            entries: entries
+                .into_iter()
+                .map(|entry| FsEntry {
+                    name: entry
+                        .path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                    path: entry.path.to_string_lossy().to_string(),
+                    directory: entry.directory,
+                })
+                .collect(),
+        })
+    }
+
     pub(super) fn fs_roots(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: FsRootsParams = decode(params)?;
         let roots = match params.session_id {

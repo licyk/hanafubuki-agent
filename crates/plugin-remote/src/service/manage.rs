@@ -346,6 +346,16 @@ impl RemoteAgentService {
         .await
     }
 
+    /// The peer's subdirectories of `path`, with no workspace boundary:
+    /// where a session could work, which is what `/cd`'s picker asks.
+    pub async fn list_directories(&self, path: &str) -> Result<Value, String> {
+        self.goal_call(
+            protocol::method::METHOD_FS_LIST_DIRECTORIES,
+            serde_json::json!({ "path": path }),
+        )
+        .await
+    }
+
     /// A worktree the peer makes, and the session it binds to it.
     pub async fn worktree_create(&self, session_id: Option<u64>) -> Result<Value, String> {
         self.goal_call(

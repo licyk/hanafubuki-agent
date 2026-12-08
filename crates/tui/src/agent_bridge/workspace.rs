@@ -13,7 +13,7 @@ use hanafubuki_agent::{
 
 use super::commands::no_session;
 use super::sessions::fork_at_head;
-use super::{AgentBridge, AgentReply, EventSink, SessionReply, TurnUpdate};
+use super::{AgentBridge, AgentReply, EventSink, SessionCall, SessionReply, TurnUpdate};
 use crate::app_event::AppEvent;
 
 /// The plugin row that serves the worktree calls.
@@ -30,6 +30,58 @@ pub(crate) struct EnteredWorktree {
 }
 
 impl AgentBridge {
+    /// What the workspace calls answer: the roots, and the directories of
+    /// the path `/cd`'s picker asked about.
+    pub(super) fn workspace_reply(
+        &mut self,
+        call: SessionCall,
+    ) -> Result<Option<TurnUpdate>, String> {
+        match call {
+            SessionCall::Roots => Ok(Some(super::sessions::reply(SessionReply::Roots(
+                self.workspace_roots(),
+            )))),
+            SessionCall::ListDirectories(path) => {
+                Ok(Some(super::sessions::reply(self.directories(path)?)))
+            }
+            SessionCall::ChangeDirectory(path) => {
+                self.change_directory(path);
+                Ok(None)
+            }
+            // The dispatch below sends only these three here.
+            _ => Ok(None),
+        }
+    }
+
+    /// The directories `/cd`'s picker lists: those of `path`, or of the
+    /// directory the session works in when none is given.
+    pub(super) fn directories(&self, path: Option<PathBuf>) -> Result<SessionReply, String> {
+        let Some(path) = path.or_else(|| self.workspace_cwd().map(PathBuf::from)) else {
+            return Ok(SessionReply::Directories {
+                path: PathBuf::new(),
+                entries: Vec::new(),
+                error: Some("there is no working directory to browse from".to_string()),
+                label: self.backend.label(),
+            });
+        };
+        let backend = self.backend.clone();
+        let asked = path.clone();
+        let (entries, error) = match block_on_backend(&self.agent, move || async move {
+            backend.list_directories(asked).await
+        }) {
+            Ok(entries) => (entries, None),
+            // An unreadable directory is reported as one, not as an empty
+            // one: the picker would otherwise look like a directory with
+            // nothing in it.
+            Err(error) => (Vec::new(), Some(error)),
+        };
+        Ok(SessionReply::Directories {
+            path,
+            entries,
+            error,
+            label: self.backend.label(),
+        })
+    }
+
     /// Applies a `/cd` typed against a peer before its session existed: the
     /// path was remembered, and now there is a session to move.
     pub(super) fn apply_pending_remote_workspace(

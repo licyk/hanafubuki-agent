@@ -351,6 +351,14 @@ pub struct FsListParams {
     pub path: String,
 }
 
+/// `fs/list-directories`: the subdirectories of one directory, with no
+/// workspace boundary — the question `/cd`'s picker asks.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsListDirectoriesParams {
+    pub path: String,
+}
+
 /// One entry of a listed directory.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

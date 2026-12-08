@@ -51,3 +51,18 @@ pub(super) async fn list(
         .map(|entry| (std::path::PathBuf::from(entry.path), entry.directory))
         .collect())
 }
+
+/// The peer's subdirectories of `path`, with no workspace boundary.
+pub(super) async fn list_directories(
+    service: &RemoteAgentService,
+    path: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let answer = service.list_directories(&path.to_string_lossy()).await?;
+    let listed: FsListResult = super::decode(answer)?;
+    Ok(listed
+        .entries
+        .into_iter()
+        .filter(|entry| entry.directory)
+        .map(|entry| std::path::PathBuf::from(entry.path))
+        .collect())
+}

@@ -19,16 +19,16 @@ use hanafubuki_agent_app_server_protocol::frame::Frame;
 use hanafubuki_agent_app_server_protocol::method;
 use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalAnswer, ApprovalDecision, ClientCapabilities, ContentBlock, EditFromTurnParams,
-    FsEntry, FsListParams, FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult,
-    GoalSetParams, InitializeParams, InitializeResult, PermissionsApproveParams, QuestionAnswer,
-    RecentMessagesParams, ServerInfo, SessionCreateParams, SessionCreateResult,
-    SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionListSkillsParams, SessionPermissionModesResult, SessionPromptParams,
-    SessionPromptResult, SessionResumeParams, SessionResumeResult, SessionSetEffortParams,
-    SessionSetModeParams, SessionSetModelParams, SessionSetPermissionModeParams,
-    SessionSetRoleParams, SessionSetSandboxModeParams, SessionStatus, SessionStatusParams,
-    SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams, WorktreeBindParams,
-    WorktreeCreateParams,
+    FsEntry, FsListDirectoriesParams, FsListParams, FsListResult, FsReadParams, FsReadResult,
+    FsRootsParams, FsRootsResult, GoalSetParams, InitializeParams, InitializeResult,
+    PermissionsApproveParams, QuestionAnswer, RecentMessagesParams, ServerInfo,
+    SessionCreateParams, SessionCreateResult, SessionEventsParams, SessionForkParams,
+    SessionForkResult, SessionIdParams, SessionListParams, SessionListSkillsParams,
+    SessionPermissionModesResult, SessionPromptParams, SessionPromptResult, SessionResumeParams,
+    SessionResumeResult, SessionSetEffortParams, SessionSetModeParams, SessionSetModelParams,
+    SessionSetPermissionModeParams, SessionSetRoleParams, SessionSetSandboxModeParams,
+    SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
+    SessionWorkingDirectorySetParams, WorktreeBindParams, WorktreeCreateParams,
 };
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -219,6 +219,7 @@ impl AppServer {
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,
             method::METHOD_FS_READ => self.fs_read(params),
             method::METHOD_FS_LIST => self.fs_list(params),
+            method::METHOD_FS_LIST_DIRECTORIES => self.fs_list_directories(params),
             method::METHOD_FS_WATCH => self.fs_watch(params),
             method::METHOD_FS_UNWATCH => self.fs_unwatch(params),
             method::METHOD_WORKTREE_BIND => self.worktree_bind(params).await,

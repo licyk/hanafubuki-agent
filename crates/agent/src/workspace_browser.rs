@@ -67,6 +67,54 @@ impl AgentApplicationService {
         Ok(entries)
     }
 
+    /// The subdirectories of `path`, files left out, with no limit of the
+    /// workspace around it.
+    ///
+    /// For choosing where a session works (`/cd`'s picker) — a different
+    /// question from the one [`Self::browse_workspace_directory`] answers,
+    /// and kept apart from it on purpose: the sidebar and a conversation's
+    /// documents must show only what is inside the workspace, while a
+    /// directory chosen here is exactly what the workspace is about to
+    /// become. `/cd /any/where` already works for any directory that
+    /// exists, so being unable to see the path was the only gap.
+    ///
+    /// Application-owned paths stay refused. One child that cannot be read
+    /// does not hide its siblings.
+    pub fn list_directories(&self, path: &Path) -> Result<Vec<AgentWorkspaceEntry>, String> {
+        let resolved = ResolvedPath::resolve(path).map_err(|error| error.to_string())?;
+        // The protected roots are compared through the same resolution the
+        // policy uses, so `..` in the request cannot walk into one.
+        let protected = self
+            .workspace
+            .protected_roots()
+            .iter()
+            .filter_map(|root| ResolvedPath::resolve(root).ok())
+            .any(|root| resolved.starts_with(&root));
+        if protected {
+            return Err(format!(
+                "{} is an application-owned directory",
+                resolved.native_text()
+            ));
+        }
+        let children = fs::read_dir(resolved.system())
+            .map_err(|error| format!("{} was not read: {error}", resolved.native_text()))?;
+        let mut entries = Vec::new();
+        for entry in children.flatten() {
+            let child = resolved.native().join(entry.file_name());
+            let Ok(meta) = fs::metadata(&child) else {
+                continue;
+            };
+            if meta.is_dir() {
+                entries.push(AgentWorkspaceEntry {
+                    path: child,
+                    directory: true,
+                });
+            }
+        }
+        entries.sort_by(|a, b| a.path.file_name().cmp(&b.path.file_name()));
+        Ok(entries)
+    }
+
     /// Reads the bytes for one preview; the bound applies to bytes retained
     /// by the reader, including when the file grows during the read.
     pub fn read_workspace_document(

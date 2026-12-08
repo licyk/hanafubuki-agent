@@ -77,6 +77,11 @@ pub(crate) enum SessionCall {
     /// `/cd`: the path as typed, a relative one read against the working
     /// directory.
     ChangeDirectory(PathBuf),
+    /// `/cd` with no path hops between directories: the directories `path`
+    /// holds, for the picker; `None` is the one the session works in, which
+    /// only the Agent that runs it knows — a peer's path cannot be typed
+    /// from here.
+    ListDirectories(Option<PathBuf>),
     /// `/worktree`'s menu, where a worktree can be made.
     WorktreeMenu,
     /// A new worktree to move into: with `continued`, a fork of the session
@@ -129,6 +134,16 @@ pub(crate) enum SessionReply {
         failed: Vec<String>,
     },
     Roots(Vec<PathBuf>),
+    /// The directories of the path `/cd`'s picker asked about.
+    Directories {
+        path: PathBuf,
+        entries: Vec<PathBuf>,
+        error: Option<String>,
+        /// Whose directories these are: a peer's paths are not this
+        /// machine's, and a picker that did not say so would be an invitation
+        /// to change the wrong machine.
+        label: String,
+    },
     /// A worktree can be made: `/fork` asks where the fork runs.
     ForkChoice(Option<String>),
     PermissionModes {
@@ -195,7 +210,7 @@ impl SessionCall {
             }
             Self::SetupWindowsSandbox => "setup-default-sandbox",
             Self::Denials | Self::ApproveDenial(_) => "approve",
-            Self::ChangeDirectory(_) => "cd",
+            Self::ChangeDirectory(_) | Self::ListDirectories(_) => "cd",
             Self::WorktreeMenu
             | Self::EnterWorktree { .. }
             | Self::ListWorktrees
@@ -434,7 +449,9 @@ impl AgentBridge {
                 });
                 return Ok(None);
             }
-            SessionCall::Roots => reply(SessionReply::Roots(self.workspace_roots())),
+            SessionCall::Roots | SessionCall::ListDirectories(_) => {
+                return self.workspace_reply(call)
+            }
             SessionCall::PermissionModes => {
                 self.permission_modes()?;
                 return Ok(None);
@@ -456,10 +473,7 @@ impl AgentBridge {
                 self.approve_denial(review_id);
                 return Ok(None);
             }
-            SessionCall::ChangeDirectory(path) => {
-                self.change_directory(path);
-                return Ok(None);
-            }
+            SessionCall::ChangeDirectory(_) => return self.workspace_reply(call),
             SessionCall::WorktreeMenu => self.worktree_menu()?,
             SessionCall::EnterWorktree { continued, name } => {
                 self.enter_new_worktree(continued, name)?;

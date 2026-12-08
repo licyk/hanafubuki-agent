@@ -228,6 +228,35 @@ fn approve_without_denials_says_so() {
 }
 
 #[test]
+fn cd_alone_opens_a_picker_that_browses_and_moves_there() {
+    let mut harness = Harness::start(Vec::new());
+    std::fs::create_dir_all(harness.home.path().join("project/one/two")).unwrap();
+    // The picker opens where the session works, and lists the directories
+    // it holds — `one` among them, and no files.
+    harness.type_and_submit("/cd");
+    let screen = harness.pump_until_screen_shows("Choose a directory");
+    assert!(screen.contains("Use this directory"), "{screen}");
+    assert!(screen.contains("one"), "{screen}");
+
+    // Into `one`; the title names the layer it is at.
+    harness.select_setting("one");
+    harness.key(KeyCode::Enter);
+    let screen = harness.pump_until_screen_shows("Choose a directory — ");
+    assert!(screen.contains("one"), "{screen}");
+
+    // "Use this directory" is what moves the session: the same call a typed
+    // path makes, so the same line appears in the conversation.
+    harness.select_setting("Use this directory");
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Working directory changed to");
+    let moved = harness.working_directory();
+    assert!(moved.ends_with("one"), "{}", moved.display());
+    assert!(harness
+        .transcript()
+        .contains("stays the one read at start until you restart"));
+}
+
+#[test]
 fn cd_moves_the_working_directory_and_refuses_a_missing_one() {
     let mut harness = Harness::start(Vec::new());
     std::fs::create_dir_all(harness.home.path().join("other")).unwrap();

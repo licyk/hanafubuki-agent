@@ -326,6 +326,19 @@ impl AgentBackend for Local {
         })
     }
 
+    fn list_directories(
+        &self,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+        let listed = self.agent.list_directories(&path).map(|entries| {
+            entries
+                .into_iter()
+                .map(|entry| entry.path)
+                .collect::<Vec<_>>()
+        });
+        Box::pin(async move { listed })
+    }
+
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,

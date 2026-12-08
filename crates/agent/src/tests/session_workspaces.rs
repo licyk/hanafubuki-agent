@@ -352,6 +352,28 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     assert!(service
         .browse_workspace_directory(Some(id), outside.path())
         .is_err());
+    // `/cd`'s picker reaches a directory outside the workspace, which is
+    // what it is for: `browse_workspace_directory` stays closed to it, so a
+    // conversation's documents and a session's next home are two answers.
+    std::fs::create_dir_all(outside.path().join("a-project")).unwrap();
+    std::fs::write(outside.path().join("a-file"), "x").unwrap();
+    let listed = service.list_directories(outside.path()).unwrap();
+    let names: Vec<_> = listed
+        .iter()
+        .map(|entry| {
+            entry
+                .path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert!(names.iter().any(|name| name == "a-project"), "{names:?}");
+    // Files are not offered: `/cd` takes a directory, so a file would be a
+    // row that cannot be chosen.
+    assert!(!names.iter().any(|name| name == "a-file"), "{names:?}");
+    assert!(listed.iter().all(|entry| entry.directory));
     assert!(service
         .read_workspace_document(None, &sibling, 100)
         .is_err());

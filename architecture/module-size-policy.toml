@@ -37,12 +37,12 @@ reason = "Over the limit when the limit was introduced; not yet reviewed for sho
 # at, so growth still fails.
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"
-ceiling = 700
+ceiling = 712
 reason = "The local backend's whole trait implementation: one small body a method, no topic to split on that would not split the trait itself."
 
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
-ceiling = 785
+ceiling = 792
 reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one."
 
 # Both are one `match` over every command the interface has, which is what the

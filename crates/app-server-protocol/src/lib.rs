@@ -22,8 +22,8 @@ pub use error::RpcError;
 pub use frame::{Frame, RequestId};
 pub use method::{
     METHOD_ADVISOR_STATS, METHOD_ADVISOR_STATUS, METHOD_APPROVAL_ANSWER, METHOD_APPROVAL_REQUEST,
-    METHOD_BACKGROUND_TASKS, METHOD_GOAL_CLEAR, METHOD_GOAL_GET, METHOD_GOAL_PAUSE,
-    METHOD_GOAL_RESUME, METHOD_GOAL_SET, METHOD_INITIALIZE, METHOD_MCP_SNAPSHOT,
+    METHOD_BACKGROUND_TASKS, METHOD_FS_LIST_DIRECTORIES, METHOD_GOAL_CLEAR, METHOD_GOAL_GET,
+    METHOD_GOAL_PAUSE, METHOD_GOAL_RESUME, METHOD_GOAL_SET, METHOD_INITIALIZE, METHOD_MCP_SNAPSHOT,
     METHOD_MEMORY_CONTRIBUTION, METHOD_MEMORY_RESET, METHOD_MEMORY_SET_CONTRIBUTION,
     METHOD_MEMORY_STATUS, METHOD_PACKAGES_STATUS, METHOD_PERMISSIONS_APPROVE,
     METHOD_PLUGINS_STATUS, METHOD_PROVIDERS_REGISTRY, METHOD_QUESTION_ANSWER, METHOD_QUESTION_ASK,
@@ -38,13 +38,14 @@ pub use method::{
 };
 pub use payload::{
     ApprovalAnswer, ApprovalDecision, ApprovalRequest as ApprovalRequestBody, ClientCapabilities,
-    ClientInfo, ContentBlock, EditFromTurnParams, FsChangedNotification, FsEntry, FsListParams,
-    FsListResult, FsReadParams, FsReadResult, FsRootsParams, FsRootsResult, FsUnwatchParams,
-    FsWatchParams, FsWatchResult, GoalSetParams, InitializeParams, InitializeResult,
-    PermissionsApproveParams, QuestionAnswer, QuestionAsked, RecentMessagesParams, RoleChoice,
-    ServerInfo, SessionCreateParams, SessionCreateResult, SessionEventParams, SessionEventsParams,
-    SessionForkParams, SessionForkResult, SessionIdParams, SessionListParams,
-    SessionPermissionModesResult, SessionPromptParams, SessionPromptResult, SessionSetModelParams,
-    SessionSetPermissionModeParams, SessionSetSandboxModeParams, SessionStatus,
-    SessionStatusParams, SessionSteerParams, SessionSteerResult, SessionWorkingDirectorySetParams,
+    ClientInfo, ContentBlock, EditFromTurnParams, FsChangedNotification, FsEntry,
+    FsListDirectoriesParams, FsListParams, FsListResult, FsReadParams, FsReadResult, FsRootsParams,
+    FsRootsResult, FsUnwatchParams, FsWatchParams, FsWatchResult, GoalSetParams, InitializeParams,
+    InitializeResult, PermissionsApproveParams, QuestionAnswer, QuestionAsked,
+    RecentMessagesParams, RoleChoice, ServerInfo, SessionCreateParams, SessionCreateResult,
+    SessionEventParams, SessionEventsParams, SessionForkParams, SessionForkResult, SessionIdParams,
+    SessionListParams, SessionPermissionModesResult, SessionPromptParams, SessionPromptResult,
+    SessionSetModelParams, SessionSetPermissionModeParams, SessionSetSandboxModeParams,
+    SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
+    SessionWorkingDirectorySetParams,
 };

@@ -296,6 +296,16 @@ pub trait AgentBackend: Send + Sync {
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>>;
 
+    /// The directories `path` holds, files left out and no workspace
+    /// boundary, so `/cd`'s picker can reach any directory a session could
+    /// be moved to. [`Self::list_directory`] stays inside the workspace: a
+    /// conversation's documents are not the same question as where it could
+    /// work.
+    fn list_directories(
+        &self,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
+
     /// A worktree on the driven Agent's machine, and the session bound to it.
     fn worktree_create(
         &self,

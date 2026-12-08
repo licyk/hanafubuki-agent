@@ -411,6 +411,14 @@ impl AgentBackend for Remote {
         Box::pin(async move { files::list(&service, peer, &path).await })
     }
 
+    fn list_directories(
+        &self,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+        let service = self.service.clone();
+        Box::pin(async move { files::list_directories(&service, &path).await })
+    }
+
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,

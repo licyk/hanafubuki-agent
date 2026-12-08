@@ -332,7 +332,7 @@ pub(crate) fn session_reply_command(reply: &SessionReply) -> Option<&'static Com
         | SessionReply::PresetSet(..) => &permissions::PERMISSIONS,
         SessionReply::WindowsSandboxReady => &setup_sandbox::SETUP_DEFAULT_SANDBOX,
         SessionReply::Denials(_) | SessionReply::Approved(_) => &permissions::APPROVE,
-        SessionReply::DirectoryChanged(_) => &cd::CD,
+        SessionReply::DirectoryChanged(_) | SessionReply::Directories { .. } => &cd::CD,
         SessionReply::WorktreeMenu { .. }
         | SessionReply::WorktreeEntered { .. }
         | SessionReply::Worktrees(_)
@@ -375,6 +375,12 @@ pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionR
         | SessionReply::Denials(_)
         | SessionReply::Approved(_) => permissions::on_reply(context, reply),
         SessionReply::DirectoryChanged(roots) => cd::on_reply(context, roots),
+        SessionReply::Directories {
+            path,
+            entries,
+            error,
+            label,
+        } => cd::on_directories(context, path, entries, error, label),
         SessionReply::WorktreeMenu { .. }
         | SessionReply::WorktreeEntered { .. }
         | SessionReply::Worktrees(_)
