@@ -150,10 +150,11 @@ fn the_default_path_is_a_named_socket_under_the_runtime_directory() {
 /// made first would only inherit its parent's, which is not this user's alone.
 #[tokio::test]
 async fn a_nested_socket_directory_is_made_private_with_its_ancestors() {
-    let root =
-        std::env::temp_dir().join(format!("hanafubuki-socket-nested-{}", std::process::id()));
+    // `sun_path` is 104 bytes on macOS and the temporary directory there is
+    // long, so the root and what hangs under it keep short names.
+    let root = std::env::temp_dir().join(format!("hbs{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let directory = root.join("hanafubuki-agent");
+    let directory = root.join("ha");
     let path = directory.join("app-server.sock");
     let listening = listen(path.clone(), serve_initialize)
         .await
