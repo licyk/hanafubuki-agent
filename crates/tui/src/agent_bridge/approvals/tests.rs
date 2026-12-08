@@ -8,7 +8,7 @@ use hanafubuki_agent::{ApprovalDecider, ApprovalDecision};
 use hanafubuki_agent_plugin_remote::ApprovalRequest as PeerApproval;
 use serde_json::json;
 
-use super::{PeerApprovals, PeerDecider};
+use super::{show, PeerApprovals, PeerDecider};
 use crate::app_event::{AppEvent, AppEventSender};
 
 /// The action a command's approval carries, as the kernel makes it.
@@ -107,4 +107,56 @@ async fn an_approval_that_cannot_be_shown_is_refused() {
         events.try_recv().is_err(),
         "nothing was put to the person that could not be answered"
     );
+}
+
+/// The overlay a peer's approval lands in names the machine it came from:
+/// a person approving a command has to know it is another machine's.
+#[test]
+fn a_peers_approval_is_labelled_and_only_for_the_session_shown() {
+    let session = hanafubuki_agent::AgentSessionId::new(7);
+    let request = hanafubuki_agent::ApprovalRequest {
+        request_id: hanafubuki_agent::ApprovalRequestId::from_number(1),
+        operation_id: "42".to_string(),
+        action: real_action(),
+        requested_at_ms: 0,
+        expires_at_ms: 0,
+        offers_allow_for_session: false,
+    };
+
+    // Shown for the session the interface is on, the summary says whose it
+    // is and keeps what would run.
+    let update = show(
+        Some(session),
+        "remote ws://127.0.0.1:8788".to_string(),
+        session,
+        request.clone(),
+    )
+    .expect("an approval for the shown session is shown");
+    let crate::agent_bridge::TurnUpdate::ApprovalRequested(shown) = update else {
+        panic!("it is an approval request: {update:?}");
+    };
+    assert!(
+        shown.action.summary.contains("This is the peer's approval"),
+        "{}",
+        shown.action.summary
+    );
+    assert!(
+        shown.action.summary.contains("remote ws://127.0.0.1:8788"),
+        "{}",
+        shown.action.summary
+    );
+    assert!(
+        shown.action.summary.contains("Run `ls`"),
+        "what it would run is kept: {}",
+        shown.action.summary
+    );
+
+    // For any other session there is nothing to put to the person.
+    assert!(show(
+        Some(hanafubuki_agent::AgentSessionId::new(8)),
+        "local".to_string(),
+        session,
+        request,
+    )
+    .is_none());
 }
