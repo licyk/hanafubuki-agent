@@ -7,9 +7,9 @@
  * without this file having to grow a method per protocol method.
  */
 
-import { connectTo, type Connection, type ConnectionTarget } from "./connection.js";
-import { Session } from "./session.js";
-import type { Frame } from "./protocol.js";
+import { connectTo, type Connection, type ConnectionTarget } from "#connection";
+import { Session } from "#session";
+import type { Frame } from "#protocol";
 
 export interface AgentOptions {
   /** The working directory the Agent's sessions run in. */

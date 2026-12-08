@@ -7,8 +7,8 @@
  * event over as it arrives, which is what an interface shows.
  */
 
-import type { Agent } from "./agent.js";
-import type { AgentEvent, TurnUsage } from "./protocol.js";
+import type { Agent } from "#agent";
+import type { AgentEvent, TurnUsage } from "#protocol";
 
 /** What a buffered turn came to. */
 export interface Turn {

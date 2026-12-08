@@ -14,9 +14,9 @@
  * rewrite.)
  */
 
-export { Agent, type AgentOptions, type ServerInfo } from "./agent.js";
-export { Session, type Turn } from "./session.js";
-export type { CommandTarget, ConnectionTarget } from "./connection.js";
+export { Agent, type AgentOptions, type ServerInfo } from "#agent";
+export { Session, type Turn } from "#session";
+export type { CommandTarget, ConnectionTarget } from "#connection";
 export type {
   AgentEvent,
   AgentEventKind,
@@ -26,4 +26,4 @@ export type {
   TranscriptItem,
   TurnSnapshot,
   TurnUsage,
-} from "./protocol.js";
+} from "#protocol";

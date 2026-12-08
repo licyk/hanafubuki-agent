@@ -10,7 +10,10 @@
     "exactOptionalPropertyTypes": false,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node", "bun-types"]
+    "types": ["node", "bun-types"],
+    // `#/*` resolves to this package's own sources while type-checking and to
+    // its emitted files when a consumer imports it (package.json `imports`).
+    "customConditions": ["source"]
   },
   "include": ["src", "tests"]
 }

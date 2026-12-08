@@ -14,8 +14,8 @@ import subprocess
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
-from .protocol import ServerInfo
-from .session import Session
+from hanafubuki_agent_sdk.protocol import ServerInfo
+from hanafubuki_agent_sdk.session import Session
 
 
 class AgentError(RuntimeError):

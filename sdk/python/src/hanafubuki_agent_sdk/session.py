@@ -12,7 +12,7 @@ import queue
 import threading
 from typing import Any, Dict, Generator, Optional
 
-from .protocol import AgentEvent, Turn
+from hanafubuki_agent_sdk.protocol import AgentEvent, Turn
 
 _END = object()
 

@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Agent } from "../src/index.js";
+import { Agent } from "#index";
 
 /** The binary this repository builds, or where `HANAFUBUKI_AGENT` points. */
 function binary(): string {
