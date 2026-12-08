@@ -129,6 +129,27 @@ TUI 侧的机制**都已经存在**，缺的是把它们接起来：
 2. 转成 `TurnUpdate::ApprovalRequested` 送进 app loop，浮层照常弹出。
 3. 人的选择经 `resolve_approval` 回送；插件层的 `decide` 在等到它之后返回。
 
+**这里有一处类型转换，不要漏：** 两个 `ApprovalRequest` 是不同的类型。
+
+| 来源 | 类型 | 关键字段 |
+| --- | --- | --- |
+| 本机会话（`AgentEventKind::ApprovalRequested`） | `crates/approval/src/model.rs:428` 的 `ApprovalRequest` | 已解析的 `action: ApprovalAction` |
+| 远端（`crates/plugin-remote/src/event.rs:81`） | 另一个 `ApprovalRequest` | `action: serde_json::Value` |
+
+**好消息：那个 JSON 是完整的，能转回去。** 服务端发它时用的是
+`serde_json::to_value(&request.action)`（`crates/app-server/src/sink.rs:158`）——
+整个 `ApprovalAction`（含 `kind`、`risk`、`origin`、`summary`、`digest`、
+`details`、`sandbox_escalation`）都被序列化了，所以
+`serde_json::from_value::<ApprovalAction>` 拿得回来。
+
+**但转换失败时必须拒绝，不能放行**——一个读不懂的审批请求不能变成许可。
+这与插件自己的原则一致（`crates/plugin-remote/src/connection.rs:483`
+的注释：「An approval this client cannot read is refused, never granted」）。
+
+`request_id` 也要转：远端是一段字符串，浮层要 `ApprovalRequestId`
+（`crates/approval/src/model.rs:35` 的 `typed_id!`）——
+解析失败同样按拒绝处理。
+
 `/remote` 路径上审批浮层与本地会话的**唯一差别**应当是它标注了
 「这是对端的审批」——因为批准的是另一台机器上的命令。
 

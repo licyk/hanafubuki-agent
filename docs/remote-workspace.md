@@ -114,8 +114,26 @@ fn workspace_roots(
 
 - `Local`：转 `self.agent.set_session_workspace` / 现有 `workspace_roots`。
 - `Remote`：转 `self.service.set_working_directory(peer?, path)`，
-  再把回报的 roots（对端路径）带回；`workspace_roots` 已有实现
-  （`backend/remote/mod.rs:357`），只是 trait 里没暴露。
+  再把回报的 roots（对端路径）带回。
+
+**`workspace_roots` 的情况要看清，别误以为它已经能用。**
+`Remote::workspace_roots` 的确**已经写了**（`backend/remote/mod.rs:357`，
+问对端要 roots），但它**不在 trait 里**，所以 `AgentBridge`
+从来没走过它——真正被调用的是 `AgentBridge::workspace_roots`
+（`crates/tui/src/agent_bridge/commands.rs:352`）：
+
+```rust
+pub(crate) fn workspace_roots(&self) -> Vec<PathBuf> {
+    self.agent                    // ← 本机 facade，不是 backend
+        .workspace_roots()
+        .map(|roots| roots.into_vec())
+        .unwrap_or_default()
+}
+```
+
+**所以这一步不是「暴露已有实现」，是「让调用方改走 backend」。**
+两件事都要做：把方法加进 trait，把 `AgentBridge::workspace_roots`
+改成经 `block_on_backend` 调 `self.backend.workspace_roots(...)`。
 
 ### 4.2 `change_directory` 分两路
 

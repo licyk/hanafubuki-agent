@@ -269,14 +269,28 @@ pub async fn activate_recovered_session(
 
 - 协议层：`create_unconfigured_session`（`crates/kernel/src/service/session/create.rs:64`）
   就是「没有模型会话」，它也用 `UnavailableRecoveredModel`。
-- 界面层：`SessionOpened.setup_needed` 为真时，TUI 提示要先配置 Provider 和模型
-  （`crates/tui/src/chatwidget/replay.rs:57`）。
+- 界面层：`SessionOpened.setup_needed`（`crates/tui/src/chatwidget/replay.rs:57`）
+  已经把「还不能开始」传给了界面。
 
-所以第 3 级只需让「恢复时没模型」传到 `setup_needed: true`，
-人**打开就看见提示**，而不是发第一条消息才撞到错误。
+**但要与 `docs/tui-setup-flow.md` 的结论对齐**，否则两份会打架：
+
+那个文档把「没 Provider」与「有 Provider 没模型」拆成了两个判断，
+并且规定**后者不弹设置页，只在主界面给一条提示**。所以：
+
+| 恢复时的状态 | 界面该做什么 |
+| --- | --- |
+| 一个 Provider 都没有 | 进主界面 + 提示去配 Provider（**不是**直接弹 Providers 页，如果 `tui-setup-flow` 已合入） |
+| 有 Provider、没模型 | 进主界面 + 提示用 `/model` 选，或去设置中心 |
+
+也就是说，**`setup_needed` 这个字段在 `tui-setup-flow` 之后要被拆成两个**
+（`provider_missing` / `model_missing`）。第 3 级要传的是「哪种缺失」，
+不是一个笼统的 `true`。
+
+**实施顺序上这是一条硬约束**：`tui-setup-flow` 先合入，本节的第 3 级
+才有所指；反过来做会得到「恢复会话时又被弹到 Providers 页」。
 
 `open_loaded_session`（`query.rs:251`）构造 `AgentSessionOpenResult` 时，
-`setup_needed` 由调用方决定——确认它在「无模型会话」时是 true；
+`setup_needed` 由调用方决定——确认它在该为真的两种情况下确实为真；
 如果不是，这里要补。
 
 ---
