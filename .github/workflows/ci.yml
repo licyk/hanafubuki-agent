@@ -48,13 +48,8 @@ jobs:
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # A run takes 8 to 18 minutes, a cold macOS build alone about 10: a hang
-    # fails instead of holding the runner. 90 rather than 60 because the
-    # Windows leg needs it: its suite passed the 60-minute mark with no
-    # failing test — 128 of them each reported "over 60 seconds" there, while
-    # the same suite finishes here in 49 seconds. The TUI's tests each spawn a
-    # runtime, which costs far more on that runner.
-    timeout-minutes: 90
+    # A run takes 8 to 18 minutes, a cold macOS build alone about 10: a hang fails instead of holding the runner.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
