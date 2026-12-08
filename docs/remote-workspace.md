@@ -211,12 +211,27 @@ additional_roots: record.lineage.workspace.additional_roots.clone(),
 
 ### 4.3 标题栏与状态栏
 
-远端时显示**对端的**目录。`workspace_cwd()`
-（`crates/tui/src/agent_bridge/commands.rs:360`）已经取
-`workspace_roots().next()`，而 `Remote::workspace_roots`
-问的就是对端——所以这条大概率只要把 trait 暴露出来就自动对；
-但 `interface.rs` 传给 `ChatWidget` 的 `options.directory`
-是启动参数，需要确认界面用的是哪一个。
+远端时应显示**对端的**目录。**已查清界面现在读的是什么**：
+
+| 显示处 | 读的字段 | 来源 |
+| --- | --- | --- |
+| 顶部框的 `directory:` | `ChatWidget.directory`（`chatwidget/replay.rs:64`） | 启动参数，`/cd` 时更新 |
+| 状态栏的 `current-dir` | `appearance.directory`（`crates/tui/src/appearance/mod.rs:481`） | 启动参数，**从不更新** |
+
+两个都是从**启动参数**来的，与 backend 无关——所以远端连接后，
+它们显示的都是**本机**目录。这正是 `docs/tui-header-stale.md` 3.4 节的另一半。
+
+`workspace_cwd()`（`crates/tui/src/agent_bridge/commands.rs:360`）虽然已经取
+`workspace_roots().next()`、而 `Remote::workspace_roots` 问的正是对端，
+但**它不参与渲染**——所以「把 trait 暴露出来就自动对」不成立，
+还要让界面改读这个值。
+
+**因此 4.3 的正确做法**：
+
+1. 把 `workspace_roots` 提到 `AgentBackend`（4.1 已列）。
+2. 界面在远端时用 `workspace_cwd()` 的值渲染，而不是启动参数。
+3. `appearance.directory` 与 `ChatWidget.directory` 合一，
+   避免两个来源（见 `docs/tui-header-stale.md` 3.4）。
 
 ### 4.4 已决定：删掉 `initialize.cwd`
 

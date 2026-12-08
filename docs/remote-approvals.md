@@ -173,21 +173,96 @@ TUI 侧的机制**都已经存在**，缺的是把它们接起来：
    stdout 的事件流 JSON 不被任何非事件文本污染。
 4. **内嵌**：宿主提供异步决策器时同样生效；不提供时仍是拒绝，
    且 `crates/agent/tests/remote_service.rs` 的现有断言不变。
-5. **提问**：把 `user_questions` 接上同一条通道（默认是否改为 `true`
-   需要单独判断——见第七节）。
+5. **提问**：把 `user_questions` 接上同一条通道（见第七节已定的判据）。
 
-## 七、需要决定的事
+## 七、已决定：能力声明跟着「有没有人回答」走
 
-1. **`user_questions` 的默认值要不要改成 `true`？**
-   现在是 `false`，所以对端不问。改成 `true` 后，一个没有回答者的客户端
-   会让对端的提问被取消（`sink.rs:185` 的 `cancel` 路径），
-   可能比「不问」更糟。建议：**保持默认 `false`**，
-   由使用方式在接上回答者之后再打开。
-2. **`approval_requests` 的默认值**：现在是 `true`，与内建的拒绝决策器
-   组合出「问但永远拒绝」。改造后它应该跟着「有没有真决策器」走，
-   而不是固定在配置里。
-3. **审批浮层如何标注「对端」**：建议在标题里带对端地址，
-   避免人以为是本机的命令。
+先说清目标，因为它决定了下面三条：**TUI 连着对端时，审批要弹出来让人按键，
+提问也要能问到人——而不是全都拒绝。** 任务要求的是这个，
+`RejectAll` 只是「没有人在看」时的兜底。
+
+TUI 侧的三个前提已经都在，缺的只是把远端的请求接到它们上面：
+
+| 能力 | TUI 现状 |
+| --- | --- |
+| 审批浮层 | 已有（`crates/tui/src/bottom_pane/approval_overlay.rs`） |
+| 提问 UI | 已有（`crates/tui/src/bottom_pane/form`、`chatwidget` 的提问处理） |
+| 回送对端 | 已有（`backend/remote/mod.rs` 的 `resolve_approval` 与 `resolve_user_input`） |
+
+### 7.1 两条服务端路径的代价不对称（这是判据的来源）
+
+客户端不声明某项能力时，服务端的处理**完全不同**：
+
+```rust
+// 审批未声明（crates/app-server/src/sink.rs:143）
+if !capabilities.approval_requests {
+    self.refuse(session_id, event, request);   // 立刻拒绝，回合继续
+    return;
+}
+
+// 提问未声明（crates/app-server/src/sink.rs:181）
+if !capabilities.user_questions {
+    self.cancel(session_id, event);            // 取消整个回合
+    return;
+}
+```
+
+审批不声明 = 那一个操作失败；**提问不声明 = 整个回合死掉**。
+
+所以「有回答者」与「没有回答者」必须用不同的声明，不能一刀切。
+
+### 7.2 三条定案
+
+**1. `user_questions` 的默认值保持 `false`，但 TUI 的实例声明 `true`。**
+
+默认 `false` 的理由是「默认没有回答者」——此时声明 `true` 会让对端每次
+想问问题就把整个回合取消掉（7.1 的第二条路径），比不问更糟。
+
+但 **TUI 接上提问 UI 之后，它自己的实例必须声明 `true`**——
+那正是本任务要达成状态：人看得见，就能答。这不是「不支持提问」，
+是「没有人在看时不要声称能答」。
+
+**2. `approval_requests` 不再由配置固定，跟着决策器走。**
+
+现在 `initialize` 报的是静态配置（`crates/plugin-remote/src/connection.rs:256`）：
+
+```rust
+capabilities: ClientCapabilities {
+    approval_requests: config.approval_requests,
+    user_questions: config.user_questions,
+},
+```
+
+`true` + `RejectAll` 的组合等于「告诉对端可以问我，然后每次都说不」——
+既多一次往返，又不诚实。
+
+改造后：`remote_plugin(decider, answerer)` 收到什么决策器就声明什么能力。
+
+| 决策器 | 声明 | 服务端行为 |
+| --- | --- | --- |
+| `RejectAll`（内建、`exec`、工具） | `false` | 本地拒绝，回合继续，少一次往返 |
+| TUI 的（浮层） | `true` | 请求发过来，人按键 |
+| 宿主自己的 | 跟随宿主的实现 | |
+
+**这比「加一个配置项」更小**：那个配置项本身就该消失，
+因为它有机会与实际情况不符（`true` 却没有真决策器）。
+
+**3. 审批浮层要标明「这是对端的」——但不给公共类型加字段。**
+
+浮层的 `ApprovalRequest`（`crates/approval/src/model.rs:428`）与远端的
+（`crates/plugin-remote/src/event.rs:81`）是**两个不同的类型**，
+接线上本来就要做一次转换（远端的 `action` 是未解析的 `serde_json::Value`）。
+
+所以标注放在转换点，用已有的 `backend.label()`（`"remote <url>"`）
+拼进浮层的标题/说明：
+
+```rust
+format!("This is the peer's approval ({})", self.backend.label())
+```
+
+**不要**为这一个场景给公共的 `ApprovalRequest` 加字段——它服务本机与远端
+两种审批，改公共类型不划算。而且既然真要弹给人看，
+人必须知道那是**另一台机器**上的命令。
 
 ## 八、交付顺序
 

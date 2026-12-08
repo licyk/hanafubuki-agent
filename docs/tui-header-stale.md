@@ -133,12 +133,23 @@ if let Some(directory) = reply.working_directory() {
 
 ### 3.4 状态栏的 current-dir 为什么也没变
 
-`/cd` 之后状态栏的 `current-dir` 仍是旧值。`self.directory` 被更新了，
-但 `sync_status_line` 没有被调用。修 3.2 时一并补一次 `self.sync_status_line()`。
+**已查清，原因是两个 `directory` 字段，不是一个。**
 
-**注意**：`commands.rs:277` 之后紧接着是
-`if let Some(command) = commands::session_reply_command(&reply)`，
-它会走 `on_session_reply` 并可能自己同步。加之前先确认不是重复调用。
+| 字段 | 谁在用 | `/cd` 后 |
+| --- | --- | --- |
+| `ChatWidget.directory`（`chatwidget/mod.rs:65`） | 传给下一个会话的头部 | 被更新（`commands.rs:277`） |
+| `appearance.directory`（`crates/tui/src/appearance/mod.rs:481`） | **状态栏的 `current-dir`** | **从不更新** |
+
+`appearance.directory` 只在构造时由启动参数给定（`interface.rs:171` 的
+`Appearance::new(&preferences, options.directory.clone())`），
+整个 `crates/tui/src/chatwidget/` 里没有任何地方在 `/cd` 之后改它——
+没有 setter，也没有 `appearance.apply` 转发。
+
+所以状态栏不是「没触发重绘」，而是**读的就是另一个从未变过的值**。
+
+修法：要么让 `ChatWidget.directory` 成为唯一来源（状态栏改读它），
+要么在 `/cd` 时同时更新 `appearance.directory`。
+**前者更好**：一个值只有一个来源，不会再分叉。
 
 ## 四、本地模式与远程模式
 
