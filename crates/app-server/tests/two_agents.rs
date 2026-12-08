@@ -7,6 +7,7 @@
 //! network works across two instances. The SSH forward the deployment uses is
 //! checked by `plugin-remote`'s own tunnel suite.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -144,9 +145,16 @@ async fn changing_the_directory_of_a_peer_session_moves_it_there() {
         .await
         .expect("the peer's roots are readable");
 
-    // A directory that exists on the peer: its own data directory, which is
-    // created whether or not a project lives there.
-    let target = std::env::temp_dir().join(format!(
+    // A directory that exists on the peer, made beside a root the peer has
+    // already resolved. A path of this process's own — `temp_dir()` — would
+    // read back differently: the peer resolves what it adopts, so macOS turns
+    // `/var/...` into `/private/var/...` and Windows drops the verbatim
+    // prefix. Building the name under a resolved root keeps this assertion
+    // about the move rather than about that difference.
+    let before_roots: hanafubuki_agent_app_server_protocol::payload::FsRootsResult =
+        serde_json::from_value(before.clone()).expect("a roots answer");
+    let beside = before_roots.roots.first().expect("the peer has a root");
+    let target = Path::new(beside).join(format!(
         "hanafubuki-peer-cd-{}-{}",
         std::process::id(),
         session
@@ -168,11 +176,8 @@ async fn changing_the_directory_of_a_peer_session_moves_it_there() {
     );
     let roots: hanafubuki_agent_app_server_protocol::payload::FsRootsResult =
         serde_json::from_value(after).expect("a roots answer");
-    assert_eq!(
-        roots.roots.first().map(String::as_str),
-        Some(target.to_string_lossy().as_ref()),
-        "{roots:?}"
-    );
+    let reported = roots.roots.first().expect("a root came back");
+    assert_eq!(reported.as_str(), target.to_string_lossy(), "{roots:?}");
     let _ = std::fs::remove_dir_all(&target);
 
     driving.shutdown().await.ok();
