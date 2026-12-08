@@ -24,6 +24,11 @@ pub(crate) type Stream = UnixStream;
 pub(crate) struct Listener(UnixListener);
 
 pub(crate) async fn prepare_private_socket_directory(socket_dir: &Path) -> IoResult<()> {
+    // The caller passes a rendezvous path, not a tree: a nested default under a
+    // runtime directory a fresh login has not made yet still has to be usable.
+    if let Some(parent) = socket_dir.parent() {
+        fs::create_dir_all(parent).await?;
+    }
     let mut dir_builder = fs::DirBuilder::new();
     dir_builder.mode(SOCKET_DIR_MODE);
     match dir_builder.create(socket_dir).await {

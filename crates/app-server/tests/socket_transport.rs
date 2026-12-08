@@ -144,3 +144,29 @@ fn the_default_path_is_a_named_socket_under_the_runtime_directory() {
         path.display()
     );
 }
+
+/// That default is nested inside a runtime directory a fresh login has not made
+/// yet, so the directory has to be created by whatever also secures it: one
+/// made first would only inherit its parent's, which is not this user's alone.
+#[tokio::test]
+async fn a_nested_socket_directory_is_made_private_with_its_ancestors() {
+    let root =
+        std::env::temp_dir().join(format!("hanafubuki-socket-nested-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let directory = root.join("hanafubuki-agent");
+    let path = directory.join("app-server.sock");
+    let listening = listen(path.clone(), serve_initialize)
+        .await
+        .expect("the socket is bound");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&directory)
+            .expect("the directory exists")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700, "the directory is {mode:o}, not 0700");
+    }
+    listening.stop();
+    let _ = std::fs::remove_dir_all(&root);
+}

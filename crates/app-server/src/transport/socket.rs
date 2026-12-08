@@ -49,15 +49,10 @@ where
     Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
 {
     if let Some(directory) = path.parent() {
-        // A daemon's runtime directory may not exist yet — a fresh login, or
-        // an `XDG_RUNTIME_DIR` a caller made for one command — and the socket
-        // cannot be bound inside a directory that is not there.
-        if let Err(error) = std::fs::create_dir_all(directory) {
-            return Err(format!(
-                "the directory {} could not be created: {error}",
-                directory.display()
-            ));
-        }
+        // The directory is `prepare_private_socket_directory`'s to create, with
+        // the ancestors it needs: on Windows its DACL has to be in place at the
+        // moment it is created, and one made here first would only inherit its
+        // parent's — which `prepare` then refuses, having no way to repair it.
         hanafubuki_agent_local_socket::prepare_private_socket_directory(directory)
             .await
             .map_err(|error| {
