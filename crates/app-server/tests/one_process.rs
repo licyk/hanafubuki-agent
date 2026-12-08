@@ -113,6 +113,48 @@ struct Client {
 }
 
 impl Client {
+    /// The handshake every connection opens with.
+    async fn initialize(&mut self) {
+        let initialized = self
+            .call(
+                method::METHOD_INITIALIZE,
+                serde_json::to_value(InitializeParams {
+                    cwd: String::new(),
+                    protocol_version: PROTOCOL_VERSION,
+                    capabilities: ClientCapabilities::default(),
+                    client_info: None,
+                })
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(initialized["serverInfo"]["name"], "hanafubuki-agent");
+    }
+
+    /// Waits until the turn of `session_id` ends, and answers with the event
+    /// that ended it.
+    async fn turn_ends(&mut self, session_id: u64) -> SessionEventParams {
+        loop {
+            let event = self
+                .next_event(session_id)
+                .await
+                .expect("the turn reports its events");
+            let kind = event.event["kind"]["type"].as_str().unwrap_or_default();
+            if matches!(kind, "turn_cancelled" | "turn_failed") {
+                panic!("the turn ended as {kind}: {}", event.event);
+            }
+            if kind == "turn_completed" {
+                return event;
+            }
+        }
+    }
+
+    async fn shutdown(&mut self) {
+        let _ = self
+            .call(method::METHOD_SHUTDOWN, serde_json::json!({}))
+            .await;
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         self.next += 1;
         let id = RequestId::Number(self.next);
@@ -279,4 +321,129 @@ async fn one_process_drives_a_real_turn_through_the_protocol() {
     let _ = tokio::time::timeout(Duration::from_secs(30), serving).await;
     let _ = TEST_SHUTDOWN_DEADLINE;
     hanafubuki_agent::test_support::shutdown_service(service).await;
+}
+
+/// A server that is a new process over the same data directory finds the
+/// sessions the one before it left: `session/resume` loads one from the
+/// disk, and says whether it came back with a model to run a turn with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_server_resumes_the_sessions_of_the_process_before_it() {
+    let server = hanafubuki_agent::test_support::FakeServer::start(vec![
+        (assistant_events("Before the restart."), Duration::ZERO),
+        (assistant_events("After the restart."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths, config) =
+        service_with_host("app-server-restart", test_host, |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+            config.set_plugin_disabled("titles", true).unwrap();
+        });
+    service.start_plugins().await;
+
+    let peer = hanafubuki_agent_app_server::transport::memory::carrier();
+    let mut app_server = AppServer::new(
+        Arc::new(service.clone()),
+        AppServerOptions {
+            server: hanafubuki_agent_app_server_protocol::payload::ServerInfo {
+                name: "hanafubuki-agent".into(),
+                version: "0.0.0".into(),
+            },
+        },
+    );
+    tokio::spawn(async move { app_server.serve(peer.carrier).await });
+    let mut client = Client {
+        to_server: peer.to_server,
+        from_server: peer.from_server,
+        next: 0,
+        events: Vec::new(),
+    };
+    client.initialize().await;
+    let created: SessionCreateResult = serde_json::from_value(
+        client
+            .call(method::METHOD_SESSION_CREATE, serde_json::json!({}))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    client
+        .call(
+            method::METHOD_SESSION_PROMPT,
+            serde_json::json!({
+                "sessionId": created.session_id,
+                "contentBlocks": [{ "type": "text", "text": "Before?" }],
+            }),
+        )
+        .await
+        .unwrap();
+    client.turn_ends(created.session_id).await;
+    client.shutdown().await;
+    hanafubuki_agent::test_support::shutdown_service(service).await;
+
+    // A second Agent over the same storage, as a new process has: nothing
+    // of the first one's memory is here.
+    let restarted =
+        hanafubuki_agent::test_support::reopen_service(config, test_host(&paths), &paths);
+    let peer = hanafubuki_agent_app_server::transport::memory::carrier();
+    let mut app_server = AppServer::new(
+        Arc::new(restarted.clone()),
+        AppServerOptions {
+            server: hanafubuki_agent_app_server_protocol::payload::ServerInfo {
+                name: "hanafubuki-agent".into(),
+                version: "0.0.0".into(),
+            },
+        },
+    );
+    tokio::spawn(async move { app_server.serve(peer.carrier).await });
+    let mut client = Client {
+        to_server: peer.to_server,
+        from_server: peer.from_server,
+        next: 0,
+        events: Vec::new(),
+    };
+    client.initialize().await;
+    let resumed = client
+        .call(
+            method::METHOD_SESSION_RESUME,
+            serde_json::json!({ "sessionId": created.session_id }),
+        )
+        .await
+        .expect("a session on the disk is resumable by the process after it");
+    assert_eq!(
+        resumed["hasModel"], true,
+        "its own Provider is still configured: {resumed}"
+    );
+    assert_eq!(resumed["snapshot"]["model"], "fixture-model", "{resumed}");
+
+    // And it continues to work: a turn on the resumed session runs here.
+    client
+        .call(
+            method::METHOD_SESSION_PROMPT,
+            serde_json::json!({
+                "sessionId": created.session_id,
+                "contentBlocks": [{ "type": "text", "text": "After?" }],
+            }),
+        )
+        .await
+        .unwrap();
+    let mut saw_text = false;
+    loop {
+        let event = client
+            .next_event(created.session_id)
+            .await
+            .expect("the resumed turn reports its events");
+        let kind = event.event["kind"]["type"].as_str().unwrap_or_default();
+        saw_text |= event.event.to_string().contains("After the restart.");
+        if kind == "turn_completed" {
+            break;
+        }
+        if matches!(kind, "turn_cancelled" | "turn_failed") {
+            panic!("the resumed turn ended as {kind}: {}", event.event);
+        }
+    }
+    assert!(
+        saw_text,
+        "the resumed session ran a turn and answered in it"
+    );
+    client.shutdown().await;
+    hanafubuki_agent::test_support::shutdown_service(restarted).await;
 }

@@ -1,4 +1,5 @@
-use super::AgentApplicationService;
+use super::{configured_model_facts, resolve_session_provider, AgentApplicationService};
+use crate::{model_api_protocol, ResolvedAgentProvider};
 use hanafubuki_agent_kernel::{
     AgentError, AgentEventBatch, AgentEventSequence, AgentSessionId, AgentSessionListRequest,
     AgentSessionOpenResult, AgentSessionPage, AgentSessionRuntimeSnapshot, AgentToolCallDisplay,
@@ -35,16 +36,98 @@ impl AgentApplicationService {
         self.core.list_sessions_page(request)
     }
 
+    /// `session_id` with its latest transcript. A session this process has
+    /// not loaded — one whose process is gone — is activated first, so that
+    /// opening it is what makes it continue to work: reading its history
+    /// without doing so left a session that showed everything and failed at
+    /// its first turn.
     pub fn open_session(
         &self,
         session_id: AgentSessionId,
         page_size: usize,
     ) -> Result<AgentSessionOpenResult, AgentError> {
+        if !self.core.is_session_loaded(session_id) {
+            if let Err(error) = self.activate_recovered_session(session_id) {
+                // The session is opened as it was before recovery existed,
+                // and its first turn says what is wrong: more than an
+                // interface that cannot show the conversation at all.
+                log::warn!("Agent session {session_id} was not recovered: {error}");
+            }
+        }
         self.core.open_session(session_id, page_size)
     }
 
     pub(super) fn activate_session(&self, session_id: AgentSessionId) -> Result<(), AgentError> {
         self.core.activate_session(session_id)
+    }
+
+    /// Loads `session_id` and gives it a transport, so a session whose
+    /// process is gone can be opened, read and continued. Its own Provider
+    /// serves it while that one still exists and is enabled; otherwise the
+    /// configured default does. With neither, the session loads with no
+    /// model — the state the interface already reports as needing one — and
+    /// `false` comes back.
+    ///
+    /// What this does not do: it does not probe the credential (a network
+    /// failure must not fail a recovery, and an expired token says so at the
+    /// first real turn), and it does not write the transport's Provider back
+    /// into the session: the record keeps the Provider it was created with,
+    /// so it is served by it again once that one returns.
+    ///
+    /// Synchronous on purpose: every caller reaches it from an interface
+    /// loop or a protocol handler that cannot await, and the work it does is
+    /// the blocking kind (a history read, and the kernel's own blocking
+    /// phases).
+    pub fn activate_recovered_session(&self, session_id: AgentSessionId) -> Result<bool, String> {
+        let config = self
+            .recovered_session_config(session_id)
+            .map_err(|error| error.to_string())?;
+        let Some((resolved, provider_id)) = self.recovered_session_provider(&config) else {
+            self.activate_session(session_id)
+                .map_err(|error| error.to_string())?;
+            return Ok(false);
+        };
+        let protocol = model_api_protocol(resolved.definition.protocol);
+        let configured_facts = configured_model_facts(
+            &resolved.definition,
+            resolved.policy.context_window_tokens,
+            &config.model,
+        );
+        self.core
+            .activate_model_session(
+                protocol,
+                &resolved.definition.base_url,
+                resolved.credential,
+                resolved.headers,
+                hanafubuki_agent_kernel::ModelRetryPolicy::default(),
+                resolved.policy.compaction_capability,
+                configured_facts,
+                session_id,
+            )
+            .map_err(|error| error.to_string())?;
+        log::info!(
+            "Agent session {session_id} recovered on Provider {provider_id} for its next turn"
+        );
+        Ok(true)
+    }
+
+    /// The configuration `session_id` records, read from the history store.
+    fn recovered_session_config(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<hanafubuki_agent_kernel::AgentSessionConfig, AgentError> {
+        self.core.recovered_session_config(session_id)
+    }
+
+    /// The Provider that serves `config`, as a recovered session takes it:
+    /// the session's own while it is still configured and enabled, else the
+    /// default one.
+    fn recovered_session_provider(
+        &self,
+        config: &hanafubuki_agent_kernel::AgentSessionConfig,
+    ) -> Option<(ResolvedAgentProvider, String)> {
+        let registry = self.config.providers().ok()?;
+        resolve_session_provider(&registry, &config.provider_id)
     }
 
     /// Prepares `session_id` for a model operation. Every turn, plan

@@ -53,6 +53,7 @@ mod pipeline;
 mod plugin_faults;
 mod plugin_host;
 mod quarantine;
+mod recovery;
 mod restart;
 mod session_workspaces;
 mod sessions;

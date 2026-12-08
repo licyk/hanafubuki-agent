@@ -326,10 +326,13 @@ pub trait AgentBackend: Send + Sync {
     ) -> BackendFuture<'_, ()>;
     fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()>;
 
-    /// Loads the session so it can be read: one the Agent has not touched
-    /// since it started is on disk. On a peer this is `session/resume`, which
-    /// is also what makes the session this connection's.
-    fn load_session(&self, session_id: AgentSessionId, page_size: usize) -> BackendFuture<'_, ()>;
+    /// Loads the session so it can be read and continued: one the Agent has
+    /// not touched since it started is on disk. On a peer this is
+    /// `session/resume`, which is also what makes the session this
+    /// connection's. `false` when the session came back with no model to run
+    /// a turn with, which the interface reports as needing one chosen.
+    fn load_session(&self, session_id: AgentSessionId, page_size: usize)
+        -> BackendFuture<'_, bool>;
 
     /// One page of the driven Agent's sessions, which the resume picker
     /// lists.

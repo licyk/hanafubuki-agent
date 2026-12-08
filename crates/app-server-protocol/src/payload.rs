@@ -110,6 +110,11 @@ pub struct SessionResumeResult {
     pub events: Vec<serde_json::Value>,
     /// The sequence the next event will carry.
     pub next_sequence: u64,
+    /// Whether the session has a model to run its next turn with. A session
+    /// recovered from the disk of a process that is gone takes its own
+    /// Provider's, else the default one's; `false` when neither is there,
+    /// which is the state the client reports as needing a model chosen.
+    pub has_model: bool,
 }
 
 /// `session/list`: which sessions to read, and how many.

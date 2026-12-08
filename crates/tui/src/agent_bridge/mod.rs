@@ -41,6 +41,7 @@ mod permissions;
 mod plugins;
 mod providers;
 mod recent_messages;
+mod recovery;
 mod remote_session;
 mod replay;
 mod review;
@@ -74,9 +75,7 @@ pub(crate) use catalog::{CatalogCall, CatalogOutcome, CatalogReply};
 pub(crate) use center_reads::{
     CenterJob, CenterRead, CenterReader, Exchange, LiveSession, RootsRead, Waiting,
 };
-pub(crate) use commands::{
-    setup_needed, with_model, RoleChoices, SetupNeeded, StatusReport, MODEL_NOT_CHOSEN,
-};
+pub(crate) use commands::{with_model, RoleChoices, StatusReport};
 pub(crate) use effort::{EffortCall, EffortChoices};
 pub(crate) use events::StatusSink;
 use events::{DiscardSink, EventSink};
@@ -86,6 +85,7 @@ pub(crate) use mcp::{McpCall, McpReply};
 pub(crate) use permissions::DeniedAction;
 pub(crate) use plugins::{PluginsCall, PluginsDone, PluginsReply, PluginsState};
 pub(crate) use providers::ProviderModels;
+pub(crate) use recovery::{setup_needed, SetupNeeded, MODEL_NOT_CHOSEN};
 pub(crate) use replay::{OlderTranscript, OpenedSession, ReplayedItem};
 pub(crate) use review::{ReviewCall, ReviewEnd, ReviewReply};
 pub(crate) use sessions::{ExportDestination, SessionCall, SessionReply};

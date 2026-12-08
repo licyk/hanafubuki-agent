@@ -165,6 +165,34 @@ impl AgentService {
         self.ensure_session_loaded(session_id, Arc::new(UnavailableRecoveredModel))
     }
 
+    /// Whether this process has `session_id` in memory. A session on disk
+    /// and not in memory is one whose process is gone: it needs a
+    /// transport before it can run a turn, which `activate_session` and
+    /// `activate_model_session` give it.
+    pub fn is_session_loaded(&self, session_id: AgentSessionId) -> bool {
+        self.inner.sessions.contains(session_id)
+    }
+
+    /// The Provider and model `session_id` recorded, read from memory or,
+    /// when this process has not loaded it, from the history store. It is
+    /// what decides which Provider serves a recovered session, so it is
+    /// read before the session is loaded with any transport.
+    pub fn recovered_session_config(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<AgentSessionConfig, AgentError> {
+        if let Ok(cell) = self.session(session_id) {
+            let record = cell.lock_after_persistence_blocking()?;
+            return Ok(record.settings.config.clone());
+        }
+        let persisted = self
+            .inner
+            .history_store
+            .load_runtime_state(session_id)
+            .map_err(history_store_error)?;
+        Ok(persisted.config)
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "independent inputs that a parameter struct would only regroup"

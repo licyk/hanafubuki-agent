@@ -614,7 +614,11 @@ impl AgentBackend for Remote {
         Box::pin(async move { service.unwatch(&watch_id).await })
     }
 
-    fn load_session(&self, session_id: AgentSessionId, _page_size: usize) -> BackendFuture<'_, ()> {
+    fn load_session(
+        &self,
+        session_id: AgentSessionId,
+        _page_size: usize,
+    ) -> BackendFuture<'_, bool> {
         let service = self.service.clone();
         let peer = self.peer_of(session_id);
         Box::pin(async move {
@@ -623,7 +627,15 @@ impl AgentBackend for Remote {
             // re-broadcast here — the transcript read next is the whole of
             // what the interface shows — and the watermark it leaves behind
             // is where a later reconnect resumes from.
-            service.resume_from(peer?, None).await.map(|_| ())
+            let answer = service.resume_from(peer?, None).await?;
+            // A session recovered on the peer may have no Provider of its
+            // own left and no default to fall back to. That is the same
+            // state as a local one, so it reaches the interface the same
+            // way: needing a model chosen.
+            Ok(answer
+                .get("hasModel")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true))
         })
     }
 

@@ -36,6 +36,29 @@ impl AgentApplicationService {
     }
 }
 
+/// The Provider that serves a session recorded with `recorded_provider_id`, in the order
+/// a recovered session takes it: the session's own Provider while that one
+/// is still configured and enabled, else the default one. `None` when
+/// neither resolves, which is a session with no model — the state the
+/// interface reports as needing one chosen.
+///
+/// The second half is the Provider's id, which is the session's own or the
+/// default's. Availability is the whole judgement: nothing here sends a
+/// request, so a token that has expired does not stop a session from
+/// loading; it says so at the first turn, which is where the person can act
+/// on it.
+pub(crate) fn resolve_session_provider(
+    registry: &AgentProviderRegistrySettings,
+    recorded_provider_id: &str,
+) -> Option<(ResolvedAgentProvider, String)> {
+    if let Ok(resolved) = resolve_settings_provider(registry, recorded_provider_id) {
+        return Some((resolved, recorded_provider_id.to_string()));
+    }
+    let default = registry.default_provider_id.clone()?;
+    let resolved = resolve_settings_provider(registry, &default).ok()?;
+    Some((resolved, default))
+}
+
 /// The enabled Provider `provider_id` of `registry`, with the global model
 /// policy applied.
 pub(crate) fn resolve_settings_provider(

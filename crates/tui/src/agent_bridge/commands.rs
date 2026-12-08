@@ -8,52 +8,22 @@
 use std::path::PathBuf;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentProviderRegistrySnapshot,
-    AgentResumeCwd, AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest,
-    AgentSessionMode, AgentSessionModelSelectionRequest, AgentSessionPage,
-    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
-    AgentTuiPreferences, AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
+    AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentResumeCwd, AgentSessionId,
+    AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode,
+    AgentSessionModelSelectionRequest, AgentSessionPage, AgentSessionRuntimeSnapshot,
+    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, AgentTuiPreferences,
+    AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
 };
 
 use super::{
-    replay, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem, TurnUpdate,
+    replay, setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
+    SetupNeeded, TurnUpdate,
 };
 use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
 
 /// How many of a reopened session's latest transcript items are replayed,
 /// and how many more each earlier page holds.
 pub(super) const REPLAYED_ITEMS: usize = 200;
-
-/// What a first message still lacks, each absence sending the person
-/// somewhere else: a Provider is added in the settings center's Providers,
-/// a model is chosen with `/model` (or by the model policy, which the
-/// sessions created afterwards take).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SetupNeeded {
-    /// No default Provider: the Providers page is the only place to add one.
-    pub(crate) provider: bool,
-    /// A Provider, but no model for the first turn: `/model` chooses one.
-    pub(crate) model: bool,
-}
-
-/// What the interface still needs set up before a session can run a turn.
-pub(crate) fn setup_needed(
-    registry: &AgentProviderRegistrySnapshot,
-    model_override: bool,
-) -> SetupNeeded {
-    let provider = registry.default_provider_id.is_none();
-    SetupNeeded {
-        provider,
-        // `-m` gives the session its model, so the policy's being empty
-        // does not stand in the way.
-        model: !provider && !model_override && registry.model_policy.model.trim().is_empty(),
-    }
-}
-
-/// What the person is told when a Provider is there but no model is: the
-/// two ways to choose one do different things.
-pub(crate) const MODEL_NOT_CHOSEN: &str = "No model is chosen yet. Pick one with `/model`, \
- or set the model policy in the settings center.";
 
 /// What `/role` offers: the usable roles, by name with their
 /// descriptions, and the session's (`None` for `default`).
@@ -517,20 +487,23 @@ impl AgentBridge {
         // this machine's does.
         // This machine's Agent opens a session through the facade, which is
         // one call and loads it; a peer is asked to resume it, then read.
-        let mut opened = if !self.backend.is_remote() {
-            self.agent
+        let (mut opened, has_model) = if !self.backend.is_remote() {
+            let opened = self
+                .agent
                 .open_session(session_id, self.page_size)
-                .map_err(|error| format!("the session was not opened: {error}"))?
+                .map_err(|error| format!("the session was not opened: {error}"))?;
+            let has_model = !opened.runtime.model.is_empty();
+            (opened, has_model)
         } else {
             let backend = self.backend.clone();
             let page_size = self.page_size;
-            let (transcript, runtime) =
+            let (transcript, runtime, has_model) =
                 super::workspace::block_on_backend(&self.agent, move || async move {
                     // A session the Agent has not touched since it started is on
                     // disk, and reading it before it is loaded fails; this is the
                     // load. On a peer it is `session/resume`, which is also what
                     // makes the session this connection's.
-                    backend.load_session(session_id, page_size).await?;
+                    let has_model = backend.load_session(session_id, page_size).await?;
                     let page = backend
                         .transcript_page(AgentTranscriptPageRequest {
                             session_id,
@@ -541,16 +514,17 @@ impl AgentBridge {
                         })
                         .await?;
                     let runtime = backend.read_snapshot(session_id).await?;
-                    Ok((page, runtime))
+                    Ok((page, runtime, has_model))
                 })
                 .map_err(|error| format!("the session was not opened: {error}"))?;
             let next_event_sequence = runtime.next_event_sequence;
-            hanafubuki_agent::AgentSessionOpenResult {
+            let opened = hanafubuki_agent::AgentSessionOpenResult {
                 runtime,
                 through_revision: transcript.through_revision,
                 transcript,
                 next_event_sequence,
-            }
+            };
+            (opened, has_model)
         };
         let side = opened.runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
         if side {
@@ -573,7 +547,14 @@ impl AgentBridge {
             model: opened.runtime.model.clone(),
             mode: opened.runtime.mode,
             transcript: replay::transcript(&self.agent, items),
-            setup_needed: SetupNeeded::default(),
+            // A session that came back from the disk of a process that is
+            // gone has no transport of its own; with no default Provider to
+            // give it one, the header says a model is needed, as the same
+            // state does before a first message.
+            setup_needed: SetupNeeded {
+                provider: false,
+                model: !has_model,
+            },
             older: opened
                 .transcript
                 .older_cursor

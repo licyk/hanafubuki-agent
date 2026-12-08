@@ -626,11 +626,19 @@ impl AgentBackend for Local {
         Box::pin(async move { Ok(()) })
     }
 
-    fn load_session(&self, session_id: AgentSessionId, page_size: usize) -> BackendFuture<'_, ()> {
-        // The facade's own open: it loads the session and reads the page the
-        // caller is about to ask for.
+    fn load_session(
+        &self,
+        session_id: AgentSessionId,
+        page_size: usize,
+    ) -> BackendFuture<'_, bool> {
+        // The facade's own open: it activates a session whose process is
+        // gone, reads the page the caller is about to ask for, and says
+        // whether the session came back with a model.
         let result = self.agent.open_session(session_id, page_size);
-        Box::pin(async move { result.map(|_| ()).map_err(|error| error.to_string()) })
+        Box::pin(async move {
+            let opened = result.map_err(|error| error.to_string())?;
+            Ok(!opened.runtime.model.is_empty())
+        })
     }
 
     fn list_sessions(

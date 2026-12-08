@@ -218,6 +218,53 @@ impl AppServer {
         self.hold(edited.session.id);
         to_value(edited)
     }
+
+    pub(super) fn resume(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionResumeParams = decode(params)?;
+        let session_id = AgentSessionId::new(params.session_id);
+        // A session the server does not have in memory may still be on disk
+        // from the process before this one; a session with no file at all is
+        // the client's mistake, and both are told apart by this call.
+        //
+        // The answer to `has_model` is what the client reports as needing a
+        // model, so it is part of the answer rather than a separate question.
+        let has_model = self
+            .agent
+            .activate_recovered_session(session_id)
+            .map_err(|error| {
+                RpcError::invalid_params(
+                    "sessionId",
+                    format!("no session {} to resume: {error}", params.session_id),
+                )
+            })?;
+        let snapshot = self.agent.snapshot(session_id).map_err(|error| {
+            RpcError::invalid_params(
+                "sessionId",
+                format!("no session {} to resume: {error}", params.session_id),
+            )
+        })?;
+        self.hold(session_id);
+        // What the client missed, so taking a session over and catching up is
+        // one call rather than three.
+        let after = params
+            .from_sequence
+            .map(hanafubuki_agent::AgentEventSequence::new);
+        let batch = self
+            .agent
+            .events_since(session_id, after)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let events = batch
+            .events
+            .into_iter()
+            .map(|event| serde_json::to_value(event).unwrap_or(Value::Null))
+            .collect();
+        to_value(SessionResumeResult {
+            snapshot: serde_json::to_value(snapshot).unwrap_or(Value::Null),
+            events,
+            next_sequence: batch.next_sequence.value(),
+            has_model,
+        })
+    }
 }
 
 /// A rename reports nothing a client has not asked for: the summary is the

@@ -43,7 +43,7 @@ use hanafubuki_agent_sandbox::{platform_default_mode, SandboxSettings};
 
 use crate::conversation_reader::{AgentConversationReader, ConversationMessage};
 use crate::model_discovery::ModelDiscovery;
-use crate::service::{configured_model_facts, resolve_settings_provider};
+use crate::service::{configured_model_facts, resolve_session_provider};
 use crate::{
     model_api_protocol, session_compaction_strategy, warn_unreachable_background_threshold,
 };
@@ -426,8 +426,19 @@ impl AgentSessionDriver {
             move || Ok::<_, String>((config.providers()?, config.settings()?)),
         )
         .await??;
-        let resolved = resolve_settings_provider(&registry, &snapshot.provider_id)?;
-        self.discovery.request(Some(&snapshot.provider_id));
+        // The session's own Provider while it is still configured and
+        // enabled, else the default one: a session whose Provider was
+        // removed keeps working on the default until its own comes back,
+        // and its record is not rewritten to say otherwise.
+        let (resolved, serving_provider) =
+            resolve_session_provider(&registry, &snapshot.provider_id).ok_or_else(|| {
+                format!(
+                    "Agent Provider {} and no default Provider to fall back to; \
+                     choose a model with /model",
+                    snapshot.provider_id
+                )
+            })?;
+        self.discovery.request(Some(&serving_provider));
         let strategy = session_compaction_strategy(
             &settings.compaction,
             snapshot.ephemeral,

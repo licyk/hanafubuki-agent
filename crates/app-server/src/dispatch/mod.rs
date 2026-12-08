@@ -355,39 +355,6 @@ impl AppServer {
         Ok(Value::Object(serde_json::Map::new()))
     }
 
-    fn resume(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
-        let params: SessionResumeParams = decode(params)?;
-        let session_id = AgentSessionId::new(params.session_id);
-        // A session this process does not have is the client's mistake, not a
-        // server failure: it names an id, and no such session is there.
-        let snapshot = self.agent.snapshot(session_id).map_err(|error| {
-            RpcError::invalid_params(
-                "sessionId",
-                format!("no session {} to resume: {error}", params.session_id),
-            )
-        })?;
-        self.hold(session_id);
-        // What the client missed, so taking a session over and catching up is
-        // one call rather than three.
-        let after = params
-            .from_sequence
-            .map(hanafubuki_agent::AgentEventSequence::new);
-        let batch = self
-            .agent
-            .events_since(session_id, after)
-            .map_err(|error| RpcError::internal(error.to_string()))?;
-        let events = batch
-            .events
-            .into_iter()
-            .map(|event| serde_json::to_value(event).unwrap_or(Value::Null))
-            .collect();
-        to_value(SessionResumeResult {
-            snapshot: serde_json::to_value(snapshot).unwrap_or(Value::Null),
-            events,
-            next_sequence: batch.next_sequence.value(),
-        })
-    }
-
     /// The session as this Agent has it: what a client reads after creating
     /// one, to fill a header without guessing.
     fn session_snapshot(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

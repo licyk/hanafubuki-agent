@@ -20,5 +20,6 @@ pub(crate) use contracts::{ResolvedAgentProvider, ResolvedModelPolicy};
 #[cfg(test)]
 use resolution::resolve_model_policy;
 pub(crate) use resolution::{
-    configured_model_facts, resolve_provider_definition, resolve_settings_provider,
+    configured_model_facts, resolve_provider_definition, resolve_session_provider,
+    resolve_settings_provider,
 };
