@@ -188,10 +188,12 @@ async fn a_tunnel_without_a_local_port_has_one_picked() {
     let ssh = script("picked-port");
     let client = service(&ssh, 8765, 0, 1);
 
-    let error = client.connect().await.expect_err("nothing serves there");
-    let state = client.tunnel_state().expect("the mode has a tunnel");
-    assert_eq!(state.phase, TunnelPhase::Failed, "{error}");
-
+    // What this asserts is that a port was picked and dialled; whether the
+    // probe then finds nothing is `a_forward_that_never_accepts_a_connection`,
+    // which fixes its port. A picked port is free when the kernel offers it
+    // and may be taken before ssh binds it — the window a real `ssh -L` has
+    // too — so the connect's outcome is not this test's subject.
+    let outcome = client.connect().await;
     let lines = starts("picked-port");
     assert_eq!(lines.len(), 1, "{lines:?}");
     let local_port = lines[0]
@@ -201,10 +203,15 @@ async fn a_tunnel_without_a_local_port_has_one_picked() {
         .and_then(|port| port.parse::<u16>().ok())
         .expect("the forward names a loopback port");
     assert_ne!(local_port, 0);
-    assert!(
-        error.contains(&format!("127.0.0.1:{local_port}")),
-        "{error}"
-    );
+    if let Err(error) = outcome {
+        // The failure names the port it gave up on, whichever way it ended.
+        assert!(
+            error.contains(&format!("127.0.0.1:{local_port}")),
+            "{error}"
+        );
+        let state = client.tunnel_state().expect("the mode has a tunnel");
+        assert_eq!(state.phase, TunnelPhase::Failed, "{error}");
+    }
 }
 
 /// A forward that never accepts a connection is an error naming the port,
