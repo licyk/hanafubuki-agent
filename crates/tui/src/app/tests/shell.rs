@@ -149,6 +149,11 @@ fn a_message_waits_for_the_command_and_esc_stops_one() {
     // Longer than the harness's wait: only Esc ends it in time.
     harness.type_and_submit("!sleep 120");
     harness.pump_until_screen_shows("Running sleep 120");
+    // Esc interrupts a running turn, and the row is drawn from the call's
+    // start: the turn must have begun before the key means this one.
+    harness.pump_until("the command's turn to start", |harness| {
+        harness.app.chat_widget.is_task_running()
+    });
     harness.key(KeyCode::Esc);
     harness.pump_until_turn_ends();
     let transcript = harness.transcript();
@@ -172,6 +177,9 @@ fn an_active_shell_command_can_be_interrupted_after_the_model_answers() {
     });
     harness.type_and_submit("!sleep 120");
     harness.pump_until_screen_shows("Running sleep 120");
+    harness.pump_until("the command's turn to start", |harness| {
+        harness.app.chat_widget.is_task_running()
+    });
     harness.server.hold.notify_one();
     harness.pump_until_screen_shows("Finished sampling.");
     assert!(harness.app.chat_widget.is_task_running());
