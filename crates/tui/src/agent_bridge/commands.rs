@@ -601,7 +601,17 @@ impl AgentBridge {
         let session_id = self
             .session_id
             .ok_or_else(|| "there is no session yet".to_string())?;
-        // The session is the driven Agent's, so it is read where it runs.
+        // The session is the driven Agent's, so it is read where it runs. This
+        // machine's Agent answers synchronously and is asked that way: the
+        // caller is the app loop, and a peer is the only case that needs the
+        // runtime. Blocking on it here is what left `/resume` hanging on
+        // Windows, where the same call never finished.
+        if !self.backend.is_remote() {
+            return self
+                .agent
+                .snapshot(session_id)
+                .map_err(|error| error.to_string());
+        }
         let backend = self.backend.clone();
         super::workspace::block_on_backend(&self.agent, move || async move {
             backend.read_snapshot(session_id).await
