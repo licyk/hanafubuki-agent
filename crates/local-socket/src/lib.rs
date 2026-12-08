@@ -12,6 +12,9 @@
 //! a caller. A rendezvous directory must be one only this user can reach
 //! ([`prepare_private_socket_directory`]), and on Windows the peer must be
 //! the same user and no more privileged ([`UnixStream::ensure_non_elevated_peer`]).
+//! A listener does not ask the second: its directory already bounds who
+//! reaches it, so the peer check is the client's, for a path it found itself
+//! rather than one it was given.
 
 #[cfg(unix)]
 mod daemon_directory;

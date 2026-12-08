@@ -93,15 +93,11 @@ where
                     return;
                 }
             };
-            // On Windows the peer has to be this user and no more privileged;
-            // the check happens before any frame moves, and a peer that fails
-            // it is dropped rather than served. Unix bounds access by the
-            // directory's mode instead, so there is nothing to ask.
-            #[cfg(windows)]
-            if let Err(error) = stream.ensure_non_elevated_peer() {
-                log::warn!("the app-server refused a socket peer: {error}");
-                continue;
-            }
+            // The directory bounds who reaches this socket, on Windows
+            // through its DACL and on Unix through its mode, so accepting is
+            // all a listener owes a peer. A client that found the path
+            // implicitly — rather than being given it — is the side that also
+            // asks whose process answered, before it sends a frame.
             let serve = serve.clone();
             let counted = counted.clone();
             counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
