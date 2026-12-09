@@ -252,3 +252,26 @@ fn background_updates_list_each_event_snapshot() {
     ]);
     insta::assert_snapshot!(render_lines(&cell.display_lines(120)).join("\n"));
 }
+
+/// An ended preview keeps the time it ran and stops counting: nothing lays
+/// it out again for its clock, and its header reads the same every frame.
+#[test]
+fn an_ended_patch_preview_stops_its_clock() {
+    let preview = crate::test_support::patch_preview(vec![crate::test_support::patch_file(
+        "update",
+        "src/lib.rs",
+        None,
+        "-old\n+new",
+    )]);
+    let mut cell = PatchPreviewCell::new("call-1".to_string(), preview);
+    assert!(cell.transcript_animation_tick().is_some());
+    cell.finish();
+    assert_eq!(cell.transcript_animation_tick(), None);
+    let ended = render_lines(&cell.display_lines(80));
+    assert!(
+        ended[0].starts_with("• Previewing src/lib.rs (+1 -1) · "),
+        "{ended:#?}"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert_eq!(render_lines(&cell.display_lines(80)), ended);
+}

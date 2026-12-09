@@ -165,6 +165,10 @@ pub struct FileMutationResult {
     pub kind: WorkspacePathKind,
     pub bytes: Option<usize>,
     pub sha256: Option<String>,
+    /// The lines a deleted text file had; a reader of one recorded before
+    /// this was counted reads none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_lines: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

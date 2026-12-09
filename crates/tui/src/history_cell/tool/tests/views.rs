@@ -251,6 +251,7 @@ fn a_move_and_a_delete_have_nothing_more_to_show() {
         AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Moved,
             paths: vec!["/w/a.txt".to_string(), "/w/b.txt".to_string()],
+            removed_lines: None,
         },
     );
     assert_eq!(render(&moved, 60), "• Moved a.txt → b.txt");
@@ -261,9 +262,11 @@ fn a_move_and_a_delete_have_nothing_more_to_show() {
         AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Deleted,
             paths: vec!["/w/x".to_string()],
+            removed_lines: Some(10),
         },
     );
-    assert_eq!(render(&deleted, 60), "• Deleted /w/x");
+    assert_eq!(render(&deleted, 60), "• Deleted /w/x (-10)");
+    assert_eq!(deleted.activity_disclosure(60), None);
 }
 
 #[test]

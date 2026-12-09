@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{BufReader, Read};
 use std::sync::Arc;
 
 use hanafubuki_agent_approval::{ApprovalActionKind, AuthorizedAction};

@@ -53,6 +53,7 @@ impl WorkspaceFsService {
             kind: WorkspacePathKind::File,
             bytes: Some(content.len()),
             sha256: Some(content_sha256),
+            removed_lines: None,
         }))
     }
 }

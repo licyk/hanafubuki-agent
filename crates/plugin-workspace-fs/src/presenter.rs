@@ -136,9 +136,11 @@ impl AgentToolPresenter for FsPresenter {
             WorkspaceFsResult::PathMoved(moved) => AgentToolDisplay::Mutation {
                 kind: AgentMutationKind::Moved,
                 paths: vec![moved.source, moved.destination],
+                removed_lines: None,
             },
             WorkspaceFsResult::PathDeleted(deleted) => AgentToolDisplay::Mutation {
                 kind: AgentMutationKind::Deleted,
+                removed_lines: deleted.removed_lines,
                 paths: vec![deleted.path],
             },
             WorkspaceFsResult::FileWritten(_) | WorkspaceFsResult::PatchApplied(_) => return None,

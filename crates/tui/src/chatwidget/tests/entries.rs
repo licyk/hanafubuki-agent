@@ -922,3 +922,32 @@ fn a_patch_preview_is_an_entry_of_its_own_beside_working() {
     assert_eq!(entries.len(), 2);
     assert!(cell_text(entries[1].as_ref()).contains("Editing files"));
 }
+
+/// The preview's call starts under the id the kernel gave it, not the one
+/// the model opened it with: the preview still ends, its clock stopped,
+/// rather than standing beside the call that runs.
+#[test]
+fn an_apply_patch_call_ends_the_preview_it_runs() {
+    let (mut chat, events) = chat_in(false);
+    let mut entries = Vec::new();
+    chat.handle_turn_update(TurnUpdate::Started);
+    transcript(&events, &mut entries);
+    entries.clear();
+    chat.handle_turn_update(TurnUpdate::PatchPreview {
+        call_id: "call-preview".to_string(),
+        preview: patch_preview(vec![patch_file("update", "src/lib.rs", None, "+new")]),
+    });
+    transcript(&events, &mut entries);
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0].transcript_animation_tick().is_some());
+
+    tool_started(&mut chat, "call-served", "apply_patch", Some("src/lib.rs"));
+    assert!(transcript(&events, &mut entries));
+    assert_eq!(entries.len(), 2);
+    let preview = cell_text(entries[0].as_ref());
+    assert!(
+        preview.contains("Previewing src/lib.rs (+1 -0)"),
+        "{preview}"
+    );
+    assert_eq!(entries[0].transcript_animation_tick(), None);
+}

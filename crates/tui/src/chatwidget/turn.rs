@@ -14,6 +14,7 @@ use crate::history_cell::{self, LiveCell, ThinkingCell, ToolCallCell, ToolGroup}
 use crate::status_indicator_widget::StatusIndicatorWidget;
 
 const WORKING: &str = "Working";
+const APPLY_PATCH: &str = "apply_patch";
 
 impl ChatWidget {
     pub(crate) fn handle_turn_update(&mut self, update: TurnUpdate) {
@@ -185,7 +186,10 @@ impl ChatWidget {
 
     /// The patch still being written shows as its own entry, so the status
     /// line keeps saying **Working**: one update replaces the entry in
-    /// place, and the call's own entry replaces it when it starts.
+    /// place, and the call's own entry replaces it when it starts. The
+    /// preview carries the call's id as the model opened it, not the one
+    /// the kernel runs the call under, so its end is decided by the call
+    /// it is a preview of, and by the turn's end.
     fn on_patch_preview(&mut self, call_id: String, preview: hanafubuki_agent::AgentPatchPreview) {
         if let Some((id, cell)) = &self.live_patch_preview {
             if id == &call_id {
@@ -211,6 +215,7 @@ impl ChatWidget {
     /// last stood, done.
     fn finish_patch_preview(&mut self) {
         if let Some((_, cell)) = self.live_patch_preview.take() {
+            cell.update(|cell| cell.finish());
             self.complete_live_entry(cell);
         }
     }
@@ -227,7 +232,7 @@ impl ChatWidget {
         if self
             .live_patch_preview
             .as_ref()
-            .is_some_and(|(id, _)| id == &call_id)
+            .is_some_and(|(id, _)| *id == call_id || name == APPLY_PATCH)
         {
             self.finish_patch_preview();
         }

@@ -67,10 +67,12 @@ pub enum AgentToolDisplay {
         text: String,
         truncated: bool,
     },
-    /// Paths moved (from, to) or deleted.
+    /// Paths moved (from, to) or deleted, and how many lines a deleted
+    /// text file had.
     Mutation {
         kind: AgentMutationKind,
         paths: Vec<String>,
+        removed_lines: Option<usize>,
     },
     Text {
         text: String,

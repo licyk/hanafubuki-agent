@@ -503,7 +503,11 @@ impl ToolCall {
             AgentToolDisplay::WebPage {
                 url, title, text, ..
             } => web::page_view(url, title.as_deref(), text, extent),
-            AgentToolDisplay::Mutation { kind, paths } => mutation::view(self, *kind, paths),
+            AgentToolDisplay::Mutation {
+                kind,
+                paths,
+                removed_lines,
+            } => mutation::view(self, *kind, paths, *removed_lines),
             AgentToolDisplay::TaskPlan { .. } => text::called(self, failed),
             AgentToolDisplay::Text { text } => {
                 content::view(self, failed, content::text_rows(text, extent), extent)

@@ -157,6 +157,7 @@ fn a_move_and_a_delete_name_their_paths_and_an_error_takes_the_fallback() {
         Some(AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Moved,
             paths: vec!["/w/a.txt".to_string(), "/w/b.txt".to_string()],
+            removed_lines: None,
         })
     );
     let deleting = json!({ "path": "old", "recursive": true });
@@ -168,6 +169,19 @@ fn a_move_and_a_delete_name_their_paths_and_an_error_takes_the_fallback() {
         Some(AgentToolDisplay::Mutation {
             kind: AgentMutationKind::Deleted,
             paths: vec!["/w/old".to_string()],
+            removed_lines: None,
+        })
+    );
+    // A text file's lines were counted before it was removed.
+    let removed = output(json!({
+        "type": "path_deleted", "path": "/w/old.txt", "kind": "file", "bytes": 42, "sha256": null, "removedLines": 10
+    }));
+    assert_eq!(
+        PRESENTER.display(DELETE_PATH, &deleting, &removed),
+        Some(AgentToolDisplay::Mutation {
+            kind: AgentMutationKind::Deleted,
+            paths: vec!["/w/old.txt".to_string()],
+            removed_lines: Some(10),
         })
     );
     let failed = ToolResult::model_visible_error(json!({ "error": "path missing" })).output;

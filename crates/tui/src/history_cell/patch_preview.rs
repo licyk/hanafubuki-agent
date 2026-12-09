@@ -5,7 +5,7 @@
 //! status line, so **Working** keeps showing there.
 //!
 //! A preview is transient: nothing about it is committed, and the call's
-//! own entry replaces it when the tool starts.
+//! own entry replaces it when the tool starts, which stops its clock.
 
 use std::time::Instant;
 
@@ -30,6 +30,9 @@ pub(crate) struct PatchPreviewCell {
     /// What the header names and counts, and the rows under it.
     preview: AgentPatchPreview,
     started: Instant,
+    /// When the preview ended: its clock shows the run's length from then
+    /// on, and stops.
+    ended: Option<Instant>,
     /// The call it belongs to, for its activity id.
     call_id: String,
 }
@@ -39,6 +42,7 @@ impl PatchPreviewCell {
         Self {
             preview,
             started: Instant::now(),
+            ended: None,
             call_id,
         }
     }
@@ -49,9 +53,15 @@ impl PatchPreviewCell {
         self.preview = preview;
     }
 
+    /// The preview ended: the entry stays as it last stood, without its
+    /// clock counting on.
+    pub(crate) fn finish(&mut self) {
+        self.ended = Some(Instant::now());
+    }
+
     fn header(&self) -> Vec<Span<'static>> {
         let mut spans = vec![
-            spinner(Some(self.started), true),
+            spinner(Some(self.started), self.ended.is_none()),
             " ".into(),
             "Previewing".bold(),
         ];
@@ -71,7 +81,8 @@ impl PatchPreviewCell {
         if files.len() > 1 {
             spans.push(format!(" and {} more", files.len() - 1).dim());
         }
-        spans.push(format!(" · {}", fmt_elapsed_tenths(self.started.elapsed())).dim());
+        let elapsed = self.ended.unwrap_or_else(Instant::now) - self.started;
+        spans.push(format!(" · {}", fmt_elapsed_tenths(elapsed)).dim());
         spans
     }
 
@@ -134,6 +145,9 @@ impl HistoryCell for PatchPreviewCell {
     }
 
     fn transcript_animation_tick(&self) -> Option<u64> {
+        if self.ended.is_some() {
+            return None;
+        }
         let ticks = self.started.elapsed().as_millis() / CLOCK_TICK_MILLIS;
         Some(u64::try_from(ticks).unwrap_or(u64::MAX))
     }
