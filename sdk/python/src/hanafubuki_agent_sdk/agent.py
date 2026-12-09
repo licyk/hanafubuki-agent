@@ -156,7 +156,7 @@ class Agent:
                 "cwd": self._cwd,
                 "protocolVersion": 1,
                 "capabilities": {"approvalRequests": False, "userQuestions": False},
-                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.19.1"},
+                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.19.2"},
             },
         )
         info = (result or {}).get("serverInfo")
