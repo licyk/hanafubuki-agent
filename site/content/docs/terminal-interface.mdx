@@ -168,7 +168,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 | `/goal [objective]`        | 显示会话的目标及可做的操作，或设置目标；`clear`、`pause`、`resume`、`edit`（[见下文](#goal)）                                                                                                                                                                                                                                                                                                                                                               | 可用                           |
 | `/copy`                    | 复制最后一个回答，或其中的某个代码块或引用；Fullscreen 下还可以在对话中选择任意部分                                                                                                                                                                                                                                                                                                                                                                         | 可用                           |
 | `/export [path]`           | 把对话以 Markdown 复制到剪贴板，或保存到文件（[见下文](#session-commands)）                                                                                                                                                                                                                                                                                                                                                                                 | 不可用                         |
-| `/diff`                    | 在分页器中显示第一个工作区目录的 `git diff`，包括未跟踪的文件                                                                                                                                                                                                                                                                                                                                                                                               | 可用                           |
+| `/diff`                    | 在报告中显示第一个工作区目录的 `git diff`，包括未跟踪的文件                                                                                                                                                                                                                                                                                                                                                                                                 | 可用                           |
 | `/mention`                 | 插入 `@`，打开统一提及选择器                                                                                                                                                                                                                                                                                                                                                                                                                                | 可用                           |
 | `/status`                  | 显示模型和推理强度、Provider、工作区目录、生效的权限模式（会话自己的，否则是配置的）、会话模式、角色（不是 `default` 时，连同它收窄了什么）、会话 ID、token 用量、上下文窗口的剩余比例连同窗口大小及其来源（`configured`、`learned`、`reported`、`models.dev` 或 `built-in`），或窗口未知（`unknown (compacts on the Provider's error)`）、对模型已知的信息改变推理强度时实际发送的值，以及后台的压缩（`compacting in the background`，或已就绪、等待安装） | 可用                           |
 | `/context`                 | 会话上下文里有什么：最近一次请求按组相对窗口的占用，然后是提示缓存（[见下文](#context)）                                                                                                                                                                                                                                                                                                                                                                    | 是                             |
@@ -233,7 +233,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 - **`/clear [名字]`** 在 Scrollback 下清空终端的滚动历史和屏幕，在 Fullscreen 下清空对话，然后与 `/new` 一样离开会话。给了名字时，下一条消息创建的会话使用这个名字。
 - **`/export`** 提供 Copy to clipboard（复制到剪贴板）和 Save to file（保存到文件）。保存时会询问文件名，默认是第一个工作区目录下的 `hanafubuki-agent-session-ID.md`。`/export 路径` 直接保存到该路径。相对路径以第一个工作区目录为基准（不展开 `~`）；已有的文件不会被替换，导出会失败。格式见[会话](/docs/sessions#export)。
 - **`/copy`** 提供整个最后回答（Markdown）、每个围栏代码块（原样，不含围栏）和每段引用（不含 `>`）；Fullscreen 下还有 Select in the transcript（在对话中选择）：对话中出现一个光标，方向键移动它，v 或空格开始选择，y 或 Enter 复制，Esc 或 q 退出。回答从会话的历史中读取，所以恢复的会话的最后回答也能复制。
-- **`/ps`** 把会话的后台终端写入对话：每个命令、它的状态（和退出码）、目录和最后三行输出。**`/stop`**（或 `/clean`）先确认，然后停止全部后台终端，向所属会话报告每次关闭以便它恢复，并说明停止了几个；没能停止的会单独报告。
+- **`/ps`** 在报告中列出会话的后台终端：每个命令、它的状态（和退出码）、目录和最后三行输出。**`/stop`**（或 `/clean`）先确认，然后停止全部后台终端，向所属会话报告每次关闭以便它恢复，并说明停止了几个；没能停止的会单独报告。
 - **`/recap`** 先写出 `Writing a recap…`，再写出回顾：对话是关于什么的、进展到哪里，有待回答的问题或约定的下一步时，以 `Next:` 给出。它读取最近的几轮交流，不含工具输出，不会向会话提交任何内容。Provider 或网关拒绝结构化输出时它照样可用：请求会改为强制调用工具再发，再不行就以纯文本发（[Provider 与模型](/docs/providers-models#forget)）。`recap` 插件关闭时，会说明回顾不可用及原因。
 - **`/init`** 把一段固定的提示作为你的消息发送：写一份 `AGENTS.md`，即仓库的简短贡献指南（结构、命令、风格、测试、提交约定），已有的 `AGENTS.md` 保持不变。提示来自 Codex。
 
@@ -368,7 +368,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 `/review` 打开评审目标的选择器：**Review uncommitted changes**（未提交的改动：已暂存、未暂存和未跟踪的文件）、**Review against a base branch**（相对基础分支：仓库的本地分支，当前分支标为 `(current)`，可搜索）、**Review a commit**（一个提交：最近 100 个提交，可按标题或哈希搜索）和 **Custom review instructions**（自定义要求：一行输入框）。在列表中按 Esc 回到预设。不在 Git 仓库中时，基础分支和提交两项不可用，并显示原因。`/review 要求` 直接按你的要求评审。评审如何运行见[会话](/docs/sessions#reviews)。
 
-- 评审会把结果报告回对话，所以会话必须已经有过一个回合：发送第一条消息之前，`/review` 会提示 `Send a message first; a review reports back into a conversation.`。回合进行中或另一个评审运行时，不会开始评审。
+- 评审依赖已有对话，结果在命令报告中打开：发送第一条消息之前，`/review` 会提示 `Send a message first; a review reports back into a conversation.`。回合进行中或另一个评审运行时，不会开始评审。
 - 评审运行时，对话中显示 `>> Code review started: … <<`，状态行显示 `Reviewing …`。按 Esc、Ctrl-C 或输入 `/review cancel` 取消它（`<< Code review cancelled >>`）。这期间你发送的消息显示在输入框上方的 `Messages to be submitted at end of turn` 之下，评审结束后再发送，这样它开始的回合能读到评审的发现。有这样的消息等待时，Esc 不会取消评审（会给出提示）：Ctrl-C 会取消，并把消息放回输入框。
 - 评审结束后，`<< Code review finished >>` 之后依次是结论及其置信度、说明，以及每条发现：优先级和标题、文件和行，以及正文。
 - `review` 插件关闭时，`/review` 会说明评审不可用及原因。
@@ -439,7 +439,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 子代理界面中也可打开列表，选择 **Main agent** 返回主界面，或直接切换其他 agent。模型、路径和标题所在状态行开头显示当前 agent。协作调用显示 **Starting agent**、**Interacting with**、**Interacted with**、**Waiting for agents** 和 **Finished waiting**；结果逐个标出 **Completed**、**Failed** 等状态。无法读取的状态单独显示警告，不影响其他条目。
 
-`/subagents`把主 agent 和整个会话树的[子代理](/docs/sessions#subagents)写入对话，每个都带有状态（`running`、`waiting`、`idle`、`failed` 或 `closed`）、它运行的模型和推理强度（使用其 Provider 的默认值时为 `default`），例如 `counter  idle · gpt-5.4-mini · low`，以及它最近一次回答的开头，然后打开它们的列表，每一项的说明也是这样（`idle · gpt-5.4-mini · low`，然后是回答的开头）；有子代理在运行时，列表会跟着它们的状态更新。Enter 用选中的子代理代替会话显示，上方是 `Subagent NAME · from PARENT · Esc or ctrl-x left returns`：它的记录和 `/resume` 显示的一样；它在运行时，它的回合会继续显示（回答逐步输出，工具调用逐个出现，它等待的批准在那里询问，包括显示它之前就已提出的批准，Esc 中断它）。在那里发送的消息发给这个子代理。
+`/subagents` 打开主 Agent 和会话树的选择器。每个条目显示状态、模型、推理强度和最近一次回答的开头。选中后按 Enter 进入对应对话。
 
 - 在空输入框上、没有任务运行时按 Esc，或 `leader left`、`leader x`，回到会话；会话自己的回合在这期间一直在继续。
 - **唤醒**：模型在子代理工作时结束了回合的会话，会不运行任何东西地等待它们；在工作行的位置显示 `Waiting for 1 agent — resumes by itself · /tasks`（或 `2 agents`）。子代理结束或给它发消息时，会话自行恢复：一个回合开始，以列出所报告内容的 `• Background updates` 单元开头，模型像在任何回合中一样回应它（`wakeOnBackgroundTasks` 打开时，默认如此；[工具](/docs/tools#subagents)）。显示子代理或旁路对话时也是如此：主对话的回合在那里运行，你回来时就能看到。这期间你输入的消息是你自己的回合，它会先读到在它之前报告的内容。在会话的回合上按 Esc 会暂停它的唤醒，直到你的下一条消息，这一行显示 `Paused: 1 agent still running — send a message to resume`；没有你的消息时连续 100 个被唤醒的回合也会暂停。其他会话的子代理不会在这里唤醒任何东西：它们报告的内容随那个会话的下一个回合读到。
@@ -464,7 +464,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 命令中心的快捷键帮助按宽度自动切换为三列、两列或单列，列内按键对齐。提示反映当前键位设置，未绑定的操作不显示。窗口较矮时可用上下方向键、Page Up/Down、Home/End 或鼠标滚轮滚动查看；Esc 或 `?` 返回列表。本项目特有的 `c` / Children 保留在 View 分组中。
 
-`/agents`、在空输入框上按 Left（此时底栏显示 `← for agents`）或 `global.open_agents`（没有默认按键）会在整个屏幕上打开指挥中心（Scrollback 中使用备用屏幕）。只有在输入框获得按键且为空、没有打开弹出列表、这个对话中可以运行 `/agents`，并且 Left 仍是 `editor.move_left` 的按键时，Left 才会打开它；否则 Left 和以前一样移动光标。
+`/agents`、在空输入框上按 Left（此时底栏显示 `← for agents`）或 `global.open_agents`（没有默认按键）会打开指挥中心。Fullscreen 宽度达到 86 列时，左栏滑入，右侧可继续查看对话。拖动分隔条调整宽度，点击菜单按钮切换开关。窗口较窄时显示有焦点的一栏。Scrollback 使用全宽中心。只有在输入框获得按键且为空、没有打开弹出列表、这个对话中可以运行 `/agents`，并且 Left 仍是 `editor.move_left` 的按键时，Left 才会打开它；否则 Left 和以前一样移动光标。
 
 它列出没有父会话的会话，和恢复会话选择器一样；每个会话的状态是它自己和它的子会话（子代理和评审）中最紧急的那个：
 
@@ -595,6 +595,12 @@ Scrollback 下，对话由终端保存：用终端滚动、选择和复制。最
 
 如果压缩在某次请求中失败（其算法发生 panic），对话会显示一条警告 `⚠ Context compression failed; this turn goes on with the full history: …`，回合余下部分按 `standard` 运行；[`/warnings`](#warnings) 会保留这条警告。
 
+## 命令报告 [#command-reports]
+
+`/status` 的 Overview、Configuration、Session 分别显示模型和 Provider、工作区和权限、会话用量和上下文窗口。`/context` 的 Request、Composition、Cache 分别显示请求占用、上下文组成和缓存。点击标签或用 Tab、Shift-Tab、左右键切页。上下键选择行，Page Up、Page Down 和滚轮整页翻阅，Home 和 End 跳到两端。在 diff 报告中，左右键可横向浏览长行。页脚提示可用操作。按 `y` 复制选中的行，Esc 关闭并返回草稿。
+
+`/pwd`、`/ps`、`/mcp verbose`、`/skills verbose`、评审结果和彩色 `/diff` 等信息在报告中显示。查询不会为会话历史和导出添加消息。
+
 ## 上下文 [#context]
 
 `/context` 显示会话最近一次请求包含了什么，既不改变会话，也不询问模型。它读取的是快照，所以回合进行中也能用，此时显示该回合最近发送的请求。例如（略去了部分行）：
@@ -680,6 +686,11 @@ Provider 没有发送文本时只有这一行，没有控件。如果回合在�
 能看到什么取决于 Provider 发送了什么：有的只发送思考摘要，有的发送原始思考文本，有的什么也不发送。见 [Provider 与模型](/docs/providers-models#reasoning)。
 
 ## 工具调用 [#tools]
+
+在 `/config` 的 Interface 分类（也可用 `/tui` 打开）中有两个独立选项，保存在当前连接的 Agent 上。
+
+- **Group tool calls**（`tui.groupToolCalls`，默认关闭）将相邻的文件探索、命令或其他可识别的同类活动汇总为一行。点击行标题，或用 F4 定位后按 Enter，可查看各次调用。文件编辑、用户输入的 shell 命令和未知工具单独显示。
+- **Collapse tools at final answer**（`tui.collapseTurnDetails`，默认开启）将本回合已完成的工具收进 **Tool activity** 行，并标出编辑和失败数。点击该行，或用 F4 定位后按 Enter，可重新展开。模型明确标注最终回答阶段时，可在正文流式输出期间收起。模型未标注阶段时，界面等待回合成功结束并确认最终回答。Scrollback 会更新仍受界面管理的尾部，先前的输出可以用 Ctrl-T 打开完整记录查看。
 
 无论是哪个工具，一次工具调用都是一个条目，起初是折叠的。标题行说明它做了什么，圆点为绿色，失败时为红色，运行时是旋转指示；下方 `└` 之后最多只有几行。它的控件（剩下的是输出行时为 `+ 12 lines`，否则为 `+ Show details`）在原处展开它，与[阅读对话](#reading)相同；[对话记录](#transcript)的详细视图和 `/raw` 中每个调用都是展开的。折叠时已显示全部内容的调用没有控件。
 
