@@ -1,8 +1,7 @@
-use super::{BackendFuture, Local, Remote};
-use hanafubuki_agent::{
-    mention_search::{FileMatch, FileSearchSnapshot},
-    AgentSessionId, RemoteEvent,
-};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
+use hanafubuki_agent::{mention_search::FileMatch, AgentSessionId, RemoteEvent};
 use hanafubuki_agent_app_server_protocol::{
     method::METHOD_MENTION_SEARCH, payload::MentionSearchParams,
 };
@@ -20,6 +19,7 @@ pub trait FileSearchBackend {
         report: FileMatches,
     ) -> BackendFuture<'_, ()>;
 }
+#[cfg(test)]
 impl FileSearchBackend for Local {
     fn search_files(
         &self,
@@ -31,9 +31,11 @@ impl FileSearchBackend for Local {
         Box::pin(async move {
             let search = self.agent.start_mention_search(
                 session,
-                Arc::new(move |snapshot: &FileSearchSnapshot| {
-                    report(snapshot.query.clone(), snapshot.matches.clone());
-                }),
+                Arc::new(
+                    move |snapshot: &hanafubuki_agent::mention_search::FileSearchSnapshot| {
+                        report(snapshot.query.clone(), snapshot.matches.clone());
+                    },
+                ),
             )?;
             loop {
                 search.update_query(&queries.borrow_and_update());

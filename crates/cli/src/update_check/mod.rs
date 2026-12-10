@@ -22,7 +22,6 @@ use hanafubuki_agent_update::{
     ReleaseClient, UpdateAction, UpdateError, UpdateProxy, Version,
 };
 
-use crate::agent::Standalone;
 use crate::exit::Failure;
 use cache::UpdateCache;
 use check::{now_ms, Check};
@@ -45,11 +44,12 @@ pub(crate) enum AtLaunch {
 /// is off, the prompt (not when a prompt argument was given), the notice
 /// the cache holds, and the check started when it is due.
 pub(crate) fn at_launch(
-    standalone: &Standalone,
+    config: &hanafubuki_agent::AgentConfig,
+    data_dir: &Path,
     notifier: TuiUpdateNotifier,
     prompt_argument: bool,
 ) -> AtLaunch {
-    let Ok(settings) = standalone.runtime.config().standalone_settings() else {
+    let Ok(settings) = config.standalone_settings() else {
         return AtLaunch::Interface(None);
     };
     let Ok(installation) = Installation::current() else {
@@ -62,7 +62,7 @@ pub(crate) fn at_launch(
     );
     let proxy = UpdateProxy::from_setting(&String::from(settings.network.proxy));
     let launch = Launch {
-        data_dir: standalone.runtime.storage_paths().root.clone(),
+        data_dir: data_dir.to_path_buf(),
         installation,
         current: current_version(),
         now_ms: now_ms(),

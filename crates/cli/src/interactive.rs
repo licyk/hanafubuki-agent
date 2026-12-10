@@ -3,13 +3,13 @@
 
 use std::io::IsTerminal;
 
-use hanafubuki_agent::{AgentRuntimeHost, AgentSessionId};
+use hanafubuki_agent::{AgentConfig, AgentSessionId, ConfigLayers, RemoteConfig};
 use hanafubuki_agent_tui::{TuiEvents, TuiOptions, TuiResume};
 
-use crate::agent::Standalone;
 use crate::cli::GlobalArgs;
 use crate::exit::{Failure, SUCCESS};
 use crate::update_check::{self, AtLaunch};
+use std::sync::Arc;
 
 /// `resume [ID] [PROMPT]`, `resume --last [PROMPT]`: with neither an id nor
 /// `--last`, the interface opens on the resume picker.
@@ -48,72 +48,126 @@ pub(crate) fn run(
         ));
     }
     let events = TuiEvents::new();
-    let host = AgentRuntimeHost {
-        status: events.status_sink(),
-        background: events.background_sink(),
-        ..AgentRuntimeHost::default()
+    let dirs = crate::agent::dirs(global)?;
+    let config = AgentConfig::layered(
+        &dirs.config_dir,
+        ConfigLayers {
+            profile: global.profile.clone(),
+            overrides: crate::agent::overrides(global)?,
+            ..Default::default()
+        },
+    );
+    let settings = config.settings().map_err(Failure::new)?;
+    let mut options = serde_json::Map::new();
+    for &key in hanafubuki_agent::REMOTE_CONFIG_KEYS {
+        if let Some(value) = settings.plugin_options.value("remote", key) {
+            options.insert(key.to_owned(), value.clone());
+        }
+    }
+    let profile: RemoteConfig =
+        serde_json::from_value(options.into()).map_err(|e| Failure::new(e.to_string()))?;
+    let endpoint = match global.connect.as_deref() {
+        Some("configured") if profile.url.is_empty() => {
+            return Err(Failure::usage("no remote endpoint is configured"))
+        }
+        Some("configured") => Some(profile.url.clone()),
+        other => other.map(str::to_owned),
     };
-    let standalone = Standalone::open(global, host)?;
-    // Before the start: the update prompt may end the process, and the
-    // Agent has then neither run nor taken the data directory's lock.
-    let update_notice =
-        match update_check::at_launch(&standalone, events.update_notifier(), prompt.is_some()) {
+    let update_notice = if endpoint.is_none() {
+        match update_check::at_launch(
+            &config,
+            &dirs.data_dir,
+            events.update_notifier(),
+            prompt.is_some(),
+        ) {
             AtLaunch::Interface(notice) => notice,
-            AtLaunch::Exit(result) => {
-                standalone.shutdown();
-                return result;
-            }
-        };
-    let directory = match &global.cd {
-        Some(directory) => directory.display().to_string(),
-        None => std::env::current_dir()
-            .map(|directory| directory.display().to_string())
-            .unwrap_or_default(),
+            AtLaunch::Exit(result) => return result,
+        }
+    } else {
+        None
     };
-    let result = standalone.start().and_then(|agent| {
-        // `--in-process` builds the backend before the interface starts, on
-        // the Agent's runtime: the connection is what the interface drives.
-        let backend = if global.in_process {
-            let service = agent.service();
-            let client = events.client(Default::default());
-            agent
-                .runtime()
-                .block_on(crate::in_process::backend(service, client.service()))
-                .map_err(|failure| Failure::new(failure.to_string()))?
-                .map_err(Failure::new)?;
-            let backend = client
-                .into_backend(&events, agent.runtime().handle())
-                .map_err(Failure::new)?;
-            Some(backend)
-        } else {
-            None
-        };
-        let options = TuiOptions {
-            prompt,
-            model: global.model.clone(),
-            role: global.role.clone(),
-            directory,
-            resume,
-            no_alt_screen: global.no_alt_screen,
-            update_notice,
-            maintenance: Some(maintenance(global.clone(), events.update_notifier())),
-            backend,
-        };
-        hanafubuki_agent_tui::run(events, &standalone.runtime, &agent, options)
-            .map_err(Failure::new)
-    });
-    let data_dir = global
-        .data_dir
-        .as_ref()
-        .map(|_| standalone.dirs.data_dir.clone());
-    standalone.shutdown();
-    let session = result?;
-    if let Some(hint) = resume_hint(session, data_dir.as_deref()) {
-        println!("{hint}");
+    let launch_args = global.clone();
+    let local: hanafubuki_agent_tui::TuiLocalDaemon =
+        Arc::new(move || crate::daemon::local_target(&launch_args));
+    let target = match &endpoint {
+        Some(url) => profile.for_endpoint(url, true),
+        None => local().map_err(Failure::new)?,
+    };
+    let io =
+        hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io").map_err(Failure::new)?;
+    let client = events.client(target);
+    let service = client.service();
+    let connect = service.clone();
+    let ready = io
+        .block_on(async move { connect.connect().await })
+        .map_err(|e| Failure::new(e.to_string()))?;
+    ready.map_err(Failure::new)?;
+    let backend = client
+        .into_backend(&events, io.handle())
+        .map_err(Failure::new)?;
+    let roots = invocation_roots(global, endpoint.is_some())?;
+    let directory = roots
+        .first()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let options = TuiOptions {
+        prompt,
+        model: global.model.clone(),
+        role: global.role.clone(),
+        directory,
+        resume,
+        no_alt_screen: global.no_alt_screen,
+        update_notice,
+        maintenance: Some(maintenance(global.clone(), events.update_notifier())),
+        connection_profile: profile,
+        endpoint,
+        local_daemon: Some(local),
+        workspace_roots: roots,
+    };
+    let result = hanafubuki_agent_tui::run(events, &io, backend, options);
+    service.stop();
+    drop(service);
+    io.shutdown(std::time::Duration::from_secs(2))
+        .map_err(Failure::new)?;
+    if let Some(session) = result.map_err(Failure::new)? {
+        let data_dir = global.data_dir.as_ref().map(|_| dirs.data_dir.as_path());
+        if let Some(hint) = resume_hint(Some(session.session_id), data_dir) {
+            print!("{hint}");
+            if let Some(url) = session.endpoint {
+                print!(" --connect {}", quoted(&url));
+            }
+            println!();
+        }
     }
     Ok(SUCCESS)
 }
 
+fn invocation_roots(global: &GlobalArgs, remote: bool) -> Result<Vec<std::path::PathBuf>, Failure> {
+    let mut roots = Vec::new();
+    if remote {
+        if let Some(cwd) = &global.cd {
+            roots.push(cwd.clone())
+        }
+        if roots.is_empty() && !global.add_dirs.is_empty() {
+            roots.push(".".into());
+        }
+        roots.extend(global.add_dirs.iter().cloned());
+    } else {
+        let cwd = std::env::current_dir().map_err(|e| Failure::new(e.to_string()))?;
+        let primary = cwd.join(global.cd.as_deref().unwrap_or(&cwd));
+        roots.push(primary.clone());
+        roots.extend(global.add_dirs.iter().map(|path| primary.join(path)));
+    }
+    Ok(roots)
+}
+fn quoted(value: &str) -> String {
+    let value = if cfg!(windows) {
+        value.replace('\'', "''")
+    } else {
+        value.replace('\'', "'\\''")
+    };
+    format!("'{value}'")
+}
 fn resume_hint(
     session: Option<AgentSessionId>,
     data_dir: Option<&std::path::Path>,

@@ -1,5 +1,7 @@
 //! Session-scoped code reviews on the selected runtime.
-use super::{BackendFuture, Local, Remote, ReviewRun};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote, ReviewRun};
 use hanafubuki_agent::AgentSessionId;
 
 pub trait ReviewBackend {
@@ -15,6 +17,7 @@ pub trait ReviewBackend {
     fn cancel_review(&self, session: AgentSessionId) -> BackendFuture<'_, ()>;
 }
 
+#[cfg(test)]
 impl ReviewBackend for Local {
     fn review_targets(
         &self,

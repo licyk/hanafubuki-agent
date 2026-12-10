@@ -99,6 +99,9 @@ impl<'de> Deserialize<'de> for RemoteMode {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoteConfig {
+    /// Identity returned by local daemon discovery. Only the launcher sets this.
+    #[serde(skip)]
+    pub expected_instance: Option<String>,
     /// How the peer is reached.
     pub mode: RemoteMode,
     /// The peer's WebSocket endpoint, `ws://host:port/path`: where `direct`
@@ -160,6 +163,7 @@ impl std::fmt::Debug for RemoteConfig {
 impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
+            expected_instance: None,
             mode: RemoteMode::Direct,
             url: String::new(),
             token: None,

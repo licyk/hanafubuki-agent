@@ -147,7 +147,7 @@ pub(crate) fn dirs(global: &GlobalArgs) -> Result<AgentDirs, Failure> {
 
 /// The `-c` overrides, then the flags that are keys of config.toml, so a
 /// flag wins over `-c`.
-fn overrides(global: &GlobalArgs) -> Result<ConfigOverrides, Failure> {
+pub(crate) fn overrides(global: &GlobalArgs) -> Result<ConfigOverrides, Failure> {
     let mut raw = global.overrides.clone();
     if let Some(mode) = global.permission_mode {
         raw.push(format!("permissionMode={}", mode.key_value()));

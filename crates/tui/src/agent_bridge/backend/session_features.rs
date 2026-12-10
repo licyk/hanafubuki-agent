@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{AdvisorAnswer, AgentSessionId, AgentSessionStatusView};
 use hanafubuki_agent_app_server_protocol::{
     method,
@@ -14,6 +16,7 @@ pub trait SessionFeatures {
     ) -> BackendFuture<'_, AdvisorAnswer>;
     fn set_advisor_active(&self, id: AgentSessionId, active: bool) -> BackendFuture<'_, ()>;
 }
+#[cfg(test)]
 impl SessionFeatures for Local {
     fn session_status_view(&self, id: AgentSessionId) -> BackendFuture<'_, AgentSessionStatusView> {
         Box::pin(async move {

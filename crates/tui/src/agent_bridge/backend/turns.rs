@@ -1,8 +1,9 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use crate::user_message::UserMessage;
 use hanafubuki_agent::{
     AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
-    AgentTurnRequest,
 };
 use hanafubuki_agent_app_server_protocol::payload::{
     SessionPromptResult, SessionShellParams, TurnIdentity,
@@ -56,6 +57,7 @@ pub trait TurnBackend {
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted>;
 }
+#[cfg(test)]
 impl TurnBackend for Local {
     fn submit_turn(
         &self,
@@ -64,7 +66,7 @@ impl TurnBackend for Local {
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
-            let request = AgentTurnRequest {
+            let request = hanafubuki_agent::AgentTurnRequest {
                 images: input.request_images(),
                 text: input.text,
                 skills: Vec::new(),

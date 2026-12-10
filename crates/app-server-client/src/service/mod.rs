@@ -112,6 +112,11 @@ impl RemoteAgentService {
             self.channels.clone(),
         )
         .await?;
+        if let Some(expected) = &self.config.expected_instance {
+            if live.server.instance.as_ref().map(|info| &info.id) != Some(expected) {
+                return Err("the socket answered for a different daemon instance".into());
+            }
+        }
         let connection = RemoteConnection {
             server: live.server.clone(),
             url: crate::endpoint::label(&url, self.config.mode),

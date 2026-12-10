@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
 use hanafubuki_agent_app_server_protocol::method;
 
@@ -31,6 +33,7 @@ pub trait SettingsBackend {
     ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome>;
 }
 
+#[cfg(test)]
 impl SettingsBackend for Local {
     fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>> {
         Box::pin(async move { self.agent.interface_themes() })

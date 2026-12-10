@@ -2191,6 +2191,7 @@ dependencies = [
  "hanafubuki-agent-app-server",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-local-socket",
+ "hanafubuki-agent-runtime",
  "hanafubuki-agent-tui",
  "hanafubuki-agent-update",
  "hanafubuki-agent-websocket-auth",

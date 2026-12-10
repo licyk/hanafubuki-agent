@@ -5,8 +5,8 @@
 //! apart.
 
 use hanafubuki_agent::{
-    AgentError, AgentEventKind, AgentEventSequence, AgentSessionId, AgentSessionOrigin,
-    AgentTurnAccepted, ApprovalRequest,
+    AgentEventKind, AgentEventSequence, AgentSessionId, AgentSessionOrigin, AgentTurnAccepted,
+    ApprovalRequest,
 };
 
 use super::{AgentBridge, OpenedSession, SetupNeeded, TurnUpdate};
@@ -20,6 +20,7 @@ const SIDE_NEEDS_A_TURN: &str = concat!(
 );
 const SIDE_DURING_REVIEW: &str =
     "'/side' is unavailable while a review runs; /review cancel stops it.";
+#[cfg(test)]
 const SIDE_DURING_COMPACTION: &str =
     "'/side' is unavailable while the conversation is being compacted; try again once it is done.";
 
@@ -98,7 +99,7 @@ impl AgentBridge {
             app_event_tx,
             self.backend.clone(),
         );
-        companion.primary = self.primary.clone();
+        companion.local_daemon = self.local_daemon.clone();
         companion.connection_profile = self.connection_profile.clone();
         companion.active_endpoint = self.active_endpoint.clone();
         companion.launch_roots = self.launch_roots.clone();
@@ -272,7 +273,9 @@ impl AgentBridge {
     }
 }
 
-pub(super) fn side_error(error: AgentError) -> String {
+#[cfg(test)]
+pub(super) fn side_error(error: hanafubuki_agent::AgentError) -> String {
+    use hanafubuki_agent::AgentError;
     match error {
         AgentError::InvalidInput(message) if message.contains("no turn yet") => {
             SIDE_NEEDS_A_TURN.to_string()

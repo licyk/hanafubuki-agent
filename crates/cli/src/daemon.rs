@@ -28,16 +28,13 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(), Failure> {
-    let dirs = crate::agent::dirs(global)?;
-    let id = dirs.instance_id().map_err(Failure::new)?;
-    let path = socket::instance_socket_path(&id).map_err(Failure::new)?;
+    let instance = Instance::for_args(global)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| Failure::new(e.to_string()))?;
     runtime
         .block_on(async {
-            let instance = Instance { id, path };
             match args.command {
                 DaemonCommand::Status => instance.status().await,
                 command => {
@@ -46,7 +43,7 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
                         instance.stop().await?;
                     }
                     if matches!(command, DaemonCommand::Start | DaemonCommand::Restart) {
-                        instance.start(global).await?;
+                        instance.start(global, true).await?;
                     }
                     Ok(())
                 }
@@ -60,7 +57,33 @@ struct Instance {
     path: PathBuf,
 }
 
+/// Discover and start the local server only when a terminal selects it.
+pub(crate) fn local_target(
+    global: &crate::cli::GlobalArgs,
+) -> Result<hanafubuki_agent::RemoteConfig, String> {
+    let instance = Instance::for_args(global).map_err(|failure| failure.message)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    runtime.block_on(async {
+        let _lock = instance.launch_lock().await?;
+        instance.start(global, false).await
+    })?;
+    Ok(hanafubuki_agent::RemoteConfig {
+        mode: hanafubuki_agent::RemoteMode::Socket,
+        url: instance.path.to_string_lossy().into_owned(),
+        expected_instance: Some(instance.id),
+        ..Default::default()
+    })
+}
 impl Instance {
+    fn for_args(global: &crate::cli::GlobalArgs) -> Result<Self, Failure> {
+        let dirs = crate::agent::dirs(global)?;
+        let id = dirs.instance_id().map_err(Failure::new)?;
+        let path = socket::instance_socket_path(&id).map_err(Failure::new)?;
+        Ok(Self { id, path })
+    }
     async fn launch_lock(&self) -> Result<std::fs::File, String> {
         #[cfg(unix)]
         hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory()
@@ -83,15 +106,17 @@ impl Instance {
         Ok(lock)
     }
 
-    async fn start(&self, global: &crate::cli::GlobalArgs) -> Result<(), String> {
+    async fn start(&self, global: &crate::cli::GlobalArgs, announce: bool) -> Result<(), String> {
         #[cfg(windows)]
         hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
         if let Some((_, info)) = self.connect().await? {
-            println!(
-                "the daemon is already running at {} (pid {})",
-                self.path.display(),
-                info.pid
-            );
+            if announce {
+                println!(
+                    "the daemon is already running at {} (pid {})",
+                    self.path.display(),
+                    info.pid
+                );
+            }
             return Ok(());
         }
         let executable = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -150,11 +175,13 @@ impl Instance {
         let deadline = tokio::time::Instant::now() + START_TIMEOUT;
         loop {
             if let Some((_, info)) = self.connect().await? {
-                println!(
-                    "the daemon is listening at {} (pid {})",
-                    self.path.display(),
-                    info.pid
-                );
+                if announce {
+                    println!(
+                        "the daemon is listening at {} (pid {})",
+                        self.path.display(),
+                        info.pid
+                    );
+                }
                 return Ok(());
             }
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {

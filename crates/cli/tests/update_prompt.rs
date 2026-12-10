@@ -625,3 +625,114 @@ fn exiting_without_an_open_session_does_not_offer_a_stale_resume_command() {
     assert_eq!(cleared.exit_code(), 0, "{}", cleared.contents());
     assert!(!cleared.written().contains("To continue this session"));
 }
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        if self.agent_started() {
+            let _ = std::process::Command::new(BINARY)
+                .env(AGENT_HOME_ENV, self.home())
+                .args(["daemon", "stop"])
+                .output();
+        }
+    }
+}
+
+#[test]
+fn killing_the_terminal_leaves_the_same_daemon_and_session_available() {
+    let host = Installed::new();
+    let mut term = host.launch(Path::new(BINARY), &["Say done."], &[]);
+    term.wait_for("Done.");
+    let status = || {
+        let out = std::process::Command::new(BINARY)
+            .env(AGENT_HOME_ENV, host.home())
+            .args(["daemon", "status"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let text = String::from_utf8(out.stdout).unwrap();
+        text.split("(pid ")
+            .nth(1)
+            .unwrap()
+            .trim_end()
+            .trim_end_matches(')')
+            .parse::<u32>()
+            .unwrap()
+    };
+    let server = status();
+    assert_ne!(Some(server), term.child.process_id());
+    term.child.kill().unwrap();
+    term.child.wait().unwrap();
+    assert_eq!(status(), server);
+    let mut resumed = host.launch(Path::new(BINARY), &["resume", "--last"], &[]);
+    resumed.wait_for("Done.");
+    resumed.submit("/quit");
+    assert_eq!(resumed.exit_code(), 0);
+    assert_eq!(status(), server);
+}
+
+#[test]
+fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
+    use std::io::BufRead;
+    let host = Installed::new();
+    let client = tempfile::tempdir().unwrap();
+    let mut server = std::process::Command::new(BINARY)
+        .env(AGENT_HOME_ENV, host.home())
+        .env("TEST_TUI_TOKEN", "peer-test-token")
+        .args([
+            "app-server",
+            "--transport",
+            "websocket",
+            "--bind",
+            "127.0.0.1:0",
+            "--token-env",
+            "TEST_TUI_TOKEN",
+        ])
+        .current_dir(host.root.path().join("project"))
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    struct Server(std::process::Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let stderr = server.stderr.take().unwrap();
+    let server = Server(server);
+    let endpoint = std::io::BufReader::new(stderr)
+        .lines()
+        .map(Result::unwrap)
+        .find_map(|line| {
+            line.strip_prefix("app-server listening on ")
+                .map(str::to_string)
+        })
+        .unwrap();
+    let client_home = client.path().to_str().unwrap();
+    let env = [
+        (AGENT_HOME_ENV, client_home),
+        ("HANAFUBUKI_REMOTE_TOKEN", "peer-test-token"),
+    ];
+    let mut first = host.launch(
+        Path::new(BINARY),
+        &["--connect", &endpoint, "Say done."],
+        &env,
+    );
+    first.wait_for("Done.");
+    first.submit("/quit");
+    assert_eq!(first.exit_code(), 0);
+    assert!(first.written().contains("--connect 'ws://"));
+    assert!(!first.written().contains("peer-test-token"));
+    let mut resumed = host.launch(
+        Path::new(BINARY),
+        &["resume", "--last", "--connect", &endpoint],
+        &env,
+    );
+    resumed.wait_for("Done.");
+    resumed.submit("/quit");
+    assert_eq!(resumed.exit_code(), 0);
+    for path in [".lock", "history", "tui-state.json"] {
+        assert!(!client.path().join(path).exists(), "{path}");
+    }
+    drop(server);
+}

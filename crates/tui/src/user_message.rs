@@ -10,7 +10,9 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
-use hanafubuki_agent::{AgentImageAttachmentRef, DesktopAgentImageInput};
+use hanafubuki_agent::AgentImageAttachmentRef;
+#[cfg(test)]
+use hanafubuki_agent::DesktopAgentImageInput;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserMessage {
@@ -181,6 +183,7 @@ impl UserMessage {
     }
 
     /// The images as the Agent reads them.
+    #[cfg(test)]
     pub(crate) fn request_images(&self) -> Vec<DesktopAgentImageInput> {
         self.images
             .iter()

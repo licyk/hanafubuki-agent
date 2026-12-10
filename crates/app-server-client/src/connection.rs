@@ -136,9 +136,13 @@ pub(crate) async fn connect(
 ) -> Result<Live, String> {
     use crate::frames::{SocketSink, SocketSource, StreamSink, StreamSource};
     if config.mode == crate::config::RemoteMode::Socket {
-        let stream = hanafubuki_agent_local_socket::UnixStream::connect(url)
-            .await
-            .map_err(|error| format!("the socket at {url} was not reached: {error}"))?;
+        let stream = if config.expected_instance.is_some() {
+            hanafubuki_agent_local_socket::UnixStream::connect_private(std::path::Path::new(url))
+                .await
+        } else {
+            hanafubuki_agent_local_socket::UnixStream::connect(url).await
+        }
+        .map_err(|error| format!("the socket at {url} was not reached: {error}"))?;
         let (reader, writer) = tokio::io::split(stream);
         return start(
             StreamSource(reader),

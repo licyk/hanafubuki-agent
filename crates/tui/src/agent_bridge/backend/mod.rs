@@ -22,6 +22,7 @@ mod session_features;
 pub use session_features::SessionFeatures;
 mod side;
 pub use side::SideBackend;
+#[cfg(test)]
 mod local;
 mod review;
 pub use review::ReviewBackend;
@@ -35,6 +36,7 @@ mod turns;
 pub use turns::TurnBackend;
 pub(crate) mod remote;
 
+#[cfg(test)]
 pub(crate) use local::Local;
 pub(crate) use remote::Remote;
 
@@ -62,6 +64,7 @@ pub type ReviewRun = hanafubuki_agent_app_server_protocol::payload::ReviewOutcom
 /// session's own mode, the Agent's configured one, and the sandbox in effect
 /// with what this machine can give it. Both backends build it here, so a
 /// local and a remote session read the same way.
+#[cfg(test)]
 pub(crate) fn permission_result(
     permission: Option<hanafubuki_agent::AgentPermissionMode>,
     configured: hanafubuki_agent::AgentPermissionMode,
@@ -99,6 +102,7 @@ pub(crate) fn permission_result(
 
 /// What the Memory tab reads of a session's contribution, from the two values
 /// the facade answers with.
+#[cfg(test)]
 pub(crate) fn contribution_result(
     mode: hanafubuki_agent::AgentMemoryContributionMode,
     revision: u64,

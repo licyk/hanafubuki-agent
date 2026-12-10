@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{AgentCompressionStatus, AgentRecap, AgentSessionId};
 use hanafubuki_agent_app_server_protocol::{
     method,
@@ -17,6 +19,7 @@ pub trait TranscriptBackend {
     fn recap(&self, id: AgentSessionId) -> BackendFuture<'_, AgentRecap>;
     fn compression(&self, id: AgentSessionId) -> BackendFuture<'_, Option<AgentCompressionStatus>>;
 }
+#[cfg(test)]
 impl TranscriptBackend for Local {
     fn session_context(
         &self,

@@ -62,10 +62,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentGoal, AgentHandle, AgentPermissionMode, AgentReasoningId, AgentReasoningSnapshot,
-    AgentRuntime, AgentSessionContext, AgentSessionId, AgentSessionMode, AgentToolCallDisplay,
-    AgentTurnAccepted, AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
-    ApprovalRequest, ApprovalRequestId, ModelReasoningEffort, SkillCatalogSnapshot,
+    AgentGoal, AgentPermissionMode, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext,
+    AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted,
+    AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted, ApprovalRequest,
+    ApprovalRequestId, ModelReasoningEffort, SkillCatalogSnapshot,
 };
 use tokio::sync::oneshot;
 
@@ -304,7 +304,9 @@ pub(crate) enum AgentReply {
 
 /// A peer this interface reached, and the backend that reaches it.
 pub(crate) struct ReachedPeer {
-    pub(crate) url: String,
+    pub(crate) url: Option<String>,
+    pub(crate) session: Option<AgentSessionId>,
+    pub(crate) roots: Vec<PathBuf>,
     pub(crate) backend: Arc<dyn backend::AgentBackend>,
 }
 
@@ -319,7 +321,7 @@ pub(crate) struct AgentBridge {
     /// backend, so reaching the same peer again reuses it rather than
     /// starting from ids that mean nothing.
     peers: Vec<ReachedPeer>,
-    primary: Arc<dyn backend::AgentBackend>,
+    local_daemon: Option<crate::TuiLocalDaemon>,
     connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
     active_endpoint: Option<String>,
     launch_roots: Vec<PathBuf>,
@@ -382,9 +384,10 @@ pub(crate) struct AgentBridge {
 }
 
 impl AgentBridge {
+    #[cfg(test)]
     pub(crate) fn new(
-        runtime: Arc<AgentRuntime>,
-        agent: AgentHandle,
+        runtime: Arc<hanafubuki_agent::AgentRuntime>,
+        agent: hanafubuki_agent::AgentHandle,
         model: Option<String>,
         role: Option<String>,
         app_event_tx: AppEventSender,
@@ -411,12 +414,17 @@ impl AgentBridge {
         Self {
             io,
             mention_search: Default::default(),
-            primary: backend.clone(),
+            local_daemon: None,
             connection_profile: Default::default(),
             active_endpoint: None,
             launch_roots: Vec::new(),
+            peers: vec![ReachedPeer {
+                url: None,
+                backend: backend.clone(),
+                session: None,
+                roots: Vec::new(),
+            }],
             backend,
-            peers: Vec::new(),
             session_id: None,
             model,
             role,

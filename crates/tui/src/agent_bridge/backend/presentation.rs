@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{
     AgentPresentedPage, AgentSessionId, AgentToolCallDisplay, AgentTranscriptPageRequest,
     AgentTurnId,
@@ -21,6 +23,7 @@ pub trait PresentationBackend {
         call: String,
     ) -> BackendFuture<'_, Option<AgentToolCallDisplay>>;
 }
+#[cfg(test)]
 impl PresentationBackend for Local {
     fn file_references(
         &self,

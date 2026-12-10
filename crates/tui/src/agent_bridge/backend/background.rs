@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{AgentBackgroundTasks, AgentTaskAction, AgentTaskView};
 use hanafubuki_agent::{
     AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentSessionId,
@@ -23,6 +25,7 @@ pub trait BackgroundBackend {
     ) -> BackendFuture<'_, AgentBackgroundTerminalStopOutcome>;
 }
 
+#[cfg(test)]
 impl BackgroundBackend for Local {
     fn project_page(
         &self,

@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::AgentSessionId;
 use hanafubuki_agent::AgentWorktree;
 use hanafubuki_agent_app_server_protocol::{method, payload::FsRootsParams};
@@ -20,6 +22,7 @@ pub trait WorkspaceBackend {
     fn prepare_worktree_directory(&self, path: PathBuf) -> Result<Vec<PathBuf>, String>;
     fn display_diff(&self, session: Option<AgentSessionId>) -> BackendFuture<'_, Option<String>>;
 }
+#[cfg(test)]
 impl WorkspaceBackend for Local {
     fn worktree_availability(
         &self,

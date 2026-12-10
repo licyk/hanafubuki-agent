@@ -33,51 +33,35 @@ impl AgentBridge {
             )));
         };
         let url = url.trim();
-        if url == "local" {
-            let backend = self.primary.clone();
-            return self.reply(AgentReply::RemoteConnected {
-                backend,
-                reached: None,
-            });
-        }
-        // The peer already reached, when it is this one: reusing its backend
-        // is what makes rejoining possible, because the peer's session ids
-        // are only mapped to this interface's by that backend.
-        if let Some(backend) = self
-            .peers
-            .iter()
-            .find(|peer| peer.url == url)
-            .map(|peer| peer.backend.clone())
-        {
-            let label = backend.label();
-            let reached = url.to_string();
+        let target = (url != "local").then(|| url.to_owned());
+        if let Some(peer) = self.peers.iter().find(|p| p.url == target) {
+            let backend = peer.backend.clone();
             let app_event_tx = self.app_event_tx.clone();
-            self.spawn_with(move |runtime| async move {
-                let _ = &runtime;
-                if let Err(error) = backend.reconnect().await {
-                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
-                        "{label} was not reached: {error}"
-                    ))));
-                    return Ok(());
-                }
+            self.spawn_with(move |_| async move {
+                backend.reconnect().await?;
                 app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
                     backend,
-                    reached: Some(reached),
+                    reached: target,
                 }));
                 Ok(())
             });
-            // Whether the session shown belongs to that peer is for
-            // `RemoteConnected` to decide: it knows what was driving.
             return None;
         }
+        let launcher = self.local_daemon.clone();
         let app_event_tx = self.app_event_tx.clone();
         let profile = self.connection_profile.clone();
         let approvals = self.peer_approvals.clone();
         let questions = self.peer_questions.clone();
-        let url = url.to_string();
         self.spawn_with(move |runtime| async move {
-            let _ = &runtime;
-            let config = profile.for_endpoint(&url, false);
+            let config = match &target {
+                Some(url) => profile.for_endpoint(url, false),
+                None => {
+                    let launch = launcher.ok_or("this host has no local daemon")?;
+                    tokio::task::spawn_blocking(move || launch())
+                        .await
+                        .map_err(|e| e.to_string())??
+                }
+            };
             let remote = Remote::interactive(config, approvals, questions, app_event_tx.clone());
             if let Err(error) = remote.client().connect().await {
                 app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
@@ -88,7 +72,7 @@ impl AgentBridge {
             remote.start_events(app_event_tx.clone(), &runtime)?;
             app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
                 backend: remote,
-                reached: Some(url),
+                reached: target,
             }));
             Ok(())
         });
@@ -123,23 +107,29 @@ impl AgentBridge {
         backend: Arc<dyn AgentBackend>,
         reached: Option<String>,
     ) -> TurnUpdate {
-        let had_it = self
-            .session_id
-            .filter(|_| Arc::ptr_eq(&self.backend, &backend));
-        self.active_endpoint = reached.clone();
-        if let Some(url) = reached {
-            match self.peers.iter_mut().find(|peer| peer.url == url) {
-                Some(peer) => peer.backend = backend.clone(),
-                None => self.peers.push(super::ReachedPeer {
-                    url,
-                    backend: backend.clone(),
-                }),
-            }
+        if let Some(peer) = self
+            .peers
+            .iter_mut()
+            .find(|p| Arc::ptr_eq(&p.backend, &self.backend))
+        {
+            peer.session = self.session_id;
+            peer.roots = self.launch_roots.clone();
         }
+        let had_it = if let Some(peer) = self.peers.iter().find(|p| p.url == reached) {
+            self.launch_roots = peer.roots.clone();
+            peer.session
+        } else {
+            self.peers.push(super::ReachedPeer {
+                url: reached.clone(),
+                backend: backend.clone(),
+                session: None,
+                roots: Vec::new(),
+            });
+            self.launch_roots.clear();
+            None
+        };
+        self.active_endpoint = reached;
         self.backend = backend;
-        // A `/cd` remembered for one peer's next session is that peer's
-        // directory, not this one's: switching to another Agent — or back to
-        // this machine — must not move a session there.
         self.pending_remote_workspace = None;
         self.turn = None;
         self.turn_running = false;
@@ -147,7 +137,10 @@ impl AgentBridge {
             Some(session_id) => self.reconnected(session_id),
             None => {
                 self.session_id = None;
-                TurnUpdate::Notice(format!("driving {}", self.backend.label()))
+                match self.no_session() {
+                    Ok(opened) => TurnUpdate::SessionOpened(opened),
+                    Err(error) => TurnUpdate::Error(error),
+                }
             }
         }
     }
@@ -192,5 +185,43 @@ impl AgentBridge {
                 failure(error)
             }
         }
+    }
+}
+
+impl AgentBridge {
+    pub(crate) fn configure_connection(
+        &mut self,
+        profile: hanafubuki_agent_app_server_client::RemoteConfig,
+        endpoint: Option<String>,
+        local: Option<crate::TuiLocalDaemon>,
+        roots: Vec<std::path::PathBuf>,
+    ) {
+        self.connection_profile = profile;
+        self.active_endpoint = endpoint.clone();
+        self.local_daemon = local;
+        self.launch_roots = roots.clone();
+        self.peers = vec![super::ReachedPeer {
+            url: endpoint,
+            backend: self.backend.clone(),
+            session: None,
+            roots,
+        }];
+    }
+    pub(crate) fn exit_session(&self, id: AgentSessionId) -> Result<crate::TuiExitSession, String> {
+        let endpoint = self.active_endpoint.as_deref().map(|endpoint| {
+            if endpoint == self.connection_profile.url {
+                "configured".into()
+            } else if let Ok(mut url) = url::Url::parse(endpoint) {
+                url.set_query(None);
+                url.set_fragment(None);
+                url.to_string()
+            } else {
+                endpoint.to_owned()
+            }
+        });
+        Ok(crate::TuiExitSession {
+            session_id: self.server_session_id(id)?,
+            endpoint,
+        })
     }
 }

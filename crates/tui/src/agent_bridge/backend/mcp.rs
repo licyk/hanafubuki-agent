@@ -1,4 +1,6 @@
-use super::{BackendFuture, Local, Remote};
+#[cfg(test)]
+use super::Local;
+use super::{BackendFuture, Remote};
 use hanafubuki_agent::{
     McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLogin, McpOAuthLoginRequest,
 };
@@ -10,6 +12,7 @@ pub trait McpOAuthBackend {
     fn oauth_cancel(&self, request: McpOAuthCancelRequest) -> BackendFuture<'_, ()>;
 }
 
+#[cfg(test)]
 impl McpOAuthBackend for Local {
     fn oauth_start(&self, request: McpOAuthLoginRequest) -> BackendFuture<'_, McpOAuthLogin> {
         Box::pin(async move { self.agent.mcp_oauth_start(request).await })

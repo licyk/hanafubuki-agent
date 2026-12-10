@@ -10,8 +10,8 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentBackgroundEventSink, AgentHandle, AgentResumeCwd, AgentRuntime, AgentSessionId,
-    AgentSessionListRequest, AgentStatusEventSink,
+    AgentBackgroundEventSink, AgentResumeCwd, AgentSessionId, AgentSessionListRequest,
+    AgentStatusEventSink,
 };
 
 use crate::agent_bridge::{AgentBridge, AgentReply, BackgroundSink, StatusSink};
@@ -126,12 +126,19 @@ pub struct TuiOptions {
     /// A newer release an earlier check found, shown from the first frame.
     pub update_notice: Option<TuiUpdateNotice>,
     pub maintenance: Option<crate::TuiMaintenance>,
-    /// Where the interface's calls go. `None` drives this machine's Agent
-    /// through the facade; a host that reaches it another way — over the
-    /// app-server protocol in its own process, or a peer's — hands its own
-    /// here and the interface asks it everything it would have asked the
-    /// facade.
-    pub backend: Option<Arc<dyn crate::TuiBackend>>,
+    pub connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
+    pub endpoint: Option<String>,
+    pub local_daemon: Option<TuiLocalDaemon>,
+    pub workspace_roots: Vec<std::path::PathBuf>,
+}
+
+/// A lazy launcher for the private server, called only when a remote client selects local.
+pub type TuiLocalDaemon =
+    Arc<dyn Fn() -> Result<hanafubuki_agent_app_server_client::RemoteConfig, String> + Send + Sync>;
+
+pub struct TuiExitSession {
+    pub session_id: AgentSessionId,
+    pub endpoint: Option<String>,
 }
 
 /// Which session `hanafubuki-agent resume` reopens.
@@ -151,29 +158,23 @@ pub enum TuiResume {
 /// `None` if the interface exits without an open session.
 pub fn run(
     events: TuiEvents,
-    runtime: &Arc<AgentRuntime>,
-    agent: &AgentHandle,
+    io: &hanafubuki_agent_runtime::ContainedRuntime,
+    backend: Arc<dyn crate::TuiBackend>,
     options: TuiOptions,
-) -> Result<Option<AgentSessionId>, String> {
-    // A host that reaches the Agent another way — over the app-server
-    // protocol in its own process, or a peer's — hands the backend in; the
-    // interface never builds one, so it needs no crate that could.
-    let mut bridge = match options.backend.clone() {
-        Some(backend) => AgentBridge::with_backend(
-            agent.runtime().clone(),
-            options.model.clone(),
-            options.role.clone(),
-            events.sender.clone(),
-            backend,
-        ),
-        None => AgentBridge::new(
-            runtime.clone(),
-            agent.clone(),
-            options.model.clone(),
-            options.role.clone(),
-            events.sender.clone(),
-        ),
-    };
+) -> Result<Option<TuiExitSession>, String> {
+    let mut bridge = AgentBridge::with_backend(
+        io.clone(),
+        options.model.clone(),
+        options.role.clone(),
+        events.sender.clone(),
+        backend,
+    );
+    bridge.configure_connection(
+        options.connection_profile,
+        options.endpoint,
+        options.local_daemon,
+        options.workspace_roots,
+    );
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     let mut resumed = None;
@@ -279,7 +280,7 @@ pub fn run(
         .and(left)
         .map_err(|error| format!("the terminal: {error}"))?;
     app.main_session_id()
-        .map(|id| app.bridge.server_session_id(id))
+        .map(|id| app.bridge.exit_session(id))
         .transpose()
 }
 
