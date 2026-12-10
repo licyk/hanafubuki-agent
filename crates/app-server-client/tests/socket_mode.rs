@@ -4,11 +4,11 @@
 
 use std::time::Duration;
 
+use hanafubuki_agent_app_server_client::{RemoteAgentService, RemoteConfig, RemoteMode};
 use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
 use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
-use hanafubuki_agent_contracts::CancellationToken;
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use hanafubuki_agent_local_socket::UnixListener;
-use hanafubuki_agent_plugin_remote::{RemoteAgentService, RemoteConfig, RemoteMode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// A peer that answers `initialize` over a socket and nothing else.

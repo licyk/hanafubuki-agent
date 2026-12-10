@@ -34,27 +34,15 @@ pub(crate) use pump::forward;
 /// `RemoteAgentService`, connects it, and hands it here.
 pub fn over_connection(
     service: Arc<RemoteAgentService>,
-    events: &mut crate::TuiEvents,
-    runtime: &hanafubuki_agent::AgentRuntime,
+    events: &crate::TuiEvents,
+    runtime: &tokio::runtime::Handle,
 ) -> Result<Arc<dyn AgentBackend>, String> {
     let subscribed = service
         .subscribe()
         .map_err(|error| format!("the connection's events: {error}"))?;
     let remote = Arc::new(Remote::new(service));
-    // The pump is a task; it runs on the Agent's runtime, not the caller's
-    // thread, which a host calling this at startup does not have one on.
-    let sender = events.sender();
-    let pumping = remote.clone();
-    let handle = runtime
-        .slot()
-        .agent()
-        .map_err(|error| error.to_string())?
-        .runtime()
-        .handle()
-        .clone();
-    handle.block_on(async move {
-        forward(subscribed, pumping, sender);
-    });
+    let _entered = runtime.enter();
+    forward(subscribed, remote.clone(), events.sender());
     Ok(remote)
 }
 

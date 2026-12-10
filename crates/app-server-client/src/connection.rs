@@ -103,6 +103,7 @@ impl Writer {
 
 /// A connection whose read loop has been started.
 pub(crate) struct Live {
+    _reader: ReaderTask,
     pub(crate) shared: Arc<Shared>,
     pub(crate) writer: Writer,
     pub(crate) server: ServerInfo,
@@ -112,144 +113,122 @@ pub(crate) struct Live {
     pub(crate) _tunnel: Option<crate::tunnel::TunnelLease>,
 }
 
-/// A peer on this machine at its control socket: the same frames, over a
-/// byte stream rather than a WebSocket message stream.
-async fn connect_over_socket(
-    path: &str,
-    config: &RemoteConfig,
-    decider: Arc<dyn ApprovalDecider>,
-    answerer: Arc<dyn QuestionAnswerer>,
-    cancellation: hanafubuki_agent_contracts::CancellationToken,
-    channels: crate::channel::Channels,
-) -> Result<Live, String> {
-    let stream = hanafubuki_agent_local_socket::UnixStream::connect(path)
-        .await
-        .map_err(|error| format!("the socket at {path} was not reached: {error}"))?;
-    let (source, sink) = tokio::io::split(stream);
-    let (outbound, mut outbound_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
-    tokio::spawn(async move {
-        let mut sink = crate::frames::StreamSink(sink);
-        while let Some(message) = outbound_rx.recv().await {
-            if !sink.send(message).await {
-                return;
-            }
-        }
-    });
-    let shared = Arc::new(Shared::new(channels));
-    let writer = Writer { outbound };
-    let capabilities = capabilities(&decider, &answerer);
-    {
-        let shared = shared.clone();
-        let writer = writer.clone();
-        drop(tokio::spawn(async move {
-            let mut source = crate::frames::StreamSource(source);
-            read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
-        }));
+struct ReaderTask(tokio::task::JoinHandle<()>);
+
+impl Drop for ReaderTask {
+    fn drop(&mut self) {
+        self.0.abort();
     }
-    let server = initialize(&shared, &writer, config, capabilities).await?;
-    Ok(Live {
-        shared,
-        writer,
-        server,
-        _tunnel: None,
-    })
 }
 
-/// Opens `url`, runs `initialize`, and starts the read loop. `tunnel` is the
-/// lease the connection is made through, if any.
+pub(crate) struct ClientHandlers {
+    pub(crate) decider: Arc<dyn ApprovalDecider>,
+    pub(crate) answerer: Arc<dyn QuestionAnswerer>,
+    pub(crate) cancellation: hanafubuki_agent_foundation::cancellation::CancellationToken,
+}
+
 pub(crate) async fn connect(
     url: &str,
     config: &RemoteConfig,
-    decider: Arc<dyn ApprovalDecider>,
-    answerer: Arc<dyn QuestionAnswerer>,
-    cancellation: hanafubuki_agent_contracts::CancellationToken,
+    handlers: ClientHandlers,
     tunnel: Option<crate::tunnel::TunnelLease>,
     channels: crate::channel::Channels,
 ) -> Result<Live, String> {
-    // A peer on this machine is reached at a path, not a WebSocket: the
-    // socket's directory is what bounds access, so nothing is authenticated
-    // beyond being able to open it.
+    use crate::frames::{SocketSink, SocketSource, StreamSink, StreamSource};
     if config.mode == crate::config::RemoteMode::Socket {
-        return connect_over_socket(url, config, decider, answerer, cancellation, channels).await;
+        let stream = hanafubuki_agent_local_socket::UnixStream::connect(url)
+            .await
+            .map_err(|error| format!("the socket at {url} was not reached: {error}"))?;
+        let (reader, writer) = tokio::io::split(stream);
+        return start(
+            StreamSource(reader),
+            outbound(StreamSink(writer)),
+            config,
+            handlers,
+            channels,
+            None,
+        )
+        .await;
     }
-    // The credential rides in the handshake's `Authorization` header, which
-    // is why the request is built rather than left to `connect_async(&url)`.
     let (stream, _) = tokio_tungstenite::connect_async(request_for(url, config)?)
         .await
         .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
-    let (sink, source) = stream.split();
-    let (outbound, mut outbound_rx) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    let (writer, reader) = stream.split();
+    start(
+        SocketSource(reader),
+        outbound(SocketSink(writer)),
+        config,
+        handlers,
+        channels,
+        tunnel,
+    )
+    .await
+}
+
+fn outbound(mut sink: impl FrameSink + 'static) -> Writer {
+    let (outbound, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
-        let mut sink = crate::frames::SocketSink(sink);
-        while let Some(message) = outbound_rx.recv().await {
+        while let Some(message) = receiver.recv().await {
             if !sink.send(message).await {
-                return;
+                break;
             }
         }
     });
-    let shared = Arc::new(Shared::new(channels));
-    let writer = Writer { outbound };
-    let capabilities = capabilities(&decider, &answerer);
+    Writer { outbound }
+}
 
-    {
+pub(crate) async fn connect_over(
+    from_server: tokio::sync::mpsc::UnboundedReceiver<Message>,
+    to_server: tokio::sync::mpsc::UnboundedSender<Message>,
+    config: &RemoteConfig,
+    handlers: ClientHandlers,
+    channels: crate::channel::Channels,
+) -> Result<Live, String> {
+    start(
+        crate::frames::ChannelSource(from_server),
+        Writer {
+            outbound: to_server,
+        },
+        config,
+        handlers,
+        channels,
+        None,
+    )
+    .await
+}
+
+async fn start(
+    mut source: impl crate::frames::FrameSource + 'static,
+    writer: Writer,
+    config: &RemoteConfig,
+    handlers: ClientHandlers,
+    channels: crate::channel::Channels,
+    tunnel: Option<crate::tunnel::TunnelLease>,
+) -> Result<Live, String> {
+    let shared = Arc::new(Shared::new(channels));
+    let capabilities = capabilities(&handlers.decider, &handlers.answerer);
+    let reader = ReaderTask(tokio::spawn({
         let shared = shared.clone();
         let writer = writer.clone();
-        // The read loop runs until the peer closes or the token cancels; its
-        // handle is dropped because nothing joins it.
-        drop(tokio::spawn(async move {
-            let mut source = crate::frames::SocketSource(source);
-            read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
-        }));
-    }
-
+        async move {
+            read_loop(
+                &mut source,
+                shared,
+                writer,
+                handlers.decider,
+                handlers.answerer,
+                handlers.cancellation,
+            )
+            .await;
+        }
+    }));
     let server = initialize(&shared, &writer, config, capabilities).await?;
     Ok(Live {
+        _reader: reader,
         shared,
         writer,
         server,
         _tunnel: tunnel,
-    })
-}
-
-/// Opens a connection over channels this crate did not make: a host that
-/// runs the server in its own process hands both ends over, and everything
-/// above them is the code a WebSocket uses.
-pub async fn connect_over(
-    from_server: tokio::sync::mpsc::UnboundedReceiver<Message>,
-    to_server: tokio::sync::mpsc::UnboundedSender<Message>,
-    config: &RemoteConfig,
-    channels: crate::channel::Channels,
-) -> Result<Live, String> {
-    let shared = Arc::new(Shared::new(channels));
-    let writer = Writer {
-        outbound: to_server,
-    };
-    drop(tokio::spawn({
-        let shared = shared.clone();
-        let writer = writer.clone();
-        let decider = Arc::new(crate::event::RejectAll) as Arc<dyn ApprovalDecider>;
-        let answerer = Arc::new(crate::question::DismissAll) as Arc<dyn QuestionAnswerer>;
-        let cancellation = hanafubuki_agent_contracts::CancellationToken::default();
-        let mut source = crate::frames::ChannelSource(from_server);
-        async move {
-            read_loop(&mut source, shared, writer, decider, answerer, cancellation).await;
-        }
-    }));
-    let server = initialize(
-        &shared,
-        &writer,
-        config,
-        ClientCapabilities {
-            approval_requests: false,
-            user_questions: false,
-        },
-    )
-    .await?;
-    Ok(Live {
-        shared,
-        writer,
-        server,
-        _tunnel: None,
     })
 }
 
@@ -394,7 +373,7 @@ async fn read_loop(
     writer: Writer,
     decider: Arc<dyn ApprovalDecider>,
     answerer: Arc<dyn QuestionAnswerer>,
-    cancellation: hanafubuki_agent_contracts::CancellationToken,
+    cancellation: hanafubuki_agent_foundation::cancellation::CancellationToken,
 ) {
     let mut decoder = FrameDecoder::default();
     // The token is the foundation's blocking primitive: it is polled on the

@@ -7,7 +7,7 @@ mod session;
 
 use std::sync::Arc;
 
-use hanafubuki_agent_contracts::CancellationToken;
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::broadcast;
@@ -22,9 +22,6 @@ use crate::question::{DismissAll, QuestionAnswerer};
 use crate::tunnel::{Tunnel, TunnelLease, TunnelState};
 use hanafubuki_agent_app_server_protocol::payload::SessionPromptParams;
 use hanafubuki_agent_app_server_protocol::payload::SessionPromptResult;
-
-/// The kardia service key the host reads this API under.
-pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
 
 /// A tunnel this service started, kept so a reconnect reuses it.
 type TunnelHandle = Arc<Tunnel>;
@@ -77,6 +74,14 @@ impl RemoteAgentService {
         )
     }
 
+    fn handlers(&self) -> connection::ClientHandlers {
+        connection::ClientHandlers {
+            decider: self.decider.clone(),
+            answerer: self.answerer.clone(),
+            cancellation: self.cancellation.clone(),
+        }
+    }
+
     /// The configured endpoint, for a caller that wants to report it.
     pub fn url(&self) -> &str {
         &self.config.url
@@ -103,9 +108,7 @@ impl RemoteAgentService {
         let live = connection::connect(
             &url,
             &self.config,
-            self.decider.clone(),
-            self.answerer.clone(),
-            self.cancellation.clone(),
+            self.handlers(),
             tunnel,
             self.channels.clone(),
         )
@@ -130,9 +133,14 @@ impl RemoteAgentService {
         if let Some(connection) = self.connected() {
             return Ok(connection);
         }
-        let live =
-            connection::connect_over(from_server, to_server, &self.config, self.channels.clone())
-                .await?;
+        let live = connection::connect_over(
+            from_server,
+            to_server,
+            &self.config,
+            self.handlers(),
+            self.channels.clone(),
+        )
+        .await?;
         let connection = RemoteConnection {
             server: live.server.clone(),
             url: url.to_string(),

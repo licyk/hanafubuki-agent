@@ -1,0 +1,26 @@
+//! Client for the Agent app-server over WebSocket, local sockets or memory channels.
+
+mod channel;
+mod config;
+mod connection;
+mod driven;
+mod event;
+mod frames;
+pub use frames::CarrierMessage;
+mod framing;
+mod protocol;
+mod question;
+mod service;
+mod tunnel;
+
+pub use config::{
+    RemoteConfig, RemoteMode, TunnelConfig, DEFAULT_TUNNEL_REMOTE_PORT, REMOTE_CONFIG_KEYS,
+    TOKEN_ENVIRONMENT,
+};
+pub use event::{
+    ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, PromptReceipt, RejectAll,
+    RemoteConnection, RemoteEvent, ServerInfo,
+};
+pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
+pub use service::RemoteAgentService;
+pub use tunnel::{TunnelPhase, TunnelState};

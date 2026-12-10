@@ -18,8 +18,18 @@ pub(crate) fn forward(
 ) {
     tokio::spawn(async move {
         loop {
-            let Ok(event) = events.recv().await else {
-                continue;
+            let event = match events.recv().await {
+                Ok(event) => event,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let failures = ids.service.resume_driven().await;
+                    for (_, reason) in failures {
+                        sender.send(crate::app_event::AppEvent::AgentReply(
+                            crate::agent_bridge::AgentReply::Failed(reason),
+                        ));
+                    }
+                    continue;
+                }
             };
             let RemoteEvent::SessionEvent { session_id, event } = event else {
                 // A dropped connection is not the end of the work: the peer's

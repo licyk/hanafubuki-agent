@@ -16,6 +16,7 @@ rust-version = "1.99"
 hanafubuki-agent = { path = "crates/agent", version = "0.19.3" }
 hanafubuki-agent-approval = { path = "crates/approval", version = "0.19.3" }
 hanafubuki-agent-app-server-protocol = { path = "crates/app-server-protocol", version = "0.19.3" }
+hanafubuki-agent-app-server-client = { path = "crates/app-server-client", version = "0.19.3" }
 hanafubuki-agent-app-server = { path = "crates/app-server", version = "0.19.3" }
 hanafubuki-agent-compression = { path = "crates/compression", version = "0.19.3" }
 hanafubuki-agent-config = { path = "crates/config", version = "0.19.3" }

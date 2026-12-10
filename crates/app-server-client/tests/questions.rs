@@ -6,11 +6,11 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hanafubuki_agent_contracts::CancellationToken;
-use hanafubuki_agent_plugin_remote::{
+use hanafubuki_agent_app_server_client::{
     AnswerFuture, ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, DismissAll,
     QuestionAnswerer, QuestionOutcome, QuestionRequest, RemoteAgentService, RemoteConfig,
 };
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;

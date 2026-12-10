@@ -29,6 +29,14 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
     ("hanafubuki-agent-app-server-protocol", &[]),
+    (
+        "hanafubuki-agent-app-server-client",
+        &[
+            FOUNDATION,
+            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-local-socket",
+        ],
+    ),
     // Which caller a listening server serves, from the credential it
     // presents; it reaches nothing of this repository's.
     ("hanafubuki-agent-websocket-auth", &[]),
@@ -146,12 +154,9 @@ const LAYERS: &[(&str, &[&str])] = &[
         "hanafubuki-agent-plugin-remote",
         &[
             APPROVAL,
-            "hanafubuki-agent-local-socket",
             TOOL_CONTRACTS,
             CONTRACTS,
-            FOUNDATION,
-            HOST,
-            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-app-server-client",
         ],
     ),
     // The guest host: `RestartPolicy`, which the plugin API does not
@@ -213,7 +218,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         &[
             FACADE,
             "hanafubuki-agent-app-server-protocol",
-            "hanafubuki-agent-plugin-remote",
+            "hanafubuki-agent-app-server-client",
         ],
     ),
     ("hanafubuki-agent-update", &[FOUNDATION]),

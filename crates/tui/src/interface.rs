@@ -33,6 +33,8 @@ use crate::user_message::UserMessage;
 pub struct TuiEvents {
     sender: AppEventSender,
     receiver: Receiver<AppEvent>,
+    approvals: Arc<crate::agent_bridge::approvals::PeerApprovals>,
+    questions: Arc<crate::agent_bridge::approvals::PeerQuestions>,
 }
 
 impl TuiEvents {
@@ -47,6 +49,8 @@ impl TuiEvents {
         Self {
             sender: AppEventSender::new(sender),
             receiver,
+            approvals: Default::default(),
+            questions: Default::default(),
         }
     }
 
@@ -60,6 +64,26 @@ impl TuiEvents {
     /// its background work by the interface.
     pub fn background_sink(&self) -> Arc<dyn AgentBackgroundEventSink> {
         Arc::new(BackgroundSink(self.sender.clone()))
+    }
+
+    /// Builds a client whose approval and question requests reach this terminal.
+    pub fn client(
+        &self,
+        config: hanafubuki_agent_app_server_client::RemoteConfig,
+    ) -> Arc<hanafubuki_agent_app_server_client::RemoteAgentService> {
+        use crate::agent_bridge::approvals::{PeerAnswerer, PeerDecider};
+        Arc::new(hanafubuki_agent_app_server_client::RemoteAgentService::new(
+            config,
+            Arc::new(PeerDecider {
+                approvals: self.approvals.clone(),
+                events: self.sender(),
+            }),
+            Arc::new(PeerAnswerer {
+                questions: self.questions.clone(),
+                events: self.sender(),
+            }),
+            Default::default(),
+        ))
     }
 
     /// For the command line's update check, which may end before the
@@ -124,7 +148,7 @@ pub fn run(
     // A host that reaches the Agent another way — over the app-server
     // protocol in its own process, or a peer's — hands the backend in; the
     // interface never builds one, so it needs no crate that could.
-    let bridge = match options.backend.clone() {
+    let mut bridge = match options.backend.clone() {
         Some(backend) => AgentBridge::with_backend(
             runtime.clone(),
             agent.clone(),
@@ -141,6 +165,7 @@ pub fn run(
             events.sender.clone(),
         ),
     };
+    bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     let mut resumed = None;
     let opened = match resumed_session(agent, options.resume, options.model)? {

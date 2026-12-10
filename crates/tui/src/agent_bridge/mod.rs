@@ -21,7 +21,7 @@
 //! [`AgentReply`].
 
 mod agents;
-mod approvals;
+pub(crate) mod approvals;
 pub mod backend;
 mod background;
 mod catalog;

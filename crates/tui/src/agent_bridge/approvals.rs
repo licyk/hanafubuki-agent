@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hanafubuki_agent::{ApprovalDecision, ApprovalRequest, DecisionFuture};
-use hanafubuki_agent_plugin_remote::ApprovalRequest as PeerApproval;
+use hanafubuki_agent_app_server_client::ApprovalRequest as PeerApproval;
 use parking_lot::Mutex;
 use tokio::sync::oneshot;
 
@@ -310,5 +310,16 @@ pub(crate) fn peer_decision(
             hanafubuki_agent::ApprovalDecision::AllowForSession
         }
         ApprovalUserDecision::Deny => hanafubuki_agent::ApprovalDecision::Deny,
+    }
+}
+
+impl super::AgentBridge {
+    pub(crate) fn bind_requests(
+        &mut self,
+        approvals: Arc<PeerApprovals>,
+        questions: Arc<PeerQuestions>,
+    ) {
+        self.peer_approvals = approvals;
+        self.peer_questions = questions;
     }
 }

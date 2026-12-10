@@ -16,10 +16,11 @@ use kardia_core::{Context, Disposer, Inject, PluginDef, Service};
 
 use hanafubuki_agent_contracts::ToolRegistry;
 
-use crate::config::RemoteConfig;
-use crate::event::{ApprovalDecider, RejectAll};
-use crate::question::{DismissAll, QuestionAnswerer};
-use crate::service::{RemoteAgentService, REMOTE_AGENT_SERVICE};
+use hanafubuki_agent_app_server_client::{
+    ApprovalDecider, DismissAll, QuestionAnswerer, RejectAll, RemoteAgentService, RemoteConfig,
+};
+
+pub const REMOTE_AGENT_SERVICE: &str = "remoteAgent";
 
 /// The plugin's name, which is also the row's.
 pub const REMOTE_PLUGIN: &str = "remote";
@@ -64,8 +65,13 @@ pub fn remote_plugin(
                     // silent retry loop looks exactly like a peer that never
                     // answers, and the reason it failed is the only thing
                     // that tells the two apart.
-                    if let Err(error) = connection.connect().await {
-                        log::warn!("the remote row could not connect: {error}");
+                    match connection.connect().await {
+                        Ok(_) => {
+                            for (session, error) in connection.resume_driven().await {
+                                log::warn!("could not resume remote session {session}: {error}");
+                            }
+                        }
+                        Err(error) => log::warn!("the remote row could not connect: {error}"),
                     }
                     // The read loop owns the socket from here; this worker
                     // only retries until a connection stands and again after
@@ -79,11 +85,6 @@ pub fn remote_plugin(
                     if cancellation.is_cancelled() {
                         return;
                     }
-                    // The peer kept the sessions running while this side was
-                    // away, so taking them back over is where their turns
-                    // pick up: the answer carries what was missed, and it
-                    // goes to the same listeners the live events do.
-                    let _ = connection.resume_driven().await;
                     tokio::time::sleep(delay).await;
                 }
             })?;

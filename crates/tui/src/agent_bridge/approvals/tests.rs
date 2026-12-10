@@ -5,7 +5,7 @@ use std::sync::mpsc::channel;
 use std::sync::Arc;
 
 use hanafubuki_agent::{ApprovalDecider, ApprovalDecision};
-use hanafubuki_agent_plugin_remote::ApprovalRequest as PeerApproval;
+use hanafubuki_agent_app_server_client::ApprovalRequest as PeerApproval;
 use serde_json::json;
 
 use super::{show, PeerApprovals, PeerDecider};

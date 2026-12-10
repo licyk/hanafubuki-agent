@@ -21,8 +21,7 @@ use hanafubuki_agent_tool_contracts::{
 };
 use serde_json::{json, Value};
 
-use crate::event::RemoteEvent;
-use crate::service::RemoteAgentService;
+use hanafubuki_agent_app_server_client::{RemoteAgentService, RemoteEvent};
 
 /// The tool's name.
 pub(crate) const REMOTE_AGENT_TOOL: &str = "remote_agent";

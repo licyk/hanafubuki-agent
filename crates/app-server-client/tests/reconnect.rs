@@ -6,8 +6,8 @@ mod support;
 
 use std::time::Duration;
 
-use hanafubuki_agent_contracts::CancellationToken;
-use hanafubuki_agent_plugin_remote::{RemoteAgentService, RemoteConfig, RemoteEvent};
+use hanafubuki_agent_app_server_client::{RemoteAgentService, RemoteConfig, RemoteEvent};
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 
 fn config(address: std::net::SocketAddr) -> RemoteConfig {
     RemoteConfig {

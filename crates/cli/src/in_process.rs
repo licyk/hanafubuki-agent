@@ -11,9 +11,7 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::CarrierMessage as Message;
-use hanafubuki_agent::{
-    AgentApplicationService, AgentCancellationToken, RemoteAgentService, RemoteConfig,
-};
+use hanafubuki_agent::{AgentApplicationService, RemoteAgentService};
 use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
 use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
 
@@ -26,6 +24,7 @@ use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
 /// peer's do.
 pub(crate) async fn backend(
     service: Arc<AgentApplicationService>,
+    client: Arc<RemoteAgentService>,
 ) -> Result<Arc<RemoteAgentService>, String> {
     let (to_server, mut server_inbound) = tokio::sync::mpsc::unbounded_channel::<Message>();
     let (from_server, client_reads) = tokio::sync::mpsc::unbounded_channel::<Message>();
@@ -81,10 +80,6 @@ pub(crate) async fn backend(
         let _ = server.serve(carrier).await;
     });
 
-    let client = Arc::new(RemoteAgentService::rejecting(
-        RemoteConfig::default(),
-        AgentCancellationToken::default(),
-    ));
     client
         .connect_over(client_reads, to_server, "in-process")
         .await

@@ -2138,6 +2138,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hanafubuki-agent-app-server-client"
+version = "0.19.3"
+dependencies = [
+ "futures-util",
+ "hanafubuki-agent-app-server-protocol",
+ "hanafubuki-agent-foundation",
+ "hanafubuki-agent-local-socket",
+ "log",
+ "parking_lot 0.12.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "hanafubuki-agent-app-server-protocol"
 version = "0.19.3"
 dependencies = [
@@ -2519,20 +2535,14 @@ dependencies = [
 name = "hanafubuki-agent-plugin-remote"
 version = "0.19.3"
 dependencies = [
- "futures-util",
- "hanafubuki-agent-app-server-protocol",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-approval",
  "hanafubuki-agent-contracts",
- "hanafubuki-agent-foundation",
- "hanafubuki-agent-local-socket",
  "hanafubuki-agent-tool-contracts",
  "kardia-core",
  "log",
- "parking_lot 0.12.5",
- "serde",
  "serde_json",
  "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -2662,8 +2672,8 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "hanafubuki-agent",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-app-server-protocol",
- "hanafubuki-agent-plugin-remote",
  "icu_properties",
  "ignore",
  "image",

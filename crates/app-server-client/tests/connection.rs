@@ -6,11 +6,11 @@ mod support;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use hanafubuki_agent_contracts::CancellationToken;
-use hanafubuki_agent_plugin_remote::{
+use hanafubuki_agent_app_server_client::{
     ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, DismissAll,
     RemoteAgentService, RemoteConfig, RemoteEvent,
 };
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 
 /// Records the approvals it was asked to decide and answers with `outcome`.
 struct Fixed {

@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use hanafubuki_agent_contracts::CancellationToken;
-use hanafubuki_agent_plugin_remote::{RemoteAgentService, RemoteConfig, RemoteMode, TunnelPhase};
+use hanafubuki_agent_app_server_client::{
+    RemoteAgentService, RemoteConfig, RemoteMode, TunnelPhase,
+};
+use hanafubuki_agent_foundation::cancellation::CancellationToken;
 
 /// The directory the scripts are written in, created once for the suite.
 ///
