@@ -352,10 +352,8 @@ async fn a_side_conversation_is_never_woken() {
     finish(service, paths);
 }
 
-/// A woken turn runs in the session's mode: in Plan mode it reads the
-/// events with Plan mode's tools (it waits and lists, spawns nothing).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_woken_turn_in_plan_mode_reads_the_events_with_plan_tools() {
+async fn an_idle_plan_session_holds_background_events_until_default_mode() {
     let parent = FakeServer::start(vec![(assistant_events("Planned."), Duration::ZERO)]).await;
     let children = FakeServer::start(Vec::new()).await;
     let (service, paths, _, _) = waking("wake-plan", &parent, &children, |_| {}).await;
@@ -371,6 +369,22 @@ async fn a_woken_turn_in_plan_mode_reads_the_events_with_plan_tools() {
         .await
         .unwrap();
 
+    assert!(service
+        .submit_wake_turn_with_sink(root, Arc::new(Discard))
+        .await
+        .unwrap()
+        .is_none());
+    assert!(parent.requests().is_empty());
+    let session = service.snapshot(root).unwrap();
+    assert_eq!(session.pending_wake_events, 1);
+    service
+        .set_session_mode(
+            root,
+            session.generation,
+            session.revision,
+            AgentSessionMode::Default,
+        )
+        .unwrap();
     let wake = service
         .submit_wake_turn_with_sink(root, Arc::new(Discard))
         .await
@@ -379,8 +393,7 @@ async fn a_woken_turn_in_plan_mode_reads_the_events_with_plan_tools() {
     ended(&service, wake.turn).await;
     let read = text(&parent, 0);
     assert!(read.contains(UPDATES) && read.contains("Twelve files."));
-    assert!(read.contains(r#""name":"wait_agent""#));
-    assert!(!read.contains(r#""name":"spawn_agent""#));
+    assert_eq!(service.snapshot(root).unwrap().pending_wake_events, 0);
     finish(service, paths);
 }
 

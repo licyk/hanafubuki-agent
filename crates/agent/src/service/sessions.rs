@@ -333,9 +333,14 @@ impl AgentApplicationService {
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
         self.activate_session(session_id)
             .map_err(|error| error.to_string())?;
-        self.core
+        let session = self
+            .core
             .set_session_mode(session_id, generation, revision, mode)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        if mode == AgentSessionMode::Default && session.pending_wake_events > 0 {
+            self.wakes.signals.signal(session_id);
+        }
+        Ok(session)
     }
 
     /// Archives the session, and first its persisted descendants that are

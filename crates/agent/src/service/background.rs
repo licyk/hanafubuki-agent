@@ -63,7 +63,9 @@ impl AgentApplicationService {
             return Ok(None);
         }
         let session = self.activate_provider_session(session_id).await?;
-        if session.wake_policy == AgentWakePolicy::Off {
+        if session.wake_policy == AgentWakePolicy::Off
+            || session.mode == crate::AgentSessionMode::Plan
+        {
             return Ok(None);
         }
         let input = self

@@ -29,7 +29,12 @@ impl AgentService {
             .sessions
             .cells()
             .into_iter()
-            .filter(|cell| cell.lock().is_ok_and(|record| wake_events_pending(&record)))
+            .filter(|cell| {
+                cell.lock().is_ok_and(|record| {
+                    record.settings.config.mode != crate::AgentSessionMode::Plan
+                        && wake_events_pending(&record)
+                })
+            })
             .map(|cell| cell.session_id())
             .collect()
     }

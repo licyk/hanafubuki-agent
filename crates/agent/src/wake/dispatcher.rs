@@ -218,6 +218,7 @@ impl Dispatcher {
             .as_ref()
             .is_some_and(|turn| !turn.phase.is_terminal())
             || self.wakes.is_deferred(session_id)
+            || session.mode == crate::AgentSessionMode::Plan
             || session.pending_wake_events == 0
             || session.wake_policy == AgentWakePolicy::Off
             || !self.driver.wakes_on_background_tasks()

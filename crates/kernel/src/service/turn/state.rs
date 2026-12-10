@@ -346,7 +346,11 @@ fn admission_items(
                 "wake events are not delivered in this session".to_string(),
             ));
         }
-        TurnAdmission::Wake if wake.is_none() => return Err(AgentError::NoWakeEvents),
+        TurnAdmission::Wake
+            if wake.is_none() || record.settings.config.mode == crate::AgentSessionMode::Plan =>
+        {
+            return Err(AgentError::NoWakeEvents)
+        }
         TurnAdmission::Wake => {
             let mut items =
                 turn_start_items(turn_id, &record.conversation.history, input.world_state)?;

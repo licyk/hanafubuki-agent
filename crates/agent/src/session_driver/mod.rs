@@ -663,7 +663,8 @@ impl AgentSessionDriver {
         turn.insert(Arc::new(sandbox));
         turn.insert(Arc::new(background));
         turn.insert(Arc::new(hierarchical));
-        let on = self.core.snapshot(session_id)?.wake_policy == AgentWakePolicy::On;
+        let on = mode != AgentSessionMode::Plan
+            && self.core.snapshot(session_id)?.wake_policy == AgentWakePolicy::On;
         turn.insert(Arc::new(TurnWake { on }));
         Ok(turn)
     }

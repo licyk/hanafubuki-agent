@@ -211,6 +211,10 @@ impl GoalRuntime {
         }
         let session = self.session(session_id).await?;
         let now = now_millis();
+        if session.mode == AgentSessionMode::Plan {
+            self.sessions.lock().remove(&session_id);
+            return Ok(Some(goal));
+        }
         let point = self.point(session_id);
         let (tokens, _, next) = accrual(&session, point, now);
         let goal = if tokens > 0 {
@@ -319,7 +323,9 @@ impl GoalRuntime {
         let mut sessions = self.sessions.lock();
         let accounting = sessions.entry(session_id).or_default();
         accounting.point = match goal.status {
-            AgentGoalStatus::Active if was_active => Some(next),
+            AgentGoalStatus::Active if was_active && session.mode != AgentSessionMode::Plan => {
+                Some(next)
+            }
             AgentGoalStatus::Active => accounting.point,
             _ => None,
         };
@@ -363,10 +369,11 @@ impl GoalRuntime {
         session: &AgentGoalSession,
         now: u128,
     ) {
-        self.sessions.lock().entry(session_id).or_default().point = Some(AccountingPoint {
-            tokens: session.tokens,
-            at: now,
-        });
+        self.sessions.lock().entry(session_id).or_default().point =
+            (session.mode != AgentSessionMode::Plan).then_some(AccountingPoint {
+                tokens: session.tokens,
+                at: now,
+            });
     }
 
     fn point(&self, session_id: AgentSessionId) -> Option<AccountingPoint> {
@@ -400,7 +407,7 @@ pub(super) fn accrual(
     point: Option<AccountingPoint>,
     now: u128,
 ) -> (u64, u64, AccountingPoint) {
-    let Some(point) = point else {
+    let Some(point) = point.filter(|_| session.mode != AgentSessionMode::Plan) else {
         return (
             0,
             0,
