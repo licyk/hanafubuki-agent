@@ -22,8 +22,8 @@ use crate::diff_render::{
     current_diff_render_style_context, highlight_lines, push_wrapped_diff_line, DiffLineType,
 };
 use crate::render::highlight::{
-    current_syntax_theme, list_available_themes, resolve_theme_by_name, set_syntax_theme,
-    themes_dir, DEFAULT_THEME,
+    current_syntax_theme, custom_themes, list_available_themes, resolve_theme_by_name,
+    set_syntax_theme, DEFAULT_THEME,
 };
 use crate::render::renderable::Renderable;
 
@@ -52,8 +52,7 @@ pub(crate) struct ThemePicker {
 impl ThemePicker {
     /// The picker, the saved `tui.theme` (`current`) highlighted.
     pub(crate) fn new(current: Option<&str>, tx: AppEventSender) -> Self {
-        let dir = themes_dir();
-        let entries = list_available_themes(dir);
+        let entries = list_available_themes(&custom_themes());
         let current = current
             .filter(|name| entries.iter().any(|entry| entry.name == *name))
             .unwrap_or(DEFAULT_THEME);
@@ -80,10 +79,8 @@ impl ThemePicker {
                 }
             })
             .collect();
-        let subtitle = match dir {
-            Some(dir) => format!("Custom .tmTheme files go in {}.", dir.display()),
-            None => "Move up and down to preview a theme.".to_string(),
-        };
+        let subtitle =
+            "Custom .tmTheme files go in the server data directory under themes/.".to_string();
         let list = ListSelectionView::new(
             SelectionViewParams {
                 title: Some("Select Syntax Theme".to_string()),
@@ -125,7 +122,7 @@ impl ThemePicker {
         self.previewed = index;
         let theme = index
             .and_then(|index| self.names.get(index))
-            .and_then(|name| resolve_theme_by_name(name, themes_dir()));
+            .and_then(|name| resolve_theme_by_name(name, Some(&custom_themes())));
         if let Some(theme) = theme {
             set_syntax_theme(theme);
         }

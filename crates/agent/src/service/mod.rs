@@ -52,6 +52,7 @@ mod plugins;
 pub use plugins::AgentPluginOverview;
 pub use plugins::AgentSettingsView;
 mod interface_state;
+mod themes;
 pub use interface_state::{AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
 mod file_references;
 mod presentation;

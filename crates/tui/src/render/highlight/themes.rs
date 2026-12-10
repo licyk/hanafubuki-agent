@@ -4,128 +4,88 @@
 //! custom `<name>.tmTheme` files in the themes directory (the data
 //! directory's `themes/`), which the interface names at launch.
 
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-
+use parking_lot::RwLock;
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
 use syntect::highlighting::{Theme, ThemeSet};
 use two_face::theme::EmbeddedThemeName;
 
-/// With no `tui.theme`: bat's `ansi`, which colours with the terminal's own
-/// palette and so reads on a light background and a dark one alike (Codex
-/// picks between two themes by the background it queries; the terminal is
-/// not queried here).
 pub(crate) const DEFAULT_THEME: &str = "ansi";
-
-static THEMES_DIR: OnceLock<PathBuf> = OnceLock::new();
-
-/// Sets the themes directory and makes `name` (the default for `None`)
-/// the active theme. Returns a warning for the person when `name` names no
-/// theme; the default is used then.
-pub(crate) fn configure_theme(name: Option<&str>, themes_dir: Option<PathBuf>) -> Option<String> {
-    let warning = apply_theme_setting(name, themes_dir.as_deref());
-    if let Some(dir) = themes_dir {
-        // Named once, at launch.
-        let _ = THEMES_DIR.set(dir);
-    }
-    warning
+pub(crate) type ThemeCatalog = BTreeMap<String, Option<Theme>>;
+static CUSTOM: LazyLock<RwLock<Arc<ThemeCatalog>>> = LazyLock::new(Default::default);
+pub(crate) fn custom_themes() -> Arc<ThemeCatalog> {
+    CUSTOM.read().clone()
 }
 
-/// Makes the theme `name` names in `dir` the active one; the warning when
-/// it names none.
-pub(super) fn apply_theme_setting(name: Option<&str>, dir: Option<&Path>) -> Option<String> {
+pub(crate) fn configure_theme(
+    name: Option<&str>,
+    files: BTreeMap<String, Vec<u8>>,
+) -> Option<String> {
+    let catalog = Arc::new(parse(files));
+    *CUSTOM.write() = catalog.clone();
+    super::set_syntax_theme(default_theme());
+    apply_theme_setting(name, Some(&catalog))
+}
+
+pub(super) fn parse(files: BTreeMap<String, Vec<u8>>) -> ThemeCatalog {
+    files
+        .into_iter()
+        .map(|(name, bytes)| {
+            (
+                name,
+                ThemeSet::load_from_reader(&mut std::io::Cursor::new(bytes)).ok(),
+            )
+        })
+        .collect()
+}
+
+pub(super) fn apply_theme_setting(
+    name: Option<&str>,
+    custom: Option<&ThemeCatalog>,
+) -> Option<String> {
     let name = name?;
-    match resolve_theme_by_name(name, dir) {
-        Some(theme) => {
-            super::set_syntax_theme(theme);
-            None
-        }
-        None => Some(missing_theme_warning(name, dir)),
+    match resolve_theme_by_name(name,custom){
+        Some(theme)=>{super::set_syntax_theme(theme);None}
+        None if custom.is_some_and(|catalog|catalog.contains_key(name))=>Some(format!("The server's theme \"{name}\" could not be read as a .tmTheme file.")),
+        None=>Some(format!("The theme \"{name}\" was not found. Custom themes are read from themes/{name}.tmTheme on the server.")),
     }
 }
 
-/// The directory custom themes are read from, once the interface named it.
-pub(crate) fn themes_dir() -> Option<&'static Path> {
-    THEMES_DIR.get().map(PathBuf::as_path)
-}
-
-/// The theme `name` names: a bundled one, else `<dir>/<name>.tmTheme`.
-pub(crate) fn resolve_theme_by_name(name: &str, dir: Option<&Path>) -> Option<Theme> {
+pub(crate) fn resolve_theme_by_name(name: &str, custom: Option<&ThemeCatalog>) -> Option<Theme> {
     if let Some(embedded) = embedded_theme(name) {
         return Some(two_face::theme::extra().get(embedded).clone());
     }
-    ThemeSet::get_theme(custom_theme_path(name, dir?)).ok()
+    custom?.get(name)?.clone()
 }
 
-/// The theme the interface starts with when `tui.theme` names none.
 pub(super) fn default_theme() -> Theme {
     resolve_theme_by_name(DEFAULT_THEME, None).unwrap_or_default()
 }
 
-/// A theme the picker lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ThemeEntry {
-    /// What `tui.theme` holds for it.
     pub(crate) name: String,
-    /// Read from the themes directory rather than bundled.
     pub(crate) is_custom: bool,
 }
 
-/// The bundled themes and the custom ones that load, sorted by name; a
-/// custom theme with a bundled theme's name is the bundled one.
-pub(crate) fn list_available_themes(dir: Option<&Path>) -> Vec<ThemeEntry> {
-    let mut entries: Vec<ThemeEntry> = BUNDLED_THEMES
+pub(crate) fn list_available_themes(custom: &ThemeCatalog) -> Vec<ThemeEntry> {
+    let mut entries: Vec<_> = BUNDLED_THEMES
         .iter()
         .map(|(name, _)| ThemeEntry {
             name: (*name).to_string(),
             is_custom: false,
         })
         .collect();
-    let custom = dir
-        .and_then(|dir| std::fs::read_dir(dir).ok())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("tmTheme"))
-        .filter_map(|path| {
-            let name = path.file_stem()?.to_str()?.to_string();
-            ThemeSet::get_theme(&path).ok().map(|_| name)
-        })
-        .collect::<Vec<_>>();
-    for name in custom {
-        if !entries.iter().any(|entry| entry.name == name) {
+    for (name, theme) in custom {
+        if theme.is_some() && embedded_theme(name).is_none() {
             entries.push(ThemeEntry {
-                name,
+                name: name.clone(),
                 is_custom: true,
             });
         }
     }
     entries.sort_by_cached_key(|entry| (entry.name.to_ascii_lowercase(), entry.name.clone()));
     entries
-}
-
-fn custom_theme_path(name: &str, dir: &Path) -> PathBuf {
-    dir.join(format!("{name}.tmTheme"))
-}
-
-fn missing_theme_warning(name: &str, dir: Option<&Path>) -> String {
-    let Some(dir) = dir else {
-        return format!("The theme \"{name}\" was not found; the default theme is used.");
-    };
-    let path = custom_theme_path(name, dir);
-    if path.exists() {
-        format!(
-            "The theme \"{name}\" at {} could not be read as a .tmTheme file; the default \
-             theme is used.",
-            path.display()
-        )
-    } else {
-        format!(
-            "The theme \"{name}\" was not found; the default theme is used. A custom theme \
-             is a .tmTheme file at {}.",
-            path.display()
-        )
-    }
 }
 
 fn embedded_theme(name: &str) -> Option<EmbeddedThemeName> {

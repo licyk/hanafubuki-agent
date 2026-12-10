@@ -23,7 +23,7 @@ use crate::history_cell::HistoryRenderMode;
 use crate::keymap::{self, Keymap};
 use crate::pager_overlay::Overlay;
 use crate::render::highlight::{
-    resolve_theme_by_name, set_syntax_theme, themes_dir, DEFAULT_THEME,
+    custom_themes, resolve_theme_by_name, set_syntax_theme, DEFAULT_THEME,
 };
 use crate::tui::Tui;
 
@@ -279,7 +279,7 @@ impl App {
         }
         crate::markdown_render::preferences::set(preferences.rendering);
         let theme = preferences.theme.as_deref().unwrap_or(DEFAULT_THEME);
-        if let Some(resolved) = resolve_theme_by_name(theme, themes_dir()) {
+        if let Some(resolved) = resolve_theme_by_name(theme, Some(&custom_themes())) {
             set_syntax_theme(resolved);
         }
         self.chat_widget.adopt_appearance(&preferences);

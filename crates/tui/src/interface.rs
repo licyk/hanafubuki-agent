@@ -21,7 +21,7 @@ use crate::appearance::{Appearance, AppearanceEvent};
 use crate::chatwidget::{ChatWidget, ChatWidgetInit};
 use crate::cwd_prompt::{CwdChoice, CwdPrompt};
 use crate::history_cell::HistoryRenderMode;
-use crate::render::highlight::configure_theme;
+
 use crate::transcript_mode::TranscriptMode;
 use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
 
@@ -200,10 +200,7 @@ pub fn run(
             std::env::var_os("STY").is_some(),
         ),
     );
-    let theme_warning = configure_theme(
-        preferences.theme.as_deref(),
-        Some(runtime.storage_paths().root.join("themes")),
-    );
+    let theme_warning = bridge.configure_themes(preferences.theme.as_deref());
     let (appearance, mut warnings) = Appearance::new(&preferences, options.directory.clone());
     warnings.extend(theme_warning);
     let render_mode = if preferences.raw_output {

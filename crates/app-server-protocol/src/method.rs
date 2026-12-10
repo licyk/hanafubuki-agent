@@ -74,6 +74,7 @@ pub const METHOD_PACKAGES_SET_SETTINGS: &str = "packages/set-settings";
 pub const METHOD_HOOKS_LIST: &str = "hooks/list";
 pub const METHOD_FS_DIFF: &str = "fs/diff";
 pub const METHOD_FS_ROOTS: &str = "fs/roots";
+pub const METHOD_INTERFACE_THEMES: &str = "interface/themes";
 pub const METHOD_INTERFACE_STATE: &str = "interface/state";
 pub const METHOD_INTERFACE_PATCH: &str = "interface/patch";
 pub const METHOD_HISTORY_FILE_REFERENCES: &str = "history/file-references";

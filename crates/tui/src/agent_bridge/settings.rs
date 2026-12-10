@@ -144,3 +144,18 @@ impl AgentBridge {
         )
     }
 }
+
+impl AgentBridge {
+    pub(crate) fn configure_themes(&self, name: Option<&str>) -> Option<String> {
+        let backend = self.backend.clone();
+        match super::workspace::block_on_backend(&self.io, move || async move {
+            backend.interface_themes().await
+        }) {
+            Ok(themes) => crate::render::highlight::configure_theme(name, themes),
+            Err(error) => {
+                crate::render::highlight::configure_theme(None, Default::default());
+                Some(error)
+            }
+        }
+    }
+}

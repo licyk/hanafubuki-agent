@@ -255,6 +255,13 @@ impl App {
                     self.show_update(update);
                 }
                 if connected {
+                    let preferences = self.bridge.tui_preferences();
+                    let warning = self.bridge.configure_themes(preferences.theme.as_deref());
+                    let mut warnings = self.apply_preferences(preferences);
+                    warnings.extend(warning);
+                    for warning in warnings {
+                        self.show_update(crate::agent_bridge::TurnUpdate::Notice(warning));
+                    }
                     let (state, warning) = self.bridge.interface_state();
                     self.tui_state = state;
                     self.chat_widget

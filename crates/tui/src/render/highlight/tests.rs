@@ -67,19 +67,23 @@ fn the_ansi_themes_use_the_terminals_palette() {
 
 #[test]
 fn a_custom_theme_is_read_from_the_themes_directory() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("mine.tmTheme"), CUSTOM_THEME).unwrap();
-    fs::write(dir.path().join("broken.tmTheme"), "not a plist").unwrap();
-    fs::write(dir.path().join("notes.txt"), "not a theme").unwrap();
+    let catalog = themes::parse(
+        [
+            ("mine".to_string(), CUSTOM_THEME.as_bytes().to_vec()),
+            ("broken".into(), b"not a plist".to_vec()),
+        ]
+        .into_iter()
+        .collect(),
+    );
 
     assert_eq!(
-        themes::apply_theme_setting(Some("mine"), Some(dir.path())),
+        themes::apply_theme_setting(Some("mine"), Some(&catalog)),
         None
     );
     let lines = highlight_code_to_lines("fn main() {}\n", "rust");
     assert_eq!(colour_of(&lines, "fn"), Some(Color::Rgb(0xFF, 0, 0)));
 
-    let names = list_available_themes(Some(dir.path()));
+    let names = list_available_themes(&catalog);
     assert!(names.contains(&entry("mine", true)));
     assert!(names.contains(&entry("dracula", false)));
     assert!(names
@@ -90,14 +94,17 @@ fn a_custom_theme_is_read_from_the_themes_directory() {
 
 #[test]
 fn a_missing_or_unreadable_theme_falls_back_with_a_warning() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("broken.tmTheme"), "not a plist").unwrap();
+    let catalog = themes::parse(
+        [("broken".into(), b"not a plist".to_vec())]
+            .into_iter()
+            .collect(),
+    );
     set_syntax_theme(resolve_theme_by_name("dracula", None).unwrap());
 
-    let warning = themes::apply_theme_setting(Some("nowhere"), Some(dir.path())).unwrap();
+    let warning = themes::apply_theme_setting(Some("nowhere"), Some(&catalog)).unwrap();
     assert!(warning.contains("\"nowhere\" was not found"), "{warning}");
     assert!(warning.contains("nowhere.tmTheme"), "{warning}");
-    let warning = themes::apply_theme_setting(Some("broken"), Some(dir.path())).unwrap();
+    let warning = themes::apply_theme_setting(Some("broken"), Some(&catalog)).unwrap();
     assert!(warning.contains("could not be read"), "{warning}");
     // The theme in use stays; at launch, that is the default.
     let theme = current_syntax_theme();

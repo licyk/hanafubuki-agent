@@ -331,6 +331,9 @@ impl AppServer {
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
             method::METHOD_MENTION_SEARCH => self.mention_search(params),
             method::METHOD_FS_ROOTS => self.fs_roots(params),
+            method::METHOD_INTERFACE_THEMES => {
+                to_value(self.agent.interface_themes().map_err(RpcError::internal)?)
+            }
             method::METHOD_INTERFACE_STATE => to_value(self.agent.interface_state()),
             method::METHOD_INTERFACE_PATCH => {
                 let patch = decode(params)?;

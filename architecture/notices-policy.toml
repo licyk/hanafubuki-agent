@@ -1134,9 +1134,6 @@ reason = "The command center's pointer, as the settings center takes it; Codex's
 path = "crates/tui/src/tui_state.rs"
 reason = "tui-state.json: the command center's pins, hidden sessions and last showings, read tolerantly."
 
-[[original]]
-path = "crates/tui/src/tui_state/tests.rs"
-reason = "tui-state.json's reads, writes, kept keys and quarantine."
 
 [[original]]
 path = "crates/tui/src/app/tests/agents.rs"

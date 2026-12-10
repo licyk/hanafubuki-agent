@@ -3,6 +3,7 @@ use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
 use hanafubuki_agent_app_server_protocol::method;
 
 pub trait SettingsBackend {
+    fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>>;
     fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState>;
     fn patch_interface_state(
         &self,
@@ -31,6 +32,9 @@ pub trait SettingsBackend {
 }
 
 impl SettingsBackend for Local {
+    fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>> {
+        Box::pin(async move { self.agent.interface_themes() })
+    }
     fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState> {
         Box::pin(async move { Ok(self.agent.interface_state()) })
     }
@@ -85,6 +89,16 @@ impl SettingsBackend for Local {
 }
 
 impl SettingsBackend for Remote {
+    fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_INTERFACE_THEMES,
+                    &(),
+                )
+                .await
+        })
+    }
     fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState> {
         Box::pin(async move {
             let mut state: hanafubuki_agent::AgentInterfaceState = self
