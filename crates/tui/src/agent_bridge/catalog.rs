@@ -49,6 +49,16 @@ pub(crate) enum CatalogOutcome {
 }
 
 impl AgentBridge {
+    pub(crate) fn read_secret(
+        &self,
+        field: hanafubuki_agent_app_server_protocol::settings::SecretField,
+    ) -> Result<Option<String>, String> {
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.io, move || async move {
+            backend.read_secret(field).await
+        })
+    }
+
     /// The interface's preferences (`[tui]`); the defaults when the
     /// configuration cannot be read.
     pub(crate) fn tui_preferences(&self) -> AgentTuiPreferences {

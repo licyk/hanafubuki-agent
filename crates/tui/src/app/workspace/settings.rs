@@ -243,6 +243,12 @@ impl App {
 
     fn run_settings_request(&mut self, request: CenterRequest) {
         match request {
+            CenterRequest::Reveal(field) => {
+                let value = self.bridge.read_secret(field);
+                if let Some(center) = self.workspace.settings.as_mut() {
+                    center.revealed(value);
+                }
+            }
             CenterRequest::Call(id, call) => self.bridge.catalog_call(id, call),
             CenterRequest::OpenPage(page, record) => {
                 self.chat_widget.open_settings_page(page, record);

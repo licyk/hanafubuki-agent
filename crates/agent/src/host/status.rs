@@ -64,6 +64,15 @@ pub struct AgentPluginOptionsStatus {
 }
 
 impl AgentPluginOptionsStatus {
+    pub fn hide_secrets(&mut self) {
+        for spec in self.schema.options.iter_mut().filter(|s| s.is_secret()) {
+            spec.default = None;
+            if let Some(option) = self.values.iter_mut().find(|v| v.key == spec.key) {
+                option.value = None;
+            }
+        }
+    }
+
     pub(crate) fn new(schema: PluginOptionSchema, resolved: ResolvedPluginOptions) -> Self {
         Self {
             schema,

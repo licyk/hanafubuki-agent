@@ -20,6 +20,10 @@ pub trait SettingsBackend {
         &self,
         patch: AgentTuiPreferencesPatch,
     ) -> BackendFuture<'_, AgentTuiPreferences>;
+    fn read_secret(
+        &self,
+        field: hanafubuki_agent_app_server_protocol::settings::SecretField,
+    ) -> BackendFuture<'_, Option<String>>;
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
     fn settings_view(
         &self,
@@ -42,6 +46,19 @@ pub trait SettingsBackend {
 
 #[cfg(test)]
 impl SettingsBackend for Local {
+    fn read_secret(
+        &self,
+        field: hanafubuki_agent_app_server_protocol::settings::SecretField,
+    ) -> BackendFuture<'_, Option<String>> {
+        Box::pin(async move {
+            self.agent.settings_catalog().await?.secret_field(
+                &field.group,
+                field.record.as_deref(),
+                &field.key,
+            )
+        })
+    }
+
     fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>> {
         Box::pin(async move { self.agent.interface_themes() })
     }
@@ -76,7 +93,7 @@ impl SettingsBackend for Local {
         Box::pin(async move { self.agent.write_tui_preferences(patch).await })
     }
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
-        Box::pin(async move { self.agent.settings_catalog().await })
+        Box::pin(async move { self.agent.settings_catalog().await.map(|c| c.for_client()) })
     }
 
     fn settings_view(
@@ -115,6 +132,20 @@ impl SettingsBackend for Local {
 }
 
 impl SettingsBackend for Remote {
+    fn read_secret(
+        &self,
+        field: hanafubuki_agent_app_server_protocol::settings::SecretField,
+    ) -> BackendFuture<'_, Option<String>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_SETTINGS_SECRET,
+                    &field,
+                )
+                .await
+        })
+    }
+
     fn interface_themes(&self) -> BackendFuture<'_, std::collections::BTreeMap<String, Vec<u8>>> {
         Box::pin(async move {
             self.service

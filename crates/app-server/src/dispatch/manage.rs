@@ -206,7 +206,13 @@ impl AppServer {
     /// Every plugin row's status: what `/plugins` and the settings center
     /// read, and what turning a row on or off goes through.
     pub(super) fn plugins_status(&mut self) -> Result<Value, RpcError> {
-        to_value(self.agent.plugin_status())
+        let mut rows = self.agent.plugin_status();
+        for row in &mut rows {
+            if let Some(opts) = &mut row.options {
+                opts.hide_secrets();
+            }
+        }
+        to_value(rows)
     }
 
     /// The Skills the Agent offers, and — with a session — the ones it may
@@ -226,22 +232,40 @@ impl AppServer {
 
     /// The MCP servers' status, which the interface's MCP page shows.
     pub(super) async fn mcp_snapshot(&mut self) -> Result<Value, RpcError> {
-        let snapshot = self
+        let mut snapshot = self
             .agent
             .mcp_snapshot()
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;
+        snapshot.settings.credentials.clear();
         to_value(snapshot)
     }
 
     /// The installed packages and the marketplaces they come from.
     pub(super) async fn packages_status(&mut self) -> Result<Value, RpcError> {
-        to_value(
-            self.agent
-                .plugin_overview()
-                .await
-                .map_err(RpcError::internal)?,
-        )
+        let mut overview = self
+            .agent
+            .plugin_overview()
+            .await
+            .map_err(RpcError::internal)?;
+        for row in &mut overview.builtins {
+            if let Some(opts) = &mut row.options {
+                opts.hide_secrets();
+            }
+        }
+        for package in &mut overview.packages {
+            if let Some(guest) = &mut package.guest {
+                if let Some(opts) = &mut guest.options {
+                    for spec in opts.schema.options.iter().filter(|s| s.is_secret()) {
+                        guest.settings.remove(&spec.key);
+                    }
+                    opts.hide_secrets();
+                }
+                // The terminal uses the lowered settings schema.
+                guest.config_schema = None;
+            }
+        }
+        to_value(overview)
     }
     /// The roots the workspace has, which the interface lists documents from.
     /// `fs/list-directories`: the subdirectories of one directory, with no
@@ -566,62 +590,6 @@ impl AppServer {
             .reset_memory(params.generation)
             .map_err(RpcError::internal)?;
         to_value(MemoryResetResult { generation })
-    }
-
-    /// Every setting the peer has, which its settings center shows.
-    pub(super) async fn settings_catalog(&mut self) -> Result<Value, RpcError> {
-        let catalog = self
-            .agent
-            .settings_catalog()
-            .await
-            .map_err(RpcError::internal)?;
-        to_value(catalog)
-    }
-
-    /// The peer's settings as they resolve.
-    pub(super) async fn settings_view(&mut self) -> Result<Value, RpcError> {
-        let view = self
-            .agent
-            .settings_view()
-            .await
-            .map_err(RpcError::internal)?;
-        let s = view.settings;
-        to_value(
-            hanafubuki_agent_app_server_protocol::settings::ClientSettings {
-                permission_mode: s.permission_mode,
-                memory_enabled: s.memory.enabled,
-                models_dev: s.model_metadata.models_dev,
-            },
-        )
-    }
-
-    /// Writes settings **on the peer**, which is what the interface's write
-    /// does when it drives one.
-    pub(super) async fn settings_write(
-        &mut self,
-        params: Option<Value>,
-    ) -> Result<Value, RpcError> {
-        let write: hanafubuki_agent::SettingsWrite = decode(params)?;
-        let outcome = self
-            .agent
-            .write_setting_values(write)
-            .await
-            .map_err(RpcError::internal)?;
-        to_value(outcome)
-    }
-
-    /// Runs a settings action **on the peer**.
-    pub(super) async fn settings_action(
-        &mut self,
-        params: Option<Value>,
-    ) -> Result<Value, RpcError> {
-        let request: hanafubuki_agent::SettingsActionRequest = decode(params)?;
-        let outcome = self
-            .agent
-            .run_settings_action(request)
-            .await
-            .map_err(RpcError::internal)?;
-        to_value(outcome)
     }
 }
 

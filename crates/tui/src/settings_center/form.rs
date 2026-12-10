@@ -154,6 +154,36 @@ impl FormPage {
 
     /// The value of the field `key`: unsaved, else as it was read; a
     /// record being added starts from what its add writes (the defaults).
+    fn concealed_field(
+        &self,
+        catalog: &SettingsCatalog,
+        spec: &SettingSpec,
+    ) -> Option<hanafubuki_agent_app_server_protocol::settings::SecretField> {
+        let (group, record, configured) = match &self.target {
+            FormTarget::Record { collection, record } => (
+                collection,
+                Some(record.clone()),
+                self.stored(catalog)?.secrets_set.contains(&spec.key),
+            ),
+            FormTarget::Group { section, .. } => (
+                section,
+                None,
+                self.section(catalog)?
+                    .values
+                    .iter()
+                    .any(|s| s.key == spec.key && s.secret_set),
+            ),
+            FormTarget::Add { .. } => return None,
+        };
+        configured.then(
+            || hanafubuki_agent_app_server_protocol::settings::SecretField {
+                group: group.clone(),
+                record,
+                key: spec.key.clone(),
+            },
+        )
+    }
+
     pub(super) fn value(&self, catalog: &SettingsCatalog, key: &str) -> Option<SettingValue> {
         let spec = || {
             self.fields(catalog)
@@ -283,6 +313,9 @@ impl FormPage {
         let selected = lines.get(self.list.selected).copied();
         let fields = self.fields(catalog);
         if let Some(editor) = self.editor.as_mut() {
+            if let Some(effect) = editor.reveal(key) {
+                return effect;
+            }
             return match (editor.handle_key(key), selected) {
                 (Some(true), Some(Line::Name)) => {
                     self.name = editor.field().text().trim().to_string();
@@ -387,7 +420,12 @@ impl FormPage {
                         Effect::Push(Box::new(Page::List(ListPage::new(spec.clone(), at, tools))))
                     }
                     _ => {
-                        self.editor = Some(LineEditor::new(spec, value.as_ref()));
+                        let concealed = value
+                            .is_none()
+                            .then(|| self.concealed_field(catalog, spec))
+                            .flatten();
+                        self.editor =
+                            Some(LineEditor::new(spec, value.as_ref()).concealed(concealed));
                         Effect::None
                     }
                 }

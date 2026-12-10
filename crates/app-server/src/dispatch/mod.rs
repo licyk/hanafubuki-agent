@@ -12,6 +12,7 @@ mod mention_search;
 mod queries;
 mod session_settings;
 mod sessions;
+mod settings;
 mod side;
 mod transcript;
 mod turns;
@@ -402,6 +403,7 @@ impl AppServer {
                     self.agent.warnings().await
                 })
             }
+            method::METHOD_SETTINGS_SECRET => self.settings_secret(params).await,
             method::METHOD_SETTINGS_VIEW => self.settings_view().await,
             method::METHOD_SETTINGS_WRITE => self.settings_write(params).await,
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,
@@ -589,7 +591,8 @@ fn requires_management(name: &str) -> bool {
     use method::*;
     matches!(
         name,
-        METHOD_MAINTENANCE
+        METHOD_SETTINGS_SECRET
+            | METHOD_MAINTENANCE
             | METHOD_SETTINGS_ACTION
             | METHOD_SETTINGS_WRITE
             | METHOD_SETTINGS_VIEW

@@ -479,6 +479,8 @@ async fn anonymous_connections_cannot_administer_the_instance() {
     anonymous.connect().await.unwrap();
     for method in [
         METHOD_SETTINGS_ACTION,
+        METHOD_SETTINGS_SECRET,
+        METHOD_MAINTENANCE,
         METHOD_SETTINGS_VIEW,
         METHOD_PROVIDERS_REGISTRY,
         METHOD_PACKAGES_GRANT_PERMISSIONS,
@@ -536,6 +538,46 @@ async fn registry_and_runtime_preferences_expose_only_client_fields() {
     assert!(!registry.to_string().contains("private-header-content"));
     let settings: serde_json::Value = client.request(METHOD_SETTINGS_VIEW, &()).await.unwrap();
     assert!(settings.get("permissionMode").is_some() && settings.get("settings").is_none());
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_SETTINGS_ACTION, METHOD_SETTINGS_CATALOG, METHOD_SETTINGS_SECRET,
+    };
+    let catalog: serde_json::Value = client.request(METHOD_SETTINGS_CATALOG, &()).await.unwrap();
+    assert!(!catalog.to_string().contains("provider-test-credential"));
+    let providers = catalog["collections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "providers")
+        .unwrap();
+    assert_eq!(providers["records"][0]["secretsSet"][0], "apiToken");
+    let field = serde_json::json!({"group":"providers","record":"provider-1","key":"apiToken"});
+    let mut revision = providers["revision"].as_u64().unwrap();
+    for (changes, expected) in [
+        (
+            serde_json::json!({"displayName":"Renamed"}),
+            Some("provider-test-credential"),
+        ),
+        (
+            serde_json::json!({"apiToken":"replacement-for-test"}),
+            Some("replacement-for-test"),
+        ),
+        (serde_json::json!({"apiToken":null}), None),
+    ] {
+        let _:serde_json::Value=client.request(METHOD_SETTINGS_ACTION,&serde_json::json!({"collection":"providers","record":"provider-1","action":"save","expectedRevision":revision,"values":changes})).await.unwrap();
+        let read: Option<String> = client
+            .request(METHOD_SETTINGS_SECRET, &field)
+            .await
+            .unwrap();
+        assert_eq!(read.as_deref(), expected);
+        revision += 1;
+    }
+    let nonsecret: Result<serde_json::Value, _> = client
+        .request(
+            METHOD_SETTINGS_SECRET,
+            &serde_json::json!({"group":"providers","record":"provider-1","key":"displayName"}),
+        )
+        .await;
+    assert!(nonsecret.unwrap_err().contains("unknown secret field"));
     client.stop();
     server.listening.stop();
     shutdown_service(server.service).await;

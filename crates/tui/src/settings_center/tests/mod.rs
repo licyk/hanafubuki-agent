@@ -35,6 +35,7 @@ fn catalog() -> SettingsCatalog {
             .settings
             .iter()
             .map(|spec| SettingState {
+                secret_set: false,
                 key: spec.key.clone(),
                 value: spec.default.clone(),
                 source: SettingSource::Default,

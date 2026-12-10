@@ -55,6 +55,10 @@ pub struct SettingSpec {
 }
 
 impl SettingSpec {
+    pub fn is_secret(&self) -> bool {
+        matches!(self.kind, SettingKind::Text { secret: true, .. })
+    }
+
     pub fn with_picker(mut self, picker: SettingPicker) -> Self {
         self.picker = Some(picker);
         self

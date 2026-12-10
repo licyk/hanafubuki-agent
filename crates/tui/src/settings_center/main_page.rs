@@ -144,6 +144,9 @@ impl MainPage {
     pub(super) fn handle_key(&mut self, key: KeyEvent, catalog: &SettingsCatalog) -> Effect {
         let rows = self.rows(catalog);
         if let Some(editor) = self.editor.as_mut() {
+            if let Some(effect) = editor.reveal(key) {
+                return effect;
+            }
             return match editor.handle_key(key) {
                 Some(true) => match selected_spec(catalog, &rows, self.list.selected) {
                     Some(spec) => editor.submit(spec, None),
@@ -244,7 +247,14 @@ impl MainPage {
                         ))))
                     }
                     _ => {
-                        self.editor = Some(LineEditor::new(spec, value));
+                        let secret = state(catalog, &spec.key).filter(|v| v.secret_set).map(|_| {
+                            hanafubuki_agent_app_server_protocol::settings::SecretField {
+                                group: section.id.clone(),
+                                record: None,
+                                key: spec.key.clone(),
+                            }
+                        });
+                        self.editor = Some(LineEditor::new(spec, value).concealed(secret));
                         Effect::None
                     }
                 }
@@ -424,7 +434,11 @@ fn search_rows(catalog: &SettingsCatalog, needle: &str) -> Vec<MainRow> {
                 MainRow::Heading(_) | MainRow::Record { .. } => false,
                 MainRow::Setting { section, index } => {
                     let spec = &catalog.sections[*section].settings[*index];
-                    let value = value_text(spec, setting_value(catalog, &spec.key), false);
+                    let value = value_text(
+                        spec,
+                        setting_value(catalog, &spec.key),
+                        state(catalog, &spec.key).is_some_and(|v| v.secret_set),
+                    );
                     let mut texts = vec![spec.label.as_str(), &spec.key, &value, &spec.summary];
                     texts.extend(spec.keywords.iter().map(String::as_str));
                     matches(&texts)

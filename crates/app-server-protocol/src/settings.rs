@@ -29,3 +29,12 @@ pub struct ProviderView<M, O> {
     pub request_header_names: Vec<String>,
     pub models: std::collections::BTreeMap<String, O>,
 }
+
+/// Identifies one declared secret. A record belongs to its collection; a section has none.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct SecretField {
+    pub group: String,
+    #[serde(default)]
+    pub record: Option<String>,
+    pub key: String,
+}

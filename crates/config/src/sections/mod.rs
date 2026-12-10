@@ -68,6 +68,9 @@ pub enum SettingsGroup {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingState {
+    /// Set on client projections when a stored secret can be requested separately.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret_set: bool,
     pub key: String,
     /// `None` when nothing sets it and it has no default.
     pub value: Option<SettingValue>,
@@ -189,6 +192,7 @@ impl AgentConfig {
                 .settings
                 .iter()
                 .map(|spec| SettingState {
+                    secret_set: false,
                     key: spec.key.clone(),
                     value: value_of(&document, spec),
                     source: resolved

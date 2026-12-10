@@ -87,6 +87,7 @@ pub const METHOD_SESSION_EDIT_FROM_TURN: &str = "session/edit-from-turn";
 pub const METHOD_SETTINGS_CATALOG: &str = "settings/catalog";
 pub const METHOD_TUI_PREFERENCES: &str = "settings/tui-preferences";
 pub const METHOD_TUI_PATCH: &str = "settings/tui-patch";
+pub const METHOD_SETTINGS_SECRET: &str = "settings/secret";
 pub const METHOD_SETTINGS_VIEW: &str = "settings/view";
 pub const METHOD_SETTINGS_WRITE: &str = "settings/write";
 pub const METHOD_SETTINGS_ACTION: &str = "settings/action";

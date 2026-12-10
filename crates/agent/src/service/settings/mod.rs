@@ -12,6 +12,7 @@
 //!
 //! [`AgentConfig::settings_sections`]: hanafubuki_agent_config::AgentConfig::settings_sections
 
+mod client;
 mod config_layers;
 mod hook_definitions;
 mod hooks;
@@ -355,6 +356,7 @@ impl AgentApplicationService {
                         let key = key(&option.key);
                         let mention = format!(": {key} ");
                         SettingState {
+                            secret_set: false,
                             value: option.value.clone(),
                             source: sources.get(&key).cloned().unwrap_or(SettingSource::Default),
                             issue: options

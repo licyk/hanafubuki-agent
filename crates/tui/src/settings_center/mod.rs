@@ -50,6 +50,7 @@ const WHEEL_ROWS: usize = 3;
 /// What the app does for the center.
 #[derive(Debug)]
 pub(crate) enum CenterRequest {
+    Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     /// Runs the call off the loop; its reply comes back to
     /// [`SettingsCenter::on_reply`].
     Call(u64, CatalogCall),
@@ -113,6 +114,7 @@ impl Page {
 
 /// What a page asks for after a key.
 enum Effect {
+    Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     None,
     Push(Box<Page>),
     Pop,
@@ -389,8 +391,23 @@ impl SettingsCenter {
         }
     }
 
+    pub(crate) fn revealed(&mut self, value: Result<Option<String>, String>) {
+        let editor = match self.pages.last_mut() {
+            Some(Page::Main(page)) => page.editor.as_mut(),
+            Some(Page::Form(page)) => page.editor.as_mut(),
+            _ => None,
+        };
+        if let Some(editor) = editor {
+            match value {
+                Ok(text) => editor.show_secret(text.as_deref().unwrap_or_default()),
+                Err(e) => editor.error = Some(e),
+            }
+        }
+    }
+
     fn apply(&mut self, effect: Effect) {
         match effect {
+            Effect::Reveal(field) => self.requests.push(CenterRequest::Reveal(field)),
             Effect::None => {}
             Effect::Push(page) => self.pages.push(*page),
             Effect::Pop => {

@@ -103,6 +103,7 @@ impl ListState {
 /// A text, a number or a path edited in its row. Enter checks it as the
 /// write will; a refusal stays in the editor with its reason.
 pub(super) struct LineEditor {
+    concealed: Option<hanafubuki_agent_app_server_protocol::settings::SecretField>,
     field: TextField,
     pub(super) error: Option<String>,
     /// Sent, waiting for the answer.
@@ -114,6 +115,7 @@ impl LineEditor {
         let secret = matches!(spec.kind, SettingKind::Text { secret: true, .. });
         let text = editable_text(value);
         Self {
+            concealed: None,
             field: if spec.multiline && !secret {
                 TextField::multiline(&text)
             } else {
@@ -122,6 +124,29 @@ impl LineEditor {
             error: None,
             waiting: false,
         }
+    }
+
+    pub(super) fn concealed(
+        mut self,
+        field: Option<hanafubuki_agent_app_server_protocol::settings::SecretField>,
+    ) -> Self {
+        self.concealed = field;
+        self
+    }
+
+    pub(super) fn reveal(&self, key: KeyEvent) -> Option<Effect> {
+        if crate::key_hint::ctrl(KeyCode::Char('r')).is_press(key) {
+            self.concealed.clone().map(Effect::Reveal)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn show_secret(&mut self, text: &str) {
+        self.field = TextField::new(text, true);
+        self.field
+            .input(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        self.concealed = None;
     }
 
     pub(super) fn field(&self) -> &TextField {
@@ -147,10 +172,14 @@ impl LineEditor {
                 self.paste("\n");
                 None
             }
+            KeyCode::Enter if self.concealed.is_some() => Some(false),
             KeyCode::Enter => Some(true),
             KeyCode::Esc => Some(false),
             _ => {
                 self.field.input(key);
+                if !self.field.text().is_empty() {
+                    self.concealed = None;
+                }
                 self.error = None;
                 None
             }
@@ -159,6 +188,9 @@ impl LineEditor {
 
     pub(super) fn paste(&mut self, text: &str) {
         self.field.paste(text);
+        if !self.field.text().is_empty() {
+            self.concealed = None;
+        }
         self.error = None;
     }
 

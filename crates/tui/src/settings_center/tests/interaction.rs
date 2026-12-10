@@ -48,7 +48,7 @@ fn a_saved_secret_can_be_revealed_and_edited_without_saving_on_reveal() {
         "apiToken".into(),
         SettingValue::Text("sk-saved-secret".into()),
     );
-    let mut center = center_with(catalog, Some("providers"));
+    let mut center = center_with(catalog.clone().for_client(), Some("providers"));
     press(&mut center, KeyCode::Enter);
     select(&mut center, "API token");
     assert!(!screen(&mut center, 140, 40).contains("sk-saved-secret"));
@@ -57,6 +57,11 @@ fn a_saved_secret_can_be_revealed_and_edited_without_saving_on_reveal() {
     let reveal =
         ratatui::crossterm::event::KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
     center.handle_key(reveal);
+    let [CenterRequest::Reveal(field)] = &center.take_requests()[..] else {
+        panic!("expected a single-field read")
+    };
+    assert_eq!(field.key, "apiToken");
+    center.revealed(catalog.secret_field(&field.group, field.record.as_deref(), &field.key));
     assert!(screen(&mut center, 140, 40).contains("sk-saved-secret"));
     assert!(screen(&mut center, 140, 40).contains("ctrl+r hide secret"));
     assert!(calls(&mut center).is_empty(), "reveal does not write");
@@ -67,6 +72,10 @@ fn a_saved_secret_can_be_revealed_and_edited_without_saving_on_reveal() {
     press(&mut center, KeyCode::Enter);
     assert!(screen(&mut center, 140, 40).contains("ctrl+r show secret"));
     center.handle_key(reveal);
+    let [CenterRequest::Reveal(field)] = &center.take_requests()[..] else {
+        panic!("reopening requests the field again")
+    };
+    center.revealed(catalog.secret_field(&field.group, field.record.as_deref(), &field.key));
     press(&mut center, KeyCode::Backspace);
     type_text(&mut center, "X");
     assert!(calls(&mut center).is_empty(), "editing waits for Enter");

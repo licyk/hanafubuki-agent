@@ -44,6 +44,7 @@ pub(super) fn sections(packages: &[AgentPackageStatus]) -> Vec<SettingsSection> 
                 .map(|option| {
                     let mention = format!("`{}`", option.key);
                     SettingState {
+                        secret_set: false,
                         key: package_setting_key(&package.id, &option.key),
                         value: option.value.clone(),
                         source: match option.layer {
