@@ -285,9 +285,9 @@ async fn enter_worktree(
         )
     };
     let (fork, roots) = if let Some(parent) = source.filter(|_| continued) {
-        let fork = backend.fork_at_head(parent).await.map_err(&kept)?;
+        let fork = backend.fork_at_head(parent).await.map_err(kept)?;
         if let Some(title) = name {
-            let snapshot = backend.read_snapshot(fork).await.map_err(&kept)?;
+            let snapshot = backend.read_snapshot(fork).await.map_err(kept)?;
             backend
                 .rename_session(hanafubuki_agent::AgentSessionTitleRenameRequest {
                     session_id: fork,
@@ -296,23 +296,23 @@ async fn enter_worktree(
                     title,
                 })
                 .await
-                .map_err(&kept)?;
+                .map_err(kept)?;
         }
         backend
             .worktree_bind(fork, path.clone())
             .await
-            .map_err(&kept)?;
+            .map_err(kept)?;
         let roots = backend
             .set_working_directory(fork, path.clone())
             .await
-            .map_err(&kept)?;
+            .map_err(kept)?;
         (Some(fork), roots)
     } else {
         (
             None,
             backend
                 .prepare_worktree_directory(path.clone())
-                .map_err(&kept)?,
+                .map_err(kept)?,
         )
     };
     Ok(EnteredWorktree { path, roots, fork })
