@@ -572,19 +572,30 @@ impl AgentBackend for Local {
         })
     }
 
-    fn watch_document(
+    fn document_changes(
         &self,
-        _session_id: Option<AgentSessionId>,
-        _path: std::path::PathBuf,
-        _watch_id: String,
-    ) -> BackendFuture<'_, ()> {
-        // This machine's watch is the callback the sidebar already installs,
-        // which reports into the interface directly.
-        Box::pin(async move { Ok(()) })
-    }
-
-    fn unwatch_document(&self, _watch_id: String) -> BackendFuture<'_, ()> {
-        Box::pin(async move { Ok(()) })
+        session: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+        watch_id: String,
+    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>> {
+        let agent = self.agent.clone();
+        let _ = watch_id;
+        Box::pin(async move {
+            let (changed, changes) = tokio::sync::watch::channel(());
+            let signal = changed.clone();
+            let watch = tokio::task::spawn_blocking(move || {
+                agent.watch_workspace_document(session, &path, move || {
+                    signal.send_replace(());
+                })
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            tokio::spawn(async move {
+                changed.closed().await;
+                drop(watch)
+            });
+            Ok(changes)
+        })
     }
 
     fn load_session(

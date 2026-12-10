@@ -352,13 +352,12 @@ pub trait AgentBackend:
 
     /// Follows a document where it lives, under `watch_id`; a change comes
     /// back as the connection's `fs.changed`.
-    fn watch_document(
+    fn document_changes(
         &self,
-        session_id: Option<AgentSessionId>,
+        session: Option<AgentSessionId>,
         path: std::path::PathBuf,
         watch_id: String,
-    ) -> BackendFuture<'_, ()>;
-    fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()>;
+    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>>;
 
     /// Loads the session so it can be read and continued: one the Agent has
     /// not touched since it started is on disk. On a peer this is

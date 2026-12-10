@@ -331,3 +331,58 @@ async fn mention_search_ranks_server_files_and_directories_and_inspects_images_t
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn document_watch_delivers_server_edits_after_reattaching() {
+    use hanafubuki_agent::RemoteEvent;
+    use hanafubuki_agent_app_server_protocol::payload::FsReadResult;
+
+    let server = served("document-watch", &[]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let id = client.create_session(None, None).await.unwrap();
+    let workspace = test_paths("watched-workspace").app_data_dir;
+    std::fs::create_dir_all(&workspace).unwrap();
+    client
+        .set_working_directory(id, &workspace.to_string_lossy())
+        .await
+        .unwrap();
+    let path = workspace.join("observed.txt");
+    std::fs::write(&path, "").unwrap();
+    for content in ["first edit", "second edit"] {
+        client.resume(id).await.unwrap();
+        let mut events = client.subscribe().unwrap();
+        client
+            .watch(Some(id), &path.to_string_lossy(), "document")
+            .await
+            .unwrap();
+        std::fs::write(&path, content).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if matches!(events.recv().await.unwrap(), RemoteEvent::FsChanged {watch_id,..} if watch_id == "document") {
+                    break;
+                }
+            }
+        }).await.unwrap();
+        let result: FsReadResult = serde_json::from_value(
+            client
+                .fs_read(Some(id), &path.to_string_lossy(), None)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        use base64::Engine;
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(result.bytes_base64)
+                .unwrap(),
+            content.as_bytes()
+        );
+        client.unwatch("document").await.unwrap();
+        client.disconnect();
+        client.connect().await.unwrap();
+    }
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

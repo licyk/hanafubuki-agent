@@ -571,25 +571,39 @@ impl AgentBackend for Remote {
         })
     }
 
-    fn watch_document(
+    fn document_changes(
         &self,
-        session_id: Option<AgentSessionId>,
+        session: Option<AgentSessionId>,
         path: std::path::PathBuf,
         watch_id: String,
-    ) -> BackendFuture<'_, ()> {
+    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>> {
         let service = self.service.clone();
-        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
+        let peer = session.map(|id| self.peer_of(id)).transpose();
         Box::pin(async move {
+            let mut events = service.subscribe()?;
             service
-                .watch(peer, &path.to_string_lossy(), &watch_id)
-                .await
-                .map(|_| ())
+                .watch(peer?, &path.to_string_lossy(), &watch_id)
+                .await?;
+            let (changed, changes) = tokio::sync::watch::channel(());
+            tokio::spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = changed.closed() => {
+                            let _ = service.unwatch(&watch_id).await;
+                            return;
+                        }
+                        event = events.recv() => match event {
+                            Ok(hanafubuki_agent::RemoteEvent::FsChanged { watch_id:id,.. }) if id == watch_id => {changed.send_replace(());}
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {changed.send_replace(());}
+                            Ok(hanafubuki_agent::RemoteEvent::ConnectionLost{..} | hanafubuki_agent::RemoteEvent::ServerShutdown{..})
+                                | Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                            Ok(_) => {}
+                        }
+                    }
+                }
+            });
+            Ok(changes)
         })
-    }
-
-    fn unwatch_document(&self, watch_id: String) -> BackendFuture<'_, ()> {
-        let service = self.service.clone();
-        Box::pin(async move { service.unwatch(&watch_id).await })
     }
 
     fn load_session(

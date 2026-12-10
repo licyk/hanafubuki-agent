@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest, PathKey,
+    AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest, PathKey,
 };
 use tokio::sync::watch;
 
@@ -162,50 +162,21 @@ impl AgentBridge {
     pub(crate) fn sidebar_document(&self, path: PathBuf, request: u64) -> tokio::task::AbortHandle {
         let tx = self.app_event_tx.untagged();
         let session = self.session_id();
-        let agent = self.agent.clone();
         let backend = self.backend.clone();
         self.agent
             .runtime()
             .handle()
             .spawn(async move {
-                let (changed, mut changes) = watch::channel(());
-                // A peer's document is followed there, over the protocol: its
-                // own `notify` subscription reports the change back.
-                // A peer's watch ends with this task, which the sidebar
-                // aborts when it shows another document.
-                let mut watched_peer = None;
-                let watch = if backend.is_remote() {
-                    let watch_id = format!("sidebar-{request}-{}", path.display());
-                    let following = backend
-                        .watch_document(session, path.clone(), watch_id.clone())
-                        .await
-                        .is_ok();
-                    if following {
-                        watched_peer = Some(watch_id);
-                    }
-                    following
-                } else {
-                    let watch_agent = agent.clone();
-                    let watch_path = path.clone();
-                    tokio::task::spawn_blocking(move || {
-                        watch_agent.watch_workspace_document(session, &watch_path, move || {
-                            changed.send_replace(());
-                        })
-                    })
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .is_some()
-                };
-                // Held by the task: dropping it (an abort included)
-                // withdraws the peer's watch.
-                let _withdraw = WithdrawOnDrop {
-                    backend: backend.clone(),
-                    agent: agent.clone(),
-                    watch_id: watched_peer,
-                };
+                let watch_id = format!("sidebar-{request}");
+                let mut changes = None;
                 let mut previous = None;
                 loop {
+                    if changes.is_none() {
+                        changes = backend
+                            .document_changes(session, path.clone(), watch_id.clone())
+                            .await
+                            .ok();
+                    }
                     // The document is the driven Agent's, so a peer's file is
                     // read from the peer rather than from here.
                     let result = read_document(&backend, session, path.clone(), previous).await;
@@ -215,7 +186,7 @@ impl AgentBridge {
                             Ok(content)
                         }
                         Ok((_, None)) => {
-                            wait_for_change(&mut changes, watch).await;
+                            wait_for_change(&mut changes).await;
                             continue;
                         }
                         Err(e) => {
@@ -224,39 +195,21 @@ impl AgentBridge {
                         }
                     };
                     send(&tx, FileUpdate::Document { request, result });
-                    wait_for_change(&mut changes, watch).await;
+                    wait_for_change(&mut changes).await;
                 }
             })
             .abort_handle()
     }
 }
 
-/// A peer's watch is withdrawn when the task that made it ends, which an
-/// abort does without running any code of its own.
-struct WithdrawOnDrop {
-    backend: Arc<dyn super::backend::AgentBackend>,
-    agent: AgentHandle,
-    watch_id: Option<String>,
-}
-
-impl Drop for WithdrawOnDrop {
-    fn drop(&mut self) {
-        let Some(watch_id) = self.watch_id.take() else {
+async fn wait_for_change(changes: &mut Option<watch::Receiver<()>>) {
+    if let Some(updates) = changes {
+        if updates.changed().await.is_ok() {
             return;
-        };
-        let backend = self.backend.clone();
-        let _ = super::workspace::block_on_backend(&self.agent, move || async move {
-            backend.unwatch_document(watch_id).await
-        });
+        }
+        *changes = None;
     }
-}
-
-async fn wait_for_change(changes: &mut watch::Receiver<()>, watching: bool) {
-    if watching {
-        let _ = changes.changed().await;
-    } else {
-        tokio::time::sleep(Duration::from_secs(3)).await;
-    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
 }
 
 type DocumentRead = (u64, Option<(PathBuf, DocumentContent)>);
