@@ -105,9 +105,24 @@ impl Installed {
     /// `program` (the installed copy unless said) started on a terminal of
     /// its own.
     fn launch(&self, program: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Term {
+        self.launch_at(
+            program,
+            arguments,
+            environment,
+            &self.root.path().join("project"),
+        )
+    }
+
+    fn launch_at(
+        &self,
+        program: &Path,
+        arguments: &[&str],
+        environment: &[(&str, &str)],
+        cwd: &Path,
+    ) -> Term {
         let mut command = CommandBuilder::new(program);
         command.args(arguments);
-        command.cwd(self.root.path().join("project"));
+        command.cwd(cwd);
         command.env(AGENT_HOME_ENV, self.home());
         command.env("HANAFUBUKI_AGENT_TEST_RELEASE_URL", self.release.api_url());
         command.env("TERM", "xterm-256color");
@@ -713,20 +728,31 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         (AGENT_HOME_ENV, client_home),
         ("HANAFUBUKI_REMOTE_TOKEN", "peer-test-token"),
     ];
-    let mut first = host.launch(
+    let mut first = host.launch_at(
         Path::new(BINARY),
         &["--connect", &endpoint, "Say done."],
         &env,
+        client.path(),
     );
     first.wait_for("Done.");
+    let server_workspace = host.root.path().join("project/remote-work");
+    std::fs::create_dir(&server_workspace).unwrap();
+    first.submit("/cd remote-work");
+    first.wait_for("Working directory changed to");
+    first.submit("/export transcript.md");
+    first.wait_for("Saved the conversation to");
+    let exported = std::fs::read_to_string(server_workspace.join("transcript.md")).unwrap();
+    assert!(exported.contains("Done."));
+    assert!(!client.path().join("transcript.md").exists());
     first.submit("/quit");
     assert_eq!(first.exit_code(), 0);
     assert!(first.written().contains("--connect 'ws://"));
     assert!(!first.written().contains("peer-test-token"));
-    let mut resumed = host.launch(
+    let mut resumed = host.launch_at(
         Path::new(BINARY),
         &["resume", "--last", "--connect", &endpoint],
         &env,
+        client.path(),
     );
     resumed.wait_for("Done.");
     resumed.submit("/maintenance");
