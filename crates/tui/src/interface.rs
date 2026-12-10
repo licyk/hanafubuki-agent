@@ -14,7 +14,7 @@ use hanafubuki_agent::{
     AgentSessionListRequest, AgentStatusEventSink,
 };
 
-use crate::agent_bridge::{with_model, AgentBridge, AgentReply, BackgroundSink, StatusSink};
+use crate::agent_bridge::{AgentBridge, AgentReply, BackgroundSink, StatusSink};
 use crate::app::App;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::{Appearance, AppearanceEvent};
@@ -178,15 +178,16 @@ pub fn run(
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     let mut resumed = None;
-    let opened = match resumed_session(agent, options.resume, options.model)? {
+    let opened = match resumed_session(&bridge, options.resume)? {
         Some(session_id) => {
             // The session's tools work where it worked, as Codex's resume
             // moves there before it opens the conversation; an unset
             // setting asks once the terminal is up (`ask_resume_cwd`).
+            let opened = bridge.open_at_start(session_id, options.model)?;
             let move_to = bridge.resume_cwd() == Some(AgentResumeCwd::Session);
             bridge.enter_session_workspace(session_id, move_to)?;
             resumed = Some(session_id);
-            bridge.open(session_id)?
+            opened
         }
         None => bridge.no_session()?,
     };
@@ -281,37 +282,34 @@ pub fn run(
     drop(restore);
     result
         .and(left)
-        .map(|()| app.main_session_id())
-        .map_err(|error| format!("the terminal: {error}"))
+        .map_err(|error| format!("the terminal: {error}"))?;
+    app.main_session_id()
+        .map(|id| app.bridge.server_session_id(id))
+        .transpose()
 }
 
-/// The session to resume at the start, switched to the model asked for;
-/// `None` for none.
 fn resumed_session(
-    agent: &AgentHandle,
+    bridge: &AgentBridge,
     resume: Option<TuiResume>,
-    model: Option<String>,
 ) -> Result<Option<AgentSessionId>, String> {
-    let session_id = match resume {
-        Some(TuiResume::Session(session_id)) => session_id,
-        Some(TuiResume::Last) => match latest_session(agent)? {
-            Some(session_id) => session_id,
-            None => return Ok(None),
-        },
-        Some(TuiResume::Picker) | None => return Ok(None),
-    };
-    let session = agent
-        .open_session(session_id, 1)
-        .map_err(|error| format!("the session was not opened: {error}"))?
-        .runtime;
-    if let Some(model) = model {
-        let call = agent.clone();
-        agent
-            .runtime()
-            .block_on(async move { with_model(&call, session, model).await })
-            .map_err(|failure| failure.to_string())??;
+    match resume {
+        Some(TuiResume::Session(id)) => Ok(Some(bridge.display_session_id(id.value()))),
+        Some(TuiResume::Last) => {
+            let mut request = AgentSessionListRequest::default();
+            loop {
+                let page = bridge.list_sessions(request.clone())?;
+                if let Some(session) = page.sessions.iter().find(|s| s.latest_turn_phase.is_some())
+                {
+                    return Ok(Some(session.session_id));
+                }
+                let Some(cursor) = page.next_cursor else {
+                    return Ok(None);
+                };
+                request.cursor = Some(cursor);
+            }
+        }
+        Some(TuiResume::Picker) | None => Ok(None),
     }
-    Ok(Some(session_id))
 }
 
 /// Asks which directory the resumed session works in, while `tui.resumeCwd`
@@ -355,34 +353,6 @@ fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io
                 Some(_) => return,
                 None => {}
             }
-        }
-    }
-}
-
-/// The latest session a turn ran in.
-fn latest_session(agent: &AgentHandle) -> Result<Option<AgentSessionId>, String> {
-    Ok(
-        find_session_page(agent, |session| session.latest_turn_phase.is_some())?
-            .map(|session| session.session_id),
-    )
-}
-
-/// The first session the pages of the list hold that `wanted` takes.
-fn find_session_page(
-    agent: &AgentHandle,
-    wanted: impl Fn(&hanafubuki_agent::AgentSessionSummary) -> bool,
-) -> Result<Option<hanafubuki_agent::AgentSessionSummary>, String> {
-    let mut request = AgentSessionListRequest::default();
-    loop {
-        let page = agent
-            .list_sessions_page(request.clone())
-            .map_err(|error| format!("the sessions were not listed: {error}"))?;
-        if let Some(session) = page.sessions.iter().find(|session| wanted(session)) {
-            return Ok(Some(session.clone()));
-        }
-        match page.next_cursor {
-            Some(cursor) => request.cursor = Some(cursor),
-            None => return Ok(None),
         }
     }
 }

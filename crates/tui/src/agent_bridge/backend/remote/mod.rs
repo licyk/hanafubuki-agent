@@ -125,6 +125,10 @@ impl AgentBackend for Remote {
         true
     }
 
+    fn display_session_id(&self, number: u64) -> AgentSessionId {
+        self.local_id(number)
+    }
+
     fn thread_id(&self, session: AgentSessionId) -> Result<u64, String> {
         self.peer_of(session)
     }

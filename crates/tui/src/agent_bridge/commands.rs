@@ -8,10 +8,10 @@
 use std::path::PathBuf;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentResumeCwd, AgentSessionId,
-    AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode,
-    AgentSessionModelSelectionRequest, AgentSessionPage, AgentSessionRuntimeSnapshot,
-    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, ModelMetadata,
+    AgentHistorySortDirection, AgentPermissionMode, AgentResumeCwd, AgentSessionId,
+    AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode, AgentSessionPage,
+    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
+    ModelMetadata,
 };
 
 use super::{
@@ -373,6 +373,33 @@ impl AgentBridge {
             .map(|(opened, _)| opened)
     }
 
+    pub(crate) fn open_at_start(
+        &self,
+        session_id: AgentSessionId,
+        model: Option<String>,
+    ) -> Result<OpenedSession, String> {
+        let (mut opened, snapshot) = self.open_with_snapshot(session_id)?;
+        if let Some(model) = model {
+            let backend = self.backend.clone();
+            let changed = super::workspace::block_on_backend(&self.agent, move || async move {
+                backend
+                    .set_session_model(snapshot.provider_id.clone(), snapshot, model)
+                    .await
+            })?;
+            opened.model = changed.model;
+            opened.setup_needed.model = opened.model.is_empty();
+        }
+        Ok(opened)
+    }
+
+    pub(crate) fn display_session_id(&self, number: u64) -> AgentSessionId {
+        self.backend.display_session_id(number)
+    }
+
+    pub(crate) fn server_session_id(&self, id: AgentSessionId) -> Result<AgentSessionId, String> {
+        self.backend.thread_id(id).map(AgentSessionId::new)
+    }
+
     /// The working directory the session `session_id` recorded, from its
     /// summary: the primary root it was created in.
     pub(crate) fn session_cwd(&self, session_id: AgentSessionId) -> Option<String> {
@@ -382,7 +409,7 @@ impl AgentBridge {
             ..AgentSessionListRequest::default()
         };
         loop {
-            let page = self.agent.list_sessions_page(request.clone()).ok()?;
+            let page = self.list_sessions(request.clone()).ok()?;
             if let Some(session) = page
                 .sessions
                 .iter()
@@ -411,10 +438,13 @@ impl AgentBridge {
         if !move_to {
             return Ok(false);
         }
-        self.runtime
-            .set_working_directory(std::path::Path::new(&cwd))
-            .map(|_| true)
-            .map_err(|error| format!("the working directory was not changed to {cwd}: {error}"))
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend
+                .set_working_directory(session_id, cwd.into())
+                .await
+                .map(|_| true)
+        })
     }
 
     /// The directory a resume works in, as `tui.resumeCwd` says; `None`
@@ -611,22 +641,4 @@ async fn new_session(
             .map_err(|error| format!("the model was not set: {error}")),
         _ => Ok(session),
     }
-}
-
-/// `session` switched to `model`, on its Provider.
-pub(crate) async fn with_model(
-    agent: &AgentHandle,
-    session: AgentSessionRuntimeSnapshot,
-    model: String,
-) -> Result<AgentSessionRuntimeSnapshot, String> {
-    agent
-        .set_session_model(AgentSessionModelSelectionRequest {
-            session_id: session.id,
-            generation: session.generation,
-            revision: session.revision,
-            provider_id: session.provider_id,
-            model,
-        })
-        .await
-        .map_err(|error| format!("the model was not set: {error}"))
 }

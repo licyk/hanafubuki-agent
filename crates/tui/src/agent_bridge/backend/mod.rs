@@ -135,6 +135,11 @@ pub trait AgentBackend:
         Ok(session.value())
     }
 
+    /// Maps a session number supplied on the command line into this interface.
+    fn display_session_id(&self, number: u64) -> AgentSessionId {
+        AgentSessionId::new(number)
+    }
+
     /// What the header says about it.
     fn label(&self) -> String;
 
