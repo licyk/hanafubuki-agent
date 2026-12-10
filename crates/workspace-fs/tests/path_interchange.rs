@@ -314,7 +314,7 @@ fn protection_holds_across_spellings_of_one_location() {
     }
 }
 
-/// One patch may touch each location once. The rule is about locations, not
+/// Each primary file header must name a distinct path. The rule is about locations, not
 /// about the strings naming them, so two spellings of one file must collide.
 #[test]
 fn one_patch_cannot_reach_the_same_file_under_two_spellings() {
@@ -339,7 +339,7 @@ fn one_patch_cannot_reach_the_same_file_under_two_spellings() {
     .unwrap_err();
 
     assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("only once")),
+        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
         "{error:?}"
     );
     assert_eq!(
@@ -375,7 +375,7 @@ fn one_patch_cannot_reach_an_existing_file_under_two_case_spellings() {
     .unwrap_err();
 
     assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("only once")),
+        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
         "{error:?}"
     );
     assert_eq!(
@@ -410,7 +410,7 @@ fn one_patch_cannot_reach_a_new_file_under_two_case_spellings() {
     .unwrap_err();
 
     assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("only once")),
+        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
         "{error:?}"
     );
     assert!(

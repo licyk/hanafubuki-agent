@@ -1,5 +1,5 @@
 use super::sha256_hex;
-use crate::model::{PatchHunkStart, WorkspacePathKind};
+use crate::model::WorkspacePathKind;
 use grep_regex::RegexMatcher;
 use hanafubuki_agent_approval::ApprovalAction;
 use hanafubuki_agent_foundation::paths::{PathKey, ResolvedPath};
@@ -99,24 +99,11 @@ pub(crate) enum WorkspaceOperationPlan {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum PatchFilePlan {
-    Add {
-        target: TargetPlan,
-        content: Vec<u8>,
-        content_sha256: String,
-    },
-    Delete {
-        target: ExistingPathPlan,
-    },
-    Update {
-        source: ExistingPathPlan,
-        source_sha256: String,
-        destination: Option<Box<TargetPlan>>,
-        content: Vec<u8>,
-        content_sha256: String,
-        /// For the interface's diff; not part of what is approved.
-        hunk_starts: Vec<PatchHunkStart>,
-    },
+pub(crate) struct PatchFilePlan {
+    pub hunk: crate::patch::PatchHunk,
+    pub source: TargetPlan,
+    pub destination: Option<TargetPlan>,
+    pub source_sha256: Option<String>,
 }
 
 pub struct PreparedWorkspaceOperation {

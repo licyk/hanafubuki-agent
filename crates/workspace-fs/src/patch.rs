@@ -26,6 +26,15 @@ pub(crate) enum PatchHunk {
     },
 }
 
+impl PatchHunk {
+    pub(crate) fn paths(&self) -> (&std::path::Path, Option<&std::path::Path>) {
+        match self {
+            Self::Add { path, .. } | Self::Delete { path } => (path, None),
+            Self::Update { path, move_to, .. } => (path, move_to.as_deref()),
+        }
+    }
+}
+
 /// A parsed patch: the file operations that may be applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ParsedPatch {

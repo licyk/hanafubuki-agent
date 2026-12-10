@@ -1,4 +1,7 @@
 use super::*;
+use crate::patch::{derive_updated_content, PatchHunk};
+use crate::resolver::{read_patch_text, resolve_patch_target};
+use std::path::Path;
 
 impl WorkspaceFsService {
     pub(super) fn apply_patch(
@@ -6,111 +9,85 @@ impl WorkspaceFsService {
         changes: Vec<PatchFilePlan>,
         cancellation: &CancellationToken,
     ) -> Result<WorkspaceFsResult, WorkspaceFsError> {
-        self.revalidate_patch_changes(&changes, cancellation)?;
-        let mut added = Vec::new();
-        let mut modified = Vec::new();
-        let mut deleted = Vec::new();
-        let mut hunk_starts = Vec::with_capacity(changes.len());
+        let policy = self.policy();
+        let mut result = PatchMutationResult::default();
         for change in changes {
             check_cancel(cancellation)?;
-            match change {
-                PatchFilePlan::Add {
-                    target,
-                    content,
-                    content_sha256,
-                } => {
-                    let path = target_resolved(&target).native_text().to_string();
-                    let target = create_patch_parents(target, cancellation)?;
-                    self.write_file(target, content, content_sha256, true, true, cancellation)?;
-                    added.push(path);
-                    hunk_starts.push(Vec::new());
+            let (path, move_to) = change.hunk.paths();
+            let source = current_target(&policy, path, &change.source)?;
+            let source_name = target_resolved(&source).native_text().to_owned();
+            let mut starts = Vec::new();
+            match &change.hunk {
+                PatchHunk::Add { content, .. } => {
+                    self.write_patch_target(source, content, cancellation)?;
+                    result.added.push(source_name);
                 }
-                PatchFilePlan::Delete { target } => {
-                    let path = target.identity.path.clone();
-                    self.delete_path(target, false, cancellation)?;
-                    deleted.push(path);
-                    hunk_starts.push(Vec::new());
+                PatchHunk::Delete { .. } => {
+                    self.delete_patch_target(source, cancellation)?;
+                    result.deleted.push(source_name);
                 }
-                PatchFilePlan::Update {
-                    source,
-                    destination,
-                    content,
-                    content_sha256,
-                    hunk_starts: starts,
-                    ..
-                } => {
-                    let modified_path = destination
-                        .as_ref()
-                        .map(|target| target_resolved(target).native_text().to_string())
-                        .unwrap_or_else(|| source.identity.path.clone());
-                    if let Some(destination) = destination {
-                        let destination = create_patch_parents(*destination, cancellation)?;
-                        self.write_file(
-                            destination,
-                            content,
-                            content_sha256,
-                            true,
-                            true,
-                            cancellation,
-                        )?;
-                        self.delete_path(source, false, cancellation)?;
+                PatchHunk::Update { chunks, .. } => {
+                    let text = read_patch_text(&source)?;
+                    let updated = derive_updated_content(&text, &source_name, chunks)?;
+                    starts = updated.hunk_starts;
+                    if let Some((move_to, approved)) = move_to.zip(change.destination.as_ref()) {
+                        let target = current_target(&policy, move_to, approved)?;
+                        let destination = target_resolved(&target).native_text().to_owned();
+                        self.write_patch_target(target, &updated.text, cancellation)?;
+                        self.delete_patch_target(source, cancellation)?;
+                        result.modified.push(destination);
                     } else {
-                        self.write_file(
-                            TargetPlan::Existing(source),
-                            content,
-                            content_sha256,
-                            true,
-                            true,
-                            cancellation,
-                        )?;
+                        self.write_patch_target(source, &updated.text, cancellation)?;
+                        result.modified.push(source_name);
                     }
-                    modified.push(modified_path);
-                    hunk_starts.push(starts);
                 }
             }
+            result.hunk_starts.push(starts);
         }
-        Ok(WorkspaceFsResult::PatchApplied(PatchMutationResult {
-            added,
-            modified,
-            deleted,
-            hunk_starts,
-        }))
+        Ok(WorkspaceFsResult::PatchApplied(result))
     }
 
-    fn revalidate_patch_changes(
+    fn write_patch_target(
         &self,
-        changes: &[PatchFilePlan],
+        target: TargetPlan,
+        text: &str,
         cancellation: &CancellationToken,
     ) -> Result<(), WorkspaceFsError> {
-        for change in changes {
-            check_cancel(cancellation)?;
-            match change {
-                PatchFilePlan::Add { target, .. } => revalidate_target(target)?,
-                PatchFilePlan::Delete { target } => revalidate_existing(target)?,
-                PatchFilePlan::Update {
-                    source,
-                    source_sha256,
-                    destination,
-                    ..
-                } => {
-                    revalidate_existing(source)?;
-                    let current = fs::read(source.resolved.system()).map_err(|error| {
-                        WorkspaceFsError::Io(format!("verify patch preimage: {error}"))
-                    })?;
-                    if sha256_hex(&current) != *source_sha256 {
-                        return Err(WorkspaceFsError::PreimageMismatch(format!(
-                            "{} changed after approval",
-                            source.identity.path
-                        )));
-                    }
-                    if let Some(destination) = destination {
-                        revalidate_target(destination)?;
-                    }
-                }
-            }
-        }
+        let target = create_patch_parents(target, cancellation)?;
+        self.write_file(
+            target,
+            text.as_bytes().to_vec(),
+            sha256_hex(text.as_bytes()),
+            true,
+            true,
+            cancellation,
+        )?;
         Ok(())
     }
+
+    fn delete_patch_target(
+        &self,
+        target: TargetPlan,
+        cancellation: &CancellationToken,
+    ) -> Result<(), WorkspaceFsError> {
+        let TargetPlan::Existing(source) = target else {
+            return Err(WorkspaceFsError::PathChanged);
+        };
+        self.delete_path(source, false, cancellation)?;
+        Ok(())
+    }
+}
+
+fn current_target(
+    policy: &WorkspaceFsPolicy,
+    path: &Path,
+    approved: &TargetPlan,
+) -> Result<TargetPlan, WorkspaceFsError> {
+    let current = resolve_patch_target(policy, path)?;
+    if target_resolved(&current) != target_resolved(approved) {
+        return Err(WorkspaceFsError::PathChanged);
+    }
+    Ok(current)
 }
 
 fn create_patch_parents(

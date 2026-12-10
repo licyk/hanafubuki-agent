@@ -39,7 +39,7 @@ pub(super) enum CanonicalFileAction<'a> {
     },
     ApplyPatch {
         patch_sha256: &'a str,
-        changes: Vec<CanonicalPatchChange>,
+        changes: Vec<CanonicalPatchChange<'a>>,
         /// Resolved out-of-workspace paths, so an approval cannot be replayed
         /// against a patch that reaches somewhere else.
         external_paths: &'a [ExternalPathReport],
@@ -55,44 +55,10 @@ pub(super) enum CanonicalFileAction<'a> {
 }
 
 #[derive(Serialize)]
-#[serde(
-    tag = "change",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
-pub(super) enum CanonicalPatchChange {
-    Add {
-        target: CanonicalTargetOwned,
-        content_sha256: String,
-        content_bytes: usize,
-    },
-    Delete {
-        target: PathIdentity,
-    },
-    Update {
-        source: PathIdentity,
-        source_sha256: String,
-        destination: Option<CanonicalTargetOwned>,
-        content_sha256: String,
-        content_bytes: usize,
-    },
-}
-
-#[derive(Serialize)]
-#[serde(
-    tag = "state",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
-pub(super) enum CanonicalTargetOwned {
-    Existing(PathIdentity),
-    Missing {
-        /// A location that does not exist yet has no identity to record, so the
-        /// digest of its resolved key stands in. Never the rendered path: the
-        /// approval must not be pinned to a spelling.
-        path_digest: String,
-        parent: PathIdentity,
-    },
+pub(super) struct CanonicalPatchChange<'a> {
+    source: CanonicalTarget<'a>,
+    destination: Option<CanonicalTarget<'a>>,
+    source_sha256: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -141,63 +107,18 @@ pub(super) fn operation_policy_paths(plan: &WorkspaceOperationPlan) -> Vec<Strin
     }
 }
 
-pub(super) fn canonical_patch_change(change: &PatchFilePlan) -> CanonicalPatchChange {
-    match change {
-        PatchFilePlan::Add {
-            target,
-            content,
-            content_sha256,
-        } => CanonicalPatchChange::Add {
-            target: canonical_target_owned(target),
-            content_sha256: content_sha256.clone(),
-            content_bytes: content.len(),
-        },
-        PatchFilePlan::Delete { target } => CanonicalPatchChange::Delete {
-            target: target.identity.clone(),
-        },
-        PatchFilePlan::Update {
-            source,
-            source_sha256,
-            destination,
-            content,
-            content_sha256,
-            ..
-        } => CanonicalPatchChange::Update {
-            source: source.identity.clone(),
-            source_sha256: source_sha256.clone(),
-            destination: destination.as_deref().map(canonical_target_owned),
-            content_sha256: content_sha256.clone(),
-            content_bytes: content.len(),
-        },
+pub(super) fn canonical_patch_change(change: &PatchFilePlan) -> CanonicalPatchChange<'_> {
+    CanonicalPatchChange {
+        source: canonical_target(&change.source),
+        destination: change.destination.as_ref().map(canonical_target),
+        source_sha256: change.source_sha256.as_deref(),
     }
 }
 
-fn canonical_target_owned(target: &TargetPlan) -> CanonicalTargetOwned {
-    match target {
-        TargetPlan::Existing(path) => CanonicalTargetOwned::Existing(path.identity.clone()),
-        TargetPlan::Missing(path) => CanonicalTargetOwned::Missing {
-            path_digest: sha256_hex(&path.target.key().digest_bytes()),
-            parent: path.parent.identity.clone(),
-        },
-    }
-}
-
-fn patch_policy_paths(change: &PatchFilePlan) -> Vec<String> {
-    match change {
-        PatchFilePlan::Add { target, .. } => vec![target_path_text(target).to_string()],
-        PatchFilePlan::Delete { target } => vec![target.identity.path.clone()],
-        PatchFilePlan::Update {
-            source,
-            destination,
-            ..
-        } => {
-            let mut paths = vec![source.identity.path.clone()];
-            if let Some(destination) = destination {
-                paths.push(target_path_text(destination).to_string());
-            }
-            paths
-        }
-    }
+fn patch_policy_paths(change: &PatchFilePlan) -> impl Iterator<Item = String> + '_ {
+    std::iter::once(&change.source)
+        .chain(change.destination.as_ref())
+        .map(|path| target_path_text(path).to_owned())
 }
 
 pub(super) fn canonical_target(target: &TargetPlan) -> CanonicalTarget<'_> {

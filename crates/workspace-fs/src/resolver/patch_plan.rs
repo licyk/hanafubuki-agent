@@ -1,5 +1,5 @@
 use super::*;
-use crate::patch::{ParsedPatch, UpdatedContent};
+use crate::patch::ParsedPatch;
 
 pub(super) struct PreparedPatch {
     pub(super) changes: Vec<PatchFilePlan>,
@@ -22,76 +22,38 @@ pub(super) fn prepare_patch_changes(
     let mut external_paths = Vec::new();
     let mut changes = Vec::with_capacity(hunks.len());
     for hunk in hunks {
-        match hunk {
-            PatchHunk::Add { path, content } => {
-                let target = resolve_target(policy, &patch_path_text(&path)?, true)?;
-                ensure_patch_file_target(&target)?;
-                claim_patch_path(&mut claimed_paths, target_resolved(&target))?;
-                note_external_path(policy, &path, target_resolved(&target), &mut external_paths);
-                let content = content.into_bytes();
-                changes.push(PatchFilePlan::Add {
-                    content_sha256: sha256_hex(&content),
-                    target,
-                    content,
-                });
-            }
-            PatchHunk::Delete { path } => {
-                let target = resolve_existing(
-                    policy,
-                    &patch_path_text(&path)?,
-                    Some(WorkspacePathKind::File),
-                )?;
-                claim_patch_path(&mut claimed_paths, &target.resolved)?;
-                note_external_path(policy, &path, &target.resolved, &mut external_paths);
-                read_patch_text(&target)?;
-                changes.push(PatchFilePlan::Delete { target });
-            }
-            PatchHunk::Update {
-                path,
-                move_to,
-                chunks,
-            } => {
-                let source = resolve_existing(
-                    policy,
-                    &patch_path_text(&path)?,
-                    Some(WorkspacePathKind::File),
-                )?;
-                claim_patch_path(&mut claimed_paths, &source.resolved)?;
-                note_external_path(policy, &path, &source.resolved, &mut external_paths);
-                let original = read_patch_text(&source)?;
-                let source_sha256 = sha256_hex(original.as_bytes());
-                // Naming both spellings is what makes a mismatch actionable:
-                // the model can only correct the header it actually wrote.
-                let label = patch_path_label(&path, &source.identity.path);
-                let UpdatedContent {
-                    text: updated,
-                    hunk_starts,
-                } = derive_updated_content(&original, &label, &chunks)?;
-                let destination = move_to
-                    .map(|path| {
-                        let target = resolve_target(policy, &patch_path_text(&path)?, true)?;
-                        ensure_patch_file_target(&target)?;
-                        claim_patch_path(&mut claimed_paths, target_resolved(&target))?;
-                        note_external_path(
-                            policy,
-                            &path,
-                            target_resolved(&target),
-                            &mut external_paths,
-                        );
-                        Ok(Box::new(target))
-                    })
-                    .transpose()?;
-                let content = updated.into_bytes();
-                changes.push(PatchFilePlan::Update {
-                    source,
-                    source_sha256,
-                    destination,
-                    content_sha256: sha256_hex(&content),
-                    content,
-                    hunk_starts,
-                });
-            }
+        let (path, move_to) = hunk.paths();
+        let primary = policy.requested_path(&patch_path_text(path)?)?;
+        if !claimed_paths.insert(PathKey::of(&primary)) {
+            return Err(WorkspaceFsError::InvalidRequest(format!(
+                "multiple operations target {}",
+                primary.display()
+            )));
         }
+        let mut prepare_path = |path: &Path| {
+            let target = resolve_patch_target(policy, path)?;
+            note_external_path(policy, path, target_resolved(&target), &mut external_paths);
+            Ok::<_, WorkspaceFsError>(target)
+        };
+        let source = prepare_path(path)?;
+        let destination = move_to.map(prepare_path).transpose()?;
+        let source_sha256 = match &hunk {
+            PatchHunk::Add { .. } => None,
+            PatchHunk::Delete { .. } | PatchHunk::Update { .. } => {
+                let text = read_patch_text(&source)?;
+                if let PatchHunk::Update { chunks, .. } = &hunk {
+                    let label = patch_path_label(path, target_resolved(&source).native_text());
+                    derive_updated_content(&text, &label, chunks)?;
+                }
+                Some(sha256_hex(text.as_bytes()))
+            }
+        };
+        changes.push(PatchFilePlan {
+            hunk,
+            source,
+            destination,
+            source_sha256,
+        });
     }
     // The resolved external paths are collected above for the approval action:
     // a patch that leaves the workspace is classified and reviewed there, with
@@ -135,9 +97,10 @@ fn patch_path_label(requested: &Path, resolved: &str) -> String {
     }
 }
 
-fn read_patch_text(file: &ExistingPathPlan) -> Result<String, WorkspaceFsError> {
-    fs::read_to_string(file.resolved.system()).map_err(|error| {
-        WorkspaceFsError::Io(format!("read patch source {}: {error}", file.identity.path))
+pub(crate) fn read_patch_text(target: &TargetPlan) -> Result<String, WorkspaceFsError> {
+    let file = target_resolved(target);
+    fs::read_to_string(file.system()).map_err(|error| {
+        WorkspaceFsError::Io(format!("read patch source {}: {error}", file.native_text()))
     })
 }
 
@@ -147,26 +110,9 @@ fn patch_path_text(path: &Path) -> Result<String, WorkspaceFsError> {
         .ok_or_else(|| WorkspaceFsError::InvalidRequest("patch path is not valid UTF-8".into()))
 }
 
-fn ensure_patch_file_target(target: &TargetPlan) -> Result<(), WorkspaceFsError> {
-    if matches!(target, TargetPlan::Existing(path) if path.identity.kind != WorkspacePathKind::File)
-    {
-        return Err(WorkspaceFsError::InvalidRequest(
-            "patch target must be a file".into(),
-        ));
-    }
-    Ok(())
-}
-
-/// Claimed by identity, so two hunks cannot reach the same file by spelling it
-/// two different ways and defeat the one-change-per-path rule.
-fn claim_patch_path(
-    paths: &mut HashSet<PathKey>,
-    path: &ResolvedPath,
-) -> Result<(), WorkspaceFsError> {
-    if !paths.insert(path.key().clone()) {
-        return Err(WorkspaceFsError::InvalidRequest(
-            "a patch may affect each resolved path only once".into(),
-        ));
-    }
-    Ok(())
+pub(crate) fn resolve_patch_target(
+    policy: &WorkspaceFsPolicy,
+    path: &Path,
+) -> Result<TargetPlan, WorkspaceFsError> {
+    resolve_target(policy, &patch_path_text(path)?, true)
 }

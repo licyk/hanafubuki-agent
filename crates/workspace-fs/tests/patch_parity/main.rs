@@ -104,3 +104,19 @@ fn patch_decodes_only_sources_that_need_text() {
     assert_eq!(fs::read(&path).unwrap(), b"a\0b\nend\n");
     apply(dir.path(), delete).unwrap();
 }
+
+#[test]
+fn operations_observe_the_preceding_move_or_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    fs::write(&a, "x\na\n").unwrap();
+    fs::write(&b, "x\nb\n").unwrap();
+    apply(dir.path(),"*** Begin Patch\n*** Update File: a\n*** Move to: b\n@@\n-a\n+moved\n*** Update File: b\n@@\n-x\n+new\n*** End Patch").unwrap();
+    assert!(!a.exists());
+    assert_eq!(fs::read(&b).unwrap(), b"new\nmoved\n");
+    fs::write(&a, "old\n").unwrap();
+    apply(dir.path(),"*** Begin Patch\n*** Delete File: a\n*** Update File: b\n*** Move to: a\n@@\n new\n*** End Patch").unwrap();
+    assert!(!b.exists());
+    assert_eq!(fs::read(a).unwrap(), b"new\nmoved\n");
+}

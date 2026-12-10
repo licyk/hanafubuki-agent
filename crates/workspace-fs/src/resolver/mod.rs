@@ -31,7 +31,7 @@ pub(crate) use prepare::prepare_operation;
 
 use canonical::*;
 use patch_plan::{prepare_patch_changes, PreparedPatch};
+pub(crate) use patch_plan::{read_patch_text, resolve_patch_target};
 pub(crate) use paths::resolve_missing;
 use paths::{resolve_target, target_path_text};
 use platform_identity::platform_identity;
-use prepare::validate_content;
