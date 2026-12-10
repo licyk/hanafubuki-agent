@@ -11,15 +11,14 @@ use hanafubuki_agent::{
     AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentResumeCwd, AgentSessionId,
     AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode,
     AgentSessionModelSelectionRequest, AgentSessionPage, AgentSessionRuntimeSnapshot,
-    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, AgentTuiPreferences,
-    AgentTuiPreferencesPatch, ModelMetadata, SettingsWrite,
+    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, ModelMetadata,
 };
 
 use super::{
     replay, setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
     SetupNeeded, TurnUpdate,
 };
-use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
+use crate::app_event::{AgentCommand, AppEvent, Op};
 
 /// How many of a reopened session's latest transcript items are replayed,
 /// and how many more each earlier page holds.
@@ -61,9 +60,10 @@ impl AgentBridge {
                 self.remember_permissions()?;
                 self.pending_title = None;
                 let model = self.model.clone();
-                self.spawn(|agent| async move {
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
                     Ok(Some(AgentReply::SessionOpened(
-                        no_session(&agent, model).await,
+                        no_session(backend.as_ref(), model).await,
                     )))
                 })
             }
@@ -289,53 +289,6 @@ impl AgentBridge {
         page.map_err(|error| format!("the sessions were not listed: {error}"))
     }
 
-    /// The interface's preferences (`[tui]`); the defaults when the
-    /// configuration cannot be read.
-    pub(crate) fn tui_preferences(&self) -> AgentTuiPreferences {
-        let agent = self.agent.clone();
-        self.agent
-            .runtime()
-            .block_on(async move { agent.tui_preferences().await })
-            .ok()
-            .and_then(Result::ok)
-            .unwrap_or_default()
-    }
-
-    /// Saves `patch` into the interface's preferences off the loop; the
-    /// preferences as the layers then resolve them come back as
-    /// [`AppCommand::PreferencesSaved`] with `message`.
-    pub(crate) fn save_tui_preferences(&self, patch: AgentTuiPreferencesPatch, message: String) {
-        let app_event_tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
-        self.agent.runtime().handle().spawn(async move {
-            let saved = agent.write_tui_preferences(patch.clone()).await;
-            app_event_tx.send(AppEvent::Command(AppCommand::PreferencesSaved {
-                patch,
-                message,
-                saved,
-            }));
-        });
-    }
-
-    /// Writes `[tui]` settings by key off the loop, each checked by its
-    /// spec; `[tui]` as the layers then resolve it comes back as
-    /// [`AppCommand::TuiSettingsWritten`] with `message`.
-    pub(crate) fn write_tui_settings(&self, write: SettingsWrite, message: String) {
-        let app_event_tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
-        self.agent.runtime().handle().spawn(async move {
-            let (written, shadowed) = match agent.write_setting_values(write).await {
-                Ok(outcome) => (agent.tui_preferences().await, !outcome.shadowed.is_empty()),
-                Err(error) => (Err(error), false),
-            };
-            app_event_tx.send(AppEvent::Command(AppCommand::TuiSettingsWritten {
-                message,
-                written,
-                shadowed,
-            }));
-        });
-    }
-
     /// The workspace roots, the first the one relative paths are read
     /// against.
     pub(crate) fn workspace_roots(&self) -> Vec<PathBuf> {
@@ -360,11 +313,11 @@ impl AgentBridge {
 
     /// What the interface shows before its first message creates a session.
     pub(crate) fn no_session(&self) -> Result<OpenedSession, String> {
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let model = self.model.clone();
         self.agent
             .runtime()
-            .block_on(async move { no_session(&agent, model).await })
+            .block_on(async move { no_session(backend.as_ref(), model).await })
             .map_err(|failure| failure.to_string())
     }
 
@@ -651,8 +604,11 @@ pub(super) fn keep_side_history(
 
 /// No session: its header names the model a new session gets, `-m`'s or
 /// the model policy's (empty when the configuration cannot be read).
-pub(super) async fn no_session(agent: &AgentHandle, model: Option<String>) -> OpenedSession {
-    let registry = agent.provider_registry_snapshot().await.ok();
+pub(super) async fn no_session(
+    backend: &dyn super::backend::AgentBackend,
+    model: Option<String>,
+) -> OpenedSession {
+    let registry = backend.provider_registry().await.ok();
     let setup_needed = registry
         .as_ref()
         .map(|registry| setup_needed(registry, model.is_some()))

@@ -267,3 +267,9 @@ path = "crates/kernel/src/permission.rs"
 type = "WireAssessment"
 category = "other"
 reason = "The permission reviewer's verdict on a tool call. Approval fails closed: an assessment not shaped exactly as its schema (`additionalProperties: false`) asks may carry a qualification the outcome cannot express, so it is a failed review (a denial), not a guess."
+
+[[types]]
+path = "crates/config/src/tui.rs"
+type = "AgentTuiPreferencesPatch"
+category = "ipc-request"
+reason = "The patch sent to settings/tui-patch, decoded independently of the persisted preferences."

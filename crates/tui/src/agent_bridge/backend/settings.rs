@@ -1,0 +1,106 @@
+use super::{BackendFuture, Local, Remote};
+use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
+use hanafubuki_agent_app_server_protocol::method;
+
+pub trait SettingsBackend {
+    fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences>;
+    fn write_tui_preferences(
+        &self,
+        patch: AgentTuiPreferencesPatch,
+    ) -> BackendFuture<'_, AgentTuiPreferences>;
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView>;
+    /// Writes settings **on the driven Agent**, and runs an action there.
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome>;
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome>;
+}
+
+impl SettingsBackend for Local {
+    fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences> {
+        Box::pin(async move { self.agent.tui_preferences().await })
+    }
+    fn write_tui_preferences(
+        &self,
+        patch: AgentTuiPreferencesPatch,
+    ) -> BackendFuture<'_, AgentTuiPreferences> {
+        Box::pin(async move { self.agent.write_tui_preferences(patch).await })
+    }
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
+        Box::pin(async move { self.agent.settings_catalog().await })
+    }
+
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
+        Box::pin(async move { self.agent.settings_view().await })
+    }
+
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome> {
+        Box::pin(async move { self.agent.write_setting_values(write).await })
+    }
+
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome> {
+        Box::pin(async move { self.agent.run_settings_action(request).await })
+    }
+}
+
+impl SettingsBackend for Remote {
+    fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences> {
+        Box::pin(async move {
+            self.service
+                .request(method::METHOD_TUI_PREFERENCES, &())
+                .await
+        })
+    }
+    fn write_tui_preferences(
+        &self,
+        patch: AgentTuiPreferencesPatch,
+    ) -> BackendFuture<'_, AgentTuiPreferences> {
+        Box::pin(async move { self.service.request(method::METHOD_TUI_PATCH, &patch).await })
+    }
+    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
+        Box::pin(async move {
+            let catalog = self.service.settings_catalog().await?;
+            super::remote::decode(catalog)
+        })
+    }
+
+    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
+        Box::pin(async move {
+            let view = self.service.settings_view().await?;
+            super::remote::decode(view)
+        })
+    }
+
+    fn settings_write(
+        &self,
+        write: hanafubuki_agent::SettingsWrite,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome> {
+        Box::pin(async move {
+            let write = serde_json::to_value(write).map_err(|error| error.to_string())?;
+            let outcome = self.service.settings_write(write).await?;
+            super::remote::decode(outcome)
+        })
+    }
+
+    fn settings_action(
+        &self,
+        request: hanafubuki_agent::SettingsActionRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome> {
+        Box::pin(async move {
+            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
+            let outcome = self.service.settings_action(request).await?;
+            super::remote::decode(outcome)
+        })
+    }
+}

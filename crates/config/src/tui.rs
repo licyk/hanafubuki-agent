@@ -351,7 +351,8 @@ pub enum AgentResumeCwd {
 /// A change to `[tui]`'s keymap and presets, which have no spec: each
 /// entry present is written, the others keep what the file holds. The
 /// other `[tui]` keys are written by key (`AgentConfig::write_values`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct AgentTuiPreferencesPatch {
     /// Keymap entries to write: `None` removes the entry (the default
     /// applies again), an empty list unbinds the action.

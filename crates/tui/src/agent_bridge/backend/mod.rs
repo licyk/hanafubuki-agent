@@ -11,6 +11,8 @@
 //! taken.
 
 mod local;
+mod settings;
+pub use settings::SettingsBackend;
 mod turns;
 pub use turns::TurnBackend;
 pub(crate) mod remote;
@@ -95,7 +97,7 @@ pub(crate) fn contribution_result(
 }
 
 /// What the interface asks of whichever Agent it drives.
-pub trait AgentBackend: TurnBackend + Send + Sync {
+pub trait AgentBackend: SettingsBackend + TurnBackend + Send + Sync {
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.
@@ -224,19 +226,6 @@ pub trait AgentBackend: TurnBackend + Send + Sync {
         maximum: usize,
         after: Option<u128>,
     ) -> BackendFuture<'_, Vec<String>>;
-
-    /// Every setting the driven Agent has, as its settings center shows them.
-    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
-    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView>;
-    /// Writes settings **on the driven Agent**, and runs an action there.
-    fn settings_write(
-        &self,
-        write: hanafubuki_agent::SettingsWrite,
-    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome>;
-    fn settings_action(
-        &self,
-        request: hanafubuki_agent::SettingsActionRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome>;
 
     /// The roots the driven Agent's workspace has.
     fn workspace_roots(

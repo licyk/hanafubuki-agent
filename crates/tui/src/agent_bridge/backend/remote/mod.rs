@@ -222,42 +222,6 @@ impl AgentBackend for Remote {
         })
     }
 
-    fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog> {
-        Box::pin(async move {
-            let catalog = self.service.settings_catalog().await?;
-            decode(catalog)
-        })
-    }
-
-    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
-        Box::pin(async move {
-            let view = self.service.settings_view().await?;
-            decode(view)
-        })
-    }
-
-    fn settings_write(
-        &self,
-        write: hanafubuki_agent::SettingsWrite,
-    ) -> BackendFuture<'_, hanafubuki_agent::SettingsWriteOutcome> {
-        Box::pin(async move {
-            let write = serde_json::to_value(write).map_err(|error| error.to_string())?;
-            let outcome = self.service.settings_write(write).await?;
-            decode(outcome)
-        })
-    }
-
-    fn settings_action(
-        &self,
-        request: hanafubuki_agent::SettingsActionRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::SettingsActionOutcome> {
-        Box::pin(async move {
-            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
-            let outcome = self.service.settings_action(request).await?;
-            decode(outcome)
-        })
-    }
-
     fn workspace_roots(
         &self,
         session_id: Option<AgentSessionId>,
@@ -869,7 +833,9 @@ impl AgentBackend for Remote {
 }
 
 /// A peer's answer, decoded into the type the interface names.
-fn decode<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, String> {
+pub(super) fn decode<T: serde::de::DeserializeOwned>(
+    value: serde_json::Value,
+) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 

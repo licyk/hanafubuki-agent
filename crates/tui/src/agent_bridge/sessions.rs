@@ -332,9 +332,10 @@ impl AgentBridge {
                 self.remember_permissions()?;
                 self.pending_title = name;
                 let model = self.model.clone();
-                self.spawn(|agent| async move {
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
                     Ok(Some(AgentReply::SessionOpened(
-                        no_session(&agent, model).await,
+                        no_session(backend.as_ref(), model).await,
                     )))
                 });
                 return Ok(None);
@@ -504,7 +505,7 @@ impl AgentBridge {
         // The session is archived or deleted where it runs, then the
         // interface shows none, as `/new` does.
         let backend = self.backend.clone();
-        self.spawn(move |agent| async move {
+        self.spawn(move |_| async move {
             let done = if archive {
                 backend
                     .archive_session(session.id)
@@ -520,7 +521,7 @@ impl AgentBridge {
             };
             match done {
                 Ok(done) => {
-                    let opened = no_session(&agent, model).await;
+                    let opened = no_session(backend.as_ref(), model).await;
                     app_event_tx.send(AppEvent::AgentReply(AgentReply::SessionOpened(opened)));
                     app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(reply(
                         done,

@@ -9,13 +9,14 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentProviderRegistrySnapshot, AgentTuiPreferences, SettingsActionOutcome,
-    SettingsActionRequest, SettingsCatalog, SettingsWrite, SettingsWriteOutcome,
+    AgentProviderRegistrySnapshot, AgentTuiPreferences, AgentTuiPreferencesPatch,
+    SettingsActionOutcome, SettingsActionRequest, SettingsCatalog, SettingsWrite,
+    SettingsWriteOutcome,
 };
 
 use super::AgentBridge;
 use crate::app::WorkspaceEvent;
-use crate::app_event::AppEvent;
+use crate::app_event::{AppCommand, AppEvent};
 
 /// What the center asks.
 #[derive(Debug)]
@@ -48,14 +49,63 @@ pub(crate) enum CatalogOutcome {
 }
 
 impl AgentBridge {
+    /// The interface's preferences (`[tui]`); the defaults when the
+    /// configuration cannot be read.
+    pub(crate) fn tui_preferences(&self) -> AgentTuiPreferences {
+        let backend = self.backend.clone();
+        self.agent
+            .runtime()
+            .block_on(async move { backend.tui_preferences().await })
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    }
+
+    /// Saves `patch` into the interface's preferences off the loop; the
+    /// preferences as the layers then resolve them come back as
+    /// [`AppCommand::PreferencesSaved`] with `message`.
+    pub(crate) fn save_tui_preferences(&self, patch: AgentTuiPreferencesPatch, message: String) {
+        let app_event_tx = self.app_event_tx.clone();
+        let backend = self.backend.clone();
+        self.agent.runtime().handle().spawn(async move {
+            let saved = backend.write_tui_preferences(patch.clone()).await;
+            app_event_tx.send(AppEvent::Command(AppCommand::PreferencesSaved {
+                patch,
+                message,
+                saved,
+            }));
+        });
+    }
+
+    /// Writes `[tui]` settings by key off the loop, each checked by its
+    /// spec; `[tui]` as the layers then resolve it comes back as
+    /// [`AppCommand::TuiSettingsWritten`] with `message`.
+    pub(crate) fn write_tui_settings(&self, write: SettingsWrite, message: String) {
+        let app_event_tx = self.app_event_tx.clone();
+        let backend = self.backend.clone();
+        self.agent.runtime().handle().spawn(async move {
+            let (written, shadowed) = match backend.settings_write(write).await {
+                Ok(outcome) => (
+                    backend.tui_preferences().await,
+                    !outcome.shadowed.is_empty(),
+                ),
+                Err(error) => (Err(error), false),
+            };
+            app_event_tx.send(AppEvent::Command(AppCommand::TuiSettingsWritten {
+                message,
+                written,
+                shadowed,
+            }));
+        });
+    }
+
     /// Runs `call` off the loop; its reply comes back as
     /// [`WorkspaceEvent::Settings`].
     pub(crate) fn catalog_call(&self, request: u64, call: CatalogCall) {
         let app_event_tx = self.app_event_tx.untagged();
-        let agent = self.agent.clone();
         let backend = self.backend.clone();
         self.agent.runtime().handle().spawn(async move {
-            let reply = run(&agent, &backend, request, call).await;
+            let reply = run(&backend, request, call).await;
             app_event_tx.send(AppEvent::Workspace(WorkspaceEvent::Settings(Box::new(
                 reply,
             ))));
@@ -64,7 +114,6 @@ impl AgentBridge {
 }
 
 async fn run(
-    agent: &AgentHandle,
     backend: &Arc<dyn super::backend::AgentBackend>,
     request: u64,
     call: CatalogCall,
@@ -94,11 +143,11 @@ async fn run(
         }
     };
     let preferences = match tui_written && outcome.is_ok() {
-        true => agent.tui_preferences().await.ok(),
+        true => backend.tui_preferences().await.ok(),
         false => None,
     };
     let registry = match providers_written && outcome.is_ok() {
-        true => agent.provider_registry_snapshot().await.ok(),
+        true => backend.provider_registry().await.ok(),
         false => None,
     };
     CatalogReply {

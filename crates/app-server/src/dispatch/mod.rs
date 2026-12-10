@@ -278,6 +278,18 @@ impl AppServer {
             method::METHOD_HISTORY_RECENT_MESSAGES => self.history_recent_messages(params),
             method::METHOD_SESSION_RENAME => self.session_rename(params),
             method::METHOD_SESSION_EDIT_FROM_TURN => self.session_edit_from_turn(params),
+            method::METHOD_TUI_PREFERENCES => to_value(
+                self.agent
+                    .tui_preferences()
+                    .await
+                    .map_err(RpcError::internal)?,
+            ),
+            method::METHOD_TUI_PATCH => to_value(
+                self.agent
+                    .write_tui_preferences(decode(params)?)
+                    .await
+                    .map_err(RpcError::internal)?,
+            ),
             method::METHOD_SETTINGS_CATALOG => self.settings_catalog().await,
             method::METHOD_SETTINGS_VIEW => self.settings_view().await,
             method::METHOD_SETTINGS_WRITE => self.settings_write(params).await,

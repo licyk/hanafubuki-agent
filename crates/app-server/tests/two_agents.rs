@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent::test_support::{
-    assistant_events, configure_test_provider, service_with_host, shutdown_service, test_host,
+    assistant_events, configure_test_provider, reopen_service, shutdown_service, test_host,
+    test_paths,
 };
 use hanafubuki_agent_app_server::transport::websocket::{listen, WebSocketOptions};
 use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
@@ -50,12 +51,13 @@ async fn serve_configured(
     configure: impl FnOnce(&hanafubuki_agent::AgentConfig),
 ) -> Served {
     let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
-    let (service, _paths, _config) = service_with_host(name, test_host, |_, config| {
-        configure_test_provider(config, &model.base_url, None);
-        configure(config);
-        config.set_plugin_disabled("titles", true).unwrap();
-        config.set_plugin_disabled("remote", true).unwrap();
-    });
+    let paths = test_paths(name);
+    let config = hanafubuki_agent::AgentConfig::layered(&paths.config_dir, Default::default());
+    configure_test_provider(&config, &model.base_url, None);
+    configure(&config);
+    config.set_plugin_disabled("titles", true).unwrap();
+    config.set_plugin_disabled("remote", true).unwrap();
+    let service = reopen_service(config, test_host(&paths), &paths);
     service.start_plugins().await;
     let serving = Arc::new(service.clone());
     let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
@@ -680,6 +682,40 @@ async fn switching_providers_uses_the_selected_server_model_and_rejects_stale_wr
     assert_eq!(other.requests.lock().unwrap().len(), 1);
     assert!(server._model.requests.lock().unwrap().is_empty());
     client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_client_reads_presets_written_on_the_server() {
+    use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset};
+    use hanafubuki_agent_app_server_protocol::method;
+    let server = served("app-server-preferences", &[]).await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let preset = AgentTuiPreset {
+        label: Some("Remote preset".into()),
+        input: "List my tasks".into(),
+    };
+    let patch = AgentTuiPreferencesPatch {
+        presets: [("1".to_string(), Some(preset.clone()))].into(),
+        ..Default::default()
+    };
+    let saved: AgentTuiPreferences = first
+        .request(method::METHOD_TUI_PATCH, &patch)
+        .await
+        .unwrap();
+    assert_eq!(saved.presets.get("1"), Some(&preset));
+    first.disconnect();
+    let next = client(server.address);
+    next.connect().await.unwrap();
+    let read: AgentTuiPreferences = next
+        .request(method::METHOD_TUI_PREFERENCES, &())
+        .await
+        .unwrap();
+    assert_eq!(read.presets.get("1"), Some(&preset));
+    assert_eq!(server.service.tui_preferences().await.unwrap(), read);
+    next.disconnect();
     server.listening.stop();
     shutdown_service(server.service).await;
 }

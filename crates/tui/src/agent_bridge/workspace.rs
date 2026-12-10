@@ -247,9 +247,10 @@ impl AgentBridge {
             None => {
                 self.pending_worktree = Some(entered.path.clone());
                 let model = self.model.clone();
-                self.spawn(|agent| async move {
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
                     Ok(Some(AgentReply::SessionOpened(
-                        no_session(&agent, model).await,
+                        no_session(backend.as_ref(), model).await,
                     )))
                 });
             }
