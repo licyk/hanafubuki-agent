@@ -20,7 +20,7 @@ fn send(tx: &AppEventSender, update: FileUpdate) {
 }
 
 impl AgentBridge {
-    pub(crate) fn sidebar_sender(&self) -> AppEventSender {
+    pub(crate) fn workspace_sender(&self) -> AppEventSender {
         self.app_event_tx.untagged()
     }
     pub(crate) fn sidebar_inventory(&self, request: u64) -> watch::Sender<()> {

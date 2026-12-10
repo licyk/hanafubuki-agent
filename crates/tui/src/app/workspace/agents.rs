@@ -47,7 +47,7 @@ impl App {
         let marks = self.tui_state.agents.clone();
         let center = AgentsCenter::new(self.main_session_id(), grouping, marks);
         self.workspace.agents = Some(center);
-        let reads = self.bridge.center_reader(self.app_event_tx.untagged());
+        let reads = self.bridge.center_reader(self.bridge.workspace_sender());
         self.workspace.agents_reads = Some(reads);
         self.run_center_jobs();
     }

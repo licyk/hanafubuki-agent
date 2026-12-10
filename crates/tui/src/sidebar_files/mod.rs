@@ -258,7 +258,7 @@ impl SidebarFiles {
                     line,
                     request,
                     watch,
-                    bridge.sidebar_sender(),
+                    bridge.workspace_sender(),
                 ));
                 Some(path)
             }

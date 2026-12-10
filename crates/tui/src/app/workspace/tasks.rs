@@ -70,7 +70,7 @@ impl App {
             return;
         }
         tasks.loading = true;
-        self.bridge.read_tasks(root, self.app_event_tx.untagged());
+        self.bridge.read_tasks(root, self.bridge.workspace_sender());
     }
 
     pub(crate) fn handle_tasks_key<B: Backend<Error = io::Error> + Write>(
@@ -119,7 +119,7 @@ impl App {
             }
             Some(action) => self
                 .bridge
-                .task_action(root, action, self.app_event_tx.untagged()),
+                .task_action(root, action, self.bridge.workspace_sender()),
             None => {}
         }
         self.schedule_frame(Instant::now());

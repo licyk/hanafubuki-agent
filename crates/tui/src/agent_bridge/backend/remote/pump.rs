@@ -20,7 +20,9 @@ pub(crate) fn forward(
     sender: crate::app_event::AppEventSender,
 ) {
     tokio::spawn(async move {
-        let send = |event: AppEvent| sender.send(AppEvent::Peer(ids.clone(), Box::new(event)));
+        let backend: Arc<dyn super::AgentBackend> = ids.clone();
+        let sender = sender.untagged().for_backend(&backend);
+        let send = |event| sender.send(event);
         let mut consumed = BTreeMap::new();
         loop {
             let event = match events.recv().await {

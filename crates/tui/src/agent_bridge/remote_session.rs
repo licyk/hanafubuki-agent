@@ -135,7 +135,20 @@ impl AgentBridge {
             None
         };
         self.active_endpoint = reached;
+        self.app_event_tx = self.app_event_tx.for_backend(&backend);
         self.backend = backend;
+        self.creating = None;
+        self.pending_title = None;
+        self.pending_permissions = (None, None);
+        self.pending_worktree = None;
+        self.mcp_login = None;
+        self.review = None;
+        self.denials = Default::default();
+        self.children = Default::default();
+        self.status = Default::default();
+        self.following = None;
+        self.waking = None;
+        self.missed_wake = false;
         self.pending_remote_workspace = None;
         self.turn = None;
         self.turn_running = false;

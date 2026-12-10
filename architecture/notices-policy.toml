@@ -2317,3 +2317,7 @@ reason = "Connects mention queries and notifications to the owning workspace sea
 path = "crates/agent/src/mention_search.rs"
 markers = ["Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0)."]
 notice = "crates/agent/src/mention_search.rs"
+
+[[original]]
+path = "crates/tui/src/agent_bridge/startup.rs"
+reason = "Initial state and connection-scoped reply routing of the terminal client."

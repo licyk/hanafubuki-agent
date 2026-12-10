@@ -558,7 +558,7 @@ impl App {
 
     /// Runs `git diff` off the loop; its output opens the diff overlay.
     fn start_diff(&self) {
-        self.bridge.start_diff(self.app_event_tx.untagged());
+        self.bridge.start_diff(self.bridge.workspace_sender());
     }
 
     /// Adds `cell` to the transcript, where a `live` one goes on changing;

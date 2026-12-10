@@ -232,7 +232,7 @@ pub(crate) struct AppEventSender {
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
-    peer: Option<std::sync::Weak<crate::agent_bridge::backend::Remote>>,
+    peer: Option<std::sync::Weak<dyn crate::TuiBackend>>,
 }
 
 impl AppEventSender {
@@ -253,12 +253,21 @@ impl AppEventSender {
             ..self.untagged()
         }
     }
+    pub(crate) fn for_backend(&self, backend: &std::sync::Arc<dyn crate::TuiBackend>) -> Self {
+        Self {
+            peer: backend
+                .is_remote()
+                .then(|| std::sync::Arc::downgrade(backend)),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn peer_session(
         &self,
         wire: u64,
     ) -> Option<hanafubuki_agent_session_types::AgentSessionId> {
         match &self.peer {
-            Some(peer) => Some(peer.upgrade()?.local_id(wire)),
+            Some(peer) => Some(peer.upgrade()?.display_session_id(wire)),
             None => Some(hanafubuki_agent_session_types::AgentSessionId::new(wire)),
         }
     }
