@@ -178,3 +178,28 @@ fn changing_grouping_preserves_live_receipts_and_can_restore_separate_commands()
     assert_eq!(separate[1].activity_ids(), ["tool:b"]);
     assert!(text(&separate[1].expanded_lines(80)).contains("later output"));
 }
+
+#[test]
+fn a_page_continues_only_a_group_from_the_same_turn_in_reading_order() {
+    use crate::history_cell::{LiveCell, ToolCallCell, TurnTools};
+    use std::sync::{atomic::AtomicBool, Arc};
+    let enabled = Arc::new(AtomicBool::new(true));
+    let turn = TurnTools::new(enabled.clone());
+    let entry = |id: &str, turn: Arc<TurnTools>| -> Arc<dyn HistoryCell> {
+        let mut cell =
+            new_tool_call(id.into(), "read_file".into(), Some(id.into())).with_grouping(true);
+        cell.turn = Some(turn);
+        LiveCell::new(cell)
+    };
+    let newer = entry("second", turn.clone());
+    let revision = newer.revision();
+    let mut page = vec![entry("first", turn)];
+    ToolCallCell::join_page_boundary(&mut page, Some(&newer));
+    assert!(page.is_empty());
+    assert_ne!(newer.revision(), revision);
+    assert_eq!(newer.activity_ids(), ["tool:first", "tool:second"]);
+    let mut previous_turn = vec![entry("other", TurnTools::new(enabled))];
+    ToolCallCell::join_page_boundary(&mut previous_turn, Some(&newer));
+    assert_eq!(previous_turn.len(), 1);
+    assert_eq!(newer.activity_ids(), ["tool:first", "tool:second"]);
+}

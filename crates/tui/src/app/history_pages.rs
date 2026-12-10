@@ -49,13 +49,17 @@ impl App {
                     return;
                 }
             };
-            let cells: Vec<Arc<dyn HistoryCell>> = self
+            let mut cells: Vec<Arc<dyn HistoryCell>> = self
                 .chat_widget
                 .replayed_cells(items)
                 .into_iter()
                 .map(Arc::from)
                 .collect();
             let at = header + 1;
+            crate::history_cell::ToolCallCell::join_page_boundary(
+                &mut cells,
+                self.transcript_cells.get(at),
+            );
             let inserted = at..at + cells.len();
             self.transcript_cells.splice(at..at, cells);
             let view = &mut self.transcript_view;

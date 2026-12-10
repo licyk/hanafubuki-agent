@@ -23,6 +23,7 @@ mod history_pages;
 mod keys;
 mod maintenance;
 mod message_consolidation;
+mod mouse;
 mod owned;
 mod paste_image;
 mod preferences;
@@ -43,8 +44,6 @@ use std::time::{Duration, Instant};
 use std::io::{self, Write};
 
 use ratatui::backend::Backend;
-
-use ratatui::crossterm::event::MouseEvent;
 
 use crate::agent_bridge::{AgentBridge, OlderTranscript, TurnUpdate};
 use crate::app_event::{AppEvent, AppEventSender};
@@ -367,73 +366,6 @@ impl App {
         }
         self.chat_widget.handle_turn_update(update);
         self.note_shown();
-    }
-
-    fn handle_mouse<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        mouse: MouseEvent,
-    ) {
-        use ratatui::crossterm::event::{
-            KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind,
-        };
-        if let Some(picker) = self.resume_picker.as_mut() {
-            if let Some(code) = picker.pointer_key(mouse) {
-                self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
-            }
-            return;
-        }
-        if matches!(self.overlay, Some(Overlay::Static(_))) {
-            let viewport = tui.terminal.viewport_area;
-            let code = match mouse.kind {
-                MouseEventKind::ScrollDown => KeyCode::Down,
-                MouseEventKind::ScrollUp => KeyCode::Up,
-                MouseEventKind::Down(MouseButton::Left)
-                    if mouse.row == viewport.bottom().saturating_sub(2) =>
-                {
-                    KeyCode::Esc
-                }
-                _ => return,
-            };
-            self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
-            return;
-        }
-        if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
-            return;
-        }
-        if self.overlay.is_none() && self.chat_widget.report_open() {
-            self.chat_widget.handle_picker_mouse(mouse);
-            return;
-        }
-        if self.handle_agents_mouse(tui, mouse) {
-            return;
-        }
-        if self.overlay.is_none()
-            && (self.sidebar_mouse(tui, mouse) || self.handle_workspace_mouse(mouse))
-        {
-            return;
-        }
-        if self.overlay.is_none()
-            && self.resume_picker.is_none()
-            && self.chat_widget.handle_picker_mouse(mouse)
-        {
-            return;
-        }
-        if !self.mode.is_owned() && !self.alt_screen_open() {
-            return self.handle_tail_mouse(mouse);
-        }
-        let owned = self.using_owned_view();
-        let action = match self.overlay.as_mut() {
-            Some(Overlay::Transcript(transcript)) => transcript.handle_mouse(mouse),
-            Some(Overlay::Static(_)) => None,
-            None if self.resume_picker.is_none() && owned => self
-                .transcript_view
-                .handle_mouse(mouse, &self.transcript_cells),
-            None => None,
-        };
-        if let Some(action) = action {
-            self.apply_view_action(action);
-        }
     }
 
     /// What a transcript view asked for after it took an event.

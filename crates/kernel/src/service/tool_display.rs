@@ -23,13 +23,14 @@ impl AgentService {
         session_id: AgentSessionId,
         call_id: &str,
     ) -> Result<Option<AgentToolCallDisplay>, AgentError> {
-        self.tool_display_at(session_id, None, call_id, None)
+        self.tool_display_at(session_id, None, None, call_id, None)
             .map(|found| found.map(|(_, display)| display))
     }
 
     pub fn tool_display_at(
         &self,
         session_id: AgentSessionId,
+        source_session_id: Option<AgentSessionId>,
         turn_id: Option<AgentTurnId>,
         call_id: &str,
         through_revision: Option<AgentRevision>,
@@ -46,7 +47,9 @@ impl AgentService {
         loop {
             let page = self.read_transcript_page(request.clone())?;
             for item in page.items {
-                if turn_id.is_some() && turn_id != item.turn_id {
+                if turn_id.is_some() && turn_id != item.turn_id
+                    || source_session_id.is_some_and(|source| source != item.source_session_id)
+                {
                     continue;
                 }
                 if let Some(display) = user_shell_command_display(&item.content, call_id) {

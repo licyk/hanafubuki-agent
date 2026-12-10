@@ -1,0 +1,76 @@
+// Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
+// Modified from OpenAI Codex 57a808a392 (Apache-2.0).
+
+use super::App;
+use crate::{pager_overlay::Overlay, tui::Tui};
+use ratatui::{backend::Backend, crossterm::event::MouseEvent};
+use std::io::{self, Write};
+
+impl App {
+    pub(super) fn handle_mouse<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        mouse: MouseEvent,
+    ) {
+        use ratatui::crossterm::event::{
+            KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind,
+        };
+        if let Some(picker) = self.resume_picker.as_mut() {
+            if let Some(code) = picker.pointer_key(mouse) {
+                self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
+            }
+            return;
+        }
+        if matches!(self.overlay, Some(Overlay::Static(_))) {
+            let viewport = tui.terminal.viewport_area;
+            let code = match mouse.kind {
+                MouseEventKind::ScrollDown => KeyCode::Down,
+                MouseEventKind::ScrollUp => KeyCode::Up,
+                MouseEventKind::Down(MouseButton::Left)
+                    if mouse.row == viewport.bottom().saturating_sub(2) =>
+                {
+                    KeyCode::Esc
+                }
+                _ => return,
+            };
+            self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
+            return;
+        }
+        if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
+            return;
+        }
+        if self.overlay.is_none() && self.chat_widget.report_open() {
+            self.chat_widget.handle_picker_mouse(mouse);
+            return;
+        }
+        if self.handle_agents_mouse(tui, mouse) {
+            return;
+        }
+        if self.overlay.is_none()
+            && (self.sidebar_mouse(tui, mouse) || self.handle_workspace_mouse(mouse))
+        {
+            return;
+        }
+        if self.overlay.is_none()
+            && self.resume_picker.is_none()
+            && self.chat_widget.handle_picker_mouse(mouse)
+        {
+            return;
+        }
+        if !self.mode.is_owned() && !self.alt_screen_open() {
+            return self.handle_tail_mouse(mouse);
+        }
+        let owned = self.using_owned_view();
+        let action = match self.overlay.as_mut() {
+            Some(Overlay::Transcript(transcript)) => transcript.handle_mouse(mouse),
+            Some(Overlay::Static(_)) => None,
+            None if self.resume_picker.is_none() && owned => self
+                .transcript_view
+                .handle_mouse(mouse, &self.transcript_cells),
+            None => None,
+        };
+        if let Some(action) = action {
+            self.apply_view_action(action);
+        }
+    }
+}

@@ -153,7 +153,7 @@ impl ChatWidget {
                     .is_some_and(|cell| cell.group() != group)
             {
                 if let Some(cell) = tool_group.take() {
-                    cells.push(Box::new(cell));
+                    cells.push(Box::new(history_cell::LiveCell::from_cell(cell)));
                 }
             }
             match item {
@@ -236,7 +236,7 @@ impl ChatWidget {
                                 .is_none_or(|old| !std::sync::Arc::ptr_eq(old, &state))
                         }) {
                             if let Some(group) = tool_group.take() {
-                                cells.push(Box::new(group));
+                                cells.push(Box::new(history_cell::LiveCell::from_cell(group)));
                             }
                         }
                     }
@@ -269,7 +269,7 @@ impl ChatWidget {
             }
         }
         if let Some(cell) = tool_group {
-            cells.push(Box::new(cell));
+            cells.push(Box::new(history_cell::LiveCell::from_cell(cell)));
         }
         cells
     }

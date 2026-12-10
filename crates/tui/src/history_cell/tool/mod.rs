@@ -276,6 +276,10 @@ impl ToolCallCell {
 }
 
 impl HistoryCell for ToolCallCell {
+    fn content_revision(&self) -> u64 {
+        self.revision()
+    }
+
     fn revision(&self) -> u64 {
         self.calls
             .iter()

@@ -24,9 +24,13 @@ struct Revised<C> {
 
 impl<C: HistoryCell> LiveCell<C> {
     pub(crate) fn new(cell: C) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new(Self::from_cell(cell))
+    }
+
+    pub(crate) fn from_cell(cell: C) -> Self {
+        Self {
             state: RwLock::new(Revised { cell, revision: 0 }),
-        })
+        }
     }
 
     /// Changes the cell under a new revision.

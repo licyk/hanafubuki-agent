@@ -130,8 +130,9 @@ impl AgentApplicationService {
                         None => {
                             // A newer page may contain the output of an older page's call.
                             let saved = if older {
-                                self.tool_display_at(
+                                self.core.tool_display_at(
                                     session_id,
+                                    Some(item.source_session_id),
                                     item.turn_id,
                                     call_id,
                                     Some(page.through_revision),
@@ -221,6 +222,6 @@ impl AgentApplicationService {
         through_revision: Option<AgentRevision>,
     ) -> Result<Option<(bool, AgentToolCallDisplay)>, AgentError> {
         self.core
-            .tool_display_at(session_id, turn_id, call_id, through_revision)
+            .tool_display_at(session_id, None, turn_id, call_id, through_revision)
     }
 }

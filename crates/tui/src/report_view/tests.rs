@@ -39,3 +39,22 @@ fn only_the_open_request_accepts_its_pages_and_pointer_uses_painted_geometry() {
     view.pointer_key(mouse(MouseEventKind::Down(MouseButton::Left), 3, 9));
     assert!(view.is_complete());
 }
+
+#[test]
+fn a_long_diff_line_pans_and_keeps_its_whole_value_for_copy() {
+    let source = "+0123456789ABCDEFGHIJK";
+    let mut view = ReportView::new(
+        "diff",
+        vec![ReportPage::lines("", vec![source.into()])],
+        AppEventSender::new(std::sync::mpsc::channel().0),
+    );
+    let area = Rect::new(0, 0, 10, 4);
+    let mut buffer = Buffer::empty(area);
+    view.render(area, &mut buffer);
+    for _ in 0..3 {
+        view.handle_key_event(KeyEvent::from(KeyCode::Right));
+    }
+    view.render(area, &mut buffer);
+    assert_eq!(buffer[(9, 1)].symbol(), "K");
+    assert_eq!(view.geometry.borrow().copy, source);
+}

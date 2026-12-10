@@ -286,6 +286,15 @@ impl App {
         let size = tui.terminal.size()?;
         self.reflow_scrollback_if_due(tui, size)?;
         let chat_height = self.chat_widget.desired_height(size.width);
+        if self.chat_widget.report_open() && chat_height >= size.height.saturating_sub(1) {
+            // An inline history insertion needs its own scroll region. Keep the
+            // transcript tail intact while a report occupies the whole viewport.
+            let _ =
+                tui.set_inline_mouse_capture(self.tail_mouse.setting == AgentScrollbackMouse::Tail);
+            return tui.draw(size.height, |frame| {
+                self.chat_widget.render(frame.area(), frame.buffer_mut());
+            });
+        }
         let restore = self.workspace.sidebar.hidden
             && size.width >= 4
             && size.height >= 2

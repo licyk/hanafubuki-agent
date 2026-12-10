@@ -5,6 +5,44 @@ use crate::history_cell::{HistoryCell, LiveCell};
 use std::sync::Arc;
 
 impl ToolCallCell {
+    pub(crate) fn join_page_boundary(
+        older: &mut Vec<Arc<dyn HistoryCell>>,
+        newer: Option<&Arc<dyn HistoryCell>>,
+    ) {
+        let Some(first) = newer.and_then(|e| e.as_any().downcast_ref::<LiveCell<ToolCallCell>>())
+        else {
+            return;
+        };
+        let Some(last) = older
+            .last()
+            .and_then(|e| e.as_any().downcast_ref::<LiveCell<ToolCallCell>>())
+        else {
+            return;
+        };
+        let left = last.cell();
+        if !left.compact || left.turn.is_none() {
+            return;
+        }
+        {
+            let right = first.cell();
+            if left.group().is_none()
+                || left.group() != right.group()
+                || !left
+                    .turn
+                    .as_ref()
+                    .zip(right.turn.as_ref())
+                    .is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+            {
+                return;
+            }
+        }
+        first.update(|right| {
+            right.calls.splice(..0, left.calls.iter().cloned());
+        });
+        drop(left);
+        older.pop();
+    }
+
     pub(crate) fn shares_members(&self, other: &Self) -> bool {
         self.calls
             .iter()
@@ -28,7 +66,7 @@ pub(crate) fn regroup_tools(
             .or_else(|| entry.as_any().downcast_ref::<ToolCallCell>())
         else {
             if let Some((_, group)) = run.take() {
-                rows.push(Arc::new(group));
+                rows.push(LiveCell::new(group));
             }
             rows.push(entry.clone());
             continue;
@@ -53,7 +91,7 @@ pub(crate) fn regroup_tools(
                 }
             }
             if let Some((_, prev)) = run.take() {
-                rows.push(Arc::new(prev));
+                rows.push(LiveCell::new(prev));
             }
             if let Some(kind) = group {
                 run = Some((kind, cell));
@@ -63,7 +101,7 @@ pub(crate) fn regroup_tools(
         }
     }
     if let Some((_, group)) = run {
-        rows.push(Arc::new(group));
+        rows.push(LiveCell::new(group));
     }
     rows
 }
