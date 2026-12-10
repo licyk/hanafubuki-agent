@@ -77,13 +77,13 @@ category = "ipc-request"
 reason = "The argument of `agent_settings_write`."
 
 [[types]]
-path = "crates/config/src/store/write.rs"
+path = "crates/settings-types/src/catalog.rs"
 type = "SettingsWrite"
 category = "ipc-request"
 reason = "A change of settings by key (`AgentConfig::write_values`), which a host's settings page sends; each value is then checked against its spec."
 
 [[types]]
-path = "crates/config/src/store/write.rs"
+path = "crates/settings-types/src/catalog.rs"
 type = "SettingChange"
 category = "ipc-request"
 reason = "One change inside `SettingsWrite`."
@@ -269,7 +269,7 @@ category = "other"
 reason = "The permission reviewer's verdict on a tool call. Approval fails closed: an assessment not shaped exactly as its schema (`additionalProperties: false`) asks may carry a qualification the outcome cannot express, so it is a failed review (a denial), not a guess."
 
 [[types]]
-path = "crates/config/src/tui.rs"
+path = "crates/settings-types/src/terminal.rs"
 type = "AgentTuiPreferencesPatch"
 category = "ipc-request"
 reason = "The patch sent to settings/tui-patch, decoded independently of the persisted preferences."

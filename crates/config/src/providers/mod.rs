@@ -1,11 +1,7 @@
 //! The model Provider registry: where models come from, with their
 //! credentials, and the one policy every Provider's model runs under.
 
-use std::collections::BTreeMap;
-
-use hanafubuki_agent_foundation::agent_settings::{
-    parse_model_request_header, ModelReasoningEffort,
-};
+use hanafubuki_agent_foundation::agent_settings::parse_model_request_header;
 use hanafubuki_agent_foundation::url_policy::{UrlPolicy, UrlRejection};
 
 mod decode;
@@ -17,135 +13,13 @@ pub use models::{AgentModelImageInput, AgentModelOverrideSettings, AgentModelToo
 pub const MAX_AGENT_PROVIDER_HEADERS: usize = 32;
 pub const MAX_AGENT_PROVIDER_CREDENTIAL_BYTES: usize = 64 * 1024;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentProviderRegistrySettings {
-    pub revision: u64,
-    pub default_provider_id: Option<String>,
-    pub model_policy: AgentModelPolicySettings,
-    pub providers: Vec<AgentProviderSettings>,
-}
+pub use hanafubuki_agent_settings_types::{
+    AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelPolicySettings,
+    AgentModelProtocol, AgentProviderHeaderSettings, AgentProviderRegistrySettings,
+    AgentProviderSettings, AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
+    DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
+};
 
-/// How the Agent runs a model, independent of where the model comes from.
-///
-/// One policy applies to every Provider, the model included. A Provider
-/// contributes its endpoint and credentials; it does not carry its own model,
-/// reasoning, context, or compaction settings. Values that only one protocol understands are stored
-/// here regardless and narrowed at resolution time, so switching the active
-/// Provider never silently discards what the user configured.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentModelPolicySettings {
-    /// The model to run. Empty until one is chosen; a conversation may be
-    /// created in that state, but it cannot admit a turn.
-    pub model: String,
-    pub reasoning_effort: Option<ModelReasoningEffort>,
-    pub input_capabilities: AgentInputCapabilitiesSettings,
-    pub context_window_tokens: Option<u64>,
-    pub auto_compaction_enabled: bool,
-    pub auto_compact_threshold_percent: u8,
-    pub remote_compaction: AgentRemoteCompactionCapability,
-    pub turn_budget: Option<AgentTurnBudgetSettings>,
-}
-
-impl Default for AgentModelPolicySettings {
-    fn default() -> Self {
-        Self {
-            model: String::new(),
-            reasoning_effort: None,
-            input_capabilities: AgentInputCapabilitiesSettings::default(),
-            context_window_tokens: None,
-            auto_compaction_enabled: true,
-            auto_compact_threshold_percent: DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
-            remote_compaction: AgentRemoteCompactionCapability::Disabled,
-            turn_budget: None,
-        }
-    }
-}
-
-/// Where a model comes from: one endpoint and its credentials. Which model runs
-/// there, and how, belongs to `AgentModelPolicySettings`.
-///
-/// The API token and custom request-header values are stored verbatim: this
-/// application deliberately keeps the original string the user typed, so the
-/// value can be read back, displayed, and edited in place. There is no
-/// platform keyring indirection, no generation counter, and no presence-only
-/// projection — the settings file is the single authority for the value.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentProviderSettings {
-    pub id: String,
-    pub display_name: String,
-    pub enabled: bool,
-    pub protocol: AgentModelProtocol,
-    pub base_url: String,
-    pub api_token: Option<String>,
-    #[serde(default)]
-    pub request_headers: Vec<AgentProviderHeaderSettings>,
-    /// What the person configured per model, by model id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub models: BTreeMap<String, AgentModelOverrideSettings>,
-}
-
-/// A custom request header. The name is the identity: header names are unique
-/// per Provider, so no synthetic id is carried alongside them.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentProviderHeaderSettings {
-    pub name: String,
-    pub value: String,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentInputCapabilitiesSettings {
-    pub image_input: AgentImageInputPolicy,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentImageInputPolicy {
-    #[default]
-    Auto,
-    Disabled,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentModelProtocol {
-    Responses,
-    ChatCompletions,
-    AnthropicMessages,
-    GeminiGenerateContent,
-    GeminiInteractions,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentRemoteCompactionCapability {
-    #[default]
-    Disabled,
-    ResponsesCompact,
-    ResponsesCompactV2,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentTurnBudgetSettings {
-    pub maximum_cumulative_model_input_tokens: Option<u64>,
-    pub maximum_cumulative_model_output_tokens: Option<u64>,
-    pub maximum_tool_invocations: Option<u64>,
-    pub maximum_tool_output_bytes: Option<u64>,
-    pub maximum_hook_fragment_bytes: Option<u64>,
-    pub maximum_pending_input_items: usize,
-    pub maximum_in_flight_tools: usize,
-    pub maximum_consecutive_stalled_steps: Option<u32>,
-    pub model_stream_idle_timeout_seconds: u64,
-    pub tool_idle_timeout_seconds: u64,
-    pub approval_timeout_seconds: u64,
-}
-
-pub const DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT: u8 = 80;
 pub const MAX_AGENT_PENDING_INPUT_ITEMS: usize = 1_024;
 pub const MAX_AGENT_IN_FLIGHT_TOOLS: usize = 64;
 pub const MAX_AGENT_IDLE_TIMEOUT_SECONDS: u64 = 24 * 60 * 60;

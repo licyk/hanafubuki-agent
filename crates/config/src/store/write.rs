@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 
 use hanafubuki_agent_foundation::settings::{SettingApply, SettingSpec};
 use hanafubuki_agent_packages::{PluginId, PluginOptionSchema};
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::AgentConfig;
@@ -19,48 +18,9 @@ use crate::overrides::parse_value;
 use crate::sections::{setting_spec, specs};
 use crate::{is_role_name, AgentSettings, PluginOptionKey};
 
-/// A change of settings by key, as a settings page or `config set` makes
-/// it: every value is checked, and the change is written as a whole or not
-/// at all. A host's frontend sends it, so it is strict.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SettingsWrite {
-    pub changes: Vec<SettingChange>,
-}
-
-/// One setting's change.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SettingChange {
-    /// The setting's key, dotted (`memory.maxSourceAgeDays`).
-    pub key: String,
-    pub op: SettingWriteOp,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SettingWriteOp {
-    /// Sets the key in the user's file to this value, which its spec must
-    /// take as a write: in its bounds, a current name of a choice that is
-    /// not disabled. `null` resets a nullable text.
-    Set(Value),
-    /// Removes the key from the user's file, so the layer below it applies
-    /// again, or the default.
-    Reset,
-}
-
-/// What a write did.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsWriteOutcome {
-    /// The keys written, in the order of the changes.
-    pub written: Vec<String>,
-    /// The written keys a layer above the user's file sets, with that
-    /// layer: the value written does not apply while it does.
-    pub shadowed: Vec<(String, SettingSource)>,
-    /// When each written key's change takes effect.
-    pub apply: Vec<(String, SettingApply)>,
-}
+pub use hanafubuki_agent_settings_types::{
+    SettingChange, SettingWriteOp, SettingsWrite, SettingsWriteOutcome,
+};
 
 /// An entry of a table of the user's `config.toml` that a settings page
 /// edits key by key, its keys checked by the caller.

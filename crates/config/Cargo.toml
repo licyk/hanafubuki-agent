@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+hanafubuki-agent-settings-types.workspace = true
 hanafubuki-agent-foundation.workspace = true
 hanafubuki-agent-mcp.workspace = true
 hanafubuki-agent-packages.workspace = true

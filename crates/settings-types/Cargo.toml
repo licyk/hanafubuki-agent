@@ -1,0 +1,13 @@
+[package]
+name = "hanafubuki-agent-settings-types"
+description = "Shared Agent settings, model policy and terminal preferences"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent-foundation.workspace = true
+serde.workspace = true
+serde_json.workspace = true

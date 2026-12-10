@@ -20,7 +20,6 @@ mod read;
 use std::sync::LazyLock;
 
 use hanafubuki_agent_foundation::settings::{SettingSpec, SettingValue};
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub(crate) use read::{check_specs, no_rule, LayerRead, SettingsRead};
@@ -29,77 +28,8 @@ use crate::keys::{known_settings, lookup};
 use crate::settings::{compaction, memory, model_metadata, sandbox, web};
 use crate::{settings, standalone, tui, AgentConfig, SettingSource};
 
-/// One heading of settings, in the order a settings page lists them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsSection {
-    pub id: String,
-    pub title: String,
-    /// The tab it is shown under.
-    pub group: SettingsGroup,
-    /// Its place among the sections of its group, lowest first.
-    pub order: u16,
-    pub settings: Vec<SettingSpec>,
-    /// Each setting's value as the configuration resolves it, in the order
-    /// of `settings`; empty in [`config_sections`], which reads none.
-    pub values: Vec<SettingState>,
-}
+pub use hanafubuki_agent_settings_types::{SettingState, SettingsGroup, SettingsSection};
 
-/// The tabs of a settings page, in their order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SettingsGroup {
-    General,
-    Model,
-    Tools,
-    Memory,
-    Context,
-    Network,
-    Interface,
-    /// Managing the plugins themselves — what is installed, where it came
-    /// from, what a new one starts as — apart from the settings those plugins
-    /// read, which are a tab per row.
-    PluginManagement,
-    Plugins,
-    Advanced,
-}
-
-/// One setting's value as the configuration resolves it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingState {
-    /// Set on client projections when a stored secret can be requested separately.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub secret_set: bool,
-    pub key: String,
-    /// `None` when nothing sets it and it has no default.
-    pub value: Option<SettingValue>,
-    /// The layer the value comes from.
-    pub source: SettingSource,
-    /// Why a layer's value of it could not be used, when one could not.
-    pub issue: Option<String>,
-}
-
-impl SettingsSection {
-    pub(crate) fn new(
-        id: &str,
-        title: &str,
-        group: SettingsGroup,
-        order: u16,
-        settings: Vec<SettingSpec>,
-    ) -> Self {
-        Self {
-            id: id.to_string(),
-            title: title.to_string(),
-            group,
-            order,
-            settings,
-            values: Vec::new(),
-        }
-    }
-}
-
-/// `spec` with its one-line summary.
 pub(crate) fn described(spec: SettingSpec, summary: &str) -> SettingSpec {
     SettingSpec {
         summary: summary.into(),

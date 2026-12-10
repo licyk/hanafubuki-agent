@@ -137,7 +137,9 @@ impl AgentConfig {
             // A file that needs repair is kept in `.recovery/` before the
             // write changes it.
             self.load_user_settings()?;
-            self.inner.settings_file.write(&patch.document())?;
+            self.inner
+                .settings_file
+                .write(&crate::tui::patch_document(&patch))?;
             *cached = None;
         }
         self.tui_preferences()

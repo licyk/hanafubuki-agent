@@ -1,7 +1,7 @@
-use hanafubuki_agent_config::SettingSpec;
-use hanafubuki_agent_config::SettingValue;
-use hanafubuki_agent_config::SettingsGroup;
-use hanafubuki_agent_config::SettingsSection;
+use hanafubuki_agent_foundation::settings::SettingSpec;
+use hanafubuki_agent_foundation::settings::SettingValue;
+use hanafubuki_agent_settings_types::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsSection;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Map;

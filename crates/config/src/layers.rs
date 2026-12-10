@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use hanafubuki_agent_foundation::paths::ResolvedPath;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::fields::unknown_keys;
@@ -54,26 +53,7 @@ pub enum ConfigLayerSource {
     Overrides,
 }
 
-/// The layer a setting's value comes from: the highest whose document sets
-/// it to a value the settings use.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    tag = "type"
-)]
-pub enum SettingSource {
-    /// No layer sets it.
-    Default,
-    /// The user's `config.toml`.
-    User,
-    /// The profile `-p` selects.
-    Profile { name: String },
-    /// A trusted project's file.
-    Project { path: PathBuf },
-    /// A `-c` override.
-    Override,
-}
+pub use hanafubuki_agent_settings_types::SettingSource;
 
 /// The settings with every layer applied.
 #[derive(Clone, Debug, PartialEq, Eq)]

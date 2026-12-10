@@ -82,10 +82,11 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     // The plugin API.
     (CONTRACTS, &[APPROVAL, FOUNDATION, HOST, TOOL_CONTRACTS]),
+    ("hanafubuki-agent-settings-types", &[FOUNDATION]),
     (
         "hanafubuki-agent-client-types",
         &[
-            "hanafubuki-agent-config",
+            "hanafubuki-agent-settings-types",
             "hanafubuki-agent-contracts",
             "hanafubuki-agent-execution",
             "hanafubuki-agent-foundation",
@@ -205,7 +206,10 @@ const LAYERS: &[(&str, &[&str])] = &[
         ],
     ),
     // The configuration.
-    (CONFIG, &[FOUNDATION, MCP, PACKAGES]),
+    (
+        CONFIG,
+        &["hanafubuki-agent-settings-types", FOUNDATION, MCP, PACKAGES],
+    ),
     // The facade: the composition over everything below.
     (
         FACADE,
