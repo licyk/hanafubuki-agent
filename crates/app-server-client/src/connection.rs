@@ -150,9 +150,17 @@ pub(crate) async fn connect(
         )
         .await;
     }
-    let (stream, _) = tokio_tungstenite::connect_async(request_for(url, config)?)
-        .await
-        .map_err(|error| format!("the peer at {url} was not reached: {error}"))?;
+    let request = request_for(url, config)?;
+    let connector = crate::endpoint::connector(request.uri())?;
+    let (stream, _) =
+        tokio_tungstenite::connect_async_tls_with_config(request, None, false, connector)
+            .await
+            .map_err(|error| {
+                format!(
+                    "the peer at {} was not reached: {error}",
+                    crate::endpoint::label(url, config.mode)
+                )
+            })?;
     let (writer, reader) = stream.split();
     start(
         SocketSource(reader),
@@ -291,11 +299,14 @@ fn request_for(
 ) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, String> {
     let parsed: tokio_tungstenite::tungstenite::http::Uri = url
         .parse()
-        .map_err(|error| format!("`{url}` is not a WebSocket endpoint: {error}"))?;
+        .map_err(|error| format!("invalid WebSocket endpoint: {error}"))?;
     let authority = parsed
         .authority()
         .map(|authority| authority.as_str().to_string())
-        .ok_or_else(|| format!("`{url}` names no host"))?;
+        .ok_or_else(|| "the WebSocket endpoint names no host".to_string())?;
+    if authority.contains('@') {
+        return Err("configure endpoint credentials with the bearer token setting".into());
+    }
     // A URL that names no path still makes a request for `/`; without this an
     // endpoint like `ws://host?token=x` would send no target at all.
     let path_and_query = parsed
@@ -310,7 +321,7 @@ fn request_for(
     let uri: tokio_tungstenite::tungstenite::http::Uri =
         format!("{scheme}://{authority}{path_and_query}")
             .parse()
-            .map_err(|error| format!("`{url}` could not be requested: {error}"))?;
+            .map_err(|error| format!("invalid WebSocket request: {error}"))?;
     let mut builder = tokio_tungstenite::tungstenite::handshake::client::Request::builder()
         .method("GET")
         .uri(uri)
@@ -328,7 +339,7 @@ fn request_for(
     }
     builder
         .body(())
-        .map_err(|error| format!("`{url}` could not be requested: {error}"))
+        .map_err(|error| format!("invalid WebSocket request: {error}"))
 }
 
 /// Sends a request and waits for its answer.

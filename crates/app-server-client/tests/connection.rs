@@ -243,3 +243,61 @@ async fn a_pending_approval_does_not_hold_the_connection() {
     let _ = release.send(());
     assert_eq!(approval_answer(&script).await["decision"], "allow_once");
 }
+
+#[tokio::test]
+async fn endpoint_secrets_stay_out_of_connection_status_and_errors() {
+    let (address, _script) = support::start_peer().await;
+    let mut config = config(address);
+    config.url = format!("ws://{address}/sdk?key=query-secret");
+    let client = RemoteAgentService::rejecting(config.clone(), Default::default());
+    let display = format!("ws://{address}/sdk");
+    assert_eq!(client.url(), display);
+    assert_eq!(client.connect().await.unwrap().url, display);
+    assert_eq!(client.connected().unwrap().url, display);
+    client.disconnect();
+    config.url = "wss://name:user-secret@localhost:1/sdk?key=query-secret".into();
+    let diagnostic = format!("{config:?}");
+    let client = RemoteAgentService::rejecting(config, Default::default());
+    let error = client.connect().await.unwrap_err();
+    for reported in [&diagnostic, &client.url(), &error] {
+        assert!(!reported.contains("user-secret"));
+        assert!(!reported.contains("query-secret"));
+        assert!(!reported.contains("secret token"));
+    }
+}
+
+#[tokio::test]
+async fn wss_rejects_an_untrusted_peer_before_sending_the_token() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+    // A public loopback test identity, signed by no platform trust anchor.
+    let cert = CertificateDer::from(STANDARD.decode("MIIBmTCCAT+gAwIBAgIUay+ECZEc829BPm1kRQiw0xYjAWgwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIxMDExNDQzNFoXDTM2MTIwNzExNDQzNFowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/+1FGHSLDa5lB54cVYoZZE2LDHJLlcMyPbsdGQ3scV160nNalxg3/nyZjII4dd/WjYEvRCH1tRPsqjoa6orFvqNvMG0wHQYDVR0OBBYEFNdeI6FB0cznEwDOLok539cR75Y8MB8GA1UdIwQYMBaAFNdeI6FB0cznEwDOLok539cR75Y8MA8GA1UdEwEB/wQFMAMBAf8wGgYDVR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMAoGCCqGSM49BAMCA0gAMEUCIA6I5b02DDd193tmBdUDarflxAHSVdYbTBpQ8s0kL7VAAiEAuOmVDs7BgCi8lKdO74kDtYVxhp4CRO2vACpK3jfO0cI=").unwrap());
+    let key = PrivatePkcs8KeyDer::from(STANDARD.decode("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBXeOkDSRTGRuJ1o9wAAuKKRbFw9K6oIAgd8dHSGX8RuhRANCAAT/7UUYdIsNrmUHnhxVihlkTYsMckuVwzI9ux0ZDexxXXrSc1qXGDf+fJmMgjh139aNgS9EIfW1E+yqOhrqisW+").unwrap());
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![cert], key.into())
+    .unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let peer = tokio::task::spawn_blocking(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut server = rustls::ServerConnection::new(Arc::new(tls)).unwrap();
+        assert!(server.complete_io(&mut socket).is_err());
+        assert!(server.is_handshaking());
+    });
+    let client = RemoteAgentService::rejecting(
+        RemoteConfig {
+            url: format!("wss://{addr}/sdk?key=private"),
+            ..config(addr)
+        },
+        Default::default(),
+    );
+    let error = client.connect().await.unwrap_err();
+    assert!(error.to_lowercase().contains("certificate"), "{error}");
+    assert!(!error.contains("private"));
+    peer.await.unwrap();
+}

@@ -56,14 +56,14 @@ impl AgentBridge {
             .find(|peer| peer.url == url)
             .map(|peer| peer.backend.clone())
         {
-            let same = Arc::ptr_eq(&self.backend, &backend);
+            let label = backend.label();
             let reached = url.to_string();
             let app_event_tx = self.app_event_tx.clone();
             self.spawn_with(move |runtime| async move {
                 let _ = &runtime;
                 if let Err(error) = backend.reconnect().await {
                     app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
-                        "the peer at {reached} was not reached: {error}"
+                        "{label} was not reached: {error}"
                     ))));
                     return Ok(());
                 }
@@ -75,7 +75,6 @@ impl AgentBridge {
             });
             // Whether the session shown belongs to that peer is for
             // `RemoteConnected` to decide: it knows what was driving.
-            let _ = same;
             return None;
         }
         let app_event_tx = self.app_event_tx.clone();

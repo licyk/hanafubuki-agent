@@ -4,6 +4,7 @@ mod channel;
 mod config;
 mod connection;
 mod driven;
+mod endpoint;
 mod event;
 mod frames;
 pub use frames::CarrierMessage;

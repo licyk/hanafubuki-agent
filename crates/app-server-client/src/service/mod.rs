@@ -82,8 +82,8 @@ impl RemoteAgentService {
     }
 
     /// The configured endpoint, for a caller that wants to report it.
-    pub fn url(&self) -> &str {
-        &self.config.url
+    pub fn url(&self) -> String {
+        crate::endpoint::label(&self.config.url, self.config.mode)
     }
 
     /// How this service reaches the peer.
@@ -114,7 +114,7 @@ impl RemoteAgentService {
         .await?;
         let connection = RemoteConnection {
             server: live.server.clone(),
-            url,
+            url: crate::endpoint::label(&url, self.config.mode),
         };
         *self.live.lock() = Some(live);
         Ok(connection)
@@ -142,7 +142,7 @@ impl RemoteAgentService {
         .await?;
         let connection = RemoteConnection {
             server: live.server.clone(),
-            url: url.to_string(),
+            url: crate::endpoint::label(url, self.config.mode),
         };
         *self.live.lock() = Some(live);
         Ok(connection)
@@ -183,7 +183,7 @@ impl RemoteAgentService {
         }
         live.as_ref().map(|connection| RemoteConnection {
             server: connection.server.clone(),
-            url: self.config.url.clone(),
+            url: self.url(),
         })
     }
 

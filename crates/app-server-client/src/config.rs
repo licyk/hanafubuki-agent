@@ -96,7 +96,7 @@ impl<'de> Deserialize<'de> for RemoteMode {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoteConfig {
     /// How the peer is reached.
@@ -104,7 +104,7 @@ pub struct RemoteConfig {
     /// The peer's WebSocket endpoint, `ws://host:port/path`: where `direct`
     /// and `relay` connect, and where `tunnel` takes its path from.
     pub url: String,
-    /// The query parameter's value; `None` reads [`TOKEN_ENVIRONMENT`].
+    /// The bearer credential; `None` reads [`TOKEN_ENVIRONMENT`].
     pub token: Option<String>,
     /// The provider and model the peer's runtime serves.
     pub provider: String,
@@ -146,6 +146,15 @@ pub struct RemoteConfig {
     pub tunnel_probe_timeout_seconds: u64,
     /// How long a tunnel no connection uses is kept; `0` keeps it.
     pub tunnel_idle_stop_seconds: u64,
+}
+
+impl std::fmt::Debug for RemoteConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteConfig")
+            .field("mode", &self.mode)
+            .field("endpoint", &crate::endpoint::label(&self.url, self.mode))
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for RemoteConfig {
