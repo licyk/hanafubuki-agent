@@ -78,3 +78,5 @@ pub use model::{
 };
 pub use progress::{AgentNoProgressError, AgentNoProgressState, AgentProgressDigest};
 pub use selection::AgentToolSelection;
+mod tool_display;
+pub use tool_display::AgentToolCallDisplay;

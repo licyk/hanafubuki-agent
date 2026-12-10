@@ -73,3 +73,5 @@ pub use store::{
     InstallOutcome, InstallRecord, InstalledPackage, LinkOutcome, PackageStore, UninstallOutcome,
 };
 pub use version::{active_version, compare_versions, validate_version_segment, LOCAL_VERSION};
+mod guest_status;
+pub use guest_status::{GuestExitCause, GuestExitReport, GuestState, GuestStatus};

@@ -2,7 +2,7 @@
 //! display, from the tool's presenter. Computed when asked, never stored
 //! or sent as an event: a display can be as large as the output.
 
-use hanafubuki_agent_contracts::{AgentToolDisplay, AgentToolDisplayMetadata, RegistryService};
+use hanafubuki_agent_contracts::{AgentToolDisplayMetadata, RegistryService};
 use hanafubuki_agent_tool_contracts::ToolOutput;
 use serde_json::Value;
 
@@ -12,38 +12,7 @@ use super::*;
 /// The history items a [`AgentService::tool_display`] read takes at once.
 const TOOL_DISPLAY_PAGE: usize = 64;
 
-/// What an interface shows of one tool call.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentToolCallDisplay {
-    /// From the tool's presenter; `None` without one.
-    pub subject: Option<String>,
-    /// `None` while the call has no committed output.
-    pub display: Option<AgentToolDisplay>,
-}
-
-impl AgentToolCallDisplay {
-    /// Restore media sizes from references without reading image files for display.
-    pub fn with_image_attachments(mut self, images: &[crate::AgentImageAttachmentRef]) -> Self {
-        if let Some(AgentToolDisplay::Content { blocks }) = self.display.as_mut() {
-            for image in images {
-                let Some(index) = image.tool_output_index else {
-                    continue;
-                };
-                match blocks.get_mut(index) {
-                    Some(hanafubuki_agent_contracts::AgentOutputBlock::Image { bytes, .. }) => {
-                        *bytes = image.byte_length
-                    }
-                    Some(hanafubuki_agent_contracts::AgentOutputBlock::Resource {
-                        bytes, ..
-                    }) => *bytes = Some(image.byte_length),
-                    _ => {}
-                }
-            }
-        }
-        self
-    }
-}
+pub use hanafubuki_agent_session_types::AgentToolCallDisplay;
 
 impl AgentService {
     /// How the call `call_id` of the session's history is shown, read back
