@@ -27,6 +27,14 @@ impl Local {
 }
 
 impl AgentBackend for Local {
+    fn maintenance(
+        &self,
+        _action: crate::TuiMaintenanceAction,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport>
+    {
+        Box::pin(async { Err("maintenance is managed by the embedding host".into()) })
+    }
+
     fn stopped_reason(&self) -> Option<String> {
         use hanafubuki_agent::AgentAvailability;
         let status = self.runtime.slot().status();

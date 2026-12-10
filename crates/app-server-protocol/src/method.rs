@@ -108,6 +108,7 @@ pub const METHOD_GOAL_SET: &str = "goal/set";
 pub const METHOD_GOAL_CLEAR: &str = "goal/clear";
 pub const METHOD_GOAL_PAUSE: &str = "goal/pause";
 pub const METHOD_GOAL_RESUME: &str = "goal/resume";
+pub const METHOD_MAINTENANCE: &str = "system/maintenance";
 pub const METHOD_SHUTDOWN: &str = "shutdown";
 
 // Server to client: notifications, which are not answered.

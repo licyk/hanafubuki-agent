@@ -125,7 +125,6 @@ pub struct TuiOptions {
     pub no_alt_screen: bool,
     /// A newer release an earlier check found, shown from the first frame.
     pub update_notice: Option<TuiUpdateNotice>,
-    pub maintenance: Option<crate::TuiMaintenance>,
     pub connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
     pub endpoint: Option<String>,
     pub local_daemon: Option<TuiLocalDaemon>,
@@ -249,7 +248,6 @@ pub fn run(
         render_mode,
         tui_state,
     );
-    app.maintenance = options.maintenance;
     if mode.is_owned() {
         app.enter_owned_screen(&mut tui)
             .map_err(|error| format!("the terminal's alternate screen: {error}"))?;

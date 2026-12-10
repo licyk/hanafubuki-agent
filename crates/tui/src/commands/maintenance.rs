@@ -4,8 +4,8 @@
 use super::CommandSpec;
 use crate::app_event::AppEvent;
 use crate::bottom_pane::{ListSelectionView, SelectionItem, SelectionViewParams};
-use crate::maintenance::TuiMaintenanceAction;
 use crate::settings_center::{Attach, PageOverride};
+use crate::TuiMaintenanceAction;
 use hanafubuki_agent::SettingsGroup;
 
 pub(super) static MAINTENANCE: CommandSpec = CommandSpec {
@@ -42,8 +42,10 @@ pub(super) static PAGE: PageOverride = PageOverride {
         .collect();
         context.show_view(Box::new(ListSelectionView::new(
             SelectionViewParams {
-                title: Some(format!("Maintenance · v{}", env!("CARGO_PKG_VERSION"))),
-                subtitle: Some("Runs in the terminal; press Enter afterwards to return".into()),
+                title: Some("Server maintenance".into()),
+                subtitle: Some(
+                    "Runs on the connected server. Press Enter after reading the report.".into(),
+                ),
                 items,
                 ..Default::default()
             },

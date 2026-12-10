@@ -119,7 +119,6 @@ pub(crate) struct App {
     tui_state: TuiState,
     /// Where Ctrl+G's editor is read from.
     editor: EditorVariables,
-    pub(crate) maintenance: Option<crate::TuiMaintenance>,
     /// Ctrl+V's clipboard read and the run's clipboard images.
     image_paste: paste_image::ImagePaste,
 }
@@ -162,7 +161,6 @@ impl App {
             workspace: workspace::Workspace::default(),
             tui_state,
             editor: EditorVariables::from_env(),
-            maintenance: None,
             image_paste: Default::default(),
         }
     }

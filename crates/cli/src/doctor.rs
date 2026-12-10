@@ -16,55 +16,33 @@ use crate::exit::{Failure, FAILURE, SUCCESS};
 use crate::mcp::phase;
 
 pub(crate) fn run(global: &GlobalArgs, online: bool) -> Result<u8, Failure> {
-    run_mode(global, online, false)
-}
-
-pub(crate) fn run_in_tui(global: &GlobalArgs) -> Result<u8, Failure> {
-    run_mode(global, false, true)
-}
-
-fn run_mode(global: &GlobalArgs, online: bool, owns_data: bool) -> Result<u8, Failure> {
     let mut report = Report::default();
     let standalone = match Standalone::open(global, AgentRuntimeHost::default()) {
         Ok(standalone) => standalone,
         Err(failure) => {
             report.fail("config", &failure.message);
-            return Ok(report.code());
+            return Ok(report.print());
         }
     };
     let config = standalone.runtime.config();
-    configuration(&mut report, config);
-    sandbox(&mut report, config);
-    let default_provider = providers(&mut report, config);
-    mcp(&mut report, config);
-    roles(
+    let default_provider = inspect(
         &mut report,
         config,
         &standalone.runtime.storage_paths().plugins_root,
         global.safe_mode,
     );
-    recoveries(&mut report, config);
-    match probe_keyring() {
-        Ok(()) => report.ok("keyring", hanafubuki_agent::KEYRING_SERVICE),
-        Err(error) => report.fail("keyring", &error),
-    }
     let data_dir = &standalone.runtime.storage_paths().root;
-    let available = if owns_data {
-        report.ok("data", "shared by this running Agent");
-        false
-    } else {
-        match DataDirLock::acquire(data_dir) {
-            Ok(_lock) => {
-                report.ok(
-                    "data",
-                    &format!("{} (shared access available)", data_dir.display()),
-                );
-                true
-            }
-            Err(error) => {
-                report.fail("data", &error);
-                false
-            }
+    let available = match DataDirLock::acquire(data_dir) {
+        Ok(_lock) => {
+            report.ok(
+                "data",
+                &format!("{} (shared access available)", data_dir.display()),
+            );
+            true
+        }
+        Err(error) => {
+            report.fail("data", &error);
+            false
         }
     };
     if !online {
@@ -78,7 +56,45 @@ fn run_mode(global: &GlobalArgs, online: bool, owns_data: bool) -> Result<u8, Fa
         reach(&mut report, &standalone, default_provider);
     }
     standalone.shutdown();
-    Ok(report.code())
+    Ok(report.print())
+}
+
+pub(crate) fn serving(
+    config: &AgentConfig,
+    paths: &hanafubuki_agent::AgentStoragePaths,
+    safe_mode: bool,
+) -> hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
+    let mut report = Report::default();
+    inspect(&mut report, config, &paths.plugins_root, safe_mode);
+    report.ok(
+        "data",
+        &format!("{} (held by the running Agent)", paths.root.display()),
+    );
+    report.skip("online", "use doctor --online for network checks");
+    hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
+        code: report.code(),
+        output: report.lines.join("\n"),
+        notice: None,
+    }
+}
+
+fn inspect(
+    report: &mut Report,
+    config: &AgentConfig,
+    plugins_root: &Path,
+    safe_mode: bool,
+) -> Option<String> {
+    configuration(report, config);
+    sandbox(report, config);
+    let default_provider = providers(report, config);
+    mcp(report, config);
+    roles(report, config, plugins_root, safe_mode);
+    recoveries(report, config);
+    match probe_keyring() {
+        Ok(()) => report.ok("keyring", hanafubuki_agent::KEYRING_SERVICE),
+        Err(error) => report.fail("keyring", &error),
+    }
+    default_provider
 }
 
 /// The configured sandbox mode, and whether this machine can give it: a
@@ -380,20 +396,26 @@ fn sourced(value: impl std::fmt::Display, source: ModelMetadataSource) -> String
 #[derive(Default)]
 struct Report {
     failed: bool,
+    lines: Vec<String>,
 }
 
 impl Report {
     fn ok(&mut self, check: &str, detail: &str) {
-        println!("ok    {check:<10}{detail}");
+        self.lines.push(format!("ok    {check:<10}{detail}"));
     }
 
     fn fail(&mut self, check: &str, detail: &str) {
         self.failed = true;
-        println!("FAIL  {check:<10}{detail}");
+        self.lines.push(format!("FAIL  {check:<10}{detail}"));
     }
 
     fn skip(&mut self, check: &str, detail: &str) {
-        println!("skip  {check:<10}{detail}");
+        self.lines.push(format!("skip  {check:<10}{detail}"));
+    }
+
+    fn print(&self) -> u8 {
+        println!("{}", self.lines.join("\n"));
+        self.code()
     }
 
     fn code(&self) -> u8 {

@@ -12,6 +12,8 @@
 //! Frames arrive over a carrier ([`transport`]); the server knows nothing
 //! about which one, and a carrier knows nothing about what a frame means.
 
+mod maintenance;
+pub use maintenance::ServerMaintenance;
 mod background;
 pub mod dispatch;
 mod routes;

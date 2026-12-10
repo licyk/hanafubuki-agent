@@ -14,14 +14,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::AppearanceEvent;
 use crate::style::accent_color;
 
-/// A newer release, and what installs it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TuiUpdateNotice {
-    /// The release's version, as `0.3.0`.
-    pub version: String,
-    /// The command that installs it here, as `hanafubuki-agent update`.
-    pub action: String,
-}
+pub use hanafubuki_agent_app_server_protocol::maintenance::UpdateNotice as TuiUpdateNotice;
 
 /// Tells the running interface of a newer release; sent before the
 /// interface's loop runs, it is shown at its first frame.

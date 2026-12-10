@@ -22,7 +22,9 @@ fn a_manual_check_refreshes_the_launch_cache_and_a_failure_keeps_it() {
     server.answer_latest(FakeResponse::json(&server.release_json("v9999.0.0", &[])));
     let client = server.client(None);
     assert_eq!(
-        report(&installation, &client, Some(directory.path()), None).unwrap(),
+        report(&installation, &client, Some(directory.path()))
+            .unwrap()
+            .code,
         SUCCESS
     );
     let written = std::fs::read_to_string(&cache).unwrap();
@@ -34,7 +36,7 @@ fn a_manual_check_refreshes_the_launch_cache_and_a_failure_keeps_it() {
     assert_eq!(server.requests().len(), 1);
 
     server.answer_latest(FakeResponse::status(503));
-    assert!(report(&installation, &client, Some(directory.path()), None).is_err());
+    assert!(report(&installation, &client, Some(directory.path())).is_err());
     assert_eq!(std::fs::read_to_string(&cache).unwrap(), written);
 }
 

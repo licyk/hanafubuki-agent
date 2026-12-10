@@ -17,6 +17,7 @@ pub mod error;
 pub mod filesystem;
 pub mod frame;
 pub mod images;
+pub mod maintenance;
 pub mod method;
 pub mod payload;
 

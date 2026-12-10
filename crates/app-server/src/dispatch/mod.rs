@@ -51,6 +51,7 @@ pub struct AppServerOptions {
 
 /// The server over one connection.
 pub struct AppServer {
+    maintenance: Option<crate::ServerMaintenance>,
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
     management: bool,
@@ -115,6 +116,7 @@ impl AppServer {
         Self {
             agent,
             options,
+            maintenance: None,
             management: true,
             instance_id: None,
             startup_options: Default::default(),
@@ -137,6 +139,11 @@ impl AppServer {
         self.startup_options = options;
         self
     }
+    pub fn with_maintenance(mut self, handler: crate::ServerMaintenance) -> Self {
+        self.maintenance = Some(handler);
+        self
+    }
+
     pub fn with_instance_id(mut self, id: String) -> Self {
         self.instance_id = Some(id);
         self
@@ -215,6 +222,7 @@ impl AppServer {
             | method::METHOD_SESSION_TITLE_SUGGEST => {
                 self.session_feature(id.clone(), &method, params)
             }
+            method::METHOD_MAINTENANCE => self.maintenance(id.clone(), params),
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
             method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
             method::METHOD_FS_DIFF => self.workspace_diff(id.clone(), params),
@@ -581,7 +589,8 @@ fn requires_management(name: &str) -> bool {
     use method::*;
     matches!(
         name,
-        METHOD_SETTINGS_ACTION
+        METHOD_MAINTENANCE
+            | METHOD_SETTINGS_ACTION
             | METHOD_SETTINGS_WRITE
             | METHOD_SETTINGS_VIEW
             | METHOD_SETTINGS_CATALOG

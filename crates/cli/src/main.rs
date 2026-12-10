@@ -11,6 +11,7 @@ mod exec;
 mod exit;
 
 mod interactive;
+mod maintenance;
 mod mcp;
 mod memory;
 mod plugins;

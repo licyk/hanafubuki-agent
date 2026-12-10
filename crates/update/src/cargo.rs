@@ -54,7 +54,8 @@ pub(crate) fn run_cargo_on(
     cargo
         .args(command.iter().skip(1))
         .current_dir(directory.path())
-        .stdin(Stdio::inherit());
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(std::io::stderr()));
     if force {
         cargo.arg("--force");
     }

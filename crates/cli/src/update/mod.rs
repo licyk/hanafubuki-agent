@@ -8,7 +8,7 @@
 mod install;
 
 use hanafubuki_agent::AgentRuntimeHost;
-use hanafubuki_agent_tui::TuiUpdateNotifier;
+use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport;
 use hanafubuki_agent_update::{
     compare, current_version, release_notes_url, Comparison, InstallKind, Installation,
     ManualReason, Release, ReleaseClient, UpdateAction, UpdateError, UpdateProxy, Version,
@@ -18,28 +18,19 @@ use crate::agent::Standalone;
 use crate::cli::GlobalArgs;
 use crate::exit::{Failure, SUCCESS};
 
-pub(crate) use install::update;
+pub(crate) use install::{install_report, update};
 
 /// The token the release lookup sends, when set; never the download.
 const TOKEN_ENV: &str = "GITHUB_TOKEN";
 const INSTALLATION_PAGE: &str = "https://licyk.github.io/hanafubuki-agent/docs/installation/";
 
 pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, Failure> {
-    run_notifying(global, check, force, None)
-}
-
-pub(crate) fn run_notifying(
-    global: &GlobalArgs,
-    check: bool,
-    force: bool,
-    notifier: Option<&TuiUpdateNotifier>,
-) -> Result<u8, Failure> {
     // First: once another process replaced the file, Linux reads this
     // process's executable as `<path> (deleted)`.
     let installation = Installation::current().map_err(failure)?;
     let standalone = Standalone::open(global, AgentRuntimeHost::default());
     let proxy = match &standalone {
-        Ok(standalone) => proxy(standalone),
+        Ok(standalone) => proxy(standalone.runtime.config()),
         Err(failure) => {
             eprintln!(
                 "warning: the configuration could not be read ({}); the update uses the system \
@@ -55,7 +46,10 @@ pub(crate) fn run_notifying(
                 .as_ref()
                 .ok()
                 .map(|standalone| standalone.runtime.storage_paths().root.clone());
-            report(&installation, &client, data_dir.as_deref(), notifier)
+            report(&installation, &client, data_dir.as_deref()).map(|report| {
+                println!("{}", report.output);
+                report.code
+            })
         } else {
             update(&installation, &client, force)
         }
@@ -67,10 +61,8 @@ pub(crate) fn run_notifying(
 }
 
 /// `network.proxy`, or the system's when the settings do not read.
-pub(crate) fn proxy(standalone: &Standalone) -> UpdateProxy {
-    standalone
-        .runtime
-        .config()
+pub(crate) fn proxy(config: &hanafubuki_agent::AgentConfig) -> UpdateProxy {
+    config
         .standalone_settings()
         .map(|settings| UpdateProxy::from_setting(&String::from(settings.network.proxy)))
         .unwrap_or_default()
@@ -88,18 +80,13 @@ pub(crate) fn client(proxy: &UpdateProxy) -> Result<ReleaseClient, Failure> {
 
 /// `update --check`: the versions, the executable, how it is installed,
 /// and what to do.
-fn report(
+pub(crate) fn report(
     installation: &Installation,
     client: &ReleaseClient,
     data_dir: Option<&std::path::Path>,
-    notifier: Option<&TuiUpdateNotifier>,
-) -> Result<u8, Failure> {
+) -> Result<MaintenanceReport, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
-    if let Some(notice) = crate::update_check::record(data_dir, installation, &release.version) {
-        if let Some(notifier) = notifier {
-            notifier.notify(notice);
-        }
-    }
+    let notice = crate::update_check::record(data_dir, installation, &release.version);
     let action = installation.action();
     let fields = [
         ("Current version", current_version().to_string()),
@@ -111,12 +98,17 @@ fn report(
         ("Installed as", installed_as(installation, &action)),
         ("Release notes", release_notes_url(&release.version)),
     ];
-    for (label, value) in fields {
-        println!("{label:<17}{value}");
-    }
-    println!();
-    println!("{}", conclusion(installation, &action, &release));
-    Ok(SUCCESS)
+    let mut lines: Vec<_> = fields
+        .into_iter()
+        .map(|(label, value)| format!("{label:<17}{value}"))
+        .collect();
+    lines.push(String::new());
+    lines.push(conclusion(installation, &action, &release));
+    Ok(MaintenanceReport {
+        output: lines.join("\n"),
+        code: SUCCESS,
+        notice,
+    })
 }
 
 fn installed_as(installation: &Installation, action: &UpdateAction) -> String {

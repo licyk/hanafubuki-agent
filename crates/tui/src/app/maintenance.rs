@@ -2,8 +2,8 @@
 
 //! As with the external editor, a host operation temporarily owns the terminal.
 use super::App;
-use crate::maintenance::TuiMaintenanceAction;
 use crate::tui::Tui;
+use crate::TuiMaintenanceAction;
 use ratatui::backend::Backend;
 use std::io::{self, Write};
 
@@ -13,15 +13,23 @@ impl App {
         tui: &mut Tui<B>,
         action: TuiMaintenanceAction,
     ) {
-        let Some(maintenance) = self.maintenance.clone() else {
-            self.chat_widget
-                .add_error_message("Maintenance is unavailable in this host".into());
-            return;
-        };
         let released = tui.release();
-        let result = (maintenance.0)(action);
-        if let Err(error) = &result {
-            eprintln!("{error}");
+        let result = self.bridge.maintenance(action).and_then(|report| {
+            println!("{}", report.output);
+            if let Some(notice) = report.notice {
+                self.apply_appearance(crate::appearance::AppearanceEvent::UpdateNotice(notice));
+            }
+            if report.code == 0 {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Server maintenance exited with code {}",
+                    report.code
+                ))
+            }
+        });
+        if let Err(e) = &result {
+            eprintln!("{e}");
         }
         println!("\nPress Enter to return to the Agent.");
         let mut line = String::new();

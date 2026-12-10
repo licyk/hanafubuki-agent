@@ -10,6 +10,26 @@ use hanafubuki_agent_app_server_protocol::payload::{
 };
 
 impl AppServer {
+    pub(super) fn maintenance(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let p: hanafubuki_agent_app_server_protocol::maintenance::MaintenanceParams =
+            decode(params)?;
+        let host = self
+            .maintenance
+            .clone()
+            .ok_or_else(|| RpcError::internal("the serving host manages its own installation"))?;
+        self.spawn_work(id, async move {
+            let report = tokio::task::spawn_blocking(move || host(p.action))
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?
+                .map_err(RpcError::internal)?;
+            to_value(report)
+        })
+    }
+
     pub(super) fn workspace_diff(
         &self,
         id: hanafubuki_agent_app_server_protocol::RequestId,

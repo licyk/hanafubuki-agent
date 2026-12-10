@@ -398,6 +398,16 @@ impl AgentBridge {
         Ok(opened)
     }
 
+    pub(crate) fn maintenance(
+        &self,
+        action: crate::TuiMaintenanceAction,
+    ) -> Result<hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport, String> {
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.io, move || async move {
+            backend.maintenance(action).await
+        })
+    }
+
     pub(crate) fn display_session_id(&self, number: u64) -> AgentSessionId {
         self.backend.display_session_id(number)
     }

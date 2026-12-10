@@ -137,6 +137,11 @@ pub trait AgentBackend:
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.
     fn is_remote(&self) -> bool;
+    fn maintenance(
+        &self,
+        action: crate::TuiMaintenanceAction,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport>;
+
     fn windows_setup(&self) -> bool;
     fn stopped_reason(&self) -> Option<String> {
         None

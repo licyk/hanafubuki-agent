@@ -121,6 +121,23 @@ impl Remote {
 pub(crate) const REMOTE_ID_BASE: u64 = 1_000_000_000;
 
 impl AgentBackend for Remote {
+    fn maintenance(
+        &self,
+        action: crate::TuiMaintenanceAction,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport>
+    {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_MAINTENANCE,
+                    &hanafubuki_agent_app_server_protocol::maintenance::MaintenanceParams {
+                        action,
+                    },
+                )
+                .await
+        })
+    }
+
     fn windows_setup(&self) -> bool {
         self.service
             .server()

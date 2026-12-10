@@ -21,6 +21,33 @@ pub(crate) fn update(
     client: &ReleaseClient,
     force: bool,
 ) -> Result<u8, Failure> {
+    let report = install_report(installation, client, force)?;
+    println!("{}", report.output);
+    Ok(report.code)
+}
+
+pub(crate) fn install_report(
+    installation: &Installation,
+    client: &ReleaseClient,
+    force: bool,
+) -> Result<hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport, Failure> {
+    let mut lines = Vec::new();
+    let code = install(installation, client, force, &mut lines)?;
+    Ok(
+        hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
+            code,
+            output: lines.join("\n"),
+            notice: None,
+        },
+    )
+}
+
+fn install(
+    installation: &Installation,
+    client: &ReleaseClient,
+    force: bool,
+    lines_out: &mut Vec<String>,
+) -> Result<u8, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
     let latest = &release.version;
     let current = current_version();
@@ -28,7 +55,9 @@ pub(crate) fn update(
         Comparison::Available => {}
         Comparison::UpToDate if force => {}
         Comparison::UpToDate => {
-            println!("hanafubuki-agent {latest} is the latest release; nothing to do.");
+            lines_out.push(format!(
+                "hanafubuki-agent {latest} is the latest release; nothing to do."
+            ));
             return Ok(SUCCESS);
         }
         Comparison::Ahead if force => {
@@ -38,10 +67,10 @@ pub(crate) fn update(
             }))
         }
         Comparison::Ahead => {
-            println!(
+            lines_out.push(format!(
                 "This build ({current}) is newer than the latest release ({latest}); nothing \
                  to install."
-            );
+            ));
             return Ok(SUCCESS);
         }
     }
@@ -65,21 +94,21 @@ pub(crate) fn update(
                 failure(error)
             })?;
             if installed.already {
-                println!(
+                lines_out.push(format!(
                     "hanafubuki-agent at {executable} is already {} (another process \
                      updated it).",
                     installed.version
-                );
+                ));
                 return Ok(SUCCESS);
             }
             eprintln!("done");
-            println!("{}", updated(latest, &current));
+            lines_out.push(updated(latest, &current));
             if let Some(backup) = installed.backup.as_ref().and_then(|path| path.file_name()) {
-                println!(
+                lines_out.push(format!(
                     "The previous executable is kept as {} until it no longer runs; the next \
                      update or start removes it.",
                     backup.to_string_lossy()
-                );
+                ));
             }
             Ok(SUCCESS)
         }
@@ -88,11 +117,11 @@ pub(crate) fn update(
             let force_flag = if force { " --force" } else { "" };
             eprintln!("Running {shown}{force_flag}");
             let version = run_cargo(installation, &command, force).map_err(failure)?;
-            println!("{}", updated(&version, &current));
+            lines_out.push(updated(&version, &current));
             Ok(SUCCESS)
         }
         UpdateAction::Manual(reason) => {
-            println!("{}", manual(installation, reason, latest));
+            lines_out.push(manual(installation, reason, latest));
             Ok(FAILURE)
         }
     }

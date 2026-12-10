@@ -18,7 +18,7 @@ use hanafubuki_agent_app_server_protocol::payload::ServerInfo;
 use crate::agent::{block_on, Standalone};
 use crate::cli::{AppServerArgs, AppServerTransport, GlobalArgs};
 use crate::exit::Failure;
-use hanafubuki_agent_app_server::{Routes, ServerBackground};
+use hanafubuki_agent_app_server::{Routes, ServerBackground, ServerMaintenance};
 
 pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failure> {
     let (background, worker) = ServerBackground::channel();
@@ -29,6 +29,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     let standalone = Standalone::open(global, host)?;
     let instance = standalone.dirs.instance_id().map_err(Failure::new)?;
     let startup = crate::daemon::startup_options(global);
+    let maintenance = crate::maintenance::handler(&standalone, global.safe_mode);
     let result = standalone.start().and_then(|agent| {
         block_on(&agent, |agent| async move {
             let service = agent.service();
@@ -41,15 +42,16 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                             service,
                             routes,
                             instance,
+                            maintenance,
                             hanafubuki_agent_app_server::transport::stdio::carrier(),
                         )
                         .await
                     }
                     AppServerTransport::Websocket => {
-                        websocket(service, routes, instance, args).await
+                        websocket(service, routes, instance, args, maintenance).await
                     }
                     AppServerTransport::Socket => {
-                        socket(service, routes, instance, args, startup).await
+                        socket(service, routes, instance, args, startup, maintenance).await
                     }
                 }
             };
@@ -68,9 +70,12 @@ async fn serve(
     service: Arc<AgentApplicationService>,
     routes: Arc<Routes>,
     instance: String,
+    maintenance: ServerMaintenance,
     carrier: Carrier,
 ) -> Result<(), String> {
-    let mut server = AppServer::over(service, options(), routes, 1).with_instance_id(instance);
+    let mut server = AppServer::over(service, options(), routes, 1)
+        .with_maintenance(maintenance)
+        .with_instance_id(instance);
     server.serve(carrier).await
 }
 
@@ -81,6 +86,7 @@ async fn websocket(
     routes: Arc<Routes>,
     instance: String,
     args: AppServerArgs,
+    maintenance: ServerMaintenance,
 ) -> Result<(), String> {
     let policy = credential(&args)?;
     // A listener others can reach and no policy guards is refused rather
@@ -106,10 +112,12 @@ async fn websocket(
         // and takes a session over is where the rest of that turn goes.
         let routes = routes.clone();
         let instance = instance.clone();
+        let maintenance = maintenance.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
-            let mut server =
-                AppServer::over(service, options(), routes, connection).with_instance_id(instance);
+            let mut server = AppServer::over(service, options(), routes, connection)
+                .with_maintenance(maintenance)
+                .with_instance_id(instance);
             server.serve(carrier).await
         }
     })
@@ -129,6 +137,7 @@ async fn socket(
     instance: String,
     args: AppServerArgs,
     startup: std::collections::BTreeMap<String, String>,
+    maintenance: ServerMaintenance,
 ) -> Result<(), String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
@@ -155,12 +164,14 @@ async fn socket(
         // is where the rest of that turn goes.
         let routes = routes.clone();
         let instance = instance.clone();
+        let maintenance = maintenance.clone();
         let shutdown = shutdown.clone();
         let startup = startup.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
             let mut server =
                 AppServer::over_process(service, options(), routes, connection, Some(shutdown))
+                    .with_maintenance(maintenance)
                     .with_instance_id(instance)
                     .with_startup_options(startup);
             server.serve(carrier).await

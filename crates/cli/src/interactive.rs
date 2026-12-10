@@ -126,7 +126,6 @@ pub(crate) fn run(
         resume,
         no_alt_screen: global.no_alt_screen,
         update_notice,
-        maintenance: Some(maintenance(global.clone(), events.update_notifier())),
         connection_profile: profile,
         endpoint,
         local_daemon: Some(local),
@@ -203,30 +202,6 @@ fn resume_hint(
         command.push_str(&format!(" --data-dir '{directory}'"));
     }
     Some(format!("To continue this session, run:\n  {command}"))
-}
-
-fn maintenance(
-    global: crate::cli::GlobalArgs,
-    notifier: hanafubuki_agent_tui::TuiUpdateNotifier,
-) -> hanafubuki_agent_tui::TuiMaintenance {
-    hanafubuki_agent_tui::TuiMaintenance(std::sync::Arc::new(move |action| {
-        use hanafubuki_agent_tui::TuiMaintenanceAction;
-        let code = match action {
-            TuiMaintenanceAction::CheckUpdates => {
-                crate::update::run_notifying(&global, true, false, Some(&notifier))
-            }
-            TuiMaintenanceAction::Update => crate::update::run(&global, false, false),
-            TuiMaintenanceAction::Doctor => crate::doctor::run_in_tui(&global),
-        }
-        .map_err(|failure| failure.message)?;
-        if code == 0 {
-            Ok(())
-        } else {
-            Err(format!(
-                "Maintenance finished with exit code {code}; see the report above"
-            ))
-        }
-    }))
 }
 
 #[cfg(test)]

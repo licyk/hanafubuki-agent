@@ -729,6 +729,18 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         &env,
     );
     resumed.wait_for("Done.");
+    resumed.submit("/maintenance");
+    resumed.wait_for("Run diagnostics (doctor)");
+    resumed.send("\x1b[B\x1b[B\r");
+    resumed.wait_for("Press Enter to return");
+    assert!(resumed
+        .written()
+        .contains(&host.root.path().display().to_string()));
+    assert!(resumed.written().contains("held by the running Agent"));
+    resumed.send("\r");
+    resumed.wait_for("Updates and diagnostics");
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
     resumed.submit("/quit");
     assert_eq!(resumed.exit_code(), 0);
     for path in [".lock", "history", "tui-state.json"] {
