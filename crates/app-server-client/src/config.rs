@@ -186,6 +186,23 @@ impl Default for RemoteConfig {
 }
 
 impl RemoteConfig {
+    /// Reuse credentials and SSH settings only for the endpoint the user configured.
+    /// An explicit launch with no saved endpoint may use the environment bearer token.
+    pub fn for_endpoint(&self, url: &str, launch: bool) -> Self {
+        if self.url == url {
+            return self.clone();
+        }
+        Self {
+            url: url.to_string(),
+            token: if launch && self.url.is_empty() {
+                None
+            } else {
+                Some(String::new())
+            },
+            ..Self::default()
+        }
+    }
+
     /// The token the endpoint is opened with: the configured one, else the
     /// environment's; empty when neither names one.
     pub(crate) fn resolved_token(&self) -> String {

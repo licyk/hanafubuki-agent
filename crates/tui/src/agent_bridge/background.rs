@@ -8,9 +8,7 @@
 //! of the session's tree is `subagents`', and what a subagent asks is
 //! `children`'s.
 
-use hanafubuki_agent::{
-    AgentBackgroundEvent, AgentBackgroundEventSink, AgentWakeState, AgentWakeTurnAccepted,
-};
+use hanafubuki_agent::{AgentBackgroundEvent, AgentBackgroundEventSink, AgentWakeTurnAccepted};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::{AppEvent, AppEventSender};
@@ -49,9 +47,9 @@ impl AgentBridge {
         self.turn_running = true;
         self.waking = Some(Vec::new());
         let sink = self.sink();
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         self.spawn(async move {
-            let accepted = agent.submit_wake_turn_with_sink(session_id, sink).await;
+            let accepted = backend.submit_wake(session_id, sink).await;
             Ok(Some(AgentReply::WakeTurn(accepted)))
         });
     }
@@ -112,11 +110,7 @@ impl AgentBridge {
         let Some(session_id) = self.session_id else {
             return;
         };
-        let on = self
-            .agent
-            .background_status(session_id)
-            .is_ok_and(|status| status.wake == AgentWakeState::On);
-        if on {
+        if self.backend.needs_wake(session_id) {
             self.wake();
         }
     }

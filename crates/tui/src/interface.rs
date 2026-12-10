@@ -160,8 +160,7 @@ pub fn run(
     // interface never builds one, so it needs no crate that could.
     let mut bridge = match options.backend.clone() {
         Some(backend) => AgentBridge::with_backend(
-            runtime.clone(),
-            agent.clone(),
+            agent.runtime().clone(),
             options.model.clone(),
             options.role.clone(),
             events.sender.clone(),

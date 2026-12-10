@@ -27,6 +27,30 @@ impl Local {
 }
 
 impl AgentBackend for Local {
+    fn stopped_reason(&self) -> Option<String> {
+        use hanafubuki_agent::AgentAvailability;
+        let status = self.runtime.slot().status();
+        match status.availability {
+            AgentAvailability::Running if status.generation == self.agent.generation() => None,
+            AgentAvailability::Faulted { reason, .. } => Some(format!(
+                "the Agent stopped after an internal error: {reason}"
+            )),
+            _ => Some("the Agent stopped".into()),
+        }
+    }
+    fn needs_wake(&self, id: AgentSessionId) -> bool {
+        self.agent
+            .background_status(id)
+            .is_ok_and(|s| s.wake == hanafubuki_agent::AgentWakeState::On)
+    }
+    fn submit_wake(
+        &self,
+        id: AgentSessionId,
+        sink: std::sync::Arc<dyn hanafubuki_agent::AgentEventSink>,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentWakeTurnAccepted>> {
+        Box::pin(async move { self.agent.submit_wake_turn_with_sink(id, sink).await })
+    }
+
     fn windows_setup(&self) -> bool {
         cfg!(windows)
     }

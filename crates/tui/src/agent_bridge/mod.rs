@@ -62,11 +62,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentAvailability, AgentGoal, AgentHandle, AgentPermissionMode, AgentReasoningId,
-    AgentReasoningSnapshot, AgentRuntime, AgentSessionContext, AgentSessionId, AgentSessionMode,
-    AgentSlot, AgentToolCallDisplay, AgentTurnAccepted, AgentUserInputRequest,
-    AgentUserInputRequestId, AgentWakeTurnAccepted, ApprovalRequest, ApprovalRequestId,
-    ModelReasoningEffort, SkillCatalogSnapshot,
+    AgentGoal, AgentHandle, AgentPermissionMode, AgentReasoningId, AgentReasoningSnapshot,
+    AgentRuntime, AgentSessionContext, AgentSessionId, AgentSessionMode, AgentToolCallDisplay,
+    AgentTurnAccepted, AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
+    ApprovalRequest, ApprovalRequestId, ModelReasoningEffort, SkillCatalogSnapshot,
 };
 use tokio::sync::oneshot;
 
@@ -312,11 +311,6 @@ pub(crate) struct ReachedPeer {
 pub(crate) struct AgentBridge {
     io: hanafubuki_agent_runtime::ContainedRuntime,
     mention_search: Arc<std::sync::atomic::AtomicU64>,
-    /// The standalone runtime, which moves the working directory (`/cd`).
-    runtime: Arc<AgentRuntime>,
-    /// This machine's Agent. It stays while the calls below are moved onto
-    /// `backend`, which is where a remote session's go.
-    agent: AgentHandle,
     /// Where the session the interface drives lives: this machine's Agent, or
     /// one the `remote` row reaches.
     backend: Arc<dyn backend::AgentBackend>,
@@ -325,7 +319,10 @@ pub(crate) struct AgentBridge {
     /// backend, so reaching the same peer again reuses it rather than
     /// starting from ids that mean nothing.
     peers: Vec<ReachedPeer>,
-    slot: AgentSlot,
+    primary: Arc<dyn backend::AgentBackend>,
+    connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
+    active_endpoint: Option<String>,
+    launch_roots: Vec<PathBuf>,
     /// The session the interface drives, once there is one.
     session_id: Option<AgentSessionId>,
     /// The model of the sessions the interface creates, in place of the
@@ -393,8 +390,7 @@ impl AgentBridge {
         app_event_tx: AppEventSender,
     ) -> Self {
         Self::with_backend(
-            runtime.clone(),
-            agent.clone(),
+            agent.runtime().clone(),
             model,
             role,
             app_event_tx,
@@ -406,21 +402,21 @@ impl AgentBridge {
     /// and may instead be the same Agent reached over the app-server
     /// protocol in this process.
     pub(crate) fn with_backend(
-        runtime: Arc<AgentRuntime>,
-        agent: AgentHandle,
+        io: hanafubuki_agent_runtime::ContainedRuntime,
         model: Option<String>,
         role: Option<String>,
         app_event_tx: AppEventSender,
         backend: Arc<dyn backend::AgentBackend>,
     ) -> Self {
         Self {
-            io: agent.runtime().clone(),
+            io,
             mention_search: Default::default(),
-            slot: runtime.slot().clone(),
-            runtime,
+            primary: backend.clone(),
+            connection_profile: Default::default(),
+            active_endpoint: None,
+            launch_roots: Vec::new(),
             backend,
             peers: Vec::new(),
-            agent,
             session_id: None,
             model,
             role,
@@ -728,18 +724,10 @@ impl AgentBridge {
     /// When the Agent stopped (a kernel fault) during a turn or a review,
     /// their events and replies stop with it: they are told they failed.
     pub(crate) fn status_changed(&mut self) -> Option<TurnUpdate> {
-        let status = self.slot.status();
-        let running = matches!(status.availability, AgentAvailability::Running)
-            && status.generation == self.agent.generation();
-        if running || !(self.turn_running || self.review_running()) {
+        if !(self.turn_running || self.review_running()) {
             return None;
         }
-        let message = match status.availability {
-            AgentAvailability::Faulted { reason, .. } => {
-                format!("the Agent stopped after an internal error: {reason}")
-            }
-            _ => "the Agent stopped".to_string(),
-        };
+        let message = self.backend.stopped_reason()?;
         if self.review_running() {
             return self.review_ended(ReviewEnd::Failed(message));
         }

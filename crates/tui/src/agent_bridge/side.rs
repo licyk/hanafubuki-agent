@@ -92,13 +92,16 @@ impl AgentBridge {
     /// events go through `app_event_tx`.
     pub(crate) fn companion(&self, app_event_tx: AppEventSender) -> AgentBridge {
         let mut companion = AgentBridge::with_backend(
-            self.runtime.clone(),
-            self.agent.clone(),
+            self.io.clone(),
             self.model.clone(),
             self.role.clone(),
             app_event_tx,
             self.backend.clone(),
         );
+        companion.primary = self.primary.clone();
+        companion.connection_profile = self.connection_profile.clone();
+        companion.active_endpoint = self.active_endpoint.clone();
+        companion.launch_roots = self.launch_roots.clone();
         companion.peer_approvals = self.peer_approvals.clone();
         companion.peer_questions = self.peer_questions.clone();
         companion

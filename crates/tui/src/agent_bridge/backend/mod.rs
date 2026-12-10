@@ -134,6 +134,19 @@ pub trait AgentBackend:
     /// worktree, a local document.
     fn is_remote(&self) -> bool;
     fn windows_setup(&self) -> bool;
+    fn stopped_reason(&self) -> Option<String> {
+        None
+    }
+    fn needs_wake(&self, _id: AgentSessionId) -> bool {
+        false
+    }
+    fn submit_wake(
+        &self,
+        _id: AgentSessionId,
+        _sink: std::sync::Arc<dyn hanafubuki_agent::AgentEventSink>,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentWakeTurnAccepted>> {
+        Box::pin(async { Ok(None) })
+    }
 
     /// The session number the model can use in a thread reference.
     fn thread_id(&self, session: AgentSessionId) -> Result<u64, String> {

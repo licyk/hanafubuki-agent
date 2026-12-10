@@ -266,23 +266,10 @@ impl AgentBridge {
         &self,
         request: AgentSessionListRequest,
     ) -> Result<AgentSessionPage, String> {
-        // The picker lists the sessions of the Agent being driven: a peer's
-        // session is the one a reconnecting client needs to find.
-        //
-        // This machine's Agent answers synchronously, and it is asked that
-        // way: the caller is the app loop, and blocking it on the Agent's
-        // runtime for a call that needs nothing from that runtime is what
-        // made the resume picker time out under a loaded machine.
-        let page = if !self.backend.is_remote() {
-            self.agent
-                .list_sessions_page(request)
-                .map_err(|error| error.to_string())
-        } else {
-            let backend = self.backend.clone();
-            super::workspace::block_on_backend(&self.io, move || async move {
-                backend.list_sessions(request).await
-            })
-        };
+        let backend = self.backend.clone();
+        let page = super::workspace::block_on_backend(&self.io, move || async move {
+            backend.list_sessions(request).await
+        });
         page.map_err(|error| format!("the sessions were not listed: {error}"))
     }
 
@@ -292,6 +279,9 @@ impl AgentBridge {
         if self.session_id.is_none() {
             if let Some(cwd) = &self.pending_remote_workspace {
                 return vec![cwd.clone()];
+            }
+            if !self.launch_roots.is_empty() {
+                return self.launch_roots.clone();
             }
         }
         // The roots of the Agent being driven: a peer's are asked of it, so
@@ -333,7 +323,15 @@ impl AgentBridge {
         let roots = self
             .pending_remote_workspace
             .as_ref()
-            .map(|p| vec![p.to_string_lossy().into_owned()]);
+            .map(|p| vec![p.to_string_lossy().into_owned()])
+            .or_else(|| {
+                (!self.launch_roots.is_empty()).then(|| {
+                    self.launch_roots
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect()
+                })
+            });
         let title = self.pending_title.take();
         let worktree = self.pending_worktree.take();
         let app_event_tx = self.app_event_tx.clone();
@@ -472,24 +470,7 @@ impl AgentBridge {
         &self,
         session_id: AgentSessionId,
     ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
-        // The session is the driven Agent's: its transcript and the snapshot
-        // that describes it are read there, so a peer's session opens the way
-        // this machine's does.
-        // This machine's Agent opens a session through the facade, which is
-        // one call and loads it; a peer is asked to resume it, then read.
-        let (runtime, page, has_model) = if !self.backend.is_remote() {
-            let opened = self
-                .agent
-                .open_session(session_id, self.page_size)
-                .map_err(|e| e.to_string())?;
-            let side = opened.runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
-            let page = self
-                .agent
-                .present_transcript_page(session_id, opened.transcript, side, false)
-                .map_err(|e| e.to_string())?;
-            let has_model = !opened.runtime.model.is_empty();
-            (opened.runtime, page, has_model)
-        } else {
+        let (runtime, page, has_model) = {
             let backend = self.backend.clone();
             let page_size = self.page_size;
             super::workspace::block_on_backend(&self.io, move || async move {
@@ -581,17 +562,6 @@ impl AgentBridge {
         let session_id = self
             .session_id
             .ok_or_else(|| "there is no session yet".to_string())?;
-        // The session is the driven Agent's, so it is read where it runs. This
-        // machine's Agent answers synchronously and is asked that way: the
-        // caller is the app loop, and a peer is the only case that needs the
-        // runtime. Blocking on it here is what left `/resume` hanging on
-        // Windows, where the same call never finished.
-        if !self.backend.is_remote() {
-            return self
-                .agent
-                .snapshot(session_id)
-                .map_err(|error| error.to_string());
-        }
         let backend = self.backend.clone();
         super::workspace::block_on_backend(&self.io, move || async move {
             backend.read_snapshot(session_id).await

@@ -93,12 +93,12 @@ impl AgentBridge {
     pub(super) fn change_directory(&mut self, path: PathBuf) {
         self.pending_worktree = None;
         if !self.backend.is_remote() {
-            let runtime = self.runtime.clone();
-            self.blocking_session_call("cd", move |_| {
-                runtime
-                    .set_working_directory(&path)
-                    .map(|roots| SessionReply::DirectoryChanged(roots.into_vec()))
-                    .map_err(|error| format!("the working directory was not changed: {error}"))
+            let backend = self.backend.clone();
+            self.spawn_session_call("cd", async move {
+                tokio::task::spawn_blocking(move || backend.prepare_worktree_directory(path))
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map(SessionReply::DirectoryChanged)
             });
             return;
         }

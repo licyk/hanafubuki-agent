@@ -16,9 +16,9 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentApplicationService, AgentSessionId, RemoteConfig};
+use hanafubuki_agent::AgentSessionId;
 
-use super::backend::{AgentBackend, Local, Remote};
+use super::backend::{AgentBackend, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
 
@@ -34,16 +34,9 @@ impl AgentBridge {
         };
         let url = url.trim();
         if url == "local" {
-            // Already here: the session stays, since nothing changed.
-            if !self.backend.is_remote() {
-                return Some(TurnUpdate::Notice("driving local".to_string()));
-            }
-            let local: Arc<dyn AgentBackend> =
-                Arc::new(Local::new(self.agent.clone(), self.runtime.clone()));
-            // This machine's Agent is where this machine's sessions are; a
-            // peer's session stays on the peer.
+            let backend = self.primary.clone();
             return self.reply(AgentReply::RemoteConnected {
-                backend: local,
+                backend,
                 reached: None,
             });
         }
@@ -78,23 +71,13 @@ impl AgentBridge {
             return None;
         }
         let app_event_tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
+        let profile = self.connection_profile.clone();
         let approvals = self.peer_approvals.clone();
         let questions = self.peer_questions.clone();
         let url = url.to_string();
         self.spawn_with(move |runtime| async move {
             let _ = &runtime;
-            let config = match remote_config(&agent, &url).await {
-                Ok(config) => config,
-                Err(error) => {
-                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(error)));
-                    return Ok(());
-                }
-            };
-            // The person decides the peer's approvals here: the decider
-            // hands each to the overlay and waits, which is why it had to be
-            // asynchronous. Questions stay dismissed until their own wiring
-            // lands, so the peer is not told it can ask one.
+            let config = profile.for_endpoint(&url, false);
             let remote = Remote::interactive(config, approvals, questions, app_event_tx.clone());
             if let Err(error) = remote.client().connect().await {
                 app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
@@ -143,6 +126,7 @@ impl AgentBridge {
         let had_it = self
             .session_id
             .filter(|_| Arc::ptr_eq(&self.backend, &backend));
+        self.active_endpoint = reached.clone();
         if let Some(url) = reached {
             match self.peers.iter_mut().find(|peer| peer.url == url) {
                 Some(peer) => peer.backend = backend.clone(),
@@ -209,21 +193,4 @@ impl AgentBridge {
             }
         }
     }
-}
-
-/// The row's configuration with `url` in place of its endpoint.
-async fn remote_config(agent: &AgentApplicationService, url: &str) -> Result<RemoteConfig, String> {
-    let view = agent.settings_view().await?;
-    // Each key the row declares, by the name it writes, then read as the
-    // row's own configuration.
-    let mut options = serde_json::Map::new();
-    for key in hanafubuki_agent::REMOTE_CONFIG_KEYS {
-        if let Some(value) = view.settings.plugin_options.value("remote", key) {
-            options.insert((*key).to_string(), value.clone());
-        }
-    }
-    let mut config: RemoteConfig = serde_json::from_value(serde_json::Value::Object(options))
-        .map_err(|error| format!("`[pluginOptions.remote]` could not be read: {error}"))?;
-    config.url = url.to_string();
-    Ok(config)
 }

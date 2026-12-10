@@ -325,3 +325,25 @@ pub(super) fn shadowed(
         .any(|(slot, preset)| preferences.presets.get(slot) != preset.as_ref());
     keymap || presets
 }
+
+impl App {
+    pub(super) fn reload_server_preferences(&mut self) {
+        let preferences = self.bridge.tui_preferences();
+        let warning = self.bridge.configure_themes(preferences.theme.as_deref());
+        let mut warnings = self.apply_preferences(preferences);
+        warnings.extend(warning);
+        for warning in warnings {
+            self.show_update(crate::agent_bridge::TurnUpdate::Notice(warning));
+        }
+        let (state, warning) = self.bridge.interface_state();
+        self.tui_state = state;
+        self.chat_widget
+            .apply_mention_usage(&self.tui_state.mention_usage);
+        if let Some(warning) = warning {
+            self.show_update(crate::agent_bridge::TurnUpdate::Error(warning));
+        }
+        self.chat_widget
+            .set_windows_setup(self.bridge.windows_setup());
+        self.file_search.clear();
+    }
+}

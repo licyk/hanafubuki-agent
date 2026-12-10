@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use hanafubuki_agent::{
-    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentHandle, AgentPermissionMode,
-    AgentRecap, AgentSandboxMode, AgentSessionId, AgentSessionTitleRenameRequest, AgentWorktree,
+    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentPermissionMode, AgentRecap,
+    AgentSandboxMode, AgentSessionId, AgentSessionTitleRenameRequest, AgentWorktree,
 };
 
 use super::commands::no_session;
@@ -582,24 +582,6 @@ impl AgentBridge {
     pub(super) fn current_id(&self) -> Result<AgentSessionId, String> {
         self.session_id
             .ok_or_else(|| "there is no session yet".to_string())
-    }
-
-    /// Runs `call`, which blocks (it reads or writes the history, or waits
-    /// for processes), on a thread of its own, off the Agent's runtime;
-    /// what it found, or its failure, comes back as `command`'s reply.
-    pub(super) fn blocking_session_call(
-        &self,
-        command: &'static str,
-        call: impl FnOnce(AgentHandle) -> Result<SessionReply, String> + Send + 'static,
-    ) {
-        let agent = self.agent.clone();
-        let app_event_tx = self.app_event_tx.clone();
-        std::thread::spawn(move || {
-            let done = call(agent).unwrap_or_else(|error| SessionReply::Failed { command, error });
-            app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(reply(
-                done,
-            )))));
-        });
     }
 
     /// Runs `call` on the Agent's runtime; what it found, or its failure,

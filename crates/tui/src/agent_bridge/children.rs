@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hanafubuki_agent::{
-    AgentBackgroundEvent, AgentEvent, AgentEventKind, AgentGeneration, AgentHandle, AgentSessionId,
+    AgentBackgroundEvent, AgentEvent, AgentEventKind, AgentGeneration, AgentSessionId,
     AgentSubagentState, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequest,
     AgentUserInputRequestId, ApprovalRequest, ApprovalRequestId, ApprovalUserDecision,
 };
@@ -188,9 +188,11 @@ impl AgentBridge {
         let Some(parent) = self.session_id else {
             return;
         };
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        std::thread::spawn(move || read_asked(&agent, parent, &app_event_tx));
+        self.io.handle().spawn(async move {
+            read_asked(&*backend, parent, &app_event_tx).await;
+        });
     }
 
     /// `child`'s turn ended: what it asked is moot.
@@ -214,18 +216,21 @@ impl AgentBridge {
     }
 
     fn child_title(&self, child: AgentSessionId) -> String {
-        self.agent
-            .snapshot(child)
-            .ok()
-            .and_then(|snapshot| snapshot.title)
-            .map_or_else(|| child.to_string(), |title| title.value)
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.io, move || async move {
+            backend.read_snapshot(child).await
+        })
+        .ok()
+        .and_then(|snapshot| snapshot.title)
+        .map_or_else(|| child.to_string(), |title| title.value)
     }
 
     fn request_was_resolved(&self, request: &AgentEvent) -> bool {
-        let Ok(later) = self
-            .agent
-            .events_since(request.session_id, Some(request.sequence))
-        else {
+        let backend = self.backend.clone();
+        let (id, seq) = (request.session_id, request.sequence);
+        let Ok(later) = super::workspace::block_on_backend(&self.io, move || async move {
+            backend.events_since(id, Some(seq)).await
+        }) else {
             return true;
         };
         later.events.iter().any(|event| {
@@ -255,12 +260,12 @@ impl AgentBridge {
 /// Tells the loop what `parent`'s running subagents still ask, as the Agent
 /// would have, from their journals: an approval or a question asked and not
 /// answered, in a turn that has not ended, and an approval not expired.
-fn read_asked(agent: &AgentHandle, parent: AgentSessionId, app_event_tx: &AppEventSender) {
-    let reader = agent.clone();
-    let Ok(Ok(statuses)) = agent
-        .runtime()
-        .block_on(async move { reader.background_tasks(parent).await })
-    else {
+async fn read_asked(
+    backend: &dyn super::backend::AgentBackend,
+    parent: AgentSessionId,
+    app_event_tx: &AppEventSender,
+) {
+    let Ok(statuses) = backend.background_tasks(parent).await else {
         return;
     };
     let running = statuses
@@ -268,7 +273,7 @@ fn read_asked(agent: &AgentHandle, parent: AgentSessionId, app_event_tx: &AppEve
         .iter()
         .filter(|status| status.status == AgentSubagentState::Running);
     for status in running {
-        let Ok(batch) = agent.events_since(status.session_id, None) else {
+        let Ok(batch) = backend.events_since(status.session_id, None).await else {
             continue;
         };
         for event in asked(batch.events) {
