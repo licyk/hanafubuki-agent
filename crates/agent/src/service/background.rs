@@ -14,6 +14,21 @@ use super::AgentApplicationService;
 use crate::wake::{AgentBackgroundStatus, AgentBackgroundTasks};
 
 impl AgentApplicationService {
+    /// Work a server must drain before releasing its runtime.
+    pub fn has_active_work(&self) -> bool {
+        self.wakes.runs.has_live_runs()
+            || self.core.has_active_work()
+            || (self.driver.wakes_on_background_tasks()
+                && self
+                    .core
+                    .sessions_with_pending_wakes()
+                    .into_iter()
+                    .any(|session| {
+                        crate::wake::root_of(&self.driver, session)
+                            .is_ok_and(|root| self.wakes.pauses.pause(root).is_none())
+                    }))
+    }
+
     /// Resumes the background work of a paused root, including descendants
     /// whose queued updates have not yet produced an update for the root.
     /// A host's submission of one wake turn does not clear this pause.

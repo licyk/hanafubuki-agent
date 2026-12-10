@@ -137,13 +137,13 @@ async fn socket(service: Arc<AgentApplicationService>, args: AppServerArgs) -> R
     // ends the process, and the clock is pinned so `select!` polls it rather
     // than consuming it.
     let mut idle = idle.map(Box::pin);
-    let stopping = Box::pin(stopping.wait());
+    let stop_requested = Box::pin(stopping.wait());
     tokio::select! {
-                _ = stopping => {
+                _ = stop_requested => {
                     // Wait for the work, not for a deadline: a long turn is
                     // normal, and killing it here would make `stop` a thing
                     // an operator learns to avoid.
-                    while turn_running(&draining_agent) {
+                    while stopping.admitting_work() || draining_agent.has_active_work() {
                         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                     }
                 }
@@ -195,29 +195,11 @@ fn idle_exit(
             if needs_no_connections && connections.load(std::sync::atomic::Ordering::Relaxed) > 0 {
                 continue;
             }
-            if turn_running(&agent) {
+            if agent.has_active_work() {
                 continue;
             }
             return;
         }
-    })
-}
-
-/// Whether any session of this Agent is in the middle of a turn.
-fn turn_running(agent: &AgentApplicationService) -> bool {
-    let Ok(page) = agent.list_sessions_page(hanafubuki_agent::AgentSessionListRequest {
-        page_size: 200,
-        ..Default::default()
-    }) else {
-        // A machine whose sessions cannot be read has no turn this daemon can
-        // see running, and a daemon that can never end is worse than one that
-        // ends: the next `start` brings it back.
-        return false;
-    };
-    page.sessions.iter().any(|session| {
-        session
-            .latest_turn_phase
-            .is_some_and(|phase| !phase.is_terminal())
     })
 }
 

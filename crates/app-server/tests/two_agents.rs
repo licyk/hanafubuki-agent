@@ -149,6 +149,7 @@ async fn a_new_controller_can_steer_and_cancel_the_original_running_turn() {
     first.connect().await.unwrap();
     let session = first.create_session(None, None).await.unwrap();
     let receipt = first.prompt(session, "wait").await.unwrap();
+    assert!(server.service.has_active_work());
     second.connect().await.unwrap();
     let resumed = second.resume(session).await.unwrap();
     assert_eq!(

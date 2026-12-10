@@ -10,6 +10,30 @@ use crate::{AgentBackgroundWork, AgentSessionOrigin};
 const COUNTED_LEVELS: usize = 2;
 
 impl AgentService {
+    /// Live work across every loaded session, including ephemeral children.
+    pub fn has_active_work(&self) -> bool {
+        if !self.inner.managed_turns.lock().is_empty()
+            || !self.inner.managed_background.lock().is_empty()
+        {
+            return true;
+        }
+        self.inner.sessions.cells().iter().any(|cell| {
+            cell.lock().is_ok_and(|record| {
+                has_active_operation(&record) || record.runtime.background_terminals.running() != 0
+            })
+        })
+    }
+
+    pub fn sessions_with_pending_wakes(&self) -> Vec<AgentSessionId> {
+        self.inner
+            .sessions
+            .cells()
+            .into_iter()
+            .filter(|cell| cell.lock().is_ok_and(|record| wake_events_pending(&record)))
+            .map(|cell| cell.session_id())
+            .collect()
+    }
+
     /// The session's background work now. Each session is locked in turn,
     /// never two at once.
     pub fn background_work(&self, session_id: AgentSessionId) -> AgentBackgroundWork {

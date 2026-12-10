@@ -8,12 +8,22 @@
 
 use std::sync::Arc;
 
-use tokio::sync::Notify;
+use parking_lot::Mutex;
+use tokio::sync::watch;
 
-/// A process-wide stop, awaited by whoever owns the listener.
+/// Process-wide drain state shared by the listener and its connections.
 #[derive(Default)]
 pub struct ShutdownSignal {
-    notify: Notify,
+    stopping: watch::Sender<bool>,
+    admissions: Mutex<usize>,
+}
+
+pub(crate) struct Admission(Arc<ShutdownSignal>);
+
+impl Drop for Admission {
+    fn drop(&mut self) {
+        *self.0.admissions.lock() -= 1;
+    }
 }
 
 impl ShutdownSignal {
@@ -21,13 +31,32 @@ impl ShutdownSignal {
         Arc::new(Self::default())
     }
 
-    /// Says the process is ending.
     pub fn notify(&self) {
-        self.notify.notify_waiters();
+        self.stopping.send_replace(true);
     }
 
-    /// Waits until it is.
     pub async fn wait(&self) {
-        self.notify.notified().await;
+        let _ = self
+            .stopping
+            .subscribe()
+            .wait_for(|stopping| *stopping)
+            .await;
+    }
+
+    /// Count work from the start of an admission until the runtime owns it.
+    pub(crate) fn admit(self: &Arc<Self>) -> Option<Admission> {
+        let mut admissions = self.admissions.lock();
+        if *self.stopping.borrow() {
+            return None;
+        }
+        *admissions += 1;
+        Some(Admission(self.clone()))
+    }
+
+    pub fn admitting_work(&self) -> bool {
+        *self.admissions.lock() != 0
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -167,6 +167,10 @@ impl SubagentRuns {
         }
     }
 
+    pub(crate) fn has_live_runs(&self) -> bool {
+        self.runs.lock().values().any(|run| run.status.is_live())
+    }
+
     /// How many agents of `parent` run: one counts from before its spawn
     /// returns until its end is queued on `parent`, so a parent that waits
     /// on it never sees it neither running nor reported.
