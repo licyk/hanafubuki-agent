@@ -3,7 +3,7 @@
 
 use std::io::IsTerminal;
 
-use hanafubuki_agent::{AgentConfig, AgentSessionId, ConfigLayers, RemoteConfig};
+use hanafubuki_agent::{AgentConfig, AgentSessionId, ConfigLayers};
 use hanafubuki_agent_tui::{TuiEvents, TuiOptions, TuiResume};
 
 use crate::cli::GlobalArgs;
@@ -62,15 +62,7 @@ pub(crate) fn run(
             ..Default::default()
         },
     );
-    let settings = config.settings().map_err(Failure::new)?;
-    let mut options = serde_json::Map::new();
-    for &key in hanafubuki_agent::REMOTE_CONFIG_KEYS {
-        if let Some(value) = settings.plugin_options.value("remote", key) {
-            options.insert(key.to_owned(), value.clone());
-        }
-    }
-    let profile: RemoteConfig =
-        serde_json::from_value(options.into()).map_err(|e| Failure::new(e.to_string()))?;
+    let profile = crate::remote::connection_profile(&config)?;
     let endpoint = match global.connect.as_deref() {
         Some("configured") if profile.url.is_empty() => {
             return Err(Failure::usage("no remote endpoint is configured"))
