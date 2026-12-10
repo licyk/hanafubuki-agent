@@ -30,9 +30,7 @@ fn label(filter: SessionFilter) -> String {
 /// The row that introduces the tabs, as Codex's toolbar names its filter.
 const INTRODUCTION: &str = "Filter: ";
 
-/// The tabs on their own row of `area`: the introduction, then each tab, the
-/// selected one underlined as Codex's active one is. The pointer's targets
-/// come back, so a click can pick a filter.
+/// Draws the filter tabs and returns their pointer targets.
 pub(crate) fn render(selected: SessionFilter, area: Rect, buf: &mut Buffer) -> Vec<TabHit> {
     let row = Rect { height: 1, ..area };
     let introduction = Span::from(INTRODUCTION).dim();
@@ -51,11 +49,7 @@ pub(crate) fn render(selected: SessionFilter, area: Rect, buf: &mut Buffer) -> V
         if x + width > area.right() {
             break;
         }
-        let span = if filter == selected {
-            Span::from(text).bold().underlined()
-        } else {
-            Span::from(text).dim()
-        };
+        let span = Span::styled(text, crate::style::section_tab_style(filter == selected));
         let cell = Rect { x, width, ..area };
         Line::from(span).render(cell, buf);
         hits.push(TabHit { area: cell, filter });

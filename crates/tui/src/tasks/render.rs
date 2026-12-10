@@ -3,7 +3,7 @@ use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Rect},
     style::Stylize,
-    text::Line,
+    text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph, Widget, Wrap},
 };
 
@@ -42,11 +42,10 @@ impl Tasks {
         ] {
             let width = tabs.width.min(label.len() as u16);
             let tab = Rect { width, ..tabs };
-            let label = if self.section == section {
-                label.white().bold().reversed()
-            } else {
-                label.dim()
-            };
+            let label = Span::styled(
+                label,
+                crate::style::section_tab_style(self.section == section),
+            );
             Paragraph::new(label).render(tab, buffer);
             self.hits.borrow_mut().push((
                 tab,

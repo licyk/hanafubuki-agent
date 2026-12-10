@@ -8,6 +8,14 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
+pub(crate) fn section_tab_style(selected: bool) -> Style {
+    if selected {
+        Style::new().white().bold().reversed()
+    } else {
+        Style::new().dim()
+    }
+}
+
 pub fn user_message_style() -> Style {
     Style::default()
 }

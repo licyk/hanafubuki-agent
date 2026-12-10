@@ -124,6 +124,29 @@ fn clicking_a_tab_selects_its_filter() {
     );
 }
 
+#[test]
+fn switching_filters_moves_the_reverse_video_highlight() {
+    use ratatui::style::{Color, Modifier};
+
+    let mut picker = ResumePicker::new(true, None, Some("/work/app".into()));
+    let area = Rect::new(0, 0, 80, 9);
+    for active in [SessionFilter::Cwd, SessionFilter::All] {
+        let mut buffer = Buffer::empty(area);
+        picker.render(area, &mut buffer);
+        assert_eq!(picker.filter_tabs.len(), 2);
+        for tab in &picker.filter_tabs {
+            let cell = &buffer[(tab.area.x + 1, tab.area.y)];
+            if tab.filter == active {
+                assert_eq!(cell.fg, Color::White);
+                assert_eq!(cell.modifier, Modifier::BOLD | Modifier::REVERSED);
+            } else {
+                assert_eq!(cell.modifier, Modifier::DIM);
+            }
+        }
+        picker.handle_key(key(KeyCode::Right));
+    }
+}
+
 /// The tabs take the row under the title whichever width the picker has,
 /// as Codex's toolbar does, so the title never shares its row with them.
 #[test]
