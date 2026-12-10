@@ -77,6 +77,10 @@ impl PeerApprovals {
             return Box::pin(async { ApprovalDecision::Deny });
         };
         let shown = self.local_request_id(session_id, &request.request_id);
+        let session_id = request
+            .display_session_id
+            .and_then(|id| events.peer_session(id))
+            .unwrap_or(session_id);
         let (sender, decision) = oneshot::channel();
         self.waiting.lock().insert(shown, Waiting { sender });
         events.send(AppEvent::AgentReply(
@@ -87,7 +91,7 @@ impl PeerApprovals {
                     operation_id: request.request_id.clone(),
                     action,
                     requested_at_ms: 0,
-                    expires_at_ms: 0,
+                    expires_at_ms: u128::from(request.expires_at_ms),
                     offers_allow_for_session: request.offers_allow_for_session,
                 }),
             },
@@ -258,6 +262,10 @@ impl PeerQuestions {
             return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
         };
         let shown = self.local_request_id(session_id, &request.request_id);
+        let session_id = request
+            .display_session_id
+            .and_then(|id| events.peer_session(id))
+            .unwrap_or(session_id);
         let (sender, answers) = oneshot::channel();
         self.waiting.lock().insert(shown, sender);
         events.send(AppEvent::AgentReply(

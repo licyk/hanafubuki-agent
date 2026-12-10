@@ -522,6 +522,8 @@ fn answer_request(
                 return;
             };
             let request = crate::event::ApprovalRequest {
+                display_session_id: asked.display_session_id,
+                expires_at_ms: asked.expires_at_ms,
                 session_id: asked.session_id.to_string(),
                 turn_id: asked.turn_id.clone(),
                 generation: asked.generation,
@@ -588,6 +590,7 @@ fn answer_question(
         return;
     };
     let request = crate::question::QuestionRequest {
+        display_session_id: asked.display_session_id,
         request_id: asked.request_id.clone(),
         session_id: asked.session_id.to_string(),
         questions: asked.questions,

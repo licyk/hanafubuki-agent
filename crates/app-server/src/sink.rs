@@ -155,31 +155,44 @@ impl EventForwarder {
         generation: AgentGeneration,
         request: &hanafubuki_agent::ApprovalRequest,
     ) {
-        let Some((outbound, supported, id)) = self.routes.interaction(
+        let Some(route) = self.routes.interaction(
             session_id,
             Interaction::Approval(request.request_id.value()),
         ) else {
             return;
         };
-        if !supported {
+        if !route.supported {
             // Fail closed, and now: a client that will not answer must not
             // hold the turn until the approval times out.
             self.refuse(session_id, turn_id, generation, request);
             return;
         }
         let request_id = request.request_id.value().to_string();
+        let mut action = request.action.clone();
+        if route.display_session.is_some() {
+            action.summary = format!(
+                "Subagent {}: {}",
+                self.session_label(session_id),
+                action.summary
+            );
+        }
         let params = ApprovalRequestParams {
+            display_session_id: route.display_session,
             session_id,
             turn_id: turn_id.to_string(),
             generation: generation.value(),
             request_id,
-            action: serde_json::to_value(&request.action).unwrap_or(serde_json::Value::Null),
+            action: serde_json::to_value(action).unwrap_or(serde_json::Value::Null),
             offers_allow_for_session: request.offers_allow_for_session,
             expires_at_ms: u64::try_from(request.expires_at_ms).unwrap_or(u64::MAX),
         };
         match serde_json::to_value(params) {
             Ok(params) => {
-                let _ = outbound.send(Frame::request(id, METHOD_APPROVAL_REQUEST, Some(params)));
+                let _ = route.outbound.send(Frame::request(
+                    route.id,
+                    METHOD_APPROVAL_REQUEST,
+                    Some(params),
+                ));
             }
             Err(error) => log::debug!("an approval could not be encoded: {error}"),
         }
@@ -193,32 +206,52 @@ impl EventForwarder {
         generation: AgentGeneration,
         request: &hanafubuki_agent::AgentUserInputRequest,
     ) {
-        let Some((outbound, supported, id)) = self.routes.interaction(
+        let Some(route) = self.routes.interaction(
             session_id,
             Interaction::Question(request.request_id.value()),
         ) else {
             return;
         };
-        if !supported {
+        if !route.supported {
             // A turn that cannot put its question to anyone is cancelled
             // rather than left waiting, as `exec` cancels its own.
             self.cancel(session_id, turn_id, generation);
             return;
         }
         let request_id = request.request_id.value().to_string();
+        let mut questions = request.questions.clone();
+        if route.display_session.is_some() {
+            let label = self.session_label(session_id);
+            for question in &mut questions {
+                question.header = format!("Subagent {label}: {}", question.header);
+            }
+        }
         let params = QuestionAsked {
+            display_session_id: route.display_session,
             session_id,
             turn_id: turn_id.to_string(),
             generation: generation.value(),
             request_id,
-            questions: serde_json::to_value(&request.questions).unwrap_or(serde_json::Value::Null),
+            questions: serde_json::to_value(questions).unwrap_or(serde_json::Value::Null),
         };
         match serde_json::to_value(params) {
             Ok(params) => {
-                let _ = outbound.send(Frame::request(id, METHOD_QUESTION_ASK, Some(params)));
+                let _ = route.outbound.send(Frame::request(
+                    route.id,
+                    METHOD_QUESTION_ASK,
+                    Some(params),
+                ));
             }
             Err(error) => log::debug!("a question could not be encoded: {error}"),
         }
+    }
+
+    fn session_label(&self, session: u64) -> String {
+        self.agent
+            .snapshot(AgentSessionId::new(session))
+            .ok()
+            .and_then(|snapshot| snapshot.title)
+            .map_or_else(|| session.to_string(), |title| title.value)
     }
 
     fn refuse(

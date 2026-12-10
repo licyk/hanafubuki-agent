@@ -27,6 +27,8 @@ fn real_action() -> hanafubuki_agent::ApprovalAction {
 /// A peer's approval of a command, as the app server sends it.
 fn asked() -> PeerApproval {
     PeerApproval {
+        display_session_id: None,
+        expires_at_ms: 1000,
         session_id: "7".to_string(),
         turn_id: "3".to_string(),
         generation: 1,
@@ -221,6 +223,7 @@ async fn a_peer_receives_every_answer_to_a_multi_question_request() {
     let (tx, rx) = channel();
     let questions = Arc::new(super::PeerQuestions::default());
     let request = hanafubuki_agent::QuestionRequest {
+        display_session_id: Some(9),
         request_id: "42".into(),
         session_id: "7".into(),
         questions: json!([
@@ -229,11 +232,14 @@ async fn a_peer_receives_every_answer_to_a_multi_question_request() {
         ]),
     };
     let answer = questions.ask(&AppEventSender::new(tx), &request);
-    let AppEvent::AgentReply(crate::agent_bridge::AgentReply::PeerQuestion { request, .. }) =
-        rx.try_recv().unwrap()
+    let AppEvent::AgentReply(crate::agent_bridge::AgentReply::PeerQuestion {
+        request,
+        session_id,
+    }) = rx.try_recv().unwrap()
     else {
         panic!("expected a question")
     };
+    assert_eq!(session_id.value(), 9);
     let answers = json!([
         {"questionId":"one","response":{"kind":"text","text":"first"}},
         {"questionId":"two","response":{"kind":"text","text":"second"}}

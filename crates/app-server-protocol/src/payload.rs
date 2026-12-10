@@ -513,6 +513,8 @@ pub enum ApprovalDecision {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_session_id: Option<u64>,
     pub session_id: u64,
     pub turn_id: String,
     pub generation: u64,
@@ -540,6 +542,8 @@ pub struct ApprovalAnswer {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuestionAsked {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_session_id: Option<u64>,
     pub session_id: u64,
     pub turn_id: String,
     pub generation: u64,

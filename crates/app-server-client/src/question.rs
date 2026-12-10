@@ -23,6 +23,7 @@ pub enum QuestionOutcome {
 /// A question the peer asked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuestionRequest {
+    pub display_session_id: Option<u64>,
     /// The peer's identity for this request, which its withdrawal names.
     pub request_id: String,
     pub session_id: String,

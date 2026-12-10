@@ -33,6 +33,13 @@ pub struct Routes {
     children: Mutex<BTreeMap<u64, u64>>,
 }
 
+pub(crate) struct InteractionRoute {
+    pub(crate) outbound: UnboundedSender<Frame>,
+    pub(crate) display_session: Option<u64>,
+    pub(crate) supported: bool,
+    pub(crate) id: RequestId,
+}
+
 struct Route {
     outbound: UnboundedSender<Frame>,
     /// The connection holding it. A sink left over from an earlier connection
@@ -40,7 +47,7 @@ struct Route {
     /// current holder's, sent once.
     owner: u64,
     capabilities: ClientCapabilities,
-    delivered: BTreeSet<Interaction>,
+    delivered: BTreeSet<(u64, Interaction)>,
 }
 
 impl Routes {
@@ -113,11 +120,11 @@ impl Routes {
         &self,
         session: u64,
         request: Interaction,
-    ) -> Option<(UnboundedSender<Frame>, bool, RequestId)> {
+    ) -> Option<InteractionRoute> {
         let mut routes = self.inner.lock();
         let dest = self.destination(session, &routes);
         let route = routes.get_mut(&dest)?;
-        if !route.delivered.insert(request) {
+        if !route.delivered.insert((session, request)) {
             return None;
         }
         let supported = match request {
@@ -125,14 +132,19 @@ impl Routes {
             Interaction::Question(_) => route.capabilities.user_questions,
         };
         let id = self.next_request.fetch_sub(1, Ordering::Relaxed) - 1;
-        Some((route.outbound.clone(), supported, RequestId::Number(id)))
+        Some(InteractionRoute {
+            outbound: route.outbound.clone(),
+            display_session: (dest != session).then_some(dest),
+            supported,
+            id: RequestId::Number(id),
+        })
     }
 
     pub(crate) fn resolved(&self, session: u64, request: Interaction) {
         let mut routes = self.inner.lock();
         let dest = self.destination(session, &routes);
         if let Some(route) = routes.get_mut(&dest) {
-            route.delivered.remove(&request);
+            route.delivered.remove(&(session, request));
         }
     }
 

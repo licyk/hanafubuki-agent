@@ -23,6 +23,7 @@ pub(crate) use hanafubuki_agent_app_server_protocol::payload::{
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct QuestionAskedParams {
+    pub(crate) display_session_id: Option<u64>,
     pub(crate) session_id: u64,
     pub(crate) turn_id: String,
     pub(crate) generation: u64,

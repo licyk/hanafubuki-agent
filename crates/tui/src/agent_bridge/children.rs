@@ -182,6 +182,9 @@ impl AgentBridge {
     /// Another session is shown: what its subagents still ask is read once.
     pub(super) fn read_child_requests(&mut self) {
         self.children = ChildRequests::default();
+        if self.backend.is_remote() {
+            return;
+        }
         let Some(parent) = self.session_id else {
             return;
         };

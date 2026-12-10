@@ -118,6 +118,8 @@ pub trait ApprovalDecider: Send + Sync {
 /// is waiting on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ApprovalRequest {
+    pub display_session_id: Option<u64>,
+    pub expires_at_ms: u64,
     pub session_id: String,
     pub turn_id: String,
     pub generation: u64,
