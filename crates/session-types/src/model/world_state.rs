@@ -23,7 +23,7 @@ pub const MAXIMUM_AGENT_WORLD_STATE_TOTAL_BYTES: usize = 64 * 1024;
 /// The renderer of the kind the kernel writes itself: the tool catalog's
 /// omissions for each sampling step. A host context that steering carries is
 /// rendered by the renderer its host's plugin registers.
-pub(crate) fn kernel_context_renderers() -> [ContextRenderer; 1] {
+pub fn kernel_context_renderers() -> [ContextRenderer; 1] {
     [ContextRenderer {
         kind: ContextSectionKind::TOOL_CATALOG_OMISSIONS,
         slot: ContextSlot::WorldState,
@@ -88,7 +88,7 @@ pub enum AgentWorldStateUpdate {
     },
 }
 
-pub(crate) fn effective_world_state<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
+pub fn effective_world_state<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
     history: &[T],
 ) -> BTreeMap<ContextSectionKind, AgentWorldStateSection> {
     let mut state = BTreeMap::new();
@@ -121,7 +121,7 @@ pub(crate) fn effective_world_state<T: std::borrow::Borrow<crate::AgentHistoryIt
     state
 }
 
-pub(crate) fn world_state_diff<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
+pub fn world_state_diff<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
     history: &[T],
     snapshot: AgentWorldStateSnapshot,
 ) -> Vec<AgentWorldStateUpdate> {
@@ -152,7 +152,7 @@ pub(crate) fn world_state_diff<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
     updates
 }
 
-pub(crate) fn full_world_state_checkpoint<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
+pub fn full_world_state_checkpoint<T: std::borrow::Borrow<crate::AgentHistoryItem>>(
     history: &[T],
 ) -> Option<ConversationItem> {
     let updates = effective_world_state(history)
@@ -166,7 +166,7 @@ pub(crate) fn full_world_state_checkpoint<T: std::borrow::Borrow<crate::AgentHis
     (!updates.is_empty()).then_some(ConversationItem::WorldStateUpdate { updates })
 }
 
-pub(crate) fn replace_world_state_section(
+pub fn replace_world_state_section(
     state: &mut BTreeMap<ContextSectionKind, AgentWorldStateSection>,
     section: AgentWorldStateSection,
 ) -> Option<ConversationItem> {
@@ -183,7 +183,7 @@ pub(crate) fn replace_world_state_section(
     })
 }
 
-pub(crate) fn remove_world_state_section(
+pub fn remove_world_state_section(
     state: &mut BTreeMap<ContextSectionKind, AgentWorldStateSection>,
     kind: ContextSectionKind,
 ) -> Option<ConversationItem> {

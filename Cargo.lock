@@ -2348,6 +2348,7 @@ dependencies = [
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-model-api",
+ "hanafubuki-agent-session-types",
  "hanafubuki-agent-skills",
  "hanafubuki-agent-tool-contracts",
  "kardia-core",
@@ -2648,6 +2649,24 @@ dependencies = [
  "sha2 0.11.2",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hanafubuki-agent-session-types"
+version = "0.19.3"
+dependencies = [
+ "base64 0.23.1",
+ "hanafubuki-agent-approval",
+ "hanafubuki-agent-compression",
+ "hanafubuki-agent-contracts",
+ "hanafubuki-agent-foundation",
+ "hanafubuki-agent-model-api",
+ "hanafubuki-agent-skills",
+ "hanafubuki-agent-tool-contracts",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
 ]
 
 [[package]]

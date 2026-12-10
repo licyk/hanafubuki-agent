@@ -47,7 +47,7 @@ impl SpecKey {
             ToolSpec::Freeform(_) => 4,
         };
         Self {
-            selection: AgentToolSelection::from_planned_tool(tool),
+            selection: AgentToolSelection::from(tool),
             form,
             namespace_description: tool.namespace_description.clone(),
         }

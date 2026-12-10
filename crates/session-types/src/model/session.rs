@@ -141,7 +141,7 @@ pub enum AgentBackgroundCompactionState {
 impl AgentSessionConfig {
     /// The instructions a request carries: the base instructions, then the
     /// role's.
-    pub(crate) fn effective_instructions(&self) -> String {
+    pub fn effective_instructions(&self) -> String {
         match &self.role_instructions {
             Some(role) if !self.instructions.is_empty() => {
                 format!("{}\n\n{}\n", self.instructions.trim_end(), role.trim())
@@ -152,9 +152,7 @@ impl AgentSessionConfig {
 
     /// The configured effort as a request carries it before it is narrowed
     /// to what the route takes (`AgentService::request_reasoning`).
-    pub(crate) fn effective_reasoning(
-        &self,
-    ) -> Option<hanafubuki_agent_model_api::ModelReasoningConfig> {
+    pub fn effective_reasoning(&self) -> Option<hanafubuki_agent_model_api::ModelReasoningConfig> {
         self.reasoning_effort.clone().map(|effort| {
             hanafubuki_agent_model_api::ModelReasoningConfig {
                 effort,
@@ -166,9 +164,7 @@ impl AgentSessionConfig {
     /// Where the session's window came from: none while it has none, and
     /// configured for a window without a source (a session written before
     /// sources were kept), which is then never replaced.
-    pub(crate) fn context_window_origin(
-        &self,
-    ) -> Option<hanafubuki_agent_model_api::ModelMetadataSource> {
+    pub fn context_window_origin(&self) -> Option<hanafubuki_agent_model_api::ModelMetadataSource> {
         self.context_window_tokens.map(|_| {
             self.context_window_source
                 .unwrap_or(hanafubuki_agent_model_api::ModelMetadataSource::Configured)
@@ -178,7 +174,7 @@ impl AgentSessionConfig {
     /// Keeps a window given as configured (without a source: a host's, or
     /// one a session was written with before its configured facts were
     /// kept) as the configured fact, unless the facts name one.
-    pub(crate) fn adopt_configured_window(&mut self) {
+    pub fn adopt_configured_window(&mut self) {
         if self.configured_facts.context_window_tokens.is_none()
             && self.context_window_origin()
                 == Some(hanafubuki_agent_model_api::ModelMetadataSource::Configured)
@@ -188,17 +184,14 @@ impl AgentSessionConfig {
     }
 
     /// Takes `window` (none: unknown) and its source.
-    pub(crate) fn set_context_window(
-        &mut self,
-        window: Option<hanafubuki_agent_model_api::Sourced<u64>>,
-    ) {
+    pub fn set_context_window(&mut self, window: Option<hanafubuki_agent_model_api::Sourced<u64>>) {
         self.context_window_tokens = window.as_ref().map(|window| window.value);
         self.context_window_source = window.map(|window| window.source);
     }
 
     /// The bytes of UTF-8 one token is estimated at for this model: what was
     /// resolved for it, else the default.
-    pub(crate) fn bytes_per_token(&self) -> f64 {
+    pub fn bytes_per_token(&self) -> f64 {
         self.bytes_per_token_millis.map_or(
             hanafubuki_agent_contracts::DEFAULT_BYTES_PER_TOKEN,
             |millis| millis as f64 / 1000.0,
@@ -662,12 +655,4 @@ pub struct ConfirmedAgentSessionDeletion {
     pub session_id: AgentSessionId,
     pub generation: AgentGeneration,
     pub revision: AgentRevision,
-}
-
-/// A deletion prepared for a session and the descendants deleted with it,
-/// each held at the generation and revision it had when prepared. The
-/// session itself is first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PreparedAgentSessionDeletion {
-    pub(crate) sessions: Vec<ConfirmedAgentSessionDeletion>,
 }

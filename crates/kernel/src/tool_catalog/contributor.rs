@@ -23,13 +23,7 @@ pub struct AgentToolCatalogContext {
     pub scope: crate::AgentCapabilityScope,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentToolSelection {
-    pub provider_id: AgentToolProviderId,
-    pub tool_id: AgentToolId,
-    pub generation: AgentToolGeneration,
-}
+pub use hanafubuki_agent_session_types::AgentToolSelection;
 
 /// One contributor's planned tools for a step.
 #[derive(Clone, Default)]
@@ -203,7 +197,7 @@ impl AgentToolPlanner {
                 .then_with(|| left.tool_id.cmp(&right.tool_id))
         });
         for registration in &mut registrations {
-            let selected = AgentToolSelection::from_planned_tool(registration);
+            let selected = AgentToolSelection::from(&*registration);
             if registration.exposure == ToolExposure::Deferred
                 && context.selected_deferred_tools.contains(&selected)
             {

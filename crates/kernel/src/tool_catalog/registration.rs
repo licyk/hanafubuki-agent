@@ -148,8 +148,8 @@ pub enum AgentPlannedToolBinding {
     PlanList,
 }
 
-impl AgentToolSelection {
-    pub fn from_planned_tool(tool: &AgentPlannedTool) -> Self {
+impl From<&AgentPlannedTool> for AgentToolSelection {
+    fn from(tool: &AgentPlannedTool) -> Self {
         Self {
             provider_id: tool.provider_id.clone(),
             tool_id: tool.tool_id.clone(),

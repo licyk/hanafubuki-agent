@@ -1,0 +1,22 @@
+[package]
+name = "hanafubuki-agent-session-types"
+description = "Shared Agent session, turn, event and committed history types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64.workspace = true
+log.workspace = true
+hanafubuki-agent-skills.workspace = true
+hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-approval.workspace = true
+hanafubuki-agent-compression.workspace = true
+hanafubuki-agent-contracts.workspace = true
+hanafubuki-agent-model-api.workspace = true
+hanafubuki-agent-tool-contracts.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

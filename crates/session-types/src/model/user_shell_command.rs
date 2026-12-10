@@ -5,11 +5,11 @@
 
 /// The kind of the context fragment a `UserShellCommand` item is lowered
 /// to.
-pub(crate) const USER_SHELL_COMMAND_FRAGMENT: &str = "user_shell_command";
+pub const USER_SHELL_COMMAND_FRAGMENT: &str = "user_shell_command";
 
 /// The fragment's text. A command that did not run to an exit has no exit
 /// code; its output says why.
-pub(crate) fn user_shell_command_record(
+pub fn user_shell_command_record(
     command: &str,
     exit_code: Option<i32>,
     duration_millis: u64,

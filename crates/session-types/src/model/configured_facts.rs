@@ -67,7 +67,7 @@ impl AgentConfiguredModelFacts {
 
     /// The configured reasoning fact: none configured, none; no levels,
     /// unsupported; else supported at those levels.
-    pub(crate) fn reasoning(&self) -> Option<ModelReasoningSupport> {
+    pub fn reasoning(&self) -> Option<ModelReasoningSupport> {
         self.reasoning_efforts.as_ref().map(|efforts| {
             if efforts.is_empty() {
                 ModelReasoningSupport::Unsupported

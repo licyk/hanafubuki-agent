@@ -82,10 +82,23 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     // The plugin API.
     (CONTRACTS, &[APPROVAL, FOUNDATION, HOST, TOOL_CONTRACTS]),
+    (
+        "hanafubuki-agent-session-types",
+        &[
+            APPROVAL,
+            "hanafubuki-agent-compression",
+            CONTRACTS,
+            FOUNDATION,
+            MODEL_API,
+            SKILLS,
+            TOOL_CONTRACTS,
+        ],
+    ),
     // The kernel, and the history of its sessions.
     (
         KERNEL,
         &[
+            "hanafubuki-agent-session-types",
             APPROVAL,
             "hanafubuki-agent-compression",
             CONTRACTS,

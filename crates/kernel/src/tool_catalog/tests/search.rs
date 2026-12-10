@@ -148,7 +148,7 @@ async fn fallback_search_is_stable_and_exact_selection_promotes_next_plan() {
 
     let stale = AgentToolSelection {
         generation: AgentToolGeneration([99; 32]),
-        ..AgentToolSelection::from_planned_tool(&calendar)
+        ..AgentToolSelection::from(&calendar)
     };
     let mut stale_context = plan_context(AgentSessionMode::Default, true);
     stale_context.selected_deferred_tools.insert(stale);

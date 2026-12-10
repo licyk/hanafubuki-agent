@@ -2,7 +2,7 @@ mod chain;
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) use chain::{next_link, CompressionChainHead};
+pub use chain::{next_link, CompressionChainHead};
 pub use chain::{AgentCompressionChain, AgentCompressionDelta, AgentCompressionUpdate};
 
 /// A session's hierarchical compression state: the refs minted over its
@@ -84,10 +84,7 @@ impl Default for AgentHierarchicalCompression {
 
 impl AgentHierarchicalCompression {
     /// The algorithm's configuration for a window of `context_window_tokens`.
-    pub(crate) fn config(
-        &self,
-        context_window_tokens: u64,
-    ) -> hanafubuki_agent_compression::Config {
+    pub fn config(&self, context_window_tokens: u64) -> hanafubuki_agent_compression::Config {
         let mut config = hanafubuki_agent_compression::Config::new(context_window_tokens);
         config.nudge.max_context_limit_pct = f64::from(self.max_context_limit_percent) / 100.0;
         config.nudge.min_context_limit_pct = config
@@ -126,7 +123,7 @@ pub struct AgentCompressionSummary {
 }
 
 impl AgentCompressionSummary {
-    pub(crate) fn of(state: &AgentCompressionState) -> Self {
+    pub fn of(state: &AgentCompressionState) -> Self {
         Self {
             active_blocks: state.active_blocks().count(),
             tokens_compressed: state.stats.tokens_compressed,

@@ -114,7 +114,7 @@ impl AgentCompressionChain {
 /// The chain's last link as the kernel wrote it: the state it holds and
 /// what decides whether the next link is a delta or a snapshot.
 #[derive(Clone, Debug)]
-pub(crate) struct CompressionChainHead {
+pub struct CompressionChainHead {
     state: Arc<AgentCompressionState>,
     seq: u64,
     snapshot_bytes: usize,
@@ -126,7 +126,7 @@ pub(crate) struct CompressionChainHead {
 /// written by another run) the link is a snapshot, and so it is when the
 /// change is not one a delta carries or the deltas would outweigh the
 /// snapshot.
-pub(crate) fn next_link(
+pub fn next_link(
     head: Option<&CompressionChainHead>,
     current: Option<&Arc<AgentCompressionState>>,
 ) -> (Option<AgentCompressionUpdate>, Option<CompressionChainHead>) {

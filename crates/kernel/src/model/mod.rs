@@ -1,111 +1,59 @@
-mod activity;
-mod async_question;
-mod compression;
-mod configured_facts;
-mod context_composition;
-mod conversation_images;
-mod conversation_item;
-mod error;
-mod event;
-mod goal;
-mod lineage;
-mod reasoning;
-mod scope;
-mod session;
-mod turn;
-mod user_shell_command;
-mod wake;
-mod world_state;
-
-pub use activity::{
-    AgentActivityKind, AgentActivityOutputPreview, AgentActivityPhase, AgentActivitySnapshot,
-    AgentExecutionActivityRef,
-};
-pub use async_question::{AgentAsyncQuestion, AgentAsyncQuestionReply};
-pub use compression::{
-    compress_call_ranges, AgentCompressRange, AgentCompressionChain, AgentCompressionDelta,
-    AgentCompressionState, AgentCompressionStats, AgentCompressionStatus, AgentCompressionSummary,
-    AgentCompressionUpdate, AgentContentStore, AgentContentStoreStats,
-    AgentHierarchicalCompression, AgentLocalTime,
-};
-pub(crate) use compression::{
-    next_link, tolerant_compression_state, tolerant_compression_update, CompressionChainHead,
-};
-pub use configured_facts::AgentConfiguredModelFacts;
-pub use context_composition::{
-    AgentContextComposition, AgentContextRequest, AgentContextSection, AgentContextTools,
-    AgentReportedPrompt, AgentSentRequest, AgentSessionContext,
-};
-pub use conversation_item::{
-    AgentAttachmentId, AgentImageAttachmentRef, AgentMessagePhase, AgentPlanBlock,
-    AgentToolOutputTruncation, ConversationItem,
-};
-pub use error::{AgentError, AgentShutdownDiagnostic};
-pub use event::{
-    AgentContinuationHookOutcome, AgentEvent, AgentEventBatch, AgentEventKind, AgentEventSink,
-    AgentHookEvent, AgentHookOutcome,
-};
-pub(crate) use goal::tolerant_goal;
-pub use goal::{AgentGoal, AgentGoalChange, AgentGoalOrigin, AgentGoalStatus};
-pub use hanafubuki_agent_contracts::{
-    AgentActivityAction, AgentActivityId, AgentActivityPresentation, AgentBackgroundWork,
-    AgentCompactionGeneration, AgentCompactionId, AgentContextWindowId,
-    AgentContinuationHookGeneration, AgentContinuationHookId, AgentContinuationHookProviderId,
-    AgentEventSequence, AgentExecutionProgressStatus, AgentGeneration, AgentImageDetail,
-    AgentMemoryCitationSnapshot, AgentMemoryContributionMode, AgentMemoryContributionState,
-    AgentMessageId, AgentModelSessionGeneration, AgentReasoningId, AgentRevision, AgentSessionId,
-    AgentSessionMode, AgentSessionOrigin, AgentSteeringSequence, AgentToolPresentation,
-    AgentToolProgressUpdate, AgentTurnId, AgentTurnOrigin, AgentUserInputRequestId,
-    ContextSectionKind, PreparedAgentImage,
-};
-pub(crate) use lineage::tolerant_origin;
-pub use lineage::{
-    AgentChildSessionBase, AgentChildSessionRequest, AgentSessionPersistence, AgentSessionWorkspace,
-};
-pub(crate) use reasoning::AgentReasoningTransitionError;
-pub use reasoning::{AgentReasoningCheckpoint, AgentReasoningPhase, AgentReasoningSnapshot};
-pub use scope::{
-    stricter_permission_mode, AgentCapabilityScope, AgentCapabilityScopeSummary, AgentToolScope,
-    ToolIdentity, ToolPattern, CORE_PLUGINS, MAX_SCOPE_TOOL_PATTERNS, MAX_TOOL_PATTERN_BYTES,
-};
-pub use session::{
-    AgentBackgroundCompactionState, AgentBackgroundCompactionThreshold, AgentCompactionStrategy,
-    AgentHostContext, AgentPlanImplementationRequest, AgentSelectedModel, AgentSessionConfig,
-    AgentSessionForkOutcome, AgentSessionForkRequest, AgentSessionHeadForkOutcome,
-    AgentSessionHeadForkRequest, AgentSessionModelConfigurationUpdate, AgentSessionRuntimeSnapshot,
-    AgentSessionSummary, AgentSessionTitle, AgentSessionTitleRenameRequest,
-    AgentSessionTitleSource, AgentSkillRef, AgentTaskPlanSnapshot, AgentTurnInput,
+mod deletion;
+pub use deletion::PreparedAgentSessionDeletion;
+pub use hanafubuki_agent_session_types::model::{
+    compress_call_ranges, stricter_permission_mode, wake_events_record, AgentActivityAction,
+    AgentActivityId, AgentActivityKind, AgentActivityOutputPreview, AgentActivityPhase,
+    AgentActivityPresentation, AgentActivitySnapshot, AgentAsyncQuestion, AgentAsyncQuestionReply,
+    AgentAttachmentId, AgentBackgroundCompactionState, AgentBackgroundCompactionThreshold,
+    AgentBackgroundWork, AgentCapabilityScope, AgentCapabilityScopeSummary, AgentChildSessionBase,
+    AgentChildSessionRequest, AgentClosedBackgroundTerminal, AgentCompactionGeneration,
+    AgentCompactionId, AgentCompactionImplementation, AgentCompactionOutcome, AgentCompactionPhase,
+    AgentCompactionReason, AgentCompactionSnapshot, AgentCompactionStatus, AgentCompactionStrategy,
+    AgentCompactionTrigger, AgentCompactionUsage, AgentCompressRange, AgentCompressionChain,
+    AgentCompressionDelta, AgentCompressionState, AgentCompressionStats, AgentCompressionStatus,
+    AgentCompressionSummary, AgentCompressionUpdate, AgentConfiguredModelFacts, AgentContentStore,
+    AgentContentStoreStats, AgentContextComposition, AgentContextRequest, AgentContextSection,
+    AgentContextTokenStatus, AgentContextTools, AgentContextWindowId, AgentContextWindowSnapshot,
+    AgentContinuationHookGeneration, AgentContinuationHookId, AgentContinuationHookOutcome,
+    AgentContinuationHookProviderId, AgentError, AgentEvent, AgentEventBatch, AgentEventKind,
+    AgentEventSequence, AgentEventSink, AgentExecutionActivityRef, AgentExecutionProgressStatus,
+    AgentGeneration, AgentGoal, AgentGoalChange, AgentGoalOrigin, AgentGoalStatus,
+    AgentHierarchicalCompression, AgentHookEvent, AgentHookOutcome, AgentHostContext,
+    AgentImageAttachmentRef, AgentImageDetail, AgentLocalTime, AgentMemoryCitationSnapshot,
+    AgentMemoryContributionMode, AgentMemoryContributionState, AgentMessageId, AgentMessagePhase,
+    AgentModelRetryStage, AgentModelSessionGeneration, AgentModelUsage, AgentPlanBlock,
+    AgentPlanImplementationRequest, AgentReasoningCheckpoint, AgentReasoningId,
+    AgentReasoningPhase, AgentReasoningSnapshot, AgentReportedPrompt, AgentRevision,
+    AgentSamplingRetryPolicy, AgentSelectedModel, AgentSentRequest, AgentSessionConfig,
+    AgentSessionContext, AgentSessionForkOutcome, AgentSessionForkRequest,
+    AgentSessionHeadForkOutcome, AgentSessionHeadForkRequest, AgentSessionId,
+    AgentSessionLifecycle, AgentSessionMode, AgentSessionModelConfigurationUpdate,
+    AgentSessionOrigin, AgentSessionPersistence, AgentSessionRuntimeSnapshot, AgentSessionSummary,
+    AgentSessionTitle, AgentSessionTitleRenameRequest, AgentSessionTitleSource,
+    AgentSessionWorkspace, AgentShutdownDiagnostic, AgentSkillRef, AgentSteeringAccepted,
+    AgentSteeringInput, AgentSteeringSequence, AgentSteeringSubmission, AgentSubagentWake,
+    AgentTaskPlanSnapshot, AgentTaskPlanStep, AgentTaskPlanStepStatus, AgentTerminalWake,
+    AgentToolOutputTruncation, AgentToolPresentation, AgentToolProgressUpdate, AgentToolScope,
+    AgentTurnAccepted, AgentTurnCancellationOutcome, AgentTurnId, AgentTurnInput, AgentTurnOrigin,
+    AgentTurnOutcome, AgentTurnPhase, AgentTurnSnapshot, AgentTurnTerminalReason, AgentUsageSource,
     AgentUserInputAccepted, AgentUserInputAnswer, AgentUserInputOption, AgentUserInputQuestion,
-    AgentUserInputRequest, AgentUserInputResolution, AgentUserInputResponse, AgentUserShellCommand,
-    ConfirmedAgentSessionDeletion, PreparedAgentSessionDeletion, AGENT_SESSION_TITLE_MAX_CHARS,
-    MAXIMUM_HOST_CONTEXT_BYTES, MAXIMUM_USER_IMAGES_PER_MESSAGE,
-};
-pub use turn::{
-    AgentCompactionImplementation, AgentCompactionOutcome, AgentCompactionPhase,
-    AgentCompactionReason, AgentCompactionSnapshot, AgentCompactionStatus, AgentCompactionTrigger,
-    AgentCompactionUsage, AgentContextTokenStatus, AgentContextWindowSnapshot,
-    AgentModelRetryStage, AgentModelUsage, AgentSamplingRetryPolicy, AgentSessionLifecycle,
-    AgentSteeringAccepted, AgentSteeringInput, AgentSteeringSubmission, AgentTurnAccepted,
-    AgentTurnCancellationOutcome, AgentTurnOutcome, AgentTurnPhase, AgentTurnSnapshot,
-    AgentTurnTerminalReason, AgentUsageSource, PermissionAssessment, PermissionAssessmentOutcome,
-    PermissionReviewStatus, PermissionRiskLevel, PermissionUserAuthorization,
-};
-pub(crate) use user_shell_command::{user_shell_command_record, USER_SHELL_COMMAND_FRAGMENT};
-pub(crate) use wake::{tolerant_wake_events, BACKGROUND_EVENTS_FRAGMENT};
-pub use wake::{
-    wake_events_record, AgentClosedBackgroundTerminal, AgentSubagentWake, AgentTerminalWake,
-    AgentWakeEvent, AgentWakeFilter, AgentWakePolicy, AgentWakeQueue, AgentWakeQueued,
-    AgentWakeSource, AgentWakeTurnAccepted, MAXIMUM_QUEUED_WAKE_MESSAGES,
-    MAXIMUM_WAKE_ANSWER_BYTES, MAXIMUM_WAKE_COMMAND_BYTES, MAXIMUM_WAKE_OUTPUT_BYTES,
-};
-pub(crate) use world_state::{
-    effective_world_state, full_world_state_checkpoint, kernel_context_renderers,
-    remove_world_state_section, replace_world_state_section, world_state_diff,
-};
-pub use world_state::{
+    AgentUserInputRequest, AgentUserInputRequestId, AgentUserInputResolution,
+    AgentUserInputResponse, AgentUserShellCommand, AgentWakeEvent, AgentWakeFilter,
+    AgentWakePolicy, AgentWakeQueue, AgentWakeQueued, AgentWakeSource, AgentWakeTurnAccepted,
     AgentWorldStateSection, AgentWorldStateSnapshot, AgentWorldStateUpdate,
-    MAXIMUM_AGENT_PLUGIN_WORLD_STATE_SECTIONS, MAXIMUM_AGENT_WORLD_STATE_SECTIONS,
-    MAXIMUM_AGENT_WORLD_STATE_SECTION_BYTES, MAXIMUM_AGENT_WORLD_STATE_TOTAL_BYTES,
+    ConfirmedAgentSessionDeletion, ContextSectionKind, ConversationItem, PermissionAssessment,
+    PermissionAssessmentOutcome, PermissionReviewStatus, PermissionRiskLevel,
+    PermissionUserAuthorization, PreparedAgentImage, ToolIdentity, ToolPattern,
+    AGENT_SESSION_TITLE_MAX_CHARS, CORE_PLUGINS, MAXIMUM_AGENT_PLUGIN_WORLD_STATE_SECTIONS,
+    MAXIMUM_AGENT_WORLD_STATE_SECTIONS, MAXIMUM_AGENT_WORLD_STATE_SECTION_BYTES,
+    MAXIMUM_AGENT_WORLD_STATE_TOTAL_BYTES, MAXIMUM_HOST_CONTEXT_BYTES,
+    MAXIMUM_QUEUED_WAKE_MESSAGES, MAXIMUM_USER_IMAGES_PER_MESSAGE, MAXIMUM_WAKE_ANSWER_BYTES,
+    MAXIMUM_WAKE_COMMAND_BYTES, MAXIMUM_WAKE_OUTPUT_BYTES, MAX_SCOPE_TOOL_PATTERNS,
+    MAX_TOOL_PATTERN_BYTES,
 };
-
-pub use hanafubuki_agent_contracts::{AgentTaskPlanStep, AgentTaskPlanStepStatus};
+pub(crate) use hanafubuki_agent_session_types::model::{
+    effective_world_state, full_world_state_checkpoint, kernel_context_renderers, next_link,
+    remove_world_state_section, replace_world_state_section, user_shell_command_record,
+    world_state_diff, AgentReasoningTransitionError, CompressionChainHead,
+    BACKGROUND_EVENTS_FRAGMENT, USER_SHELL_COMMAND_FRAGMENT,
+};

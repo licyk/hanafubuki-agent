@@ -42,7 +42,7 @@ Third-party notices
     `crates/foundation/src/oauth_callback.rs`, the loopback that
     receives an MCP server's OAuth redirect, is derived from Codex's
     `codex-rs/rmcp-client/src/perform_oauth_login.rs` (`57a808a392`);
-  - asynchronous user questions (`crates/kernel/src/model/async_question.rs` and
+  - asynchronous user questions (`crates/session-types/src/model/async_question.rs` and
     `crates/kernel/src/core_tools/specs.rs`) follow the request and reply contract
     of Codex at `cf3ff1530d82`;
   - the terminal interface, `crates/tui`, is ported from Codex's

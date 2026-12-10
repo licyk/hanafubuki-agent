@@ -42,9 +42,7 @@ impl AgentAttachmentId {
     }
 }
 
-pub(crate) fn model_image_detail(
-    value: AgentImageDetail,
-) -> hanafubuki_agent_model_api::ModelImageDetail {
+pub fn model_image_detail(value: AgentImageDetail) -> hanafubuki_agent_model_api::ModelImageDetail {
     match value {
         AgentImageDetail::Low => hanafubuki_agent_model_api::ModelImageDetail::Low,
         AgentImageDetail::High => hanafubuki_agent_model_api::ModelImageDetail::High,
@@ -296,7 +294,7 @@ pub enum ConversationItem {
 }
 
 impl ConversationItem {
-    pub(crate) fn retained_bytes(&self) -> usize {
+    pub fn retained_bytes(&self) -> usize {
         match self {
             Self::CanonicalInitialContext { content, .. } => content.len(),
             Self::TurnStart { .. } => std::mem::size_of::<u64>(),
@@ -384,7 +382,7 @@ impl ConversationItem {
     /// The bytes of what only an interface reads (a command's styles),
     /// which [`Self::retained_bytes`] counts and the model's context does
     /// not.
-    pub(crate) fn display_bytes(&self) -> usize {
+    pub fn display_bytes(&self) -> usize {
         match self {
             Self::ToolOutput {
                 display_metadata, ..
@@ -397,7 +395,7 @@ impl ConversationItem {
         }
     }
 
-    pub(crate) fn as_model_input(&self) -> Option<hanafubuki_agent_model_api::ModelInputItem> {
+    pub fn as_model_input(&self) -> Option<hanafubuki_agent_model_api::ModelInputItem> {
         Some(match self {
             Self::CanonicalInitialContext { content, .. } => {
                 hanafubuki_agent_model_api::ModelInputItem::ContextFragment {
@@ -561,7 +559,7 @@ impl ConversationItem {
     /// The reasoning block this item sends back, as model input: one the
     /// Provider takes back from every turn always, one it takes back within
     /// its turn only when the item is `in_current_turn`.
-    pub(crate) fn reasoning_input(
+    pub fn reasoning_input(
         &self,
         in_current_turn: bool,
     ) -> Option<hanafubuki_agent_model_api::ModelInputItem> {
@@ -580,7 +578,7 @@ impl ConversationItem {
     }
 
     /// The attachments `as_model_input_resolved` asks bytes for, in order.
-    pub(crate) fn image_attachments(&self) -> &[AgentImageAttachmentRef] {
+    pub fn image_attachments(&self) -> &[AgentImageAttachmentRef] {
         match self {
             Self::UserMessage { images, .. } | Self::SteeringMessage { images, .. } => images,
             Self::ToolOutput { images, .. } => images,

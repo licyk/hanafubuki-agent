@@ -144,7 +144,7 @@ impl AgentToolSearchIndexCache {
                 tool.search_info
                     .clone()
                     .map(|info| AgentToolSearchDocument {
-                        selection: AgentToolSelection::from_planned_tool(tool),
+                        selection: AgentToolSelection::from(tool),
                         model_name: search_model_name(tool),
                         description: tool.model_spec.description.clone(),
                         info,

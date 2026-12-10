@@ -65,7 +65,7 @@ pub struct AgentModelUsage {
 
 impl AgentModelUsage {
     /// None when this route has yet to measure the inherited request.
-    pub(crate) fn calibrated_context_tokens(&self, estimated: u64) -> Option<u64> {
+    pub fn calibrated_context_tokens(&self, estimated: u64) -> Option<u64> {
         let consumed = self.context_consumed_tokens?;
         match self.source {
             AgentUsageSource::Estimated => Some(estimated),
@@ -84,7 +84,7 @@ impl AgentModelUsage {
         }
     }
 
-    pub(crate) fn clear_context_measurement(&mut self) {
+    pub fn clear_context_measurement(&mut self) {
         self.context_estimated_tokens = None;
         self.context_reported_tokens = None;
         self.context_consumed_tokens = None;

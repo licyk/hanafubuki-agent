@@ -35,7 +35,7 @@ pub struct AgentReasoningCheckpoint {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AgentReasoningTransitionError {
+pub enum AgentReasoningTransitionError {
     ActiveItemsAtStepBoundary,
     InvalidSamplingStep { current: u32, next: u32 },
     ItemNotActive,
@@ -75,10 +75,7 @@ impl AgentReasoningCheckpoint {
         self.active_reasoning_item_count > 0
     }
 
-    pub(crate) fn begin_step(
-        &mut self,
-        sampling_step: u32,
-    ) -> Result<(), AgentReasoningTransitionError> {
+    pub fn begin_step(&mut self, sampling_step: u32) -> Result<(), AgentReasoningTransitionError> {
         self.validate()?;
         if self.active_reasoning_item_count != 0 {
             return Err(AgentReasoningTransitionError::ActiveItemsAtStepBoundary);
@@ -102,10 +99,7 @@ impl AgentReasoningCheckpoint {
         self.validate()
     }
 
-    pub(crate) fn item_started(
-        &mut self,
-        now: u128,
-    ) -> Result<bool, AgentReasoningTransitionError> {
+    pub fn item_started(&mut self, now: u128) -> Result<bool, AgentReasoningTransitionError> {
         self.validate()?;
         if self.snapshot.sampling_step == 0 {
             return Err(AgentReasoningTransitionError::InvalidSamplingStep {
@@ -126,10 +120,7 @@ impl AgentReasoningCheckpoint {
         Ok(first_active)
     }
 
-    pub(crate) fn item_completed(
-        &mut self,
-        now: u128,
-    ) -> Result<bool, AgentReasoningTransitionError> {
+    pub fn item_completed(&mut self, now: u128) -> Result<bool, AgentReasoningTransitionError> {
         let mut next = *self;
         next.validate()?;
         if next.active_reasoning_item_count == 0 {
@@ -147,10 +138,7 @@ impl AgentReasoningCheckpoint {
         Ok(true)
     }
 
-    pub(crate) fn terminal_close(
-        &mut self,
-        now: u128,
-    ) -> Result<bool, AgentReasoningTransitionError> {
+    pub fn terminal_close(&mut self, now: u128) -> Result<bool, AgentReasoningTransitionError> {
         let mut next = *self;
         next.validate()?;
         if next.active_reasoning_item_count == 0 {
@@ -163,7 +151,7 @@ impl AgentReasoningCheckpoint {
         Ok(true)
     }
 
-    pub(crate) fn recovery_abort(&mut self) -> Result<bool, AgentReasoningTransitionError> {
+    pub fn recovery_abort(&mut self) -> Result<bool, AgentReasoningTransitionError> {
         self.validate()?;
         if self.active_reasoning_item_count == 0 {
             return Ok(false);
@@ -203,7 +191,7 @@ impl AgentReasoningCheckpoint {
         Ok(())
     }
 
-    pub(crate) fn validate(&self) -> Result<(), AgentReasoningTransitionError> {
+    pub fn validate(&self) -> Result<(), AgentReasoningTransitionError> {
         if self.snapshot.step_completed_millis > self.snapshot.turn_completed_millis {
             return Err(AgentReasoningTransitionError::InvalidCheckpoint);
         }

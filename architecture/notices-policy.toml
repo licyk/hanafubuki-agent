@@ -27,9 +27,9 @@ markers = ["Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0)."]
 notice = "crates/kernel/src/core_tools/specs.rs"
 
 [[derived]]
-path = "crates/kernel/src/model/async_question.rs"
+path = "crates/session-types/src/model/async_question.rs"
 markers = ["Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0)."]
-notice = "crates/kernel/src/model/async_question.rs"
+notice = "crates/session-types/src/model/async_question.rs"
 
 [[derived]]
 path = "crates/config/src/overrides.rs"

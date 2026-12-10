@@ -11,6 +11,7 @@ rust-version.workspace = true
 test-support = []
 
 [dependencies]
+hanafubuki-agent-session-types.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-approval.workspace = true
 hanafubuki-agent-compression.workspace = true

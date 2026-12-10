@@ -299,7 +299,7 @@ impl AgentToolPlan {
                     && registration.exposure == ToolExposure::Deferred
                     && self
                         .admitted_deferred_tools
-                        .contains(&AgentToolSelection::from_planned_tool(registration)))
+                        .contains(&AgentToolSelection::from(*registration)))
             })
             .ok_or_else(|| {
                 AgentToolCatalogError::ToolNotAdvertised(
@@ -412,7 +412,7 @@ impl AgentToolPlan {
     pub fn selected_tools_pollute_memory(&self, selections: &[AgentToolSelection]) -> bool {
         selections.iter().any(|selection| {
             self.registrations.iter().any(|registration| {
-                AgentToolSelection::from_planned_tool(registration) == *selection
+                AgentToolSelection::from(registration) == *selection
                     && registration.memory_context_effect
                         == AgentMemoryContextEffect::PollutesContribution
             })

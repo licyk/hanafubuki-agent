@@ -7,7 +7,7 @@ use base64::Engine as _;
 impl ConversationItem {
     /// The model input of this item with its image attachments' bytes from
     /// `image` (`image_attachments` names the ones it asks for).
-    pub(crate) fn as_model_input_resolved(
+    pub fn as_model_input_resolved(
         &self,
         mut image: impl FnMut(&AgentImageAttachmentRef) -> Result<Vec<u8>, super::AgentError>,
     ) -> Result<Option<hanafubuki_agent_model_api::ModelInputItem>, super::AgentError> {

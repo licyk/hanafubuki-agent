@@ -34,7 +34,7 @@ pub struct AgentClosedBackgroundTerminal {
 }
 
 /// The kind of the context fragment a `WakeEvents` item is lowered to.
-pub(crate) const BACKGROUND_EVENTS_FRAGMENT: &str = "background_events";
+pub const BACKGROUND_EVENTS_FRAGMENT: &str = "background_events";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -191,7 +191,7 @@ impl AgentWakeFilter {
 
 impl AgentWakeSource {
     /// A sub-agent's final status, which is queued even with the policy off.
-    pub(crate) fn is_subagent_status(&self) -> bool {
+    pub fn is_subagent_status(&self) -> bool {
         AgentWakeFilter::SubagentStatuses.matches(self)
     }
 
@@ -224,7 +224,7 @@ impl AgentWakeSource {
         }
     }
 
-    pub(crate) fn is_message(&self) -> bool {
+    pub fn is_message(&self) -> bool {
         matches!(
             self,
             Self::Subagent {
@@ -284,7 +284,7 @@ impl AgentWakeQueue {
     }
 
     /// Whether another `Message` would pass the bound.
-    pub(crate) fn messages_full(&self) -> bool {
+    pub fn messages_full(&self) -> bool {
         self.events
             .iter()
             .filter(|event| event.source.is_message())
@@ -294,7 +294,7 @@ impl AgentWakeQueue {
 
     /// Queues `source`, within its bounds, at the end; the same sub-agent's
     /// or terminal's final event already queued is replaced.
-    pub(crate) fn push(&mut self, source: AgentWakeSource, queued_at: u64) {
+    pub fn push(&mut self, source: AgentWakeSource, queued_at: u64) {
         let source = source.bounded();
         let sequence = self.last_sequence.saturating_add(1);
         self.events
@@ -308,7 +308,7 @@ impl AgentWakeQueue {
     }
 
     /// Removes and returns the events `filter` matches, in queue order.
-    pub(crate) fn take(&mut self, filter: AgentWakeFilter) -> Vec<AgentWakeEvent> {
+    pub fn take(&mut self, filter: AgentWakeFilter) -> Vec<AgentWakeEvent> {
         let (taken, kept) = std::mem::take(&mut self.events)
             .into_iter()
             .partition(|event| filter.matches(&event.source));
