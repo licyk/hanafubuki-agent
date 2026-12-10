@@ -79,11 +79,14 @@ function Install-HanafubukiAgent {
         try { $actual = [BitConverter]::ToString($sha256.ComputeHash($archiveStream)).Replace('-', '') }
         finally { $archiveStream.Dispose(); $sha256.Dispose() }
         if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or $actual -ine $expected) { throw 'Downloaded archive SHA-256 does not match.' }
+        $helper = if ($windows) { "apply_patch.exe" } else { "apply_patch" }
         if ($windows) {
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [IO.Compression.ZipFile]::ExtractToDirectory($archive, $staging)
         } else {
-            & tar xzf $archive -C $staging "$directory/$binary" "$directory/LICENSE" "$directory/NOTICE" "$directory/THIRD-PARTY-LICENSES.txt"
+            $members = & tar tzf $archive
+            $helpers = @($members | Where-Object { $_ -ceq "$directory/$helper" })
+            & tar xzf $archive -C $staging @helpers "$directory/$binary" "$directory/LICENSE" "$directory/NOTICE" "$directory/THIRD-PARTY-LICENSES.txt"
             if ($LASTEXITCODE -ne 0) { throw 'Could not extract the release archive.' }
         }
         $unpacked = Join-Path $staging $directory
@@ -103,6 +106,13 @@ function Install-HanafubukiAgent {
         if (Test-Path -LiteralPath $executable) {
             [IO.File]::Replace($download, $executable, [NullString]::Value)
         } else { [IO.File]::Move($download, $executable) }
+        $sourceHelper = Join-Path $unpacked $helper
+        if ([IO.File]::Exists($sourceHelper)) {
+            if (!$windows) { & chmod 755 $sourceHelper }
+            $destHelper = Join-Path $InstallDir $helper
+            if ([IO.File]::Exists($destHelper)) { [IO.File]::Replace($sourceHelper, $destHelper, [NullString]::Value) }
+            else { [IO.File]::Move($sourceHelper, $destHelper) }
+        }
         if (!$NoPathUpdate) {
             if ($windows) { Add-AgentPath $InstallDir $EnvironmentKey }
             else { Add-AgentPowerShellPath $InstallDir }

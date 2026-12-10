@@ -166,6 +166,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             CONTRACTS,
             FOUNDATION,
             TOOL_CONTRACTS,
+            SANDBOX,
             "hanafubuki-agent-workspace-fs",
         ],
     ),
@@ -274,6 +275,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         "hanafubuki-agent-cli",
         &[
             FACADE,
+            "hanafubuki-agent-workspace-fs",
             "hanafubuki-agent-app-server",
             "hanafubuki-agent-app-server-client",
             "hanafubuki-agent-app-server-protocol",

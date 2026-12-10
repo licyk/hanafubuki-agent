@@ -67,13 +67,20 @@ main() (
         actual=$(shasum -a 256 "$staging/$archive" | awk '{print $1}')
     fi
     [[ $(printf '%s' "$expected" | tr 'A-F' 'a-f') == "$actual" ]] || fail 'Downloaded archive SHA-256 does not match.'
-    tar xzf "$staging/$archive" -C "$staging" "$directory/hanafubuki-agent" \
+    local -a helpers=()
+    tar tzf "$staging/$archive" > "$staging/members"
+    if grep -Fxq "$directory/apply_patch" "$staging/members"; then helpers+=("$directory/apply_patch"); fi
+    tar xzf "$staging/$archive" -C "$staging" "${helpers[@]}" "$directory/hanafubuki-agent" \
         "$directory/LICENSE" "$directory/NOTICE" "$directory/THIRD-PARTY-LICENSES.txt"
     chmod 755 "$staging/$directory/hanafubuki-agent"
     [[ $("$staging/$directory/hanafubuki-agent" --version) == "hanafubuki-agent $version" ]] || fail 'Downloaded executable reports an unexpected version.'
     mkdir -p "$install_dir/hanafubuki-agent-notices"
     cp "$staging/$directory/"{LICENSE,NOTICE,THIRD-PARTY-LICENSES.txt} "$install_dir/hanafubuki-agent-notices/"
     mv -f "$staging/$directory/hanafubuki-agent" "$install_dir/hanafubuki-agent"
+    if [[ -f "$staging/$directory/apply_patch" ]]; then
+        chmod 755 "$staging/$directory/apply_patch"
+        mv -f "$staging/$directory/apply_patch" "$install_dir/apply_patch"
+    fi
     if ! $no_path; then add_path "$install_dir"; fi
     printf 'Installed %s/hanafubuki-agent\nOpen a new terminal, then run hanafubuki-agent.\n' "$install_dir"
 )

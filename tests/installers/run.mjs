@@ -41,6 +41,8 @@ try {
   const unpacked = path.join(root, directory);
   await mkdir(unpacked);
   await copyFile(binary, path.join(unpacked, executable));
+  const helper = windows ? 'apply_patch.exe' : 'apply_patch';
+  await copyFile(arg('--binary') ? path.join(path.dirname(binary), helper) : binary, path.join(unpacked, helper));
   for (const name of ['LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt']) await writeFile(path.join(unpacked, name), `fixture ${name}\n`);
   const archiveName = `${directory}.${windows ? 'zip' : 'tar.gz'}`;
   const archive = path.join(root, archiveName);
@@ -93,6 +95,7 @@ try {
     assert.equal((await exec(installed, ['--version'])).stdout.trim(), stdout.trim());
     assert.deepEqual(await readFile(installed), await readFile(binary));
     assert.equal((await readFile(path.join(dest, 'hanafubuki-agent-notices', 'NOTICE'), 'utf8')).trim(), 'fixture NOTICE');
+    assert.deepEqual(await readFile(path.join(dest,helper)),await readFile(path.join(unpacked,helper)));
     console.log('ok: latest selects the native archive, installs and preserves notices (spaces, brackets, Unicode)');
     await run({ version: `v${version}` });
     assert.deepEqual(await readFile(installed), await readFile(binary));
