@@ -83,7 +83,7 @@ hanafubuki-agent --version
 | Linux ARM64      | `aarch64-unknown-linux-gnu` | `hanafubuki-agent-<版本>-aarch64-unknown-linux-gnu.tar.gz` |
 | Windows ARM64    | `aarch64-pc-windows-msvc`   | `hanafubuki-agent-<版本>-aarch64-pc-windows-msvc.zip`      |
 
-压缩包里是一个同名目录，包含可执行文件、`LICENSE`、`NOTICE` 和 `THIRD-PARTY-LICENSES.txt`。Linux 版本需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12 及更新的发行版）。
+压缩包里是一个同名目录，包含 `hanafubuki-agent`、`apply_patch`、`LICENSE`、`NOTICE` 和 `THIRD-PARTY-LICENSES.txt`。Linux 版本需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12 及更新的发行版）。
 
 <Steps>
   <Step>
@@ -123,12 +123,13 @@ hanafubuki-agent --version
         ```sh
         tar xzf hanafubuki-agent-<版本>-<目标>.tar.gz
         install -m 755 hanafubuki-agent-<版本>-<目标>/hanafubuki-agent ~/.local/bin/
+        install -m 755 hanafubuki-agent-<版本>-<目标>/apply_patch ~/.local/bin/
         ```
 
         `~/.local/bin` 只是一个例子，任何在 `PATH` 中的目录都可以。
       </Tab>
       <Tab value="Windows">
-        解压 `.zip`，把 `hanafubuki-agent.exe` 放到一个固定目录，再把这个目录加入用户的 `Path` 环境变量。
+        解压 `.zip`，把 `hanafubuki-agent.exe` 和 `apply_patch.exe` 放到同一目录，再把这个目录加入用户的 `Path` 环境变量。
       </Tab>
     </Tabs>
 
@@ -181,6 +182,8 @@ cargo install --path crates/cli
 </Tabs>
 
 ## 更新 [#updating]
+
+`apply_patch` 调用同目录的 Agent 主程序，因此主程序更新后，补丁实现也随之更新。从旧版单文件安装升级后，可以直接使用 `hanafubuki-agent apply-patch`，或重新运行安装脚本以安装辅助命令。
 
 `hanafubuki-agent update` 按安装方式更新运行它的可执行文件；`hanafubuki-agent update --check` 只说明是否有更新的发布版本，以及 `update` 会做什么（[update](/docs/cli-reference#update)）。终端界面也会检查是否有更新的版本，在底栏显示它，并在下一次启动时提出替你运行 `update`（[更新](/docs/terminal-interface#update-prompt)）。
 

@@ -103,7 +103,7 @@ Run Posix command outside the sandbox in /home/me/project: npm install (reason: 
 
 ### 它不涵盖的内容 [#sandbox-limits]
 
-- 只有模型运行的命令（`exec_command`，以及它们留在后台运行的终端）在沙箱中。文件工具受工作区根目录和审批约束；你配置的 MCP 服务器和[钩子](/docs/configuration#hooks)在沙箱之外运行。
+- `exec_command` 启动的进程受操作系统沙箱约束。模型通过 shell 提交可识别的 `apply_patch` 调用时，服务端将它交给文件工具，按同一补丁审批和钩子执行。补丁检查源、目的地、可写根目录和只读子目录。需要提升权限的补丁禁止沿符号链接操作。宿主标为受保护的目录始终受文件工具的访问限制。你配置的 MCP 服务器和[钩子](/docs/configuration#hooks)在进程沙箱之外运行。
 - 读取不受限制。
 - 写入受保护的元数据（包括 `git commit`）需要批准在沙箱外运行或使用完全访问。旧 Landlock 无法执行这些只读例外。
 - 在 macOS 上，命令启动时尚不存在的 `.git`、`.agents` 或 `.hanafubuki-agent` 不受保护：命令可以创建它。

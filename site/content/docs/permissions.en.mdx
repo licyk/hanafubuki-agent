@@ -103,7 +103,7 @@ In automatic review the escalation text says the reviewer decides, and asks the 
 
 ### What it does not cover [#sandbox-limits]
 
-- Only the commands the model runs (`exec_command`, and the terminals they leave running) are sandboxed. The file tools are bounded by the workspace roots and their approvals; MCP servers and [hooks](/docs/configuration#hooks), which you configure, run outside the sandbox.
+- The operating system sandboxes processes launched by `exec_command`. The server routes recognized shell invocations of `apply_patch` through the file tool and its patch approval and hooks. The tool checks sources and destinations against writable roots and read-only subtrees. A patch that requires escalation cannot follow symbolic links. Host-protected roots remain inaccessible to file tools. Configured MCP servers and [hooks](/docs/configuration#hooks) run outside the process sandbox.
 - Reading is not restricted.
 - Writing protected metadata, including `git commit`, requires an approved command outside the sandbox or full access. Legacy Landlock cannot enforce these carve-outs.
 - On macOS a `.git`, `.agents` or `.hanafubuki-agent` that does not exist when the command starts is not protected: the command can create one.

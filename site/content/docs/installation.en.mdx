@@ -83,7 +83,7 @@ Each version's page on [GitHub Releases](https://github.com/licyk/hanafubuki-age
 | Linux ARM64         | `aarch64-unknown-linux-gnu` | `hanafubuki-agent-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 | Windows ARM64       | `aarch64-pc-windows-msvc`   | `hanafubuki-agent-<version>-aarch64-pc-windows-msvc.zip`      |
 
-An archive holds one directory of the same name, with the executable, `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later distributions).
+An archive holds one directory of the same name, with `hanafubuki-agent`, `apply_patch`, `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later distributions).
 
 <Steps>
   <Step>
@@ -123,12 +123,13 @@ An archive holds one directory of the same name, with the executable, `LICENSE`,
         ```sh
         tar xzf hanafubuki-agent-<version>-<target>.tar.gz
         install -m 755 hanafubuki-agent-<version>-<target>/hanafubuki-agent ~/.local/bin/
+        install -m 755 hanafubuki-agent-<version>-<target>/apply_patch ~/.local/bin/
         ```
 
         `~/.local/bin` is only an example: any directory on your `PATH` will do.
       </Tab>
       <Tab value="Windows">
-        Extract the `.zip`, put `hanafubuki-agent.exe` in a directory of its own, and add that directory to your user `Path` environment variable.
+        Extract the `.zip`, put `hanafubuki-agent.exe` and `apply_patch.exe` in the same directory, and add that directory to your user `Path` environment variable.
       </Tab>
     </Tabs>
 
@@ -181,6 +182,8 @@ The repository's `rust-toolchain.toml` pins the toolchain (1.99.0), and rustup i
 </Tabs>
 
 ## Updating [#updating]
+
+The `apply_patch` helper calls the Agent executable beside it, so updating that executable also updates the patch implementation. If you upgraded an older single-binary installation, use `hanafubuki-agent apply-patch` or rerun the installer to add the helper.
 
 `hanafubuki-agent update` updates the executable it runs from, the way it was installed; `hanafubuki-agent update --check` only says whether a newer release exists and what `update` would do ([update](/docs/cli-reference#update)). The terminal interface also checks for a newer release, shows it in its footer, and at the next launch offers to run `update` for you ([Updates](/docs/terminal-interface#update-prompt)).
 

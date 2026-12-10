@@ -258,6 +258,8 @@ Each row comes with its `AgentPluginDescriptor`: `AgentPluginDescriptor::new(nam
 
 ### `WorkspaceRootsPort` [#workspacerootsport]
 
+`roots()` binds the session’s `local` patch environment. A host can implement `patch_environments()` to return additional server-accessible directories as a map from environment IDs to `AgentWorkspaceRoots`. The default map is empty. With only `local`, the patch may omit its environment header. With multiple environments, put `*** Environment ID: <id>` on the line after `*** Begin Patch`. One environment can contain several workspace roots. When a remote client selects an environment, the server resolves paths, handles approval and applies the edit.
+
 ```rust
 /// One project directory as the whole workspace.
 struct ProjectRoots(PathBuf);

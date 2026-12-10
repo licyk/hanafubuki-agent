@@ -107,12 +107,27 @@ In a [review](/docs/sessions#reviews), only plain `git --no-pager` reads run; se
 
 - A relative path is taken from the first workspace root.
 - Updates preserve the original text and line endings of matching context lines. Inserted lines use the first line ending in the file, or LF when the file has none. A chunk containing only additions appends at EOF.
-- `apply_patch` automatically creates missing parent directories for `Add File` and `Move to`, including multiple nested levels. Directory creation is part of the approved patch; preparation and approval do not create directories. Writes remain atomic per file, not across the whole patch; cancellation or an I/O failure can leave directories already created.
+- The Agent checks the whole patch against the original files before approval. Each file header must have a distinct primary path. Move destinations can be reused. A move needs at least one chunk. A matching context line keeps the original text.
+- After approval, operations run in order. Each reads the contents left by the preceding operation. `Add File` and `Move to` can create nested parent directories. If a later operation fails or is cancelled, earlier writes and directory creation remain on disk.
+- Patch text and Update sources use UTF-8 and may contain NUL. Add and Move can overwrite a non-UTF-8 destination. The Agent reads the original UTF-8 text before deletion. Use `move_path` or `delete_path` to move or remove files containing arbitrary bytes.
 - Reading is not limited to the workspace roots. A write, move or delete anywhere needs an approval; one that touches a path outside the workspace roots is critical, and its summary names those paths.
 - `read_file` pages by bytes: `offset` is where its page starts and `nextOffset` where the next one does. Its result also counts the line the page starts on, `startLine` (from 1), so the lines it read can be numbered; `lineNumbers` adds those lines, each with its number, beside the page's unchanged `content`.
 - To read an inclusive line range, pass `{"path":"src/lib.rs","startLine":10,"endLine":20}`. Lines start at 1. Omit `endLine` to read through EOF. Each page still respects `maxBytes`. While `truncated` is true, replace `startLine` with `offset: nextOffset` and keep the same `endLine`.
 - `search_text` searches the working directory by default. Give a file to search it directly, including hidden or ignored files. Directory searches follow ripgrep’s default ignore rules. Each match has a 1-based line and byte column. `maxResults` defaults to 50; `maxDepth` and `maxBytes` are optional. The byte budget counts input file sizes and skips files that do not fit. `truncated` indicates omitted results or an incomplete scan.
-- In the terminal interface, `apply_patch`'s approval shows the diff it makes, and its result the files it changed, with the diff expanded ([Tool calls](/docs/terminal-interface#tools)), its rows numbered where the patch landed. The tool reports those positions beside its result, for the display only: the model reads the files it changed, as before.
+- The terminal shows the proposed diff for approval. The result shows where changes landed, including completed edits and the error after a partial failure. See [Tool calls](/docs/terminal-interface#tools).
+
+To replace a with b in one approval, delete a first and use it as the move destination. If b contains `B`, this patch leaves only a, containing `C`.
+
+```diff
+*** Begin Patch
+*** Delete File: a
+*** Update File: b
+*** Move to: a
+@@
+-B
++C
+*** End Patch
+```
 
 ## The web [#web]
 

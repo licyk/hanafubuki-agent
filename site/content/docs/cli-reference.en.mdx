@@ -243,6 +243,16 @@ It exits with 0 when it updated or there was nothing to install, and with 1 when
 
 It serves the same Agent every command starts and registers no tool, so the model never sees it. What it speaks, and how a client drives it, is [Being driven](/docs/app-server).
 
+## Apply a standalone patch [#apply-patch]
+
+`hanafubuki-agent apply-patch` and its installed sibling `apply_patch` apply patches in the current directory. Pass one UTF-8 patch argument or read a patch from standard input. The standalone command runs without starting the Agent or signing in.
+
+```sh
+apply_patch < edit.patch
+```
+
+File operations run in order. You can delete and then add the same path, or delete a regular file containing arbitrary bytes. Earlier edits remain on disk if a later operation fails. On success, stdout lists paths grouped by A (added), M (modified) and D (deleted). A move lists its destination. Exit status `0` means success, `1` a patch or I/O error, and `2` incorrect usage.
+
 ## Which commands start the Agent [#agent-start]
 
 Interactive commands reuse the daemon. With a local daemon running, `exec`, session operations and online administration use its live service. This includes Provider and MCP changes, plugins, Skills, memory, configuration writes and `doctor --online`. Without a daemon these commands can run through the standalone facade. `config get/path/edit`, `roles` and offline `doctor` can read the local configuration without starting an Agent. `update` acts on the CLI installation. Remote maintenance in the TUI runs through the connected server’s maintenance handler.

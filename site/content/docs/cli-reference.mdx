@@ -231,6 +231,16 @@ Updated to 0.3.0. The next start of hanafubuki-agent runs it; running ones keep 
 
 更新成功或没有可安装的版本时以 0 退出，无法更新时以 1 退出（[退出码](/docs/exit-codes)）。另见[更新](/docs/installation#updating)。
 
+## 独立应用补丁 [#apply-patch]
+
+`hanafubuki-agent apply-patch` 和同目录安装的 `apply_patch` 在当前目录直接应用补丁。传入一个 UTF-8 补丁参数，或从标准输入读取补丁文件。独立命令无需启动 Agent 或登录。
+
+```sh
+apply_patch < edit.patch
+```
+
+命令按文件头顺序执行，可以先删除再新增同一路径，也可以删除含任意字节的普通文件。中途出错时，之前完成的改动会保留。成功时向标准输出按 A（新增）、M（修改）、D（删除）分组列出路径，移动列出目的地。退出码为 `0` 表示成功，`1` 表示补丁或 I/O 错误，`2` 表示用法错误。
+
 ## 哪些命令会启动 Agent [#agent-start]
 
 交互命令复用 daemon。本机 daemon 已运行时，`exec`、会话操作及在线管理命令均调用该实例，包括 Provider 与 MCP 修改、插件、Skills、记忆、配置写入和 `doctor --online`。未运行 daemon 时，这些命令可通过独立门面工作。`config get/path/edit`、`roles` 及离线 `doctor` 可直接读取本机配置。`update` 作用于 CLI 的安装。TUI 中的远程维护由所连服务器的维护处理器执行。

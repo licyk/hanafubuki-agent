@@ -258,6 +258,8 @@ fn main() -> Result<(), String> {
 
 ### `WorkspaceRootsPort` [#workspacerootsport]
 
+`roots()` 绑定会话的 `local` 补丁环境。宿主可实现 `patch_environments()`，返回以环境 ID 为键、`AgentWorkspaceRoots` 为值的映射，向本回合提供服务端可访问的其他目录。默认映射为空。仅有 `local` 时可以省略环境头。有多个环境时，在 `*** Begin Patch` 后加一行 `*** Environment ID: <id>`。同一环境可包含多个工作区根目录。远程客户端选择环境后，服务端负责解析路径、审批和写盘。
+
 ```rust
 /// 一个项目目录就是整个工作区。
 struct ProjectRoots(PathBuf);
