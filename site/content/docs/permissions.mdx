@@ -218,7 +218,7 @@ Approved action:
 - [沙箱](#sandbox)：命令按 `sandboxMode` 的规定受限运行，请求[在沙箱之外](#escalation)运行命令会被拒绝。
 - 总是询问你的操作（启用或停用 Skill、`git clone`）。
 - 被直接拒绝的调用，例如 MCP 服务器设置为 `deny` 的工具、无法解析的命令或路径。
-- [计划模式](/docs/plan-mode)仍然只提供只读工具。
+- [计划模式](/docs/plan-mode)沿用相同的审批规则。
 
 ## 评审中 [#review]
 
@@ -233,7 +233,7 @@ Approved action:
 ## 其他控制 [#other-controls]
 
 - [沙箱](#sandbox)限制获得允许的命令能写入和访问的内容。
-- [计划模式](/docs/plan-mode)让模型只能使用只读工具，与权限模式无关。
+- [计划模式](/docs/plan-mode)引导模型在所选的沙箱和权限模式下调查任务。
 - MCP 服务器有自己的审批策略（`allow`、`ask`、`deny`），见 [MCP](/docs/mcp#policies)。
 - `disabledPlugins` 可以整个去掉某类工具，例如 `["execution"]` 让模型无法运行命令，见[配置参考](/docs/config-reference#general)。
 - 模型会被告知当前的权限模式和[沙箱](#sandbox-context)，以便据此规划。

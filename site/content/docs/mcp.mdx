@@ -136,6 +136,8 @@ hanafubuki-agent mcp login docs
 
 ## 审批和暴露策略 [#policies]
 
+在[计划模式](/docs/plan-mode)中，MCP 工具沿用已配置的暴露与审批规则。缺少 `readOnlyHint` 的工具也按 Default 模式的规则参与发现。
+
 每个服务器有默认的策略，也可以为单个工具设置：
 
 ```toml

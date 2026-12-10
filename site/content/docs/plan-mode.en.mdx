@@ -1,33 +1,26 @@
 ---
 title: Plan mode
-description: Explore the code read-only in plan mode and get a plan; and the task plan of the default mode.
+description: Investigate a task, review a proposal and choose where to implement it.
 icon: ClipboardList
 ---
 
-A session has two modes: in the **default mode** the Agent does the task; in **plan mode** it explores the code read-only, asks you questions if it needs to, and ends with a plan, changing nothing. Use plan mode when you want to see how the Agent means to go about something before it starts.
-
 ## Switching [#switch]
 
-In the terminal interface, type `/mode` and pick `plan` or `default` from the list; the interface says `• Mode set to plan`. You cannot switch while a turn runs. `/status` shows the mode.
-
-A session `/new` starts is always in the default mode, and so is `exec`'s.
+Enter `/plan` to start planning, or `/plan <task>` to switch and send a task with its attachments. You can also use `/mode` or Shift+Tab while idle. The server confirms the switch before the task starts. Asking the model to implement something while in Plan mode asks it to plan that work. A new ordinary session starts in Default mode.
 
 ## What plan mode has [#tools]
 
-- Read-only tools only: reading files, listing directories, searching text, web search and fetch, read-only MCP tools, listing and reading Skills, and the like.
-- Questions for you (`request_user_input` and, in top-level sessions, `request_user_input_async`), to choose between approaches, say.
-- No tool that runs commands, changes files or turns Skills on or off, whatever the [permission mode](/docs/permissions).
+The Agent investigates the workspace, resolves facts it can discover, and asks about decisions that affect the approach. It can read files, run commands such as `git diff`, perform tests that produce build caches, use MCP tools and delegate investigation within its role. Its instructions defer changes to tracked files, configuration and deployments until you accept the proposal. To enforce a filesystem boundary, choose a [sandbox](/docs/permissions#sandbox).
 
-Once it has explored, the model gives a **proposed plan**, shown in the conversation as `• Proposed Plan` and its text.
+The conversation displays the completed `<proposed_plan>` block as **Proposed Plan**. A revised proposal replaces the previous one.
+
+The configured tools, permissions, approval rules and role still apply. Calling the built-in `update_plan` returns guidance to present a formal proposal. The Agent can ask a blocking question with `request_user_input` when available. An idle Plan session holds background updates for your next turn or a switch back to Default. A planning turn pauses Goal accounting and automatic continuation. Updates to an active planning turn can still arrive while it works.
+
+Use `/effort plan high` to set the server's planning preference or `/effort plan default` to clear it. The model settings also expose `planReasoningEffort`. Without a preference, planning uses medium when the model lists it, then the session effort. An effort set by the role takes precedence. The provider's supported levels still apply.
 
 ## Carrying the plan out [#implement]
 
-The terminal interface has no "implement this plan" action. To carry it out:
-
-1. type `/mode` and switch back to `default`;
-2. send a message such as "Implement the plan above".
-
-The model is in the same session, and sees the plan.
+A completed proposal opens a chooser when no input or dialog is waiting. It shows the current context usage. Implement in the current session to keep the investigation, or in a new session to send only the approved plan with the same workspace, model, role, permissions and sandbox. The original conversation stays in Plan when you open a new session. Stay in Plan or press Esc to continue the discussion. After resuming, enter `/plan` to reopen the chooser for the current final proposal.
 
 ## The task plan [#task-plan]
 

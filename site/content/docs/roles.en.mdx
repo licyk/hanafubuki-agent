@@ -139,7 +139,7 @@ What the session takes of its role:
   - a plugin in `plugins.off` gives the session nothing: no tools, no context sections, no prompt, no continuation. With `skills` off, a Skill you reference explicitly is refused ("the Skill catalog is unavailable"), a `$mention` selects no Skill (it stays text), and the Skill tools are absent; with `memory` off, the memory summary and tools are absent, but the session still contributes to memory as its contribution mode says;
   - every turn runs in the stricter of its permission mode and the role's `permissionModeCap`.
 
-  Approval rules, your hooks, the plugins' observers and the sandbox apply whatever the role says. Plan mode still keeps only the read-only tools among those the role keeps.
+  Approval rules, your hooks, the plugins' observers and the sandbox apply whatever the role says. Planning preserves the tools the role allows.
 
 The session keeps all this in its own record: editing or deleting the role file later changes no session that has it (a restart keeps it too), until you choose the role again. A [sub-agent or side conversation](/docs/sessions#children) is never wider than its parent's role, and a fork keeps its source's.
 

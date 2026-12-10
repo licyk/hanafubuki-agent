@@ -93,6 +93,7 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                                               |
 | `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel`                   |
 | `session/prompt`                                                  | `sessionId`, `contentBlocks`, `timeZone?`                             | `turnId`, `generation`                                                                                     |
+| `session/implement-plan`                                          | `sessionId`, `generation`, `revision`, `messageId`, `target`          | `sessionId`, `turnId`, `generation`                                                                        |
 | `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                                         |
 | `session/cancel`                                                  | `sessionId`, `turn?`                                                  | —                                                                                                          |
 | `session/events`                                                  | `sessionId`, `fromSequence?`                                          | the event batch                                                                                            |
@@ -274,6 +275,8 @@ Three bounds are part of the tool, not of its configuration:
 ## The SDKs [#sdks]
 
 The Python and TypeScript SDKs use v2 for both stdio and private sockets. Session creation accepts a model, server workspace roots and an instructions file. An explicit SDK connection `cwd` supplies the default root for new sessions. Use `call(method, params)` for the other methods in the table. Closing a socket detaches the SDK. Closing stdio ends the dedicated child server.
+
+With an `implementablePlan` in the snapshot, Python can call `session.implement_plan(generation, revision, message_id, fresh=True)` and TypeScript can call `session.implementPlan(generation, revision, messageId, "fresh")`. Omit the last argument to continue in the current session. Use the returned `sessionId` and `turnId` to follow the implementation.
 
 Two thin clients, one for each language a host is likely written in. Both speak the same frames this page documents, so an application that outgrows them can drop to the protocol without rewriting.
 

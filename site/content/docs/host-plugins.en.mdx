@@ -189,7 +189,7 @@ A `ToolDescriptor` fixes the tool's model-visible spec and behaviour for the lif
 | `input_schema`    | a JSON Schema with `additionalProperties: false`; the kernel validates arguments against the whole schema                                                                             |
 | `exposure`        | `Direct`, `Deferred` (found through `search_tools`), `DirectModelOnly` or `Hidden`                                                                                                    |
 | `execution_class` | `ConcurrentRead` (runs beside other reads) or `Exclusive`                                                                                                                             |
-| `effect`          | `ReadOnly` (the only tools Plan mode offers) or `Mutating`                                                                                                                            |
+| `effect`          | `ReadOnly` or `Mutating`                                                                                                                                                              |
 | `action`          | the activity action an interface labels the tool's activity by; an unknown one gets the generic label                                                                                 |
 | `memory_effect`   | whether invoking the tool stops the session contributing to memory (`PollutesContribution` for external content)                                                                      |
 | `timeout`         | the bound on `invoke`; `None` takes the turn's tool idle timeout (10 min). The approval wait does not count, nor does the permission check, which has the plugin call deadline (10 s) |

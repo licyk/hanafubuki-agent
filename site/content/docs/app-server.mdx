@@ -93,6 +93,7 @@ hanafubuki-agent daemon restart
 | `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                             |
 | `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel` |
 | `session/prompt`                                                  | `sessionId`、`contentBlocks`、`timeZone?`                             | `turnId`、`generation`                                                                   |
+| `session/implement-plan`                                          | `sessionId`、`generation`、`revision`、`messageId`、`target`          | `sessionId`、`turnId`、`generation`                                                      |
 | `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                       |
 | `session/cancel`                                                  | `sessionId`, `turn?`                                                  | —                                                                                        |
 | `session/events`                                                  | `sessionId`、`fromSequence?`                                          | 事件批次                                                                                 |
@@ -274,6 +275,8 @@ token = "…"
 ## SDK [#sdks]
 
 Python 和 TypeScript SDK 在 stdio 与私有 socket 上均使用 v2。创建会话时可传入模型、服务器工作区根目录和指令文件。连接时显式指定的 `cwd` 用作新会话的默认工作目录。表中其余方法可通过 `call(method, params)` 调用。关闭 socket 会断开 SDK，关闭 stdio 会结束专用子服务进程。
+
+当快照含有 `implementablePlan` 时，Python 可以调用 `session.implement_plan(generation, revision, message_id, fresh=True)`，TypeScript 可以调用 `session.implementPlan(generation, revision, messageId, "fresh")`。省略最后一个参数即可在原会话实施。用返回的 `sessionId` 和 `turnId` 跟进实施回合。
 
 两个薄客户端，各对应宿主最可能使用的一种语言。它们说的是本页记录的同一套帧，所以长到需要越过它们的应用可以直接落到协议上，而不必重写。
 

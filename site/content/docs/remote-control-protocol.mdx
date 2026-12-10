@@ -39,6 +39,8 @@ icon: Radio
 
 ## 客户端做什么 [#client]
 
+实施提案时，从会话快照取 `implementablePlan` 作为 `messageId`，取 `id` 作为 `sessionId`，连同原快照的 `generation` 和 `revision` 发给 `session/implement-plan`。`target` 取 `current` 或 `fresh`。通过普通事件流跟踪返回的会话和回合。如果新会话已经创建但回合启动失败，错误通过 `data.sessionId` 返回新会话 ID。
+
 - **连接并初始化。** 连接以 `initialize` 开场，声明 `capabilities.approvalRequests` 与 `capabilities.userQuestions`——这两个都不是配置项：各自表示「客户端是否被装配了一个背后有人的回答者」。`RejectAll` 决策器说自己不回答审批，于是对端在本地就拒绝；`DismissAll` 说自己不回答问题，因为没人回答的问题会取消对端整个回合。凭据走在握手的 `Authorization: Bearer` 头里。
 - **发提示。** `session/prompt` 回答的是回执（`turnId`、`generation`）；回合通过 `session.event` 报告，那就是 `exec --json` 写的同一个事件。
 - **回答审批。** `approval/request` 是服务端发出的请求；客户端以自己的 `approval/answer` 作答，携带 `allow_once`、`allow_for_session` 或 `deny`。没有 decider 的审批一律**拒绝**，绝不授予，所以无人值守的客户端不会因为省略而批准任何事。读不懂的请求同样被拒，不会被当成授权。

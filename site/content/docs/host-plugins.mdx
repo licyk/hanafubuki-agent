@@ -189,7 +189,7 @@ impl AgentToolHandler for AppInfoTool {
 | `input_schema`    | JSON Schema，`additionalProperties: false`；内核按完整 schema 校验参数                                                   |
 | `exposure`        | `Direct`、`Deferred`（通过 `search_tools` 找到）、`DirectModelOnly` 或 `Hidden`                                          |
 | `execution_class` | `ConcurrentRead`（与其他读取同时运行）或 `Exclusive`                                                                     |
-| `effect`          | `ReadOnly`（计划模式只提供这类工具）或 `Mutating`                                                                        |
+| `effect`          | `ReadOnly`或 `Mutating`                                                                                                  |
 | `action`          | 活动动作，界面用它给工具活动加标签；未知的动作显示通用标签                                                               |
 | `memory_effect`   | 调用工具时是否让会话停止贡献记忆（外部内容用 `PollutesContribution`）                                                    |
 | `timeout`         | `invoke` 的上限；`None` 取轮次的工具空闲超时（10 分钟）。审批等待不计入，权限检查也不计入，它受插件调用期限（10 秒）约束 |

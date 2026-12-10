@@ -117,7 +117,7 @@ hanafubuki-agent skills remove user:release-notes
 
 所有发现的 Skill 默认启用。停用的 Skill 不会出现在模型看到的目录中。
 
-- 让模型帮你做：例如“停用 release-notes 这个 Skill”。模型会调用 `disable_skill`（或 `enable_skill`），这类操作**总是询问你**，在任何权限模式下都需要你确认，计划模式下不可用。
+- 让模型帮你做：例如“停用 release-notes 这个 Skill”。模型会调用 `disable_skill`（或 `enable_skill`），这类操作**总是询问你**，在任何权限模式下都需要你确认，计划模式下也一样。
 - 或者编辑数据目录的 `skills/state.json`，在其中的 `disabled` 列表中加入或去掉 Skill 的 ID。
 
 在终端界面打开 `/skills`，选择 Skill，修改 **Enabled**，表单会保存改动。这是直接的设置操作，不需要模型调用工具。独立的 `skills` CLI 没有 enable/disable 子命令。

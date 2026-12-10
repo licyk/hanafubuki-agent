@@ -117,7 +117,7 @@ Only resources listed in the turn's catalog can be read this way. A resource pat
 
 Every Skill found is on by default. A Skill that is turned off is left out of the catalog the model sees.
 
-- Ask the model: "turn off the release-notes Skill", say. It calls `disable_skill` (or `enable_skill`), which **always asks you**, whatever the permission mode, and is not available in plan mode.
+- Ask the model: "turn off the release-notes Skill", say. It calls `disable_skill` (or `enable_skill`), which **always asks you**, in both collaboration modes at every permission setting.
 - Or edit `skills/state.json` in the data directory, adding the Skill's id to its `disabled` list or removing it.
 
 In the terminal interface, open `/skills`, select the Skill, change **Enabled**; the form saves the change. This is a direct settings action and does not require a model tool call. The standalone `skills` CLI has no enable/disable subcommand.

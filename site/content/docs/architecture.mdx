@@ -98,7 +98,7 @@ Agent 是一个**内核**（`hanafubuki-agent-kernel`），拥有会话、轮次
 
 ### 每个步骤的计划 [#a-plan-per-step]
 
-每个采样步骤构建一个不可变的 `AgentToolPlan`：内核的核心工具（`new_context`、`update_plan`、`request_user_input`、支持异步提问的顶层轮次的 `request_user_input_async`，会话的压缩策略为 `hierarchical` 时还有五个压缩工具），注册的工具（每个处理器对这一步的 `availability`），每个工具源为这一步提供的工具，以及有工具被延迟时的 `search_tools` 和 `list_tools`。随后会话的能力范围排除它不允许的每个插件工具，它关闭的插件的工具源不会被询问；被排除的工具与未知工具一样不存在，也不算遗漏（[能力范围](/docs/plugin-rules#capability-scope)）。内核自己的工具和工具发现工具从不被排除。计划同时冻结该步骤的审批规则快照和工具源的计划租约；调用针对宣告它的那个计划运行，租约让工具规划时依赖的东西（例如一个 MCP 连接）存活到步骤结束。计划模式只在范围保留的工具中保留 `ReadOnly` 工具、`request_user_input` 和压缩工具。
+每个采样步骤构建一个不可变的 `AgentToolPlan`：内核的核心工具（`new_context`、`update_plan`、`request_user_input`、支持异步提问的顶层轮次的 `request_user_input_async`，会话的压缩策略为 `hierarchical` 时还有五个压缩工具），注册的工具（每个处理器对这一步的 `availability`），每个工具源为这一步提供的工具，以及有工具被延迟时的 `search_tools` 和 `list_tools`。随后会话的能力范围排除它不允许的每个插件工具，它关闭的插件的工具源不会被询问；被排除的工具与未知工具一样不存在，也不算遗漏（[能力范围](/docs/plugin-rules#capability-scope)）。内核自己的工具和工具发现工具从不被排除。计划同时冻结该步骤的审批规则快照和工具源的计划租约；调用针对宣告它的那个计划运行，租约让工具规划时依赖的东西（例如一个 MCP 连接）存活到步骤结束。Plan 与 Default 共用这份目录。内核在执行时单独检查内置 `update_plan`。
 
 ### 线路上的名字 [#names-on-the-wire]
 
@@ -297,7 +297,7 @@ Agent 对它访问的每个模型所知道的内容，是内核的 `ModelMetadat
 - **Skill 根目录**：清单的 `skills`（否则是 `skills/`），以及（Agent Plugins 除外）由它的命令转换成的 Skill。它们的 ID 是 `plugin:<plugin>@<marketplace>:<路径>`，名称是 `<清单名称>:<名称>`，与 Codex 的命名相同（[Skill 从哪里来](/docs/skills#sources)）。Agent Plugins 包的 Skill 是其根目录的直接子目录。
 - **包拥有的 MCP 服务器**（[插件的服务器](/docs/mcp#plugin-servers)）：`.mcp.json`（或清单的 `mcpServers`）或 Agent Plugins 的 `mcp.json`，从不写入 `mcp.toml`，由 `[plugins."p@m".mcpServers]` 限制，与用户的服务器在同一套监管下运行。同名时用户的服务器优先，其次是键的顺序中第一个包；让出的服务器记为该包的问题。
 - **钩子来源**，排在用户和项目之后（`HookSource::Plugin`），凭定义和包的内容哈希被信任，每次运行前再次检查（[插件的钩子](/docs/configuration#hooks-plugins)）。与 Codex 相同，Agent Plugins 包的钩子从不运行。
-- **角色**（`packages/roles.rs`）：清单的 `agents`（没有时是 `agents/`）。本项目格式的包中是角色文件，由配置的角色读取器读取；Claude Code 包中是代理文件，由 packages crate 读取（`read_claude_agents`：frontmatter 逐键读取，Claude 工具名按固定对照表映射，一个不含任何我们工具的 `tools` 不允许任何工具，`disallowedTools` 作为禁止列表，`permissionMode` 作为权限模式上限，`plan` 还禁止计划模式去掉的写入类工具）；Codex、Cursor 或 Agent Plugins 包没有角色。每个角色以 `<插件>:<角色>` 命名，插件部分取自 id 中的插件名；同一插件名的两个包中，id 在前的保留它，另一个包的角色记为它的问题。角色目录把它们排在内置角色之上、用户的角色之下，和所有角色一样经过合并和收窄（[插件的角色](/docs/roles#plugins)）；读取时略去的内容是该包的问题。
+- **角色**（`packages/roles.rs`）：清单的 `agents`（没有时是 `agents/`）。本项目格式的包中是角色文件，由配置的角色读取器读取；Claude Code 包中是代理文件，由 packages crate 读取（`read_claude_agents`：frontmatter 逐键读取，Claude 工具名按固定对照表映射，一个不含任何我们工具的 `tools` 不允许任何工具，`disallowedTools` 作为禁止列表，`permissionMode` 作为权限模式上限，`plan` 还禁止该导入角色限制的内置写入工具）；Codex、Cursor 或 Agent Plugins 包没有角色。每个角色以 `<插件>:<角色>` 命名，插件部分取自 id 中的插件名；同一插件名的两个包中，id 在前的保留它，另一个包的角色记为它的问题。角色目录把它们排在内置角色之上、用户的角色之下，和所有角色一样经过合并和收窄（[插件的角色](/docs/roles#plugins)）；读取时略去的内容是该包的问题。
 
 读不了的包，或包中读不了的组件，记为该包的问题；其他包照常加载。这一组包在构建 Agent 时加载（MCP 服务器随启动连接），并由 `reload_packages` 重新加载：门面在每次写入设置和 `mcp.toml` 之后运行它，每个生命周期调用也在变更后运行它；它替换 Skill 根目录和钩子来源，只连接或断开有变化的 MCP 服务器，并带着包的角色重建角色目录，无需重启。`packages()` 列出每个已安装的包及其版本、格式、启用状态、内容和问题（`AgentPackageStatus`）。
 
@@ -335,7 +335,7 @@ Agent 对它访问的每个模型所知道的内容，是内核的 `ModelMetadat
 `McpManager`（`hanafubuki-agent-mcp`）拥有连接（stdio 与 Streamable HTTP 传输、OAuth、工具目录、存活检测、重连、租约）；`mcp` 插件只是它之上的工具源加三个资源工具。每个步骤，工具源绑定已连接服务器的目录（作为计划租约），为每个目录条目提供一个工具。
 
 - **目录逐个工具构建**，一个坏工具只损失它自己；名字按字符清理为 `[A-Za-z0-9_-]`。
-- **注解是提示，不是授权。** `readOnlyHint` 且不带 `destructiveHint: true` 的工具是 `ConcurrentRead`、`ReadOnly`（计划模式可用）；其余都是 `Exclusive`、`Mutating`。审批只读服务器或工具的策略和破坏性提示，缺失的提示视为破坏性的。
+- **注解是提示，不是授权。** `readOnlyHint` 且不带 `destructiveHint: true` 的工具是 `ConcurrentRead`、`ReadOnly`；其余都是 `Exclusive`、`Mutating`。审批只读服务器或工具的策略和破坏性提示，缺失的提示视为破坏性的。
 - **存活与重连。** 服务器一侧结束连接时，服务器变为 `Failed` 并附原因，它的条目退役（工具离开下一个计划），管理器按重启策略用打开时的配置和密钥重新连接它。
 - **连接就是目录修订。** 步骤保留它规划时的连接；过期的调用只能是因为连接已关闭，这时返回 `McpError::CatalogChanged`，不请求审批，模型重新搜索或重试。用计数器会让被用户刷新退役、但仍在运行的连接上的调用失败，破坏“步骤保留它的连接”的保证。
 - **每台服务器一个故障所有者，而不是每台服务器一个子 fiber。** 命名的子 fiber 会以宿主故障处理器不认识的名字出故障，只被记录而不被停止，于是每次调用都再 panic 一次；未命名的子 fiber 以 `mcp` 的名义出故障，停止整个插件。在调用处捕获就能隔离到服务器，而所有服务器本来就共享一个进程。
