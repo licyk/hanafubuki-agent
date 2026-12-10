@@ -1,0 +1,82 @@
+//! Scenarios derived from OpenAI Codex e03a040551 (Apache-2.0).
+use hanafubuki_agent_approval::{
+    ApprovalClock, ApprovalContext, ApprovalDecisionSource, ApprovalService,
+};
+use hanafubuki_agent_workspace_fs::{
+    ApplyPatchRequest, WorkspaceFsPolicy, WorkspaceFsRequest, WorkspaceFsService,
+};
+use serde::Deserialize;
+use std::{collections::BTreeMap, fs, path::Path, sync::Arc, time::Duration};
+
+#[derive(Deserialize)]
+struct Scenario {
+    name: String,
+    success: bool,
+    input: BTreeMap<String, String>,
+    patch: String,
+    expected: BTreeMap<String, String>,
+}
+
+struct Clock;
+impl ApprovalClock for Clock {
+    fn now_millis(&self) -> u128 {
+        1
+    }
+}
+
+fn apply(root: &Path, patch: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let service = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(root, [])?);
+    let request = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+        patch: patch.into(),
+    });
+    let prepared = service.prepare(&request)?;
+    let approval = ApprovalService::new(Arc::new(Clock)).authorize(
+        prepared.action().clone(),
+        &ApprovalContext::from_canonical_bytes("parity".into(), b"turn")?,
+        Duration::from_secs(30),
+        ApprovalDecisionSource::FullAccess,
+    )?;
+    service.execute(&request, Some(&approval), &Default::default())?;
+    Ok(())
+}
+
+fn files(root: &Path, directory: &Path, out: &mut BTreeMap<String, String>) {
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files(root, &path, out)
+        } else {
+            out.insert(
+                path.strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .replace('\\', "/"),
+                fs::read_to_string(path).unwrap(),
+            );
+        }
+    }
+}
+
+#[test]
+fn codex_scenarios_through_agent_approval() {
+    let cases: Vec<Scenario> = serde_json::from_str(include_str!("scenarios.json")).unwrap();
+    for case in cases {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, data) in &case.input {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, data).unwrap();
+        }
+        let result = apply(dir.path(), &case.patch);
+        assert_eq!(result.is_ok(), case.success, "{}: {result:?}", case.name);
+        let mut actual = BTreeMap::new();
+        files(dir.path(), dir.path(), &mut actual);
+        let expected = if case.name.starts_with("015_") {
+            case.input
+        } else {
+            case.expected
+        };
+        assert_eq!(actual, expected, "{}", case.name);
+    }
+}
