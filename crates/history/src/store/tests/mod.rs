@@ -92,6 +92,7 @@ fn item(id: u64, revision: u64, text: &str) -> AgentHistoryItem {
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content: ConversationItem::UserMessage {
             text: text.to_string(),
             images: Vec::new(),
@@ -108,6 +109,7 @@ fn turn_start(id: u64, turn_id: u64) -> AgentHistoryItem {
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content: ConversationItem::TurnStart {
             turn_id: AgentTurnId::new(turn_id),
         },
@@ -127,6 +129,7 @@ fn truncated_tool_output(
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+            turn_final_answer_message_id: None,
         content: ConversationItem::ToolOutput {
             call_id: "large-output-call".to_string(),
             origin: Default::default(),

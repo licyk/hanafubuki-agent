@@ -374,6 +374,7 @@ fn stable_history_item_identity_is_independent_from_conversation_payload() {
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content: ConversationItem::UserMessage {
             text: "hello".to_string(),
             images: Vec::new(),

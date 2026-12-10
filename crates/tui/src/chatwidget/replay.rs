@@ -32,6 +32,8 @@ impl ChatWidget {
         self.reset_async_questions();
         self.user_shell = false;
         self.sync_pending_input();
+        self.replay_turns.borrow_mut().clear();
+        self.turn_tools = None;
         self.running_tools.clear();
         self.executing_tools.clear();
         for (call_id, cell) in std::mem::take(&mut self.awaiting_display) {
@@ -146,6 +148,17 @@ impl ChatWidget {
                 }
             }
             match item {
+                ReplayedItem::FinalAnswer { source, turn } => {
+                    let state = self
+                        .replay_turns
+                        .borrow_mut()
+                        .entry((source, turn))
+                        .or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()))
+                        .clone();
+                    if let Some(summary) = state.finish() {
+                        cells.push(Box::new(summary));
+                    }
+                }
                 ReplayedItem::User {
                     text,
                     images,
@@ -182,14 +195,41 @@ impl ChatWidget {
                     history_cell::ProposedPlanCell::new(text, self.directory.clone()),
                 )),
                 ReplayedItem::Tool {
+                    turn,
                     call_id,
                     name,
                     subject,
                     is_error,
                     display,
                 } => {
+                    let edit = matches!(name.as_str(), "apply_patch" | "move_path" | "delete_path");
                     let mut cell = history_cell::new_tool_call(call_id.clone(), name, subject)
                         .with_grouping(self.preferences.group_tool_calls);
+                    if let Some(key) = turn {
+                        let state = self
+                            .replay_turns
+                            .borrow_mut()
+                            .entry(key)
+                            .or_insert_with(|| {
+                                history_cell::TurnTools::new(self.fold_enabled.clone())
+                            })
+                            .clone();
+                        state.add(edit);
+                        if is_error {
+                            state.failed();
+                        }
+                        cell.turn = Some(state.clone());
+                        if tool_group.as_ref().is_some_and(|group| {
+                            group
+                                .turn
+                                .as_ref()
+                                .is_none_or(|old| !std::sync::Arc::ptr_eq(old, &state))
+                        }) {
+                            if let Some(group) = tool_group.take() {
+                                cells.push(Box::new(group));
+                            }
+                        }
+                    }
                     cell.complete(&call_id, is_error);
                     cell.show(
                         &call_id,

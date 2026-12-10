@@ -186,6 +186,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
                 starts_turn: true,
             },
             ReplayedItem::Tool {
+                turn: None,
                 call_id: "call-1".to_string(),
                 name: "exec_command".to_string(),
                 subject: Some("git diff --stat".to_string()),

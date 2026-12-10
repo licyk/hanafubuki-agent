@@ -67,9 +67,16 @@ pub enum AgentTranscriptEntry {
     },
     /// An assistant message's markdown.
     Assistant(String),
+    /// A committed final answer, for the tool disclosure spanning this turn.
+    FinalAnswer {
+        source: u64,
+        turn: u64,
+    },
     /// A proposed plan's markdown.
     Plan(String),
     Tool {
+        #[serde(default)]
+        turn: Option<(u64, u64)>,
         call_id: String,
         name: String,
         subject: Option<String>,

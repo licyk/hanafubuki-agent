@@ -69,6 +69,7 @@ const CLOCK_COLUMNS: usize = 14;
 pub(crate) struct ToolCallCell {
     calls: Vec<ToolCall>,
     compact: bool,
+    pub(crate) turn: Option<std::sync::Arc<super::TurnTools>>,
 }
 
 #[derive(Debug)]
@@ -102,6 +103,7 @@ pub(crate) fn new_tool_call(
 ) -> ToolCallCell {
     ToolCallCell {
         compact: false,
+        turn: None,
         calls: vec![ToolCall {
             call_id,
             name,
@@ -321,6 +323,9 @@ impl ToolCallCell {
 }
 
 impl HistoryCell for ToolCallCell {
+    fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
+        self.turn.clone()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.lines(width, Extent::new(width, false))
     }

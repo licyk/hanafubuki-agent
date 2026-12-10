@@ -88,6 +88,7 @@ fn startup_marks_inflight_compaction_failed_without_replacing_display_history() 
             logical_segment: 0,
             logical_order: index as u64,
             turn_working_millis: None,
+            turn_final_answer_message_id: None,
             content: serde_json::from_value(content).unwrap(),
         })
         .collect::<Vec<_>>();
@@ -154,6 +155,7 @@ fn completed_compaction_with_backfilled_prefill_tokens_reloads() {
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content: ConversationItem::CompactionSummary {
             summary: "compacted".to_string(),
             source_revision: hanafubuki_agent_kernel::AgentRevision::new(1311),

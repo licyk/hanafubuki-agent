@@ -91,6 +91,8 @@ pub struct AgentHistoryItem {
     /// Milliseconds spent processing this item's turn. Present only on the
     /// final durable display item after that turn reaches a terminal phase.
     pub turn_working_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_final_answer_message_id: Option<AgentMessageId>,
     pub content: ConversationItem,
 }
 

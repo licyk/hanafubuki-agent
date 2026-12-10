@@ -43,6 +43,9 @@ impl<C: HistoryCell> LiveCell<C> {
 }
 
 impl<C: HistoryCell> HistoryCell for LiveCell<C> {
+    fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
+        self.cell().tool_turn()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.cell().display_lines(width)
     }

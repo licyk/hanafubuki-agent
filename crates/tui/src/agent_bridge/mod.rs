@@ -134,7 +134,10 @@ pub(crate) enum TurnUpdate {
     /// The turn's thinking time, for the status line.
     Reasoning(AgentReasoningSnapshot),
     MessageDelta(String),
+    #[cfg(test)]
     MessageCompleted,
+    AssistantPhase(hanafubuki_agent_session_types::AgentMessageId, bool, bool),
+    CompletedAnswer(hanafubuki_agent_session_types::AgentMessageId),
     PlanDelta(String),
     PlanCompleted,
     PatchPreview {

@@ -94,7 +94,20 @@ impl AgentBridge {
             },
             AgentEventKind::ReasoningUpdated { reasoning } => TurnUpdate::Reasoning(reasoning),
             AgentEventKind::AssistantTextDelta { delta, .. } => TurnUpdate::MessageDelta(delta),
-            AgentEventKind::AssistantMessageCompleted { .. } => TurnUpdate::MessageCompleted,
+            AgentEventKind::AssistantMessageStarted {
+                message_id, phase, ..
+            } => TurnUpdate::AssistantPhase(
+                message_id,
+                phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer),
+                false,
+            ),
+            AgentEventKind::AssistantMessageCompleted { message_id, phase } => {
+                TurnUpdate::AssistantPhase(
+                    message_id,
+                    phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer),
+                    true,
+                )
+            }
             AgentEventKind::ProposedPlanDelta { delta, .. } => TurnUpdate::PlanDelta(delta),
             AgentEventKind::ProposedPlanCompleted { .. } => TurnUpdate::PlanCompleted,
             AgentEventKind::ToolInputPreview {
@@ -208,6 +221,12 @@ impl AgentBridge {
             } => TurnUpdate::Retry(format!(
                 "Reconnecting {current_retry}/{maximum_retries}: {reason}"
             )),
+            AgentEventKind::TurnCompleted {
+                final_answer_message_id: Some(id),
+            } => {
+                self.ended(TurnEnd::Completed);
+                TurnUpdate::CompletedAnswer(id)
+            }
             AgentEventKind::TurnCompleted { .. } => self.ended(TurnEnd::Completed),
             AgentEventKind::TurnCancelled {
                 reason: AgentTurnTerminalReason::UserInterrupted,

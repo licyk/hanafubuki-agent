@@ -83,6 +83,11 @@ pub(crate) struct ChatWidget {
     bottom_pane: BottomPane,
     /// The tool calls that run, in the order they started, by call id with
     /// their entries.
+    fold_enabled: Arc<std::sync::atomic::AtomicBool>,
+    turn_tools: Option<Arc<history_cell::TurnTools>>,
+    replay_turns:
+        std::cell::RefCell<std::collections::HashMap<(u64, u64), Arc<history_cell::TurnTools>>>,
+    assistant_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
     running_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     executing_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     /// The calls that finished and wait for what they show
@@ -171,6 +176,10 @@ impl ChatWidget {
             app_event_tx,
             frame_requester,
             bottom_pane,
+            fold_enabled: Arc::new(true.into()),
+            turn_tools: None,
+            replay_turns: Default::default(),
+            assistant_message: None,
             running_tools: Vec::new(),
             executing_tools: Vec::new(),
             awaiting_display: Vec::new(),
@@ -398,6 +407,10 @@ impl ChatWidget {
 
     /// `[tui]` as the configuration resolves it after a change.
     pub(crate) fn set_preferences(&mut self, preferences: AgentTuiPreferences) {
+        self.fold_enabled.store(
+            preferences.collapse_turn_details,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.welcome.configure(&preferences);
         self.preferences = preferences;
     }

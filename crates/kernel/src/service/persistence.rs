@@ -310,6 +310,7 @@ pub(super) fn append_history_item(
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content,
     };
     mutable_history(record).push(Arc::new(item.clone()));
@@ -335,6 +336,7 @@ pub(super) fn settle_turn_working_time(
             "cannot settle working time for a non-terminal Agent turn".to_string(),
         ));
     }
+    let final_answer = turn.final_answer_message_id;
     let elapsed = u64::try_from(turn.updated_at.saturating_sub(turn.created_at)).map_err(|_| {
         AgentError::Persistence("Agent turn working time exceeds the durable u64 range".to_string())
     })?;
@@ -355,6 +357,7 @@ pub(super) fn settle_turn_working_time(
             .checked_add(1)
             .expect("Agent history item revision exhausted");
         durable.turn_working_millis = Some(elapsed);
+        durable.turn_final_answer_message_id = final_answer;
         durable.clone()
     };
     record

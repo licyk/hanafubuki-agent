@@ -305,6 +305,7 @@ fn valid_window_checkpoint() -> (
                 logical_segment: 0,
                 logical_order: 1,
                 turn_working_millis: None,
+                turn_final_answer_message_id: None,
                 content: ConversationItem::CompactionSummary {
                     summary: "summary".to_string(),
                     source_revision: AgentRevision::new(4),

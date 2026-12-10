@@ -67,6 +67,7 @@ fn transcript_serialization_hides_canonical_text_but_keeps_the_typed_plan() {
             logical_segment: 0,
             logical_order: 0,
             turn_working_millis: None,
+            turn_final_answer_message_id: None,
             content: plan_message(),
         }],
         older_cursor: None,
@@ -171,6 +172,7 @@ fn a_transcript_leaves_the_reasoning_sent_back_out() {
             logical_segment: 0,
             logical_order: 0,
             turn_working_millis: None,
+            turn_final_answer_message_id: None,
             content: reasoning(Some(
                 hanafubuki_agent_model_api::ModelReasoningReplay::ReasoningContent {
                     text: "Whole thought.".to_string(),

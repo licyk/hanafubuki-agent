@@ -185,6 +185,9 @@ impl TranscriptView {
         let width = self.area.width.max(1);
         let cell = cells.get(index)?;
         let mode = self.mode;
+        if !full_content && mode == HistoryRenderMode::Rich && self.tool_hidden(cell.as_ref()) {
+            return Some(Arc::new(TextLayout::new(Vec::new(), width)));
+        }
         let mut presentation = self.content_presentation(cell.as_ref(), full_content, mode);
         presentation.separated = (index > 0 || self.leading_separator)
             && !cell.is_stream_continuation()

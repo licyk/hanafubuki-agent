@@ -577,6 +577,7 @@ fn skill_and_mcp_runs_are_separate_and_replay_as_they_did_live() {
             tool_completed(&mut chat, id, "result");
             transcript(&events, &mut entries);
             replay.push(ReplayedItem::Tool {
+                turn: None,
                 call_id: id.into(),
                 name: name.into(),
                 subject: subject.map(str::to_string),
@@ -653,6 +654,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
             tool_completed(&mut chat, id, "full result");
             transcript(&events, &mut entries);
             replay.push(ReplayedItem::Tool {
+                turn: None,
                 call_id: id.into(),
                 name: name.into(),
                 subject: Some(subject.into()),
@@ -706,6 +708,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
 fn a_retired_tool_replays_with_its_recorded_name_and_output() {
     let (chat, _) = chat();
     let cells = chat.replayed_cells(vec![ReplayedItem::Tool {
+        turn: None,
         call_id: "old-list".into(),
         name: "list_tool".into(),
         subject: None,
@@ -725,6 +728,7 @@ fn a_replayed_run_of_exploring_calls_is_one_entry_as_it_was_live() {
     let (mut chat, events) = chat();
     drain(&events);
     let tool = |call_id: &str, name: &str, subject: &str| ReplayedItem::Tool {
+        turn: None,
         call_id: call_id.to_string(),
         name: name.to_string(),
         subject: Some(subject.to_string()),

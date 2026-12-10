@@ -95,9 +95,15 @@ impl TranscriptView {
         self.disclosure.focused = None;
     }
 
+    pub(super) fn tool_hidden(&self, cell: &dyn HistoryCell) -> bool {
+        cell.tool_turn()
+            .is_some_and(|turn| turn.active() && !self.disclosure.expanded.contains(&turn.id))
+    }
+
     fn activity_ids(&self, cells: &[Arc<dyn HistoryCell>], index: usize) -> Vec<String> {
         cells
             .get(index)
+            .filter(|cell| !self.tool_hidden(cell.as_ref()))
             .map(|cell| cell.activity_ids())
             .unwrap_or_default()
     }

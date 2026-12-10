@@ -30,6 +30,7 @@ async fn startup_repairs_an_unmatched_tool_call_in_an_already_failed_turn() {
         logical_segment: 0,
         logical_order: 0,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content: serde_json::from_value(json!({
             "type": "tool_call",
             "callId": "legacy-unmatched-call",

@@ -54,6 +54,16 @@ impl ChatWidget {
             } => self.on_reasoning_completed(reasoning_id, duration_millis),
             TurnUpdate::Reasoning(reasoning) => self.bottom_pane.update_reasoning(&reasoning),
             TurnUpdate::MessageDelta(delta) => self.on_message_delta(delta),
+            TurnUpdate::AssistantPhase(id,is_final,completed)=>{
+                self.assistant_message=Some(id);
+                if is_final {self.finish_turn_tools();}
+                if completed{self.finish_message();}
+            }
+            TurnUpdate::CompletedAnswer(id)=>{
+                if self.assistant_message==Some(id){self.finish_turn_tools();}
+                self.on_turn_ended(TurnEnd::Completed);
+            }
+            #[cfg(test)]
             TurnUpdate::MessageCompleted => self.finish_message(),
             TurnUpdate::PlanDelta(delta) => self.on_plan_delta(delta),
             TurnUpdate::PlanCompleted => self.finish_plan(),
@@ -162,7 +172,16 @@ impl ChatWidget {
         }
     }
 
+    fn finish_turn_tools(&mut self) {
+        if self.running_tools.is_empty() && self.executing_tools.is_empty() {
+            if let Some(summary) = self.turn_tools.as_ref().and_then(|turn| turn.finish()) {
+                self.add_to_history(summary);
+            }
+        }
+    }
     pub(super) fn on_task_started(&mut self) {
+        self.turn_tools = None;
+        self.assistant_message = None;
         self.welcome.dismiss();
         self.bottom_pane.clear_quit_shortcut_hint();
         self.quit_shortcut_expires_at = None;
@@ -254,10 +273,21 @@ impl ChatWidget {
             .flatten();
         self.restore_working_status();
 
-        let mut call = history_cell::new_tool_call(call_id.clone(), name, subject)
+        let mut call = history_cell::new_tool_call(call_id.clone(), name.clone(), subject)
             .with_grouping(self.preferences.group_tool_calls);
         if user_shell {
             call = call.typed_by_user();
+        }
+        if !user_shell {
+            let turn = self
+                .turn_tools
+                .get_or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()));
+            turn.reopen();
+            turn.add(matches!(
+                name.as_str(),
+                "apply_patch" | "move_path" | "delete_path"
+            ));
+            call.turn = Some(turn.clone());
         }
         let group = call.group();
         if let Some((_, entry)) = taken {
@@ -338,6 +368,11 @@ impl ChatWidget {
                 cell
             }
         };
+        if is_error {
+            if let Some(turn) = cell.cell().turn.as_ref() {
+                turn.failed()
+            }
+        }
         cell.update(|cell| cell.complete(&call_id, is_error));
         self.awaiting_display.push((call_id, cell));
     }
@@ -381,6 +416,11 @@ impl ChatWidget {
     }
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
+        if !matches!(end, TurnEnd::Completed) {
+            if let Some(turn) = &self.turn_tools {
+                turn.reopen()
+            }
+        }
         self.finish_message();
         self.finish_patch_preview();
         // A turn that failed mid-stream sends no completion: its thinking

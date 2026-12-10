@@ -16,6 +16,8 @@ mod reports;
 mod status;
 mod thinking;
 mod tool;
+mod turn_tools;
+pub(crate) use turn_tools::TurnTools;
 mod work;
 pub(crate) use work::WorkCell;
 
@@ -103,6 +105,10 @@ pub(crate) fn raw_lines_from_source(source: &str) -> Vec<Line<'static>> {
 /// An entry of the conversation, rendered at a width.
 pub(crate) trait HistoryCell: std::fmt::Debug + Send + Sync + Any {
     fn display_lines(&self, width: u16) -> Vec<Line<'static>>;
+
+    fn tool_turn(&self) -> Option<Arc<TurnTools>> {
+        None
+    }
 
     /// The cell's text as plain, unwrapped lines, for the raw presentation.
     fn raw_lines(&self) -> Vec<Line<'static>>;

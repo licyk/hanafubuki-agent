@@ -9,6 +9,7 @@ fn item(content: ConversationItem, id: u64) -> crate::AgentHistoryItem {
         logical_segment: 0,
         logical_order: id,
         turn_working_millis: None,
+        turn_final_answer_message_id: None,
         content,
     }
 }

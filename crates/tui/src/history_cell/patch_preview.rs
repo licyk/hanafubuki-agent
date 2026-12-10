@@ -140,6 +140,9 @@ impl PatchPreviewCell {
 }
 
 impl HistoryCell for PatchPreviewCell {
+    fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
+        self.call.as_ref().and_then(|call| call.tool_turn())
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         if let Some(call) = &self.call {
             return call.cell().display_lines(width);

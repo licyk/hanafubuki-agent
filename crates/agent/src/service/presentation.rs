@@ -49,6 +49,12 @@ impl AgentApplicationService {
         }
         for item in page.items.iter().rev() {
             let item_id = item.item_id.value();
+            let turn = item
+                .turn_id
+                .map(|turn| (item.source_session_id.value(), turn.value()));
+            if let (Some((source, turn)), Some(_)) = (turn, item.turn_final_answer_message_id) {
+                transcript.push(AgentTranscriptEntry::FinalAnswer { source, turn });
+            }
             match &item.content {
                 ConversationItem::UserMessage { text, images } => {
                     transcript.push(AgentTranscriptEntry::User {
@@ -143,6 +149,7 @@ impl AgentApplicationService {
                         }
                     };
                     transcript.push(AgentTranscriptEntry::Tool {
+                        turn,
                         call_id: call_id.clone(),
                         name: crate::flattened_tool_call_name(namespace.as_deref(), name)
                             .into_owned(),
