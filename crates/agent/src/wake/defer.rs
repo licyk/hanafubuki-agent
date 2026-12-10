@@ -9,7 +9,10 @@ use parking_lot::Mutex;
 use super::{Signals, Wakes};
 
 #[derive(Clone, Default)]
-pub(crate) struct DeferredWakes(Arc<Mutex<BTreeMap<AgentSessionId, usize>>>);
+pub(crate) struct DeferredWakes(
+    Arc<Mutex<BTreeMap<AgentSessionId, usize>>>,
+    tokio::sync::watch::Sender<()>,
+);
 
 pub(crate) struct ResumeWakes {
     session: AgentSessionId,
@@ -27,6 +30,15 @@ impl Wakes {
         }
     }
 
+    pub(crate) async fn wait_for_deferral(&self, session: AgentSessionId) {
+        let mut changes = self.deferred.1.subscribe();
+        while self.is_deferred(session) {
+            if changes.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     pub(crate) fn is_deferred(&self, session: AgentSessionId) -> bool {
         self.deferred.0.lock().contains_key(&session)
     }
@@ -39,6 +51,7 @@ impl Drop for ResumeWakes {
             *count -= 1;
             if *count == 0 {
                 deferred.remove(&self.session);
+                self.deferred.1.send_replace(());
                 self.signals.signal(self.session);
             }
         }

@@ -418,6 +418,10 @@ impl AgentApplicationService {
                 return Err(AgentError::Persistence(error));
             }
         }
-        self.core.complete_session_deletion_confirmed(prepared)
+        let deleted = self.core.complete_session_deletion_confirmed(prepared)?;
+        for (member, _) in members {
+            self.inputs.forget_session(member);
+        }
+        Ok(deleted)
     }
 }

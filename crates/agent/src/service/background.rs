@@ -17,6 +17,7 @@ impl AgentApplicationService {
     /// Work a server must drain before releasing its runtime.
     pub fn has_active_work(&self) -> bool {
         self.wakes.runs.has_live_runs()
+            || self.inputs.active()
             || self.core.has_active_work()
             || (self.driver.wakes_on_background_tasks()
                 && self

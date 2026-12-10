@@ -119,27 +119,10 @@ impl AppServer {
     pub(super) async fn prompt(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionPromptParams = decode(params)?;
         let session_id = self.known(params.session_id)?;
-        let mut text = Vec::new();
-        let mut images = Vec::new();
-        for block in params.content_blocks {
-            match block {
-                ContentBlock::Text { text: value } => text.push(value),
-                ContentBlock::Image { image } => images.push(super::images::input(image)?),
-            }
-        }
         let sink = self.sink();
         let accepted = self
             .agent
-            .submit_turn_with_sink(
-                session_id,
-                AgentTurnRequest {
-                    text: text.join("\n"),
-                    images,
-                    skills: Vec::new(),
-                    host: Default::default(),
-                },
-                sink,
-            )
+            .submit_turn_with_sink(session_id, message(params.content_blocks)?, sink)
             .await
             .map_err(RpcError::internal)?;
         self.status(params.session_id, SessionStatus::Running);
@@ -193,4 +176,21 @@ impl AppServer {
         self.status(params.session_id, SessionStatus::Idle);
         Ok(Value::Object(serde_json::Map::new()))
     }
+}
+
+pub(super) fn message(blocks: Vec<ContentBlock>) -> Result<AgentTurnRequest, RpcError> {
+    let mut text = Vec::new();
+    let mut images = Vec::new();
+    for block in blocks {
+        match block {
+            ContentBlock::Text { text: value } => text.push(value),
+            ContentBlock::Image { image } => images.push(super::images::input(image)?),
+        }
+    }
+    Ok(AgentTurnRequest {
+        text: text.join("\n"),
+        images,
+        skills: Vec::new(),
+        host: Default::default(),
+    })
 }

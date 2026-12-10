@@ -51,7 +51,9 @@ pub use mcp::{
 mod plugins;
 pub use plugins::AgentPluginOverview;
 pub use plugins::AgentSettingsView;
+mod inputs;
 mod interface_state;
+pub use inputs::{AgentInputReceipt, AgentInputState, AgentInputTicket, AgentSubmittedInput};
 mod themes;
 pub use interface_state::{AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
 mod file_references;
@@ -152,6 +154,7 @@ pub struct AgentApplicationService {
     /// gets two.
     interface_storage: Arc<interface_state::InterfaceStorage>,
     side_conversations: Arc<parking_lot::Mutex<()>>,
+    inputs: Arc<inputs::InputQueues>,
     executions: AgentExecutionService,
     git_queries: hanafubuki_agent_worktree::GitQueries,
     skills: AgentSkillApplication,
@@ -519,6 +522,7 @@ impl AgentApplicationService {
                 storage_paths.root.clone(),
             )),
             side_conversations: Arc::new(parking_lot::Mutex::new(())),
+            inputs: Default::default(),
             git_queries: hanafubuki_agent_worktree::GitQueries::new(executor),
             executions,
             skills,

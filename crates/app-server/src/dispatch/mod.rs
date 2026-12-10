@@ -7,6 +7,7 @@
 
 mod background;
 mod images;
+mod inputs;
 mod manage;
 mod mention_search;
 mod queries;
@@ -229,6 +230,7 @@ impl AppServer {
             method::METHOD_FS_DIFF => self.workspace_diff(id.clone(), params),
             method::METHOD_BACKGROUND_CONTROL => self.control_task(id.clone(), params),
             method::METHOD_BACKGROUND_STOP_TERMINALS => self.stop_terminals(id.clone(), params),
+            method::METHOD_INPUT_SUBMIT => self.submit_input(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
             method::METHOD_SIDE_CLOSE => self.side_close(id.clone(), params),
             method::METHOD_SESSION_RECAP => self.recap(id.clone(), params),
@@ -292,6 +294,8 @@ impl AppServer {
             method::METHOD_SIDE_LIST => self.side_list(params),
             method::METHOD_SIDE_PROMPT => self.side_prompt(params),
             method::METHOD_SESSION_CREATE => self.create_session(params).await,
+            method::METHOD_INPUT_LIST => self.input_receipts(params),
+            method::METHOD_INPUT_RELEASE => self.release_input(params),
             method::METHOD_SESSION_PROMPT => self.prompt(params).await,
             method::METHOD_SESSION_STEER => self.steer(params).await,
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,

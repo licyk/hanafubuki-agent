@@ -63,3 +63,25 @@ impl Drop for ManagedTurnTaskGuard {
         self.service.inner.managed_turns_changed.notify_all();
     }
 }
+
+impl AgentService {
+    /// Wait for the current turn and compaction to finish committing before submitting queued work.
+    pub async fn wait_for_idle_session(&self, session: AgentSessionId) -> Result<(), AgentError> {
+        self.session(session)?
+            .wait_until(|record| {
+                let busy = record.status.persisting_revision.is_some()
+                    || record
+                        .runtime
+                        .turn
+                        .as_ref()
+                        .is_some_and(|turn| !turn.phase.is_terminal())
+                    || record
+                        .runtime
+                        .compaction
+                        .as_ref()
+                        .is_some_and(|op| !op.snapshot.status.is_terminal());
+                Ok((!busy).then_some(()))
+            })
+            .await
+    }
+}
