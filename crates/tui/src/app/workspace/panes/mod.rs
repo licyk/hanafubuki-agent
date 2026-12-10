@@ -226,7 +226,7 @@ impl Workspace {
                 hint(Action::HidePane)
             ),
         };
-        Line::from(format!(" {text} ").bold().cyan())
+        Line::from(format!(" {text} ").bold().fg(crate::style::accent_color()))
     }
 
     pub(super) fn set_side_width(&mut self, total: u16, width: i32) {
@@ -285,7 +285,7 @@ pub(crate) fn paint_chrome(buf: &mut Buffer, layout: &PaneLayout, dragging: bool
     }
     if let Some(divider) = layout.divider {
         let style = if dragging {
-            Style::new().cyan()
+            Style::new().fg(crate::style::accent_color())
         } else {
             Style::new().dim()
         };
@@ -297,7 +297,12 @@ pub(crate) fn paint_chrome(buf: &mut Buffer, layout: &PaneLayout, dragging: bool
         Clear.render(hud, buf);
         let lines: Vec<Line<'static>> = hud_entries()
             .into_iter()
-            .map(|(keys, label)| Line::from(vec![format!(" {keys:<6} ").cyan(), label.into()]))
+            .map(|(keys, label)| {
+                Line::from(vec![
+                    format!(" {keys:<6} ").fg(crate::style::accent_color()),
+                    label.into(),
+                ])
+            })
             .collect();
         Paragraph::new(lines)
             .block(

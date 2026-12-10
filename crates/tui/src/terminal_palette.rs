@@ -28,6 +28,28 @@ pub(crate) fn stdout_color_level() -> StdoutColorLevel {
     }
 }
 
+pub(crate) fn ui_color_context() -> (StdoutColorLevel, bool) {
+    let mut depth = stdout_color_level();
+    // Windows Terminal supports RGB even when it supplies no COLORTERM.
+    if std::env::var_os("WT_SESSION").is_some()
+        && std::env::var_os("NO_COLOR").is_none()
+        && std::env::var_os("FORCE_COLOR").is_none()
+    {
+        depth = StdoutColorLevel::TrueColor;
+    }
+    // The Agent doesn't probe OSC 11. Use the terminal's background hint
+    // when available, otherwise the default dark-background ramp.
+    let background = std::env::var("COLORFGBG")
+        .ok()
+        .and_then(|value| value.rsplit(';').next()?.parse::<u8>().ok());
+    let light_background = match background {
+        Some(index @ 16..) => crate::color::is_light(xterm_color(index)),
+        Some(7 | 11 | 15) => true,
+        _ => false,
+    };
+    (depth, light_background)
+}
+
 pub(crate) fn rgb_color((r, g, b): (u8, u8, u8)) -> Color {
     Color::Rgb(r, g, b)
 }

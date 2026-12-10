@@ -4,7 +4,6 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 // Note: Table-based layout previously used Constraint; the manual renderer
 // below no longer requires it.
-use ratatui::style::Color;
 use ratatui::style::Style;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -473,7 +472,7 @@ pub(crate) fn render_rows(
                 // Match previous behavior: cyan + bold for the selected row.
                 // Reset the style first to avoid inheriting dim from keyboard shortcuts.
                 line.spans.iter_mut().for_each(|span| {
-                    span.style = Style::default().fg(Color::Cyan).bold();
+                    span.style = Style::default().fg(crate::style::accent_color()).bold();
                 });
             }
             if row.is_disabled {

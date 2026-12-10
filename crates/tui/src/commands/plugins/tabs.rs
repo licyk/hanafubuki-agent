@@ -80,7 +80,7 @@ impl Renderable for Tabs {
                 ..area
             };
             let style = if *tab == self.active {
-                Style::new().bold().reversed()
+                crate::style::section_tab_style(true)
             } else {
                 Style::new().dim()
             };

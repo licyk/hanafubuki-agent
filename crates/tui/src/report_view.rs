@@ -229,6 +229,7 @@ impl Renderable for ReportView {
         u16::try_from(count).unwrap_or(u16::MAX).saturating_add(4)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        buf.set_style(area, crate::style::user_message_style());
         let tabs_visible = self.pages.len() > 1;
         let [header, tabs, body, footer] = Layout::vertical([
             Constraint::Length(1),
@@ -312,6 +313,7 @@ impl Renderable for ReportView {
         {
             let rect = Rect::new(body.x, body.y + (i - offset) as u16, body.width, 1);
             if i == selected {
+                buf.set_style(rect, crate::style::selection_style());
                 line.bold().render(rect, buf)
             } else {
                 line.render(rect, buf)

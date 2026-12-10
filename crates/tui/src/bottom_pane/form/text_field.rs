@@ -130,7 +130,11 @@ impl TextField {
                 FieldDisplay::FocusedSecret | FieldDisplay::UnfocusedSecret => "•",
             };
             let span = Span::raw(cell.to_owned());
-            let span = if focused { span.cyan() } else { span };
+            let span = if focused {
+                span.fg(crate::style::accent_color())
+            } else {
+                span
+            };
             let Some(rest) = remaining.checked_sub(span.width()) else {
                 break;
             };

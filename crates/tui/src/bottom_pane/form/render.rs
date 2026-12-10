@@ -60,14 +60,18 @@ impl FormView {
                 }
                 Kind::Toggle(on) => {
                     let mark = if *on { "[x]" } else { "[ ]" };
-                    line.push_span(if focused { mark.cyan() } else { mark.into() });
+                    line.push_span(if focused {
+                        mark.fg(crate::style::accent_color())
+                    } else {
+                        mark.into()
+                    });
                 }
                 Kind::Action(_) => {
                     let label = item.label.clone();
                     line = Line::from(vec![
                         marker(focused),
                         if focused {
-                            label.bold().cyan()
+                            label.bold().fg(crate::style::accent_color())
                         } else {
                             label.bold()
                         },
@@ -147,7 +151,7 @@ impl Renderable for FormView {
 
 fn marker(focused: bool) -> Span<'static> {
     if focused {
-        "› ".cyan()
+        "› ".fg(crate::style::accent_color())
     } else {
         "  ".into()
     }
@@ -162,7 +166,13 @@ fn choice_spans(
     width: u16,
 ) -> Vec<Span<'static>> {
     let all: usize = options.iter().map(|option| option.width() + 4).sum();
-    let style = |span: Span<'static>| if focused { span.cyan() } else { span };
+    let style = |span: Span<'static>| {
+        if focused {
+            span.fg(crate::style::accent_color())
+        } else {
+            span
+        }
+    };
     if all <= usize::from(width) {
         options
             .iter()

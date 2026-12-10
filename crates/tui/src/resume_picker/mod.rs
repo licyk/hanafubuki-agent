@@ -499,7 +499,7 @@ impl ResumePicker {
     /// comes back for the pointer, since a tab is clicked as well as moved
     /// between with the arrows.
     fn header(&mut self, area: Rect, buf: &mut Buffer) {
-        let title = Line::from(self.title().bold().cyan());
+        let title = Line::from(self.title().bold().fg(crate::style::accent_color()));
         title.render(Rect { height: 1, ..area }, buf);
         let tabs = Rect {
             y: area.y + 1,
@@ -547,7 +547,9 @@ impl ResumePicker {
             let mut used = marker_width + max_updated_width + 2;
             if metrics.branch_width > 0 {
                 let branch = truncate_text(row.branch.as_deref().unwrap_or("-"), BRANCH_WIDTH);
-                spans.push(Span::from(pad(&branch, metrics.branch_width)).cyan());
+                spans.push(
+                    Span::from(pad(&branch, metrics.branch_width)).fg(crate::style::accent_color()),
+                );
                 spans.push("  ".into());
                 used += metrics.branch_width + 2;
             }

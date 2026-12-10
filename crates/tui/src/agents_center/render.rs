@@ -137,11 +137,10 @@ impl AgentsCenter {
                 self.layout.tabs.push((cell, filter));
             }
             x = x.saturating_add(width);
-            spans.push(if filter == self.filter {
-                label.bold().reversed()
-            } else {
-                label.dim()
-            });
+            spans.push(Span::styled(
+                label,
+                crate::style::section_tab_style(filter == self.filter),
+            ));
         }
         Line::from(spans).render(area, buf);
     }
@@ -371,6 +370,9 @@ fn column_areas(line: Rect) -> (Rect, Rect, Rect) {
 
 fn render_row(row: &Row, selected: bool, shown: bool, now: u128, line: Rect, buf: &mut Buffer) {
     let (title_area, status_area, updated_area) = column_areas(line);
+    if selected {
+        buf.set_style(line, crate::style::selection_style());
+    }
     let marker = if selected { "›".bold() } else { " ".into() };
     let (label, mut dot, style) = status_look(row.status);
     // Codex's unread marker, on a session that asks nothing of you.

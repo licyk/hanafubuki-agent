@@ -105,7 +105,7 @@ impl RequestUserInputOverlay {
                     lines.push(Line::from(header.bold()));
                 }
                 lines.push(Line::from(
-                    strip_terminal_controls(&question.question).cyan(),
+                    strip_terminal_controls(&question.question).fg(crate::style::accent_color()),
                 ));
                 lines
             }
@@ -125,13 +125,21 @@ impl RequestUserInputOverlay {
         let mut tips = Vec::new();
         match self.stage {
             Stage::Questions if self.is_writing() => {
-                tips.push("enter to finish writing".cyan().bold().not_dim());
+                tips.push(
+                    "enter to finish writing"
+                        .fg(crate::style::accent_color())
+                        .bold()
+                        .not_dim(),
+                );
                 tips.push(TIP_SEPARATOR.into());
                 tips.push("esc to stop writing".into());
             }
             Stage::Questions => {
                 tips.push(if self.current_idx + 1 >= self.question_count() {
-                    "enter to review".cyan().bold().not_dim()
+                    "enter to review"
+                        .fg(crate::style::accent_color())
+                        .bold()
+                        .not_dim()
                 } else {
                     "enter to answer".into()
                 });
@@ -147,7 +155,12 @@ impl RequestUserInputOverlay {
                 tips.push("esc to interrupt".into());
             }
             Stage::Review => {
-                tips.push("enter to choose".cyan().bold().not_dim());
+                tips.push(
+                    "enter to choose"
+                        .fg(crate::style::accent_color())
+                        .bold()
+                        .not_dim(),
+                );
                 tips.push(TIP_SEPARATOR.into());
                 tips.push("← to go back".into());
                 tips.push(TIP_SEPARATOR.into());

@@ -359,7 +359,7 @@ fn render_tabs(
             break;
         }
         let span = if index == selected {
-            Span::styled(label, Style::new().bold().reversed())
+            Span::styled(label, crate::style::section_tab_style(true))
         } else if issues {
             label.yellow()
         } else {
@@ -578,7 +578,7 @@ fn row_line(row: &Row, selected: bool, columns: &Columns) -> (Line<'static>, Opt
     }
     let mut line = Line::from(spans);
     if selected {
-        line = line.style(Style::new().cyan().bold());
+        line = line.style(Style::new().fg(crate::style::accent_color()).bold());
     } else if row.style == RowStyle::Disabled {
         line = line.style(Style::new().dim());
     }

@@ -146,7 +146,7 @@ impl Tasks {
                             agent.title, agent.model
                         );
                         lines.push(if self.selected == index {
-                            line.cyan().into()
+                            line.fg(crate::style::accent_color()).into()
                         } else {
                             line.into()
                         });

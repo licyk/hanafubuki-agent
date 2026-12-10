@@ -1,6 +1,7 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
 use super::*;
+use crate::terminal_palette::xterm_color;
 use ratatui::style::Color;
 
 fn gray(span: &Span<'_>) -> u8 {
