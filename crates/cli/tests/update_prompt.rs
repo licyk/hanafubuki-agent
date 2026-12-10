@@ -219,12 +219,27 @@ impl Term {
     }
 
     fn wait_for(&self, text: &str) {
+        self.wait_for_screen(text, |screen| screen.contains(text));
+    }
+
+    fn close_to_composer(&self, overlay_text: &str) {
+        self.send("\x1b");
+        // The transcript can show "Done." even while the overlay still owns input.
+        self.wait_for_screen("the composer after closing the overlay", |screen| {
+            !screen.contains(overlay_text) && screen.contains("? for shortcuts")
+        });
+    }
+
+    fn wait_for_screen(&self, description: &str, matches: impl Fn(&str) -> bool) {
         let deadline = Instant::now() + DEADLINE;
-        while !self.contents().contains(text) {
+        loop {
+            let screen = self.contents();
+            if matches(&screen) {
+                return;
+            }
             assert!(
                 Instant::now() < deadline,
-                "waited in vain for {text:?}:\n{}",
-                self.contents()
+                "waited in vain for {description:?}:\n{screen}"
             );
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -745,8 +760,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         .unwrap()
         .contains("groupToolCalls = true"));
     assert!(!client.path().join("config.toml").exists());
-    first.send("\x1b");
-    first.wait_for("Done.");
+    first.close_to_composer("Group tool calls");
     first.submit("/quit");
     assert_eq!(first.exit_code(), 0);
     assert!(first.written().contains("--connect 'ws://"));
@@ -768,18 +782,15 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         "{}",
         resumed.contents()
     );
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Group tool calls");
     resumed.submit("/status");
     resumed.wait_for("Overview");
     resumed.send("\t");
     resumed.wait_for("Permissions:");
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Permissions:");
     resumed.submit("/context");
     resumed.wait_for("Composition");
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Composition");
     resumed.submit("/maintenance");
     resumed.wait_for("Run diagnostics (doctor)");
     resumed.send("\x1b[B\x1b[B\r");
@@ -801,18 +812,15 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     // The breadcrumb already names the maintenance page while its picker is open.
     // A sibling setting appears only after Esc has returned to the Advanced list.
     resumed.wait_for("Configuration layers");
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Configuration layers");
     let server_workspace = host.root.path().join("project/remote-work");
     std::fs::create_dir(&server_workspace).unwrap();
     resumed.submit("/cd remote-work");
     resumed.wait_for("Working directory changed to");
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Working directory changed to");
     resumed.submit("/export transcript.md");
     resumed.wait_for("Saved the conversation to");
-    resumed.send("\x1b");
-    resumed.wait_for("Done.");
+    resumed.close_to_composer("Saved the conversation to");
     let exported = std::fs::read_to_string(server_workspace.join("transcript.md")).unwrap();
     assert!(exported.contains("Done."));
     assert!(!client.path().join("transcript.md").exists());

@@ -390,6 +390,11 @@ fn worktree_outside_a_git_repository_says_why_there_is_none() {
     harness.type_and_submit("/worktree");
     // The message names the directory, so where the screen wraps it varies.
     harness.pump_until("the reason there is no worktree", |harness| {
-        harness.screen().contains("is not in a Git repository")
+        harness
+            .screen()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("is not in a Git repository")
     });
 }
