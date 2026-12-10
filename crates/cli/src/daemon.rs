@@ -61,6 +61,11 @@ struct Instance {
 pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
 ) -> Result<hanafubuki_agent::RemoteConfig, String> {
+    let mut launch = global.clone();
+    launch.cd = None;
+    launch.add_dirs.clear();
+    launch.permission_mode = None;
+    let global = &launch;
     let instance = Instance::for_args(global).map_err(|failure| failure.message)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -110,6 +115,11 @@ impl Instance {
         #[cfg(windows)]
         hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
         if let Some((_, info)) = self.connect().await? {
+            for (key, value) in startup_options(global) {
+                if info.startup_options.get(&key) != Some(&value) {
+                    return Err(format!("daemon {} is already running with different {key}; run daemon restart with the requested options",info.pid));
+                }
+            }
             if announce {
                 println!(
                     "the daemon is already running at {} (pid {})",
@@ -339,4 +349,52 @@ async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_js
             return Err("the daemon did not answer".to_string());
         }
     }
+}
+
+/// Compare only options explicitly supplied by the attaching client. Values may contain secrets.
+pub(crate) fn startup_options(
+    global: &crate::cli::GlobalArgs,
+) -> std::collections::BTreeMap<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut options = std::collections::BTreeMap::new();
+    let mut record = |name: &str, values: Vec<String>| {
+        let mut digest = Sha256::new();
+        for v in values {
+            digest.update((v.len() as u64).to_be_bytes());
+            digest.update(v);
+        }
+        options.insert(
+            name.to_string(),
+            digest
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        );
+    };
+    if let Some(profile) = &global.profile {
+        record("--profile", vec![profile.clone()]);
+    }
+    if !global.overrides.is_empty() {
+        record("--config", global.overrides.clone());
+    }
+    if global.safe_mode {
+        record("--safe-mode", vec!["true".into()]);
+    }
+    if let Some(level) = global.log_level {
+        record("--log-level", vec![format!("{level:?}")]);
+    }
+    if let Some(path) = &global.instructions_file {
+        record(
+            "--instructions-file",
+            vec![std::path::absolute(path)
+                .unwrap_or_else(|_| path.clone())
+                .to_string_lossy()
+                .into_owned()],
+        );
+    }
+    if let Some(mode) = global.permission_mode {
+        record("--permission-mode", vec![mode.key_value().into()]);
+    }
+    options
 }

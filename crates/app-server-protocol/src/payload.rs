@@ -57,6 +57,8 @@ pub struct InitializeResult {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerInstance {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub startup_options: std::collections::BTreeMap<String, String>,
     pub id: String,
     pub pid: u32,
 }

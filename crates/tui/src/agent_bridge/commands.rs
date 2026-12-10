@@ -394,6 +394,7 @@ impl AgentBridge {
             opened.model = changed.model;
             opened.setup_needed.model = opened.model.is_empty();
         }
+        self.apply_pending_permissions(session_id)?;
         Ok(opened)
     }
 

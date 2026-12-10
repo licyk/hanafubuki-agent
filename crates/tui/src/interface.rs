@@ -130,6 +130,7 @@ pub struct TuiOptions {
     pub endpoint: Option<String>,
     pub local_daemon: Option<TuiLocalDaemon>,
     pub workspace_roots: Vec<std::path::PathBuf>,
+    pub permission: Option<hanafubuki_agent::AgentPermissionMode>,
 }
 
 /// A lazy launcher for the private server, called only when a remote client selects local.
@@ -175,6 +176,7 @@ pub fn run(
         options.local_daemon,
         options.workspace_roots,
     );
+    bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     let mut resumed = None;
@@ -191,6 +193,11 @@ pub fn run(
         }
         None => bridge.no_session()?,
     };
+    let directory = if options.directory.is_empty() {
+        bridge.workspace_cwd().unwrap_or_default()
+    } else {
+        options.directory
+    };
     let preferences = bridge.tui_preferences();
     crate::markdown_render::preferences::set(preferences.rendering);
     crate::markdown_render::preferences::set_web_link_display(
@@ -201,7 +208,7 @@ pub fn run(
         ),
     );
     let theme_warning = bridge.configure_themes(preferences.theme.as_deref());
-    let (appearance, mut warnings) = Appearance::new(&preferences, options.directory.clone());
+    let (appearance, mut warnings) = Appearance::new(&preferences, directory.clone());
     warnings.extend(theme_warning);
     let render_mode = if preferences.raw_output {
         HistoryRenderMode::Raw
@@ -226,7 +233,7 @@ pub fn run(
         app_event_tx: events.sender.clone(),
         frame_requester: FrameRequester::new(events.sender.clone()),
         enhanced_keys_supported,
-        directory: options.directory,
+        directory,
         owned_transcript: mode.is_owned(),
         fullscreen_preference: preferences.fullscreen_transcript,
         model_override,

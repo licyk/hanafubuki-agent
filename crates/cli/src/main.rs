@@ -35,6 +35,12 @@ fn main() -> ExitCode {
     hanafubuki_agent::sandbox::helper_dispatch();
     let cli = Cli::parse();
     let global = &cli.global;
+    if global.connect.is_some() && !matches!(&cli.command, None | Some(Command::Resume { .. })) {
+        return crate::exit::Failure::usage(
+            "--connect selects the server for the terminal interface and resume",
+        )
+        .report();
+    }
     let result = match cli.command {
         None => interactive::run(global, cli.prompt, None),
         Some(Command::Resume {

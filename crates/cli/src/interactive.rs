@@ -47,6 +47,14 @@ pub(crate) fn run(
              `hanafubuki-agent exec PROMPT`",
         ));
     }
+    if global.connect.is_some()
+        && (global.safe_mode
+            || global.log_level.is_some()
+            || global.instructions_file.is_some()
+            || !global.overrides.is_empty())
+    {
+        return Err(Failure::usage("set --safe-mode, --log-level, --instructions-file and -c on the server at startup; --connect uses its running configuration"));
+    }
     let events = TuiEvents::new();
     let dirs = crate::agent::dirs(global)?;
     let config = AgentConfig::layered(
@@ -123,6 +131,15 @@ pub(crate) fn run(
         endpoint,
         local_daemon: Some(local),
         workspace_roots: roots,
+        permission: global.permission_mode.map(|v| match v {
+            crate::cli::PermissionMode::Manual => hanafubuki_agent::AgentPermissionMode::Manual,
+            crate::cli::PermissionMode::AutoReview => {
+                hanafubuki_agent::AgentPermissionMode::AutoReview
+            }
+            crate::cli::PermissionMode::FullAccess => {
+                hanafubuki_agent::AgentPermissionMode::FullAccess
+            }
+        }),
     };
     let result = hanafubuki_agent_tui::run(events, &io, backend, options);
     service.stop();
@@ -156,7 +173,7 @@ fn invocation_roots(global: &GlobalArgs, remote: bool) -> Result<Vec<std::path::
         let cwd = std::env::current_dir().map_err(|e| Failure::new(e.to_string()))?;
         let primary = cwd.join(global.cd.as_deref().unwrap_or(&cwd));
         roots.push(primary.clone());
-        roots.extend(global.add_dirs.iter().map(|path| primary.join(path)));
+        roots.extend(global.add_dirs.iter().map(|path| cwd.join(path)));
     }
     Ok(roots)
 }

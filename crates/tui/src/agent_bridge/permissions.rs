@@ -106,6 +106,9 @@ impl AgentBridge {
 
     /// Gives the session the modes a preset held where it ran, on the Agent
     /// that runs it now.
+    pub(crate) fn set_launch_permission(&mut self, mode: Option<AgentPermissionMode>) {
+        self.pending_permissions.0 = mode;
+    }
     pub(super) fn apply_pending_permissions(&self, id: AgentSessionId) -> Result<(), String> {
         let (permission, sandbox) = self.pending_permissions;
         if permission.is_none() && sandbox.is_none() {

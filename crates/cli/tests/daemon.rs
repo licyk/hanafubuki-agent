@@ -65,6 +65,16 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
     let second = command(root.path(), "a", "start").output().unwrap();
     let pid_a = pid(&text(first.wait_with_output().unwrap()));
     assert_eq!(pid_a, pid(&text(second)));
+    let incompatible = command(root.path(), "a", "start")
+        .arg("--safe-mode")
+        .output()
+        .unwrap();
+    assert!(!incompatible.status.success());
+    assert!(String::from_utf8_lossy(&incompatible.stderr).contains("different --safe-mode"));
+    assert_eq!(
+        pid_a,
+        pid(&text(command(root.path(), "a", "status").output().unwrap()))
+    );
     let pid_b = pid(&text(command(root.path(), "b", "start").output().unwrap()));
     assert_ne!(pid_a, pid_b);
     #[cfg(unix)]

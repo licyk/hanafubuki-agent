@@ -28,6 +28,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     };
     let standalone = Standalone::open(global, host)?;
     let instance = standalone.dirs.instance_id().map_err(Failure::new)?;
+    let startup = crate::daemon::startup_options(global);
     let result = standalone.start().and_then(|agent| {
         block_on(&agent, |agent| async move {
             let service = agent.service();
@@ -47,7 +48,9 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                     AppServerTransport::Websocket => {
                         websocket(service, routes, instance, args).await
                     }
-                    AppServerTransport::Socket => socket(service, routes, instance, args).await,
+                    AppServerTransport::Socket => {
+                        socket(service, routes, instance, args, startup).await
+                    }
                 }
             };
             tokio::select! {
@@ -125,6 +128,7 @@ async fn socket(
     routes: Arc<Routes>,
     instance: String,
     args: AppServerArgs,
+    startup: std::collections::BTreeMap<String, String>,
 ) -> Result<(), String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
@@ -152,11 +156,13 @@ async fn socket(
         let routes = routes.clone();
         let instance = instance.clone();
         let shutdown = shutdown.clone();
+        let startup = startup.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
             let mut server =
                 AppServer::over_process(service, options(), routes, connection, Some(shutdown))
-                    .with_instance_id(instance);
+                    .with_instance_id(instance)
+                    .with_startup_options(startup);
             server.serve(carrier).await
         }
     })

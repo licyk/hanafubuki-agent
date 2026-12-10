@@ -54,6 +54,7 @@ pub struct AppServer {
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
     instance_id: Option<String>,
+    startup_options: std::collections::BTreeMap<String, String>,
     uploads: images::Uploads,
     mention_searches: std::collections::BTreeMap<
         u64,
@@ -114,6 +115,7 @@ impl AppServer {
             agent,
             options,
             instance_id: None,
+            startup_options: Default::default(),
             uploads: Default::default(),
             mention_searches: Default::default(),
             capabilities: ClientCapabilities::default(),
@@ -126,6 +128,13 @@ impl AppServer {
         }
     }
 
+    pub fn with_startup_options(
+        mut self,
+        options: std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        self.startup_options = options;
+        self
+    }
     pub fn with_instance_id(mut self, id: String) -> Self {
         self.instance_id = Some(id);
         self
@@ -403,6 +412,7 @@ impl AppServer {
                 hanafubuki_agent_app_server_protocol::payload::ServerInstance {
                     id,
                     pid: std::process::id(),
+                    startup_options: self.startup_options.clone(),
                 }
             }),
             server_info: self.options.server.clone(),
