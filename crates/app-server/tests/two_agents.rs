@@ -45,6 +45,8 @@ async fn served(name: &str, answers: &[&str]) -> Served {
     });
     service.start_plugins().await;
     let serving = Arc::new(service.clone());
+    let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
+    let next = std::sync::atomic::AtomicU64::new(1);
     let listening = listen(
         WebSocketOptions::new(
             ([127, 0, 0, 1], 0).into(),
@@ -52,8 +54,10 @@ async fn served(name: &str, answers: &[&str]) -> Served {
         ),
         move |carrier| {
             let serving = serving.clone();
+            let routes = routes.clone();
+            let connection = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             async move {
-                let mut server = AppServer::new(
+                let mut server = AppServer::over(
                     serving,
                     AppServerOptions {
                         server: ServerInfo {
@@ -61,6 +65,8 @@ async fn served(name: &str, answers: &[&str]) -> Served {
                             version: "0".to_string(),
                         },
                     },
+                    routes,
+                    connection,
                 );
                 server.serve(carrier).await
             }
@@ -92,6 +98,34 @@ fn client(address: std::net::SocketAddr) -> RemoteAgentService {
         Arc::new(DismissAll),
         hanafubuki_agent_contracts::CancellationToken::default(),
     )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_client_can_resume_and_prompt_after_the_first_disconnects() {
+    let server = served(
+        "app-server-detached",
+        &["The answer is A.", "The answer is B."],
+    )
+    .await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let session = first.create_session(None, None).await.unwrap();
+    assert!(drive(&first, session, "first")
+        .await
+        .contains("The answer is A."));
+    first.disconnect();
+    drop(first);
+
+    let second = client(server.address);
+    second.connect().await.unwrap();
+    let resumed = second.resume(session).await.unwrap();
+    assert_eq!(resumed["snapshot"]["id"], session);
+    assert!(drive(&second, session, "second")
+        .await
+        .contains("The answer is B."));
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
 }
 
 /// Drives one turn through `client` and returns the answer it reported.

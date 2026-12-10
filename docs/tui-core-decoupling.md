@@ -138,3 +138,16 @@ Provider 的现有配置包含 API token 和附加请求头；`service/provider/
 5. **证明鉴权和跨平台能力。** 测试错误/过期 token、未授权管理、重复/失效的 OAuth callback、取消/重试、秘密保持/替换/删除、插件拒绝权限。用独立网络环境发起一次完整浏览器登录和服务端 MCP 工具调用；检查日志/通知无 token 与认证头。Linux、macOS、Windows 验证本机 daemon 继承、终端关闭、socket 权限与重新连接；至少一组异构客户端/服务器验证路径、目录选择、Git 和平台能力归属。
 6. **证明三种宿主和恢复契约。** 同一组业务契约分别经嵌入 facade、内存 AppServer、真实 socket/WS 执行，比较最终会话、配置和已提交历史。stdio SDK 验证 EOF 仍符合该宿主生命周期。断开客户端和重启服务器分开测试；后者验证历史恢复、进程清理、未完成操作的真实状态。验证旧版协议的明确错误、符号相同但服务实例不同的恢复指引，以及显式 stop/restart 的 drain。
 7. **发布门槛。** 每一批用受影响 crate 的真实测试、协议契约和 SDK 测试验证。默认切换前跑仓库的 fmt、workspace check/clippy/test、xtask check、两套 SDK 和站点检查，在 CI 覆盖三平台。保存覆盖清单、进程 PID、端点与会话 ID、服务器端最终快照和磁盘断言；不得将一次成功发送消息当作整个 TUI 的功能验收。
+
+## 实施基线记录
+
+当前命令注册表共有 60 个入口。按注册顺序列出命令和别名，便于与上面的领域清单交叉核对。
+
+- `/advisor`，`/advisor-off`，`/advisor-manual`，`/advisor-settings`、`/advisor-models`，`/advisor-stats`，`/model`，`/effort`，`/providers`，`/mode`，`/role`。
+- `/permissions`，`/approve`，`/setup-default-sandbox`，`/skills`，`/rename`，`/new`，`/archive`，`/delete`，`/resume`，`/fork`。
+- `/worktree`，`/init`，`/compact`，`/compression`，`/recap`，`/review`，`/side`、`/btw`，`/sidebar`，`/close`，`/maintenance`。
+- `/subagents`，`/tasks`，`/agents`，`/goal`，`/copy`，`/export`，`/diff`，`/mention`，`/status`，`/context`。
+- `/pwd`、`/cwd`，`/cd`，`/plugins`，`/remote`，`/mcp`，`/hooks`，`/raw`，`/theme`，`/statusline`，`/title`。
+- `/tui`，`/config`，`/keymap`，`/presets`，`/memories`，`/warnings`，`/ps`，`/stop`、`/clean`，`/clear`，`/exit`、`/quit`。
+
+独立连接基线用例 `a_fresh_client_can_resume_and_prompt_after_the_first_disconnects` 通过真实 WebSocket 及测试 Provider 完成两轮对话。第一个客户端释放连接后，全新客户端按服务器 session ID 恢复并继续提交。测试监听器复用与生产 WebSocket 相同的进程级 Routes。运行中接管及离线唤醒另行验证。
