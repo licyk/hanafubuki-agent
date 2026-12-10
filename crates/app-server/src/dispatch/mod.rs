@@ -170,6 +170,7 @@ impl AppServer {
         let answer = match method.as_str() {
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
             method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
+            method::METHOD_BACKGROUND_CONTROL => self.control_task(id.clone(), params),
             method::METHOD_BACKGROUND_STOP_TERMINALS => self.stop_terminals(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
             method::METHOD_SESSION_COMPACT => self.compact(id.clone(), params),
@@ -245,6 +246,7 @@ impl AppServer {
             method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
             method::METHOD_MODEL_METADATA => self.model_metadata(params).await,
             method::METHOD_ROLES_LIST => self.roles(),
+            method::METHOD_BACKGROUND_TASK_VIEW => self.task_view(params).await,
             method::METHOD_BACKGROUND_TERMINALS => self.terminals(params),
             method::METHOD_BACKGROUND_TASKS => self.background_tasks(params).await,
             method::METHOD_ADVISOR_STATUS => self.advisor_status(params),

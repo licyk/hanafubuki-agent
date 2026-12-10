@@ -27,6 +27,8 @@ use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+mod task_manager;
+pub use task_manager::{AgentTaskAction, AgentTaskDetails, AgentTaskView};
 mod background;
 mod background_recovery;
 mod background_terminals;

@@ -1,10 +1,13 @@
 use super::{BackendFuture, Local, Remote};
+use hanafubuki_agent::{AgentBackgroundTasks, AgentTaskAction, AgentTaskView};
 use hanafubuki_agent::{
     AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentSessionId,
 };
 use hanafubuki_agent_app_server_protocol::{method, payload::SessionIdParams};
 
 pub trait BackgroundBackend {
+    fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView>;
+    fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()>;
     fn terminals(
         &self,
         session: AgentSessionId,
@@ -16,6 +19,17 @@ pub trait BackgroundBackend {
 }
 
 impl BackgroundBackend for Local {
+    fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView> {
+        Box::pin(async move { self.agent.task_view(root).await.map_err(|e| e.to_string()) })
+    }
+    fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            self.agent
+                .control_task(root, action)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
     fn terminals(
         &self,
         session: AgentSessionId,
@@ -41,7 +55,64 @@ impl BackgroundBackend for Local {
     }
 }
 
+impl Remote {
+    pub(super) fn map_task_ids(&self, tasks: &mut AgentBackgroundTasks) {
+        for agent in &mut tasks.agents {
+            agent.session_id = self.local_id(agent.session_id.value());
+            agent.parent_session_id = self.local_id(agent.parent_session_id.value());
+        }
+        for terminal in &mut tasks.terminals {
+            terminal.owner = self.local_id(terminal.owner.value());
+        }
+    }
+}
 impl BackgroundBackend for Remote {
+    fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView> {
+        Box::pin(async move {
+            let mut view: AgentTaskView = self
+                .service
+                .request(
+                    method::METHOD_BACKGROUND_TASK_VIEW,
+                    &SessionIdParams {
+                        session_id: self.peer_of(root)?,
+                    },
+                )
+                .await?;
+            self.map_task_ids(&mut view.tasks);
+            view.details = view
+                .details
+                .into_iter()
+                .map(|(id, details)| (self.local_id(id.value()), details))
+                .collect();
+            Ok(view)
+        })
+    }
+    fn control_task(
+        &self,
+        root: AgentSessionId,
+        mut action: AgentTaskAction,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            match &mut action {
+                AgentTaskAction::CloseAgent { session_id } => {
+                    *session_id = AgentSessionId::new(self.peer_of(*session_id)?)
+                }
+                AgentTaskAction::CloseTerminal { owner, .. } => {
+                    *owner = AgentSessionId::new(self.peer_of(*owner)?)
+                }
+                AgentTaskAction::Resume => {}
+            }
+            self.service
+                .request(
+                    method::METHOD_BACKGROUND_CONTROL,
+                    &hanafubuki_agent_app_server_protocol::payload::BackgroundControlParams {
+                        session_id: self.peer_of(root)?,
+                        action,
+                    },
+                )
+                .await
+        })
+    }
     fn terminals(
         &self,
         session: AgentSessionId,

@@ -660,3 +660,72 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_details_and_controls_follow_the_parent_session_tree() {
+    use hanafubuki_agent::{AgentSubagentState, AgentTaskAction, AgentTaskView};
+    use hanafubuki_agent_app_server_protocol::{
+        method::{METHOD_BACKGROUND_CONTROL, METHOD_BACKGROUND_TASK_VIEW},
+        payload::{BackgroundControlParams, SessionIdParams},
+    };
+    let task = "Count the files and report the total.";
+    let assignment =
+        serde_json::json!({"task_name":"counter","message":task,"fork_turns":"none"}).to_string();
+    let server = serve_responses(
+        "task-manager",
+        vec![
+            (
+                hanafubuki_agent::test_support::tool_calls_events(&[
+                    ("spawn", "spawn_agent", &assignment),
+                    ("wait", "wait_agent", r#"{"timeout_ms":20000}"#),
+                ]),
+                Duration::ZERO,
+            ),
+            (assistant_events("Twelve files."), Duration::ZERO),
+            (assistant_events("The count is twelve."), Duration::ZERO),
+            (assistant_events("Closed."), Duration::ZERO),
+        ],
+    )
+    .await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let root = first.create_session(None, None).await.unwrap();
+    drive(&first, root, "Delegate the file count.").await;
+    first.disconnect();
+    let controller = client(server.address);
+    controller.connect().await.unwrap();
+    controller.resume(root).await.unwrap();
+    let params = SessionIdParams { session_id: root };
+    let view: AgentTaskView = controller
+        .request(METHOD_BACKGROUND_TASK_VIEW, &params)
+        .await
+        .unwrap();
+    let child = &view.tasks.agents[0];
+    assert_eq!(child.parent_session_id.value(), root);
+    assert_eq!(view.details[&child.session_id].task, task);
+    assert_eq!(view.details[&child.session_id].work.agents, 0);
+    let mut close = BackgroundControlParams {
+        session_id: controller.create_session(None, None).await.unwrap(),
+        action: AgentTaskAction::CloseAgent {
+            session_id: child.session_id,
+        },
+    };
+    assert!(controller
+        .request::<_, ()>(METHOD_BACKGROUND_CONTROL, &close)
+        .await
+        .unwrap_err()
+        .contains("another conversation"));
+    close.session_id = root;
+    controller
+        .request::<_, ()>(METHOD_BACKGROUND_CONTROL, &close)
+        .await
+        .unwrap();
+    let view: AgentTaskView = controller
+        .request(METHOD_BACKGROUND_TASK_VIEW, &params)
+        .await
+        .unwrap();
+    assert_eq!(view.tasks.agents[0].status, AgentSubagentState::Closed);
+    controller.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

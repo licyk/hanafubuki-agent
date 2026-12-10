@@ -3,9 +3,9 @@
 mod input;
 mod render;
 
-use std::collections::BTreeMap;
+pub(crate) use hanafubuki_agent::AgentTaskView as TaskView;
 
-use hanafubuki_agent::{AgentBackgroundTasks, AgentBackgroundTerminal, AgentSessionId};
+use hanafubuki_agent::{AgentBackgroundTerminal, AgentSessionId};
 
 #[derive(Clone, Debug)]
 pub(crate) enum TaskAction {
@@ -30,24 +30,6 @@ pub(crate) enum TasksEvent {
         root: AgentSessionId,
         result: Result<(), String>,
     },
-}
-
-#[derive(Debug)]
-pub(crate) struct TaskView {
-    pub(crate) tasks: AgentBackgroundTasks,
-    pub(crate) details: BTreeMap<AgentSessionId, AgentDetails>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct AgentDetails {
-    pub(crate) task: String,
-    pub(crate) role: String,
-    /// What it holds open. `None` when the interface cannot see it — a
-    /// subagent of a peer's tree, whose work that Agent reports — which is
-    /// not the same as holding nothing.
-    pub(crate) work: Option<hanafubuki_agent::AgentBackgroundWork>,
-    /// Whether `work` could be read at all.
-    pub(crate) work_known: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -618,6 +618,13 @@ pub enum SessionStatus {
     Running,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundControlParams<T> {
+    pub session_id: u64,
+    pub action: T,
+}
+
 /// `review/start`: the session the review reports into, and what it reviews.
 /// The target is the Agent's own type, carried as it writes itself so a new
 /// kind of target needs no protocol change.

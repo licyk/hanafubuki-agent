@@ -39,7 +39,7 @@ impl Remote {
     }
 
     /// This interface's id for `peer`, handing one out the first time.
-    pub(super) fn local_id(&self, peer: u64) -> AgentSessionId {
+    pub(in crate::agent_bridge::backend) fn local_id(&self, peer: u64) -> AgentSessionId {
         let mut ids = self.ids.lock();
         if let Some(local) = ids.by_peer.get(&peer) {
             return AgentSessionId::new(*local);

@@ -2,6 +2,36 @@ use super::*;
 use hanafubuki_agent_app_server_protocol::RequestId;
 
 impl AppServer {
+    pub(super) async fn task_view(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session = self.known(params.session_id)?;
+        to_value(
+            self.agent
+                .task_view(session)
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?,
+        )
+    }
+
+    pub(super) fn control_task(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::BackgroundControlParams<
+            hanafubuki_agent::AgentTaskAction,
+        > = decode(params)?;
+        let root = self.known(params.session_id)?;
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            agent
+                .control_task(root, params.action)
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?;
+            Ok(Value::Null)
+        })
+    }
+
     pub(super) fn terminals(&self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
         let session = self.known(params.session_id)?;

@@ -117,26 +117,21 @@ impl Tasks {
                         };
                         let state = if agent.status == AgentSubagentState::Waiting {
                             let detail = view.details.get(&agent.session_id);
-                            match (detail, detail.map(|detail| detail.work_known)) {
-                                // Its work is read where it runs, which this
-                                // interface is not.
-                                (Some(_), Some(false)) => "waiting (on the peer)".to_string(),
-                                (_, Some(true)) => match detail.and_then(|detail| detail.work) {
-                                    Some(work) => {
-                                        format!(
-                                            "waiting ({} {} · {} {})",
-                                            work.agents,
-                                            if work.agents == 1 { "agent" } else { "agents" },
-                                            work.terminals,
-                                            if work.terminals == 1 {
-                                                "terminal"
-                                            } else {
-                                                "terminals"
-                                            }
-                                        )
-                                    }
-                                    None => "waiting".into(),
-                                },
+                            match detail.map(|detail| detail.work) {
+                                Some(work) => {
+                                    format!(
+                                        "waiting ({} {} · {} {})",
+                                        work.agents,
+                                        if work.agents == 1 { "agent" } else { "agents" },
+                                        work.terminals,
+                                        if work.terminals == 1 {
+                                            "terminal"
+                                        } else {
+                                            "terminals"
+                                        }
+                                    )
+                                }
+
                                 _ => state.into(),
                             }
                         } else {
