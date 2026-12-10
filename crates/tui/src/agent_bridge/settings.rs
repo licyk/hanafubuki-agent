@@ -134,3 +134,13 @@ fn contribution_of(
         .map_err(|error| format!("the contribution was not read: {error}"))?;
     Ok((mode, result.revision))
 }
+
+impl AgentBridge {
+    pub(crate) fn interface_state(&self) -> (crate::tui_state::TuiState, Option<String>) {
+        crate::tui_state::TuiState::load(
+            self.backend.clone(),
+            &self.io,
+            self.app_event_tx.untagged(),
+        )
+    }
+}

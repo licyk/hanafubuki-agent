@@ -23,7 +23,7 @@ use hanafubuki_agent_kernel::{AgentKernelRegistries, AgentService, AgentSessionI
 use hanafubuki_agent_mcp::{FoundationMcpSecretStore, McpEventSink, McpManager};
 #[cfg(any(test, feature = "test-support"))]
 use hanafubuki_agent_process::executor::ExecutorManager;
-use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
+use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -51,6 +51,8 @@ pub use mcp::{
 mod plugins;
 pub use plugins::AgentPluginOverview;
 pub use plugins::AgentSettingsView;
+mod interface_state;
+pub use interface_state::{AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
 mod file_references;
 mod presentation;
 pub use file_references::{AgentFileReference, AgentFileReferencePage, AgentItemFileReferences};
@@ -145,6 +147,7 @@ pub struct AgentApplicationService {
     driver: AgentSessionDriver,
     /// Held while a side conversation is found or opened, so a parent never
     /// gets two.
+    interface_storage: Arc<interface_state::InterfaceStorage>,
     side_conversations: Arc<parking_lot::Mutex<()>>,
     executions: AgentExecutionService,
     git_queries: hanafubuki_agent_worktree::GitQueries,
@@ -363,19 +366,7 @@ impl AgentApplicationService {
         config.settings()?;
         let executions = AgentExecutionService::new(executor.clone());
         let workspace = host.workspace;
-        let workspace_roots = workspace.roots()?;
-        // Taken before the roots are consumed below.
-        let primary_root = workspace_roots.primary().clone();
-        log::info!(
-            "agent workspace roots resolved count={} primary={}",
-            workspace_roots.roots().len(),
-            workspace_roots.primary().display()
-        );
-        executions.set_workspace_roots(workspace_roots.roots().to_vec());
-        let files = WorkspaceFsService::new(
-            WorkspaceFsPolicy::new(workspace_roots.into_vec(), workspace.protected_roots())
-                .map_err(|error| error.to_string())?,
-        );
+        let (primary_root, files) = workspace::open_workspace(workspace.as_ref(), &executions)?;
         // A catalog that cannot open leaves the Agent without Skills, which
         // the `skills` plugin reports as its failure.
         let skills = AgentSkillApplication::open(skill_roots, Some(workspace.clone()));
@@ -521,6 +512,9 @@ impl AgentApplicationService {
             config,
             core,
             driver,
+            interface_storage: Arc::new(interface_state::InterfaceStorage::new(
+                storage_paths.root.clone(),
+            )),
             side_conversations: Arc::new(parking_lot::Mutex::new(())),
             git_queries: hanafubuki_agent_worktree::GitQueries::new(executor),
             executions,

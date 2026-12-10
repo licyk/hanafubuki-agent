@@ -24,7 +24,7 @@ use crate::history_cell::HistoryRenderMode;
 use crate::render::highlight::configure_theme;
 use crate::transcript_mode::TranscriptMode;
 use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
-use crate::tui_state::TuiState;
+
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
 
@@ -235,8 +235,7 @@ pub fn run(
         model_override,
         appearance,
     });
-    let (tui_state, state_warning) =
-        TuiState::load(&runtime.storage_paths().root, events.sender.clone());
+    let (tui_state, state_warning) = bridge.interface_state();
     warnings.extend(state_warning);
     let mut app = App::new(
         chat_widget,

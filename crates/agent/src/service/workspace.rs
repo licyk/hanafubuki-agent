@@ -173,3 +173,23 @@ impl AgentApplicationService {
         Ok(workspace)
     }
 }
+
+pub(super) fn open_workspace(
+    workspace: &dyn crate::WorkspaceRootsPort,
+    executions: &super::AgentExecutionService,
+) -> Result<(std::path::PathBuf, super::WorkspaceFsService), String> {
+    let workspace_roots = workspace.roots()?;
+    // Taken before the roots are consumed below.
+    let primary_root = workspace_roots.primary().clone();
+    log::info!(
+        "agent workspace roots resolved count={} primary={}",
+        workspace_roots.roots().len(),
+        workspace_roots.primary().display()
+    );
+    executions.set_workspace_roots(workspace_roots.roots().to_vec());
+    let files = super::WorkspaceFsService::new(
+        WorkspaceFsPolicy::new(workspace_roots.into_vec(), workspace.protected_roots())
+            .map_err(|error| error.to_string())?,
+    );
+    Ok((primary_root, files))
+}

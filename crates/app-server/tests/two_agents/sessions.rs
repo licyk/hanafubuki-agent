@@ -408,3 +408,45 @@ async fn the_session_center_observes_without_taking_control_and_edits_the_chosen
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn interface_state_merges_marks_and_mentions_from_independent_connections() {
+    use hanafubuki_agent::{AgentInterfacePatch, AgentInterfaceState, AgentSessionId};
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_INTERFACE_PATCH, METHOD_INTERFACE_STATE,
+    };
+    let server = served("interface-state", &[]).await;
+    let first = client(server.address);
+    let second = client(server.address);
+    first.connect().await.unwrap();
+    second.connect().await.unwrap();
+    let one = AgentSessionId::new(first.create_session(None, None).await.unwrap());
+    let two = AgentSessionId::new(second.create_session(None, None).await.unwrap());
+    let a = AgentInterfacePatch {
+        pinned: vec![(one, true)],
+        mention: Some("skill://one".into()),
+        ..Default::default()
+    };
+    let b = AgentInterfacePatch {
+        hidden: vec![(two, true)],
+        seen: vec![(one, Some(123))],
+        ..Default::default()
+    };
+    let (a, b) = tokio::join!(
+        first.request::<_, ()>(METHOD_INTERFACE_PATCH, &a),
+        second.request::<_, ()>(METHOD_INTERFACE_PATCH, &b)
+    );
+    a.unwrap();
+    b.unwrap();
+    first.disconnect();
+    first.connect().await.unwrap();
+    let state: AgentInterfaceState = first.request(METHOD_INTERFACE_STATE, &()).await.unwrap();
+    assert!(state.agents.pinned.contains(&one));
+    assert!(state.agents.hidden.contains(&two));
+    assert_eq!(state.agents.seen[&one], 123);
+    assert_eq!(state.mention_usage, ["skill://one"]);
+    first.disconnect();
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

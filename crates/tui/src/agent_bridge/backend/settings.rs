@@ -3,6 +3,11 @@ use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
 use hanafubuki_agent_app_server_protocol::method;
 
 pub trait SettingsBackend {
+    fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState>;
+    fn patch_interface_state(
+        &self,
+        patch: hanafubuki_agent::AgentInterfacePatch,
+    ) -> BackendFuture<'_, ()>;
     fn warnings(
         &self,
         configuration_only: bool,
@@ -26,6 +31,15 @@ pub trait SettingsBackend {
 }
 
 impl SettingsBackend for Local {
+    fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState> {
+        Box::pin(async move { Ok(self.agent.interface_state()) })
+    }
+    fn patch_interface_state(
+        &self,
+        patch: hanafubuki_agent::AgentInterfacePatch,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move { self.agent.patch_interface_state(patch) })
+    }
     fn warnings(
         &self,
         configuration_only: bool,
@@ -71,6 +85,56 @@ impl SettingsBackend for Local {
 }
 
 impl SettingsBackend for Remote {
+    fn interface_state(&self) -> BackendFuture<'_, hanafubuki_agent::AgentInterfaceState> {
+        Box::pin(async move {
+            let mut state: hanafubuki_agent::AgentInterfaceState = self
+                .service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_INTERFACE_STATE,
+                    &(),
+                )
+                .await?;
+            let a = &mut state.agents;
+            a.pinned = a
+                .pinned
+                .iter()
+                .map(|id| self.local_id(id.value()))
+                .collect();
+            a.hidden = a
+                .hidden
+                .iter()
+                .map(|id| self.local_id(id.value()))
+                .collect();
+            a.seen = a
+                .seen
+                .iter()
+                .map(|(id, time)| (self.local_id(id.value()), *time))
+                .collect();
+            Ok(state)
+        })
+    }
+    fn patch_interface_state(
+        &self,
+        mut patch: hanafubuki_agent::AgentInterfacePatch,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            for id in patch
+                .pinned
+                .iter_mut()
+                .chain(&mut patch.hidden)
+                .map(|(id, _)| id)
+                .chain(patch.seen.iter_mut().map(|(id, _)| id))
+            {
+                *id = hanafubuki_agent::AgentSessionId::new(self.peer_of(*id)?);
+            }
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_INTERFACE_PATCH,
+                    &patch,
+                )
+                .await
+        })
+    }
     fn warnings(
         &self,
         configuration_only: bool,

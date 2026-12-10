@@ -29,7 +29,6 @@ use crate::test_support::VT100Backend;
 use crate::transcript_mode::TranscriptMode;
 use crate::transcript_view::TranscriptHistoryState;
 use crate::tui::{FrameRequester, Tui};
-use crate::tui_state::TuiState;
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 40;
@@ -217,7 +216,7 @@ impl Harness {
             model_override: false,
             appearance: Appearance::new(&AgentTuiPreferences::default(), "/project".to_string()).0,
         });
-        let (state, _) = TuiState::load(&home.path().join("data"), sender.clone());
+        let (state, _) = bridge.interface_state();
         let mut app = App::new(
             chat_widget,
             bridge,
