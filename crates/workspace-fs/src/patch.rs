@@ -29,6 +29,7 @@ pub(crate) enum PatchHunk {
 /// A parsed patch: the file operations that may be applied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ParsedPatch {
+    pub(crate) environment: Option<String>,
     pub(crate) hunks: Vec<PatchHunk>,
 }
 
@@ -88,6 +89,17 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
 
     let mut hunks = Vec::new();
     let mut index = 1usize;
+    let mut environment = None;
+    while let Some(id) = lines
+        .get(index)
+        .and_then(|line| line.trim_start().strip_prefix("*** Environment ID:"))
+    {
+        if environment.is_some() || id.trim().is_empty() {
+            return invalid_at(index + 1, "expected one nonempty Environment ID");
+        }
+        environment = Some(id.trim().to_owned());
+        index += 1;
+    }
     while index + 1 < lines.len() {
         let header = lines[index].trim();
         if header.is_empty() {
@@ -217,7 +229,7 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
     if hunks.is_empty() {
         return invalid("No files were modified.");
     }
-    Ok(ParsedPatch { hunks })
+    Ok(ParsedPatch { environment, hunks })
 }
 
 /// A file's content after an update, and where each of its chunks landed.

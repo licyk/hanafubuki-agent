@@ -80,3 +80,27 @@ fn codex_scenarios_through_agent_approval() {
         assert_eq!(actual, expected, "{}", case.name);
     }
 }
+
+#[test]
+fn patch_decodes_only_sources_that_need_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data");
+    fs::write(&path, [255, 254]).unwrap();
+    let delete = "*** Begin Patch\n*** Delete File: data\n*** End Patch";
+    assert!(apply(dir.path(), delete)
+        .unwrap_err()
+        .to_string()
+        .contains("data"));
+    apply(
+        dir.path(),
+        "*** Begin Patch\n*** Environment ID: local\n*** Add File: data\n+a\0b\n*** End Patch",
+    )
+    .unwrap();
+    apply(
+        dir.path(),
+        "*** Begin Patch\n*** Update File: data\n@@\n+end\n*** End Patch",
+    )
+    .unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"a\0b\nend\n");
+    apply(dir.path(), delete).unwrap();
+}

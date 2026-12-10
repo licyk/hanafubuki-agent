@@ -197,7 +197,9 @@ impl ApprovalAction {
         summary: String,
         canonical: &[u8],
     ) -> Result<Self, ApprovalError> {
-        if summary.trim().is_empty() || summary.len() > MAX_SUMMARY_BYTES {
+        if summary.trim().is_empty()
+            || (kind != ApprovalActionKind::FilePatch && summary.len() > MAX_SUMMARY_BYTES)
+        {
             return Err(ApprovalError::InvalidAction(
                 "approval summary must be non-empty and bounded".to_string(),
             ));
@@ -253,8 +255,9 @@ impl PermissionActionDetails {
             }
             Self::Paths { canonical_paths }
                 if canonical_paths.is_empty()
-                    || canonical_paths.len() > MAX_PARTS
-                    || canonical_paths.iter().any(|value| !valid(value)) =>
+                    || canonical_paths
+                        .iter()
+                        .any(|value| value.is_empty() || value.as_bytes().contains(&0)) =>
             {
                 Err(ApprovalError::InvalidAction(
                     "path policy target is invalid or unbounded".to_string(),

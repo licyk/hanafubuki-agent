@@ -12,14 +12,18 @@ pub(super) fn prepare_patch_changes(
     policy: &WorkspaceFsPolicy,
     patch: &str,
 ) -> Result<PreparedPatch, WorkspaceFsError> {
-    let ParsedPatch { hunks } = parse_patch(patch)?;
+    let ParsedPatch { environment, hunks } = parse_patch(patch)?;
+    if let Some(id) = environment.filter(|id| id != "local") {
+        return Err(WorkspaceFsError::InvalidRequest(format!(
+            "unknown patch environment {id}"
+        )));
+    }
     let mut claimed_paths = HashSet::new();
     let mut external_paths = Vec::new();
     let mut changes = Vec::with_capacity(hunks.len());
     for hunk in hunks {
         match hunk {
             PatchHunk::Add { path, content } => {
-                validate_content(&content)?;
                 let target = resolve_target(policy, &patch_path_text(&path)?, true)?;
                 ensure_patch_file_target(&target)?;
                 claim_patch_path(&mut claimed_paths, target_resolved(&target))?;
@@ -39,6 +43,7 @@ pub(super) fn prepare_patch_changes(
                 )?;
                 claim_patch_path(&mut claimed_paths, &target.resolved)?;
                 note_external_path(policy, &path, &target.resolved, &mut external_paths);
+                read_patch_text(&target)?;
                 changes.push(PatchFilePlan::Delete { target });
             }
             PatchHunk::Update {
@@ -53,10 +58,8 @@ pub(super) fn prepare_patch_changes(
                 )?;
                 claim_patch_path(&mut claimed_paths, &source.resolved)?;
                 note_external_path(policy, &path, &source.resolved, &mut external_paths);
-                let source_bytes = read_patch_preimage(&source)?;
-                let source_sha256 = sha256_hex(&source_bytes);
-                let original =
-                    String::from_utf8(source_bytes).map_err(|_| WorkspaceFsError::BinaryFile)?;
+                let original = read_patch_text(&source)?;
+                let source_sha256 = sha256_hex(original.as_bytes());
                 // Naming both spellings is what makes a mismatch actionable:
                 // the model can only correct the header it actually wrote.
                 let label = patch_path_label(&path, &source.identity.path);
@@ -64,7 +67,6 @@ pub(super) fn prepare_patch_changes(
                     text: updated,
                     hunk_starts,
                 } = derive_updated_content(&original, &label, &chunks)?;
-                validate_content(&updated)?;
                 let destination = move_to
                     .map(|path| {
                         let target = resolve_target(policy, &patch_path_text(&path)?, true)?;
@@ -133,13 +135,10 @@ fn patch_path_label(requested: &Path, resolved: &str) -> String {
     }
 }
 
-fn read_patch_preimage(file: &ExistingPathPlan) -> Result<Vec<u8>, WorkspaceFsError> {
-    let bytes = fs::read(file.resolved.system())
-        .map_err(|error| WorkspaceFsError::Io(format!("read patch preimage: {error}")))?;
-    if bytes.contains(&0) {
-        return Err(WorkspaceFsError::BinaryFile);
-    }
-    Ok(bytes)
+fn read_patch_text(file: &ExistingPathPlan) -> Result<String, WorkspaceFsError> {
+    fs::read_to_string(file.resolved.system()).map_err(|error| {
+        WorkspaceFsError::Io(format!("read patch source {}: {error}", file.identity.path))
+    })
 }
 
 fn patch_path_text(path: &Path) -> Result<String, WorkspaceFsError> {

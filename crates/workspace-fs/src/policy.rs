@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use hanafubuki_agent_foundation::paths::{PathError, ResolvedPath};
 
-use crate::{WorkspaceFsError, MAX_PATH_BYTES};
+use crate::WorkspaceFsError;
 
 #[derive(Clone, Debug)]
 pub struct WorkspaceFsPolicy {
@@ -88,10 +88,10 @@ impl WorkspaceFsPolicy {
     /// verbatim path, Win32 does not normalize verbatim paths, and
     /// `<root>\..\sibling` would simply fail to open.
     pub(crate) fn requested_path(&self, value: &str) -> Result<PathBuf, WorkspaceFsError> {
-        if value.is_empty() || value.len() > MAX_PATH_BYTES || value.as_bytes().contains(&0) {
-            return Err(WorkspaceFsError::InvalidRequest(format!(
-                "path must contain 1 to {MAX_PATH_BYTES} bytes without NUL"
-            )));
+        if value.is_empty() || value.as_bytes().contains(&0) {
+            return Err(WorkspaceFsError::InvalidRequest(
+                "path must be nonempty and contain no NUL".into(),
+            ));
         }
         self.workspace_roots[0]
             .join_request(Path::new(value))
