@@ -172,3 +172,18 @@ fn files_keep_patch_order() {
         .collect::<Vec<_>>();
     assert_eq!(paths, vec!["one.txt", "two.txt", "three.txt"]);
 }
+
+#[test]
+fn streaming_keeps_completed_changes_while_the_next_chunk_arrives() {
+    let prefix = "*** Begin Patch\r\n*** Add File: a\r\n+x\r\n";
+    for (tail, files) in [
+        ("*** Update Fi", 1),
+        ("*** Update File: b\n", 2),
+        ("*** Update File: b\n@@\n+par", 2),
+    ] {
+        let preview = preview_streaming_patch(&format!("{prefix}{tail}"));
+        assert_eq!(preview.error, None);
+        assert_eq!(preview.files.len(), files);
+        assert_eq!(preview.files[0].added, 1);
+    }
+}

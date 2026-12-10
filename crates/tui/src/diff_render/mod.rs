@@ -48,7 +48,16 @@ use style::style_gutter_for;
 /// `Edited 3 files (+20 -5)`; `failed` when it did not apply.
 pub(crate) fn patch_title(preview: &AgentPatchPreview, failed: bool) -> Vec<RtSpan<'static>> {
     if preview.error.is_some() {
-        return vec!["Could not read the patch".bold()];
+        return vec![if preview.files.is_empty() {
+            if failed {
+                "Patch failed"
+            } else {
+                "Could not read the patch"
+            }
+        } else {
+            "Partially applied patch"
+        }
+        .bold()];
     }
     let files = &preview.files;
     let mut title: Vec<RtSpan<'static>> = Vec::new();
@@ -99,11 +108,12 @@ pub(crate) fn patch_diff_lines_with_style(
     width: usize,
     style: DiffRenderStyleContext,
 ) -> Vec<RtLine<'static>> {
-    if preview.error.is_some() {
-        return patch_summary_rows(preview);
-    }
     let files = &preview.files;
-    let mut out: Vec<RtLine<'static>> = Vec::new();
+    let mut out: Vec<RtLine<'static>> = preview
+        .error
+        .iter()
+        .map(|error| RtLine::from(strip_terminal_controls(error).red()))
+        .collect();
     for (index, file) in files.iter().enumerate() {
         if index > 0 {
             out.push("".into());

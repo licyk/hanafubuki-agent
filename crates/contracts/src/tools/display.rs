@@ -255,11 +255,20 @@ pub struct AgentToolDisplayMetadata {
         deserialize_with = "tolerant"
     )]
     pub patch_hunk_starts: Option<Vec<Vec<AgentPatchHunkStart>>>,
+    /// Applied changes when a call partially succeeded, overwrote a file, or was routed from a shell.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "tolerant"
+    )]
+    pub applied_patch: Option<AgentPatchPreview>,
 }
 
 impl AgentToolDisplayMetadata {
     pub fn is_empty(&self) -> bool {
-        self.styled_output.is_none() && self.patch_hunk_starts.is_none()
+        self.styled_output.is_none()
+            && self.patch_hunk_starts.is_none()
+            && self.applied_patch.is_none()
     }
 }
 
@@ -279,6 +288,11 @@ impl AgentToolDisplay {
     /// shows plain); a patch's chunk positions, when they are its files'
     /// (a patch read otherwise shows unnumbered).
     pub fn with_metadata(mut self, metadata: &AgentToolDisplayMetadata) -> Self {
+        if let Some(preview) = &metadata.applied_patch {
+            self = Self::Patch {
+                preview: preview.clone(),
+            };
+        }
         match &mut self {
             Self::Command { output, styled, .. } => {
                 if let Some(styles) = metadata

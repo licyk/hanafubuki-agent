@@ -96,6 +96,30 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
         return invalid("the last line must be '*** End Patch'");
     }
 
+    parse_sections(&lines[..lines.len() - 1], false)
+}
+
+pub(crate) fn parse_streaming_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> {
+    if input
+        .trim_end()
+        .lines()
+        .next_back()
+        .is_some_and(|line| line.trim() == END_PATCH)
+    {
+        return parse_patch(input);
+    }
+    let (complete, _) = input.rsplit_once('\n').unwrap_or(("", input));
+    let lines: Vec<_> = complete
+        .split('\n')
+        .map(|line| line.trim_end_matches('\r'))
+        .collect();
+    if lines.first().map(|line| line.trim()) != Some(BEGIN_PATCH) {
+        return invalid("waiting for Begin Patch");
+    }
+    parse_sections(&lines, true)
+}
+
+fn parse_sections(lines: &[&str], streaming: bool) -> Result<ParsedPatch, WorkspaceFsError> {
     let mut hunks = Vec::new();
     let mut index = 1usize;
     let mut environment = None;
@@ -109,7 +133,7 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
         environment = Some(id.trim().to_owned());
         index += 1;
     }
-    while index + 1 < lines.len() {
+    while index < lines.len() {
         let header = lines[index].trim();
         if header.is_empty() {
             return invalid_at(index + 1, "expected a file operation header");
@@ -118,7 +142,7 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
             let path = PathBuf::from(path);
             index += 1;
             let mut content = String::new();
-            while index + 1 < lines.len() && !is_file_header(lines[index].trim()) {
+            while index < lines.len() && !is_file_header(lines[index].trim()) {
                 let Some(line) = lines[index].strip_prefix('+') else {
                     return invalid_at(
                         index + 1,
@@ -142,14 +166,14 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
             let path = PathBuf::from(path);
             index += 1;
             let mut move_to = None;
-            if index + 1 < lines.len() {
+            if index < lines.len() {
                 if let Some(destination) = lines[index].trim_end().strip_prefix(MOVE_TO) {
                     move_to = Some(PathBuf::from(destination));
                     index += 1;
                 }
             }
             let mut chunks = Vec::new();
-            while index + 1 < lines.len() && !is_update_file_header(lines[index]) {
+            while index < lines.len() && !is_update_file_header(lines[index]) {
                 let line = lines[index];
                 let trimmed = line.trim_end();
                 if trimmed == "@@" || trimmed.starts_with("@@ ") {
@@ -223,7 +247,9 @@ pub(crate) fn parse_patch(input: &str) -> Result<ParsedPatch, WorkspaceFsError> 
                 }
                 index += 1;
             }
-            if chunks.is_empty() || chunks.last().is_some_and(empty_chunk) {
+            if !(streaming && index == lines.len())
+                && (chunks.is_empty() || chunks.last().is_some_and(empty_chunk))
+            {
                 return invalid_at(index, "Update File must contain a non-empty change");
             }
             hunks.push(PatchHunk::Update {

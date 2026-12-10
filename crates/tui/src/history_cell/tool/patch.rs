@@ -16,11 +16,14 @@ pub(super) fn view(preview: &AgentPatchPreview, failed: bool, extent: Extent) ->
         patch_title(preview, failed),
         failed || preview.error.is_some(),
     );
-    if preview.error.is_none() && patch_has_lines(preview) {
+    if patch_has_lines(preview) {
         view.hidden = Some(ActivityDisclosure::Generic);
         if extent.expanded {
             view.details = patch_diff_lines(preview, extent.columns);
         } else {
+            if preview.error.is_some() {
+                view.preview.extend(patch_summary_rows(preview));
+            }
             let style = current_diff_render_style_context();
             for file in &preview.files {
                 if preview.files.len() > 1 {

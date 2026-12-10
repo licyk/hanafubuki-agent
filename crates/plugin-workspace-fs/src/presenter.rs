@@ -43,13 +43,7 @@ impl AgentToolPresenter for FsPresenter {
     }
 
     fn input_preview(&self, input: &str) -> Option<AgentToolDisplay> {
-        let complete = if input.trim_end().lines().next_back() == Some("*** End Patch") {
-            input.to_owned()
-        } else {
-            let (lines, _) = input.rsplit_once('\n')?;
-            format!("{lines}\n*** End Patch")
-        };
-        let preview = preview_patch(&complete);
+        let preview = hanafubuki_agent_workspace_fs::preview_streaming_patch(input);
         (!preview.files.is_empty()).then(|| AgentToolDisplay::Patch {
             preview: agent_preview(preview),
         })
@@ -157,7 +151,7 @@ fn text<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
 
 /// A freeform call's patch is the arguments themselves; a function call's
 /// is its `patch`.
-fn patch(arguments: &Value) -> Option<&str> {
+pub(crate) fn patch(arguments: &Value) -> Option<&str> {
     match arguments {
         Value::String(patch) => Some(patch),
         arguments => arguments.get("patch")?.as_str(),
@@ -173,7 +167,7 @@ fn patch_subject(preview: &PatchPreview) -> Option<String> {
     })
 }
 
-fn agent_preview(preview: PatchPreview) -> AgentPatchPreview {
+pub(crate) fn agent_preview(preview: PatchPreview) -> AgentPatchPreview {
     AgentPatchPreview {
         files: preview
             .files
@@ -197,7 +191,7 @@ fn agent_preview(preview: PatchPreview) -> AgentPatchPreview {
                             PatchPreviewLineKind::Hunk => AgentPatchLineKind::Hunk,
                             PatchPreviewLineKind::Marker => AgentPatchLineKind::Marker,
                         },
-                        text: line.text,
+                        text: line.text.replace('\0', "␀"),
                     })
                     .collect(),
                 added: file.added,

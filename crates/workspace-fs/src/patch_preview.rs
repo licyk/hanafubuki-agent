@@ -71,14 +71,23 @@ pub struct PatchPreview {
 }
 
 /// Painting cap per file. The patch text itself is already bounded upstream.
-const MAX_PREVIEW_LINES: usize = 500;
+pub const MAX_PREVIEW_LINES: usize = 500;
 
 /// Read a patch into per-file diffs using the authoritative parser.
 ///
 /// A patch this parser rejects yields an empty preview carrying the parser's
 /// own message, so the interface and the tool tell the user the same story.
 pub fn preview_patch(patch: &str) -> PatchPreview {
-    let parsed = match parse_patch(patch) {
+    project(parse_patch(patch))
+}
+
+/// Project only complete input lines while the final file or chunk is still arriving.
+pub fn preview_streaming_patch(patch: &str) -> PatchPreview {
+    project(crate::patch::parse_streaming_patch(patch))
+}
+
+fn project(parsed: Result<crate::patch::ParsedPatch, crate::WorkspaceFsError>) -> PatchPreview {
+    let parsed = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
             return PatchPreview {

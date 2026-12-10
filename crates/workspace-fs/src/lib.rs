@@ -25,8 +25,8 @@ pub use model::{
     MAX_READ_PAGE_BYTES, MAX_WRITE_BYTES, MIN_READ_PAGE_BYTES,
 };
 pub use patch_preview::{
-    preview_patch, PatchPreview, PatchPreviewFile, PatchPreviewLine, PatchPreviewLineKind,
-    PatchPreviewOperation,
+    preview_patch, preview_streaming_patch, PatchPreview, PatchPreviewFile, PatchPreviewLine,
+    PatchPreviewLineKind, PatchPreviewOperation, MAX_PREVIEW_LINES,
 };
 pub use policy::WorkspaceFsPolicy;
 pub use resolver::PreparedWorkspaceOperation;

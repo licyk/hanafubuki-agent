@@ -2613,6 +2613,7 @@ dependencies = [
  "hanafubuki-agent-workspace-fs",
  "kardia-core",
  "serde_json",
+ "similar",
  "tempfile",
  "tokio",
 ]

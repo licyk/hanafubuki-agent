@@ -5,6 +5,7 @@
 mod arguments;
 mod plugin;
 mod presenter;
+mod receipts;
 mod specs;
 mod tool;
 
