@@ -95,6 +95,14 @@ pub struct SessionCreateResult {
     pub role: Option<String>,
 }
 
+/// Read a session for display without claiming its active turn.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryOpenParams {
+    pub session_id: u64,
+    pub page_size: usize,
+}
+
 /// A payload that names one session.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

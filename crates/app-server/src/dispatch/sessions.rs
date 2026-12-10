@@ -9,6 +9,57 @@ use hanafubuki_agent::AgentSessionParentFilter;
 use hanafubuki_agent_app_server_protocol::payload::SessionListParent;
 
 impl AppServer {
+    pub(super) async fn create_session(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: SessionCreateParams = decode(params)?;
+        let mode = match params.mode.as_deref() {
+            None | Some("default") => AgentSessionMode::Default,
+            Some("plan") => AgentSessionMode::Plan,
+            Some(other) => {
+                return Err(RpcError::invalid_params(
+                    "mode",
+                    format!("`{other}` is neither `default` nor `plan`"),
+                ))
+            }
+        };
+        let paths = match params.workspace_roots {
+            Some(paths) => paths,
+            None => self
+                .agent
+                .workspace_roots()
+                .map_err(RpcError::internal)?
+                .into_vec()
+                .into_iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+        };
+        let snapshot = self
+            .agent
+            .create_session_with_options(mode, params.role, params.model, Some(paths))
+            .await
+            .map_err(RpcError::internal)?;
+        self.hold(snapshot.id);
+        to_value(SessionCreateResult {
+            session_id: snapshot.id.value(),
+            mode: mode_name(snapshot.mode).to_string(),
+            role: snapshot.role,
+        })
+    }
+
+    /// The session as this Agent has it: what a client reads after creating
+    /// one, to fill a header without guessing.
+    pub(super) fn session_snapshot(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        to_value(snapshot)
+    }
+
     pub(super) fn list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionListParams = decode(params)?;
         let lifecycle = match params.lifecycle.as_deref() {

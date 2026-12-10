@@ -84,6 +84,7 @@ pub const METHOD_INTERFACE_PATCH: &str = "interface/patch";
 pub const METHOD_HISTORY_FILE_REFERENCES: &str = "history/file-references";
 pub const METHOD_HISTORY_PRESENTED_PAGE: &str = "history/presented-page";
 pub const METHOD_HISTORY_TOOL_DISPLAY: &str = "history/tool-display";
+pub const METHOD_HISTORY_OPEN: &str = "history/open";
 pub const METHOD_HISTORY_TRANSCRIPT: &str = "history/transcript";
 pub const METHOD_HISTORY_RECENT_MESSAGES: &str = "history/recent-messages";
 pub const METHOD_SESSION_RENAME: &str = "session/rename";

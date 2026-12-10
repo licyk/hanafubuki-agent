@@ -83,6 +83,43 @@ pub(crate) fn local_target(
         ..Default::default()
     })
 }
+/// The running daemon for this invocation. Headless commands retain their embedded
+/// host when that workspace has no server.
+pub(crate) async fn running_target(
+    global: &crate::cli::GlobalArgs,
+) -> Result<Option<hanafubuki_agent::RemoteConfig>, Failure> {
+    let instance = Instance::for_args(global)?;
+    let Some((_, info)) = instance.connect().await.map_err(Failure::new)? else {
+        return Ok(None);
+    };
+    let mut server_options = global.clone();
+    server_options.cd = None;
+    server_options.add_dirs.clear();
+    server_options.permission_mode = None;
+    server_options.instructions_file = None;
+    for (key, value) in startup_options(&server_options) {
+        if info.startup_options.get(&key) != Some(&value) {
+            return Err(Failure::usage(format!(
+                "daemon {} uses different {key}; restart it with the requested settings",
+                info.pid
+            )));
+        }
+    }
+    Ok(Some(hanafubuki_agent::RemoteConfig {
+        mode: hanafubuki_agent::RemoteMode::Socket,
+        url: instance.path.to_string_lossy().into_owned(),
+        expected_instance: Some(instance.id),
+        ..Default::default()
+    }))
+}
+
+pub(crate) fn client_runtime() -> Result<tokio::runtime::Runtime, Failure> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| Failure::new(e.to_string()))
+}
+
 impl Instance {
     fn for_args(global: &crate::cli::GlobalArgs) -> Result<Self, Failure> {
         let dirs = crate::agent::dirs(global)?;

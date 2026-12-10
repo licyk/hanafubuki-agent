@@ -13,6 +13,10 @@ use crate::exit::Failure;
 const SHOWN_ITEMS: usize = 200;
 
 pub(crate) fn run(global: &GlobalArgs, command: SessionsCommand) -> Result<(), Failure> {
+    let io = crate::daemon::client_runtime()?;
+    if let Some(target) = io.block_on(crate::daemon::running_target(global))? {
+        return io.block_on(online(target, command));
+    }
     match command {
         SessionsCommand::List { archived, json } => with_agent(global, |agent| {
             let lifecycle = if archived {
@@ -26,13 +30,7 @@ pub(crate) fn run(global: &GlobalArgs, command: SessionsCommand) -> Result<(), F
             };
             loop {
                 let page = agent.list_sessions_page(request.clone()).map_err(failure)?;
-                for session in &page.sessions {
-                    if json {
-                        println!("{}", to_json(session)?);
-                    } else {
-                        println!("{}", describe(session));
-                    }
-                }
+                print_page(&page, json)?;
                 match page.next_cursor {
                     Some(cursor) => request.cursor = Some(cursor),
                     None => return Ok(()),
@@ -43,27 +41,7 @@ pub(crate) fn run(global: &GlobalArgs, command: SessionsCommand) -> Result<(), F
             let id = session_id(&id)?;
             with_agent(global, |agent| {
                 let opened = agent.open_session(id, SHOWN_ITEMS).map_err(failure)?;
-                if json {
-                    println!("{}", to_json(&opened.transcript)?);
-                    return Ok(());
-                }
-                let runtime = &opened.runtime;
-                let title = runtime.title.as_ref().map(|title| title.value.as_str());
-                println!(
-                    "session {}  {}  {}",
-                    runtime.id,
-                    runtime.model,
-                    title.unwrap_or("(untitled)")
-                );
-                if opened.transcript.older_cursor.is_some() {
-                    println!("(older items are not shown)");
-                }
-                for item in &opened.transcript.items {
-                    if let Some(line) = transcript_line(&item.content) {
-                        println!("{line}");
-                    }
-                }
-                Ok(())
+                print_opened(opened, json)
             })
         }
         SessionsCommand::Archive { id } => {
@@ -87,6 +65,101 @@ pub(crate) fn run(global: &GlobalArgs, command: SessionsCommand) -> Result<(), F
             })
         }
     }
+}
+
+async fn online(
+    target: hanafubuki_agent::RemoteConfig,
+    command: SessionsCommand,
+) -> Result<(), Failure> {
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{HistoryOpenParams, SessionListParams},
+    };
+    let service = hanafubuki_agent_app_server_client::RemoteAgentService::rejecting(
+        target,
+        Default::default(),
+    );
+    service.connect().await.map_err(failure)?;
+    match command {
+        SessionsCommand::List { archived, json } => {
+            let mut request = SessionListParams {
+                lifecycle: archived.then(|| "archived".into()),
+                ..Default::default()
+            };
+            loop {
+                let page: hanafubuki_agent::AgentSessionPage = service
+                    .request(method::METHOD_SESSION_LIST, &request)
+                    .await
+                    .map_err(failure)?;
+                print_page(&page, json)?;
+                let Some(cursor) = page.next_cursor else {
+                    break;
+                };
+                request.cursor = Some(cursor);
+            }
+        }
+        SessionsCommand::Show { id, json } => {
+            let request = HistoryOpenParams {
+                session_id: session_id(&id)?.value(),
+                page_size: SHOWN_ITEMS,
+            };
+            let opened = service
+                .request(method::METHOD_HISTORY_OPEN, &request)
+                .await
+                .map_err(failure)?;
+            print_opened(opened, json)?;
+        }
+        SessionsCommand::Archive { id } => {
+            let id = session_id(&id)?.value();
+            service.resume(id).await.map_err(failure)?;
+            service.archive(id).await.map_err(failure)?;
+        }
+        SessionsCommand::Delete { id } => {
+            let id = session_id(&id)?.value();
+            service.resume(id).await.map_err(failure)?;
+            service.delete(id).await.map_err(failure)?;
+        }
+    }
+    service.stop();
+    Ok(())
+}
+
+fn print_page(page: &hanafubuki_agent::AgentSessionPage, json: bool) -> Result<(), Failure> {
+    for session in &page.sessions {
+        if json {
+            println!("{}", to_json(session)?);
+        } else {
+            println!("{}", describe(session));
+        }
+    }
+    Ok(())
+}
+
+fn print_opened(
+    opened: hanafubuki_agent::AgentSessionOpenResult,
+    json: bool,
+) -> Result<(), Failure> {
+    if json {
+        println!("{}", to_json(&opened.transcript)?);
+        return Ok(());
+    }
+    let runtime = &opened.runtime;
+    let title = runtime.title.as_ref().map(|title| title.value.as_str());
+    println!(
+        "session {}  {}  {}",
+        runtime.id,
+        runtime.model,
+        title.unwrap_or("(untitled)")
+    );
+    if opened.transcript.older_cursor.is_some() {
+        println!("(older items are not shown)");
+    }
+    for item in &opened.transcript.items {
+        if let Some(line) = transcript_line(&item.content) {
+            println!("{line}");
+        }
+    }
+    Ok(())
 }
 
 fn session_id(id: &str) -> Result<AgentSessionId, Failure> {

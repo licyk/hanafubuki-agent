@@ -20,6 +20,7 @@ tui = ["dep:hanafubuki-agent-runtime", "dep:hanafubuki-agent-tui"]
 sha2.workspace = true
 hanafubuki-agent.workspace = true
 hanafubuki-agent-app-server.workspace = true
+hanafubuki-agent-app-server-client.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-websocket-auth.workspace = true

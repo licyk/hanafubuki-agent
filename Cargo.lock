@@ -2191,6 +2191,7 @@ dependencies = [
  "clap",
  "hanafubuki-agent",
  "hanafubuki-agent-app-server",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-local-socket",
  "hanafubuki-agent-runtime",

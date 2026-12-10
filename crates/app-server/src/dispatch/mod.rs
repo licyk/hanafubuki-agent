@@ -381,6 +381,15 @@ impl AppServer {
             method::METHOD_HISTORY_FILE_REFERENCES => self.file_references(params),
             method::METHOD_HISTORY_PRESENTED_PAGE => self.presented_page(params),
             method::METHOD_HISTORY_TOOL_DISPLAY => self.tool_display(params),
+            method::METHOD_HISTORY_OPEN => {
+                let p: hanafubuki_agent_app_server_protocol::payload::HistoryOpenParams =
+                    decode(params)?;
+                let opened = self
+                    .agent
+                    .open_session(AgentSessionId::new(p.session_id), p.page_size)
+                    .map_err(|e| RpcError::internal(e.to_string()))?;
+                to_value(opened)
+            }
             method::METHOD_HISTORY_TRANSCRIPT => self.history_transcript(params),
             method::METHOD_HISTORY_RECENT_MESSAGES => self.history_recent_messages(params),
             method::METHOD_SESSION_RENAME => self.session_rename(params),
@@ -472,54 +481,6 @@ impl AppServer {
             server_info: self.options.server.clone(),
             protocol_version: PROTOCOL_VERSION,
         })
-    }
-
-    async fn create_session(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
-        let params: SessionCreateParams = decode(params)?;
-        let mode = match params.mode.as_deref() {
-            None | Some("default") => AgentSessionMode::Default,
-            Some("plan") => AgentSessionMode::Plan,
-            Some(other) => {
-                return Err(RpcError::invalid_params(
-                    "mode",
-                    format!("`{other}` is neither `default` nor `plan`"),
-                ))
-            }
-        };
-        let paths = match params.workspace_roots {
-            Some(paths) => paths,
-            None => self
-                .agent
-                .workspace_roots()
-                .map_err(RpcError::internal)?
-                .into_vec()
-                .into_iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect(),
-        };
-        let snapshot = self
-            .agent
-            .create_session_with_options(mode, params.role, params.model, Some(paths))
-            .await
-            .map_err(RpcError::internal)?;
-        self.hold(snapshot.id);
-        to_value(SessionCreateResult {
-            session_id: snapshot.id.value(),
-            mode: mode_name(snapshot.mode).to_string(),
-            role: snapshot.role,
-        })
-    }
-
-    /// The session as this Agent has it: what a client reads after creating
-    /// one, to fill a header without guessing.
-    fn session_snapshot(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
-        let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
-        let snapshot = self
-            .agent
-            .snapshot(session_id)
-            .map_err(|error| RpcError::internal(error.to_string()))?;
-        to_value(snapshot)
     }
 
     fn answer_approval(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
