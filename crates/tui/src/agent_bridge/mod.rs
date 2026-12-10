@@ -111,7 +111,7 @@ pub(crate) enum TurnUpdate {
     InputProgress(hanafubuki_agent_client_types::AgentInputReceipt),
     ServerInputs(Vec<hanafubuki_agent_client_types::AgentInputReceipt>),
     InputRecalled(String, UserMessage),
-    InputError(String, String),
+    InputError(String, String, bool),
     Mentions {
         session_id: Option<AgentSessionId>,
         catalog: crate::mentions::Catalog,

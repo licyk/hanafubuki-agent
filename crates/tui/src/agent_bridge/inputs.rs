@@ -22,6 +22,7 @@ pub(crate) enum InputReply {
         session: AgentSessionId,
         id: String,
         error: String,
+        confirmed_absent: bool,
     },
 }
 
@@ -59,9 +60,16 @@ impl AgentBridge {
             } => {
                 (self.session_id == Some(session)).then_some(TurnUpdate::InputRecalled(id, message))
             }
-            InputReply::InputError { session, id, error } => {
-                (self.session_id == Some(session)).then_some(TurnUpdate::InputError(id, error))
-            }
+            InputReply::InputError {
+                session,
+                id,
+                error,
+                confirmed_absent,
+            } => (self.session_id == Some(session)).then_some(TurnUpdate::InputError(
+                id,
+                error,
+                confirmed_absent,
+            )),
         }
     }
     pub(super) fn enqueue_input(
@@ -85,7 +93,23 @@ impl AgentBridge {
                 .await
             {
                 Ok(row) => InputReply::InputProgress(session, row),
-                Err(error) => InputReply::InputError { session, id, error },
+                Err(error) => match backend.input_receipts(session).await {
+                    Ok(rows) => match rows.into_iter().find(|row| row.id == id) {
+                        Some(row) => InputReply::InputProgress(session, row),
+                        None => InputReply::InputError {
+                            session,
+                            id,
+                            error,
+                            confirmed_absent: true,
+                        },
+                    },
+                    Err(_) => InputReply::InputError {
+                        session,
+                        id,
+                        error,
+                        confirmed_absent: false,
+                    },
+                },
             };
             Ok(Some(AgentReply::Input(reply)))
         });

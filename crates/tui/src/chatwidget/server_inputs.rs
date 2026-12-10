@@ -9,6 +9,7 @@ pub(super) struct Pending {
     message: UserMessage,
     accepted: bool,
     submitted: bool,
+    awaiting_recovery: bool,
     shell: bool,
 }
 
@@ -19,6 +20,7 @@ impl ChatWidget {
             id: id.clone(),
             message,
             submitted: false,
+            awaiting_recovery: false,
             shell,
             accepted: false,
         });
@@ -77,15 +79,47 @@ impl ChatWidget {
         self.bottom_pane.restore_draft(message);
         self.sync_pending_input();
     }
-    pub(super) fn input_error(&mut self, id: String, error: String) {
+    pub(super) fn input_error(&mut self, id: String, error: String, confirmed_absent: bool) {
         self.add_error_message(error);
         if let Some(at) = self.server_inputs.iter().position(|p| p.id == id) {
+            if !confirmed_absent {
+                self.server_inputs[at].awaiting_recovery = true;
+                self.add_info_message(
+                    "Reconnect to check whether the server accepted this input.".into(),
+                );
+                return;
+            }
             let pending = self.server_inputs.remove(at);
             self.bottom_pane.restore_draft(pending.message);
         }
         self.sync_pending_input();
     }
     pub(super) fn server_receipts(&mut self, rows: Vec<AgentInputReceipt>) {
+        if let Some(index) = self
+            .server_inputs
+            .iter()
+            .position(|p| p.awaiting_recovery && !rows.iter().any(|row| row.id == p.id))
+        {
+            let pending = self.server_inputs.remove(index);
+            self.bottom_pane.restore_draft(pending.message);
+        }
+        for row in rows.iter().filter(|r| {
+            r.draft.is_none()
+                && !matches!(
+                    r.state,
+                    AgentInputState::Queued | AgentInputState::Submitting
+                )
+        }) {
+            if self.acknowledging_inputs.insert(row.id.clone()) {
+                if let AgentInputState::Failed { message } = &row.state {
+                    self.add_error_message(message.clone());
+                }
+                self.app_event_tx.send(AppEvent::Op(Op::ReleaseInput {
+                    id: row.id.clone(),
+                    recall: None,
+                }));
+            }
+        }
         // A second terminal may have withdrawn a receipt while this terminal was away.
         self.server_inputs
             .retain(|p| !p.accepted || rows.iter().any(|r| r.id == p.id));
@@ -103,11 +137,13 @@ impl ChatWidget {
                 AgentInputState::Queued | AgentInputState::Submitting => {
                     if let Some(p) = at {
                         self.server_inputs[p].accepted = true;
+                        self.server_inputs[p].awaiting_recovery = false;
                     } else if let Some(draft) = row.draft {
                         self.server_inputs.push(Pending {
                             id: row.id,
                             shell: draft.shell,
                             submitted: true,
+                            awaiting_recovery: false,
                             message: message(draft),
                             accepted: true,
                         });
