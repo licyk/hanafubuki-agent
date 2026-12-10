@@ -182,6 +182,10 @@ pub struct MovePathResult {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PatchMutationResult {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inexact: bool,
+    #[serde(skip)]
+    pub changes: Vec<AppliedPatchChange>,
     pub added: Vec<String>,
     pub modified: Vec<String>,
     pub deleted: Vec<String>,
@@ -190,6 +194,16 @@ pub struct PatchMutationResult {
     /// interface's diff only: never serialized, so the model never reads it.
     #[serde(skip)]
     pub hunk_starts: Vec<Vec<PatchHunkStart>>,
+}
+
+/// Text that was available when one operation committed. A move can overwrite another file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppliedPatchChange {
+    pub path: String,
+    pub moved_to: Option<String>,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub overwritten: Option<String>,
 }
 
 /// An update chunk's first line, from 1: in the file before the patch and
@@ -255,6 +269,10 @@ pub enum WorkspaceFsError {
     ApprovalMismatch,
     PathChanged,
     PreimageMismatch(String),
+    PatchFailed {
+        reason: String,
+        applied: Box<PatchMutationResult>,
+    },
     BinaryFile,
     LimitExceeded(String),
     Cancelled,
@@ -264,6 +282,7 @@ pub enum WorkspaceFsError {
 impl fmt::Display for WorkspaceFsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::PatchFailed { reason, .. } => formatter.write_str(reason),
             Self::InvalidRequest(message) => {
                 write!(formatter, "invalid filesystem request: {message}")
             }

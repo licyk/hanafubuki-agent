@@ -101,8 +101,8 @@ pub(crate) enum WorkspaceOperationPlan {
 #[derive(Clone, Debug)]
 pub(crate) struct PatchFilePlan {
     pub hunk: crate::patch::PatchHunk,
-    pub source: TargetPlan,
-    pub destination: Option<TargetPlan>,
+    pub source: super::PatchOperand,
+    pub destination: Option<super::PatchOperand>,
     pub source_sha256: Option<String>,
 }
 

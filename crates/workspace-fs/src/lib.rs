@@ -16,12 +16,13 @@ mod service;
 pub mod test_support;
 
 pub use model::{
-    ApplyPatchRequest, DeletePathRequest, DirectoryEntry, DirectoryListing, ExternalPathReport,
-    FileMutationResult, FileReadResult, ListDirectoryRequest, MovePathRequest, MovePathResult,
-    PatchHunkStart, PatchMutationResult, ReadFileRequest, ReadFileStart, SearchMatch,
-    SearchResults, SearchTextRequest, SelectedBinaryFile, WorkspaceFsError, WorkspaceFsRequest,
-    WorkspaceFsResult, WorkspacePathKind, WriteFileRequest, MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES,
-    MAX_PATH_BYTES, MAX_READ_FILE_BYTES, MAX_READ_PAGE_BYTES, MAX_WRITE_BYTES, MIN_READ_PAGE_BYTES,
+    AppliedPatchChange, ApplyPatchRequest, DeletePathRequest, DirectoryEntry, DirectoryListing,
+    ExternalPathReport, FileMutationResult, FileReadResult, ListDirectoryRequest, MovePathRequest,
+    MovePathResult, PatchHunkStart, PatchMutationResult, ReadFileRequest, ReadFileStart,
+    SearchMatch, SearchResults, SearchTextRequest, SelectedBinaryFile, WorkspaceFsError,
+    WorkspaceFsRequest, WorkspaceFsResult, WorkspacePathKind, WriteFileRequest,
+    MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES, MAX_PATH_BYTES, MAX_READ_FILE_BYTES,
+    MAX_READ_PAGE_BYTES, MAX_WRITE_BYTES, MIN_READ_PAGE_BYTES,
 };
 pub use patch_preview::{
     preview_patch, PatchPreview, PatchPreviewFile, PatchPreviewLine, PatchPreviewLineKind,

@@ -27,6 +27,7 @@ pub struct WorkspaceFsService {
     /// Shared by every clone, so a replaced policy applies to all of them.
     policy: Arc<RwLock<Arc<WorkspaceFsPolicy>>>,
     publish_hook: Arc<dyn AtomicPublishHook>,
+    follow_patch_links: bool,
 }
 
 impl WorkspaceFsService {
@@ -34,6 +35,7 @@ impl WorkspaceFsService {
         Self {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook: Arc::new(NoopAtomicPublishHook),
+            follow_patch_links: true,
         }
     }
 
@@ -60,6 +62,7 @@ impl WorkspaceFsService {
         Ok(Self {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook: self.publish_hook.clone(),
+            follow_patch_links: self.follow_patch_links,
         })
     }
 
@@ -86,6 +89,12 @@ impl WorkspaceFsService {
             .collect())
     }
 
+    /// Select whether execution may traverse links under the admitted sandbox policy.
+    pub fn with_patch_link_following(mut self, follow: bool) -> Self {
+        self.follow_patch_links = follow;
+        self
+    }
+
     fn policy(&self) -> Arc<WorkspaceFsPolicy> {
         self.policy.read().clone()
     }
@@ -98,6 +107,7 @@ impl WorkspaceFsService {
         Self {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook,
+            follow_patch_links: true,
         }
     }
 

@@ -13,7 +13,9 @@ use crate::policy::{resolution_error, WorkspaceFsPolicy};
 
 mod canonical;
 mod identity;
+mod patch_operand;
 mod patch_plan;
+pub(crate) use patch_operand::{patch_operand, PatchOperand};
 mod paths;
 mod plan;
 mod platform_identity;
@@ -30,8 +32,8 @@ pub(crate) use plan::{
 pub(crate) use prepare::prepare_operation;
 
 use canonical::*;
+pub(crate) use patch_plan::read_patch_text;
 use patch_plan::{prepare_patch_changes, PreparedPatch};
-pub(crate) use patch_plan::{read_patch_text, resolve_patch_target};
 pub(crate) use paths::resolve_missing;
 use paths::{resolve_target, target_path_text};
 use platform_identity::platform_identity;

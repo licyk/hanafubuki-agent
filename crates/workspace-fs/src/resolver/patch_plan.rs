@@ -31,8 +31,10 @@ pub(super) fn prepare_patch_changes(
             )));
         }
         let mut prepare_path = |path: &Path| {
-            let target = resolve_patch_target(policy, path)?;
-            note_external_path(policy, path, target_resolved(&target), &mut external_paths);
+            let target = patch_operand(policy, path, true)?;
+            for resolved in target.policy_paths() {
+                note_external_path(policy, path, resolved, &mut external_paths);
+            }
             Ok::<_, WorkspaceFsError>(target)
         };
         let source = prepare_path(path)?;
@@ -42,7 +44,7 @@ pub(super) fn prepare_patch_changes(
             PatchHunk::Delete { .. } | PatchHunk::Update { .. } => {
                 let text = read_patch_text(&source)?;
                 if let PatchHunk::Update { chunks, .. } = &hunk {
-                    let label = patch_path_label(path, target_resolved(&source).native_text());
+                    let label = patch_path_label(path, source.resolved().native_text());
                     derive_updated_content(&text, &label, chunks)?;
                 }
                 Some(sha256_hex(text.as_bytes()))
@@ -97,8 +99,8 @@ fn patch_path_label(requested: &Path, resolved: &str) -> String {
     }
 }
 
-pub(crate) fn read_patch_text(target: &TargetPlan) -> Result<String, WorkspaceFsError> {
-    let file = target_resolved(target);
+pub(crate) fn read_patch_text(target: &PatchOperand) -> Result<String, WorkspaceFsError> {
+    let file = target.resolved();
     fs::read_to_string(file.system()).map_err(|error| {
         WorkspaceFsError::Io(format!("read patch source {}: {error}", file.native_text()))
     })
@@ -108,11 +110,4 @@ fn patch_path_text(path: &Path) -> Result<String, WorkspaceFsError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| WorkspaceFsError::InvalidRequest("patch path is not valid UTF-8".into()))
-}
-
-pub(crate) fn resolve_patch_target(
-    policy: &WorkspaceFsPolicy,
-    path: &Path,
-) -> Result<TargetPlan, WorkspaceFsError> {
-    resolve_target(policy, &patch_path_text(path)?, true)
 }

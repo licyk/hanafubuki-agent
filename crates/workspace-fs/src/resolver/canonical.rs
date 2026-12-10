@@ -56,6 +56,8 @@ pub(super) enum CanonicalFileAction<'a> {
 
 #[derive(Serialize)]
 pub(super) struct CanonicalPatchChange<'a> {
+    entry_digest: String,
+    destination_entry_digest: Option<String>,
     source: CanonicalTarget<'a>,
     destination: Option<CanonicalTarget<'a>>,
     source_sha256: Option<&'a str>,
@@ -109,8 +111,16 @@ pub(super) fn operation_policy_paths(plan: &WorkspaceOperationPlan) -> Vec<Strin
 
 pub(super) fn canonical_patch_change(change: &PatchFilePlan) -> CanonicalPatchChange<'_> {
     CanonicalPatchChange {
-        source: canonical_target(&change.source),
-        destination: change.destination.as_ref().map(canonical_target),
+        entry_digest: sha256_hex(&change.source.entry.key().digest_bytes()),
+        destination_entry_digest: change
+            .destination
+            .as_ref()
+            .map(|p| sha256_hex(&p.entry.key().digest_bytes())),
+        source: canonical_target(&change.source.target),
+        destination: change
+            .destination
+            .as_ref()
+            .map(|p| canonical_target(&p.target)),
         source_sha256: change.source_sha256.as_deref(),
     }
 }
@@ -118,7 +128,8 @@ pub(super) fn canonical_patch_change(change: &PatchFilePlan) -> CanonicalPatchCh
 fn patch_policy_paths(change: &PatchFilePlan) -> impl Iterator<Item = String> + '_ {
     std::iter::once(&change.source)
         .chain(change.destination.as_ref())
-        .map(|path| target_path_text(path).to_owned())
+        .flat_map(|p| p.policy_paths())
+        .map(|path| path.native_text().to_owned())
 }
 
 pub(super) fn canonical_target(target: &TargetPlan) -> CanonicalTarget<'_> {

@@ -1,7 +1,7 @@
 use super::*;
-use crate::patch::{derive_updated_content, PatchHunk};
-use crate::resolver::{read_patch_text, resolve_patch_target};
-use std::path::Path;
+use crate::patch::{derive_updated_content, parse_patch, PatchHunk};
+use crate::resolver::{patch_operand, read_patch_text, PatchOperand};
+use std::{io::Write, path::Path};
 
 impl WorkspaceFsService {
     pub(super) fn apply_patch(
@@ -9,121 +9,233 @@ impl WorkspaceFsService {
         changes: Vec<PatchFilePlan>,
         cancellation: &CancellationToken,
     ) -> Result<WorkspaceFsResult, WorkspaceFsError> {
-        let policy = self.policy();
-        let mut result = PatchMutationResult::default();
-        for change in changes {
-            check_cancel(cancellation)?;
-            let (path, move_to) = change.hunk.paths();
-            let source = current_target(&policy, path, &change.source)?;
-            let source_name = target_resolved(&source).native_text().to_owned();
-            let mut starts = Vec::new();
-            match &change.hunk {
-                PatchHunk::Add { content, .. } => {
-                    self.write_patch_target(source, content, cancellation)?;
-                    result.added.push(source_name);
-                }
-                PatchHunk::Delete { .. } => {
-                    self.delete_patch_target(source, cancellation)?;
-                    result.deleted.push(source_name);
-                }
-                PatchHunk::Update { chunks, .. } => {
-                    let text = read_patch_text(&source)?;
-                    let updated = derive_updated_content(&text, &source_name, chunks)?;
-                    starts = updated.hunk_starts;
-                    if let Some((move_to, approved)) = move_to.zip(change.destination.as_ref()) {
-                        let target = current_target(&policy, move_to, approved)?;
-                        let destination = target_resolved(&target).native_text().to_owned();
-                        self.write_patch_target(target, &updated.text, cancellation)?;
-                        self.delete_patch_target(source, cancellation)?;
-                        result.modified.push(destination);
-                    } else {
-                        self.write_patch_target(source, &updated.text, cancellation)?;
-                        result.modified.push(source_name);
-                    }
-                }
-            }
-            result.hunk_starts.push(starts);
-        }
-        Ok(WorkspaceFsResult::PatchApplied(result))
+        self.run_patch(
+            changes.iter().map(|change| (&change.hunk, Some(change))),
+            cancellation,
+        )
+        .map(WorkspaceFsResult::PatchApplied)
     }
 
-    fn write_patch_target(
+    /// Applies a standalone patch in order, without the Agent's admission pass.
+    pub fn apply_standalone_patch(
         &self,
-        target: TargetPlan,
+        patch: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<PatchMutationResult, WorkspaceFsError> {
+        let parsed = parse_patch(patch)?;
+        self.run_patch(parsed.hunks.iter().map(|hunk| (hunk, None)), cancellation)
+    }
+
+    fn run_patch<'a>(
+        &self,
+        hunks: impl Iterator<Item = (&'a PatchHunk, Option<&'a PatchFilePlan>)>,
+        cancellation: &CancellationToken,
+    ) -> Result<PatchMutationResult, WorkspaceFsError> {
+        let policy = self.policy();
+        let mut applied = PatchMutationResult::default();
+        for (hunk, approved) in hunks {
+            let result = check_cancel(cancellation).and_then(|()| {
+                self.apply_hunk(&policy, hunk, approved, cancellation, &mut applied)
+            });
+            if let Err(error) = result {
+                if applied.inexact || !applied.changes.is_empty() {
+                    return Err(WorkspaceFsError::PatchFailed {
+                        reason: error.to_string(),
+                        applied: Box::new(applied),
+                    });
+                }
+                return Err(error);
+            }
+        }
+        Ok(applied)
+    }
+
+    fn apply_hunk(
+        &self,
+        policy: &WorkspaceFsPolicy,
+        hunk: &PatchHunk,
+        approved: Option<&PatchFilePlan>,
+        cancellation: &CancellationToken,
+        applied: &mut PatchMutationResult,
+    ) -> Result<(), WorkspaceFsError> {
+        let (path, move_to) = hunk.paths();
+        let source = current_operand(
+            policy,
+            path,
+            approved.map(|p| &p.source),
+            self.follow_patch_links,
+        )?;
+        let label = |path: &Path, op: &PatchOperand| {
+            if approved.is_some() {
+                op.entry.native_text().to_owned()
+            } else {
+                path.to_string_lossy().into_owned()
+            }
+        };
+        let name = label(path, &source);
+        let mut starts = Vec::new();
+        match hunk {
+            PatchHunk::Add { content, .. } => {
+                let before = optional_text(&source, applied);
+                self.write_patch(&source, content, cancellation, applied)?;
+                applied.changes.push(AppliedPatchChange {
+                    path: name.clone(),
+                    moved_to: None,
+                    before,
+                    after: Some(content.clone()),
+                    overwritten: None,
+                });
+                applied.added.push(name);
+            }
+            PatchHunk::Delete { .. } => {
+                let before = optional_text(&source, applied);
+                fs::remove_file(source.entry.system())
+                    .map_err(|e| io_error("delete", &source, e))?;
+                applied.changes.push(AppliedPatchChange {
+                    path: name.clone(),
+                    moved_to: None,
+                    before,
+                    after: None,
+                    overwritten: None,
+                });
+                applied.deleted.push(name);
+            }
+            PatchHunk::Update { chunks, .. } => {
+                let before = read_patch_text(&source)?;
+                applied.inexact |= source.entry != *source.resolved();
+                let updated = derive_updated_content(&before, &name, chunks)?;
+                starts = updated.hunk_starts;
+                let (moved_to, overwritten) = if let Some(move_to) = move_to {
+                    let destination = current_operand(
+                        policy,
+                        move_to,
+                        approved.and_then(|p| p.destination.as_ref()),
+                        self.follow_patch_links,
+                    )?;
+                    let dest_name = label(move_to, &destination);
+                    let overwritten = optional_text(&destination, applied);
+                    self.write_patch(&destination, &updated.text, cancellation, applied)?;
+                    if let Err(error) = check_cancel(cancellation).and_then(|()| {
+                        fs::remove_file(source.entry.system())
+                            .map_err(|e| io_error("remove move source", &source, e))
+                    }) {
+                        applied.added.push(dest_name.clone());
+                        applied.changes.push(AppliedPatchChange {
+                            path: dest_name,
+                            moved_to: None,
+                            before: overwritten,
+                            after: Some(updated.text),
+                            overwritten: None,
+                        });
+                        return Err(error);
+                    }
+                    (Some(dest_name), overwritten)
+                } else {
+                    self.write_patch(&source, &updated.text, cancellation, applied)?;
+                    (None, None)
+                };
+                applied
+                    .modified
+                    .push(moved_to.as_ref().unwrap_or(&name).clone());
+                applied.changes.push(AppliedPatchChange {
+                    path: name,
+                    moved_to,
+                    before: Some(before),
+                    after: Some(updated.text),
+                    overwritten,
+                });
+            }
+        }
+        applied.hunk_starts.push(starts);
+        Ok(())
+    }
+
+    fn write_patch(
+        &self,
+        target: &PatchOperand,
         text: &str,
         cancellation: &CancellationToken,
+        applied: &mut PatchMutationResult,
     ) -> Result<(), WorkspaceFsError> {
-        let target = create_patch_parents(target, cancellation)?;
-        self.write_file(
-            target,
-            text.as_bytes().to_vec(),
-            sha256_hex(text.as_bytes()),
-            true,
-            true,
-            cancellation,
+        check_cancel(cancellation)?;
+        let path = target.resolved().system();
+        if let TargetPlan::Missing(missing) = &target.target {
+            revalidate_missing_after_staging(missing)?;
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(|e| io_error("create parent", target, e))?;
+            }
+        }
+        self.publish_hook
+            .before_publish(path, path)
+            .map_err(WorkspaceFsError::Io)?;
+        check_cancel(cancellation)?;
+        match &target.target {
+            TargetPlan::Existing(file) => revalidate_existing(file)?,
+            TargetPlan::Missing(file) => revalidate_missing_after_staging(file)?,
+        }
+        let live = patch_operand(
+            &self.policy(),
+            target.entry.native(),
+            self.follow_patch_links,
         )?;
-        Ok(())
-    }
-
-    fn delete_patch_target(
-        &self,
-        target: TargetPlan,
-        cancellation: &CancellationToken,
-    ) -> Result<(), WorkspaceFsError> {
-        let TargetPlan::Existing(source) = target else {
+        if live.resolved() != target.resolved() || live.entry != target.entry {
             return Err(WorkspaceFsError::PathChanged);
-        };
-        self.delete_path(source, false, cancellation)?;
-        Ok(())
+        }
+        let result = (|| {
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(matches!(target.target, TargetPlan::Missing(_)))
+                .truncate(true)
+                .open(path)?;
+            for chunk in text.as_bytes().chunks(IO_CHUNK_BYTES) {
+                check_cancel(cancellation).map_err(std::io::Error::other)?;
+                file.write_all(chunk)?;
+                self.publish_hook
+                    .after_write_chunk(path, chunk.len())
+                    .map_err(std::io::Error::other)?;
+            }
+            file.flush()
+        })();
+        result.map_err(|e| {
+            applied.inexact = true;
+            io_error("write", target, e)
+        })
     }
 }
 
-fn current_target(
+fn current_operand(
     policy: &WorkspaceFsPolicy,
     path: &Path,
-    approved: &TargetPlan,
-) -> Result<TargetPlan, WorkspaceFsError> {
-    let current = resolve_patch_target(policy, path)?;
-    if target_resolved(&current) != target_resolved(approved) {
+    approved: Option<&PatchOperand>,
+    follow_links: bool,
+) -> Result<PatchOperand, WorkspaceFsError> {
+    let current = patch_operand(policy, path, follow_links)?;
+    if approved.is_some_and(|p| {
+        p.entry != current.entry
+            || !p
+                .policy_paths()
+                .any(|location| location == current.resolved())
+    }) {
         return Err(WorkspaceFsError::PathChanged);
     }
     Ok(current)
 }
 
-fn create_patch_parents(
-    target: TargetPlan,
-    cancellation: &CancellationToken,
-) -> Result<TargetPlan, WorkspaceFsError> {
-    let TargetPlan::Missing(mut path) = target else {
-        return Ok(target);
-    };
-    revalidate_missing_after_staging(&path)?;
-    let relative = path
-        .target
-        .native()
-        .strip_prefix(path.parent.resolved.native())
-        .map_err(|_| WorkspaceFsError::PathChanged)?;
-    let mut components = relative.components();
-    components.next_back();
-    let mut parent = path.parent.resolved.clone();
-    for component in components {
-        check_cancel(cancellation)?;
-        let expected = ResolvedPath::resolve_child(&parent, component.as_os_str())
-            .map_err(|error| WorkspaceFsError::Resolution(error.to_string()))?;
-        match fs::create_dir(expected.system()) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(WorkspaceFsError::Io(error.to_string())),
-        }
-        parent =
-            ResolvedPath::resolve(expected.native()).map_err(|_| WorkspaceFsError::PathChanged)?;
-        if parent != expected || !parent.system().is_dir() {
-            return Err(WorkspaceFsError::PathChanged);
-        }
+fn optional_text(target: &PatchOperand, applied: &mut PatchMutationResult) -> Option<String> {
+    applied.inexact |= target.entry != *target.resolved();
+    if matches!(target.target, TargetPlan::Missing(_)) {
+        return None;
     }
-    path.parent = ExistingPathPlan {
-        identity: crate::resolver::identity(&parent)?,
-        resolved: parent,
-    };
-    Ok(TargetPlan::Missing(path))
+    read_patch_text(target)
+        .map_err(|_| {
+            applied.inexact = true;
+        })
+        .ok()
+}
+
+fn io_error(operation: &str, target: &PatchOperand, error: std::io::Error) -> WorkspaceFsError {
+    WorkspaceFsError::Io(format!(
+        "{operation} {}: {error}",
+        target.entry.native_text()
+    ))
 }

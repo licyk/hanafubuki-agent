@@ -120,3 +120,60 @@ fn operations_observe_the_preceding_move_or_delete() {
     assert!(!b.exists());
     assert_eq!(fs::read(a).unwrap(), b"new\nmoved\n");
 }
+
+#[test]
+fn standalone_applies_all_scenarios_and_reports_partial_changes() {
+    let cases: Vec<Scenario> = serde_json::from_str(include_str!("scenarios.json")).unwrap();
+    for case in cases {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, data) in &case.input {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, data).unwrap();
+        }
+        let service =
+            WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(dir.path(), []).unwrap());
+        let result = service.apply_standalone_patch(&case.patch, &Default::default());
+        assert_eq!(result.is_ok(), case.success, "{}: {result:?}", case.name);
+        if case.name.starts_with("015_") {
+            let Err(hanafubuki_agent_workspace_fs::WorkspaceFsError::PatchFailed {
+                applied, ..
+            }) = result
+            else {
+                panic!("expected partial patch")
+            };
+            assert_eq!(applied.added, ["created.txt"]);
+            assert!(!applied.inexact);
+        }
+        let mut actual = BTreeMap::new();
+        files(dir.path(), dir.path(), &mut actual);
+        assert_eq!(actual, case.expected, "{}", case.name);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn writes_preserve_hard_links_and_delete_unlinks_the_named_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a");
+    let b = dir.path().join("b");
+    fs::write(&b, "old\n").unwrap();
+    fs::hard_link(&b, &a).unwrap();
+    apply(
+        dir.path(),
+        "*** Begin Patch\n*** Update File: a\n@@\n-old\n+new\n*** End Patch",
+    )
+    .unwrap();
+    assert_eq!(fs::read(&b).unwrap(), b"new\n");
+    fs::remove_file(&a).unwrap();
+    std::os::unix::fs::symlink("b", &a).unwrap();
+    let no_follow = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(dir.path(), []).unwrap())
+        .with_patch_link_following(false);
+    let delete = "*** Begin Patch\n*** Delete File: a\n*** End Patch";
+    assert!(no_follow
+        .apply_standalone_patch(delete, &Default::default())
+        .is_err());
+    apply(dir.path(), delete).unwrap();
+    assert!(!a.try_exists().unwrap());
+    assert_eq!(fs::read(b).unwrap(), b"new\n");
+}
