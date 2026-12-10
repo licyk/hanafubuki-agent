@@ -145,12 +145,20 @@ impl AppServer {
             .agent
             .snapshot(session_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;
+        let roots = self
+            .agent
+            .session_workspace_roots(session_id)
+            .map_err(RpcError::internal)?;
+        let path = self
+            .agent
+            .resolve_working_directory(Some(roots.primary()), std::path::Path::new(&params.path))
+            .map_err(RpcError::internal)?;
         self.agent
             .set_session_workspace(hanafubuki_agent::AgentSessionWorkspaceRequest {
                 session_id,
                 generation: snapshot.generation,
                 revision: snapshot.revision,
-                paths: vec![params.path],
+                paths: vec![path.native_text().to_string()],
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;
         self.working_directory(Some(serde_json::json!({

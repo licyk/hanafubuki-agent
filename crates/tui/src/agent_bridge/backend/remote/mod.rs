@@ -345,11 +345,29 @@ impl AgentBackend for Remote {
         Box::pin(async move { files::read(&service, peer, &path).await })
     }
 
+    fn resolve_directory(
+        &self,
+        base: Option<String>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, String> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_FS_RESOLVE_DIRECTORY,
+                    &hanafubuki_agent_app_server_protocol::filesystem::ResolveDirectoryParams {
+                        base,
+                        path: path.to_string_lossy().into_owned(),
+                    },
+                )
+                .await
+        })
+    }
+
     fn list_directory(
         &self,
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>> {
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
         let (service, peer) = (
             self.service.clone(),
             session_id.and_then(|id| self.peer_id(id)),
@@ -360,7 +378,7 @@ impl AgentBackend for Remote {
     fn list_directories(
         &self,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
         let service = self.service.clone();
         Box::pin(async move { files::list_directories(&service, &path).await })
     }

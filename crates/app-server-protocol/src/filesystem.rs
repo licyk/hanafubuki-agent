@@ -55,6 +55,13 @@ pub struct FsListDirectoriesParams {
     pub path: String,
 }
 
+/// Resolve a working directory before a session has been created.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ResolveDirectoryParams {
+    pub base: Option<String>,
+    pub path: String,
+}
+
 /// One entry of a listed directory.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +75,8 @@ pub struct FsEntry {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FsListResult {
+    pub path: String,
+    pub parent: Option<String>,
     pub entries: Vec<FsEntry>,
 }
 

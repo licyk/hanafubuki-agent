@@ -65,6 +65,7 @@ impl AgentBridge {
         let Some(path) = path.or_else(|| self.workspace_cwd().map(PathBuf::from)) else {
             return Ok(SessionReply::Directories {
                 path: PathBuf::new(),
+                parent: None,
                 entries: Vec::new(),
                 error: Some("there is no working directory to browse from".to_string()),
                 label: self.backend.label(),
@@ -72,17 +73,23 @@ impl AgentBridge {
         };
         let backend = self.backend.clone();
         let asked = path.clone();
-        let (entries, error) = match block_on_backend(&self.io, move || async move {
+        let (path, parent, entries, error) = match block_on_backend(&self.io, move || async move {
             backend.list_directories(asked).await
         }) {
-            Ok(entries) => (entries, None),
+            Ok(list) => (
+                PathBuf::from(list.path),
+                list.parent.map(PathBuf::from),
+                list.entries,
+                None,
+            ),
             // An unreadable directory is reported as one, not as an empty
             // one: the picker would otherwise look like a directory with
             // nothing in it.
-            Err(error) => (Vec::new(), Some(error)),
+            Err(error) => (path, None, Vec::new(), Some(error)),
         };
         Ok(SessionReply::Directories {
             path,
+            parent,
             entries,
             error,
             label: self.backend.label(),
@@ -109,6 +116,20 @@ impl AgentBridge {
         // immediate command, and a person who typed it should see the change
         // rather than wait for a session to exist.
         let Some(session_id) = self.session_id else {
+            let backend = self.backend.clone();
+            let cwd = self.workspace_cwd();
+            let path = match block_on_backend(&self.io, move || async move {
+                backend.resolve_directory(cwd, path).await
+            }) {
+                Ok(path) => PathBuf::from(path),
+                Err(e) => {
+                    self.app_event_tx
+                        .send(AppEvent::AgentReply(AgentReply::Failed(format!(
+                            "/cd: the working directory was not changed: {e}"
+                        ))));
+                    return;
+                }
+            };
             self.pending_remote_workspace = Some(path.clone());
             self.app_event_tx
                 .send(AppEvent::AgentReply(AgentReply::Update(Box::new(

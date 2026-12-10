@@ -129,7 +129,8 @@ pub(crate) enum SessionReply {
     /// The directories of the path `/cd`'s picker asked about.
     Directories {
         path: PathBuf,
-        entries: Vec<PathBuf>,
+        parent: Option<PathBuf>,
+        entries: Vec<hanafubuki_agent_app_server_protocol::FsEntry>,
         error: Option<String>,
         /// Whose directories these are: a peer's paths are not this
         /// machine's, and a picker that did not say so would be an invitation

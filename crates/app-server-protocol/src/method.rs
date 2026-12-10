@@ -93,6 +93,7 @@ pub const METHOD_SETTINGS_WRITE: &str = "settings/write";
 pub const METHOD_SETTINGS_ACTION: &str = "settings/action";
 pub const METHOD_FS_READ: &str = "fs/read";
 pub const METHOD_FS_LIST: &str = "fs/list";
+pub const METHOD_FS_RESOLVE_DIRECTORY: &str = "fs/resolve-directory";
 pub const METHOD_FS_LIST_DIRECTORIES: &str = "fs/list-directories";
 pub const METHOD_FS_WATCH: &str = "fs/watch";
 pub const METHOD_FS_UNWATCH: &str = "fs/unwatch";

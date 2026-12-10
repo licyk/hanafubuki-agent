@@ -15,6 +15,12 @@ pub struct AgentWorkspaceEntry {
     pub directory: bool,
 }
 
+pub struct AgentDirectoryListing {
+    pub path: PathBuf,
+    pub parent: Option<PathBuf>,
+    pub entries: Vec<AgentWorkspaceEntry>,
+}
+
 /// Bytes of a file opened by a human in its conversation's workspace.
 pub struct AgentWorkspaceDocument {
     pub path: PathBuf,
@@ -37,7 +43,7 @@ impl AgentApplicationService {
         &self,
         session: Option<AgentSessionId>,
         path: &Path,
-    ) -> Result<Vec<AgentWorkspaceEntry>, String> {
+    ) -> Result<AgentDirectoryListing, String> {
         let policy = self.browser_policy(session)?;
         let directory = policy
             .resolve_browser_path(path)
@@ -64,7 +70,33 @@ impl AgentApplicationService {
                 .cmp(&a.directory)
                 .then_with(|| a.path.file_name().cmp(&b.path.file_name()))
         });
-        Ok(entries)
+        let parent = directory
+            .native()
+            .parent()
+            .and_then(|p| policy.resolve_browser_path(p).ok())
+            .map(|p| p.native().to_owned());
+        Ok(AgentDirectoryListing {
+            path: directory.native().to_owned(),
+            parent,
+            entries,
+        })
+    }
+
+    pub fn resolve_working_directory(
+        &self,
+        base: Option<&Path>,
+        path: &Path,
+    ) -> Result<ResolvedPath, String> {
+        let roots = self.workspace_roots()?;
+        let directory =
+            ResolvedPath::resolve(base.unwrap_or(roots.primary())).map_err(|e| e.to_string())?;
+        let path = hanafubuki_agent_foundation::paths::expand_home(path)?;
+        let path = directory.join_request(&path).map_err(|e| e.to_string())?;
+        let resolved = ResolvedPath::resolve(path).map_err(|error| error.to_string())?;
+        if !resolved.system().is_dir() {
+            return Err(format!("{} is not a directory", resolved.native_text()));
+        }
+        Ok(resolved)
     }
 
     /// The subdirectories of `path`, files left out, with no limit of the
@@ -80,8 +112,8 @@ impl AgentApplicationService {
     ///
     /// Application-owned paths stay refused. One child that cannot be read
     /// does not hide its siblings.
-    pub fn list_directories(&self, path: &Path) -> Result<Vec<AgentWorkspaceEntry>, String> {
-        let resolved = ResolvedPath::resolve(path).map_err(|error| error.to_string())?;
+    pub fn list_directories(&self, path: &Path) -> Result<AgentDirectoryListing, String> {
+        let resolved = self.resolve_working_directory(None, path)?;
         // The protected roots are compared through the same resolution the
         // policy uses, so `..` in the request cannot walk into one.
         let protected = self
@@ -112,7 +144,11 @@ impl AgentApplicationService {
             }
         }
         entries.sort_by(|a, b| a.path.file_name().cmp(&b.path.file_name()));
-        Ok(entries)
+        Ok(AgentDirectoryListing {
+            path: resolved.native().to_owned(),
+            parent: resolved.native().parent().map(Path::to_owned),
+            entries,
+        })
     }
 
     /// Reads the bytes for one preview; the bound applies to bytes retained

@@ -62,7 +62,9 @@ mod titles;
 mod wake;
 mod workspace_browser;
 mod workspace_instructions;
-pub use workspace_browser::{AgentWorkspaceDocument, AgentWorkspaceEntry, AgentWorkspaceWatch};
+pub use workspace_browser::{
+    AgentDirectoryListing, AgentWorkspaceDocument, AgentWorkspaceEntry, AgentWorkspaceWatch,
+};
 mod workspace_roots;
 
 use attachments::{prepare_and_stage_images, prepare_view_image};

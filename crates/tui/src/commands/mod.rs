@@ -369,10 +369,11 @@ pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionR
         SessionReply::DirectoryChanged(roots) => cd::on_reply(context, roots),
         SessionReply::Directories {
             path,
+            parent,
             entries,
             error,
             label,
-        } => cd::on_directories(context, path, entries, error, label),
+        } => cd::on_directories(context, path, parent, entries, error, label),
         SessionReply::WorktreeMenu { .. }
         | SessionReply::WorktreeEntered { .. }
         | SessionReply::Worktrees(_)

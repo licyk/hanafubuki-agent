@@ -409,6 +409,18 @@ impl AppServer {
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,
             method::METHOD_FS_READ => self.fs_read(params),
             method::METHOD_FS_LIST => self.fs_list(params),
+            method::METHOD_FS_RESOLVE_DIRECTORY => {
+                let p: hanafubuki_agent_app_server_protocol::filesystem::ResolveDirectoryParams =
+                    decode(params)?;
+                let path = self
+                    .agent
+                    .resolve_working_directory(
+                        p.base.as_deref().map(std::path::Path::new),
+                        std::path::Path::new(&p.path),
+                    )
+                    .map_err(RpcError::internal)?;
+                to_value(path.native_text())
+            }
             method::METHOD_FS_LIST_DIRECTORIES => self.fs_list_directories(params),
             method::METHOD_FS_WATCH => self.fs_watch(params),
             method::METHOD_FS_UNWATCH => self.fs_unwatch(params),

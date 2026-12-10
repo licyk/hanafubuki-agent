@@ -329,8 +329,9 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     let entries = service
         .browse_workspace_directory(Some(id), parent.path())
         .unwrap();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].path.file_name().unwrap(), "main.txt");
+    assert!(entries.parent.is_none());
+    assert_eq!(entries.entries.len(), 1);
+    assert_eq!(entries.entries[0].path.file_name().unwrap(), "main.txt");
     assert_eq!(
         service
             .read_workspace_document(Some(id), std::path::Path::new("main.txt"), 5)
@@ -359,6 +360,7 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     std::fs::write(outside.path().join("a-file"), "x").unwrap();
     let listed = service.list_directories(outside.path()).unwrap();
     let names: Vec<_> = listed
+        .entries
         .iter()
         .map(|entry| {
             entry
@@ -373,7 +375,7 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     // Files are not offered: `/cd` takes a directory, so a file would be a
     // row that cannot be chosen.
     assert!(!names.iter().any(|name| name == "a-file"), "{names:?}");
-    assert!(listed.iter().all(|entry| entry.directory));
+    assert!(listed.entries.iter().all(|entry| entry.directory));
     assert!(service
         .read_workspace_document(None, &sibling, 100)
         .is_err());

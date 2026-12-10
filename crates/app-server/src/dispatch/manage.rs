@@ -278,20 +278,7 @@ impl AppServer {
             .agent
             .list_directories(std::path::Path::new(&params.path))
             .map_err(|error| RpcError::invalid_params("path", error))?;
-        to_value(FsListResult {
-            entries: entries
-                .into_iter()
-                .map(|entry| FsEntry {
-                    name: entry
-                        .path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                    path: entry.path.to_string_lossy().to_string(),
-                    directory: entry.directory,
-                })
-                .collect(),
-        })
+        to_value(directory_listing(entries))
     }
 
     pub(super) fn fs_roots(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
@@ -351,20 +338,7 @@ impl AppServer {
             .agent
             .browse_workspace_directory(session, std::path::Path::new(&params.path))
             .map_err(RpcError::internal)?;
-        to_value(FsListResult {
-            entries: entries
-                .into_iter()
-                .map(|entry| FsEntry {
-                    name: entry
-                        .path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                    path: entry.path.to_string_lossy().to_string(),
-                    directory: entry.directory,
-                })
-                .collect(),
-        })
+        to_value(directory_listing(entries))
     }
     /// Every Provider the peer has configured, which `/model` lists.
     pub(super) async fn providers_registry(&mut self) -> Result<Value, RpcError> {
@@ -640,5 +614,26 @@ impl AppServer {
         let params: FsUnwatchParams = decode(params)?;
         self.watches.remove(&params.watch_id);
         Ok(Value::Object(serde_json::Map::new()))
+    }
+}
+
+fn directory_listing(list: hanafubuki_agent::AgentDirectoryListing) -> FsListResult {
+    FsListResult {
+        path: list.path.to_string_lossy().into_owned(),
+        parent: list.parent.map(|p| p.to_string_lossy().into_owned()),
+        entries: list
+            .entries
+            .into_iter()
+            .map(|entry| FsEntry {
+                name: entry
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                path: entry.path.to_string_lossy().into_owned(),
+                directory: entry.directory,
+            })
+            .collect(),
     }
 }

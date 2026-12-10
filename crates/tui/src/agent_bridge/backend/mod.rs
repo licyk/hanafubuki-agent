@@ -318,11 +318,17 @@ pub trait AgentBackend:
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)>;
+    fn resolve_directory(
+        &self,
+        base: Option<String>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, String>;
+
     fn list_directory(
         &self,
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>>;
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult>;
 
     /// The directories `path` holds, files left out and no workspace
     /// boundary, so `/cd`'s picker can reach any directory a session could
@@ -332,7 +338,7 @@ pub trait AgentBackend:
     fn list_directories(
         &self,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult>;
 
     /// A worktree on the driven Agent's machine, and the session bound to it.
     fn worktree_create(

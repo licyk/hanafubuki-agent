@@ -133,24 +133,29 @@ impl AgentBridge {
         self.io.handle().spawn(async move {
             // The directory is the driven Agent's, so a peer's is listed from
             // the peer.
-            let entries = backend.list_directory(session, path).await.map(|entries| {
-                entries
-                    .into_iter()
-                    .map(|(path, directory)| {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        if directory {
-                            FileEntry {
-                                label: format!("{name}/"),
-                                target: FileTarget::Directory(path),
-                            }
-                        } else {
-                            FileEntry {
-                                label: name.into_owned(),
-                                target: FileTarget::document(path),
-                            }
+            let entries = backend.list_directory(session, path).await.map(|list| {
+                let back = list
+                    .parent
+                    .map(|p| FileTarget::Directory(p.into()))
+                    .unwrap_or(FileTarget::Roots);
+                let mut entries = vec![FileEntry {
+                    label: "../".into(),
+                    target: back,
+                }];
+                entries.extend(list.entries.into_iter().map(|e| {
+                    if e.directory {
+                        FileEntry {
+                            label: format!("{}/", e.name),
+                            target: FileTarget::Directory(e.path.into()),
                         }
-                    })
-                    .collect()
+                    } else {
+                        FileEntry {
+                            label: e.name,
+                            target: FileTarget::document(e.path.into()),
+                        }
+                    }
+                }));
+                entries
             });
             send(&tx, FileUpdate::Directory { request, entries });
         });

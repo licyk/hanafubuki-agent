@@ -269,12 +269,10 @@ fn cd_moves_to_the_path_typed_or_home_and_reports_the_new_roots() {
         run(&mut chat, &events, "cd"),
         [call(SessionCall::ListDirectories(None))]
     );
-    let home = std::env::home_dir().expect("the tests run with a home directory");
     assert_eq!(
         run(&mut chat, &events, "cd ~/src"),
-        [call(SessionCall::ChangeDirectory(home.join("src")))]
+        [call(SessionCall::ChangeDirectory(PathBuf::from("~/src")))]
     );
-    assert_eq!(cd::expand_home("~user"), Some(PathBuf::from("~user")));
 
     reply(
         &mut chat,

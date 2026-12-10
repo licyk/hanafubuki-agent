@@ -29,6 +29,7 @@ struct Served {
     service: hanafubuki_agent::AgentApplicationService,
     /// Held for as long as the Agent that answers through it runs: dropping
     /// it stops the model the turn asks.
+    _workspace: tempfile::TempDir,
     _model: hanafubuki_agent::test_support::FakeServer,
 }
 
@@ -51,7 +52,9 @@ async fn serve_configured(
     configure: impl FnOnce(&hanafubuki_agent::AgentConfig),
 ) -> Served {
     let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
-    let paths = test_paths(name);
+    let mut paths = test_paths(name);
+    let workspace = tempfile::tempdir().unwrap();
+    paths.managed_instances_dir = workspace.path().to_path_buf();
     let config = hanafubuki_agent::AgentConfig::layered(&paths.config_dir, Default::default());
     configure_test_provider(&config, &model.base_url, None);
     configure(&config);
@@ -95,6 +98,7 @@ async fn serve_configured(
         listening,
         service,
         _model: model,
+        _workspace: workspace,
     }
 }
 

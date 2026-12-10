@@ -274,30 +274,35 @@ impl AgentBackend for Local {
         })
     }
 
+    fn resolve_directory(
+        &self,
+        base: Option<String>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, String> {
+        Box::pin(async move {
+            self.agent
+                .resolve_working_directory(base.as_deref().map(std::path::Path::new), &path)
+                .map(|p| p.native_text().to_string())
+        })
+    }
+
     fn list_directory(
         &self,
         session_id: Option<AgentSessionId>,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<(std::path::PathBuf, bool)>> {
-        let entries = self.agent.browse_workspace_directory(session_id, &path);
-        Box::pin(async move {
-            Ok(entries?
-                .into_iter()
-                .map(|entry| (entry.path, entry.directory))
-                .collect())
-        })
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
+        let listed = self
+            .agent
+            .browse_workspace_directory(session_id, &path)
+            .map(listing);
+        Box::pin(async move { listed })
     }
 
     fn list_directories(
         &self,
         path: std::path::PathBuf,
-    ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
-        let listed = self.agent.list_directories(&path).map(|entries| {
-            entries
-                .into_iter()
-                .map(|entry| entry.path)
-                .collect::<Vec<_>>()
-        });
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
+        let listed = self.agent.list_directories(&path).map(listing);
         Box::pin(async move { listed })
     }
 
@@ -767,5 +772,29 @@ impl AgentBackend for Local {
     ) -> BackendFuture<'_, ()> {
         let result = self.agent.approve_denied_action(session_id, &review_id);
         Box::pin(async move { result.map_err(|error| error.to_string()) })
+    }
+}
+
+fn listing(
+    list: hanafubuki_agent::AgentDirectoryListing,
+) -> hanafubuki_agent_app_server_protocol::FsListResult {
+    use hanafubuki_agent_app_server_protocol::{FsEntry, FsListResult};
+    FsListResult {
+        path: list.path.display().to_string(),
+        parent: list.parent.map(|p| p.display().to_string()),
+        entries: list
+            .entries
+            .into_iter()
+            .map(|e| FsEntry {
+                name: e
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                path: e.path.display().to_string(),
+                directory: e.directory,
+            })
+            .collect(),
     }
 }

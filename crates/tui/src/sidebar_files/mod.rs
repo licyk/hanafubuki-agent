@@ -206,10 +206,9 @@ impl SidebarFiles {
             },
             FileUpdate::Directory { request, entries } if request == self.directory_request => {
                 if let Some((_, list)) = &mut self.folder {
-                    list.truncate(1);
                     match entries {
                         Ok(entries) => {
-                            list.extend(entries);
+                            *list = entries;
                             self.notice = None;
                         }
                         Err(error) => self.notice = Some(error),
@@ -241,24 +240,7 @@ impl SidebarFiles {
             }
             FileTarget::Directory(path) => {
                 self.directory_request = next_request();
-                let back = match path.parent() {
-                    Some(parent)
-                        if self
-                            .roots
-                            .iter()
-                            .any(|root| PathKey::of(parent).starts_with(&PathKey::of(root))) =>
-                    {
-                        FileTarget::Directory(parent.to_owned())
-                    }
-                    _ => FileTarget::Roots,
-                };
-                self.folder = Some((
-                    path.clone(),
-                    vec![FileEntry {
-                        label: "../".into(),
-                        target: back,
-                    }],
-                ));
+                self.folder = Some((path.clone(), Vec::new()));
                 self.notice = Some("Loading directory…".into());
                 bridge.sidebar_directory(path, self.directory_request);
                 None

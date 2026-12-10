@@ -35,12 +35,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
         context.session_call(SessionCall::ListDirectories(None));
         return;
     }
-    match expand_home(args.trim()) {
-        Some(path) => context.session_call(SessionCall::ChangeDirectory(path)),
-        None => context.add_to_history(history_cell::new_error_event(
-            "/cd: there is no home directory to change to".to_string(),
-        )),
-    }
+    context.session_call(SessionCall::ChangeDirectory(PathBuf::from(args.trim())));
 }
 
 /// The directories of a path, to pick where the session works next.
@@ -52,7 +47,8 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
 pub(super) fn on_directories(
     context: &mut CommandContext<'_>,
     path: PathBuf,
-    entries: Vec<PathBuf>,
+    parent: Option<PathBuf>,
+    entries: Vec<hanafubuki_agent_app_server_protocol::FsEntry>,
     error: Option<String>,
     label: String,
 ) {
@@ -73,8 +69,7 @@ pub(super) fn on_directories(
         ..Default::default()
     });
     // At a filesystem root there is nothing above it.
-    if let Some(parent) = path.parent() {
-        let parent = parent.to_path_buf();
+    if let Some(parent) = parent {
         items.push(SelectionItem {
             name: "..".to_string(),
             search_value: Some(parent.display().to_string()),
@@ -87,10 +82,8 @@ pub(super) fn on_directories(
         });
     }
     for entry in entries {
-        let name = entry.file_name().map_or_else(
-            || entry.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        let name = entry.name;
+        let entry = PathBuf::from(entry.path);
         items.push(SelectionItem {
             search_value: Some(entry.display().to_string()),
             name,
@@ -115,27 +108,6 @@ pub(super) fn on_directories(
 
 /// The row that moves the session into the directory being browsed.
 const USE_THIS: &str = "Use this directory";
-
-/// `path`, with `~` (or nothing) for the home directory; `None` when `~`
-/// is asked for and there is no home directory.
-pub(super) fn expand_home(path: &str) -> Option<PathBuf> {
-    let rest = match path {
-        "" | "~" => "",
-        _ => match path
-            .strip_prefix("~/")
-            .or_else(|| path.strip_prefix("~\\").filter(|_| cfg!(windows)))
-        {
-            Some(rest) => rest,
-            None => return Some(PathBuf::from(path)),
-        },
-    };
-    let home = std::env::home_dir()?;
-    Some(if rest.is_empty() {
-        home
-    } else {
-        home.join(rest)
-    })
-}
 
 pub(super) fn on_reply(context: &mut CommandContext<'_>, roots: Vec<PathBuf>) {
     let mut roots = roots.into_iter();

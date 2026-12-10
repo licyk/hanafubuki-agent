@@ -111,8 +111,10 @@ impl WorkspaceFsPolicy {
 
     /// Resolve a local browser request under one of the current workspace roots.
     pub fn resolve_browser_path(&self, value: &Path) -> Result<ResolvedPath, WorkspaceFsError> {
+        let value = hanafubuki_agent_foundation::paths::expand_home(value)
+            .map_err(WorkspaceFsError::InvalidRequest)?;
         let path = self.workspace_roots[0]
-            .join_request(value)
+            .join_request(&value)
             .map_err(resolution_error)?;
         let resolved = ResolvedPath::resolve(path).map_err(resolution_error)?;
         self.ensure_unprotected(&resolved)?;

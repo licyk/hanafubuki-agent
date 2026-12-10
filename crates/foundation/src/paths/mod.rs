@@ -18,6 +18,8 @@
 
 use std::path::{Path, PathBuf};
 
+mod home;
+pub use home::expand_home;
 mod key;
 mod native;
 mod resolved;
