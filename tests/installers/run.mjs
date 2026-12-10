@@ -95,7 +95,14 @@ try {
     assert.equal((await exec(installed, ['--version'])).stdout.trim(), stdout.trim());
     assert.deepEqual(await readFile(installed), await readFile(binary));
     assert.equal((await readFile(path.join(dest, 'hanafubuki-agent-notices', 'NOTICE'), 'utf8')).trim(), 'fixture NOTICE');
-    assert.deepEqual(await readFile(path.join(dest,helper)),await readFile(path.join(unpacked,helper)));
+    const installedHelper = path.join(dest, helper);
+    assert.deepEqual(await readFile(installedHelper), await readFile(path.join(unpacked, helper)));
+    if (arg('--binary')) {
+      const patch = '*** Begin Patch\n*** Add File: installed-helper.txt\n+works\n*** End Patch';
+      const { stdout: summary } = await exec(installedHelper, [patch], { cwd: home });
+      assert.match(summary, /^A installed-helper\.txt\r?$/m);
+      assert.equal(await readFile(path.join(home, 'installed-helper.txt'), 'utf8'), 'works\n');
+    }
     console.log('ok: latest selects the native archive, installs and preserves notices (spaces, brackets, Unicode)');
     await run({ version: `v${version}` });
     assert.deepEqual(await readFile(installed), await readFile(binary));
