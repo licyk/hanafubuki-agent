@@ -2,6 +2,12 @@
 use super::BackendFuture;
 use hanafubuki_agent_session_types::AgentSessionId;
 pub trait DocumentBackend {
+    fn document_link(
+        &self,
+        session: Option<AgentSessionId>,
+        document: std::path::PathBuf,
+        link: std::path::PathBuf,
+    ) -> BackendFuture<'_, std::path::PathBuf>;
     /// One document of it, and one of its directories.
     fn read_document(
         &self,
@@ -42,6 +48,14 @@ pub trait DocumentBackend {
 
 #[cfg(test)]
 impl DocumentBackend for super::Local {
+    fn document_link(
+        &self,
+        session: Option<AgentSessionId>,
+        document: std::path::PathBuf,
+        link: std::path::PathBuf,
+    ) -> BackendFuture<'_, std::path::PathBuf> {
+        Box::pin(async move { self.agent.resolve_document_link(session, &document, &link) })
+    }
     fn read_document(
         &self,
         session_id: Option<AgentSessionId>,

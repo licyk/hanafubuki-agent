@@ -48,7 +48,7 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
     };
     doc.mouse(pointer(MouseEventKind::Down(MouseButton::Left)));
     let target = FileTarget::Document {
-        path: path.parent().unwrap().join("other file.rs"),
+        path: "other file.rs".into(),
         line: Some(Location {
             line: 3,
             column: Some(2),

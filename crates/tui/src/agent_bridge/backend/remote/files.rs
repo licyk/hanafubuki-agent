@@ -88,6 +88,25 @@ pub(super) async fn document_changes(
 use super::super::{BackendFuture, DocumentBackend};
 use hanafubuki_agent_session_types::AgentSessionId;
 impl DocumentBackend for super::Remote {
+    fn document_link(
+        &self,
+        session: Option<AgentSessionId>,
+        document: std::path::PathBuf,
+        link: std::path::PathBuf,
+    ) -> BackendFuture<'_, std::path::PathBuf> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_FS_DOCUMENT_LINK,
+                    &hanafubuki_agent_app_server_protocol::filesystem::DocumentLinkParams {
+                        session_id: session.map(|id| self.peer_of(id)).transpose()?,
+                        document: document.to_string_lossy().into_owned(),
+                        link: link.to_string_lossy().into_owned(),
+                    },
+                )
+                .await
+        })
+    }
     fn read_document(
         &self,
         session_id: Option<AgentSessionId>,

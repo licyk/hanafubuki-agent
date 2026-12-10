@@ -412,6 +412,20 @@ impl AppServer {
             method::METHOD_SETTINGS_WRITE => self.settings_write(params).await,
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,
             method::METHOD_FS_READ => self.fs_read(params),
+            method::METHOD_FS_DOCUMENT_LINK => {
+                let p: hanafubuki_agent_app_server_protocol::filesystem::DocumentLinkParams =
+                    decode(params)?;
+                let session = p.session_id.map(|id| self.known(id)).transpose()?;
+                let path = self
+                    .agent
+                    .resolve_document_link(
+                        session,
+                        std::path::Path::new(&p.document),
+                        std::path::Path::new(&p.link),
+                    )
+                    .map_err(RpcError::internal)?;
+                to_value(path)
+            }
             method::METHOD_FS_LIST => self.fs_list(params),
             method::METHOD_FS_RESOLVE_DIRECTORY => {
                 let p: hanafubuki_agent_app_server_protocol::filesystem::ResolveDirectoryParams =

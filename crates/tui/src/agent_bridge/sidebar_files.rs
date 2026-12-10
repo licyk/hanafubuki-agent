@@ -162,6 +162,25 @@ impl AgentBridge {
         });
     }
 
+    pub(crate) fn follow_document_link(&self, document: PathBuf, target: FileTarget) {
+        let FileTarget::Document { path, line } = target else {
+            return;
+        };
+        let backend = self.backend.clone();
+        let tx = self.workspace_sender();
+        let session = self.session_id();
+        self.io.handle().spawn(async move {
+            let target = backend
+                .document_link(session, document, path)
+                .await
+                .map(|path| FileTarget::Document { path, line });
+            tx.send(AppEvent::Workspace(WorkspaceEvent::DocumentLink {
+                session,
+                target,
+            }));
+        });
+    }
+
     pub(crate) fn sidebar_document(&self, path: PathBuf, request: u64) -> tokio::task::AbortHandle {
         let tx = self.app_event_tx.untagged();
         let session = self.session_id();

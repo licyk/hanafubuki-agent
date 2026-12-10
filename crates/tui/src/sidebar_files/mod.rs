@@ -292,8 +292,10 @@ impl SidebarFiles {
         key: KeyEvent,
         bridge: &AgentBridge,
     ) -> Option<PathBuf> {
-        let target = self.doc_mut(path)?.key(key)?;
-        self.open(target, bridge)
+        let doc = self.doc_mut(path)?;
+        let target = doc.key(key)?;
+        bridge.follow_document_link(doc.canonical.clone(), target);
+        None
     }
     pub(crate) fn mouse(
         &mut self,
@@ -301,8 +303,10 @@ impl SidebarFiles {
         mouse: MouseEvent,
         bridge: &AgentBridge,
     ) -> Option<PathBuf> {
-        let target = self.doc_mut(path)?.mouse(mouse)?;
-        self.open(target, bridge)
+        let doc = self.doc_mut(path)?;
+        let target = doc.mouse(mouse)?;
+        bridge.follow_document_link(doc.canonical.clone(), target);
+        None
     }
     pub(crate) fn cursor(&self, path: &Path) -> Option<ratatui::layout::Position> {
         self.documents

@@ -53,6 +53,10 @@ pub(super) use routing::Route;
 /// What the app does with its conversations.
 pub(crate) enum WorkspaceEvent {
     OpenSidebar,
+    DocumentLink {
+        session: Option<AgentSessionId>,
+        target: Result<crate::sidebar_files::FileTarget, String>,
+    },
     Files(Box<crate::sidebar_files::FileUpdate>),
     /// `/side [message]`: the side conversation, opened or shown again;
     /// the message is sent there.
@@ -287,6 +291,14 @@ impl App {
     ) {
         self.workspace.sidebar.chooser_dirty = true;
         match event {
+            WorkspaceEvent::DocumentLink { session, target } => {
+                if session == self.main_session_id() {
+                    match target {
+                        Ok(target) => self.choose_file(tui, target),
+                        Err(error) => self.chat_widget.add_error_message(error),
+                    }
+                }
+            }
             WorkspaceEvent::OpenSidebar => self.open_sidebar(tui),
             WorkspaceEvent::SidePrompts(parent, prompts) => self.side_prompts_read(parent, prompts),
             WorkspaceEvent::Files(update) => self.workspace.sidebar.files.apply(*update),

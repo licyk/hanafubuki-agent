@@ -342,6 +342,14 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     assert!(service
         .read_workspace_document(Some(id), std::path::Path::new("main.txt"), 4)
         .is_err());
+    let source = parent.path().join("main.txt");
+    let linked = service
+        .resolve_document_link(Some(id), &source, std::path::Path::new("main.txt"))
+        .unwrap();
+    assert_eq!(PathKey::of(&linked), PathKey::of(&source));
+    assert!(service
+        .resolve_document_link(Some(id), &source, &secret.join("credential"))
+        .is_err());
     let read = service
         .read_workspace_document(Some(id), &sibling, 4)
         .unwrap();

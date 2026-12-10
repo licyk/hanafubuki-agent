@@ -55,6 +55,14 @@ pub struct FsListDirectoriesParams {
     pub path: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentLinkParams {
+    pub session_id: Option<u64>,
+    pub document: String,
+    pub link: String,
+}
+
 /// Resolve a working directory before a session has been created.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ResolveDirectoryParams {

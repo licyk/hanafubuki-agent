@@ -83,7 +83,7 @@ impl AgentApplicationService {
             "agent session creation worker",
             move || {
                 let workspace = paths
-                    .map(|paths| service.resolve_session_workspace(paths))
+                    .map(|paths| service.resolve_session_workspace(None, paths))
                     .transpose()?;
                 service.create_session_with_provider(mode, settings, resolved, role, workspace)
             },

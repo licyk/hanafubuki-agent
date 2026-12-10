@@ -119,7 +119,7 @@ pub(super) struct Document {
     pub(super) request: u64,
     reader: TranscriptView,
     content: State,
-    canonical: PathBuf,
+    pub(super) canonical: PathBuf,
     line: Option<Location>,
     link: Option<DocumentLink>,
     pub(super) cursor: Option<Position>,
@@ -435,10 +435,7 @@ impl Document {
                     return None;
                 }
                 KeyCode::Enter => {
-                    return self
-                        .link
-                        .as_ref()
-                        .and_then(|link| self.relative_link(link.target.clone()));
+                    return self.link.as_ref().map(|link| link.target.clone());
                 }
                 KeyCode::Char('/') => self.reader.begin_search(),
                 KeyCode::Up | KeyCode::Char('k') => self.reader.scroll(cells, -1),
@@ -471,7 +468,7 @@ impl Document {
             }
             MouseEventKind::Up(MouseButton::Left) if self.pressed_link.take() == Some(point) => {
                 if let Some(target) = self.reader.file_link_at(point.0, point.1) {
-                    return self.relative_link(target);
+                    return Some(target);
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
@@ -497,15 +494,6 @@ impl Document {
         hanafubuki_agent_foundation::paths::PathKey::of(&self.canonical)
     }
 
-    fn relative_link(&self, target: FileTarget) -> Option<FileTarget> {
-        let FileTarget::Document { path, line } = target else {
-            return None;
-        };
-        Some(FileTarget::Document {
-            path: self.canonical.parent()?.join(path),
-            line,
-        })
-    }
     pub(super) fn paste(&mut self, text: &str) {
         self.reader.paste_search(text);
     }

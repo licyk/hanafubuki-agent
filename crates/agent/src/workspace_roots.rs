@@ -53,7 +53,9 @@ impl AgentWorkspaceRoots {
 
     /// Keep each selected directory for per-session context and discovery, even
     /// when an earlier directory already includes it for filesystem access.
-    pub(crate) fn resolve_session(paths: impl IntoIterator<Item = String>) -> Result<Self, String> {
+    pub(crate) fn resolve_session(
+        paths: impl IntoIterator<Item = impl AsRef<std::path::Path>>,
+    ) -> Result<Self, String> {
         let mut roots = Vec::new();
         let mut keys = std::collections::BTreeSet::new();
         for path in paths {

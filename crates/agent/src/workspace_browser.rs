@@ -151,6 +151,26 @@ impl AgentApplicationService {
         })
     }
 
+    pub fn resolve_document_link(
+        &self,
+        session: Option<AgentSessionId>,
+        document: &Path,
+        link: &Path,
+    ) -> Result<PathBuf, String> {
+        let policy = self.browser_policy(session)?;
+        let source = policy
+            .resolve_browser_path(document)
+            .map_err(|e| e.to_string())?;
+        let parent = source
+            .native()
+            .parent()
+            .ok_or("document has no parent directory")?;
+        policy
+            .resolve_browser_path(&parent.join(link))
+            .map(|p| p.native().to_owned())
+            .map_err(|e| e.to_string())
+    }
+
     /// Reads the bytes for one preview; the bound applies to bytes retained
     /// by the reader, including when the file grows during the read.
     pub fn read_workspace_document(

@@ -100,7 +100,7 @@ impl AgentApplicationService {
     ) -> Result<hanafubuki_agent_kernel::AgentSessionRuntimeSnapshot, String> {
         self.activate_session(request.session_id)
             .map_err(|error| error.to_string())?;
-        let workspace = self.resolve_session_workspace(request.paths)?;
+        let workspace = self.resolve_session_workspace(Some(request.session_id), request.paths)?;
         let scope =
             background_terminal_scope(request.session_id).map_err(|error| error.to_string())?;
         if self
@@ -158,9 +158,16 @@ impl AgentApplicationService {
 impl AgentApplicationService {
     pub(super) fn resolve_session_workspace(
         &self,
+        session: Option<hanafubuki_agent_kernel::AgentSessionId>,
         paths: Vec<String>,
     ) -> Result<hanafubuki_agent_kernel::AgentSessionWorkspace, String> {
-        let roots = AgentWorkspaceRoots::resolve_session(paths)?;
+        let current = match session {
+            Some(id) => self.session_workspace_roots(id)?,
+            None => self.workspace_roots()?,
+        };
+        let roots = AgentWorkspaceRoots::resolve_session(
+            paths.into_iter().map(|path| current.primary().join(path)),
+        )?;
         WorkspaceFsPolicy::new(roots.roots().to_vec(), self.workspace.protected_roots())
             .map_err(|error| error.to_string())?;
         let mut workspace = crate::session_workspace::session_workspace(roots.primary());

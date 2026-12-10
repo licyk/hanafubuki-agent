@@ -476,7 +476,7 @@ impl App {
         }
     }
 
-    fn choose_file<B: Backend<Error = io::Error> + Write>(
+    pub(super) fn choose_file<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
         target: FileTarget,
