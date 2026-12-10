@@ -2189,8 +2189,8 @@ path = "crates/tui/src/history_cell/work/tests.rs"
 reason = "Agent compaction and permission-review activity presentation over its own event snapshots."
 
 [[original]]
-path = "crates/tui/src/maintenance.rs"
-reason = "Typed maintenance callback supplied by the standalone host; independent of Codex."
+path = "crates/tui/src/agent_bridge/backend/documents.rs"
+reason = "Workspace document access through the serving Agent."
 
 [[original]]
 path = "crates/tui/src/welcome/mod.rs"
