@@ -147,6 +147,11 @@ markers = ["Derived from OpenAI Codex (https://github.com/openai/codex),"]
 notice = "crates/agent/src/plugins/subagents"
 
 [[derived]]
+path = "crates/foundation/src/oauth_callback.rs"
+markers = ["Derived from OpenAI Codex (https://github.com/openai/codex),"]
+notice = "crates/foundation/src/oauth_callback.rs"
+
+[[derived]]
 path = "crates/agent/src/service/mcp/oauth_login.rs"
 markers = ["Derived from OpenAI Codex (https://github.com/openai/codex),"]
 notice = "crates/agent/src/service/mcp/oauth_login.rs"
@@ -516,6 +521,10 @@ reason = "The crate's own entry: its docs and module declarations."
 [[original]]
 path = "crates/tui/src/agent_bridge/mod.rs"
 reason = "The adapter between the facade and the interface, written for the Agent; it stands where Codex has its ConversationManager."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/mcp.rs"
+reason = "Routes OAuth requests to the MCP application that owns the server credentials."
 
 [[original]]
 path = "crates/tui/src/agent_bridge/backend/settings.rs"

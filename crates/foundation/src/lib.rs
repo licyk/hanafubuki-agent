@@ -15,6 +15,8 @@ pub mod file_lock;
 pub mod json_normalization;
 pub mod memory_version;
 pub mod module_faults;
+#[cfg(feature = "oauth-callback")]
+pub mod oauth_callback;
 pub mod panic;
 pub mod paths;
 pub mod persistence;

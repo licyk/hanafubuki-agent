@@ -719,3 +719,128 @@ async fn a_new_client_reads_presets_written_on_the_server() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_client_receives_the_browser_redirect_and_the_server_finishes_oauth() {
+    use hanafubuki_agent::test_support::BrowserCallback;
+    use hanafubuki_agent::test_support::{oauth_config, start_oauth_fixture};
+    use hanafubuki_agent::{
+        McpApplicationSnapshot, McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLogin,
+        McpOAuthLoginRequest, McpOAuthPhase, McpServerWriteRequest,
+    };
+    use hanafubuki_agent_app_server_protocol::method;
+    use tokio::io::AsyncWriteExt;
+    let (base, fixture) = start_oauth_fixture().await;
+    let server = served("app-server-remote-mcp-login", &[]).await;
+    let mut config = oauth_config(&base);
+    config.enabled = false;
+    let id = config.id.clone();
+    let revision = server
+        .service
+        .mcp_snapshot()
+        .await
+        .unwrap()
+        .settings
+        .revision;
+    server
+        .service
+        .mcp_write_server(McpServerWriteRequest {
+            expected_revision: revision,
+            server: config,
+        })
+        .await
+        .unwrap();
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let callback = BrowserCallback::bind().await.unwrap();
+    let start = McpOAuthLoginRequest {
+        server_id: id.clone(),
+        redirect_uri: callback.redirect_uri(),
+    };
+    let old: McpOAuthLogin = first
+        .request(method::METHOD_MCP_OAUTH_START, &start)
+        .await
+        .unwrap();
+    first.disconnect();
+    let next = client(server.address);
+    next.connect().await.unwrap();
+    let snapshot: McpApplicationSnapshot = next
+        .request(method::METHOD_MCP_SNAPSHOT, &())
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot
+            .oauth
+            .iter()
+            .find(|s| s.server_id == id)
+            .unwrap()
+            .flow_id,
+        Some(old.flow_id)
+    );
+    next.request::<_, ()>(
+        method::METHOD_MCP_OAUTH_CANCEL,
+        &McpOAuthCancelRequest {
+            server_id: id.clone(),
+            flow_id: old.flow_id,
+        },
+    )
+    .await
+    .unwrap();
+
+    let login: McpOAuthLogin = next
+        .request(method::METHOD_MCP_OAUTH_START, &start)
+        .await
+        .unwrap();
+    let query: std::collections::BTreeMap<_, _> = url::Url::parse(&login.authorization_url)
+        .unwrap()
+        .query_pairs()
+        .into_owned()
+        .collect();
+    assert_eq!(query["redirect_uri"], start.redirect_uri);
+    let mut redirect = url::Url::parse(&start.redirect_uri).unwrap();
+    redirect
+        .query_pairs_mut()
+        .append_pair("code", "fixture-code")
+        .append_pair("state", &query["state"])
+        .append_pair("iss", &base);
+    let mut browser = tokio::net::TcpStream::connect(("127.0.0.1", redirect.port().unwrap()))
+        .await
+        .unwrap();
+    browser
+        .write_all(
+            format!(
+                "GET /callback?{} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+                redirect.query().unwrap()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let callback_url = callback.wait(std::future::pending()).await.unwrap();
+    let complete = McpOAuthCallbackRequest {
+        server_id: id.clone(),
+        flow_id: login.flow_id,
+        callback_url,
+    };
+    next.request::<_, ()>(method::METHOD_MCP_OAUTH_COMPLETE, &complete)
+        .await
+        .unwrap();
+    assert!(next
+        .request::<_, ()>(method::METHOD_MCP_OAUTH_COMPLETE, &complete)
+        .await
+        .is_err());
+    let snapshot = server.service.mcp_snapshot().await.unwrap();
+    assert_eq!(
+        snapshot
+            .oauth
+            .iter()
+            .find(|s| s.server_id == id)
+            .unwrap()
+            .phase,
+        McpOAuthPhase::Authorized
+    );
+    next.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+    fixture.abort();
+}

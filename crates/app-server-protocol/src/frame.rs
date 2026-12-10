@@ -38,7 +38,11 @@ pub enum Frame {
     Response {
         jsonrpc: Version,
         id: RequestId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            deserialize_with = "present_result",
+            skip_serializing_if = "Option::is_none"
+        )]
         result: Option<Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<RpcError>,
@@ -190,4 +194,11 @@ impl LineDecoder {
     pub fn pending_len(&self) -> usize {
         self.pending.len()
     }
+}
+
+/// JSON-RPC permits an explicit null result; only an omitted member is absent.
+pub fn present_result<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
 }

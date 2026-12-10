@@ -58,7 +58,10 @@ pub(crate) struct IncomingFrame {
     pub(crate) method: Option<String>,
     #[serde(default)]
     pub(crate) params: Option<Value>,
-    #[serde(default)]
+    #[serde(
+        default,
+        deserialize_with = "hanafubuki_agent_app_server_protocol::frame::present_result"
+    )]
     pub(crate) result: Option<Value>,
     #[serde(default)]
     pub(crate) error: Option<JsonRpcError>,

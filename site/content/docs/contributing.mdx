@@ -106,7 +106,7 @@ hanafubuki-agent 的许可证是 **GPL-3.0-only**（[LICENSE](https://github.com
   - 终端界面 `crates/tui`，来自 `codex-rs/tui`（`rust-v0.93.0`，之后的工作来自 `57a808a392`，侧边栏与异步提问来自 `cf3ff1530d82`），它的文件搜索（`crates/tui/src/file_search`）来自 `codex-rs/file-search`；
   - `crates/config/src/overrides.rs` 及其测试，来自 `codex-rs/common/src/config_override.rs`；
   - `recap` 插件的提示词和对话选取（`crates/agent/src/plugins/recap/prompt.rs`、`history.rs`），来自 `codex-rs/context-fragments/src/recap_prompt.rs`、`codex-rs/tui/src/app/recap.rs` 和 `recap_history.rs`（`57a808a392`）；
-  - MCP OAuth 的本机回调（`crates/agent/src/service/mcp/oauth_login.rs`），来自 `codex-rs/rmcp-client/src/perform_oauth_login.rs`（`57a808a392`）；
+  - MCP OAuth 的本机回调（`crates/foundation/src/oauth_callback.rs`），来自 `codex-rs/rmcp-client/src/perform_oauth_login.rs`（`57a808a392`）；
   - 旁支对话的策略和分界（`crates/agent/src/side_conversation.rs`），来自 `codex-rs/context-fragments/src/side_conversation.rs`（`57a808a392`）；
   - `goal` 插件的工具、继续推进的模板和上下文（`crates/agent/src/plugins/goal`：`tools.rs`、`templates.rs`、`context.rs`），来自 `codex-rs/ext/goal` 和 `codex-rs/core/src/context/user_goal.rs`（`57a808a392`）；
   - Git 工作树（`crates/worktree/src`：`git.rs`、`manager.rs`、`owner.rs`），来自 `codex-rs/worktree`，以及评审用的查询（`crates/worktree/src/queries.rs`），来自 `codex-rs/git-utils/src/info.rs` 和 `branch.rs`（`57a808a392`）；

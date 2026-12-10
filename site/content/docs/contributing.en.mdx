@@ -106,7 +106,7 @@ Some code is derived from other projects and keeps their attribution as their li
   - the terminal interface, `crates/tui`, from `codex-rs/tui` (`rust-v0.93.0`, later work from `57a808a392`, and the sidebar and asynchronous questions from `cf3ff1530d82`), and its file search (`crates/tui/src/file_search`) from `codex-rs/file-search`;
   - `crates/config/src/overrides.rs` and its tests, from `codex-rs/common/src/config_override.rs`;
   - the `recap` plugin's prompt and conversation selection (`crates/agent/src/plugins/recap/prompt.rs`, `history.rs`), from `codex-rs/context-fragments/src/recap_prompt.rs`, `codex-rs/tui/src/app/recap.rs` and `recap_history.rs` (`57a808a392`);
-  - the MCP OAuth loopback (`crates/agent/src/service/mcp/oauth_login.rs`), from `codex-rs/rmcp-client/src/perform_oauth_login.rs` (`57a808a392`);
+  - the MCP OAuth loopback (`crates/foundation/src/oauth_callback.rs`), from `codex-rs/rmcp-client/src/perform_oauth_login.rs` (`57a808a392`);
   - the Git worktrees (`crates/worktree/src`: `git.rs`, `manager.rs`, `owner.rs`), from `codex-rs/worktree`, and the review queries (`crates/worktree/src/queries.rs`), from `codex-rs/git-utils/src/info.rs` and `branch.rs` (`57a808a392`);
   - the side conversation's policy and boundary (`crates/agent/src/side_conversation.rs`), from `codex-rs/context-fragments/src/side_conversation.rs` (`57a808a392`);
   - the `goal` plugin's tools, continuation templates and context (`crates/agent/src/plugins/goal`: `tools.rs`, `templates.rs`, `context.rs`), from `codex-rs/ext/goal` and `codex-rs/core/src/context/user_goal.rs` (`57a808a392`);

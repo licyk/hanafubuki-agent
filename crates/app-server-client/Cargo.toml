@@ -11,7 +11,7 @@ rust-version.workspace = true
 base64.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-local-socket.workspace = true
-hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-foundation = { workspace = true, features = ["oauth-callback"] }
 futures-util.workspace = true
 log.workspace = true
 parking_lot.workspace = true

@@ -167,14 +167,14 @@ pub struct McpServerDeleteRequest {
     pub server_id: hanafubuki_agent_mcp::McpServerId,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpOAuthLoginRequest {
     pub server_id: hanafubuki_agent_mcp::McpServerId,
     pub redirect_uri: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpOAuthCallbackRequest {
     pub server_id: hanafubuki_agent_mcp::McpServerId,
@@ -182,7 +182,7 @@ pub struct McpOAuthCallbackRequest {
     pub callback_url: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpOAuthCancelRequest {
     pub server_id: hanafubuki_agent_mcp::McpServerId,

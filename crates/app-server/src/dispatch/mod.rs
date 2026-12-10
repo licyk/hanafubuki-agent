@@ -7,6 +7,7 @@
 
 mod images;
 mod manage;
+mod queries;
 mod sessions;
 mod turns;
 
@@ -155,26 +156,14 @@ impl AppServer {
             }
             Frame::Response { .. } => return,
         };
-        if method == method::METHOD_PROVIDERS_MODELS {
-            let agent = self.agent.clone();
-            let outbound = self.outbound.clone();
-            tokio::spawn(async move {
-                let result =
-                    match decode::<hanafubuki_agent::AgentProviderModelCatalogRequest>(params) {
-                        Ok(request) => agent
-                            .list_provider_models(request)
-                            .await
-                            .map_err(RpcError::internal)
-                            .and_then(to_value),
-                        Err(error) => Err(error),
-                    };
-                if let Some(outbound) = outbound {
-                    let _ = outbound.send(match result {
-                        Ok(value) => Frame::response(id, value),
-                        Err(error) => Frame::error(id, error),
-                    });
-                }
-            });
+        if matches!(
+            method.as_str(),
+            method::METHOD_PROVIDERS_MODELS
+                | method::METHOD_MCP_OAUTH_START
+                | method::METHOD_MCP_OAUTH_COMPLETE
+                | method::METHOD_MCP_OAUTH_CANCEL
+        ) {
+            self.query(id, method, params);
             return;
         }
         if method == method::METHOD_SESSION_SHELL {

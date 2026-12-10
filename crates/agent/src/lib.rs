@@ -307,8 +307,8 @@ use hanafubuki_agent_kernel::{AgentService, ModelCompactionCapability};
 /// told to connect.
 pub use hanafubuki_agent_mcp::{
     McpApprovalPolicy, McpConnectionPhase, McpCredentialKey, McpEventSink, McpExposurePolicy,
-    McpOAuthPhase, McpOAuthPolicy, McpProtocolMode, McpServerConfig, McpServerId, McpServerStatus,
-    McpStdioConfig, McpStreamableHttpConfig, McpTransportConfig, NoopMcpEventSink,
+    McpOAuthLogin, McpOAuthPhase, McpOAuthPolicy, McpProtocolMode, McpServerConfig, McpServerId,
+    McpServerStatus, McpStdioConfig, McpStreamableHttpConfig, McpTransportConfig, NoopMcpEventSink,
 };
 pub use hanafubuki_agent_tool_contracts::{ToolOutput, ToolOutputContent};
 use hanafubuki_agent_workspace_fs::WorkspaceFsService;

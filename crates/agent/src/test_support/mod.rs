@@ -36,3 +36,6 @@ pub use hanafubuki_agent_kernel::collect_world_state;
 /// What a host's tests configure MCP servers with.
 pub use hanafubuki_agent_mcp::test_support::panic_on_call;
 pub use hanafubuki_agent_mcp::{McpApprovalPolicy, McpExposurePolicy};
+
+pub use hanafubuki_agent_foundation::oauth_callback::BrowserCallback;
+pub use hanafubuki_agent_mcp::test_support::oauth::{oauth_config, start_oauth_fixture};

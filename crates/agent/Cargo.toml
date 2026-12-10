@@ -39,7 +39,7 @@ hanafubuki-agent-skills.workspace = true
 hanafubuki-agent-workspace-fs.workspace = true
 hanafubuki-agent-worktree.workspace = true
 hanafubuki-agent-tool-contracts.workspace = true
-hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-foundation = { workspace = true, features = ["oauth-callback"] }
 axum = { workspace = true, optional = true }
 base64.workspace = true
 # The standalone log file's timestamps (logging).

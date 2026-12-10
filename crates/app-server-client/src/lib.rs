@@ -24,3 +24,6 @@ pub use event::{
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
 pub use service::RemoteAgentService;
 pub use tunnel::{TunnelPhase, TunnelState};
+
+/// The loopback listener on the machine running the client browser.
+pub use hanafubuki_agent_foundation::oauth_callback::BrowserCallback;

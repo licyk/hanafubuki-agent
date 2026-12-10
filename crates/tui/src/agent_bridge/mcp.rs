@@ -88,22 +88,47 @@ impl AgentBridge {
         let (cancel, cancelled) = oneshot::channel::<()>();
         self.mcp_login = Some(cancel);
         let app_event_tx = self.app_event_tx.clone();
-        self.spawn(move |agent| async move {
-            let opened = server_id.clone();
-            let result = agent
-                .mcp_oauth_login(
-                    server_id.clone(),
-                    move |url| {
-                        app_event_tx.send(AppEvent::AgentReply(update(McpReply::LoginUrl {
-                            server_id: opened,
-                            url: url.to_string(),
-                        })))
-                    },
-                    async move {
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let result = async {
+                let callback = hanafubuki_agent_app_server_client::BrowserCallback::bind().await?;
+                let login = backend
+                    .oauth_start(hanafubuki_agent::McpOAuthLoginRequest {
+                        server_id: server_id.clone(),
+                        redirect_uri: callback.redirect_uri(),
+                    })
+                    .await?;
+                app_event_tx.send(AppEvent::AgentReply(update(McpReply::LoginUrl {
+                    server_id: server_id.clone(),
+                    url: login.authorization_url,
+                })));
+                match callback
+                    .wait(async {
                         let _ = cancelled.await;
-                    },
-                )
-                .await;
+                    })
+                    .await
+                {
+                    Ok(callback_url) => {
+                        backend
+                            .oauth_complete(hanafubuki_agent::McpOAuthCallbackRequest {
+                                server_id: server_id.clone(),
+                                flow_id: login.flow_id,
+                                callback_url,
+                            })
+                            .await
+                    }
+                    Err(error) => {
+                        let _ = backend
+                            .oauth_cancel(hanafubuki_agent::McpOAuthCancelRequest {
+                                server_id: server_id.clone(),
+                                flow_id: login.flow_id,
+                            })
+                            .await;
+                        Err(error)
+                    }
+                }
+            }
+            .await;
             Ok(Some(update(match result {
                 Ok(_) => McpReply::LoggedIn(server_id),
                 Err(error) => McpReply::Failed(error),
