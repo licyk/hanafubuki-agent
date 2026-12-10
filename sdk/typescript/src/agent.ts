@@ -73,7 +73,7 @@ export class Agent {
     const result = (await this.request("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { approvalRequests: false, userQuestions: false },
-      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.19.3" },
+      clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.20.0" },
     })) as { serverInfo?: ServerInfo; protocolVersion?: number };
     if (result.protocolVersion !== PROTOCOL_VERSION) {
       throw new Error(`unsupported server protocol ${result.protocolVersion}, expected ${PROTOCOL_VERSION}`);
