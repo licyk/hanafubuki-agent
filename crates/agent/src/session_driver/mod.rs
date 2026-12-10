@@ -26,17 +26,17 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use hanafubuki_agent_config::{AgentConfig, AgentSettings};
-use hanafubuki_agent_contracts::{ContextRequest, TurnAdmissionRequest, TurnExtensions, TurnWake};
+use hanafubuki_agent_contracts::{ContextRequest, TurnExtensions};
 use hanafubuki_agent_execution::{AgentExecutionScope, AgentExecutionService};
 use hanafubuki_agent_foundation::blocking::{run_blocking_operation, BlockingOperationPort};
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use hanafubuki_agent_kernel::{
-    AgentBackgroundCompactionThreshold, AgentChildSessionRequest, AgentError, AgentEvent,
-    AgentEventSink, AgentKernelRegistries, AgentPermissionMode, AgentService, AgentSessionId,
-    AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode, AgentSessionOrigin,
-    AgentSessionParentFilter, AgentSessionPersistence, AgentSessionRuntimeSnapshot,
-    AgentSessionSummary, AgentSessionTitleRenameRequest, AgentWakeEvent, AgentWakeFilter,
-    AgentWakePolicy, AgentWakeQueued, AgentWakeSource, AgentWorldStateSnapshot, ConversationItem,
+    AgentChildSessionRequest, AgentError, AgentEvent, AgentEventSink, AgentKernelRegistries,
+    AgentPermissionMode, AgentService, AgentSessionId, AgentSessionLifecycle,
+    AgentSessionListRequest, AgentSessionMode, AgentSessionOrigin, AgentSessionParentFilter,
+    AgentSessionPersistence, AgentSessionRuntimeSnapshot, AgentSessionSummary,
+    AgentSessionTitleRenameRequest, AgentWakeEvent, AgentWakeFilter, AgentWakePolicy,
+    AgentWakeQueued, AgentWakeSource, AgentWorldStateSnapshot, ConversationItem,
     AGENT_SESSION_PAGE_SIZE_MAX,
 };
 use hanafubuki_agent_sandbox::{platform_default_mode, SandboxSettings};
@@ -626,47 +626,6 @@ impl AgentSessionDriver {
         .await
         .map_err(AgentError::Persistence)?
         .map_err(AgentError::Persistence)
-    }
-
-    /// The turn's extensions: what the turn admission contributors plugins
-    /// registered return (the `skills` plugin freezes the turn's Skill
-    /// catalog), the sandbox its commands run in, the threshold of
-    /// `[compaction.background]` and the tuning of
-    /// `[compaction.hierarchical]`.
-    pub(crate) async fn collect_turn_extensions(
-        &self,
-        session_id: AgentSessionId,
-        mode: AgentSessionMode,
-    ) -> Result<TurnExtensions, AgentError> {
-        let settings = self.read_settings().await?;
-        let background = AgentBackgroundCompactionThreshold {
-            percent: settings.compaction.background.threshold_percent,
-        };
-        let hierarchical = hierarchical_compression(&settings.compaction.hierarchical);
-        let sandbox = self.sandbox_settings(session_id, settings)?;
-        let workspace = hanafubuki_agent_contracts::TurnWorkspace {
-            roots: self.workspace_roots_async(session_id).await?.into_vec(),
-        };
-        let mut turn = hanafubuki_agent_kernel::collect_turn_extensions(
-            &self.registries.turn_admission,
-            &TurnAdmissionRequest {
-                session_id,
-                mode,
-                workspace: Some(workspace.clone()),
-            },
-            &self.core.session_scope(session_id)?,
-            &admission_cancellation(),
-            self.core.limits().plugin_call_deadline,
-        )
-        .await?;
-        turn.insert(Arc::new(workspace));
-        turn.insert(Arc::new(sandbox));
-        turn.insert(Arc::new(background));
-        turn.insert(Arc::new(hierarchical));
-        let on = mode != AgentSessionMode::Plan
-            && self.core.snapshot(session_id)?.wake_policy == AgentWakePolicy::On;
-        turn.insert(Arc::new(TurnWake { on }));
-        Ok(turn)
     }
 }
 

@@ -147,3 +147,18 @@ fn a_completed_budgeted_goal_tells_the_model_to_report_its_usage() {
     let none = goal_response(None, false);
     assert!(none["goal"].is_null() && none["remainingTokens"].is_null());
 }
+
+#[test]
+fn planning_spends_none_of_an_active_goals_budget() {
+    let mut plan = session(900, Some(2_000));
+    plan.mode = AgentSessionMode::Plan;
+    let (tokens, seconds, _) = accrual(
+        &plan,
+        Some(AccountingPoint {
+            tokens: 10,
+            at: 1_000,
+        }),
+        30_000,
+    );
+    assert_eq!((tokens, seconds), (0, 0));
+}

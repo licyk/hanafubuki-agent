@@ -32,8 +32,19 @@ export class Session {
   }
 
   /** Start implementation and return the target session and turn receipt. */
-  async implementPlan(generation: number, revision: number, messageId: number, target: "current" | "fresh" = "current"): Promise<{ sessionId: number; turnId: string; generation: number }> {
-    return await this.agent.call("session/implement-plan", {sessionId: this.id, generation, revision, messageId, target}) as { sessionId: number; turnId: string; generation: number };
+  async implementPlan(
+    generation: number,
+    revision: number,
+    messageId: number,
+    target: "current" | "fresh" = "current",
+  ): Promise<{ sessionId: number; turnId: string; generation: number }> {
+    return (await this.agent.call("session/implement-plan", {
+      sessionId: this.id,
+      generation,
+      revision,
+      messageId,
+      target,
+    })) as { sessionId: number; turnId: string; generation: number };
   }
 
   async run(text: string): Promise<Turn> {

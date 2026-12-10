@@ -59,3 +59,9 @@ impl AgentBackgroundWork {
 pub struct TurnWake {
     pub on: bool,
 }
+
+/// The configured Plan effort captured at turn admission.
+#[derive(Clone, Debug)]
+pub struct PlanReasoningEffort(
+    pub hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort,
+);

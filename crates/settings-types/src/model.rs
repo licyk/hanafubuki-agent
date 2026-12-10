@@ -99,6 +99,8 @@ pub struct AgentModelPolicySettings {
     /// created in that state, but it cannot admit a turn.
     pub model: String,
     pub reasoning_effort: Option<ModelReasoningEffort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_reasoning_effort: Option<ModelReasoningEffort>,
     pub input_capabilities: AgentInputCapabilitiesSettings,
     pub context_window_tokens: Option<u64>,
     pub auto_compaction_enabled: bool,
@@ -112,6 +114,7 @@ impl Default for AgentModelPolicySettings {
         Self {
             model: String::new(),
             reasoning_effort: None,
+            plan_reasoning_effort: None,
             input_capabilities: AgentInputCapabilitiesSettings::default(),
             context_window_tokens: None,
             auto_compaction_enabled: true,

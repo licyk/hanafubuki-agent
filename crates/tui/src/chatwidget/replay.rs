@@ -35,6 +35,7 @@ impl ChatWidget {
         if self.session_open {
             self.bottom_pane.discard_reports();
         }
+        self.completed_plan = None;
         self.pending_final = false;
         self.replay_turns.borrow_mut().clear();
         self.turn_tools = None;

@@ -54,7 +54,7 @@ fn relevance_fixture_registration(
 }
 
 #[tokio::test]
-async fn mode_and_provider_capabilities_filter_sourced_tools_before_search_indexing() {
+async fn plan_mode_keeps_deferred_mutations_and_provider_capabilities_still_filter_them() {
     let mut tool = dynamic_tool("remote_mutation", ToolExposure::Deferred);
     tool.handler = Arc::new(TestHandler {
         descriptor: ToolDescriptor {

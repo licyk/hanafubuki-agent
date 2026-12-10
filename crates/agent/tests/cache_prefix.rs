@@ -251,7 +251,7 @@ async fn switching_mode_after_compaction_keeps_the_baseline_explicitly_historica
             .iter()
             .any(|tool| tool["function"]["name"] == "apply_patch")
     };
-    assert!(!advertises_patch(&captured[2]));
+    assert!(advertises_patch(&captured[2]));
     assert!(advertises_patch(&captured[3]));
     assert_prefix(&captured[3], &captured[4]);
     std::fs::remove_dir_all(paths.app_data_dir).unwrap();

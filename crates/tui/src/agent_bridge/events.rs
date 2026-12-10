@@ -2,6 +2,7 @@
 //! shows ([`TurnUpdate`]), and the sinks that bring them (and the Agent
 //! slot's changes) into the app loop.
 
+use hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer;
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -107,20 +108,14 @@ impl AgentBridge {
             AgentEventKind::AssistantTextDelta { delta, .. } => TurnUpdate::MessageDelta(delta),
             AgentEventKind::AssistantMessageStarted {
                 message_id, phase, ..
-            } => TurnUpdate::AssistantPhase(
-                message_id,
-                phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer),
-                false,
-            ),
+            } => TurnUpdate::AssistantPhase(message_id, phase == Some(FinalAnswer), false),
             AgentEventKind::AssistantMessageCompleted { message_id, phase } => {
-                TurnUpdate::AssistantPhase(
-                    message_id,
-                    phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer),
-                    true,
-                )
+                TurnUpdate::AssistantPhase(message_id, phase == Some(FinalAnswer), true)
             }
             AgentEventKind::ProposedPlanDelta { delta, .. } => TurnUpdate::PlanDelta(delta),
-            AgentEventKind::ProposedPlanCompleted { .. } => TurnUpdate::PlanCompleted,
+            AgentEventKind::ProposedPlanCompleted { message_id } => {
+                TurnUpdate::PlanCompleted(message_id)
+            }
             AgentEventKind::ToolInputPreview {
                 call_id,
                 display: hanafubuki_agent_contracts::AgentToolDisplay::Patch { preview },

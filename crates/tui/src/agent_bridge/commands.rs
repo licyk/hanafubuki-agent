@@ -223,6 +223,32 @@ impl AgentBridge {
                     )))))
                 })
             }
+            AgentCommand::EnterPlan(message) => return self.enter_plan(message),
+            AgentCommand::ShowPlan(id) => {
+                let session = self.current()?;
+                if session.implementable_plan == Some(id) {
+                    return self.offer_plan(session);
+                }
+                return Ok(None);
+            }
+            AgentCommand::ImplementPlan(request, target) => {
+                if self.session_id != Some(request.session_id) {
+                    return Ok(None);
+                }
+                let backend = self.backend.clone();
+                let sink = self.sink();
+                let accepted = super::workspace::block_on_backend(&self.io, move || async move {
+                    backend.implement_plan(request, target, sink).await
+                })?;
+                if accepted.session_id != request.session_id {
+                    return self.run_command(AgentCommand::Resume(accepted.session_id));
+                }
+                self.turn = Some(accepted);
+                self.turn_running = true;
+                return Ok(Some(TurnUpdate::ModeChanged(
+                    hanafubuki_agent_session_types::AgentSessionMode::Default,
+                )));
+            }
             AgentCommand::SetMode(mode) => {
                 let session = self.current()?;
                 let backend = self.backend.clone();

@@ -87,6 +87,7 @@ pub(crate) struct ChatWidget {
     turn_tools: Option<Arc<history_cell::TurnTools>>,
     replay_turns:
         std::cell::RefCell<std::collections::HashMap<(u64, u64), Arc<history_cell::TurnTools>>>,
+    completed_plan: Option<hanafubuki_agent_session_types::AgentMessageId>,
     pending_final: bool,
     assistant_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
     running_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
@@ -180,6 +181,7 @@ impl ChatWidget {
             fold_enabled: Arc::new(true.into()),
             turn_tools: None,
             replay_turns: Default::default(),
+            completed_plan: None,
             pending_final: false,
             assistant_message: None,
             running_tools: Vec::new(),
@@ -354,6 +356,7 @@ impl ChatWidget {
                 .send(AppEvent::Command(AppCommand::FollowLatest));
         }
         match input {
+            InputResult::Plan(message) => self.enter_plan(message),
             InputResult::Submitted(text) => self.submit_user_message(text),
             InputResult::Queued(queued) => {
                 self.queue_user_message(input_queue::Queued::with_kind(queued.message, queued.kind))

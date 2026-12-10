@@ -455,3 +455,25 @@ async fn a_compaction_request_is_narrowed_and_sanitized_as_a_turns() {
     assert!(!request_contains_images(&compaction));
     assert_eq!(compaction.reasoning.unwrap().effort, effort("high"));
 }
+
+#[tokio::test]
+async fn plan_uses_listed_medium_and_restores_the_default_effort() {
+    let fixture = Fixture::new([]);
+    fixture.report(listed(Some(true), &["low", "medium"], None));
+    let id = fixture.session(Some("low"));
+    for mode in [
+        crate::AgentSessionMode::Plan,
+        crate::AgentSessionMode::Default,
+    ] {
+        let session = fixture.service.snapshot(id).unwrap();
+        fixture
+            .service
+            .set_session_mode(id, session.generation, session.revision, mode)
+            .unwrap();
+        fixture.turn(id).await.unwrap();
+    }
+    assert_eq!(
+        fixture.model.efforts(),
+        [Some("medium".into()), Some("low".into())]
+    );
+}

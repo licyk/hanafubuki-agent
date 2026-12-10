@@ -18,6 +18,56 @@ pub(crate) static MODE: CommandSpec = CommandSpec {
     dispatch,
 };
 
+pub(crate) static PLAN: CommandSpec = CommandSpec {
+    name: "plan",
+    aliases: &[],
+    description: "enter plan mode, plan a task or act on a proposal",
+    inline_args: true,
+    during_task: false,
+    needs_session: true,
+    dispatch: |context, args| {
+        context.send(AppEvent::Op(Op::Command(AgentCommand::EnterPlan(
+            crate::user_message::UserMessage::from_text(args),
+        ))))
+    },
+};
+
+pub(crate) fn offer(
+    context: &mut CommandContext<'_>,
+    request: hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+    usage: String,
+) {
+    use hanafubuki_agent_app_server_protocol::plan::PlanTarget;
+    let items = [
+        ("Implement in this session", Some(PlanTarget::Current)),
+        (
+            "Implement in a new session with only the plan",
+            Some(PlanTarget::Fresh),
+        ),
+        ("Stay in Plan mode", None),
+    ]
+    .into_iter()
+    .map(|(name, target)| SelectionItem {
+        name: name.into(),
+        dismiss_on_select: true,
+        actions: vec![Box::new(move |tx| {
+            if let Some(target) = target {
+                tx.send(AppEvent::Op(Op::Command(AgentCommand::ImplementPlan(
+                    request, target,
+                ))));
+            }
+        })],
+        ..Default::default()
+    })
+    .collect();
+    context.show_selection_view(SelectionViewParams {
+        title: Some("Implement this plan?".into()),
+        subtitle: Some(usage),
+        items,
+        ..Default::default()
+    });
+}
+
 fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
     let current = context.mode();
     let items = [AgentSessionMode::Default, AgentSessionMode::Plan]
@@ -28,7 +78,7 @@ fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
                 match mode {
                     AgentSessionMode::Default => "the Agent works on the task",
                     AgentSessionMode::Plan => {
-                        "read-only exploration that ends with a proposed plan"
+                        "explore and propose a plan using the session permissions"
                     }
                 }
                 .to_string(),

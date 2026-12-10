@@ -289,12 +289,7 @@ impl AppServer {
         };
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
-            method::METHOD_SESSION_IMAGE_CHUNK => {
-                let chunk: hanafubuki_agent_app_server_protocol::images::ImageChunk =
-                    decode(params)?;
-                let session = self.known(chunk.session_id)?;
-                to_value(self.uploads.append(&self.agent, session, chunk)?)
-            }
+            method::METHOD_SESSION_IMAGE_CHUNK => self.image_chunk(params),
             method::METHOD_SESSION_EXPORT
             | method::METHOD_SESSION_EXPORT_PATH
             | method::METHOD_SESSION_LAST_ANSWER

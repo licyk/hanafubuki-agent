@@ -173,7 +173,6 @@ impl ChatComposer {
         let ParsedInput::Command(command, args) = parse_input(&text) else {
             return None;
         };
-        self.textarea.set_text_clearing_elements("");
         if self
             .command_scope
             .is_some_and(|scope| !scope.contains(&command.name))
@@ -197,6 +196,12 @@ impl ChatComposer {
             )));
             return Some(InputResult::None);
         }
+        if command.name == "plan" && !args.is_empty() {
+            let mut message = self.prepare_submission()?;
+            message.text = args;
+            return Some(InputResult::Plan(message));
+        }
+        self.textarea.set_text_clearing_elements("");
         self.history.record_local_submission(text.trim_end().into());
         self.pending_pastes.clear();
         Some(InputResult::Command(command, args))

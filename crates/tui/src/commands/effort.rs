@@ -34,6 +34,24 @@ pub(crate) static EFFORT: CommandSpec = CommandSpec {
 fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     match args.trim() {
         "" => context.agent_command(AgentCommand::Effort(EffortCall::List)),
+        args if args == "plan" || args.starts_with("plan ") => {
+            let level = args.strip_prefix("plan").unwrap_or_default().trim();
+            if level.is_empty() {
+                super::open_settings(context, "modelPolicy");
+            } else {
+                let effort = if level == "default" {
+                    Ok(None)
+                } else {
+                    ModelReasoningEffort::parse(level).map(Some)
+                };
+                match effort {
+                    Ok(effort) => {
+                        context.agent_command(AgentCommand::Effort(EffortCall::SetPlan(effort)))
+                    }
+                    Err(error) => context.show_result(history_cell::new_error_event(error)),
+                }
+            }
+        }
         "default" => context.agent_command(AgentCommand::Effort(EffortCall::Set(None))),
         effort => match ModelReasoningEffort::parse(effort) {
             Ok(effort) => {

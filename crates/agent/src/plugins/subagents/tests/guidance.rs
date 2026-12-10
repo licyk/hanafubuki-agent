@@ -580,7 +580,7 @@ async fn a_learned_reasoning_refusal_changes_the_models_part_until_it_is_forgott
 // The turns' tasks must finish while `shutdown` blocks this thread.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_depth_one_agent_and_a_plan_session_both_get_guidance() {
-    let first = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 2]).await;
+    let first = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 4]).await;
     let second = FakeServer::start(Vec::new()).await;
     let (service, paths, _) =
         with_two_providers("subagents-guidance-absent", &first, &second, |_| {}).await;
@@ -607,5 +607,11 @@ async fn a_depth_one_agent_and_a_plan_session_both_get_guidance() {
     assert!(child.to_string().contains("you and yours included"));
     assert!(models_part(&plan).is_some());
     assert!(plan.to_string().contains(INTRO));
+    for base in ["none", "all"] {
+        let name = format!("plan-{base}");
+        spawned(&subagents, planner, &name, json!({"fork_turns":base})).await;
+        let child = request_with(&first, &format!("Task {name}.")).await;
+        assert!(child.to_string().contains("# Plan Mode (Conversational)"));
+    }
     finish(service, paths);
 }

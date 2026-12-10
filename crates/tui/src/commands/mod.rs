@@ -81,7 +81,7 @@ pub(crate) use goal::GOAL;
 pub(crate) use hooks::HOOKS;
 pub(crate) use mcp::MCP;
 pub(crate) use memories::MEMORIES;
-pub(crate) use mode::{mode_name, MODE};
+pub(crate) use mode::{mode_name, offer as offer_plan, MODE, PLAN};
 pub(crate) use model::{on_model_list, MODEL};
 pub(crate) use parse::{parse_input, ParsedInput};
 pub(crate) use plugins::PLUGINS;
@@ -94,7 +94,7 @@ pub(crate) use subagents::SUBAGENTS;
 pub(crate) use warnings::{show_warnings, WARNINGS};
 
 /// Every command, in presentation order: the most used first.
-pub(crate) static COMMANDS: [&CommandSpec; 60] = [
+pub(crate) static COMMANDS: [&CommandSpec; 61] = [
     &advisor::ADVISOR,
     &advisor::OFF,
     &advisor::MANUAL,
@@ -104,6 +104,7 @@ pub(crate) static COMMANDS: [&CommandSpec; 60] = [
     &effort::EFFORT,
     &providers::PROVIDERS,
     &mode::MODE,
+    &mode::PLAN,
     &role::ROLE,
     &permissions::PERMISSIONS,
     &permissions::APPROVE,

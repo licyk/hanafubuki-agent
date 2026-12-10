@@ -111,3 +111,14 @@ pub(super) fn input(image: ImageInput) -> Result<DesktopAgentImageInput, RpcErro
         }
     })
 }
+
+impl super::AppServer {
+    pub(super) fn image_chunk(
+        &mut self,
+        params: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, RpcError> {
+        let chunk: ImageChunk = super::decode(params)?;
+        let session = self.known(chunk.session_id)?;
+        super::to_value(self.uploads.append(&self.agent, session, chunk)?)
+    }
+}

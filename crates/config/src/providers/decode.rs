@@ -106,6 +106,13 @@ fn decode_model_policy(fields: &mut Fields<'_>, policy: &mut AgentModelPolicySet
     read_member(
         fields,
         policy,
+        "planReasoningEffort",
+        |p| &mut p.plan_reasoning_effort,
+        validate,
+    );
+    read_member(
+        fields,
+        policy,
         "inputCapabilities",
         |p| &mut p.input_capabilities,
         validate,

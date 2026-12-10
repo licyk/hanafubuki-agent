@@ -29,11 +29,15 @@ impl SessionRecord {
             .find_map(|item| match &item.content {
                 ConversationItem::AssistantMessage {
                     message_id,
-                    proposed_plan: Some(crate::AgentPlanBlock { text }),
+                    proposed_plan,
                     ..
-                } if *message_id == expected && !text.trim().is_empty() => Some(text.as_str()),
+                } => Some((*message_id, proposed_plan.as_ref())),
                 _ => None,
             })
+            .and_then(|(id, plan)| {
+                plan.filter(|plan| id == expected && !plan.text.trim().is_empty())
+            })
+            .map(|plan| plan.text.as_str())
     }
 
     pub(in crate::service) fn context_route(&self) -> [u8; 32] {

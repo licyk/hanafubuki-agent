@@ -140,7 +140,12 @@ pub(crate) enum TurnUpdate {
     AssistantPhase(hanafubuki_agent_session_types::AgentMessageId, bool, bool),
     CompletedAnswer(hanafubuki_agent_session_types::AgentMessageId),
     PlanDelta(String),
-    PlanCompleted,
+    PlanCompleted(hanafubuki_agent_session_types::AgentMessageId),
+    PlanEntered(UserMessage, Result<(), String>),
+    PlanOffer(
+        hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+        String,
+    ),
     PatchPreview {
         call_id: String,
         preview: hanafubuki_agent_contracts::AgentPatchPreview,
@@ -613,16 +618,7 @@ impl AgentBridge {
                 None
             }
             // A message waiting for the session started no turn.
-            AgentReply::SessionNotCreated(message) => match self.not_created(&message) {
-                Some(waiting)
-                    if waiting
-                        .iter()
-                        .any(|op| matches!(op, Op::UserInput(_) | Op::UserShellCommand(_))) =>
-                {
-                    Some(TurnUpdate::Ended(TurnEnd::Failed(message)))
-                }
-                _ => Some(TurnUpdate::Error(message)),
-            },
+            AgentReply::SessionNotCreated(message) => self.creation_failed(message),
             AgentReply::SessionOpened(opened) => {
                 if opened.session_id.is_some() {
                     self.pending_worktree = None;

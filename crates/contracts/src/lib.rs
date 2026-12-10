@@ -80,7 +80,7 @@ pub use prompt::{
 };
 pub use session::{
     AgentBackgroundWork, AgentSessionMode, AgentSessionOrigin, AgentTurnOrigin,
-    DisableAsyncUserInput, TurnWake,
+    DisableAsyncUserInput, PlanReasoningEffort, TurnWake,
 };
 pub use skills::{SelectableSkill, SelectableSkills};
 pub use tokens::{

@@ -116,6 +116,11 @@ fn fields(registry: &AgentProviderRegistrySettings) -> Vec<SettingSpec> {
             effort_kind(Vec::new()),
         ),
         SettingSpec::new(
+            "planReasoningEffort",
+            "Plan reasoning effort",
+            effort_kind(Vec::new()),
+        ),
+        SettingSpec::new(
             "inputCapabilities.imageInput",
             "Images",
             choice(vec![
@@ -244,7 +249,7 @@ pub(super) async fn run(
 fn describe_known(fields: &mut [SettingSpec], metadata: &ModelMetadata) {
     for spec in fields {
         match spec.key.as_str() {
-            "reasoningEffort" => {
+            "reasoningEffort" | "planReasoningEffort" => {
                 let known = metadata.known_reasoning();
                 spec.summary = match &known {
                     KnownReasoning::Levels { efforts, .. } => {
@@ -263,6 +268,9 @@ fn describe_known(fields: &mut [SettingSpec], metadata: &ModelMetadata) {
                     }
                     KnownReasoning::Unknown => "Unset, the Provider's default".into(),
                 };
+                if spec.key == "planReasoningEffort" {
+                    spec.summary = "Used for planning. Unset uses medium when the model offers it, then the session effort.".into();
+                }
                 spec.kind = effort_kind(reasoning_effort_choices(&known));
             }
             "contextWindowTokens" => {

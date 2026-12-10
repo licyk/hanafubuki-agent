@@ -22,8 +22,11 @@ pub(crate) enum EffortCall {
     List,
     /// The session's effort; `None`: the Provider's default.
     Set(Option<ModelReasoningEffort>),
+    SetPlan(Option<ModelReasoningEffort>),
     /// The effort a level up (`raise`) or down among those offered.
-    Step { raise: bool },
+    Step {
+        raise: bool,
+    },
 }
 
 /// What `/effort` offers: the session's model, its effort, and what is
@@ -50,6 +53,29 @@ impl AgentBridge {
                             current: selected.reasoning_effort,
                             metadata,
                         }),
+                    ))))
+                })
+            }
+            EffortCall::SetPlan(effort) => {
+                let backend = self.backend.clone();
+                self.spawn(async move {
+                    let registry = backend.provider_registry().await?;
+                    backend
+                        .settings_action(hanafubuki_agent_client_types::SettingsActionRequest {
+                            collection: "modelPolicy".into(),
+                            record: Some("policy".into()),
+                            action: "save".into(),
+                            expected_revision: Some(registry.revision),
+                            values: [("planReasoningEffort".into(), serde_json::json!(effort))]
+                                .into_iter()
+                                .collect(),
+                        })
+                        .await?;
+                    Ok(Some(AgentReply::Update(Box::new(
+                        TurnUpdate::EffortUnchanged(format!(
+                            "Plan reasoning preference: {}",
+                            effort.as_ref().map_or("automatic", |value| value.as_str())
+                        )),
                     ))))
                 })
             }

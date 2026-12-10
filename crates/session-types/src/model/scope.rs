@@ -144,6 +144,9 @@ impl AgentToolScope {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCapabilityScope {
+    /// The role explicitly selected the session effort. Preserve it during planning.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub role_sets_effort: bool,
     /// The role it came from; a name, not a reference: a role edited or
     /// deleted later never changes a scope made from it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -245,6 +248,7 @@ impl AgentCapabilityScope {
             (parent, child) => parent.or(child),
         };
         Self {
+            role_sets_effort: self.role_sets_effort || child.role_sets_effort,
             role: child.role.clone().or_else(|| self.role.clone()),
             tools: AgentToolScope {
                 allow,
@@ -298,6 +302,10 @@ impl<'de> Deserialize<'de> for AgentCapabilityScope {
             .map(|lists| lists.iter().map(|list| patterns(Some(list))).collect())
             .unwrap_or_default();
         Ok(Self {
+            role_sets_effort: value
+                .get("roleSetsEffort")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             role: value
                 .get("role")
                 .and_then(Value::as_str)

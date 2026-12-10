@@ -45,6 +45,29 @@ impl ChatWidget {
     /// A `/name` queued with Tab: its command runs when the queue reaches
     /// it, and what a command that takes no argument cannot do yet waits as
     /// a message for the turn after.
+    pub(super) fn restore_plan_draft(&mut self, mut message: UserMessage) {
+        if !message.text.is_empty() {
+            message.text.insert_str(0, "/plan ");
+            self.bottom_pane.restore_draft(message);
+        }
+    }
+
+    pub(super) fn enter_plan(&mut self, message: UserMessage) {
+        if self.refuses_during_task(&crate::commands::PLAN) {
+            self.restore_plan_draft(message);
+            return;
+        }
+        if !self.session_open && (self.setup_needed.provider || self.setup_needed.model) {
+            self.restore_plan_draft(message);
+            self.open_setup();
+            return;
+        }
+        self.app_event_tx.send(AppEvent::Op(Op::EnsureSession));
+        self.app_event_tx.send(AppEvent::Op(Op::Command(
+            crate::app_event::AgentCommand::EnterPlan(message),
+        )));
+    }
+
     fn queue_command(&mut self, message: UserMessage) {
         let running = self.bottom_pane.is_task_running();
         match self
@@ -132,7 +155,7 @@ impl ChatWidget {
                 let message = queued.message;
                 match crate::commands::parse_input(&message.text) {
                     crate::commands::ParsedInput::Command(command, args) => {
-                        self.dispatch_command(command, args)
+                        if command.name == "plan" {self.enter_plan(UserMessage {text:args, images:message.images});} else {self.dispatch_command(command, args)}
                     }
                     crate::commands::ParsedInput::Unrecognized(name) => self.add_to_history(
                         history_cell::new_info_event(

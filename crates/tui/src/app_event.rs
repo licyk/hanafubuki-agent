@@ -211,6 +211,12 @@ pub(crate) enum AgentCommand {
     /// The session's reasoning effort: what `/effort` offers, or set.
     Effort(EffortCall),
     SetMode(AgentSessionMode),
+    EnterPlan(crate::user_message::UserMessage),
+    ShowPlan(hanafubuki_agent_session_types::AgentMessageId),
+    ImplementPlan(
+        hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+        hanafubuki_agent_app_server_protocol::plan::PlanTarget,
+    ),
     /// The roles `/role` offers.
     ListRoles,
     SetRole(String),

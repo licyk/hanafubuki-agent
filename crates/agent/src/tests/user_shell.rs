@@ -215,7 +215,7 @@ async fn it_runs_alone_and_an_interrupt_stops_its_process() {
     let server = FakeServer::start(vec![(assistant_events("Late."), Duration::from_secs(3))]).await;
     let (service, paths) = configured_service("user-shell-alone", &server.base_url);
     let session = service
-        .create_session(AgentSessionMode::Default, None)
+        .create_session(AgentSessionMode::Plan, None)
         .await
         .unwrap();
     let model_turn = service
@@ -227,6 +227,14 @@ async fn it_runs_alone_and_an_interrupt_stops_its_process() {
                 skills: Vec::new(),
                 host: Default::default(),
             },
+            Arc::new(Recorded::default()),
+        )
+        .await
+        .unwrap();
+    service
+        .run_user_shell_command_in_turn(
+            model_turn,
+            "echo concurrent-plan".into(),
             Arc::new(Recorded::default()),
         )
         .await

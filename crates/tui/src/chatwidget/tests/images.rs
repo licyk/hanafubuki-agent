@@ -147,3 +147,19 @@ fn a_command_with_images_stays_in_the_composer() {
     );
     assert_eq!(chat.bottom_pane.composer_text(), "!ls [Image #1]");
 }
+
+#[test]
+fn a_failed_plan_switch_restores_the_command_and_attachment_without_submitting() {
+    let (mut chat, events) = chat();
+    let directory = tempfile::tempdir().unwrap();
+    let image = pasted(directory.path(), "diagram.png");
+    let task = with_image("Study [Image #1]", image.clone());
+    drain(&events);
+    chat.handle_turn_update(TurnUpdate::PlanEntered(task, Err("session busy".into())));
+    assert_eq!(chat.mode, hanafubuki_agent::AgentSessionMode::Default);
+    assert!(chat
+        .external_editor_seed()
+        .contains("/plan Study [Image #1]"));
+    assert!(copy_exists(&image));
+    assert!(drain(&events).1.is_empty());
+}

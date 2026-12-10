@@ -107,6 +107,7 @@ fn every_allow_list_must_match_and_a_deny_always_wins() {
 #[test]
 fn narrowing_keeps_both_sides_restrictions() {
     let parent = AgentCapabilityScope {
+        role_sets_effort: false,
         role: Some("parent".into()),
         tools: AgentToolScope {
             allow: vec![patterns(&["read_*", "web_search"])],
@@ -116,6 +117,7 @@ fn narrowing_keeps_both_sides_restrictions() {
         permission_mode_cap: Some(AgentPermissionMode::AutoReview),
     };
     let child = AgentCapabilityScope {
+        role_sets_effort: false,
         role: Some("child".into()),
         tools: AgentToolScope {
             allow: vec![patterns(&["read_file"])],
@@ -159,6 +161,7 @@ fn the_stricter_mode_is_the_one_that_asks_more() {
 
 fn explorer_like() -> AgentCapabilityScope {
     AgentCapabilityScope {
+        role_sets_effort: false,
         role: Some("reader".into()),
         tools: AgentToolScope {
             allow: vec![

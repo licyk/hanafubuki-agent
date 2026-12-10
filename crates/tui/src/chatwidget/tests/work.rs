@@ -119,3 +119,25 @@ fn saved_review_replays_its_original_duration_and_rationale() {
     assert!(lines.contains("Outside the requested scope"), "{lines}");
     assert!(cells[0].transcript_animation_tick().is_none());
 }
+
+#[test]
+fn a_committed_final_plan_offers_implementation_once() {
+    let (mut chat, events) = chat();
+    chat.mode = hanafubuki_agent::AgentSessionMode::Plan;
+    let message = hanafubuki_agent::AgentMessageId::new(19);
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::PlanDelta("Inspect the input".into()));
+    chat.handle_turn_update(TurnUpdate::PlanCompleted(message));
+    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message));
+    let offers = drain(&events)
+        .1
+        .into_iter()
+        .filter(|op| matches!(op,Op::Command(AgentCommand::ShowPlan(id)) if *id == message))
+        .count();
+    assert_eq!(offers, 1);
+    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message));
+    assert!(!drain(&events)
+        .1
+        .into_iter()
+        .any(|op| matches!(op, Op::Command(AgentCommand::ShowPlan(_)))));
+}

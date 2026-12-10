@@ -598,6 +598,21 @@ async fn the_policys_effort_offers_the_models_known_levels_and_takes_a_typed_one
         config.providers().unwrap().model_policy.reasoning_effort,
         None
     );
+    for effort in [Some(ModelReasoningEffort::High), None] {
+        service
+            .run_settings_action(action(
+                "modelPolicy",
+                Some("policy"),
+                "save",
+                Some(revision(&config)),
+                json!({"planReasoningEffort":effort}),
+            ))
+            .await
+            .unwrap();
+        let policy = config.providers().unwrap().model_policy;
+        assert_eq!(policy.plan_reasoning_effort, effort);
+        assert_eq!(policy.reasoning_effort, None);
+    }
     done(service, paths);
 }
 

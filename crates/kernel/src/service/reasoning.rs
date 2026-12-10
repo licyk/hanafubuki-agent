@@ -20,7 +20,10 @@ impl AgentService {
         record: &mut SessionRecord,
     ) -> Option<ModelReasoningConfig> {
         let config = &record.settings.config;
-        let configured = config.reasoning_effort.as_ref()?;
+        let planning = config.mode == crate::AgentSessionMode::Plan;
+        if !planning && config.reasoning_effort.is_none() {
+            return None;
+        }
         let facts = record
             .settings
             .model
@@ -35,6 +38,15 @@ impl AgentService {
             })
             .unwrap_or_default();
         let support = facts.reasoning.map(|fact| fact.value);
+        use hanafubuki_agent_model_api::ModelReasoningEffort;
+        let medium = ModelReasoningEffort::Medium;
+        let configured = if planning && !config.scope.role_sets_effort {
+            record.runtime.turn.as_ref().and_then(|turn|turn.extensions.get::<hanafubuki_agent_contracts::PlanReasoningEffort>()).map(|value| &value.0)
+                .or_else(|| matches!(&support,Some(ModelReasoningSupport::Supported {efforts,..}) if efforts.contains(&medium)).then_some(&medium))
+                .or(config.reasoning_effort.as_ref())
+        } else {
+            config.reasoning_effort.as_ref()
+        }?;
         let effort = hanafubuki_agent_model_api::request_reasoning_effort(
             Some(configured),
             support.as_ref(),

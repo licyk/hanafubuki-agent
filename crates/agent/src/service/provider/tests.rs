@@ -8,6 +8,7 @@ fn responses_only_policy() -> AgentModelPolicySettings {
     AgentModelPolicySettings {
         model: "fixture-model".into(),
         reasoning_effort: Some(ModelReasoningEffort::High),
+        plan_reasoning_effort: None,
         input_capabilities: AgentInputCapabilitiesSettings::default(),
         context_window_tokens: Some(128_000),
         auto_compaction_enabled: true,

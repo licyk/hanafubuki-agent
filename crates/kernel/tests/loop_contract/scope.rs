@@ -834,6 +834,7 @@ async fn a_child_is_never_wider_than_its_parent() {
         FakeTools::new([]).await.registries(),
     );
     let parent = AgentCapabilityScope {
+        role_sets_effort: false,
         role: Some("parent".to_string()),
         tools: AgentToolScope {
             allow: vec![names(&["list_*", "read_task_log"])],
@@ -862,6 +863,7 @@ async fn a_child_is_never_wider_than_its_parent() {
 
     // One that tries to widen only narrows further.
     let wider = AgentCapabilityScope {
+        role_sets_effort: false,
         role: Some("child".to_string()),
         tools: AgentToolScope {
             allow: vec![names(&["*"])],

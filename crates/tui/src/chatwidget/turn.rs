@@ -10,8 +10,10 @@ use hanafubuki_agent_session_types::{AgentReasoningId, AgentToolCallDisplay};
 use super::input_queue::Ending;
 use super::ChatWidget;
 use crate::agent_bridge::{TurnEnd, TurnUpdate, Warning, WarningSource};
+use crate::app_event::{AgentCommand, AppEvent, Op};
 use crate::history_cell::{self, LiveCell, ThinkingCell, ToolCallCell};
 use crate::status_indicator_widget::StatusIndicatorWidget;
+use hanafubuki_agent_session_types::AgentSessionMode;
 
 const WORKING: &str = "Working";
 const APPLY_PATCH: &str = "apply_patch";
@@ -67,12 +69,39 @@ impl ChatWidget {
             TurnUpdate::CompletedAnswer(id)=>{
                 self.pending_final |= self.assistant_message == Some(id);
                 if self.pending_final { self.finish_turn_tools(); }
+                let offer = self.completed_plan.take() == Some(id)
+                    && self.mode == AgentSessionMode::Plan
+                    && !self.has_pending_input()
+                    && self.no_modal_or_popup_active();
                 self.on_turn_ended(TurnEnd::Completed);
+                if offer {
+                    self.app_event_tx.send(AppEvent::Op(Op::Command(AgentCommand::ShowPlan(id))));
+                }
             }
             #[cfg(test)]
             TurnUpdate::MessageCompleted => self.finish_message(),
             TurnUpdate::PlanDelta(delta) => self.on_plan_delta(delta),
-            TurnUpdate::PlanCompleted => self.finish_plan(),
+            TurnUpdate::PlanCompleted(id) => {
+                self.completed_plan = Some(id);
+                self.finish_plan();
+            }
+            TurnUpdate::PlanOffer(request, usage) => {
+                if !self.has_pending_input() && !self.is_task_running() && self.no_modal_or_popup_active() {
+                    self.run_command(&crate::commands::PLAN, |context| crate::commands::offer_plan(context, request, usage));
+                }
+            }
+            TurnUpdate::PlanEntered(message, result) => match result {
+                Ok(()) => {
+                    self.mode = AgentSessionMode::Plan;
+                    if !message.text.is_empty() {
+                        self.send_user_message(message.into(), true);
+                    }
+                }
+                Err(error) => {
+                    self.restore_plan_draft(message);
+                    self.add_error_message(error);
+                }
+            },
             TurnUpdate::PatchPreview { call_id, preview } => self.on_patch_preview(call_id, preview),
             TurnUpdate::ToolStarted {
                 user_shell,
@@ -201,6 +230,7 @@ impl ChatWidget {
         }
     }
     pub(super) fn on_task_started(&mut self) {
+        self.completed_plan = None;
         self.pending_final = false;
         self.turn_tools = None;
         self.assistant_message = None;

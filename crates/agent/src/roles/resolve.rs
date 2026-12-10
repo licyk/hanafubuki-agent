@@ -195,6 +195,7 @@ fn candidate(
         .collect();
     Candidate {
         scope: AgentCapabilityScope {
+            role_sets_effort: reasoning_effort.is_some(),
             role: Some(name.clone()),
             tools: AgentToolScope {
                 allow: allow.into_iter().collect(),
