@@ -109,9 +109,6 @@ pub(super) async fn package(
 }
 
 pub(super) async fn finish(service: AgentApplicationService, paths: TestPaths) {
-    assert_eq!(
-        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
-        []
-    );
+    shutdown_service(service).await;
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
