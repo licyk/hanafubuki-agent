@@ -9,9 +9,8 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    package_setting_key, AgentHandle, AgentMarketplace, AgentPackageStatus, AgentPluginStatus,
-    PackagePermissions, SettingChange, SettingWriteOp, SettingsActionOutcome,
-    SettingsActionRequest, SettingsWrite,
+    package_setting_key, AgentPackageStatus, PackagePermissions, SettingChange, SettingWriteOp,
+    SettingsActionOutcome, SettingsActionRequest, SettingsWrite,
 };
 use serde_json::{json, Map, Value};
 
@@ -69,15 +68,7 @@ pub(crate) enum PluginsCall {
     },
 }
 
-/// Everything `/plugins` shows.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct PluginsState {
-    pub(crate) packages: Vec<AgentPackageStatus>,
-    pub(crate) marketplaces: Vec<AgentMarketplace>,
-    pub(crate) builtins: Vec<AgentPluginStatus>,
-    /// The Agent runs in safe mode: no installed plugin is loaded.
-    pub(crate) safe_mode: bool,
-}
+pub(crate) use hanafubuki_agent::AgentPluginOverview as PluginsState;
 
 /// What a call did, for the browser to say.
 #[derive(Debug)]
@@ -107,11 +98,10 @@ pub(crate) enum PluginsReply {
 
 impl AgentBridge {
     pub(super) fn plugins_call(&mut self, call: PluginsCall) -> Option<TurnUpdate> {
-        let safe_mode = self.slot.status().safe_mode;
         let backend = self.backend.clone();
-        self.spawn(move |agent| async move {
-            let done = run(&agent, &backend, call).await;
-            let state = load(backend, safe_mode).await;
+        self.spawn(move |_| async move {
+            let done = run(&backend, call).await;
+            let state = backend.plugin_overview().await;
             let reply = match (done, state) {
                 (Ok(done), Ok(state)) => PluginsReply::Loaded {
                     state: Box::new(state),
@@ -132,7 +122,6 @@ impl AgentBridge {
 }
 
 async fn run(
-    agent: &AgentHandle,
     backend: &Arc<dyn super::backend::AgentBackend>,
     call: PluginsCall,
 ) -> Result<Option<PluginsDone>, String> {
@@ -140,33 +129,16 @@ async fn run(
     match call {
         PluginsCall::Load => Ok(None),
         PluginsCall::Install(source) => {
-            let outcome =
-                action(agent, backend, "packages", Some(source), "add", json!({})).await?;
-            installed(agent, outcome.record.unwrap_or_default()).await
+            let outcome = action(backend, "packages", Some(source), "add", json!({})).await?;
+            installed(backend, outcome.record.unwrap_or_default()).await
         }
         PluginsCall::Update(id) => {
-            action(
-                agent,
-                backend,
-                "packages",
-                Some(id.clone()),
-                "update",
-                json!({}),
-            )
-            .await?;
-            installed(agent, id).await
+            action(backend, "packages", Some(id.clone()), "update", json!({})).await?;
+            installed(backend, id).await
         }
         PluginsCall::Uninstall { id, purge_data } => {
             let verb = if purge_data { "purge" } else { "delete" };
-            action(
-                agent,
-                backend,
-                "packages",
-                Some(id.clone()),
-                verb,
-                json!({}),
-            )
-            .await?;
+            action(backend, "packages", Some(id.clone()), verb, json!({})).await?;
             if purge_data {
                 notice(format!("Uninstalled {id} and deleted its data."))
             } else {
@@ -175,19 +147,11 @@ async fn run(
         }
         PluginsCall::SetEnabled { id, enabled } => {
             let values = json!({ "enabled": enabled });
-            action(agent, backend, "packages", Some(id.clone()), "save", values).await?;
+            action(backend, "packages", Some(id.clone()), "save", values).await?;
             notice(format!("{id} is {}.", on_or_off(enabled)))
         }
         PluginsCall::Retry(id) => {
-            let outcome = action(
-                agent,
-                backend,
-                "packages",
-                Some(id.clone()),
-                "retry",
-                json!({}),
-            )
-            .await?;
+            let outcome = action(backend, "packages", Some(id.clone()), "retry", json!({})).await?;
             notice(format!(
                 "{id} was {}.",
                 outcome.message.as_deref().unwrap_or("loaded again")
@@ -196,7 +160,7 @@ async fn run(
         PluginsCall::TrustHooks(keys) => {
             let count = keys.len();
             for key in keys {
-                action(agent, backend, "hooks", Some(key), "trust", json!({})).await?;
+                action(backend, "hooks", Some(key), "trust", json!({})).await?;
             }
             notice(format!("Trusted {count} hook(s)."))
         }
@@ -212,14 +176,12 @@ async fn run(
         }
         PluginsCall::SetPackageOptions { id, options } => {
             let changes = changes(options, |key| package_setting_key(&id, key));
-            agent
-                .write_setting_values(SettingsWrite { changes })
-                .await?;
+            backend.settings_write(SettingsWrite { changes }).await?;
             notice(format!("Saved the settings of {id}."))
         }
         PluginsCall::AddMarketplace(source) => {
             let values = json!({ "source": source });
-            let outcome = action(agent, backend, "marketplaces", None, "add", values).await?;
+            let outcome = action(backend, "marketplaces", None, "add", values).await?;
             let name = outcome.record.unwrap_or_default();
             if outcome.message.is_some() {
                 notice(format!("Marketplace {name} is already added."))
@@ -229,7 +191,6 @@ async fn run(
         }
         PluginsCall::UpgradeMarketplace(name) => {
             let outcome = action(
-                agent,
                 backend,
                 "marketplaces",
                 Some(name.clone()),
@@ -245,7 +206,6 @@ async fn run(
         }
         PluginsCall::RemoveMarketplace(name) => {
             action(
-                agent,
                 backend,
                 "marketplaces",
                 Some(name.clone()),
@@ -257,15 +217,7 @@ async fn run(
         }
         PluginsCall::SetBuiltinEnabled { name, enabled } => {
             let values = json!({ "enabled": enabled });
-            action(
-                agent,
-                backend,
-                "plugins",
-                Some(name.clone()),
-                "save",
-                values,
-            )
-            .await?;
+            action(backend, "plugins", Some(name.clone()), "save", values).await?;
             notice(format!(
                 "The built-in plugin {name} is {}.",
                 on_or_off(enabled)
@@ -273,21 +225,11 @@ async fn run(
         }
         PluginsCall::SetBuiltinOptions { name, options } => {
             let changes = changes(options, |key| format!("pluginOptions.{name}.{key}"));
-            agent
-                .write_setting_values(SettingsWrite { changes })
-                .await?;
+            backend.settings_write(SettingsWrite { changes }).await?;
             notice(format!("Saved the options of the built-in plugin {name}."))
         }
         PluginsCall::RetryBuiltin(name) => {
-            action(
-                agent,
-                backend,
-                "plugins",
-                Some(name.clone()),
-                "retry",
-                json!({}),
-            )
-            .await?;
+            action(backend, "plugins", Some(name.clone()), "retry", json!({})).await?;
             notice(format!("The built-in plugin {name} was started again."))
         }
     }
@@ -295,7 +237,6 @@ async fn run(
 
 /// Runs `action` of the catalog's collection `collection`, on `record`.
 async fn action(
-    agent: &AgentHandle,
     backend: &Arc<dyn super::backend::AgentBackend>,
     collection: &str,
     record: Option<String>,
@@ -312,7 +253,6 @@ async fn action(
             _ => Map::new(),
         },
     };
-    let _ = agent;
     backend.settings_action(request).await
 }
 
@@ -333,12 +273,17 @@ fn changes(options: Map<String, Value>, key: impl Fn(&str) -> String) -> Vec<Set
 
 /// The package `id` installed or updated, with its hooks that wait to be
 /// trusted and what each runs (its key, when the hooks cannot be read).
-async fn installed(agent: &AgentHandle, id: String) -> Result<Option<PluginsDone>, String> {
-    let package = agent
-        .package(&id)
+async fn installed(
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    id: String,
+) -> Result<Option<PluginsDone>, String> {
+    let package = backend
+        .packages()
         .await?
+        .into_iter()
+        .find(|package| package.id == id)
         .ok_or_else(|| format!("plugin `{id}` is not installed"))?;
-    let listed = agent.hooks_list().await.map(|hooks| hooks.hooks);
+    let listed = backend.hooks_list().await.map(|hooks| hooks.hooks);
     let hooks = package
         .hooks_to_trust
         .iter()
@@ -359,24 +304,6 @@ async fn installed(agent: &AgentHandle, id: String) -> Result<Option<PluginsDone
         package: Box::new(package),
         hooks,
     }))
-}
-
-/// What the browser lists, read from whichever Agent the interface drives:
-/// its packages, the marketplaces they come from and its plugin rows.
-async fn load(
-    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
-    safe_mode: bool,
-) -> Result<PluginsState, String> {
-    let packages = backend.packages().await?;
-    let marketplaces = backend.marketplaces().await?;
-    let builtins = backend.plugin_status().await?;
-    Ok(PluginsState {
-        packages,
-        marketplaces,
-        builtins: serde_json::from_value(builtins)
-            .map_err(|error| format!("the plugin rows were not understood: {error}"))?,
-        safe_mode,
-    })
 }
 
 fn on_or_off(enabled: bool) -> &'static str {

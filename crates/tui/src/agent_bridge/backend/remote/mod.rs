@@ -210,9 +210,8 @@ impl AgentBackend for Remote {
         Box::pin(async move { decode(installed(&service.packages().await?, "packages")) })
     }
 
-    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>> {
-        let service = self.service.clone();
-        Box::pin(async move { decode(installed(&service.packages().await?, "marketplaces")) })
+    fn plugin_overview(&self) -> BackendFuture<'_, hanafubuki_agent::AgentPluginOverview> {
+        Box::pin(async move { decode(self.service.packages().await?) })
     }
 
     fn transcript_page(

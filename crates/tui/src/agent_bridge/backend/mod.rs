@@ -240,8 +240,7 @@ pub trait AgentBackend:
     /// plugin browser lists.
     fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>>;
 
-    /// The marketplaces those packages come from.
-    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>>;
+    fn plugin_overview(&self) -> BackendFuture<'_, hanafubuki_agent::AgentPluginOverview>;
 
     /// One page of the session's transcript.
     fn transcript_page(

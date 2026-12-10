@@ -210,6 +210,10 @@ impl AgentHost {
         self.host.ensure_started().await;
     }
 
+    pub(crate) fn safe_mode(&self) -> bool {
+        self.host.safe_mode()
+    }
+
     /// Every plugin's state and contributions, in mount order: the host
     /// services, the kernel, then the manifest.
     pub(crate) fn status(&self) -> Vec<AgentPluginStatus> {

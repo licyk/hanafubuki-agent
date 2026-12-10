@@ -152,8 +152,8 @@ impl AgentBackend for Local {
         Box::pin(async move { self.agent.packages().await })
     }
 
-    fn marketplaces(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentMarketplace>> {
-        Box::pin(async move { self.agent.marketplaces().await })
+    fn plugin_overview(&self) -> BackendFuture<'_, hanafubuki_agent::AgentPluginOverview> {
+        Box::pin(async move { self.agent.plugin_overview().await })
     }
 
     fn transcript_page(

@@ -216,20 +216,12 @@ impl AppServer {
 
     /// The installed packages and the marketplaces they come from.
     pub(super) async fn packages_status(&mut self) -> Result<Value, RpcError> {
-        let packages = self
-            .agent
-            .packages()
-            .await
-            .map_err(|error| RpcError::internal(error.to_string()))?;
-        let marketplaces = self
-            .agent
-            .marketplaces()
-            .await
-            .map_err(|error| RpcError::internal(error.to_string()))?;
-        to_value(serde_json::json!({
-            "packages": packages,
-            "marketplaces": marketplaces,
-        }))
+        to_value(
+            self.agent
+                .plugin_overview()
+                .await
+                .map_err(RpcError::internal)?,
+        )
     }
     /// The roots the workspace has, which the interface lists documents from.
     /// `fs/list-directories`: the subdirectories of one directory, with no

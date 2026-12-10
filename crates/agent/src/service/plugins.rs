@@ -24,7 +24,25 @@ impl AgentSettingsView {
 }
 use crate::host::{report_reconfigured, AgentPluginStatus};
 
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPluginOverview {
+    pub packages: Vec<crate::AgentPackageStatus>,
+    pub marketplaces: Vec<crate::AgentMarketplace>,
+    pub builtins: Vec<crate::AgentPluginStatus>,
+    pub safe_mode: bool,
+}
+
 impl AgentApplicationService {
+    pub async fn plugin_overview(&self) -> Result<AgentPluginOverview, String> {
+        Ok(AgentPluginOverview {
+            packages: self.packages().await?,
+            marketplaces: self.marketplaces().await?,
+            builtins: self.plugin_status(),
+            safe_mode: self.host.safe_mode(),
+        })
+    }
+
     /// Starts the Agent's plugins. Composition calls this once at start-up
     /// from the async runtime; every model operation also starts them if
     /// nothing did, before the kernel plans tools from their registries.

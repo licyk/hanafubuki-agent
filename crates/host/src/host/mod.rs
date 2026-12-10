@@ -279,6 +279,10 @@ impl<K: HostProfile> ModuleHost<K> {
         row.mount(&root)
     }
 
+    pub fn safe_mode(&self) -> bool {
+        self.safe_mode
+    }
+
     /// Every row's state, in mount order, with the issues of the active
     /// ones as their warning.
     pub fn status(&self) -> Vec<ModuleStatus<K::Group>> {

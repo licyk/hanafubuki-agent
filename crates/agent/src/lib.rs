@@ -150,6 +150,7 @@ pub use roles::{
     AgentUnusableRole, DEFAULT_ROLE, EXPLORER_ROLE, MAX_ROLE_CHAIN,
 };
 pub use service::workspace::AgentSessionWorkspaceRequest;
+pub use service::AgentPluginOverview;
 pub use service::{
     package_setting_key, reasoning_effort_choices, AgentApplicationService, AgentEditFromTurn,
     AgentHook, AgentHookHandler, AgentHooks, AgentHostPorts, AgentListedModel, AgentLiveSession,

@@ -49,6 +49,7 @@ pub use mcp::{
     McpServerDeleteRequest, McpServerWriteRequest, McpToolSnapshot, SkillMcpDependencyStatus,
 };
 mod plugins;
+pub use plugins::AgentPluginOverview;
 pub use plugins::AgentSettingsView;
 mod presentation;
 pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
