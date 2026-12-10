@@ -20,7 +20,7 @@ pub const NOT_AUTHORIZED: i64 = -32011;
 /// The protocol version this crate speaks. A connection whose two sides
 /// disagree fails `initialize` with [`INCOMPATIBLE_VERSION`] instead of
 /// decoding payloads that mean different things.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// An error in a response, as JSON-RPC shapes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

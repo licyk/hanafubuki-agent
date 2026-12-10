@@ -288,6 +288,12 @@ async fn initialize(
     .await?;
     let initialized: InitializeResult = serde_json::from_value(result)
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
+    if initialized.protocol_version != PROTOCOL_VERSION {
+        return Err(format!(
+            "unsupported server protocol {}, expected {PROTOCOL_VERSION}",
+            initialized.protocol_version
+        ));
+    }
     Ok(ServerInfo {
         instance: initialized.instance,
         platform: initialized.platform,

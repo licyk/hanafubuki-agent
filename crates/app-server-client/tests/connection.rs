@@ -80,7 +80,10 @@ async fn a_prompt_is_queued_and_its_session_events_arrive() {
     // No working directory: a peer's workspace belongs to a session, and
     // `/cd` sets it per session (`/docs/remote-control-protocol#interface`).
     assert!(initialize.get("cwd").is_none(), "{initialize}");
-    assert_eq!(initialize["protocolVersion"], 1);
+    assert_eq!(
+        initialize["protocolVersion"],
+        hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION
+    );
     assert_eq!(initialize["capabilities"]["approvalRequests"], true);
 
     let event = tokio::time::timeout(Duration::from_secs(5), events.recv())

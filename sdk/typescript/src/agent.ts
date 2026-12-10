@@ -24,6 +24,8 @@ export interface ServerInfo {
   version: string;
 }
 
+const PROTOCOL_VERSION = 2;
+
 export class Agent {
   private readonly connection: Connection;
   private readonly pending = new Map<
@@ -50,8 +52,13 @@ export class Agent {
   ): Promise<Agent> {
     const connection = await connectTo(target);
     const agent = new Agent(connection, options);
-    await agent.initialize();
-    return agent;
+    try {
+      await agent.initialize();
+      return agent;
+    } catch (error) {
+      agent.close();
+      throw error;
+    }
   }
 
   /** What the far side said it is. */
@@ -65,10 +72,13 @@ export class Agent {
   private async initialize(): Promise<void> {
     const result = (await this.request("initialize", {
       cwd: this.cwd,
-      protocolVersion: 1,
+      protocolVersion: PROTOCOL_VERSION,
       capabilities: { approvalRequests: false, userQuestions: false },
       clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.19.3" },
-    })) as { serverInfo?: ServerInfo };
+    })) as { serverInfo?: ServerInfo; protocolVersion?: number };
+    if (result.protocolVersion !== PROTOCOL_VERSION) {
+      throw new Error(`unsupported server protocol ${result.protocolVersion}, expected ${PROTOCOL_VERSION}`);
+    }
     if (!result.serverInfo) {
       throw new Error("the Agent answered initialize without naming itself");
     }

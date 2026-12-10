@@ -18,6 +18,9 @@ from hanafubuki_agent_sdk.protocol import ServerInfo
 from hanafubuki_agent_sdk.session import Session
 
 
+PROTOCOL_VERSION = 2
+
+
 class AgentError(RuntimeError):
     """A call the far side refused, or one that never answered."""
 
@@ -47,8 +50,7 @@ class Agent:
         # "the far side closed" and take the connection down with it.
         connection.connect(path)
         agent = cls(connection, cwd or os.getcwd(), timeout)
-        agent._initialize()
-        return agent
+        return agent._initialized()
 
     @classmethod
     def connect_process(
@@ -69,8 +71,7 @@ class Agent:
         )
         assert process.stdin is not None and process.stdout is not None
         agent = cls(_Connection.from_process(process), cwd or os.getcwd(), timeout)
-        agent._initialize()
-        return agent
+        return agent._initialized()
 
     def info(self) -> ServerInfo:
         if self._server is None:
@@ -152,17 +153,28 @@ class Agent:
     def __exit__(self, *_exc: Any) -> None:
         self.close()
 
+    def _initialized(self) -> "Agent":
+        try:
+            self._initialize()
+        except BaseException:
+            self.close()
+            raise
+        return self
+
     def _initialize(self) -> None:
         result = self.call(
             "initialize",
             {
                 "cwd": self._cwd,
-                "protocolVersion": 1,
+                "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"approvalRequests": False, "userQuestions": False},
                 "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.19.3"},
             },
         )
-        info = (result or {}).get("serverInfo")
+        version = (result or {}).get("protocolVersion")
+        if version != PROTOCOL_VERSION:
+            raise AgentError(f"unsupported server protocol {version}, expected {PROTOCOL_VERSION}")
+        info = result.get("serverInfo")
         if not info:
             raise AgentError("the Agent answered initialize without naming itself")
         self._server = ServerInfo(name=info.get("name", ""), version=info.get("version", ""))

@@ -170,7 +170,7 @@ where
                     "id": id,
                     "result": {
                         "serverInfo": { "name": "hanafubuki-agent", "version": "0.2.3" },
-                        "protocolVersion": 1,
+                        "protocolVersion": hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION,
                     },
                 }),
             )
