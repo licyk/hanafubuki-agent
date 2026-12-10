@@ -24,10 +24,18 @@ pub(crate) fn run(global: &GlobalArgs, args: RemoteArgs) -> Result<u8, Failure> 
         .block_on(crate::daemon::running_target(global))?
         .is_some()
     {
-        let standalone = crate::agent::Standalone::open(global, Default::default())?;
-        let config = connection_profile(standalone.runtime.config())?;
+        let config = crate::agent::invocation_config(global)?;
+        if global.safe_mode
+            || config
+                .settings()
+                .map_err(Failure::new)?
+                .disabled_plugins
+                .contains("remote")
+        {
+            return Err(Failure::new("the remote plugin is disabled"));
+        }
+        let config = connection_profile(&config)?;
         let service = hanafubuki_agent::RemoteAgentService::rejecting(config, Default::default());
-        standalone.shutdown();
         return io
             .block_on(async {
                 service.connect().await?;

@@ -145,6 +145,23 @@ pub(crate) fn dirs(global: &GlobalArgs) -> Result<AgentDirs, Failure> {
     Ok(dirs)
 }
 
+pub(crate) fn invocation_config(
+    global: &GlobalArgs,
+) -> Result<hanafubuki_agent::AgentConfig, Failure> {
+    let cwd = match &global.cd {
+        Some(cwd) => cwd.clone(),
+        None => std::env::current_dir().map_err(|e| Failure::new(e.to_string()))?,
+    };
+    Ok(hanafubuki_agent::AgentConfig::layered(
+        &dirs(global)?.config_dir,
+        hanafubuki_agent::ConfigLayers {
+            project: Some(AgentRuntime::standalone_project(&cwd).map_err(Failure::new)?),
+            profile: global.profile.clone(),
+            overrides: overrides(global)?,
+        },
+    ))
+}
+
 /// The `-c` overrides, then the flags that are keys of config.toml, so a
 /// flag wins over `-c`.
 pub(crate) fn overrides(global: &GlobalArgs) -> Result<ConfigOverrides, Failure> {

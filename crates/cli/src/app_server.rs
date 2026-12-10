@@ -28,7 +28,11 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     };
     let standalone = Standalone::open(global, host)?;
     let instance = standalone.dirs.instance_id().map_err(Failure::new)?;
-    let startup = crate::daemon::startup_options(global);
+    let mut startup = crate::daemon::startup_options(global).map_err(Failure::new)?;
+    if std::env::var_os("HANAFUBUKI_TUI_LAUNCHED_DAEMON").is_some() {
+        startup.insert("terminalLaunch".into(), "1".into());
+    }
+
     let maintenance = crate::maintenance::handler(&standalone, global.safe_mode);
     let result = standalone.start().and_then(|agent| {
         block_on(&agent, |agent| async move {

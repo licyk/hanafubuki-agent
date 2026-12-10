@@ -63,7 +63,6 @@ pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
 ) -> Result<hanafubuki_agent::RemoteConfig, String> {
     let mut launch = global.clone();
-    launch.cd = None;
     launch.instructions_file = None;
     launch.add_dirs.clear();
     launch.permission_mode = None;
@@ -94,18 +93,10 @@ pub(crate) async fn running_target(
         return Ok(None);
     };
     let mut server_options = global.clone();
-    server_options.cd = None;
     server_options.add_dirs.clear();
     server_options.permission_mode = None;
     server_options.instructions_file = None;
-    for (key, value) in startup_options(&server_options) {
-        if info.startup_options.get(&key) != Some(&value) {
-            return Err(Failure::usage(format!(
-                "daemon {} uses different {key}; restart it with the requested settings",
-                info.pid
-            )));
-        }
-    }
+    check_options(&server_options, &info).map_err(Failure::usage)?;
     Ok(Some(hanafubuki_agent::RemoteConfig {
         mode: hanafubuki_agent::RemoteMode::Socket,
         url: instance.path.to_string_lossy().into_owned(),
@@ -154,11 +145,7 @@ impl Instance {
         #[cfg(windows)]
         hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
         if let Some((_, info)) = self.connect().await? {
-            for (key, value) in startup_options(global) {
-                if info.startup_options.get(&key) != Some(&value) {
-                    return Err(format!("daemon {} is already running with different {key}; run daemon restart with the requested options",info.pid));
-                }
-            }
+            check_options(global, &info)?;
             if announce {
                 println!(
                     "the daemon is already running at {} (pid {})",
@@ -170,6 +157,9 @@ impl Instance {
         }
         let executable = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut command = tokio::process::Command::new(executable);
+        if !announce {
+            command.env("HANAFUBUKI_TUI_LAUNCHED_DAEMON", "1");
+        }
         if let Some(dir) = &global.data_dir {
             command.arg("--data-dir").arg(dir);
         }
@@ -390,10 +380,30 @@ async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_js
     }
 }
 
+fn check_options(
+    global: &crate::cli::GlobalArgs,
+    info: &hanafubuki_agent_app_server_protocol::payload::ServerInstance,
+) -> Result<(), String> {
+    let options = startup_options(global)?;
+    for (key, value) in &options {
+        if info.startup_options.get(key) != Some(value) {
+            return Err(format!("daemon {} is already running with different {key}; run daemon restart with the requested options",info.pid));
+        }
+    }
+    if info.startup_options.contains_key("terminalLaunch") {
+        for key in ["--profile", "--config"] {
+            if info.startup_options.get(key) != options.get(key) {
+                return Err(format!("daemon {} uses a previous terminal's {key}; restart it with this invocation's configuration",info.pid));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Compare only options explicitly supplied by the attaching client. Values may contain secrets.
 pub(crate) fn startup_options(
     global: &crate::cli::GlobalArgs,
-) -> std::collections::BTreeMap<String, String> {
+) -> Result<std::collections::BTreeMap<String, String>, String> {
     use sha2::{Digest, Sha256};
     let mut options = std::collections::BTreeMap::new();
     let mut record = |name: &str, values: Vec<String>| {
@@ -411,6 +421,27 @@ pub(crate) fn startup_options(
                 .collect(),
         );
     };
+    let config = crate::agent::invocation_config(global).map_err(|e| e.message)?;
+    let project = config
+        .layer_sources()?
+        .into_iter()
+        .find_map(|source| match source {
+            hanafubuki_agent::ConfigLayerSource::Project {
+                path,
+                trusted: true,
+            } => Some(path),
+            _ => None,
+        });
+    let identity = project.map(|path| {
+        format!(
+            "{:x}",
+            Sha256::digest(hanafubuki_agent::PathKey::of(&path).digest_bytes())
+        )
+    });
+    record(
+        "trusted project configuration",
+        identity.into_iter().collect(),
+    );
     if let Some(profile) = &global.profile {
         record("--profile", vec![profile.clone()]);
     }
@@ -435,5 +466,5 @@ pub(crate) fn startup_options(
     if let Some(mode) = global.permission_mode {
         record("--permission-mode", vec![mode.key_value().into()]);
     }
-    options
+    Ok(options)
 }

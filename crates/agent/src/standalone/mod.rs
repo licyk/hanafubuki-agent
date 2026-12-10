@@ -92,6 +92,11 @@ pub struct AgentRuntime {
 }
 
 impl AgentRuntime {
+    /// Resolves the same project as a standalone host without constructing its Agent.
+    pub fn standalone_project(cwd: &Path) -> Result<PathBuf, String> {
+        Ok(StandaloneWorkspace::new(cwd, &[])?.project())
+    }
+
     /// Composes the Agent and reads its configuration, so a bad profile or
     /// working directory fails here; nothing starts until [`Self::start`].
     pub fn standalone(
