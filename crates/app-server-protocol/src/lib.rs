@@ -14,6 +14,7 @@
 //! terminal, a driven peer and a supervising client all read one shape.
 
 pub mod error;
+pub mod filesystem;
 pub mod frame;
 pub mod images;
 pub mod method;
