@@ -4,14 +4,12 @@
 //! tool read it.
 
 use hanafubuki_agent_contracts::{
-    structured_output, AgentListingEntry, AgentListingEntryKind, AgentMutationKind, AgentPatchFile,
-    AgentPatchLine, AgentPatchLineKind, AgentPatchOperation, AgentPatchPreview, AgentSearchMatch,
-    AgentToolDisplay, AgentToolPresenter,
+    structured_output, AgentListingEntry, AgentListingEntryKind, AgentMutationKind,
+    AgentSearchMatch, AgentToolDisplay, AgentToolPresenter,
 };
 use hanafubuki_agent_tool_contracts::ToolOutput;
 use hanafubuki_agent_workspace_fs::{
-    preview_patch, PatchPreview, PatchPreviewLineKind, PatchPreviewOperation, WorkspaceFsResult,
-    WorkspacePathKind,
+    preview_patch, PatchPreview, WorkspaceFsResult, WorkspacePathKind,
 };
 use serde_json::Value;
 
@@ -44,9 +42,7 @@ impl AgentToolPresenter for FsPresenter {
 
     fn input_preview(&self, input: &str) -> Option<AgentToolDisplay> {
         let preview = hanafubuki_agent_workspace_fs::preview_streaming_patch(input);
-        (!preview.files.is_empty()).then(|| AgentToolDisplay::Patch {
-            preview: agent_preview(preview),
-        })
+        (!preview.files.is_empty()).then_some(AgentToolDisplay::Patch { preview })
     }
 
     fn subject(&self, tool: &str, arguments: &Value) -> Option<String> {
@@ -83,7 +79,7 @@ impl AgentToolPresenter for FsPresenter {
                 return None;
             }
             return Some(AgentToolDisplay::Patch {
-                preview: agent_preview(preview_patch(patch(arguments)?)),
+                preview: preview_patch(patch(arguments)?),
             });
         }
         let result: WorkspaceFsResult =
@@ -165,43 +161,6 @@ fn patch_subject(preview: &PatchPreview) -> Option<String> {
         1 => first.path.clone(),
         files => format!("{} and {} more", first.path, files - 1),
     })
-}
-
-pub(crate) fn agent_preview(preview: PatchPreview) -> AgentPatchPreview {
-    AgentPatchPreview {
-        files: preview
-            .files
-            .into_iter()
-            .map(|file| AgentPatchFile {
-                operation: match file.operation {
-                    PatchPreviewOperation::Add => AgentPatchOperation::Add,
-                    PatchPreviewOperation::Update => AgentPatchOperation::Update,
-                    PatchPreviewOperation::Delete => AgentPatchOperation::Delete,
-                },
-                path: file.path,
-                moved_to: file.moved_to,
-                lines: file
-                    .lines
-                    .into_iter()
-                    .map(|line| AgentPatchLine {
-                        kind: match line.kind {
-                            PatchPreviewLineKind::Added => AgentPatchLineKind::Added,
-                            PatchPreviewLineKind::Removed => AgentPatchLineKind::Removed,
-                            PatchPreviewLineKind::Context => AgentPatchLineKind::Context,
-                            PatchPreviewLineKind::Hunk => AgentPatchLineKind::Hunk,
-                            PatchPreviewLineKind::Marker => AgentPatchLineKind::Marker,
-                        },
-                        text: line.text.replace('\0', "␀"),
-                    })
-                    .collect(),
-                added: file.added,
-                removed: file.removed,
-                omitted_lines: file.omitted_lines,
-                hunk_starts: Vec::new(),
-            })
-            .collect(),
-        error: preview.error,
-    }
 }
 
 #[cfg(test)]

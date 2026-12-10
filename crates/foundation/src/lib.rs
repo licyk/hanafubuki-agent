@@ -22,6 +22,7 @@ pub mod module_faults;
 #[cfg(feature = "oauth-callback")]
 pub mod oauth_callback;
 pub mod panic;
+pub mod patch_display;
 pub mod paths;
 pub mod persistence;
 pub mod secrets;

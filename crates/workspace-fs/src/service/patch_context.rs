@@ -22,7 +22,14 @@ impl WorkspaceFsService {
     }
 
     pub fn patch_environment_hint(&self) -> Option<String> {
-        (!self.patch_environments.is_empty()).then(||format!(" Include *** Environment ID: <id> after the begin marker. Available environments: {}.",std::iter::once("local").chain(self.patch_environments.keys().map(String::as_str)).collect::<Vec<_>>().join(", ")))
+        if self.patch_environments.is_empty() {
+            return None;
+        }
+        let names = std::iter::once("local")
+            .chain(self.patch_environments.keys().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!(" Include *** Environment ID: <id> after the begin marker. Available environments: {names}."))
     }
 
     pub(super) fn bound_request(
@@ -37,6 +44,7 @@ impl WorkspaceFsService {
 
     pub fn select_patch_environment(&self, patch: &str) -> Result<Self, WorkspaceFsError> {
         let mut bound = self.clone();
+        bound.policy = Arc::new(RwLock::new(self.policy()));
         if self.patch_environments.is_empty() {
             return Ok(bound);
         }
@@ -66,13 +74,13 @@ impl WorkspaceFsService {
         Ok(self)
     }
 
-    pub fn with_patch_writable_roots(mut self, roots: Option<Vec<PathBuf>>) -> Self {
-        self.patch_writable_roots = roots.map(|roots| {
-            roots
-                .into_iter()
-                .filter_map(|p| ResolvedPath::resolve(p).ok())
-                .collect()
-        });
+    /// Set the resolved writable roots and their read-only subtrees for this invocation.
+    pub fn with_patch_writable_roots(
+        mut self,
+        writable: Vec<ResolvedPath>,
+        excluded: Vec<ResolvedPath>,
+    ) -> Self {
+        self.patch_writable_roots = Some(PatchWriteScope { writable, excluded });
         self
     }
 }

@@ -112,7 +112,19 @@ pub struct PreparedWorkspaceOperation {
 }
 
 impl PreparedWorkspaceOperation {
-    pub(crate) fn classify_patch_sandbox(&mut self, writable: &[ResolvedPath]) {
+    pub(super) fn with_patch_preview(mut self) -> Self {
+        if let WorkspaceOperationPlan::ApplyPatch { changes } = &self.plan {
+            self.action.patch_preview = Some(crate::patch_preview::project_hunks(
+                changes.iter().map(|change| &change.hunk),
+            ));
+        }
+        self
+    }
+    pub(crate) fn classify_patch_sandbox(
+        &mut self,
+        writable: &[ResolvedPath],
+        excluded: &[ResolvedPath],
+    ) {
         let WorkspaceOperationPlan::ApplyPatch { changes } = &self.plan else {
             return;
         };
@@ -120,7 +132,10 @@ impl PreparedWorkspaceOperation {
             .iter()
             .flat_map(|c| std::iter::once(&c.source).chain(c.destination.as_ref()))
             .flat_map(|op| op.policy_paths())
-            .any(|path| !writable.iter().any(|root| path.starts_with(root)));
+            .any(|path| {
+                !writable.iter().any(|root| path.starts_with(root))
+                    || excluded.iter().any(|root| path.starts_with(root))
+            });
         if outside {
             self.action.digest =
                 hanafubuki_agent_approval::ApprovalActionDigest::from_canonical_bytes(

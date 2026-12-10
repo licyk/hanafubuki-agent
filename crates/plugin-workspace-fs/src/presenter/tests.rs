@@ -1,4 +1,5 @@
 use hanafubuki_agent_contracts::ToolResult;
+use hanafubuki_agent_contracts::{AgentPatchLine, AgentPatchLineKind, AgentPatchOperation};
 use serde_json::json;
 
 use super::*;

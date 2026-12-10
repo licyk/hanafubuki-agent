@@ -11,64 +11,12 @@
 //! resolve, whether they are in the workspace, or whether the preimage matches
 //! — those need the policy and the filesystem, and they belong to `prepare`.
 
-use serde::{Deserialize, Serialize};
-
 use crate::patch::{parse_patch, ChunkLineKind, PatchHunk};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PatchPreviewOperation {
-    Add,
-    Update,
-    Delete,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PatchPreviewLineKind {
-    Added,
-    Removed,
-    Context,
-    /// A `@@` chunk header, with any context text the model supplied.
-    Hunk,
-    /// A structural note from the patch itself, such as end-of-file.
-    Marker,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PatchPreviewLine {
-    pub kind: PatchPreviewLineKind,
-    /// Without its diff marker, so a reader copies the real content.
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PatchPreviewFile {
-    pub operation: PatchPreviewOperation,
-    /// Exactly the header the model wrote. Not resolved: resolution needs the
-    /// workspace policy, and a preview must render a patch that would be
-    /// rejected just as faithfully as one that would apply.
-    pub path: String,
-    /// Rename destination when the hunk carried `*** Move to:`.
-    pub moved_to: Option<String>,
-    pub lines: Vec<PatchPreviewLine>,
-    pub added: usize,
-    pub removed: usize,
-    /// Lines beyond the painting cap; zero when the whole file is shown.
-    pub omitted_lines: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PatchPreview {
-    pub files: Vec<PatchPreviewFile>,
-    /// Why the patch could not be read as a diff. When set, `files` is empty and
-    /// the caller should show the raw text — hiding a malformed patch would be
-    /// worse than showing what the model actually asked for.
-    pub error: Option<String>,
-}
+pub use hanafubuki_agent_foundation::patch_display::{
+    AgentPatchFile as PatchPreviewFile, AgentPatchLine as PatchPreviewLine,
+    AgentPatchLineKind as PatchPreviewLineKind, AgentPatchOperation as PatchPreviewOperation,
+    AgentPatchPreview as PatchPreview,
+};
 
 /// Painting cap per file. The patch text itself is already bounded upstream.
 pub const MAX_PREVIEW_LINES: usize = 500;
@@ -97,24 +45,26 @@ fn project(parsed: Result<crate::patch::ParsedPatch, crate::WorkspaceFsError>) -
         }
     };
 
-    let files = parsed
-        .hunks
-        .into_iter()
+    project_hunks(parsed.hunks.iter())
+}
+
+pub(crate) fn project_hunks<'a>(hunks: impl Iterator<Item = &'a PatchHunk>) -> PatchPreview {
+    let files = hunks
         .map(|hunk| match hunk {
             PatchHunk::Add { path, content } => {
-                let mut file = new_file(PatchPreviewOperation::Add, &path, None);
+                let mut file = new_file(PatchPreviewOperation::Add, path, None);
                 // `content` is the reconstructed file body; every line of it is
                 // an addition. An Add with no `+` lines creates an empty file,
                 // and an empty body has no lines at all — splitting "" would
                 // otherwise invent one blank one.
                 if !content.is_empty() {
-                    for line in content.strip_suffix('\n').unwrap_or(&content).split('\n') {
+                    for line in content.strip_suffix('\n').unwrap_or(content).split('\n') {
                         push(&mut file, PatchPreviewLineKind::Added, line);
                     }
                 }
                 file
             }
-            PatchHunk::Delete { path } => new_file(PatchPreviewOperation::Delete, &path, None),
+            PatchHunk::Delete { path } => new_file(PatchPreviewOperation::Delete, path, None),
             PatchHunk::Update {
                 path,
                 move_to,
@@ -122,7 +72,7 @@ fn project(parsed: Result<crate::patch::ParsedPatch, crate::WorkspaceFsError>) -
             } => {
                 let mut file = new_file(
                     PatchPreviewOperation::Update,
-                    &path,
+                    path,
                     move_to
                         .as_deref()
                         .map(|path| path.to_string_lossy().into_owned()),
@@ -166,6 +116,7 @@ fn new_file(
         added: 0,
         removed: 0,
         omitted_lines: 0,
+        hunk_starts: Vec::new(),
     }
 }
 
@@ -181,7 +132,7 @@ fn push(file: &mut PatchPreviewFile, kind: PatchPreviewLineKind, text: &str) {
     }
     file.lines.push(PatchPreviewLine {
         kind,
-        text: text.to_string(),
+        text: text.replace('\0', "␀"),
     });
 }
 

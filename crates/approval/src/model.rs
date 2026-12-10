@@ -137,6 +137,9 @@ pub struct ApprovalAction {
     pub risk: ApprovalRiskClass,
     pub origin: ApprovalOrigin,
     pub summary: String,
+    /// Proposed operations, available while reviewing a FilePatch action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch_preview: Option<hanafubuki_agent_foundation::patch_display::AgentPatchPreview>,
     pub digest: ApprovalActionDigest,
     pub details: Option<PermissionActionDetails>,
     /// Set when the action asks to run outside the sandbox (Codex's
@@ -209,6 +212,7 @@ impl ApprovalAction {
             risk,
             origin,
             summary,
+            patch_preview: None,
             digest: ApprovalActionDigest::from_canonical_bytes(canonical),
             details: None,
             sandbox_escalation: None,
@@ -216,7 +220,7 @@ impl ApprovalAction {
     }
 
     pub fn with_details(mut self, target: PermissionActionDetails) -> Result<Self, ApprovalError> {
-        target.validate()?;
+        target.validate(self.kind)?;
         self.details = Some(target);
         Ok(self)
     }
@@ -235,7 +239,7 @@ impl ApprovalAction {
 }
 
 impl PermissionActionDetails {
-    fn validate(&self) -> Result<(), ApprovalError> {
+    fn validate(&self, kind: ApprovalActionKind) -> Result<(), ApprovalError> {
         const MAX_PARTS: usize = 128;
         const MAX_PART_BYTES: usize = 16 * 1024;
         let valid = |value: &str| {
@@ -255,6 +259,9 @@ impl PermissionActionDetails {
             }
             Self::Paths { canonical_paths }
                 if canonical_paths.is_empty()
+                    || (kind != ApprovalActionKind::FilePatch
+                        && (canonical_paths.len() > MAX_PARTS
+                            || canonical_paths.iter().any(|path| !valid(path))))
                     || canonical_paths
                         .iter()
                         .any(|value| value.is_empty() || value.as_bytes().contains(&0)) =>

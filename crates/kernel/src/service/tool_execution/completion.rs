@@ -34,7 +34,10 @@ impl AgentService {
         let display_metadata = if truncation.is_none() {
             output.display_metadata
         } else {
-            Default::default()
+            hanafubuki_agent_contracts::AgentToolDisplayMetadata {
+                applied_patch: output.display_metadata.applied_patch,
+                ..Default::default()
+            }
         };
         let mut committed_items = vec![ConversationItem::ToolOutput {
             call_id: call.call_id.clone(),

@@ -23,13 +23,19 @@ const IO_CHUNK_BYTES: usize = 64 * 1024;
 const MAX_PREVIEW_BYTES: usize = 512;
 
 #[derive(Clone)]
+struct PatchWriteScope {
+    writable: Vec<ResolvedPath>,
+    excluded: Vec<ResolvedPath>,
+}
+
+#[derive(Clone)]
 pub struct WorkspaceFsService {
     /// Shared by every clone, so a replaced policy applies to all of them.
     policy: Arc<RwLock<Arc<WorkspaceFsPolicy>>>,
     publish_hook: Arc<dyn AtomicPublishHook>,
     follow_patch_links: bool,
     patch_environments: Arc<std::collections::BTreeMap<String, WorkspaceFsPolicy>>,
-    patch_writable_roots: Option<Vec<ResolvedPath>>,
+    patch_writable_roots: Option<PatchWriteScope>,
 }
 
 impl WorkspaceFsService {
@@ -121,10 +127,16 @@ impl WorkspaceFsService {
         &self,
         request: &WorkspaceFsRequest,
     ) -> Result<PreparedWorkspaceOperation, WorkspaceFsError> {
-        let view = self.bound_request(request)?;
-        let mut prepared = prepare_operation(&view.policy(), request)?;
-        if let Some(roots) = &view.patch_writable_roots {
-            prepared.classify_patch_sandbox(roots);
+        self.bound_request(request)?.prepare_bound(request)
+    }
+
+    fn prepare_bound(
+        &self,
+        request: &WorkspaceFsRequest,
+    ) -> Result<PreparedWorkspaceOperation, WorkspaceFsError> {
+        let mut prepared = prepare_operation(&self.policy(), request)?;
+        if let Some(roots) = &self.patch_writable_roots {
+            prepared.classify_patch_sandbox(&roots.writable, &roots.excluded);
         }
         Ok(prepared)
     }
@@ -136,7 +148,7 @@ impl WorkspaceFsService {
         cancellation: &CancellationToken,
     ) -> Result<WorkspaceFsResult, WorkspaceFsError> {
         let bound = self.bound_request(request)?;
-        let prepared = bound.prepare(request)?;
+        let prepared = bound.prepare_bound(request)?;
         if prepared.action().kind != ApprovalActionKind::FileRead {
             let approved = approval.ok_or(WorkspaceFsError::ApprovalRequired)?;
             if approved.action() != prepared.action() {

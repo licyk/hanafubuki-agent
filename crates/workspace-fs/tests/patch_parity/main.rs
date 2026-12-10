@@ -26,6 +26,13 @@ impl ApprovalClock for Clock {
 
 fn apply(root: &Path, patch: &str) -> Result<(), Box<dyn std::error::Error>> {
     let service = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(root, [])?);
+    apply_service(&service, patch)
+}
+
+fn apply_service(
+    service: &WorkspaceFsService,
+    patch: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let request = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
         patch: patch.into(),
     });
@@ -191,7 +198,7 @@ fn bound_environments_keep_separate_approval_paths_and_sandbox_policy() {
             .into(),
         )
         .unwrap()
-        .with_patch_writable_roots(Some(vec![]));
+        .with_patch_writable_roots(vec![], vec![]);
     let request = |header: &str| {
         WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
             patch: format!("*** Begin Patch\n{header}*** Add File: out\n+server\n*** End Patch"),
@@ -224,4 +231,81 @@ fn bound_environments_keep_separate_approval_paths_and_sandbox_policy() {
         .unwrap();
     assert_eq!(fs::read(other.path().join("out")).unwrap(), b"server\n");
     assert!(!local.path().join("out").exists());
+}
+
+#[test]
+fn protected_paths_fail_admission_and_an_obstructing_file_fails_in_sequence() {
+    let temp = tempfile::tempdir().unwrap();
+    let protected = temp.path().join("protected");
+    fs::create_dir(&protected).unwrap();
+    fs::write(temp.path().join("file"), "keep").unwrap();
+    let service =
+        WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(temp.path(), [protected]).unwrap());
+    let patch = |path: &str| {
+        format!("*** Begin Patch\n*** Add File: new/first.txt\n+first\n*** Add File: {path}\n+blocked\n*** End Patch")
+    };
+    assert!(apply_service(&service, &patch("protected/new/deep/file.txt")).is_err());
+    assert!(!temp.path().join("new").exists());
+    let error = apply_service(&service, &patch("file/new/deep/file.txt")).unwrap_err();
+    assert!(matches!(
+        error.downcast_ref(),
+        Some(hanafubuki_agent_workspace_fs::WorkspaceFsError::PatchFailed { .. })
+    ));
+    assert_eq!(
+        fs::read(temp.path().join("new/first.txt")).unwrap(),
+        b"first\n"
+    );
+    assert_eq!(fs::read(temp.path().join("file")).unwrap(), b"keep");
+    apply_service(
+        &service,
+        "*** Begin Patch\n*** Delete File: file\n*** Add File: file/new\n+ok\n*** End Patch",
+    )
+    .unwrap();
+    assert_eq!(fs::read(temp.path().join("file/new")).unwrap(), b"ok\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn standalone_leaves_links_to_directories_and_missing_files_on_delete() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let service = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(dir.path(), []).unwrap());
+    let link = dir.path().join("link");
+    symlink("target", &link).unwrap();
+    let patch = "*** Begin Patch\n*** Delete File: link\n*** End Patch";
+    assert!(service
+        .apply_standalone_patch(patch, &Default::default())
+        .is_err());
+    assert!(link.is_symlink());
+    fs::create_dir(dir.path().join("target")).unwrap();
+    assert!(service
+        .apply_standalone_patch(patch, &Default::default())
+        .is_err());
+    assert!(link.is_symlink());
+}
+
+#[cfg(unix)]
+#[test]
+fn intercepted_cd_checks_the_directories_erased_by_parent_steps() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(temp.path().join("other/inside")).unwrap();
+    std::os::unix::fs::symlink("other/inside", temp.path().join("alias")).unwrap();
+    let service = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(temp.path(), []).unwrap());
+    assert!(service.clone().with_patch_workdir("missing/..").is_err());
+    assert!(service.clone().with_patch_workdir("alias/..").is_err());
+    let linked = service.with_patch_workdir("alias").unwrap();
+    assert!(apply_service(
+        &linked,
+        "*** Begin Patch\n*** Add File: ../outside\n+x\n*** End Patch"
+    )
+    .is_err());
+    apply_service(
+        &linked,
+        "*** Begin Patch\n*** Add File: inside\n+x\n*** End Patch",
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(temp.path().join("other/inside/inside")).unwrap(),
+        b"x\n"
+    );
 }

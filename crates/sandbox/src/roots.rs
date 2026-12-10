@@ -21,9 +21,9 @@ const READ_ONLY_NAMES: [&str; 3] = [".git", ".agents", ".hanafubuki-agent"];
 
 /// A writable root, resolved, with the paths under it that stay read-only.
 #[derive(Clone, Debug)]
-pub(crate) struct ResolvedRoot {
-    pub(crate) root: ResolvedPath,
-    pub(crate) read_only: Vec<ResolvedPath>,
+pub struct ResolvedRoot {
+    pub root: ResolvedPath,
+    pub read_only: Vec<ResolvedPath>,
 }
 
 /// `roots` resolved (`/tmp` is `/private/tmp` on macOS, which matches the

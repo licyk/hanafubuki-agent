@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use hanafubuki_agent_foundation::paths::{PathError, ResolvedPath};
 
@@ -11,7 +11,13 @@ pub struct WorkspaceFsPolicy {
     workspace_roots: Vec<ResolvedPath>,
     protected_roots: Vec<ResolvedPath>,
     pub(crate) patch_environment: String,
-    request_base: Option<ResolvedPath>,
+    request_base: Option<PatchDirectory>,
+}
+
+#[derive(Clone, Debug)]
+struct PatchDirectory {
+    logical: PathBuf,
+    physical: ResolvedPath,
 }
 
 impl WorkspaceFsPolicy {
@@ -97,17 +103,34 @@ impl WorkspaceFsPolicy {
                 "path must be nonempty and contain no NUL".into(),
             ));
         }
-        self.request_base
-            .as_ref()
-            .unwrap_or(&self.workspace_roots[0])
-            .join_request(Path::new(value))
-            .map_err(|error| WorkspaceFsError::Resolution(error.to_string()))
+        let path = Path::new(value);
+        if let Some(base) = &self.request_base {
+            if !path.is_absolute()
+                && base.physical.key()
+                    != &hanafubuki_agent_foundation::paths::PathKey::of(&base.logical)
+            {
+                check_parent_steps(&base.logical, path, false)?;
+            }
+            return base.physical.join_request(path).map_err(resolution_error);
+        }
+        self.workspace_roots[0]
+            .join_request(path)
+            .map_err(resolution_error)
     }
 
     pub(crate) fn set_request_base(&mut self, value: &str) -> Result<(), WorkspaceFsError> {
-        let base = resolved_directory(&self.requested_path(value)?, "patch working directory")?;
-        self.ensure_unprotected(&base)?;
-        self.request_base = Some(base);
+        let path = Path::new(value);
+        let base = self
+            .request_base
+            .as_ref()
+            .map_or(self.workspace_roots[0].native(), |b| b.logical.as_path());
+        check_parent_steps(base, path, true)?;
+        let logical = self.workspace_roots[0]
+            .join_request(&base.join(path))
+            .map_err(resolution_error)?;
+        let physical = resolved_directory(&logical, "patch working directory")?;
+        self.ensure_unprotected(&physical)?;
+        self.request_base = Some(PatchDirectory { logical, physical });
         Ok(())
     }
 
@@ -166,4 +189,32 @@ fn resolved_directory(path: &Path, label: &str) -> Result<ResolvedPath, Workspac
 
 pub(crate) fn resolution_error(error: PathError) -> WorkspaceFsError {
     WorkspaceFsError::Resolution(error.to_string())
+}
+
+fn check_parent_steps(base: &Path, path: &Path, all: bool) -> Result<(), WorkspaceFsError> {
+    let mut cursor = base.to_path_buf();
+    for part in path.components() {
+        if part == Component::ParentDir {
+            if all || base.starts_with(&cursor) {
+                let physical = resolved_directory(&cursor, "patch working directory")?;
+                let parent = cursor.parent().unwrap_or(&cursor);
+                let logical_parent = ResolvedPath::resolve(parent).map_err(resolution_error)?;
+                let physical_parent = physical
+                    .join_request(Path::new(".."))
+                    .map_err(resolution_error)?;
+                if logical_parent.key()
+                    != &hanafubuki_agent_foundation::paths::PathKey::of(&physical_parent)
+                {
+                    return Err(WorkspaceFsError::InvalidRequest(format!(
+                        "ambiguous parent of {}; use an absolute path",
+                        cursor.display()
+                    )));
+                }
+            }
+            cursor.pop();
+        } else {
+            cursor.push(part);
+        }
+    }
+    Ok(())
 }

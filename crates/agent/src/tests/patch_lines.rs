@@ -120,3 +120,76 @@ async fn an_applied_patch_numbers_its_diff_without_telling_the_model() {
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
     let _ = std::fs::remove_dir_all(directory);
 }
+
+#[tokio::test]
+async fn shell_patch_partial_receipt_survives_reopening_and_pairs_with_the_function_call() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::create_dir(directory.path().join("directory")).unwrap();
+    let args = json!({"workdir":directory.path(),"cmd":"applypatch <<'END'\n*** Begin Patch\n*** Add File: committed\n+saved\n*** Add File: directory\n+blocked\n*** End Patch\nEND"});
+    let server = FakeServer::start(vec![
+        (
+            tool_events("exec_command", &args.to_string()),
+            Duration::ZERO,
+        ),
+        (assistant_events("Partial."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths, config) = service_with_config("partial-patch-replay", |_, config| {
+        configure_test_provider(config, &server.base_url, None)
+    });
+    let session = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    run_approved_turn(&service, session.id, "Apply it.").await;
+    assert_eq!(
+        std::fs::read(directory.path().join("committed")).unwrap(),
+        b"saved\n"
+    );
+    assert!(directory.path().join("directory").is_dir());
+    let second: Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
+    let receipt = second["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .unwrap();
+    let output = receipt.to_string();
+    assert!(
+        output.contains("committed") && output.contains("error"),
+        "{output}"
+    );
+    assert!(!output.contains("appliedPatch"));
+    let id = receipt["call_id"].as_str().unwrap();
+    let shown = service
+        .tool_display(session.id, id)
+        .unwrap()
+        .unwrap()
+        .display
+        .unwrap();
+    let AgentToolDisplay::Patch { preview } = &shown else {
+        panic!("{shown:?}")
+    };
+    assert_eq!(preview.files.len(), 1);
+    assert_eq!(preview.files[0].path, "committed");
+    assert!(preview.error.as_ref().unwrap().contains("directory"));
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let reopened = reopen(config, &paths).await;
+    assert_eq!(
+        reopened
+            .tool_display(session.id, id)
+            .unwrap()
+            .unwrap()
+            .display
+            .unwrap(),
+        shown
+    );
+    assert_eq!(
+        reopened.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

@@ -179,3 +179,18 @@ fn queued_requests_are_asked_in_order() {
     assert_eq!(ids, vec![1, 2, 3]);
     assert!(view.is_complete());
 }
+
+#[test]
+fn a_patch_can_be_paged_without_changing_the_approval_decision() {
+    let mut request = make_exec_request();
+    request.action.kind = ApprovalActionKind::FilePatch;
+    request.action.patch_preview=Some(serde_json::from_value(serde_json::json!({"files":[{"operation":"add","path":"example.txt","movedTo":null,"lines":[{"kind":"added","text":"one"},{"kind":"added","text":"two"},{"kind":"added","text":"three"},{"kind":"added","text":"four"}],"added":4,"removed":0,"omittedLines":0}],"error":null})).unwrap());
+    let (mut view, rx) = overlay(request);
+    view.handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    assert!(render(&view, 60).contains("+one"));
+    view.handle_key_event(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+    assert!(render(&view, 60).contains("+four"));
+    view.handle_key_event(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    view.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(decisions(&rx), vec![ApprovalUserDecision::Deny]);
+}

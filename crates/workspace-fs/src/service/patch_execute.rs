@@ -1,7 +1,8 @@
 use super::*;
 use crate::patch::{derive_updated_content, parse_patch, PatchHunk};
 use crate::resolver::{patch_operand, read_patch_text, PatchOperand};
-use std::{io::Write, path::Path};
+use hanafubuki_agent_foundation::paths::PathKey;
+use std::{collections::HashSet, io::Write, path::Path};
 
 impl WorkspaceFsService {
     pub(super) fn apply_patch(
@@ -33,9 +34,17 @@ impl WorkspaceFsService {
     ) -> Result<PatchMutationResult, WorkspaceFsError> {
         let policy = self.policy();
         let mut applied = PatchMutationResult::default();
+        let mut touched = HashSet::new();
         for (hunk, approved) in hunks {
             let result = check_cancel(cancellation).and_then(|()| {
-                self.apply_hunk(&policy, hunk, approved, cancellation, &mut applied)
+                self.apply_hunk(
+                    &policy,
+                    hunk,
+                    approved,
+                    cancellation,
+                    &mut applied,
+                    &mut touched,
+                )
             });
             if let Err(error) = result {
                 if applied.inexact || !applied.changes.is_empty() {
@@ -57,6 +66,7 @@ impl WorkspaceFsService {
         approved: Option<&PatchFilePlan>,
         cancellation: &CancellationToken,
         applied: &mut PatchMutationResult,
+        touched: &mut HashSet<PathKey>,
     ) -> Result<(), WorkspaceFsError> {
         let (path, move_to) = hunk.paths();
         let source = current_operand(
@@ -64,6 +74,7 @@ impl WorkspaceFsService {
             path,
             approved.map(|p| &p.source),
             self.follow_patch_links,
+            touched,
         )?;
         let label = |path: &Path, op: &PatchOperand| {
             if approved.is_some() {
@@ -89,8 +100,7 @@ impl WorkspaceFsService {
             }
             PatchHunk::Delete { .. } => {
                 let before = optional_text(&source, applied);
-                fs::remove_file(source.entry.system())
-                    .map_err(|e| io_error("delete", &source, e))?;
+                remove_entry(&source, "delete", before.as_deref(), applied)?;
                 applied.changes.push(AppliedPatchChange {
                     path: name.clone(),
                     moved_to: None,
@@ -111,13 +121,13 @@ impl WorkspaceFsService {
                         move_to,
                         approved.and_then(|p| p.destination.as_ref()),
                         self.follow_patch_links,
+                        touched,
                     )?;
                     let dest_name = label(move_to, &destination);
                     let overwritten = optional_text(&destination, applied);
                     self.write_patch(&destination, &updated.text, cancellation, applied)?;
                     if let Err(error) = check_cancel(cancellation).and_then(|()| {
-                        fs::remove_file(source.entry.system())
-                            .map_err(|e| io_error("remove move source", &source, e))
+                        remove_entry(&source, "remove move source", Some(&before), applied)
                     }) {
                         applied.added.push(dest_name.clone());
                         applied.changes.push(AppliedPatchChange {
@@ -128,6 +138,9 @@ impl WorkspaceFsService {
                             overwritten: None,
                         });
                         return Err(error);
+                    }
+                    if approved.is_some() {
+                        touched.extend(destination.policy_paths().map(|path| path.key().clone()));
                     }
                     (Some(dest_name), overwritten)
                 } else {
@@ -146,6 +159,9 @@ impl WorkspaceFsService {
                 });
             }
         }
+        if approved.is_some() {
+            touched.extend(source.policy_paths().map(|path| path.key().clone()));
+        }
         applied.hunk_starts.push(starts);
         Ok(())
     }
@@ -159,10 +175,19 @@ impl WorkspaceFsService {
     ) -> Result<(), WorkspaceFsError> {
         check_cancel(cancellation)?;
         let path = target.resolved().system();
+        let previous_exactness = applied.inexact;
         if let TargetPlan::Missing(missing) = &target.target {
             revalidate_missing_after_staging(missing)?;
             if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).map_err(|e| io_error("create parent", target, e))?;
+                let created = !parent.is_dir();
+                fs::create_dir_all(parent).map_err(|e| {
+                    applied.inexact = true;
+                    io_error("create parent", target, e)
+                })?;
+                // A later failure may leave the new directories on disk.
+                if created {
+                    applied.inexact = true;
+                }
             }
         }
         self.publish_hook
@@ -196,6 +221,9 @@ impl WorkspaceFsService {
             }
             file.flush()
         })();
+        if result.is_ok() {
+            applied.inexact = previous_exactness;
+        }
         result.map_err(|e| {
             applied.inexact = true;
             io_error("write", target, e)
@@ -208,10 +236,21 @@ fn current_operand(
     path: &Path,
     approved: Option<&PatchOperand>,
     follow_links: bool,
+    touched: &HashSet<PathKey>,
 ) -> Result<PatchOperand, WorkspaceFsError> {
     let current = patch_operand(policy, path, follow_links)?;
     if approved.is_some_and(|p| {
-        p.entry != current.entry
+        let untouched = !p.policy_paths().any(|path| touched.contains(path.key()));
+        let same_object = match (&p.target, &current.target) {
+            (TargetPlan::Existing(old), TargetPlan::Existing(now)) => {
+                old.identity.platform_identity_a == now.identity.platform_identity_a
+                    && old.identity.platform_identity_b == now.identity.platform_identity_b
+            }
+            (TargetPlan::Missing(_), TargetPlan::Missing(_)) => true,
+            _ => false,
+        };
+        (untouched && (!same_object || p.resolved() != current.resolved()))
+            || p.entry != current.entry
             || !p
                 .policy_paths()
                 .any(|location| location == current.resolved())
@@ -239,3 +278,39 @@ fn io_error(operation: &str, target: &PatchOperand, error: std::io::Error) -> Wo
         target.entry.native_text()
     ))
 }
+
+fn remove_entry(
+    target: &PatchOperand,
+    operation: &str,
+    expected: Option<&str>,
+    applied: &mut PatchMutationResult,
+) -> Result<(), WorkspaceFsError> {
+    let result = (|| {
+        let metadata = fs::metadata(target.entry.system())?;
+        if metadata.is_dir() {
+            return Err(std::io::Error::from(std::io::ErrorKind::IsADirectory));
+        }
+        // A move may already have written its destination, even when both names share an inode.
+        if let TargetPlan::Existing(original) = &target.target {
+            let live = identity_from_metadata(target.resolved(), &metadata)
+                .map_err(std::io::Error::other)?;
+            if (live.platform_identity_a, live.platform_identity_b)
+                != (
+                    original.identity.platform_identity_a,
+                    original.identity.platform_identity_b,
+                )
+            {
+                return Err(std::io::Error::other(WorkspaceFsError::PathChanged));
+            }
+        }
+        fs::remove_file(target.entry.system())
+    })();
+    result.map_err(|e| {
+        applied.inexact |=
+            expected.is_none() || read_patch_text(target).ok().as_deref() != expected;
+        io_error(operation, target, e)
+    })
+}
+
+#[cfg(test)]
+mod tests;

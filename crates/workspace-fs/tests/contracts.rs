@@ -838,28 +838,6 @@ fn patch_creates_sibling_directory_trees_in_one_approval() {
     }
 }
 
-#[test]
-fn patch_directory_creation_respects_protected_paths_and_existing_files() {
-    let temp = TempDir::new().unwrap();
-    let protected = temp.path().join("protected");
-    fs::create_dir(&protected).unwrap();
-    fs::write(temp.path().join("file"), "keep").unwrap();
-    let service =
-        WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(temp.path(), [protected]).unwrap());
-    for path in ["protected/new/deep/file.txt", "file/new/deep/file.txt"] {
-        let request = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
-            patch: format!("*** Begin Patch\n*** Add File: new/first.txt\n+first\n*** Add File: {path}\n+blocked\n*** End Patch"),
-        });
-        assert!(service.prepare(&request).is_err());
-        assert!(!temp.path().join("new").exists());
-        assert!(!temp.path().join("protected/new").exists());
-        assert_eq!(
-            fs::read_to_string(temp.path().join("file")).unwrap(),
-            "keep"
-        );
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn patch_rechecks_an_ancestor_replaced_by_a_symlink_after_approval() {

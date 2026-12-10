@@ -37,7 +37,7 @@ pub(crate) fn patch_operand(
     let parent = absolute
         .parent()
         .ok_or_else(|| WorkspaceFsError::InvalidRequest("patch path needs a parent".into()))?;
-    let parent = resolve_target(policy, &utf8_path(parent)?, true)?;
+    let parent = resolve_patch_target(policy, parent)?;
     let name = absolute
         .file_name()
         .ok_or_else(|| WorkspaceFsError::InvalidRequest("patch path needs a file name".into()))?;
@@ -54,8 +54,41 @@ pub(crate) fn patch_operand(
             let link = fs::read_link(&path).map_err(|e| WorkspaceFsError::Io(e.to_string()))?;
             path = path.parent().unwrap_or(entry.native()).join(link);
         } else {
-            break resolve_target(policy, &utf8_path(&path)?, true)?;
+            break resolve_patch_target(policy, &path)?;
         }
     };
     Ok(PatchOperand { entry, target })
+}
+
+/// Keep an obstructing file in the approval identity. An earlier hunk may remove it
+/// before this Add or Move creates the parent directory.
+fn resolve_patch_target(
+    policy: &WorkspaceFsPolicy,
+    path: &Path,
+) -> Result<TargetPlan, WorkspaceFsError> {
+    let error = match resolve_target(policy, &utf8_path(path)?, true) {
+        Ok(target) => return Ok(target),
+        Err(error) => error,
+    };
+    for ancestor in path.ancestors().skip(1) {
+        if fs::symlink_metadata(ancestor).is_err() {
+            continue;
+        }
+        let parent = resolve_existing(policy, &utf8_path(ancestor)?, None)?;
+        if parent.identity.kind != WorkspacePathKind::File {
+            return Err(error);
+        }
+        let mut target = parent.resolved.clone();
+        for name in path
+            .strip_prefix(ancestor)
+            .map_err(|_| WorkspaceFsError::PathChanged)?
+            .components()
+        {
+            target =
+                ResolvedPath::resolve_child(&target, name.as_os_str()).map_err(resolution_error)?;
+        }
+        policy.ensure_unprotected(&target)?;
+        return Ok(TargetPlan::Missing(MissingPathPlan { target, parent }));
+    }
+    Err(error)
 }

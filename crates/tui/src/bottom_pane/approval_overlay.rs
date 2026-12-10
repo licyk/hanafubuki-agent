@@ -37,6 +37,8 @@ pub(crate) struct ApprovalOverlay {
     queue: Vec<ApprovalRequest>,
     app_event_tx: AppEventSender,
     list: ListSelectionView,
+    patch_rows: Vec<Line<'static>>,
+    patch_offset: usize,
     options: Vec<ApprovalOption>,
     current_complete: bool,
     done: bool,
@@ -49,6 +51,8 @@ impl ApprovalOverlay {
             queue: Vec::new(),
             app_event_tx: app_event_tx.clone(),
             list: ListSelectionView::new(Default::default(), app_event_tx),
+            patch_rows: Vec::new(),
+            patch_offset: 0,
             options: Vec::new(),
             current_complete: false,
             done: false,
@@ -63,28 +67,28 @@ impl ApprovalOverlay {
 
     fn set_current(&mut self, request: ApprovalRequest) {
         self.current_complete = false;
-        let (options, params) = Self::build_options(&request);
+        self.patch_offset = 0;
+        self.patch_rows = request
+            .action
+            .patch_preview
+            .as_ref()
+            .map(proposed_rows)
+            .unwrap_or_default();
+        let (options, params) = Self::build_options(&request, &self.patch_rows);
         self.options = options;
         self.list = ListSelectionView::new(params, self.app_event_tx.clone());
         self.current_request = Some(request);
     }
 
-    fn build_options(request: &ApprovalRequest) -> (Vec<ApprovalOption>, SelectionViewParams) {
+    fn build_options(
+        request: &ApprovalRequest,
+        rows: &[Line<'static>],
+    ) -> (Vec<ApprovalOption>, SelectionViewParams) {
         let options = approval_options(
             request.offers_allow_for_session,
             request.action.sandbox_escalation.is_some(),
         );
-        let risk = format!("{:?}", request.action.risk).to_lowercase();
-        let header = Box::new(ColumnRenderable::with([
-            Line::from(question(request.action.kind).bold()).into(),
-            Line::from("").into(),
-            Box::new(
-                Paragraph::new(Line::from(strip_terminal_controls(&request.action.summary)))
-                    .wrap(Wrap { trim: false }),
-            ) as Box<dyn Renderable>,
-            Line::from(vec!["Risk: ".dim(), risk.into()]).into(),
-        ]));
-
+        let header = approval_header(request, rows, 0);
         let items = options
             .iter()
             .map(|opt| SelectionItem {
@@ -175,6 +179,23 @@ impl BottomPaneView for ApprovalOverlay {
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {
+        if self.patch_rows.len() > PATCH_PAGE
+            && matches!(key_event.code, KeyCode::PageUp | KeyCode::PageDown)
+        {
+            let last = (self.patch_rows.len() - 1) / PATCH_PAGE * PATCH_PAGE;
+            self.patch_offset = match key_event.code {
+                KeyCode::PageUp => self.patch_offset.saturating_sub(PATCH_PAGE),
+                _ => last.min(self.patch_offset + PATCH_PAGE),
+            };
+            if let Some(request) = &self.current_request {
+                self.list.set_header(approval_header(
+                    request,
+                    &self.patch_rows,
+                    self.patch_offset,
+                ));
+            }
+            return;
+        }
         if self.try_handle_shortcut(&key_event) {
             return;
         }
@@ -239,6 +260,68 @@ impl Renderable for ApprovalOverlay {
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
         self.list.cursor_pos(area)
     }
+}
+
+const PATCH_PAGE: usize = 3;
+
+fn proposed_rows(preview: &hanafubuki_agent_contracts::AgentPatchPreview) -> Vec<Line<'static>> {
+    use hanafubuki_agent_contracts::AgentPatchLineKind;
+    let mut rows = Vec::new();
+    for file in &preview.files {
+        rows.push(crate::diff_render::file_row(file));
+        for line in &file.lines {
+            let value = strip_terminal_controls(&line.text);
+            rows.push(Line::from(match line.kind {
+                AgentPatchLineKind::Added => format!("+{value}").green(),
+                AgentPatchLineKind::Removed => format!("-{value}").red(),
+                AgentPatchLineKind::Context => format!(" {value}").into(),
+                AgentPatchLineKind::Hunk => format!("@@ {value}").dim(),
+                AgentPatchLineKind::Marker => value.dim(),
+            }));
+        }
+        if file.omitted_lines > 0 {
+            rows.push(Line::from(format!("… {} more lines", file.omitted_lines)).dim());
+        }
+    }
+    rows
+}
+
+fn approval_header(
+    request: &ApprovalRequest,
+    rows: &[Line<'static>],
+    offset: usize,
+) -> Box<dyn Renderable> {
+    let risk = format!("{:?}", request.action.risk).to_lowercase();
+    let mut children: Vec<Box<dyn Renderable>> = vec![
+        Box::new(Line::from(question(request.action.kind).bold())),
+        Box::new(Line::from("")),
+        Box::new(
+            Paragraph::new(Line::from(strip_terminal_controls(&request.action.summary)))
+                .wrap(Wrap { trim: false }),
+        ) as Box<dyn Renderable>,
+        Box::new(Line::from(vec!["Risk: ".dim(), risk.into()])),
+    ];
+    if !rows.is_empty() {
+        children.push(Box::new(Paragraph::new(
+            rows.iter()
+                .skip(offset)
+                .take(PATCH_PAGE)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )));
+    }
+    if rows.len() > PATCH_PAGE {
+        children.push(Box::new(
+            Line::from(format!(
+                "PgUp/PgDn · diff {}–{} of {}",
+                offset + 1,
+                (offset + PATCH_PAGE).min(rows.len()),
+                rows.len()
+            ))
+            .dim(),
+        ));
+    }
+    Box::new(ColumnRenderable::with(children))
 }
 
 /// What the modal asks for an action of `kind`.

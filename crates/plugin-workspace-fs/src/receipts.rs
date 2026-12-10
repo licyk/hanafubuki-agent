@@ -40,7 +40,6 @@ pub(crate) fn patch_metadata(
     }
     let mut proposed = crate::presenter::patch(arguments)
         .map(preview_patch)
-        .map(crate::presenter::agent_preview)
         .into_iter()
         .flat_map(|p| p.files);
     let mut files = Vec::new();
@@ -56,15 +55,17 @@ pub(crate) fn patch_metadata(
             text_delta(&mut old, overwritten, "");
             files.push(old);
         }
-        if file.moved_to.is_some() && change.moved_to.is_none() {
+        let partial_move = file.moved_to.is_some() && change.moved_to.is_none();
+        if partial_move {
             // Only the write to the destination committed.
             file.path = file.moved_to.take().unwrap_or_else(|| change.path.clone());
             file.operation = AgentPatchOperation::Add;
         }
-        if file.operation == AgentPatchOperation::Delete
+        if partial_move
+            || file.operation == AgentPatchOperation::Delete
             || file.operation == AgentPatchOperation::Add && change.before.is_some()
         {
-            if file.operation == AgentPatchOperation::Add {
+            if file.operation == AgentPatchOperation::Add && change.before.is_some() {
                 file.operation = AgentPatchOperation::Update;
             }
             text_delta(

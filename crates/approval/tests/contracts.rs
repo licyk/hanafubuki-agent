@@ -47,22 +47,25 @@ fn permission_mode_and_requirement_have_only_the_new_contract() {
 }
 
 #[test]
-fn multi_file_patch_path_details_are_bounded_to_128_targets() {
-    let paths = (0..128)
-        .map(|index| format!("/workspace/file-{index}"))
+fn patch_approval_preserves_every_path_past_the_former_limit() {
+    let paths = (0..160)
+        .map(|i| format!("/workspace/file-{i}"))
         .collect::<Vec<_>>();
-    assert!(action(b"multi-file")
-        .with_details(PermissionActionDetails::Paths {
-            canonical_paths: paths.clone(),
-        })
-        .is_ok());
-
-    let mut too_many = paths;
-    too_many.push("/workspace/overflow".to_string());
+    let mut patch = action(b"multi-file");
+    patch.kind = ApprovalActionKind::FilePatch;
+    let details = PermissionActionDetails::Paths {
+        canonical_paths: paths,
+    };
+    assert_eq!(
+        patch
+            .with_details(details.clone())
+            .unwrap()
+            .details
+            .as_ref(),
+        Some(&details)
+    );
     assert!(matches!(
-        action(b"too-many").with_details(PermissionActionDetails::Paths {
-            canonical_paths: too_many,
-        }),
+        action(b"other").with_details(details),
         Err(ApprovalError::InvalidAction(_))
     ));
 }

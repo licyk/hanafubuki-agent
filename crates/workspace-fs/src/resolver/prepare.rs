@@ -261,7 +261,7 @@ pub(crate) fn prepare_operation(
         })
     })
     .map_err(|error| WorkspaceFsError::Resolution(error.to_string()))?;
-    Ok(PreparedWorkspaceOperation { plan, action })
+    Ok(PreparedWorkspaceOperation { plan, action }.with_patch_preview())
 }
 
 fn validate_read_range(request: &ReadFileRequest, file_size: u64) -> Result<(), WorkspaceFsError> {

@@ -308,6 +308,10 @@ impl ListSelectionView {
         }
     }
 
+    pub(crate) fn set_header(&mut self, header: Box<dyn Renderable>) {
+        self.header = header;
+    }
+
     /// The highlighted item, by its index in the items given.
     pub(crate) fn selected_index(&self) -> Option<usize> {
         self.state

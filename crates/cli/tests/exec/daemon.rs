@@ -93,35 +93,39 @@ fn shell_patch_runs_in_the_servers_workdir_under_patch_approval() {
     }
     let _stop = Stop(&home);
     let result = home.cwd.join("outer/inner dir/result");
-    let denied = home
-        .run(&[
-            "exec",
-            "--json",
-            "--approve",
-            "allow:exec_command",
-            "Patch the file.",
-        ])
-        .expect(0);
+    let client = tempfile::tempdir().unwrap();
+    let client_result = client.path().join("outer/inner dir/result");
+    std::fs::create_dir_all(client_result.parent().unwrap()).unwrap();
+    std::fs::write(&client_result, "client copy").unwrap();
+    let run = |approve: &str| {
+        support::Run(
+            home.command()
+                .current_dir(client.path())
+                .arg("--cd")
+                .arg(&home.cwd)
+                .args(["exec", "--json", "--approve", approve, "Patch the file."])
+                .output()
+                .unwrap(),
+        )
+        .expect(0)
+    };
+
+    let denied = run("allow:exec_command");
     assert!(
         denied.stderr().contains("approval denied: apply_patch"),
-        "{}",
-        format!("{} {}", denied.stderr(), denied.stdout())
+        "{} {}",
+        denied.stderr(),
+        denied.stdout()
     );
     assert!(!result.exists());
-    let granted = home
-        .run(&[
-            "exec",
-            "--json",
-            "--approve",
-            "allow:apply_patch",
-            "Patch the file.",
-        ])
-        .expect(0);
+    let granted = run("allow:apply_patch");
     assert!(
         granted.stderr().contains("approval allowed: apply_patch"),
-        "{}",
-        format!("{} {}", granted.stderr(), granted.stdout())
+        "{} {}",
+        granted.stderr(),
+        granted.stdout()
     );
     assert_eq!(std::fs::read(result).unwrap(), b"done\n");
     assert!(!home.cwd.join("result").exists());
+    assert_eq!(std::fs::read(client_result).unwrap(), b"client copy");
 }

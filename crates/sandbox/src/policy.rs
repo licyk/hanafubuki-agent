@@ -43,6 +43,17 @@ pub enum SandboxPolicy {
 }
 
 impl SandboxPolicy {
+    /// The filesystem limits for direct tools running under this policy.
+    pub fn resolved_write_roots(&self) -> Option<Vec<crate::ResolvedRoot>> {
+        match self {
+            Self::FullAccess => None,
+            Self::ReadOnly => Some(Vec::new()),
+            Self::WorkspaceWrite { writable_roots, .. } | Self::Plugin { writable_roots, .. } => {
+                Some(crate::roots::resolve_roots(writable_roots))
+            }
+        }
+    }
+
     /// The mode the policy is closest to: a plugin's writes are confined to
     /// its roots, as workspace-write's are.
     pub fn mode(&self) -> AgentSandboxMode {
