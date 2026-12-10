@@ -77,6 +77,7 @@ fn the_unfiltered_list_is_the_registry_in_order() {
         "effort",
         "providers",
         "mode",
+        "plan",
         "role",
         "permissions",
         "approve",

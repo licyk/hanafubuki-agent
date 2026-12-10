@@ -173,24 +173,24 @@ impl ChatComposer {
         let ParsedInput::Command(command, args) = parse_input(&text) else {
             return None;
         };
-        if self
+        let refusal = if self
             .command_scope
             .is_some_and(|scope| !scope.contains(&command.name))
         {
-            let message = format!(
+            Some(format!(
                 "'/{name}' is unavailable here; Esc returns to the main conversation.",
                 name = command.name
-            );
-            self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
-                history_cell::new_error_event(message),
-            )));
-            return Some(InputResult::None);
-        }
-        if self.command_disabled(command.name) {
-            let message = format!(
+            ))
+        } else if self.command_disabled(command.name) {
+            Some(format!(
                 "'/{name}' is turned off: it failed earlier in this run.",
                 name = command.name
-            );
+            ))
+        } else {
+            None
+        };
+        if let Some(message) = refusal {
+            self.textarea.set_text_clearing_elements("");
             self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
                 history_cell::new_error_event(message),
             )));

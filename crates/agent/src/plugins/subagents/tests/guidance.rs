@@ -608,7 +608,7 @@ async fn a_depth_one_agent_and_a_plan_session_both_get_guidance() {
     assert!(models_part(&plan).is_some());
     assert!(plan.to_string().contains(INTRO));
     for base in ["none", "all"] {
-        let name = format!("plan-{base}");
+        let name = format!("plan_{base}");
         spawned(&subagents, planner, &name, json!({"fork_turns":base})).await;
         let child = request_with(&first, &format!("Task {name}.")).await;
         assert!(child.to_string().contains("# Plan Mode (Conversational)"));
