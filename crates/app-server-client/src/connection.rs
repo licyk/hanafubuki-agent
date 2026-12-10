@@ -57,7 +57,7 @@ impl Shared {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
 
-    fn fail_all(&self, reason: &str) {
+    pub(crate) fn fail_all(&self, reason: &str) {
         let mut requests = self.requests.lock();
         for (_, waiter) in std::mem::take(&mut *requests) {
             let _ = waiter.send(Err(reason.to_string()));
@@ -342,6 +342,8 @@ pub(crate) async fn request(
     if let Some(reason) = shared.closed_reason() {
         return Err(format!("the peer connection is closed: {reason}"));
     }
+    let wait_for_work = method == protocol::method::METHOD_SESSION_SHELL
+        && params.get("turn").is_some_and(|turn| !turn.is_null());
     let id = shared.next_request_id();
     let (sender, receiver) = oneshot::channel();
     shared.requests.lock().insert(id, sender);
@@ -350,6 +352,11 @@ pub(crate) async fn request(
     {
         shared.requests.lock().remove(&id);
         return Err(error);
+    }
+    if wait_for_work {
+        return receiver
+            .await
+            .map_err(|_| format!("the {method} request was abandoned"))?;
     }
     let timeout = Duration::from_secs(config.request_timeout_seconds.max(1));
     match tokio::time::timeout(timeout, receiver).await {

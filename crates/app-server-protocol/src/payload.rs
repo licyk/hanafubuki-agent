@@ -471,6 +471,15 @@ pub struct TurnIdentity {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SessionShellParams {
+    pub session_id: u64,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnIdentity>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionCancelParams {
     pub session_id: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

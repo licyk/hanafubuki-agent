@@ -223,24 +223,6 @@ impl AgentEventSink for EventSink {
 
 pub(super) struct DiscardSink;
 
-/// A concurrent `!` command is committed only when it finishes. Its submitting
-/// interface already has the script, including while approval or execution is pending.
-pub(super) struct ShellSink {
-    pub(super) sink: Arc<dyn AgentEventSink>,
-    pub(super) command: String,
-}
-
-impl AgentEventSink for ShellSink {
-    fn emit(&self, mut event: AgentEvent) {
-        if let AgentEventKind::ToolStarted { presentation, .. } = &mut event.kind {
-            if presentation.action.as_str() == "user_shell_command" {
-                presentation.subject = Some(self.command.clone());
-            }
-        }
-        self.sink.emit(event);
-    }
-}
-
 impl AgentEventSink for DiscardSink {
     fn emit(&self, _event: AgentEvent) {}
 }

@@ -108,6 +108,7 @@ impl AgentService {
         let presenters = &self.inner.registries.tool_presenters;
         let mut presentation = disposition.presentation(presenters, &call);
         presentation.action = hanafubuki_agent_contracts::AgentActivityAction::USER_SHELL_COMMAND;
+        presentation.subject = Some(command.command.clone());
         let event = AgentEventKind::ToolStarted {
             call_id: call.call_id.clone(),
             name: disposition.tool_name(&call).to_string(),

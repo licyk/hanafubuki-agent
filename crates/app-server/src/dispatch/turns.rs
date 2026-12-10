@@ -2,6 +2,65 @@ use super::*;
 use hanafubuki_agent_app_server_protocol::payload::{SessionCancelParams, TurnIdentity};
 
 impl AppServer {
+    pub(super) fn shell(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::SessionShellParams =
+            decode(params)?;
+        let session_id = self.known(params.session_id)?;
+        let turn = params
+            .turn
+            .map(|turn| -> Result<_, RpcError> {
+                Ok(hanafubuki_agent::AgentTurnAccepted {
+                    session_id,
+                    turn_id: parse_turn(&turn.turn_id)?,
+                    generation: parse_generation(turn.generation)?,
+                })
+            })
+            .transpose()?;
+        let admission = self
+            .shutdown
+            .as_ref()
+            .map(|stop| {
+                stop.admit()
+                    .ok_or_else(|| RpcError::internal("the server is draining"))
+            })
+            .transpose()?;
+        let outbound = self
+            .outbound
+            .clone()
+            .ok_or_else(|| RpcError::internal("the connection is closed"))?;
+        let agent = self.agent.clone();
+        let sink = self.sink();
+        tokio::spawn(async move {
+            let _admission = admission;
+            let result = match turn {
+                Some(turn) => agent
+                    .run_user_shell_command_in_turn(turn, params.command, sink)
+                    .await
+                    .map(|()| turn),
+                None => {
+                    agent
+                        .submit_user_shell_command_with_sink(session_id, params.command, sink)
+                        .await
+                }
+            };
+            let reply = match result.map_err(RpcError::internal).and_then(|receipt| {
+                to_value(SessionPromptResult {
+                    turn_id: receipt.turn_id.to_string(),
+                    generation: receipt.generation.value(),
+                })
+            }) {
+                Ok(value) => Frame::response(id, value),
+                Err(error) => Frame::error(id, error),
+            };
+            let _ = outbound.send(reply);
+        });
+        Ok(())
+    }
+
     fn target_turn(
         &self,
         session: AgentSessionId,

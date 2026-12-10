@@ -476,3 +476,78 @@ async fn two_connections_never_see_each_others_sessions() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn user_shell_commands_run_in_the_served_workspace_with_and_without_an_active_turn() {
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_SESSION_SHELL,
+        payload::{FsRootsResult, SessionPromptResult, SessionShellParams, TurnIdentity},
+    };
+    let server = serve_responses(
+        "server-shell",
+        vec![(
+            hanafubuki_agent::test_support::HOLD.as_bytes().to_vec(),
+            Duration::ZERO,
+        )],
+    )
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let session = client.create_session(None, None).await.unwrap();
+    let roots: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(session)).await.unwrap()).unwrap();
+    let cwd = Path::new(&roots.roots[0]).join(format!("server-shell-{}", std::process::id()));
+    std::fs::create_dir_all(&cwd).unwrap();
+    client
+        .set_working_directory(session, &cwd.to_string_lossy())
+        .await
+        .unwrap();
+    let mut events = client.subscribe().unwrap();
+    let _: SessionPromptResult = client
+        .request(
+            METHOD_SESSION_SHELL,
+            &SessionShellParams {
+                session_id: session,
+                command: "echo standalone > standalone.txt".into(),
+                turn: None,
+            },
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let RemoteEvent::SessionEvent { event, .. } = events.recv().await.unwrap() {
+                match event["kind"]["type"].as_str() {
+                    Some("turn_completed") => break,
+                    Some("turn_failed" | "turn_cancelled") => panic!("shell failed: {event}"),
+                    _ => {}
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(cwd.join("standalone.txt").is_file());
+    let turn = client.prompt(session, "wait").await.unwrap();
+    let result: SessionPromptResult = client
+        .request(
+            METHOD_SESSION_SHELL,
+            &SessionShellParams {
+                session_id: session,
+                command: "echo concurrent > concurrent.txt".into(),
+                turn: Some(TurnIdentity {
+                    turn_id: turn.turn_id.clone(),
+                    generation: turn.generation,
+                }),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.turn_id, turn.turn_id);
+    assert!(cwd.join("concurrent.txt").is_file());
+    client.cancel(session).await.unwrap();
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+    std::fs::remove_dir_all(cwd).unwrap();
+}

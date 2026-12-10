@@ -30,7 +30,10 @@ impl Remote {
 
     /// The peer's id for the session the interface shows, which every call
     /// that names a session needs.
-    pub(super) fn peer_of(&self, session_id: AgentSessionId) -> Result<u64, String> {
+    pub(in crate::agent_bridge::backend) fn peer_of(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<u64, String> {
         self.peer_id(session_id)
             .ok_or_else(|| format!("session {session_id} is not on the peer"))
     }

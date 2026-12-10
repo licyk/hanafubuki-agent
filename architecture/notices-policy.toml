@@ -518,6 +518,10 @@ path = "crates/tui/src/agent_bridge/mod.rs"
 reason = "The adapter between the facade and the interface, written for the Agent; it stands where Codex has its ConversationManager."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/turns.rs"
+reason = "Turn submission, steering and cancellation extracted from the project's local and remote backend implementations."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/mod.rs"
 reason = "Where the interface's calls go — this machine's Agent or one driven over the app-server protocol. Codex drives one Agent in-process and has no peer."
 

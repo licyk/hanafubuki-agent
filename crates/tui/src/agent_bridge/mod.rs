@@ -492,13 +492,11 @@ impl AgentBridge {
                     let Some(turn) = self.turn else {
                         return Some(start::undelivered_command(&command));
                     };
-                    let sink = Arc::new(events::ShellSink {
-                        sink: self.sink(),
-                        command: command.clone(),
-                    });
-                    self.spawn(move |agent| async move {
-                        agent
-                            .run_user_shell_command_in_turn(turn, command, sink)
+                    let sink = self.sink();
+                    let backend = self.backend.clone();
+                    self.spawn(move |_| async move {
+                        backend
+                            .shell(turn.session_id, Some(turn), command, sink)
                             .await?;
                         Ok(None)
                     });

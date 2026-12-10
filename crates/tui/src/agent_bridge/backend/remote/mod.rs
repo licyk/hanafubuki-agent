@@ -14,9 +14,9 @@ use ids::Ids;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot,
-    AgentTurnAccepted, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequestId,
-    ApprovalRequestId, ApprovalUserDecision, RemoteAgentService,
+    AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot, AgentTurnId,
+    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+    RemoteAgentService,
 };
 use parking_lot::Mutex;
 
@@ -49,7 +49,7 @@ pub fn over_connection(
 
 /// The Agent one `remote` row reaches.
 pub(crate) struct Remote {
-    service: Arc<RemoteAgentService>,
+    pub(super) service: Arc<RemoteAgentService>,
     /// This interface's id for each of the peer's.
     ids: Mutex<Ids>,
 }
@@ -127,54 +127,6 @@ impl AgentBackend for Remote {
             snapshot.id = local;
             Ok(snapshot)
         })
-    }
-
-    fn submit_turn(
-        &self,
-        session_id: AgentSessionId,
-        input: hanafubuki_agent::AgentTurnRequest,
-        _sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted> {
-        let peer = self.peer_of(session_id);
-        Box::pin(async move {
-            let receipt = self.service.prompt(peer?, &input.text).await?;
-            Ok(AgentTurnAccepted {
-                session_id,
-                turn_id: AgentTurnId::new(receipt.turn_id.parse().unwrap_or_default()),
-                generation: AgentGeneration::new(receipt.generation),
-            })
-        })
-    }
-
-    fn steer_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-        text: String,
-        _images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
-        _sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)> {
-        let peer = self.peer_of(session_id);
-        let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
-            turn_id: turn_id.to_string(),
-            generation: generation.value(),
-        };
-        Box::pin(async move { self.service.steer_turn(peer?, &text, Some(turn)).await })
-    }
-
-    fn cancel_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-    ) -> BackendFuture<'_, ()> {
-        let peer = self.peer_of(session_id);
-        let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
-            turn_id: turn_id.to_string(),
-            generation: generation.value(),
-        };
-        Box::pin(async move { self.service.cancel_turn(peer?, Some(turn)).await })
     }
 
     fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value> {

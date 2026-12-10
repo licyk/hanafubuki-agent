@@ -1,6 +1,4 @@
-//! `RemoteAgentService` (ctx key `remoteAgent`): the host API a host
-//! application drives a deepseek-harness agent through. It owns at most one
-//! connection; the peer serves one runtime per connection.
+//! A client connection to the Agent application protocol.
 
 mod manage;
 mod session;
@@ -26,7 +24,7 @@ use hanafubuki_agent_app_server_protocol::payload::SessionPromptResult;
 /// A tunnel this service started, kept so a reconnect reuses it.
 type TunnelHandle = Arc<Tunnel>;
 
-/// The host API onto a remote deepseek-harness agent.
+/// The host API for driving a served Agent.
 #[derive(Clone)]
 pub struct RemoteAgentService {
     config: Arc<RemoteConfig>,
@@ -193,7 +191,18 @@ impl RemoteAgentService {
         self.live.lock().as_ref().map(|live| live.server.clone())
     }
 
-    /// Queues `text` as a prompt in `session_id` and returns the server's
+    pub async fn request<P: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        params: &P,
+    ) -> Result<R, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
+        let answer = connection::request(&shared, &writer, method, params, &self.config).await?;
+        serde_json::from_value(answer).map_err(|e| format!("invalid {method} result: {e}"))
+    }
+
+    /// Queues text as a prompt in `session_id` and returns the server's
     /// receipt. The turn's progress arrives as [`Self::subscribe`] events.
     pub async fn prompt(&self, session_id: u64, text: &str) -> Result<PromptReceipt, String> {
         let result = self.submit(session_id, text, None).await?;
@@ -521,7 +530,9 @@ impl RemoteAgentService {
             &self.config,
         )
         .await;
-        *self.live.lock() = None;
+        if let Some(live) = self.live.lock().take() {
+            live.shared.fail_all("the client disconnected");
+        }
         answer.map(|_| ())
     }
 

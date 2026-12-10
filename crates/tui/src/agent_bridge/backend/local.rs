@@ -4,16 +4,16 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentEventSink, AgentGeneration, AgentHandle, AgentRuntime, AgentSessionId, AgentSessionMode,
-    AgentSessionRuntimeSnapshot, AgentTurnAccepted, AgentTurnId, AgentTurnRequest,
-    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+    AgentGeneration, AgentHandle, AgentRuntime, AgentSessionId, AgentSessionMode,
+    AgentSessionRuntimeSnapshot, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequestId,
+    ApprovalRequestId, ApprovalUserDecision,
 };
 
 use super::{permission_result, AgentBackend, BackendFuture, ReviewRun};
 
 /// The Agent this process runs.
 pub(crate) struct Local {
-    agent: AgentHandle,
+    pub(super) agent: AgentHandle,
     /// The standalone runtime, which holds the process-wide working
     /// directory: `/cd` moves it here, and a session reads it at its next
     /// turn. A peer's `/cd` moves that session instead.
@@ -50,61 +50,6 @@ impl AgentBackend for Local {
             self.agent
                 .create_session(mode, role)
                 .await
-                .map_err(|error| error.to_string())
-        })
-    }
-
-    fn submit_turn(
-        &self,
-        session_id: AgentSessionId,
-        input: AgentTurnRequest,
-        sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted> {
-        Box::pin(async move {
-            self.agent
-                .submit_turn_with_sink(session_id, input, sink)
-                .await
-        })
-    }
-
-    fn steer_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-        text: String,
-        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
-        sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)> {
-        Box::pin(async move {
-            self.agent
-                .steer_turn_with_sink(
-                    session_id,
-                    turn_id,
-                    generation,
-                    hanafubuki_agent::AgentSteeringRequest {
-                        text,
-                        images,
-                        host: Default::default(),
-                    },
-                    sink,
-                )
-                .await
-                .map(|accepted| (accepted.sequence.value(), accepted.revision.value()))
-        })
-    }
-
-    fn cancel_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-    ) -> BackendFuture<'_, ()> {
-        Box::pin(async move {
-            self.agent
-                .cancel_turn(session_id, turn_id, generation)
-                .await
-                .map(|_| ())
                 .map_err(|error| error.to_string())
         })
     }

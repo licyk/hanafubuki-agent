@@ -75,6 +75,7 @@ mod wrapping;
 pub use agent_bridge::backend::remote::over_connection as backend_over_connection;
 pub use agent_bridge::backend::{
     AgentBackend as TuiBackend, BackendFuture as TuiBackendFuture, ReviewRun as TuiReviewRun,
+    TurnBackend as TuiTurnBackend,
 };
 pub use interface::{run, TuiEvents, TuiOptions, TuiResume};
 pub use update_notice::{TuiUpdateNotice, TuiUpdateNotifier};

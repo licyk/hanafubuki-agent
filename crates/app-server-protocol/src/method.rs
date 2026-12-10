@@ -6,6 +6,7 @@ pub const METHOD_INITIALIZE: &str = "initialize";
 pub const METHOD_SESSION_CREATE: &str = "session/create";
 pub const METHOD_SESSION_RESUME: &str = "session/resume";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
+pub const METHOD_SESSION_SHELL: &str = "session/shell";
 pub const METHOD_SESSION_STEER: &str = "session/steer";
 pub const METHOD_SESSION_CANCEL: &str = "session/cancel";
 pub const METHOD_SESSION_EVENTS: &str = "session/events";
@@ -88,6 +89,7 @@ pub const NOTIFICATIONS: &[&str] = &[
     METHOD_SESSION_STATUS,
     METHOD_SERVER_SHUTDOWN,
     METHOD_FS_CHANGED,
+    METHOD_BACKGROUND_CHANGED,
 ];
 
 /// The requests a server makes of its client, each answered once.

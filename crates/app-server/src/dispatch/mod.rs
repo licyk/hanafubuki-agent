@@ -152,6 +152,14 @@ impl AppServer {
             }
             Frame::Response { .. } => return,
         };
+        if method == method::METHOD_SESSION_SHELL {
+            if let Err(error) = self.shell(id.clone(), params) {
+                if let Some(outbound) = &self.outbound {
+                    let _ = outbound.send(Frame::error(id, error));
+                }
+            }
+            return;
+        }
         let answer = self.call(&method, params).await;
         let frame = match answer {
             Ok(result) => Frame::response(id, result),

@@ -11,6 +11,8 @@
 //! taken.
 
 mod local;
+mod turns;
+pub use turns::TurnBackend;
 pub(crate) mod remote;
 
 pub(crate) use local::Local;
@@ -18,12 +20,10 @@ pub(crate) use remote::{forward, Remote};
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentEventSink, AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot,
-    AgentTurnAccepted, AgentTurnId, AgentTurnRequest, AgentUserInputAnswer,
-    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+    AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot, AgentTurnId,
+    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
 };
 
 /// A future the backend returns, boxed so the trait stays object-safe: the
@@ -95,7 +95,7 @@ pub(crate) fn contribution_result(
 }
 
 /// What the interface asks of whichever Agent it drives.
-pub trait AgentBackend: Send + Sync {
+pub trait AgentBackend: TurnBackend + Send + Sync {
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.
@@ -115,33 +115,6 @@ pub trait AgentBackend: Send + Sync {
         mode: AgentSessionMode,
         role: Option<String>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
-
-    /// Starts a turn; its progress arrives as events.
-    fn submit_turn(
-        &self,
-        session_id: AgentSessionId,
-        input: AgentTurnRequest,
-        sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted>;
-
-    /// Puts `text` to the turn that is running.
-    fn steer_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-        text: String,
-        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
-        sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)>;
-
-    /// Stops the turn that is running.
-    fn cancel_turn(
-        &self,
-        session_id: AgentSessionId,
-        turn_id: AgentTurnId,
-        generation: AgentGeneration,
-    ) -> BackendFuture<'_, ()>;
 
     /// The session's events after `after`, for a transcript the interface
     /// `session` switched to `model` on its own Provider.
