@@ -113,6 +113,11 @@ fn read_for(
         CenterJob::Roots { epoch, .. } => CenterRead::Roots {
             epoch,
             read: Ok(RootsRead {
+                places: roots
+                    .iter()
+                    .filter_map(|row| row.cwd.as_ref())
+                    .map(|cwd| (cwd.clone(), Place::of(cwd)))
+                    .collect(),
                 sessions: roots.to_vec(),
                 more: false,
             }),
@@ -377,12 +382,12 @@ fn a_worktree_falls_under_its_main_checkout_in_the_project_grouping() {
     let in_worktree = Place::of(&worktree.join("src").display().to_string());
     let in_main = Place::of(&main.join("src").display().to_string());
     let elsewhere = Place::of(&home.path().join("other").display().to_string());
-    assert_eq!(in_worktree.project_key(), in_main.project_key());
-    assert_ne!(in_worktree.directory_key(), in_main.directory_key());
-    assert_ne!(elsewhere.project_key(), in_main.project_key());
+    assert_eq!(in_worktree.project.0, in_main.project.0);
+    assert_ne!(in_worktree.directory.0, in_main.directory.0);
+    assert_ne!(elsewhere.project.0, in_main.project.0);
     assert_eq!(
-        in_main.project_key(),
-        &PathKey::of(&main.join("src")),
+        in_main.project.0,
+        PathKey::of(&main.join("src")).digest_bytes(),
         "a main checkout is its own project"
     );
 }

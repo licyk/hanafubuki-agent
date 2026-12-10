@@ -230,7 +230,8 @@ impl AgentBackend for Remote {
                 .edit_from_turn(peer?, &turn_id.to_string())
                 .await?;
             let mut edited: hanafubuki_agent::AgentEditFromTurn = decode(edited)?;
-            edited.session.id = session_id;
+            self.service.drive(edited.session.id.value());
+            self.map_snapshot(&mut edited.session);
             Ok(edited)
         })
     }
@@ -239,15 +240,13 @@ impl AgentBackend for Remote {
         &self,
         request: hanafubuki_agent::AgentSessionTitleRenameRequest,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot> {
-        let local = request.session_id;
-        let peer = self.peer_id(local);
         Box::pin(async move {
+            let mut request = request;
+            request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let renamed = self.service.rename_session(request).await?;
             let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot = decode(renamed)?;
-            if peer.is_some() {
-                self.map_snapshot(&mut snapshot);
-            }
+            self.map_snapshot(&mut snapshot);
             Ok(snapshot)
         })
     }
@@ -603,14 +602,12 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage> {
         let service = self.service.clone();
         Box::pin(async move {
-            let mut request = request;
-            if let hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(id) = &mut request.parent
-            {
-                *id = AgentSessionId::new(self.peer_of(*id)?);
-            }
-            let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
-            let mut page: hanafubuki_agent::AgentSessionPage =
-                decode(service.list_sessions(request).await?)?;
+            let mut page: hanafubuki_agent::AgentSessionPage = service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_LIST,
+                    &self.list_params(request)?,
+                )
+                .await?;
             // Each summary names a session of the peer's, and the interface
             // resumes one by its own id: the ids are handed out here, so
             // picking one of the peer's sessions is something it can act on.

@@ -131,6 +131,9 @@ pub enum SessionListParent {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListParams {
+    /// Include project and directory grouping information resolved by the server.
+    #[serde(default)]
+    pub include_projects: bool,
     /// Restrict the list to direct children of this session.
     #[serde(default)]
     pub parent: SessionListParent,

@@ -110,6 +110,7 @@ hanafubuki-agent 的许可证是 **GPL-3.0-only**（[LICENSE](https://github.com
   - 旁支对话的策略和分界（`crates/agent/src/side_conversation.rs`），来自 `codex-rs/context-fragments/src/side_conversation.rs`（`57a808a392`）；
   - `goal` 插件的工具、继续推进的模板和上下文（`crates/agent/src/plugins/goal`：`tools.rs`、`templates.rs`、`context.rs`），来自 `codex-rs/ext/goal` 和 `codex-rs/core/src/context/user_goal.rs`（`57a808a392`）；
   - Git 工作树（`crates/worktree/src`：`git.rs`、`manager.rs`、`owner.rs`），来自 `codex-rs/worktree`，以及评审用的查询（`crates/worktree/src/queries.rs`），来自 `codex-rs/git-utils/src/info.rs` 和 `branch.rs`（`57a808a392`）；
+  - `crates/agent/src/service/project_group.rs` 的项目分组来自 Codex 的终端会话管理界面（`57a808a392`）；
   - `crates/worktree/src/queries.rs` 中显示工作区补丁的逻辑来自 `codex-rs/tui/src/get_git_diff.rs`（`rust-v0.93.0`）；
   - 钩子（`crates/hooks/src`：`event.rs`、`matcher.rs`、`config.rs`、`discovery.rs`、`command.rs`、`output.rs`、`engine.rs`），来自 `codex-rs/hooks`，以及 `codex-rs/protocol` 与 `codex-rs/config` 中的钩子配置和 `codex-rs/core/src/tools/hook_names.rs` 中的工具名（`57a808a392`）；
   - 包存储（`crates/packages`：`src/id.rs`、`version.rs`、`manifest/`、`commands/`、`hash.rs`、`git.rs`、`settings.rs`、`store/`、`marketplace/`，以及它们的测试），来自 `codex-rs/core-plugin-common`、`codex-rs/plugin/src/manifest.rs`、`codex-rs/core-plugins`（`manifest.rs`、`agent_plugin_manifest.rs`、`store.rs`、`marketplace.rs`、`marketplace_add`、`marketplace_upgrade`、`marketplace_remove.rs`、`installed_marketplaces.rs`、`command_migration`）、`codex-rs/utils/plugins`、`codex-rs/hooks/src/engine/plugin_fingerprint.rs` 和 `codex-rs/config/src/types.rs`（`57a808a392`）；

@@ -5,6 +5,8 @@
 //! its current generation and revision and a client names only the session.
 
 use super::*;
+use hanafubuki_agent::AgentSessionParentFilter;
+use hanafubuki_agent_app_server_protocol::payload::SessionListParent;
 
 impl AppServer {
     pub(super) fn list(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
@@ -40,11 +42,16 @@ impl AppServer {
                     }
                 },
                 parent: match params.parent {
- hanafubuki_agent_app_server_protocol::payload::SessionListParent::TopLevel => Default::default(),
- hanafubuki_agent_app_server_protocol::payload::SessionListParent::ChildrenOf(id) => hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(AgentSessionId::new(id)),
-},
+                    SessionListParent::TopLevel => Default::default(),
+                    SessionListParent::ChildrenOf(id) => {
+                        AgentSessionParentFilter::ChildrenOf(AgentSessionId::new(id))
+                    }
+                },
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;
+        if params.include_projects {
+            return to_value(hanafubuki_agent::AgentProjectPage::from(page));
+        }
         to_value(page)
     }
 

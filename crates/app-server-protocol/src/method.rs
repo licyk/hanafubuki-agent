@@ -48,6 +48,7 @@ pub const METHOD_MEMORY_STATUS: &str = "memory/status";
 pub const METHOD_MEMORY_CONTRIBUTION: &str = "memory/contribution";
 pub const METHOD_MEMORY_SET_CONTRIBUTION: &str = "memory/set-contribution";
 pub const METHOD_MEMORY_RESET: &str = "memory/reset";
+pub const METHOD_SESSION_LIVE: &str = "session/live";
 pub const METHOD_SESSION_LIST: &str = "session/list";
 pub const METHOD_SESSION_FORK: &str = "session/fork";
 pub const METHOD_SESSION_ARCHIVE: &str = "session/archive";

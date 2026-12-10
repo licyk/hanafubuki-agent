@@ -67,6 +67,9 @@ Third-party notices
     Codex's `codex-rs/git-utils` (`src/info.rs` and `src/branch.rs`,
     commit `57a808a392`). Its unified diff follows Codex's
     `codex-rs/tui/src/get_git_diff.rs` at `rust-v0.93.0`;
+  - project grouping in `crates/agent/src/service/project_group.rs` follows
+    Codex's `codex-rs/tui/src/app/agents_overview_grouping.rs` (commit
+    `57a808a392`);
   - the Markdown export of a conversation
     (`crates/agent/src/service/export.rs`) follows the layout of Codex's
     `codex-rs/tui/src/app/transcript_export.rs` (commit `57a808a392`), as

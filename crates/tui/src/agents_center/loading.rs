@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 
 use hanafubuki_agent::{AgentSessionId, AgentSessionListRequest, AgentSessionParentFilter};
 
-use super::grouping::Place;
 use super::AgentsCenter;
 use crate::agent_bridge::{CenterJob, CenterRead, LiveSession, RootsRead};
 
@@ -138,8 +137,15 @@ impl AgentsCenter {
                 read,
             } if epoch == self.reads.epoch => {
                 self.reads.children_reading.remove(&parent);
-                // A failure reads as none.
-                self.children.insert(parent, read.unwrap_or_default());
+                match read {
+                    Ok(rows) => {
+                        self.children.insert(parent, rows);
+                    }
+                    Err(error) => {
+                        self.error = Some(error);
+                        self.children.entry(parent).or_default();
+                    }
+                }
             }
             CenterRead::Exchange {
                 session_id,
@@ -149,6 +155,14 @@ impl AgentsCenter {
                 let revision = self.live.get(&session_id).map(|live| live.revision);
                 self.exchanges.insert(session_id, (revision, exchange));
             }
+            CenterRead::ExchangeFailed { session_id, error } => {
+                self.ingest(CenterRead::Exchange {
+                    session_id,
+                    exchange: Default::default(),
+                });
+                self.error = Some(error);
+            }
+            CenterRead::Failed(error) => self.error = Some(error),
             CenterRead::Live(live) => self.ingest_live(live),
             CenterRead::Roots { .. } | CenterRead::Children { .. } => {}
         }
@@ -167,15 +181,11 @@ impl AgentsCenter {
         self.reads.more = read.more;
         self.reads.read = read.sessions.len();
         self.roots.clear();
+        self.places = read.places;
         // A session no turn ran in has nothing to show, as in the picker.
         for session in read.sessions {
             if session.latest_turn_phase.is_none() {
                 continue;
-            }
-            if let Some(cwd) = &session.cwd {
-                if !self.places.contains_key(cwd) {
-                    self.places.insert(cwd.clone(), Place::of(cwd));
-                }
             }
             self.roots.push(session);
         }

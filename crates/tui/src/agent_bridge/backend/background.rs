@@ -6,6 +6,11 @@ use hanafubuki_agent::{
 use hanafubuki_agent_app_server_protocol::{method, payload::SessionIdParams};
 
 pub trait BackgroundBackend {
+    fn project_page(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage>;
+    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>>;
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView>;
     fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()>;
     fn terminals(
@@ -19,6 +24,21 @@ pub trait BackgroundBackend {
 }
 
 impl BackgroundBackend for Local {
+    fn project_page(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage> {
+        Box::pin(async move {
+            self.agent
+                .list_sessions_page(request)
+                .map(Into::into)
+                .map_err(|e| e.to_string())
+        })
+    }
+    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>> {
+        Box::pin(async move { Ok(self.agent.live_session_summaries()) })
+    }
+
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView> {
         Box::pin(async move { self.agent.task_view(root).await.map_err(|e| e.to_string()) })
     }
@@ -67,6 +87,36 @@ impl Remote {
     }
 }
 impl BackgroundBackend for Remote {
+    fn project_page(
+        &self,
+        request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage> {
+        Box::pin(async move {
+            let mut params = self.list_params(request)?;
+            params.include_projects = true;
+            let mut page: hanafubuki_agent::AgentProjectPage = self
+                .service
+                .request(method::METHOD_SESSION_LIST, &params)
+                .await?;
+            for row in &mut page.page.sessions {
+                self.map_summary(row);
+            }
+            Ok(page)
+        })
+    }
+    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>> {
+        Box::pin(async move {
+            let mut live: Vec<hanafubuki_agent::AgentLiveSession> = self
+                .service
+                .request(method::METHOD_SESSION_LIVE, &())
+                .await?;
+            for row in &mut live {
+                row.session_id = self.local_id(row.session_id.value());
+                row.parent = row.parent.map(|id| self.local_id(id.value()));
+            }
+            Ok(live)
+        })
+    }
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView> {
         Box::pin(async move {
             let mut view: AgentTaskView = self

@@ -11,47 +11,9 @@
 //! directory. It is read from the `.git` file and the Git directory's
 //! `commondir`, once for each directory: no process is started.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use hanafubuki_agent::{
-    normalize_path, relative_below, AgentAgentsGrouping, AgentSessionSummary, PathKey,
-};
-
 use super::status::{Group, Status};
-use crate::appearance::display_directory;
-
-/// What the heading of a session's directory is under the project and the
-/// directory groupings.
-#[derive(Clone, Debug)]
-pub(crate) struct Place {
-    project: (PathKey, String),
-    directory: (PathKey, String),
-}
-
-impl Place {
-    pub(crate) fn of(cwd: &str) -> Self {
-        let directory = Path::new(cwd);
-        let project = project(directory);
-        Self {
-            project: (
-                PathKey::of(&project),
-                display_directory(&project.display().to_string()),
-            ),
-            directory: (PathKey::of(directory), display_directory(cwd)),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn project_key(&self) -> &PathKey {
-        &self.project.0
-    }
-
-    #[cfg(test)]
-    pub(crate) fn directory_key(&self) -> &PathKey {
-        &self.directory.0
-    }
-}
+pub(crate) use hanafubuki_agent::AgentProjectGroup as Place;
+use hanafubuki_agent::{AgentAgentsGrouping, AgentSessionSummary};
 
 /// What a heading is told apart by; its order is the headings' order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -59,7 +21,7 @@ pub(crate) enum HeadingKey {
     /// The pinned sessions, first whatever the grouping.
     Pinned,
     Status(Group),
-    Path(PathKey),
+    Path(Vec<u8>),
     Model(String),
     /// A session that recorded no directory, under last.
     NoDirectory,
@@ -87,7 +49,7 @@ impl Heading {
         status: Status,
         place: Option<&Place>,
     ) -> Self {
-        let path = |(key, label): &(PathKey, String)| Self {
+        let path = |(key, label): &(Vec<u8>, String)| Self {
             key: HeadingKey::Path(key.clone()),
             label: label.clone(),
         };
@@ -136,35 +98,4 @@ pub(crate) fn label(grouping: AgentAgentsGrouping) -> &'static str {
         AgentAgentsGrouping::Status => "Status",
         AgentAgentsGrouping::Model => "Model",
     }
-}
-
-/// The project `cwd` is in: within a worktree's checkout, the same
-/// directory within the repository's main checkout; else `cwd` itself.
-fn project(cwd: &Path) -> PathBuf {
-    for root in cwd.ancestors() {
-        let dot_git = root.join(".git");
-        if dot_git.is_dir() {
-            break;
-        }
-        if dot_git.is_file() {
-            let main = main_checkout(root, &dot_git)
-                .and_then(|main| Some(main.join(relative_below(cwd, root)?)));
-            return main.unwrap_or_else(|| cwd.to_path_buf());
-        }
-    }
-    cwd.to_path_buf()
-}
-
-/// The main checkout of the worktree rooted at `root`: its `.git` file
-/// names the worktree's Git directory, whose `commondir` names the main
-/// checkout's `.git`. A submodule's Git directory has no `commondir`.
-fn main_checkout(root: &Path, dot_git: &Path) -> Option<PathBuf> {
-    let pointer = fs::read_to_string(dot_git).ok()?;
-    let git_dir = root.join(pointer.trim().strip_prefix("gitdir:")?.trim());
-    let common = fs::read_to_string(git_dir.join("commondir")).ok()?;
-    let common = normalize_path(git_dir.join(common.trim())).ok()?;
-    if common.file_name()? != ".git" {
-        return None;
-    }
-    common.parent().map(Path::to_path_buf)
 }

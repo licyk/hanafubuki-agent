@@ -17,6 +17,17 @@ impl Remote {
         }
     }
 
+    pub(in crate::agent_bridge::backend) fn list_params(
+        &self,
+        mut request: hanafubuki_agent::AgentSessionListRequest,
+    ) -> Result<hanafubuki_agent_app_server_protocol::payload::SessionListParams, String> {
+        if let hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(id) = &mut request.parent {
+            *id = AgentSessionId::new(self.peer_of(*id)?);
+        }
+        let value = serde_json::to_value(request).map_err(|e| e.to_string())?;
+        serde_json::from_value(value).map_err(|e| e.to_string())
+    }
+
     /// The peer's id for `local`, once one was handed out.
     pub(super) fn peer_id(&self, local: AgentSessionId) -> Option<u64> {
         self.ids.lock().by_local.get(&local.value()).copied()

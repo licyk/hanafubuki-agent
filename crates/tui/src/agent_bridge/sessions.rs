@@ -9,9 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use hanafubuki_agent::{
-    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentEventSink, AgentHandle,
-    AgentPermissionMode, AgentRecap, AgentSandboxMode, AgentSessionHeadForkRequest, AgentSessionId,
-    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentWorktree,
+    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentHandle, AgentPermissionMode,
+    AgentRecap, AgentSandboxMode, AgentSessionId, AgentSessionTitleRenameRequest, AgentWorktree,
 };
 
 use super::commands::no_session;
@@ -572,6 +571,7 @@ impl AgentBridge {
         let id = request.session_id;
         let archive = request.archive;
         super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.load_session(id, 1).await?;
             if archive {
                 backend.archive_session(id).await
             } else {
@@ -624,37 +624,4 @@ impl AgentBridge {
 
 pub(super) fn reply(reply: SessionReply) -> TurnUpdate {
     TurnUpdate::Session(reply)
-}
-
-/// A fork of `session` at its head, named `name` when one is given: its
-/// id and its title.
-pub(super) fn fork_at_head(
-    agent: &AgentHandle,
-    sink: &dyn AgentEventSink,
-    session: &AgentSessionRuntimeSnapshot,
-    name: Option<String>,
-) -> Result<(AgentSessionId, Option<String>), String> {
-    let fork = agent
-        .fork_session_at_head(AgentSessionHeadForkRequest {
-            source_session_id: session.id,
-            source_generation: session.generation,
-            source_revision: session.revision,
-        })
-        .map_err(|error| format!("the session was not forked: {error}"))?
-        .session;
-    let Some(title) = name else {
-        return Ok((fork.id, None));
-    };
-    let renamed = agent
-        .rename_session(
-            AgentSessionTitleRenameRequest {
-                session_id: fork.id,
-                generation: fork.generation,
-                revision: fork.revision,
-                title,
-            },
-            sink,
-        )
-        .map_err(|error| format!("the fork was made but not named: {error}"))?;
-    Ok((fork.id, renamed.title.map(|title| title.value)))
 }

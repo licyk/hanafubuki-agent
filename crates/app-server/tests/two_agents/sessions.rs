@@ -338,3 +338,73 @@ async fn a_saved_side_chat_reopens_on_the_server_and_keeps_its_own_prompt() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_session_center_observes_without_taking_control_and_edits_the_chosen_session() {
+    use hanafubuki_agent::{
+        AgentLiveSession, AgentSessionId, AgentSessionRuntimeSnapshot,
+        AgentSessionTitleRenameRequest,
+    };
+    use hanafubuki_agent_app_server_protocol::method;
+    let server = served("session-center", &["Here is the first answer."]).await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let id = first.create_session(None, None).await.unwrap();
+    drive(&first, id, "First exchange").await;
+    let center = client(server.address);
+    center.connect().await.unwrap();
+    let active: Vec<AgentLiveSession> = center
+        .request(method::METHOD_SESSION_LIVE, &())
+        .await
+        .unwrap();
+    assert!(active.iter().any(|row| row.session_id.value() == id));
+    let grouped: hanafubuki_agent::AgentProjectPage = serde_json::from_value(
+        center
+            .list_sessions(serde_json::json!({"includeProjects":true}))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let cwd = grouped
+        .page
+        .sessions
+        .iter()
+        .find(|s| s.session_id.value() == id)
+        .unwrap()
+        .cwd
+        .as_ref()
+        .unwrap();
+    assert!(grouped.places.contains_key(cwd));
+    let first_snapshot: AgentSessionRuntimeSnapshot =
+        serde_json::from_value(first.snapshot(id).await.unwrap()).unwrap();
+    assert_eq!(first_snapshot.id.value(), id);
+    center.resume(id).await.unwrap();
+    let renamed: AgentSessionRuntimeSnapshot = center
+        .request(
+            method::METHOD_SESSION_RENAME,
+            &AgentSessionTitleRenameRequest {
+                session_id: AgentSessionId::new(id),
+                generation: first_snapshot.generation,
+                revision: first_snapshot.revision,
+                title: "From the command center".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.title.unwrap().value, "From the command center");
+    assert!(first.delete(id).await.is_err());
+    center.archive(id).await.unwrap();
+    center.disconnect();
+    first.resume(id).await.unwrap();
+    first.restore(id).await.unwrap();
+    let rows = first
+        .list_sessions(serde_json::json!({"search":"From the command center"}))
+        .await
+        .unwrap();
+    assert_eq!(rows["sessions"][0]["sessionId"], id);
+    first.delete(id).await.unwrap();
+    assert!(first.resume(id).await.is_err());
+    first.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

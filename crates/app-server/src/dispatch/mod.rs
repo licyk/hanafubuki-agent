@@ -274,6 +274,7 @@ impl AppServer {
             method::METHOD_MEMORY_CONTRIBUTION => self.memory_contribution(params),
             method::METHOD_MEMORY_SET_CONTRIBUTION => self.memory_set_contribution(params),
             method::METHOD_MEMORY_RESET => self.memory_reset(params),
+            method::METHOD_SESSION_LIVE => to_value(self.agent.live_session_summaries()),
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),
             method::METHOD_SESSION_ARCHIVE => self.archive(params),

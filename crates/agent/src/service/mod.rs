@@ -27,6 +27,8 @@ use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+mod live_sessions;
+pub use live_sessions::{AgentLiveSession, AgentWaiting};
 mod task_manager;
 pub use task_manager::{AgentTaskAction, AgentTaskDetails, AgentTaskView};
 mod background;
@@ -50,6 +52,8 @@ mod plugins;
 pub use plugins::AgentSettingsView;
 mod presentation;
 pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
+mod project_group;
+pub use project_group::{AgentProjectGroup, AgentProjectPage};
 mod projections;
 mod review;
 pub use projections::AgentRunProjection;

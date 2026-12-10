@@ -12,12 +12,11 @@
 //! touches no store.
 
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::{
-    AgentActivityPhase, AgentHandle, AgentHistorySortDirection, AgentRevision, AgentSessionId,
-    AgentSessionListRequest, AgentSessionRuntimeSnapshot, AgentSessionSummary,
+    AgentHistorySortDirection, AgentSessionId, AgentSessionListRequest, AgentSessionSummary,
     AgentTranscriptPageRequest, ConversationItem,
 };
 
@@ -68,10 +67,16 @@ pub(crate) enum CenterRead {
     },
     /// The sessions the Agent holds, by id.
     Live(Vec<LiveSession>),
+    Failed(String),
+    ExchangeFailed {
+        session_id: AgentSessionId,
+        error: String,
+    },
 }
 
 #[derive(Debug)]
 pub(crate) struct RootsRead {
+    pub(crate) places: std::collections::HashMap<String, hanafubuki_agent::AgentProjectGroup>,
     pub(crate) sessions: Vec<AgentSessionSummary>,
     /// More pages follow.
     pub(crate) more: bool,
@@ -85,26 +90,7 @@ pub(crate) struct Exchange {
     pub(crate) answer: Option<String>,
 }
 
-/// A session the Agent holds, as the watch sees it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LiveSession {
-    pub(crate) session_id: AgentSessionId,
-    pub(crate) parent: Option<AgentSessionId>,
-    pub(crate) revision: AgentRevision,
-    pub(crate) waiting: Option<Waiting>,
-    /// What its turn does now: an activity's action and subject.
-    pub(crate) activity: Option<String>,
-    pub(crate) pending_wake_events: usize,
-}
-
-/// What a session waits on you for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Waiting {
-    /// An approval, with what it is for.
-    Approval(String),
-    /// The answer to a question.
-    Question(String),
-}
+pub(crate) use hanafubuki_agent::{AgentLiveSession as LiveSession, AgentWaiting as Waiting};
 
 /// The reads' thread, which ends when this is dropped.
 pub(crate) struct CenterReader {
@@ -121,16 +107,16 @@ impl AgentBridge {
     /// Starts the command center's reads; `app_event_tx` takes the answers.
     pub(crate) fn center_reader(&self, app_event_tx: AppEventSender) -> CenterReader {
         let (jobs, receiver) = channel();
-        let agent = self.agent.clone();
+        let runtime = self.agent.runtime().handle().clone();
         let backend = self.backend.clone();
-        std::thread::spawn(move || run(&agent, &backend, &receiver, &app_event_tx));
+        std::thread::spawn(move || run(&runtime, backend.as_ref(), &receiver, &app_event_tx));
         CenterReader { jobs }
     }
 }
 
 fn run(
-    agent: &AgentHandle,
-    backend: &Arc<dyn super::backend::AgentBackend>,
+    runtime: &tokio::runtime::Handle,
+    backend: &dyn super::backend::AgentBackend,
     jobs: &Receiver<CenterJob>,
     app_event_tx: &AppEventSender,
 ) {
@@ -139,7 +125,7 @@ fn run(
     loop {
         let wait = next_watch.saturating_duration_since(Instant::now());
         match jobs.recv_timeout(wait) {
-            Ok(job) => send(app_event_tx, read(agent, backend, job)),
+            Ok(job) => send(app_event_tx, runtime.block_on(read(backend, job))),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -147,9 +133,13 @@ fn run(
             continue;
         }
         next_watch = Instant::now() + WATCH_INTERVAL;
-        let live = live_sessions(agent);
+        let live = runtime.block_on(backend.live_session_summaries());
         if last.as_ref() != Some(&live) {
-            send(app_event_tx, CenterRead::Live(live.clone()));
+            let update = match &live {
+                Ok(rows) => CenterRead::Live(rows.clone()),
+                Err(error) => CenterRead::Failed(error.clone()),
+            };
+            send(app_event_tx, update);
             last = Some(live);
         }
     }
@@ -160,11 +150,7 @@ fn send(app_event_tx: &AppEventSender, read: CenterRead) {
     app_event_tx.send(AppEvent::Workspace(event));
 }
 
-fn read(
-    agent: &AgentHandle,
-    backend: &Arc<dyn super::backend::AgentBackend>,
-    job: CenterJob,
-) -> CenterRead {
+async fn read(backend: &dyn super::backend::AgentBackend, job: CenterJob) -> CenterRead {
     match job {
         CenterJob::Roots {
             epoch,
@@ -172,7 +158,7 @@ fn read(
             wanted,
         } => CenterRead::Roots {
             epoch,
-            read: read_roots(agent, request, wanted),
+            read: read_roots(backend, request, wanted).await,
         },
         CenterJob::Children {
             epoch,
@@ -181,37 +167,47 @@ fn read(
         } => CenterRead::Children {
             epoch,
             parent,
-            read: agent
-                .list_sessions_page(request)
+            read: backend
+                .list_sessions(request)
+                .await
                 .map(|page| page.sessions)
                 .map_err(|error| format!("the sessions were not listed: {error}")),
         },
-        CenterJob::Exchange(session_id) => CenterRead::Exchange {
-            session_id,
-            exchange: read_exchange(agent, backend, session_id),
+        CenterJob::Exchange(session_id) => match read_exchange(backend, session_id).await {
+            Ok(exchange) => CenterRead::Exchange {
+                session_id,
+                exchange,
+            },
+            Err(error) => CenterRead::ExchangeFailed { session_id, error },
         },
     }
 }
 
-fn read_roots(
-    agent: &AgentHandle,
+async fn read_roots(
+    backend: &dyn super::backend::AgentBackend,
     mut request: AgentSessionListRequest,
     wanted: usize,
 ) -> Result<RootsRead, String> {
+    let mut places = std::collections::HashMap::new();
     let mut sessions: Vec<AgentSessionSummary> = Vec::new();
     loop {
-        let page = agent
-            .list_sessions_page(request.clone())
+        let page = backend
+            .project_page(request.clone())
+            .await
             .map_err(|error| format!("the sessions were not listed: {error}"))?;
+        places.extend(page.places);
+        let page = page.page;
         sessions.extend(page.sessions);
         let Some(cursor) = page.next_cursor else {
             return Ok(RootsRead {
+                places,
                 sessions,
                 more: false,
             });
         };
         if sessions.len() >= wanted {
             return Ok(RootsRead {
+                places,
                 sessions,
                 more: true,
             });
@@ -222,14 +218,10 @@ fn read_roots(
 
 /// The latest message you sent and the latest answer, among the session's
 /// last items; a failed read reads as neither.
-fn read_exchange(
-    agent: &AgentHandle,
-    backend: &Arc<dyn super::backend::AgentBackend>,
+async fn read_exchange(
+    backend: &dyn super::backend::AgentBackend,
     session_id: AgentSessionId,
-) -> Exchange {
-    // The transcript is the driven Agent's, so a peer's exchange is read
-    // there; the read is synchronous here because the center's thread is.
-    let backend = backend.clone();
+) -> Result<Exchange, String> {
     let request = AgentTranscriptPageRequest {
         session_id,
         page_size: EXCHANGE_ITEMS,
@@ -237,11 +229,9 @@ fn read_exchange(
         direction: AgentHistorySortDirection::Descending,
         through_revision: None,
     };
-    let page = super::workspace::block_on_backend(agent, move || async move {
-        backend.transcript_page(request).await
-    });
+    let page = backend.transcript_page(request).await?;
     let mut exchange = Exchange::default();
-    for item in page.map(|page| page.items).unwrap_or_default() {
+    for item in page.items {
         match item.content {
             ConversationItem::UserMessage { text, .. } if exchange.prompt.is_none() => {
                 exchange.prompt = preview(&text);
@@ -252,74 +242,7 @@ fn read_exchange(
             _ => {}
         }
     }
-    exchange
-}
-
-fn live_sessions(agent: &AgentHandle) -> Vec<LiveSession> {
-    let mut live: Vec<LiveSession> = agent
-        .session_snapshots()
-        .into_iter()
-        .filter(|snapshot| !snapshot.ephemeral)
-        .map(live_session)
-        .collect();
-    live.sort_by_key(|session| session.session_id);
-    live
-}
-
-fn live_session(snapshot: AgentSessionRuntimeSnapshot) -> LiveSession {
-    let running = snapshot
-        .turn
-        .as_ref()
-        .is_some_and(|turn| !turn.phase.is_terminal());
-    let mut activities = snapshot
-        .active_activities
-        .iter()
-        .filter(|_| running)
-        .filter(|activity| !activity.phase.is_terminal());
-    let approval = activities
-        .clone()
-        .find(|activity| activity.phase == AgentActivityPhase::WaitingForApproval)
-        .map(|activity| {
-            let presentation = &activity.presentation;
-            presentation
-                .subject
-                .clone()
-                .unwrap_or_else(|| label(presentation.action.as_str()))
-        });
-    let question = snapshot
-        .pending_user_input
-        .as_ref()
-        .and_then(|request| request.questions.first())
-        .map(|question| question.question.clone());
-    let waiting = approval
-        .map(Waiting::Approval)
-        .or(question.map(Waiting::Question));
-    let activity = activities.next_back().map(|activity| {
-        let presentation = &activity.presentation;
-        let action = label(presentation.action.as_str());
-        match &presentation.subject {
-            Some(subject) => format!("{action}: {subject}"),
-            None => action,
-        }
-    });
-    LiveSession {
-        session_id: snapshot.id,
-        parent: snapshot.parent_session_id,
-        revision: snapshot.revision,
-        waiting,
-        activity,
-        pending_wake_events: snapshot.pending_wake_events,
-    }
-}
-
-/// An action's name as words: `run_command` is `Run command`.
-fn label(action: &str) -> String {
-    let words = action.replace('_', " ");
-    let mut characters = words.chars();
-    characters
-        .next()
-        .map(|first| first.to_uppercase().chain(characters).collect())
-        .unwrap_or_default()
+    Ok(exchange)
 }
 
 /// `text` as a preview: its first characters, without control characters
