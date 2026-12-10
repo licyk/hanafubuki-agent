@@ -76,6 +76,9 @@ describe.skipIf(!available())("a session and a turn", () => {
   });
 
   test("a session is made, listed, and resumed by its id", async () => {
+    const initial = await agent.startSession();
+    const initialRoots = await agent.call("fs/roots", { sessionId: initial.id }) as { roots: string[] };
+    expect(realpathSync(initialRoots.roots[0]!)).toBe(realpathSync(directory));
     const workspace = mkdtempSync(join(directory, "workspace-"));
     const session = await agent.startSession({ model: "initial-model", workspaceRoots: [workspace] });
     expect(await session.snapshot()).toMatchObject({ model: "initial-model" });

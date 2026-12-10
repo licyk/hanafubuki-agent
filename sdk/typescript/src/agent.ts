@@ -36,12 +36,12 @@ export class Agent {
   private nextId = 1;
   private server: ServerInfo | undefined;
   private readonly timeoutMs: number;
-  private readonly cwd: string;
+  private readonly cwd: string | undefined;
 
   private constructor(connection: Connection, options: AgentOptions) {
     this.connection = connection;
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
-    this.cwd = options.cwd ?? process.cwd();
+    this.cwd = options.cwd;
     this.connection.lines((line) => this.receive(line));
   }
 
@@ -71,7 +71,6 @@ export class Agent {
 
   private async initialize(): Promise<void> {
     const result = (await this.request("initialize", {
-      cwd: this.cwd,
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { approvalRequests: false, userQuestions: false },
       clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.19.3" },
@@ -86,12 +85,19 @@ export class Agent {
   }
 
   /** Makes a session and returns it. */
-  async startSession(options: { mode?: "default" | "plan"; role?: string; model?: string; workspaceRoots?: string[] } = {}): Promise<Session> {
+  async startSession(options: {
+    mode?: "default" | "plan";
+    role?: string;
+    model?: string;
+    workspaceRoots?: string[];
+    instructionsFile?: string;
+  } = {}): Promise<Session> {
     const result = (await this.request("session/create", {
       mode: options.mode,
       role: options.role,
       model: options.model,
-      workspaceRoots: options.workspaceRoots,
+      workspaceRoots: options.workspaceRoots ?? (this.cwd === undefined ? undefined : [this.cwd]),
+      instructionsFile: options.instructionsFile,
     })) as { sessionId: number };
     return new Session(this, result.sessionId);
   }

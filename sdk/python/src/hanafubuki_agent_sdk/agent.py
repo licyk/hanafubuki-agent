@@ -8,7 +8,6 @@ else is reachable through :meth:`Agent.call`.
 from __future__ import annotations
 
 import json
-import os
 import socket
 import subprocess
 import threading
@@ -28,7 +27,7 @@ class AgentError(RuntimeError):
 class Agent:
     """A connection to one Agent, and the sessions it serves."""
 
-    def __init__(self, connection: "_Connection", cwd: str, timeout: float) -> None:
+    def __init__(self, connection: "_Connection", cwd: Optional[str], timeout: float) -> None:
         self._connection = connection
         self._cwd = cwd
         self._timeout = timeout
@@ -49,7 +48,7 @@ class Agent:
         # unconnected socket raises `ENOTCONN`, which the loop would read as
         # "the far side closed" and take the connection down with it.
         connection.connect(path)
-        agent = cls(connection, cwd or os.getcwd(), timeout)
+        agent = cls(connection, cwd, timeout)
         return agent._initialized()
 
     @classmethod
@@ -70,7 +69,7 @@ class Agent:
             encoding="utf-8",
         )
         assert process.stdin is not None and process.stdout is not None
-        agent = cls(_Connection.from_process(process), cwd or os.getcwd(), timeout)
+        agent = cls(_Connection.from_process(process), cwd, timeout)
         return agent._initialized()
 
     def info(self) -> ServerInfo:
@@ -79,13 +78,27 @@ class Agent:
         return self._server
 
     def start_session(
-        self, mode: Optional[str] = None, role: Optional[str] = None,
-        *, model: Optional[str] = None, workspace_roots: Optional[List[str]] = None,
+        self,
+        mode: Optional[str] = None,
+        role: Optional[str] = None,
+        *,
+        model: Optional[str] = None,
+        workspace_roots: Optional[List[str]] = None,
+        instructions_file: Optional[str] = None,
     ) -> Session:
-        """Makes a session and returns it."""
-        result = self.call("session/create", {
-            "mode": mode, "role": role, "model": model, "workspaceRoots": workspace_roots,
-        })
+        """Makes a session using paths on the server."""
+        if workspace_roots is None and self._cwd is not None:
+            workspace_roots = [self._cwd]
+        result = self.call(
+            "session/create",
+            {
+                "mode": mode,
+                "role": role,
+                "model": model,
+                "workspaceRoots": workspace_roots,
+                "instructionsFile": instructions_file,
+            },
+        )
         return Session(self, int(result["sessionId"]))
 
     def resume_session(
@@ -165,7 +178,6 @@ class Agent:
         result = self.call(
             "initialize",
             {
-                "cwd": self._cwd,
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"approvalRequests": False, "userQuestions": False},
                 "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.19.3"},
