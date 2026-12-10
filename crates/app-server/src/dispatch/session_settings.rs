@@ -2,6 +2,21 @@
 use super::*;
 
 impl AppServer {
+    pub(super) fn set_instructions_file(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let p: hanafubuki_agent_app_server_protocol::payload::SessionInstructionsParams =
+            decode(params)?;
+        to_value(
+            self.agent
+                .set_session_instructions_file(
+                    self.known(p.session_id)?,
+                    hanafubuki_agent::AgentGeneration::new(p.expected.generation),
+                    hanafubuki_agent::AgentRevision::new(p.expected.revision),
+                    &p.file,
+                )
+                .map_err(RpcError::internal)?,
+        )
+    }
+
     /// Switches the session to `model` on its own Provider, as `/model` does
     /// on this machine, and answers with the session as it now is.
     pub(super) async fn set_model(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

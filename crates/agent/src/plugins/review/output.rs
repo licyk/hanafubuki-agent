@@ -29,8 +29,6 @@ pub use hanafubuki_agent_client_types::{
     AgentReviewCodeLocation, AgentReviewFinding, AgentReviewLineRange, AgentReviewOutput,
 };
 
-/// What the user reads when a review produced nothing to show.
-
 /// Reads `answer`: the JSON the rubric asks for, else the first JSON object
 /// in it, else its text as the explanation.
 pub(super) fn parse_review_answer(

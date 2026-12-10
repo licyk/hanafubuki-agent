@@ -301,20 +301,7 @@ impl AppServer {
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,
             method::METHOD_SESSION_RESUME => self.resume(params),
             method::METHOD_SESSION_EVENTS => self.events(params),
-            method::METHOD_SESSION_INSTRUCTIONS => {
-                let p: hanafubuki_agent_app_server_protocol::payload::SessionInstructionsParams =
-                    decode(params)?;
-                to_value(
-                    self.agent
-                        .set_session_instructions_file(
-                            self.known(p.session_id)?,
-                            hanafubuki_agent::AgentGeneration::new(p.expected.generation),
-                            hanafubuki_agent::AgentRevision::new(p.expected.revision),
-                            &p.file,
-                        )
-                        .map_err(RpcError::internal)?,
-                )
-            }
+            method::METHOD_SESSION_INSTRUCTIONS => self.set_instructions_file(params),
             method::METHOD_SESSION_SNAPSHOT => self.session_snapshot(params),
             method::METHOD_SESSION_SET_MODEL => self.set_model(params).await,
             method::METHOD_SESSION_SET_MODE => self.set_mode(params),

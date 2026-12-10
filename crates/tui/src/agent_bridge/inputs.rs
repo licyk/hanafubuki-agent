@@ -119,14 +119,13 @@ impl AgentBridge {
             backend
                 .release_input(session, id.clone(), recall.is_some())
                 .await?;
-            Ok(match recall {
-                Some(message) => Some(AgentReply::Input(InputReply::InputRecalled {
+            Ok(recall.map(|message| {
+                AgentReply::Input(InputReply::InputRecalled {
                     session,
                     id,
                     message,
-                })),
-                None => None,
-            })
+                })
+            }))
         });
     }
 }
