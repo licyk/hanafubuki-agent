@@ -101,6 +101,9 @@ pub(crate) enum LogLevel {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
+    /// Apply a Codex patch in the current directory, from one UTF-8 argument or stdin.
+    #[command(visible_aliases = ["apply_patch","applypatch"])]
+    ApplyPatch { patch: Option<std::ffi::OsString> },
     /// Runs one turn without the terminal interface.
     Exec(ExecArgs),
     /// Reopens a session in the terminal interface: the one named, the

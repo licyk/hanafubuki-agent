@@ -7,16 +7,22 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 readme = "../../README.md"
+default-run = "hanafubuki-agent"
 
 [[bin]]
 name = "hanafubuki-agent"
 path = "src/main.rs"
+
+[[bin]]
+name = "apply_patch"
+path = "src/bin/apply_patch.rs"
 
 [features]
 default = ["tui"]
 tui = ["dep:hanafubuki-agent-tui"]
 
 [dependencies]
+hanafubuki-agent-workspace-fs.workspace = true
 sha2.workspace = true
 hanafubuki-agent.workspace = true
 hanafubuki-agent-app-server.workspace = true

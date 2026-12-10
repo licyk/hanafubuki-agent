@@ -58,6 +58,9 @@ fn main() -> ExitCode {
             prompt,
             last,
         }) => interactive::resume(global, session, prompt, last),
+        Some(Command::ApplyPatch { patch }) => {
+            return hanafubuki_agent_cli::patch_command::run(patch.into_iter())
+        }
         Some(Command::Exec(args)) => exec::run(global, args),
         Some(Command::Config(command)) => config::run(global, command).map(|()| SUCCESS),
         Some(Command::Providers(command)) => providers::run(global, command).map(|()| SUCCESS),

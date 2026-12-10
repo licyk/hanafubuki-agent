@@ -302,6 +302,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then binary=hanafubuki-agent.exe; fi
           mkdir -p "dist/$name"
           cp "target/$TARGET/release/$binary" LICENSE NOTICE THIRD-PARTY-LICENSES.txt "dist/$name/"
+          cp "target/$TARGET/release/apply_patch${binary#hanafubuki-agent}" "dist/$name/"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             archive="$name.zip"
