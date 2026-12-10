@@ -1055,6 +1055,8 @@ yank = []
 
 ## 设置 [#config]
 
+在 `/config compaction` 中，**Summary prompt** 可以直接粘贴多行文本，也可以按 Shift+Enter 换行，按 Enter 保存。**Summary prompt file** 可以填写文件路径，优先级见[压缩设置](/docs/configuration#compaction)。
+
 在工具列表中打开 **Choose a tool…**，输入关键字筛选，按 Enter 选择。**+ Type an item manually** 可手动输入工具名或角色匹配模式。角色限制、Advisor 历史过滤和压缩保护使用模型可见的工具名，Web 设置提供 Web 工具。MCP 过滤和逐工具规则提供当前服务器的原始工具名，包括连接时发现但已被过滤的工具，以及配置中已有的名称。选择工具后可以选择暴露方式、审批策略，或输入并发数。对已有规则按 Enter 可更改值，按 `e` 手动编辑整条规则，按 `d` 删除。PreToolUse 和 PostToolUse Hook 的匹配器也可以选择工具或手动输入表达式。
 
 筛选或滚动工具列表时，灰色列标题 **Tool** 和 **Status** 固定在列表顶部。**Configured** 表示当前字段已配置该工具，**Available** 表示可添加，**Custom** 表示手动输入的名称。选择 MCP 的审批或暴露方式时，**Current** 标出当前设置的策略。

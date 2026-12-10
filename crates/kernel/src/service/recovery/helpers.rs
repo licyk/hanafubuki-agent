@@ -110,6 +110,7 @@ impl AgentService {
                 config: runtime.config,
                 memory_contribution: runtime.memory_contribution,
                 budget_policy: runtime.turn_budget_policy,
+                compaction_prompt: None,
             },
             status: SessionStatus {
                 lifecycle: runtime.lifecycle,

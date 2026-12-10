@@ -114,7 +114,11 @@ impl LineEditor {
         let secret = matches!(spec.kind, SettingKind::Text { secret: true, .. });
         let text = editable_text(value);
         Self {
-            field: TextField::new(&text, secret),
+            field: if spec.multiline && !secret {
+                TextField::multiline(&text)
+            } else {
+                TextField::new(&text, secret)
+            },
             error: None,
             waiting: false,
         }
@@ -127,6 +131,9 @@ impl LineEditor {
     pub(super) fn hint(&self) -> String {
         match self.field.visibility_hint() {
             Some(hint) => format!("{hint} · enter save · esc cancel"),
+            None if self.field.is_multiline() => {
+                "shift+enter newline · enter save · esc cancel".into()
+            }
             None => "enter save · esc cancel".into(),
         }
     }
@@ -134,6 +141,12 @@ impl LineEditor {
     /// `Some(true)` on Enter, `Some(false)` on Esc; other keys edit.
     pub(super) fn handle_key(&mut self, key: KeyEvent) -> Option<bool> {
         match key.code {
+            KeyCode::Enter
+                if self.field.is_multiline() && key.modifiers.contains(KeyModifiers::SHIFT) =>
+            {
+                self.paste("\n");
+                None
+            }
             KeyCode::Enter => Some(true),
             KeyCode::Esc => Some(false),
             _ => {

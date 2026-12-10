@@ -117,6 +117,7 @@ impl AgentService {
                 memory_contribution: AgentMemoryContributionState::default(),
                 effective_input_capabilities,
                 budget_policy: AgentTurnBudgetPolicy::default(),
+                compaction_prompt: None,
             },
             status: SessionStatus::created(now),
             conversation: SessionConversation {

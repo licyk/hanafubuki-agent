@@ -1,6 +1,52 @@
 use super::*;
 
 #[tokio::test]
+async fn a_changed_prompt_discards_the_ready_background_summary() {
+    let model = BackgroundModel::local(
+        seed_then([]),
+        [
+            compaction(Answer::Summary("old summary")),
+            compaction(Answer::Summary("new summary")),
+        ],
+    );
+    let service = AgentService::new(
+        Arc::new(model.clone()),
+        FakeTools::new([]).await.registries(),
+    );
+    let session = service
+        .create_session(background_config(ModelCompactionCapability::LocalSummary))
+        .unwrap();
+    service
+        .set_session_compaction_prompt(session.id, Some("Old instructions".into()))
+        .unwrap();
+    seed(&service, session.id).await;
+    background_ready(&service, session.id).await;
+    let read = service.snapshot(session.id).unwrap();
+    service
+        .set_session_compaction_prompt(session.id, Some("New instructions".into()))
+        .unwrap();
+    let outcome = service
+        .compact_session(session.id, read.generation, read.revision)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome.compaction.phase,
+        AgentCompactionPhase::StandaloneTurn
+    );
+    let requests = model.compaction_requests();
+    assert_eq!(requests.len(), 2);
+    for (request, expected) in requests
+        .iter()
+        .zip(["Old instructions", "New instructions"])
+    {
+        assert_eq!(
+            request.input.last(),
+            Some(&ModelInputItem::user_text(expected))
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_result_ready_before_the_next_turn_is_installed_before_it_samples() {
     let model = BackgroundModel::local(
         seed_then([answer("third answer", 200)]),

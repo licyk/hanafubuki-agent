@@ -1,6 +1,6 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-//! A form's single-line field, plain or secret. Each field owns its editing
+//! A form field shown in one row, plain or secret. Each field owns its editing
 //! history, its killed text included, so yanking in another field cannot
 //! reveal a secret.
 
@@ -29,7 +29,14 @@ pub(crate) struct TextField {
 
 impl TextField {
     pub(crate) fn new(text: &str, secret: bool) -> Self {
-        let mut editor = TextArea::new_single_line();
+        Self::with_editor(TextArea::new_single_line(), text, secret)
+    }
+
+    pub(crate) fn multiline(text: &str) -> Self {
+        Self::with_editor(TextArea::new(), text, false)
+    }
+
+    fn with_editor(mut editor: TextArea, text: &str, secret: bool) -> Self {
         editor.insert_str(text);
         Self {
             editor,
@@ -46,10 +53,18 @@ impl TextField {
         self.editor.input(event);
     }
 
-    /// Pasted text, without its control characters (line breaks included).
+    /// A multiline prompt keeps line breaks and indentation.
     pub(crate) fn paste(&mut self, pasted: &str) {
-        let text: String = pasted.chars().filter(|c| !c.is_control()).collect();
+        let multiline = self.is_multiline();
+        let text: String = pasted
+            .chars()
+            .filter(|c| !c.is_control() || (multiline && matches!(c, '\n' | '\t')))
+            .collect();
         self.editor.insert_str(&text);
+    }
+
+    pub(crate) fn is_multiline(&self) -> bool {
+        self.editor.is_multiline()
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -104,7 +119,10 @@ impl TextField {
         };
         let mut cursor = None;
         let mut column = 0u16;
-        let mut content = editor.text()[start..].grapheme_indices(true).peekable();
+        let mut content = editor.text()[start..]
+            .grapheme_indices(true)
+            .take_while(|(_, grapheme)| !grapheme.ends_with('\n'))
+            .peekable();
         while let Some((offset, grapheme)) = content.next() {
             let cell = match display {
                 FieldDisplay::Focused | FieldDisplay::Unfocused => grapheme,

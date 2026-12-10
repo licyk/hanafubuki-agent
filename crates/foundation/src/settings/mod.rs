@@ -32,6 +32,9 @@ pub struct SettingSpec {
     /// More, shown below the row when it is selected.
     pub help: Option<String>,
     pub kind: SettingKind,
+    /// Edit text with its line breaks intact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub multiline: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picker: Option<SettingPicker>,
     /// The text editor accepts provider-specific effort IDs, parsed by the shared model policy.
@@ -66,6 +69,7 @@ impl SettingSpec {
             summary: String::new(),
             help: None,
             kind,
+            multiline: false,
             picker: None,
             reasoning_effort: false,
             default: None,

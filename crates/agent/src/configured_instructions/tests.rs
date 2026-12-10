@@ -84,3 +84,15 @@ fn nothing_configured_resolves_to_nothing() {
     assert_eq!(resolved.text, None);
     assert!(resolved.warnings.is_empty());
 }
+
+#[test]
+fn an_absolute_compaction_prompt_file_needs_no_inline_text_or_workspace() {
+    let root = workspace();
+    with_file(root.path(), "summary.md", "Keep decisions.\nKeep tests.\n");
+    let settings = hanafubuki_agent_config::AgentCompactionSettings {
+        prompt_file: Some(root.path().join("summary.md").to_str().unwrap().to_owned()),
+        ..Default::default()
+    };
+    let prompt = compaction_prompt(&settings, || panic!("an absolute path needs no workspace"));
+    assert_eq!(prompt.as_deref(), Some("Keep decisions.\nKeep tests."));
+}

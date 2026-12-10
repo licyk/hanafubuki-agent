@@ -100,6 +100,8 @@ icon: ListTree
 | 键                                                  | 类型和取值                                     | 默认值       | 含义                                                                                             |
 | --------------------------------------------------- | ---------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------ |
 | `compaction.strategy`                               | `"standard"`、`"background"`、`"hierarchical"` | `"standard"` | 压缩策略（见下）                                                                                 |
+| `compaction.prompt`                                 | 文本                                           | 未设置       | 替换生成本地摘要时使用的内置提示词                                                               |
+| `compaction.promptFile`                             | 路径                                           | 未设置       | UTF-8 提示词文件，使用绝对路径或相对于会话工作区的路径。非空文件内容优先于 `compaction.prompt`   |
 | `compaction.background.thresholdPercent`            | 整数，1–100                                    | `65`         | 在后台开始压缩的窗口比例；应低于 `autoCompactThresholdPercent`                                   |
 | `compaction.background.childSessions`               | 布尔值                                         | `true`       | 子会话（子代理的、评审的）是否也在后台压缩；`false` 时它们用 `"standard"`                        |
 | `compaction.hierarchical.maxContextLimitPercent`    | 整数，1–100                                    | `75`         | 超过窗口的这一比例时，立即请模型折叠历史                                                         |

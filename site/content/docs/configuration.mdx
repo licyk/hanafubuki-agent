@@ -91,6 +91,19 @@ hanafubuki-agent config edit
 
 ## 压缩 [#compaction]
 
+手动、自动和后台压缩生成本地摘要时，使用 `config.toml` 中的 `prompt` 自定义提示词。也可以用 `promptFile` 指向单独的 UTF-8 文件，支持绝对路径和相对于当前会话工作区的路径。
+
+```toml
+[compaction]
+prompt = """
+总结已确认的决定、约束和未完成的工作。
+保留复现失败测试所需的命令。
+"""
+# promptFile = "prompts/summary.md"
+```
+
+非空文件优先。文件为空或无法读取时，Agent 在日志中记录警告，回退到内联文本；内联文本也为空时使用内置提示词。下次开始轮次或手动压缩时会重新读取文件。两项设置都可以在 `/config compaction` 中编辑；提示词编辑时 Shift+Enter 换行，Enter 保存。Responses 远端压缩和分层策略的 `compress` 工具使用各自的协议。
+
 会话的上下文随每个回合增长；`compaction.strategy` 决定如何让它保持在模型的窗口之内。每个会话在下一个回合采用该策略。
 
 | 策略             | 如何缩减上下文                                                                                                                                                           |

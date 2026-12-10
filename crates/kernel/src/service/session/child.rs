@@ -322,6 +322,7 @@ fn child_record(
             memory_contribution: AgentMemoryContributionState::default(),
             effective_input_capabilities: parent.settings.effective_input_capabilities,
             budget_policy: parent.settings.budget_policy,
+            compaction_prompt: parent.settings.compaction_prompt.clone(),
         },
         status: SessionStatus::created(now),
         conversation: SessionConversation {

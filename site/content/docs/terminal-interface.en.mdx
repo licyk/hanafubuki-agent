@@ -1057,6 +1057,8 @@ A preset is an input kept in a slot from 0 to 9 (`tui.presets."N"`), with an opt
 
 ## Settings [#config]
 
+In `/config compaction`, **Summary prompt** accepts multiline text. Paste a prompt or press Shift+Enter for a new line, then Enter to save. **Summary prompt file** accepts a path; see [Compaction](/docs/configuration#compaction) for precedence.
+
 For a tool list, open **Choose a tool…**, type to filter, and press Enter. **+ Type an item manually** accepts an exact name or a role pattern. Role restrictions, Advisor history filters and compression protection use model tool names. Web settings offer the web tools. MCP filters and per-tool rules offer the selected server’s original names, including filtered tools from its connected listing and names already configured. Choose a tool and then its exposure or approval, or enter its concurrency limit. Enter on an existing rule changes its value, `e` edits the full entry and `d` removes it. PreToolUse and PostToolUse hook matchers also offer tool selection and manual expressions.
 
 The dim **Tool** and **Status** column headings stay above the results as you scroll or filter. **Configured** marks a tool already set for this field, **Available** a tool you can add, and **Custom** the name you typed. MCP approval and exposure choices show **Current** beside the saved policy.

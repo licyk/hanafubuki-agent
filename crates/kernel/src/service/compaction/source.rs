@@ -181,7 +181,13 @@ fn compaction_request(
         if let Some(task_plan) = record.runtime.task_plan.as_ref() {
             input.push(task_plan_model_input(task_plan));
         }
-        input.push(ModelInputItem::user_text(SUMMARIZATION_PROMPT));
+        input.push(ModelInputItem::user_text(
+            record
+                .settings
+                .compaction_prompt
+                .as_deref()
+                .unwrap_or(SUMMARIZATION_PROMPT),
+        ));
     } else if implementation == AgentCompactionImplementation::ResponsesCompactV2 {
         input.push(ModelInputItem::CompactionTrigger);
     }

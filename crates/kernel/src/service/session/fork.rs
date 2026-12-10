@@ -64,6 +64,7 @@ impl AgentService {
                 memory_contribution: AgentMemoryContributionState::default(),
                 effective_input_capabilities: source.settings.effective_input_capabilities,
                 budget_policy: source.settings.budget_policy,
+                compaction_prompt: source.settings.compaction_prompt.clone(),
             },
             status: SessionStatus::created(now),
             conversation: SessionConversation {
@@ -156,6 +157,7 @@ impl AgentService {
                 memory_contribution: AgentMemoryContributionState::default(),
                 effective_input_capabilities: source.settings.effective_input_capabilities,
                 budget_policy: source.settings.budget_policy,
+                compaction_prompt: source.settings.compaction_prompt.clone(),
             },
             status: SessionStatus::created(now),
             conversation: SessionConversation {

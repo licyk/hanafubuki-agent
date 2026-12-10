@@ -419,11 +419,21 @@ impl AgentSessionDriver {
                     .to_string(),
             );
         }
-        let config = self.config.clone();
-        let (registry, settings) = run_blocking_operation(
+        let driver = self.clone();
+        let (registry, settings, prompt) = run_blocking_operation(
             self.blocking.as_ref(),
             "agent provider settings read worker",
-            move || Ok::<_, String>((config.providers()?, config.settings()?)),
+            move || {
+                let settings = driver.config.settings()?;
+                let prompt =
+                    crate::configured_instructions::compaction_prompt(&settings.compaction, || {
+                        driver
+                            .workspace_roots(session_id)
+                            .map(|roots| roots.primary().clone())
+                            .map_err(|error| error.to_string())
+                    });
+                Ok::<_, String>((driver.config.providers()?, settings, prompt))
+            },
         )
         .await??;
         // The session's own Provider while it is still configured and
@@ -474,6 +484,7 @@ impl AgentSessionDriver {
                 )?;
                 core.set_session_turn_budget_policy(session_id, resolved.policy.turn_budget)?;
                 let changed = core.set_session_compaction_strategy(session_id, strategy)?;
+                core.set_session_compaction_prompt(session_id, prompt)?;
                 Ok::<_, AgentError>((changed, core.snapshot(session_id)?))
             },
         )

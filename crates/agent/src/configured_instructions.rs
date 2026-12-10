@@ -34,75 +34,86 @@ pub fn resolve_configured_instructions(
     configured: &AgentConfiguredInstructions,
     workspace: &Path,
 ) -> AgentResolvedInstructions {
-    let mut warnings = Vec::new();
-    let inline = configured
-        .text
-        .as_deref()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned);
-    let Some(path) = configured
-        .file
-        .as_deref()
-        .map(str::trim)
-        .filter(|path| !path.is_empty())
-    else {
+    resolve_prompt(
+        configured.text.as_deref(),
+        configured.file.as_deref(),
+        || Ok(workspace.to_owned()),
+        "instructions",
+        "the Agent's own instructions",
+    )
+}
+
+/// Shared precedence for a configurable prompt. Only a relative file
+/// needs its session workspace resolved.
+fn resolve_prompt(
+    inline: Option<&str>,
+    file: Option<&str>,
+    workspace: impl FnOnce() -> Result<PathBuf, String>,
+    key: &str,
+    default_label: &str,
+) -> AgentResolvedInstructions {
+    let inline = inline.map(str::trim).filter(|text| !text.is_empty());
+    let Some(file) = file.map(str::trim).filter(|path| !path.is_empty()) else {
         return AgentResolvedInstructions {
-            text: inline,
-            warnings,
+            text: inline.map(str::to_owned),
+            warnings: Vec::new(),
         };
     };
-    let resolved = resolve_against(path, workspace);
-    match std::fs::read_to_string(&resolved) {
-        Ok(content) => {
-            let content = content.trim();
-            if content.is_empty() {
-                warnings.push(format!(
-                    "the instructions file {} is empty; {} is used instead",
-                    resolved.display(),
-                    if inline.is_some() {
-                        "`instructions`"
-                    } else {
-                        "the Agent's own instructions"
-                    }
-                ));
-                return AgentResolvedInstructions {
-                    text: inline,
-                    warnings,
-                };
-            }
+    match read_prompt_file(Path::new(file), workspace) {
+        Ok(text) => AgentResolvedInstructions {
+            text: Some(text),
+            warnings: Vec::new(),
+        },
+        Err(problem) => {
+            let fallback = inline.map_or_else(|| default_label.to_owned(), |_| format!("`{key}`"));
             AgentResolvedInstructions {
-                text: Some(content.to_string()),
-                warnings,
-            }
-        }
-        Err(error) => {
-            warnings.push(format!(
-                "the instructions file {} could not be read ({error}); {} is used instead",
-                resolved.display(),
-                if inline.is_some() {
-                    "`instructions`"
-                } else {
-                    "the Agent's own instructions"
-                }
-            ));
-            AgentResolvedInstructions {
-                text: inline,
-                warnings,
+                text: inline.map(str::to_owned),
+                warnings: vec![format!(
+                    "{key} file {file} {problem}; {fallback} is used instead"
+                )],
             }
         }
     }
 }
 
-/// `path` as a filesystem path, resolved against `workspace` when relative.
-fn resolve_against(path: &str, workspace: &Path) -> PathBuf {
-    let candidate = Path::new(path);
-    if candidate.is_absolute() {
-        return candidate.to_path_buf();
+pub(crate) fn compaction_prompt(
+    settings: &hanafubuki_agent_config::AgentCompactionSettings,
+    workspace: impl FnOnce() -> Result<PathBuf, String>,
+) -> Option<String> {
+    let resolved = resolve_prompt(
+        settings.prompt.as_deref(),
+        settings.prompt_file.as_deref(),
+        workspace,
+        "compaction.prompt",
+        "the built-in summary prompt",
+    );
+    for warning in resolved.warnings {
+        log::warn!("{warning}");
     }
-    ResolvedPath::resolve(workspace.join(candidate))
-        .map(|resolved| resolved.native().to_path_buf())
-        .unwrap_or_else(|_| workspace.join(candidate))
+    resolved.text
+}
+
+fn read_prompt_file(
+    file: &Path,
+    workspace: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<String, String> {
+    let path = if file.is_absolute() {
+        file.to_owned()
+    } else {
+        workspace()
+            .map_err(|error| format!("could not be resolved ({error})"))?
+            .join(file)
+    };
+    let resolved =
+        ResolvedPath::resolve(path).map_err(|error| format!("could not be read ({error})"))?;
+    let content = std::fs::read_to_string(resolved.system())
+        .map_err(|error| format!("could not be read ({error})"))?;
+    let text = content.trim();
+    if text.is_empty() {
+        Err("is empty".into())
+    } else {
+        Ok(text.to_owned())
+    }
 }
 
 /// `host`'s instructions with the person's configuration over them: their

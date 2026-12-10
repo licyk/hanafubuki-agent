@@ -53,6 +53,8 @@ impl AgentCompactionStrategy {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentCompactionSettings {
     pub strategy: AgentCompactionStrategy,
+    pub prompt: Option<String>,
+    pub prompt_file: Option<String>,
     pub background: AgentBackgroundCompactionSettings,
     pub hierarchical: AgentHierarchicalCompactionSettings,
 }
@@ -142,6 +144,11 @@ pub(crate) fn section() -> SettingsSection {
         ..spec
     };
     let percent = || integer(1, 100);
+    let text = || SettingKind::Text {
+        maximum_chars: None,
+        nullable: true,
+        secret: false,
+    };
     let tools = || SettingKind::TextList {
         maximum_items: None,
         maximum_item_chars: None,
@@ -164,6 +171,17 @@ pub(crate) fn section() -> SettingsSection {
                     },
                 ),
                 "What reduces a session's context",
+            ),
+            SettingSpec {
+                multiline: true,
+                ..described(
+                    SettingSpec::new("compaction.prompt", "Summary prompt", text()),
+                    "Text that replaces the built-in prompt for local context summaries",
+                )
+            },
+            described(
+                SettingSpec::new("compaction.promptFile", "Summary prompt file", text()),
+                "UTF-8 file relative to the session workspace or absolute; its text takes precedence over the summary prompt",
             ),
             background(described(
                 SettingSpec::new(

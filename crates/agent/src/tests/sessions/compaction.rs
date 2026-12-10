@@ -19,6 +19,61 @@ impl AgentEventSink for Discard {
 
 const REMOTE_COMPACTION: &str = r#"{"output":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Hello."}]},{"type":"compaction","encrypted_content":"opaque-v1"}]}"#;
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn compaction_prompt_follows_the_catalog_and_the_current_workspace_file() {
+    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 5]).await;
+    let (service, paths) = configured_service("compaction-prompt", &server.base_url);
+    let session = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    service
+        .start_turn(session.id, "Hello.".to_owned().into())
+        .await
+        .unwrap();
+    let inline = "Preserve constraints.\nList failing tests.";
+    let file = paths.managed_instances_dir.join("summary.md");
+    service
+        .write_setting_values(crate::SettingsWrite {
+            changes: [
+                ("compaction.prompt", inline),
+                ("compaction.promptFile", "summary.md"),
+            ]
+            .map(|(key, value)| crate::SettingChange {
+                key: key.into(),
+                op: crate::SettingWriteOp::Set(value.into()),
+            })
+            .into(),
+        })
+        .await
+        .unwrap();
+
+    for (contents, expected) in [
+        (None, inline),
+        (Some("First file prompt"), "First file prompt"),
+        (
+            Some("New file prompt\nwith details"),
+            "New file prompt\nwith details",
+        ),
+        (Some(" \n "), inline),
+    ] {
+        if let Some(contents) = contents {
+            std::fs::write(&file, contents).unwrap();
+        }
+        let read = service.snapshot(session.id).unwrap();
+        service
+            .compact_session(session.id, read.generation, read.revision)
+            .await
+            .unwrap();
+        let requests = server.requests();
+        let request: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+        let last = request["input"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["role"], "user");
+        assert_eq!(last["content"][0]["text"], expected);
+    }
+    finish(service, paths);
+}
+
 /// Changing `remoteCompaction` reaches a session the next time it is
 /// activated, so its next compaction uses it rather than failing until a
 /// model is selected again; and the revision a caller read before the call

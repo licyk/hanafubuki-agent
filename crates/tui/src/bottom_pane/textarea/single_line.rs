@@ -10,6 +10,10 @@ use unicode_width::UnicodeWidthStr;
 use super::TextArea;
 
 impl TextArea {
+    pub(crate) fn is_multiline(&self) -> bool {
+        !self.single_line
+    }
+
     pub(crate) fn new_single_line() -> Self {
         Self {
             single_line: true,
@@ -37,6 +41,9 @@ impl TextArea {
         let mut start = self.cursor_pos;
         let mut column = 0;
         for (offset, grapheme) in self.text[..self.cursor_pos].grapheme_indices(true).rev() {
+            if grapheme.ends_with('\n') {
+                break;
+            }
             let grapheme_width = grapheme.width();
             if column + grapheme_width > usize::from(width).saturating_sub(cursor_width) {
                 break;

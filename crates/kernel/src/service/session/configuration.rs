@@ -82,6 +82,27 @@ impl AgentService {
         Ok(())
     }
 
+    /// Updates the local summarizer's instructions at activation. They are
+    /// configuration, so neither the revision nor the history changes.
+    pub fn set_session_compaction_prompt(
+        &self,
+        session_id: AgentSessionId,
+        prompt: Option<String>,
+    ) -> Result<(), AgentError> {
+        let cell = self.session(session_id)?;
+        let mut record = cell.lock_after_persistence_blocking()?;
+        if record.settings.compaction_prompt.as_deref() != prompt.as_deref() {
+            ensure_head_fork_idle(&record)?;
+            if record.settings.config.compaction_capability
+                == crate::ModelCompactionCapability::LocalSummary
+            {
+                record.runtime.background_compaction.cancel();
+            }
+            record.settings.compaction_prompt = prompt.map(Arc::from);
+        }
+        Ok(())
+    }
+
     /// The strategy that starts reductions of the session's context.
     pub fn session_compaction_strategy(
         &self,

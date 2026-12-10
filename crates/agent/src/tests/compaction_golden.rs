@@ -190,6 +190,17 @@ async fn a_window_compacted_mid_turn_keeps_the_skill_catalog() {
     .await;
     let (service, paths) = configured_service("compacted-mid-turn", &server.base_url);
     enable_two_skills(&service, &paths);
+    let prompt = "Summarize decisions and unfinished work.";
+    service
+        .write_settings(AgentSettingsPatch {
+            compaction: Some(crate::AgentCompactionSettings {
+                prompt: Some(prompt.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
     let session = service
         .create_session(AgentSessionMode::Default, None)
         .await
@@ -208,8 +219,11 @@ async fn a_window_compacted_mid_turn_keeps_the_skill_catalog() {
     let has_text =
         |items: &[Value], needle: &str| items.iter().any(|item| item.to_string().contains(needle));
     assert!(has_text(&input(0), "<skills_instructions>"));
+    assert!(!has_text(&input(0), prompt));
+    assert_eq!(input(1).last().unwrap()["content"][0]["text"], prompt);
     assert!(!has_text(&input(1), "<skills_instructions>"));
     let after = input(2);
+    assert!(!has_text(&after, prompt));
     assert!(has_text(&after, "<skills_instructions>"));
     assert!(has_text(&after, "Window-start mode: default"));
     assert!(has_text(&after, "The user asked for a fresh context."));

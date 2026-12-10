@@ -96,6 +96,30 @@ fn a_boolean_is_written_at_once() {
 }
 
 #[test]
+fn a_multiline_compaction_prompt_keeps_pasted_and_typed_line_breaks() {
+    let mut center = center_with(catalog(), Some("compaction"));
+    select(&mut center, "Summary prompt");
+    press(&mut center, KeyCode::Enter);
+    center.handle_paste("Keep decisions.\nKeep tests.");
+    center.handle_key(ratatui::crossterm::event::KeyEvent::new(
+        KeyCode::Enter,
+        KeyModifiers::SHIFT,
+    ));
+    type_text(&mut center, "List next steps.");
+    assert!(screen(&mut center, 140, 40).contains("List next steps."));
+    press(&mut center, KeyCode::Enter);
+    let sent = calls(&mut center);
+    let [(_, CatalogCall::Write(write))] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(write.changes[0].key, "compaction.prompt");
+    assert_eq!(
+        write.changes[0].op,
+        SettingWriteOp::Set(json!("Keep decisions.\nKeep tests.\nList next steps."))
+    );
+}
+
+#[test]
 fn an_edit_is_checked_first_and_kept_when_refused() {
     let mut center = center_with(catalog(), None);
     show_tab(&mut center, "Memory");

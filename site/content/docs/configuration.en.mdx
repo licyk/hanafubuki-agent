@@ -91,6 +91,19 @@ What you edit by hand is read the next time the Agent starts. A value in it the 
 
 ## Compaction [#compaction]
 
+To customize local summaries for manual, automatic and background compaction, set `prompt` in `config.toml`. For a separate UTF-8 file, set `promptFile` to an absolute path or a path relative to the session's workspace.
+
+```toml
+[compaction]
+prompt = """
+Summarize decisions, constraints and unfinished work.
+Preserve the commands needed to reproduce failing tests.
+"""
+# promptFile = "prompts/summary.md"
+```
+
+A nonempty file takes precedence. An empty or unreadable file produces a log warning and falls back to the inline text, then to the built-in prompt. The next turn or manual compaction reads the file again. You can edit either setting in `/config compaction`; Shift+Enter inserts a line in the prompt and Enter saves it. Remote Responses compaction and the hierarchical `compress` tool use their own protocols.
+
 A session's context grows with every turn; `compaction.strategy` decides how it is kept within the model's window. Each session takes the strategy at its next turn.
 
 | Strategy         | What reduces the context                                                                                                                                                                                                                                |
