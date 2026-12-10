@@ -125,6 +125,10 @@ impl AgentBackend for Remote {
         true
     }
 
+    fn thread_id(&self, session: AgentSessionId) -> Result<u64, String> {
+        self.peer_of(session)
+    }
+
     fn label(&self) -> String {
         format!("remote {}", self.service.url())
     }
@@ -599,6 +603,11 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage> {
         let service = self.service.clone();
         Box::pin(async move {
+            let mut request = request;
+            if let hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(id) = &mut request.parent
+            {
+                *id = AgentSessionId::new(self.peer_of(*id)?);
+            }
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let mut page: hanafubuki_agent::AgentSessionPage =
                 decode(service.list_sessions(request).await?)?;

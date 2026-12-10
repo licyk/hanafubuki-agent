@@ -39,7 +39,10 @@ impl AppServer {
                         ))
                     }
                 },
-                ..Default::default()
+                parent: match params.parent {
+ hanafubuki_agent_app_server_protocol::payload::SessionListParent::TopLevel => Default::default(),
+ hanafubuki_agent_app_server_protocol::payload::SessionListParent::ChildrenOf(id) => hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(AgentSessionId::new(id)),
+},
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(page)

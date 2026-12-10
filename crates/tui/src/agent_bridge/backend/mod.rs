@@ -127,6 +127,11 @@ pub trait AgentBackend:
     /// worktree, a local document.
     fn is_remote(&self) -> bool;
 
+    /// The session number the model can use in a thread reference.
+    fn thread_id(&self, session: AgentSessionId) -> Result<u64, String> {
+        Ok(session.value())
+    }
+
     /// What the header says about it.
     fn label(&self) -> String;
 

@@ -11,7 +11,7 @@ impl AgentBridge {
     pub(super) fn load_mentions(&self) {
         let session = self.session_id();
         let backend = self.backend.clone();
-        self.spawn(move |agent| async move {
+        self.spawn(move |_| async move {
             // Which capabilities the driven Agent has is asked of it, so a
             // peer offers the mentions its own plugins allow.
             let statuses = backend.plugin_status().await?;
@@ -28,18 +28,19 @@ impl AgentBridge {
                 Vec::new()
             };
             let plugins = if enabled("plugins") {
-                agent.packages().await?
+                backend.packages().await?
             } else {
                 Vec::new()
             };
             let mut servers: Vec<String> = if enabled("mcp") {
-                agent
-                    .mcp_local_status(false)
+                backend
+                    .mcp_snapshot(session)
                     .await?
+                    .settings
                     .servers
                     .into_iter()
                     .filter(|s| s.enabled)
-                    .map(|s| s.server_id.as_str().to_owned())
+                    .map(|s| s.id.as_str().to_owned())
                     .collect()
             } else {
                 Vec::new()
@@ -64,29 +65,34 @@ impl AgentBridge {
     pub(super) fn search_mentions(&self, query: String) {
         let current = self.session_id();
         let pending = self.mention_search.clone();
+        let backend = self.backend.clone();
         let generation = pending.fetch_add(1, Ordering::Relaxed) + 1;
         if query.trim().is_empty() {
             return;
         }
-        self.spawn(move |agent| async move {
+        self.spawn(move |_| async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             if pending.load(Ordering::Relaxed) != generation {
                 return Ok(None);
             }
-            if !agent
+            if !backend
                 .plugin_status()
-                .iter()
-                .any(|status| status.name == "threads" && status.enabled)
+                .await?
+                .as_array()
+                .is_some_and(|rows| {
+                    rows.iter()
+                        .any(|status| status["name"] == "threads" && status["enabled"] == true)
+                })
             {
                 return Ok(None);
             }
-            let page = agent
-                .list_sessions_page(AgentSessionListRequest {
+            let page = backend
+                .list_sessions(AgentSessionListRequest {
                     search: Some(query.clone()),
                     page_size: 50,
                     ..Default::default()
                 })
-                .map_err(|e| e.to_string())?;
+                .await?;
             let candidates = page
                 .sessions
                 .into_iter()
@@ -103,18 +109,19 @@ impl AgentBridge {
                         .chars()
                         .take(160)
                         .collect::<String>();
-                    Candidate {
+                    let thread_id = backend.thread_id(s.session_id)?;
+                    Ok(Candidate {
                         display_name: title.clone(),
                         description: s.cwd,
                         search_terms: vec![title.clone()],
                         mention_type: MentionType::Task,
                         selection: Selection::Tool {
                             insert_text: format!("@{title}"),
-                            path: Some(format!("thread://{}", s.session_id)),
+                            path: Some(format!("thread://{thread_id}")),
                         },
-                    }
+                    })
                 })
-                .collect();
+                .collect::<Result<_, String>>()?;
             Ok(Some(AgentReply::Update(Box::new(
                 TurnUpdate::MentionTasks {
                     session_id: current,

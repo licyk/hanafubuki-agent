@@ -119,10 +119,21 @@ pub struct SessionResumeResult {
     pub has_model: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SessionListParent {
+    #[default]
+    TopLevel,
+    ChildrenOf(u64),
+}
+
 /// `session/list`: which sessions to read, and how many.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListParams {
+    /// Restrict the list to direct children of this session.
+    #[serde(default)]
+    pub parent: SessionListParent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_size: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

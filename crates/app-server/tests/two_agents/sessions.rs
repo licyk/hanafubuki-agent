@@ -263,6 +263,18 @@ async fn a_saved_side_chat_reopens_on_the_server_and_keeps_its_own_prompt() {
         .await
         .unwrap();
     let side_id = side.id.value();
+    let page: hanafubuki_agent::AgentSessionPage = serde_json::from_value(
+        first
+            .list_sessions(serde_json::json!({"parent": {"childrenOf": root}}))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(page.sessions.iter().any(|s| s.session_id == side.id));
+    assert!(page
+        .sessions
+        .iter()
+        .all(|s| s.parent_session_id == Some(hanafubuki_agent::AgentSessionId::new(root))));
     let params = SidePromptParams {
         session_id: root,
         side_id,
