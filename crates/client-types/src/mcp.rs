@@ -5,6 +5,8 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpApplicationSnapshot {
+    #[serde(default)]
+    pub credential_names: Vec<hanafubuki_agent_mcp::McpCredentialKey>,
     pub settings: hanafubuki_agent_mcp::McpSettings,
     pub servers: Vec<hanafubuki_agent_mcp::McpServerStatus>,
     pub oauth: Vec<hanafubuki_agent_mcp::McpOAuthStatus>,

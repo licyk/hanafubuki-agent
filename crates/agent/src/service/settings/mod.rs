@@ -131,6 +131,37 @@ impl AgentApplicationService {
         })
     }
 
+    /// Applies the standalone CLI key grammar, including profile and project tables, to the running service.
+    pub async fn set_standalone_value(&self, key: &str, value: Value) -> Result<(), String> {
+        use hanafubuki_agent_config::{
+            PackageSettingKey, PluginOptionKey, SettingChange, SettingWriteOp,
+        };
+        if !self.config.is_layered() {
+            return Err("the host manages its own configuration".into());
+        }
+        if PackageSettingKey::parse(key)?.is_some() || PluginOptionKey::parse(key)?.is_some() {
+            self.write_setting_values(SettingsWrite {
+                changes: vec![SettingChange {
+                    key: key.into(),
+                    op: SettingWriteOp::Set(value),
+                }],
+            })
+            .await?;
+        } else {
+            let config = self.config.clone();
+            let key = key.to_string();
+            hanafubuki_agent_foundation::blocking::run_blocking_operation(
+                self.blocking.as_ref(),
+                "write standalone configuration",
+                move || config.set_user_json(&key, value),
+            )
+            .await??;
+            self.apply_settings_to_plugins();
+            self.memory.signal_scan(None);
+        }
+        Ok(())
+    }
+
     /// Writes settings by key, as a whole or not at all: a setting of
     /// `config.toml` or a plugin's option (`pluginOptions.<plugin>.<key>`),
     /// each checked against its spec

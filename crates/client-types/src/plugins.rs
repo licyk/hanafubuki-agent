@@ -244,3 +244,16 @@ pub struct AgentPluginContextContribution {
     pub id: String,
     pub kinds: Vec<String>,
 }
+
+impl AgentPackageStatus {
+    pub fn hide_secret_settings(&mut self) {
+        if let Some(guest) = &mut self.guest {
+            if let Some(opts) = &mut guest.options {
+                for spec in opts.schema.options.iter().filter(|s| s.is_secret()) {
+                    guest.settings.remove(&spec.key);
+                }
+                opts.hide_secrets();
+            }
+        }
+    }
+}

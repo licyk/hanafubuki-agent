@@ -23,7 +23,7 @@ pub struct AgentSkillSessionState {
 }
 
 /// Install a Skill from a directory the user picked.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalSkillInstallRequest {
     pub source_directory: PathBuf,

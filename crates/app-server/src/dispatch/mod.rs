@@ -224,6 +224,7 @@ impl AppServer {
             | method::METHOD_SESSION_TITLE_SUGGEST => {
                 self.session_feature(id.clone(), &method, params)
             }
+            method::METHOD_MANAGEMENT_APPLY => self.apply_management(id.clone(), params),
             method::METHOD_MAINTENANCE => self.maintenance(id.clone(), params),
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
             method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
@@ -584,6 +585,7 @@ fn requires_management(name: &str) -> bool {
     matches!(
         name,
         METHOD_SETTINGS_SECRET
+            | METHOD_MANAGEMENT_APPLY
             | METHOD_MAINTENANCE
             | METHOD_SETTINGS_ACTION
             | METHOD_SETTINGS_WRITE

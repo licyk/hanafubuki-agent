@@ -273,3 +273,9 @@ path = "crates/settings-types/src/terminal.rs"
 type = "AgentTuiPreferencesPatch"
 category = "ipc-request"
 reason = "The patch sent to settings/tui-patch, decoded independently of the persisted preferences."
+
+[[types]]
+path = "crates/app-server/src/management.rs"
+type = "ManagementAction"
+category = "ipc-request"
+reason = "An authenticated client requests a typed management operation."

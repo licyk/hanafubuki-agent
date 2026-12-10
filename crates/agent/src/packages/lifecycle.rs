@@ -15,7 +15,7 @@ use crate::AgentHook;
 pub const LOCAL_MARKETPLACE: &str = "local";
 
 /// What to install.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AgentPackageSource {
     /// The entry `plugin` of the added marketplace `marketplace`.
     Marketplace { marketplace: String, plugin: String },

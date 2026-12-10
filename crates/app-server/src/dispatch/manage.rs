@@ -10,6 +10,18 @@ use hanafubuki_agent_app_server_protocol::payload::{
 };
 
 impl AppServer {
+    pub(super) fn apply_management(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let action: crate::ManagementAction = decode(params)?;
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            action.apply(&agent).await.map_err(RpcError::internal)
+        })
+    }
+
     pub(super) fn maintenance(
         &self,
         id: hanafubuki_agent_app_server_protocol::RequestId,
@@ -254,16 +266,7 @@ impl AppServer {
             }
         }
         for package in &mut overview.packages {
-            if let Some(guest) = &mut package.guest {
-                if let Some(opts) = &mut guest.options {
-                    for spec in opts.schema.options.iter().filter(|s| s.is_secret()) {
-                        guest.settings.remove(&spec.key);
-                    }
-                    opts.hide_secrets();
-                }
-                // The terminal uses the lowered settings schema.
-                guest.config_schema = None;
-            }
+            package.hide_secret_settings();
         }
         to_value(overview)
     }
@@ -347,26 +350,7 @@ impl AppServer {
             .provider_registry_snapshot()
             .await
             .map_err(RpcError::internal)?;
-        use hanafubuki_agent_app_server_protocol::settings::{ProviderRegistryView, ProviderView};
-        to_value(ProviderRegistryView {
-            revision: registry.revision,
-            default_provider_id: registry.default_provider_id,
-            model_policy: registry.model_policy,
-            providers: registry
-                .providers
-                .into_iter()
-                .map(|p| ProviderView {
-                    id: p.id,
-                    display_name: p.display_name,
-                    enabled: p.enabled,
-                    protocol: p.protocol,
-                    base_url: p.base_url,
-                    token_configured: p.api_token.is_some(),
-                    request_header_names: p.request_headers.into_iter().map(|h| h.name).collect(),
-                    models: p.models,
-                })
-                .collect(),
-        })
+        to_value(crate::provider_registry_view(registry))
     }
 
     /// The roles the peer offers, which `/role` picks among.

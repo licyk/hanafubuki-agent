@@ -23,7 +23,7 @@ pub use hanafubuki_agent_client_types::{AgentListedModel, AgentProviderModelCata
 /// together, so creating or updating a Provider is a single durable write
 /// rather than a sequence of partial mutations that can half-succeed. How the
 /// model is run is not here — that is the shared `AgentModelPolicySettings`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentProviderDraft {
     pub display_name: String,
@@ -34,7 +34,7 @@ pub struct AgentProviderDraft {
     pub request_headers: Vec<AgentProviderHeaderSettings>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentProviderWriteRequest {
     pub expected_revision: u64,
@@ -48,7 +48,7 @@ pub struct AgentProviderWriteRequest {
 /// The active Provider and the model it serves are one choice, so the default
 /// Provider travels with the policy rather than needing a second call that
 /// could land separately.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentModelPolicyWriteRequest {
     pub expected_revision: u64,
@@ -64,7 +64,7 @@ pub struct AgentProviderEnabledRequest {
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentProviderDeleteRequest {
     pub expected_revision: u64,

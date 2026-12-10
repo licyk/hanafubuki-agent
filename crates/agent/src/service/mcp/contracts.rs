@@ -114,14 +114,14 @@ impl std::fmt::Debug for McpCredentialsWriteRequest {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServerWriteRequest {
     pub expected_revision: u64,
     pub server: hanafubuki_agent_mcp::McpServerConfig,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServerDeleteRequest {
     pub expected_revision: u64,

@@ -8,7 +8,7 @@ pub struct ClientSettings<P> {
     pub models_dev: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderRegistryView<P, M, O> {
     pub revision: u64,
@@ -17,7 +17,7 @@ pub struct ProviderRegistryView<P, M, O> {
     pub providers: Vec<ProviderView<M, O>>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderView<M, O> {
     pub id: String,

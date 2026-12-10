@@ -29,7 +29,7 @@ use crate::id::validate_marketplace_name;
 use crate::store::{io_error, remove_existing};
 use crate::{MarketplaceRecord, MarketplaceSourceType, PackageError, PackageStore};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MarketplaceAddRequest {
     /// A local directory, a git URL (`#ref` allowed) or `owner/repo[@ref]`.
     pub source: String,

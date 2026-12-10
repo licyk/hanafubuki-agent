@@ -188,6 +188,7 @@ impl AgentMcpApplication {
             .map(|server| self.mcp.diagnostic_summary(&server.id))
             .collect();
         Ok(McpApplicationSnapshot {
+            credential_names: settings.credentials.keys().cloned().collect(),
             plugin_servers: self.plugin_server_snapshots(),
             settings,
             servers,
