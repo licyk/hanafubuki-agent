@@ -279,25 +279,24 @@ impl RemoteAgentService {
         mode: Option<&str>,
         role: Option<&str>,
     ) -> Result<u64, String> {
-        let (shared, writer) = self.handle()?;
-        let params = serde_json::json!({ "mode": mode, "role": role });
-        let result = connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_SESSION_CREATE,
-            params,
-            &self.config,
+        self.create_session_with_options(
+            hanafubuki_agent_app_server_protocol::SessionCreateParams {
+                mode: mode.map(str::to_owned),
+                role: role.map(str::to_owned),
+                ..Default::default()
+            },
         )
-        .await?;
-        let session_id = result
-            .get("sessionId")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| {
-                format!(
-                    "the server's session was not understood: {}",
-                    protocol::snippet(&result)
-                )
-            })?;
+        .await
+    }
+
+    pub async fn create_session_with_options(
+        &self,
+        options: hanafubuki_agent_app_server_protocol::SessionCreateParams,
+    ) -> Result<u64, String> {
+        let result: hanafubuki_agent_app_server_protocol::SessionCreateResult = self
+            .request(protocol::method::METHOD_SESSION_CREATE, &options)
+            .await?;
+        let session_id = result.session_id;
         // A session this client made is one it drives: a reconnect takes it
         // back over so a turn that ran while the client was away is not lost.
         self.drive(session_id);

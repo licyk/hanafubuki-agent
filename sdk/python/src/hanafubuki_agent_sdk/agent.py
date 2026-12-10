@@ -78,10 +78,13 @@ class Agent:
         return self._server
 
     def start_session(
-        self, mode: Optional[str] = None, role: Optional[str] = None
+        self, mode: Optional[str] = None, role: Optional[str] = None,
+        *, model: Optional[str] = None, workspace_roots: Optional[List[str]] = None,
     ) -> Session:
         """Makes a session and returns it."""
-        result = self.call("session/create", {"mode": mode, "role": role})
+        result = self.call("session/create", {
+            "mode": mode, "role": role, "model": model, "workspaceRoots": workspace_roots,
+        })
         return Session(self, int(result["sessionId"]))
 
     def resume_session(

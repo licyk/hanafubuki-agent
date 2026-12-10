@@ -156,6 +156,8 @@ pub trait AgentBackend:
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
+        model: Option<String>,
+        roots: Option<Vec<String>>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
     /// The session's events after `after`, for a transcript the interface

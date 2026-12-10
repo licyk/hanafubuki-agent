@@ -409,9 +409,20 @@ impl AppServer {
                 ))
             }
         };
+        let paths = match params.workspace_roots {
+            Some(paths) => paths,
+            None => self
+                .agent
+                .workspace_roots()
+                .map_err(RpcError::internal)?
+                .into_vec()
+                .into_iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+        };
         let snapshot = self
             .agent
-            .create_session(mode, params.role)
+            .create_session_with_options(mode, params.role, params.model, Some(paths))
             .await
             .map_err(RpcError::internal)?;
         self.hold(snapshot.id);

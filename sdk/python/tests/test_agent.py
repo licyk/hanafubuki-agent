@@ -62,7 +62,11 @@ class TheAgent(unittest.TestCase):
         self.assertTrue(self.agent.info().version)
 
     def test_a_session_is_made_listed_and_resumed(self) -> None:
-        session = self.agent.start_session()
+        workspace = tempfile.mkdtemp(dir=self.directory)
+        session = self.agent.start_session(model="initial-model", workspace_roots=[workspace])
+        self.assertEqual(session.snapshot()["model"], "initial-model")
+        roots = self.agent.call("fs/roots", {"sessionId": session.id})
+        self.assertEqual(os.path.realpath(roots["roots"][0]), os.path.realpath(workspace))
         session_id = session.id
         self.assertGreater(session_id, 0)
         listed = self.agent.list_sessions()

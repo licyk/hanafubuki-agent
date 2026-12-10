@@ -625,9 +625,7 @@ impl AgentBridge {
                 if let Err(message) = self.apply_pending_permissions(session_id) {
                     return self.reply(AgentReply::SessionNotCreated(message));
                 }
-                if let Err(message) = self.apply_pending_remote_workspace(session_id) {
-                    return self.reply(AgentReply::SessionNotCreated(message));
-                }
+                self.pending_remote_workspace = None;
                 self.session_id = Some(session_id);
                 self.load_session_status();
                 for op in self.creating.take().unwrap_or_default() {

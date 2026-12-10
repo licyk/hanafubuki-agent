@@ -45,10 +45,12 @@ impl AgentBackend for Local {
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
+        model: Option<String>,
+        roots: Option<Vec<String>>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         Box::pin(async move {
             self.agent
-                .create_session(mode, role)
+                .create_session_with_options(mode, role, model, roots)
                 .await
                 .map_err(|error| error.to_string())
         })

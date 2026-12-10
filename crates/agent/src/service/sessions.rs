@@ -51,21 +51,30 @@ impl AgentApplicationService {
         mode: AgentSessionMode,
         role: Option<String>,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
-        self.create_session_in(mode, role, None).await
+        self.create_session_with_options(mode, role, None, None)
+            .await
     }
 
-    pub(super) async fn create_session_in(
+    pub async fn create_session_with_options(
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
-        workspace: Option<hanafubuki_agent_kernel::AgentSessionWorkspace>,
+        model: Option<String>,
+        paths: Option<Vec<String>>,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
         if !self.accepting.load(Ordering::Acquire) {
             return Err("Agent service is shutting down".to_string());
         }
-        let role = self
+        let mut role = self
             .session_role(role.as_deref())
             .map_err(|error| error.to_string())?;
+        if let Some(model) = model {
+            if model.trim().is_empty() {
+                return Err("Agent model must contain 1 to 256 bytes".into());
+            }
+            role.model = Some(model);
+            role.reasoning_effort = None;
+        }
         // The memory plugin's observer records the new session's memory
         // contribution, so the plugins must be running.
         self.host.ensure_started().await;
@@ -81,7 +90,12 @@ impl AgentApplicationService {
         hanafubuki_agent_foundation::blocking::run_blocking_operation(
             self.blocking.as_ref(),
             "agent session creation worker",
-            move || service.create_session_with_provider(mode, settings, resolved, role, workspace),
+            move || {
+                let workspace = paths
+                    .map(|paths| service.resolve_session_workspace(paths))
+                    .transpose()?;
+                service.create_session_with_provider(mode, settings, resolved, role, workspace)
+            },
         )
         .await?
     }

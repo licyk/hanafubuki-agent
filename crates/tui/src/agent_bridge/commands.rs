@@ -330,11 +330,18 @@ impl AgentBridge {
         let backend = self.backend.clone();
         let model = self.model.clone();
         let role = self.role.clone();
+        let roots = self
+            .pending_remote_workspace
+            .as_ref()
+            .map(|p| vec![p.to_string_lossy().into_owned()]);
         let title = self.pending_title.take();
         let worktree = self.pending_worktree.take();
         let app_event_tx = self.app_event_tx.clone();
         self.agent.runtime().handle().spawn(async move {
-            let reply = match new_session(backend.clone(), model, role).await {
+            let reply = match backend
+                .create_session(AgentSessionMode::Default, role, model, roots)
+                .await
+            {
                 Ok(session) => {
                     if let Some(title) = title {
                         let request = AgentSessionTitleRenameRequest {
@@ -620,25 +627,5 @@ pub(super) async fn no_session(
         transcript: Vec::new(),
         older: None,
         setup_needed,
-    }
-}
-
-/// A new session in the default mode, with `model` and `role` when they
-/// are given.
-async fn new_session(
-    backend: std::sync::Arc<dyn super::backend::AgentBackend>,
-    model: Option<String>,
-    role: Option<String>,
-) -> Result<AgentSessionRuntimeSnapshot, String> {
-    let session = backend
-        .create_session(AgentSessionMode::Default, role)
-        .await
-        .map_err(|error| format!("the session was not created: {error}"))?;
-    match model {
-        Some(model) => backend
-            .set_session_model(session.provider_id.clone(), session, model)
-            .await
-            .map_err(|error| format!("the model was not set: {error}")),
-        _ => Ok(session),
     }
 }

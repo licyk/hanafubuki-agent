@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -76,7 +76,11 @@ describe.skipIf(!available())("a session and a turn", () => {
   });
 
   test("a session is made, listed, and resumed by its id", async () => {
-    const session = await agent.startSession();
+    const workspace = mkdtempSync(join(directory, "workspace-"));
+    const session = await agent.startSession({ model: "initial-model", workspaceRoots: [workspace] });
+    expect(await session.snapshot()).toMatchObject({ model: "initial-model" });
+    const roots = await agent.call("fs/roots", { sessionId: session.id }) as { roots: string[] };
+    expect(realpathSync(roots.roots[0]!)).toBe(realpathSync(workspace));
     expect(session.id).toBeGreaterThan(0);
     const listed = await agent.listSessions();
     expect(listed.some((entry) => entry.sessionId === session.id)).toBe(true);

@@ -89,25 +89,6 @@ impl AgentBridge {
         })
     }
 
-    /// Applies a `/cd` typed against a peer before its session existed: the
-    /// path was remembered, and now there is a session to move.
-    pub(super) fn apply_pending_remote_workspace(
-        &mut self,
-        session_id: AgentSessionId,
-    ) -> Result<(), String> {
-        let Some(path) = self.pending_remote_workspace.take() else {
-            return Ok(());
-        };
-        let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
-            backend
-                .set_working_directory(session_id, path)
-                .await
-                .map(|_| ())
-        })
-        .map_err(|error| format!("the working directory was not changed: {error}"))
-    }
-
     /// Makes `path` the working directory, off the interface's thread.
     pub(super) fn change_directory(&mut self, path: PathBuf) {
         self.pending_worktree = None;

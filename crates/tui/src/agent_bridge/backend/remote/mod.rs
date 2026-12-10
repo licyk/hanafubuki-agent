@@ -155,13 +155,25 @@ impl AgentBackend for Remote {
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
+        model: Option<String>,
+        roots: Option<Vec<String>>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         let mode = match mode {
             AgentSessionMode::Default => None,
             AgentSessionMode::Plan => Some("plan"),
         };
         Box::pin(async move {
-            let peer = self.service.create_session(mode, role.as_deref()).await?;
+            let peer = self
+                .service
+                .create_session_with_options(
+                    hanafubuki_agent_app_server_protocol::SessionCreateParams {
+                        mode: mode.map(str::to_owned),
+                        role,
+                        model,
+                        workspace_roots: roots,
+                    },
+                )
+                .await?;
             // The interface reads the session it made to fill its header, so
             // the peer's summary is read back rather than guessed.
             let snapshot = self.service.snapshot(peer).await?;

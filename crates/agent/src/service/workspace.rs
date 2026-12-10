@@ -90,14 +90,8 @@ impl AgentApplicationService {
         role: Option<String>,
         paths: Vec<String>,
     ) -> Result<hanafubuki_agent_kernel::AgentSessionRuntimeSnapshot, String> {
-        let service = self.clone();
-        let workspace = hanafubuki_agent_foundation::blocking::run_blocking_operation(
-            self.blocking.as_ref(),
-            "agent new session workspace",
-            move || service.resolve_session_workspace(paths),
-        )
-        .await??;
-        self.create_session_in(mode, role, Some(workspace)).await
+        self.create_session_with_options(mode, role, None, Some(paths))
+            .await
     }
 
     pub fn set_session_workspace(
@@ -162,7 +156,7 @@ impl AgentApplicationService {
 }
 
 impl AgentApplicationService {
-    fn resolve_session_workspace(
+    pub(super) fn resolve_session_workspace(
         &self,
         paths: Vec<String>,
     ) -> Result<hanafubuki_agent_kernel::AgentSessionWorkspace, String> {

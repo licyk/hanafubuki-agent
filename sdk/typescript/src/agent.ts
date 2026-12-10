@@ -76,10 +76,12 @@ export class Agent {
   }
 
   /** Makes a session and returns it. */
-  async startSession(options: { mode?: "default" | "plan"; role?: string } = {}): Promise<Session> {
+  async startSession(options: { mode?: "default" | "plan"; role?: string; model?: string; workspaceRoots?: string[] } = {}): Promise<Session> {
     const result = (await this.request("session/create", {
       mode: options.mode,
       role: options.role,
+      model: options.model,
+      workspaceRoots: options.workspaceRoots,
     })) as { sessionId: number };
     return new Session(this, result.sessionId);
   }

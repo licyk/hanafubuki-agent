@@ -17,11 +17,6 @@ pub(crate) use hanafubuki_agent_app_server_protocol::payload::{
     SessionIdParams, SessionStatusParams, SessionWorkingDirectorySetParams,
 };
 
-/// How much of a frame an error message quotes: the message is retained by
-/// the caller and written to logs, and an unknown reply's payload is
-/// unbounded.
-const FRAME_SNIPPET_CHARS: usize = 256;
-
 /// `question/ask`, as this client reads it. The questions are carried as the
 /// server wrote them, including presentation detail this plugin does not
 /// interpret.
@@ -40,15 +35,6 @@ pub(crate) struct QuestionAskedParams {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkingDirectoryResult {
     pub(crate) cwd: Option<String>,
-}
-
-/// A frame as much of it as an error message quotes.
-pub(crate) fn snippet(frame: &Value) -> String {
-    let text = frame.to_string();
-    match text.char_indices().nth(FRAME_SNIPPET_CHARS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text,
-    }
 }
 
 /// A JSON-RPC frame, as much of it as this plugin must tell apart.
