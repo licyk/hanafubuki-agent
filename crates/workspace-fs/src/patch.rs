@@ -135,6 +135,9 @@ fn parse_sections(lines: &[&str], streaming: bool) -> Result<ParsedPatch, Worksp
     }
     while index < lines.len() {
         let header = lines[index].trim();
+        if header == END_PATCH && lines[index + 1..].iter().all(|line| line.trim().is_empty()) {
+            break;
+        }
         if header.is_empty() {
             return invalid_at(index + 1, "expected a file operation header");
         }
@@ -166,17 +169,16 @@ fn parse_sections(lines: &[&str], streaming: bool) -> Result<ParsedPatch, Worksp
             let path = PathBuf::from(path);
             index += 1;
             let mut move_to = None;
-            if index < lines.len() {
-                if let Some(destination) = lines[index].trim_end().strip_prefix(MOVE_TO) {
-                    move_to = Some(PathBuf::from(destination));
-                    index += 1;
-                }
-            }
             let mut chunks = Vec::new();
             while index < lines.len() && !is_update_file_header(lines[index]) {
                 let line = lines[index];
                 let trimmed = line.trim_end();
-                if trimmed == "@@" || trimmed.starts_with("@@ ") {
+                if let Some(destination) = trimmed
+                    .strip_prefix(MOVE_TO)
+                    .filter(|_| chunks.is_empty() && move_to.is_none())
+                {
+                    move_to = Some(PathBuf::from(destination));
+                } else if trimmed == "@@" || trimmed.starts_with("@@ ") {
                     if chunks.last().is_some_and(empty_chunk) {
                         return invalid_at(index + 1, "update chunk does not contain any lines");
                     }

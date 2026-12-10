@@ -89,6 +89,24 @@ fn codex_scenarios_through_agent_approval() {
 }
 
 #[test]
+fn empty_eof_before_a_move_and_a_final_duplicate_end_match_codex() {
+    for agent in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("source"), "keep\n").unwrap();
+        let patch = "*** Begin Patch\n*** Update File: source\n*** End of File\n*** Move to: target\n@@\n keep\n*** End Patch\n\n*** End Patch";
+        if agent {
+            apply(dir.path(), patch).unwrap();
+        } else {
+            WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(dir.path(), []).unwrap())
+                .apply_standalone_patch(patch, &Default::default())
+                .unwrap();
+        }
+        assert!(!dir.path().join("source").exists());
+        assert_eq!(fs::read(dir.path().join("target")).unwrap(), b"keep\n");
+    }
+}
+
+#[test]
 fn patch_decodes_only_sources_that_need_text() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("data");

@@ -1,6 +1,6 @@
 use std::path::{Component, Path, PathBuf};
 
-use hanafubuki_agent_foundation::paths::{PathError, ResolvedPath};
+use hanafubuki_agent_foundation::paths::{PathError, PathKey, ResolvedPath};
 
 use crate::WorkspaceFsError;
 
@@ -105,10 +105,7 @@ impl WorkspaceFsPolicy {
         }
         let path = Path::new(value);
         if let Some(base) = &self.request_base {
-            if !path.is_absolute()
-                && base.physical.key()
-                    != &hanafubuki_agent_foundation::paths::PathKey::of(&base.logical)
-            {
+            if !path.is_absolute() && base.physical.key() != &PathKey::of(&base.logical) {
                 check_parent_steps(&base.logical, path, false)?;
             }
             return base.physical.join_request(path).map_err(resolution_error);
@@ -195,16 +192,14 @@ fn check_parent_steps(base: &Path, path: &Path, all: bool) -> Result<(), Workspa
     let mut cursor = base.to_path_buf();
     for part in path.components() {
         if part == Component::ParentDir {
-            if all || base.starts_with(&cursor) {
+            if all || PathKey::of(base).starts_with(&PathKey::of(&cursor)) {
                 let physical = resolved_directory(&cursor, "patch working directory")?;
                 let parent = cursor.parent().unwrap_or(&cursor);
                 let logical_parent = ResolvedPath::resolve(parent).map_err(resolution_error)?;
                 let physical_parent = physical
                     .join_request(Path::new(".."))
                     .map_err(resolution_error)?;
-                if logical_parent.key()
-                    != &hanafubuki_agent_foundation::paths::PathKey::of(&physical_parent)
-                {
+                if logical_parent.key() != &PathKey::of(&physical_parent) {
                     return Err(WorkspaceFsError::InvalidRequest(format!(
                         "ambiguous parent of {}; use an absolute path",
                         cursor.display()
