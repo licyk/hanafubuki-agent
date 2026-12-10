@@ -57,3 +57,56 @@ impl AppServer {
         }
     }
 }
+
+impl AppServer {
+    pub(super) fn session_feature(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        method: &str,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        use hanafubuki_agent_app_server_protocol::payload::{
+            AdvisorActiveParams, AdvisorConsultParams,
+        };
+        let agent = self.agent.clone();
+        let failure = |e: hanafubuki_agent::AgentError| RpcError::internal(e.to_string());
+        match method {
+            method::METHOD_ADVISOR_ACTIVE => {
+                let p: AdvisorActiveParams = decode(params)?;
+                let session = self.known(p.session_id)?;
+                self.spawn_work(id, async move {
+                    agent
+                        .set_advisor_active(session, p.active)
+                        .await
+                        .map_err(failure)?;
+                    Ok(Value::Null)
+                })
+            }
+            method::METHOD_ADVISOR_CONSULT => {
+                let p: AdvisorConsultParams = decode(params)?;
+                let session = self.known(p.session_id)?;
+                self.spawn_work(id, async move {
+                    to_value(
+                        agent
+                            .consult_advisor(session, p.question, Default::default())
+                            .await
+                            .map_err(failure)?,
+                    )
+                })
+            }
+            method::METHOD_SESSION_TITLE_SUGGEST => {
+                let p: SessionIdParams = decode(params)?;
+                let session = self.known(p.session_id)?;
+                self.spawn_work(id, async move {
+                    to_value(
+                        agent
+                            .suggest_session_title(session)
+                            .await
+                            .map_err(failure)?,
+                    )
+                })
+            }
+            _ => Err(RpcError::method_not_found(method)),
+        }
+    }
+}

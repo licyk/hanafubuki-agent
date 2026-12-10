@@ -7,8 +7,6 @@
 //! and kept. The chat also reads there whether the session's model is known
 //! not to read images, and whether it waits on its background work.
 
-use std::path::{Path, PathBuf};
-
 use hanafubuki_agent::{
     AgentBackgroundStatus, AgentCompressionSummary, AgentGoal, AgentPermissionMode, AgentSessionId,
     AgentTaskPlanStepStatus,
@@ -78,21 +76,12 @@ impl AgentBridge {
     /// be read (the line keeps what it shows).
     pub(super) fn session_status(&self) -> Option<TurnUpdate> {
         let session_id = self.session_id?;
-        // The session is the driven Agent's, so its snapshot is read there.
-        // A peer's background work is the peer's own, and this machine cannot
-        // ask its status (`background_status` below); everything else the
-        // line shows travels with the session.
-        let advisor = super::workspace::block_on_backend(&self.agent, {
-            let backend = self.backend.clone();
-            move || async move { backend.advisor_status(session_id).await }
-        })
-        .ok()
-        .flatten();
-        let snapshot = super::workspace::block_on_backend(&self.agent, {
-            let backend = self.backend.clone();
-            move || async move { backend.read_snapshot(session_id).await }
+        let backend = self.backend.clone();
+        let view = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.session_status_view(session_id).await
         })
         .ok()?;
+        let snapshot = view.session;
         let selected = snapshot.selected_model();
         let cache = Some(&self.status).filter(|cache| cache.session_id == Some(session_id));
         let permission_mode = cache.and_then(|cache| cache.permission_mode);
@@ -104,28 +93,8 @@ impl AgentBridge {
                 .count();
             (done, plan.plan.len())
         });
-        let root = self.workspace_roots().into_iter().next();
-        // A peer's background work is the peer's, and its wakes are its own
-        // to take: the line says nothing about it there.
-        let background = (!self.backend.is_remote())
-            .then(|| self.agent.background_status(session_id).ok())
-            .flatten();
-        // The tree's background work is the peer's too, so a remote session
-        // reports its own and nothing above it.
-        let tree_background = if snapshot.parent_session_id.is_some() && !self.backend.is_remote() {
-            let root = {
-                let backend = self.backend.clone();
-                super::workspace::block_on_backend(&self.agent, move || async move {
-                    super::subagents::navigation_root(&*backend, session_id).await
-                })
-            };
-            root.ok()
-                .and_then(|root| self.agent.background_status(root).ok())
-        } else {
-            background
-        };
         Some(TurnUpdate::SessionStatus(Box::new(SessionStatus {
-            advisor,
+            advisor: view.advisor,
             session_id,
             agent_label: match snapshot.origin {
                 Some(hanafubuki_agent::AgentSessionOrigin::Side) => "Side conversation".to_string(),
@@ -158,26 +127,13 @@ impl AgentBridge {
             task_progress,
             permission_mode,
             goal: cache.and_then(|cache| cache.goal.clone()),
-            git_branch: root.as_deref().and_then(git_branch),
+            git_branch: view.git_branch,
             compression: snapshot.compression,
             role: snapshot.role,
-            images_refused: (!snapshot.input_capabilities.image_input)
-                .then(|| self.images_refused_because(session_id)),
-            tree_background,
-            background,
+            images_refused: view.images_refused,
+            tree_background: view.tree_background,
+            background: view.background,
         })))
-    }
-
-    /// Why the session's model reads no image: where that is known from,
-    /// else that the settings turn images off.
-    fn images_refused_because(&self, session_id: AgentSessionId) -> String {
-        self.agent
-            .session_model_metadata(session_id)
-            .ok()
-            .and_then(|metadata| metadata.image_input)
-            .filter(|known| !known.value)
-            .map(|known| known.source.label().to_string())
-            .unwrap_or_else(|| "turned off in the settings".to_string())
     }
 
     /// Sends the session's status to the chat, beside the update being
@@ -200,13 +156,14 @@ impl AgentBridge {
             return;
         };
         self.send_session_status();
-        self.spawn(move |agent| async move {
-            let permission_mode = agent
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let permission_mode = backend
                 .settings_view()
                 .await
                 .ok()
                 .map(|view| view.settings.permission_mode);
-            let goal = agent.goal(session_id).await.ok().flatten();
+            let goal = backend.goal(session_id).await.ok().flatten();
             Ok(Some(AgentReply::StatusLoaded {
                 session_id,
                 permission_mode,
@@ -237,35 +194,3 @@ impl AgentBridge {
         self.session_status()
     }
 }
-
-/// The branch checked out in the Git repository `directory` is in (a short
-/// commit when detached), read from its `HEAD` file: no process is started.
-pub(crate) fn git_branch(directory: &Path) -> Option<String> {
-    let git_dir = directory.ancestors().find_map(git_dir)?;
-    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
-    let head = head.trim();
-    match head.strip_prefix("ref: ") {
-        Some(reference) => Some(
-            reference
-                .strip_prefix("refs/heads/")
-                .unwrap_or(reference)
-                .to_string(),
-        ),
-        None => Some(head.chars().take(7).collect()).filter(|short: &String| !short.is_empty()),
-    }
-}
-
-/// The Git directory of a repository rooted at `directory`: `.git`, or the
-/// one a `.git` file names (a worktree's, a submodule's).
-fn git_dir(directory: &Path) -> Option<PathBuf> {
-    let dot_git = directory.join(".git");
-    if dot_git.is_dir() {
-        return Some(dot_git);
-    }
-    let pointer = std::fs::read_to_string(&dot_git).ok()?;
-    let target = pointer.trim().strip_prefix("gitdir:")?.trim();
-    Some(directory.join(target))
-}
-
-#[cfg(test)]
-mod tests;

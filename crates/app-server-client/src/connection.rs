@@ -358,6 +358,8 @@ pub(crate) async fn request(
         method,
         protocol::method::METHOD_SESSION_COMPACT
             | protocol::method::METHOD_SESSION_RECAP
+            | protocol::method::METHOD_ADVISOR_CONSULT
+            | protocol::method::METHOD_SESSION_TITLE_SUGGEST
             | protocol::method::METHOD_REVIEW_START
             | protocol::method::METHOD_REVIEW_CANCEL
     ) || (method == protocol::method::METHOD_SESSION_SHELL

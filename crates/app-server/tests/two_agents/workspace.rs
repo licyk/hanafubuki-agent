@@ -55,6 +55,17 @@ async fn review_reads_session_branches_and_a_new_controller_can_cancel_it() {
     assert_eq!(drive(&first, session, "begin").await, "Ready.");
     let targets: AgentReviewTargets =
         serde_json::from_value(first.review_targets(session).await.unwrap()).unwrap();
+    let status: hanafubuki_agent::AgentSessionStatusView = first
+        .request(
+            hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_STATUS_VIEW,
+            &SessionIdParams {
+                session_id: session,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(status.git_branch.as_deref(), Some("peer-review"));
+    assert_eq!(status.session.id.value(), session);
     assert_eq!(targets.current_branch.as_deref(), Some("peer-review"));
     assert_eq!(targets.commits[0].subject, "Only on the server");
 

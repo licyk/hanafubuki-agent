@@ -68,6 +68,8 @@ pub use provider::{
     AgentProviderRegistrySnapshot, AgentProviderWriteRequest, AgentSessionModelSelectionRequest,
     AgentSessionReasoningEffortRequest,
 };
+mod session_status;
+pub use session_status::AgentSessionStatusView;
 mod sessions;
 pub use sessions::AgentEditFromTurn;
 mod settings;

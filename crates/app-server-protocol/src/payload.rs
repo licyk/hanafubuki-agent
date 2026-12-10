@@ -775,3 +775,16 @@ pub struct ToolDisplayParams {
     pub turn_id: Option<u64>,
     pub call_id: String,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvisorConsultParams {
+    pub session_id: u64,
+    pub question: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvisorActiveParams {
+    pub session_id: u64,
+    pub active: bool,
+}

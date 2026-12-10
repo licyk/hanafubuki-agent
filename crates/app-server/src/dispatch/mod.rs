@@ -178,6 +178,11 @@ impl AppServer {
             return;
         }
         let answer = match method.as_str() {
+            method::METHOD_ADVISOR_CONSULT
+            | method::METHOD_ADVISOR_ACTIVE
+            | method::METHOD_SESSION_TITLE_SUGGEST => {
+                self.session_feature(id.clone(), &method, params)
+            }
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
             method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
             method::METHOD_FS_DIFF => self.workspace_diff(id.clone(), params),
@@ -281,6 +286,15 @@ impl AppServer {
             method::METHOD_MEMORY_CONTRIBUTION => self.memory_contribution(params),
             method::METHOD_MEMORY_SET_CONTRIBUTION => self.memory_set_contribution(params),
             method::METHOD_MEMORY_RESET => self.memory_reset(params),
+            method::METHOD_SESSION_STATUS_VIEW => {
+                let p: SessionIdParams = decode(params)?;
+                let id = self.interaction_session(p.session_id)?;
+                to_value(
+                    self.agent
+                        .session_status_view(id)
+                        .map_err(|e| RpcError::internal(e.to_string()))?,
+                )
+            }
             method::METHOD_SESSION_LIVE => to_value(self.agent.live_session_summaries()),
             method::METHOD_SESSION_LIST => self.list(params),
             method::METHOD_SESSION_FORK => self.fork(params),

@@ -226,9 +226,10 @@ impl SessionReply {
 impl AgentBridge {
     fn consult_advisor(&self, question: String) -> Result<Option<TurnUpdate>, String> {
         let id = self.current_id()?;
-        self.spawn_session_call("advisor-manual", move |agent| async move {
-            let answer = agent
-                .consult_advisor(id, question, Default::default())
+        let backend = self.backend.clone();
+        self.spawn_session_call("advisor-manual", move |_| async move {
+            let answer = backend
+                .consult_advisor(id, question)
                 .await
                 .map_err(|e| e.to_string())?;
             let usage = answer
@@ -251,10 +252,11 @@ impl AgentBridge {
 
     fn activate_advisor(&self, active: bool) -> Result<Option<TurnUpdate>, String> {
         let id = self.current_id()?;
+        let backend = self.backend.clone();
         self.spawn_session_call(
             if active { "advisor" } else { "advisor-off" },
-            move |agent| async move {
-                agent
+            move |_| async move {
+                backend
                     .set_advisor_active(id, active)
                     .await
                     .map_err(|e| e.to_string())?;
@@ -284,29 +286,29 @@ impl AgentBridge {
             SessionCall::RenamePrompt => {
                 let session = self.current()?;
                 let title = session.title.map(|title| title.value);
-                self.spawn_session_call("rename", move |agent| async move {
+                let backend = self.backend.clone();
+                self.spawn_session_call("rename", move |_| async move {
                     // Without a suggestion (the feature is off, the
                     // conversation is empty) the prompt goes on without one.
-                    let suggestion = agent.suggest_session_title(session.id).await.ok();
+                    let suggestion = backend.suggest_title(session.id).await.ok();
                     Ok(SessionReply::TitleSuggestion(suggestion))
                 });
                 reply(SessionReply::Title(title))
             }
             SessionCall::Rename(title) => {
                 let session = self.current()?;
-                let sink = self.sink();
-                let renamed = self
-                    .agent
-                    .rename_session(
-                        AgentSessionTitleRenameRequest {
+                let backend = self.backend.clone();
+                let renamed = super::workspace::block_on_backend(&self.agent, move || async move {
+                    backend
+                        .rename_session(AgentSessionTitleRenameRequest {
                             session_id: session.id,
                             generation: session.generation,
                             revision: session.revision,
                             title,
-                        },
-                        &*sink,
-                    )
-                    .map_err(|error| format!("the session was not renamed: {error}"))?;
+                        })
+                        .await
+                })
+                .map_err(|error| format!("the session was not renamed: {error}"))?;
                 let title = renamed.title.map(|title| title.value).unwrap_or_default();
                 reply(SessionReply::Renamed(title))
             }
@@ -369,8 +371,7 @@ impl AgentBridge {
             }
             SessionCall::AdvisorStats => {
                 let backend = self.backend.clone();
-                self.spawn_session_call("advisor-stats", move |agent| async move {
-                    let _ = &agent;
+                self.spawn_session_call("advisor-stats", move |_| async move {
                     let s = backend.advisor_stats().await?;
                     Ok(SessionReply::AdvisorMessage(format!("{} retained outcomes\nAdoption: {}\nValidation: {}\nUnreadable records: {}",s.total,serde_json::json!(s.adoption),serde_json::json!(s.validation),s.malformed)))
                 });
