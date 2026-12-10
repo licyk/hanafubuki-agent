@@ -11,6 +11,8 @@
 //! selects an agent without closing the side conversation.
 
 mod agents;
+pub(in crate::app) use agents::now_millis;
+mod center_dock;
 mod child;
 mod keys;
 mod pane_motion;
@@ -201,6 +203,7 @@ pub(super) struct Workspace {
     /// The parked conversation whose event is being handled.
     handling: Option<Focus>,
     agents: Option<AgentsCenter>,
+    pub(in crate::app) center_dock: center_dock::CenterDock,
     pub(super) tasks: Option<crate::tasks::Tasks>,
     /// The command center's reads, while it is open.
     agents_reads: Option<CenterReader>,
@@ -210,6 +213,11 @@ pub(super) struct Workspace {
 }
 
 impl Workspace {
+    pub(in crate::app) fn finish_center_slide(&mut self) {
+        self.agents = None;
+        self.agents_reads = None;
+    }
+
     /// The settings center, when it is open.
     #[cfg(test)]
     pub(crate) fn settings(&self) -> Option<&SettingsCenter> {
@@ -229,7 +237,7 @@ impl Workspace {
     }
 
     pub(super) fn agents_open(&self) -> bool {
-        self.agents.is_some()
+        self.center_dock.open
     }
 
     pub(super) fn agents_mut(&mut self) -> Option<&mut AgentsCenter> {

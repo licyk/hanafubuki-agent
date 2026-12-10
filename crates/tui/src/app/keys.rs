@@ -45,7 +45,7 @@ impl App {
         if self.handle_settings_paste(&text)
             || (self.overlay.is_none()
                 && self.resume_picker.is_none()
-                && !self.workspace.agents_open()
+                && !self.workspace.center_dock.focused
                 && self.sidebar_paste(&text))
         {
             return;
@@ -54,7 +54,7 @@ impl App {
         let to_search = match self.overlay.as_mut() {
             Some(Overlay::Transcript(transcript)) => transcript.handle_paste(&text),
             Some(Overlay::Static(_)) => false,
-            None if self.workspace.agents_open() => self
+            None if self.workspace.center_dock.focused => self
                 .workspace
                 .agents_mut()
                 .is_some_and(|center| center.paste(&text)),
@@ -89,10 +89,14 @@ impl App {
         if self.resume_picker.is_some() {
             return self.handle_picker_key(tui, key);
         }
+        if self.handle_settings_key(tui, key) {
+            return true;
+        }
         if let Some(takes_text) = self
             .workspace
             .agents_mut()
             .map(|center| center.takes_text())
+            .filter(|_| self.workspace.center_dock.focused && self.overlay.is_none())
         {
             let contexts: &[Context] = if takes_text { &[] } else { &AGENTS };
             return match self.feed_chord(key, contexts) {
@@ -100,9 +104,7 @@ impl App {
                 None => true,
             };
         }
-        if self.handle_settings_key(tui, key) {
-            return true;
-        }
+
         let contexts: &[Context] = if self.overlay.is_some() {
             &PAGER
         } else if self.workspace.sidebar.owns_input() {

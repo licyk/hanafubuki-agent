@@ -107,10 +107,20 @@ impl App {
         let notice = self.copy_notice.as_ref().map(|(notice, _)| notice.clone());
         let leader = self.chords.leader_pending();
         // The side pane slides to where it should be, a frame at a time.
+        let screen = Rect::new(0, 0, size.width, size.height);
+        let (conversation, center_sliding) =
+            self.workspace.center_dock.layout(screen, Instant::now());
+        let dock = &self.workspace.center_dock;
+        let center_area = dock.area;
+        let center_divider = dock.divider;
+        let center_focused = dock.focused;
+        if !dock.open && !center_sliding && self.workspace.agents_mut().is_some() {
+            self.workspace.finish_center_slide();
+        }
         let (fraction, sliding) = self
             .workspace
-            .advance_pane_motion(size.width, Instant::now());
-        if sliding {
+            .advance_pane_motion(conversation.width, Instant::now());
+        if sliding || center_sliding {
             self.schedule_frame(Instant::now() + crate::app::workspace::SLIDE_FRAME);
         }
         if self.workspace.side_pane_open() || !sliding {
@@ -121,9 +131,7 @@ impl App {
                 return self.draw_scrollback(tui);
             }
         }
-        let layout =
-            self.workspace
-                .pane_layout(Rect::new(0, 0, size.width, size.height), leader, fraction);
+        let layout = self.workspace.pane_layout(conversation, leader, fraction);
         let width = layout.focused.width;
         // Browsing's hints take the view's footer row when it has none.
         let browsing = self
@@ -143,7 +151,7 @@ impl App {
                 .or_else(|| browsing.clone().map(|line| vec![line])),
         );
         let chat_widget = &mut self.chat_widget;
-        let (sidebar, parked, closing_pane) = self.workspace.sidebar_frame_parts();
+        let (sidebar, parked, closing_pane, center) = self.workspace.sidebar_frame_parts();
         let mut passive = layout.passive.zip(parked);
         let passive_animating = passive.as_mut().is_some_and(|(area, parked)| {
             let view = &mut parked.transcript_view;
@@ -153,6 +161,7 @@ impl App {
                 || (view.is_following() && parked.chat_widget.has_live_entries())
         });
         let mut footer_rows = 0;
+        let mut center_toggle = Rect::default();
         tui.draw(u16::MAX, |frame| {
             let buf = frame.buffer_mut();
             let painted = paint_pane(
@@ -184,16 +193,33 @@ impl App {
                 }
             }
             super::workspace::paint_chrome(buf, &layout, dragging);
-            frame.sidebar_image = sidebar.paint(&layout, buf);
+            let sidebar_image = sidebar.paint(&layout, buf);
+            if let Some(center) = center.filter(|_| !center_area.is_empty()) {
+                center.render(center_area, buf, super::workspace::now_millis());
+                for y in center_divider.y..center_divider.bottom() {
+                    if center_divider.width > 0 {
+                        buf[(center_divider.x, y)].set_symbol("│");
+                    }
+                }
+                center_toggle =
+                    Rect::new(center_area.x, center_area.y, center_area.width.min(2), 1);
+                "‹".bold().render(center_toggle, buf);
+            } else if let Some(rect) = painted.center_toggle {
+                center_toggle = rect;
+                "☰".dim().render(rect, buf);
+            }
+            frame.sidebar_image = sidebar_image;
             let cursor = if sidebar.owns_input() {
                 sidebar.document_cursor().map(|pos| (pos.x, pos.y))
             } else {
                 painted.cursor
             };
-            if let Some((x, y)) = cursor.filter(|_| layout.hud.is_none()) {
+            if let Some((x, y)) = cursor.filter(|_| layout.hud.is_none() && !center_focused) {
                 frame.set_cursor_position((x, y));
             }
         })?;
+        self.workspace.center_dock.toggle = center_toggle;
+        self.run_center_jobs();
         if layout.panel.is_some() {
             self.refresh_visible_side_prompts();
         }
@@ -238,6 +264,7 @@ struct PanePaint<'a> {
 /// What a painted pane leaves: the composer's cursor, and the footer rows
 /// it drew.
 struct Painted {
+    center_toggle: Option<Rect>,
     cursor: Option<(u16, u16)>,
     footer_rows: usize,
 }
@@ -274,6 +301,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     } = pane;
     if area.is_empty() {
         return Painted {
+            center_toggle: None,
             cursor: None,
             footer_rows: 0,
         };
@@ -316,6 +344,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
         .then(|| Rect::new(area.x, chat_area.y, width, 1));
     // A copy's notice takes the row from the follow control while it lasts.
     view.render_follow_control(gap.filter(|_| notice.is_none()), buf);
+    let notice_free = notice.is_none();
     if let (Some(gap), Some(notice)) = (gap, notice) {
         Line::from(notice).dim().render(gap, buf);
     }
@@ -333,6 +362,9 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
         }
     }
     Painted {
+        center_toggle: gap
+            .filter(|_| notice_free)
+            .map(|r| Rect::new(r.x, r.y, 1, 1)),
         cursor,
         footer_rows,
     }
@@ -387,6 +419,7 @@ fn paint_agent_reader(
     view.render(body, buf, cells);
     Paragraph::new(lines).render(footer_area, buf);
     Painted {
+        center_toggle: None,
         cursor: cursor_column
             .filter(|_| height > 0)
             .map(|col| (area.x + col, footer_area.y)),

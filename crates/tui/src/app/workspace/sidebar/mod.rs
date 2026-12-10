@@ -99,11 +99,13 @@ impl Workspace {
         &mut Sidebar,
         Option<&mut Parked>,
         Option<&super::PaneSnapshot>,
+        Option<&mut crate::agents_center::AgentsCenter>,
     ) {
         (
             &mut self.sidebar,
             self.second.as_mut().map(|second| &mut second.parked),
             self.closing_pane.as_ref(),
+            self.agents.as_mut(),
         )
     }
 

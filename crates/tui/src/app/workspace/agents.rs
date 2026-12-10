@@ -36,10 +36,22 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) {
+        if self.workspace.center_dock.focused {
+            self.close_agents_center(tui);
+            return;
+        }
+        if !self.mode.is_owned()
+            && self.chat_widget.preferences().alternate_screen
+                != hanafubuki_agent_settings_types::AgentAlternateScreen::Never
+        {
+            self.enter_alt_screen(tui, true);
+        }
+        self.workspace.center_dock.open = true;
+        self.workspace.center_dock.focused = true;
+        self.schedule_frame(Instant::now());
         if self.workspace.agents.is_some() {
             return;
         }
-        self.enter_alt_screen(tui, true);
         // What the session shown changed so far, you saw.
         self.workspace.shown = None;
         self.note_shown();
@@ -61,6 +73,17 @@ impl App {
         let Some(center) = self.workspace.agents.as_mut() else {
             return false;
         };
+        if crate::keymap::matches(crate::keymap::Action::OpenAgents, &key) {
+            self.close_agents_center(tui);
+            return true;
+        }
+        if self.mode.is_owned()
+            && crate::keymap::matches(crate::keymap::Action::FocusPaneRight, &key)
+        {
+            self.workspace.center_dock.focused = false;
+            self.schedule_frame(Instant::now());
+            return true;
+        }
         let action = center.handle_key(key);
         if let Some(action) = action {
             self.run_center_action(tui, action);
@@ -76,6 +99,49 @@ impl App {
         tui: &mut Tui<B>,
         mouse: MouseEvent,
     ) -> bool {
+        use ratatui::{
+            crossterm::event::{MouseButton, MouseEventKind},
+            layout::Position,
+        };
+        let pos = Position::new(mouse.column, mouse.row);
+        if self.overlay.is_some() || self.workspace.settings_open() {
+            return false;
+        }
+        let dock = &mut self.workspace.center_dock;
+        let down = mouse.kind == MouseEventKind::Down(MouseButton::Left);
+        if self.mode.is_owned() {
+            if down && dock.toggle.contains(pos) {
+                if dock.open {
+                    self.close_agents_center(tui)
+                } else {
+                    self.open_agents_center(tui)
+                }
+                return true;
+            }
+            if down && dock.open && dock.divider.contains(pos) {
+                dock.dragging = true;
+                return true;
+            }
+            if dock.dragging {
+                match mouse.kind {
+                    MouseEventKind::Drag(MouseButton::Left) => dock.preferred = Some(mouse.column),
+                    MouseEventKind::Up(MouseButton::Left) => dock.dragging = false,
+                    _ => {}
+                }
+                self.schedule_frame(Instant::now());
+                return true;
+            }
+            if !dock.open || !dock.area.contains(pos) {
+                if down && dock.focused {
+                    dock.focused = false;
+                    self.schedule_frame(Instant::now());
+                }
+                return false;
+            }
+            if down {
+                dock.focused = true;
+            }
+        }
         let Some(center) = self.workspace.agents.as_mut() else {
             return false;
         };
@@ -144,6 +210,9 @@ impl App {
         let Some(center) = self.workspace.agents.as_mut() else {
             return Ok(false);
         };
+        if self.mode.is_owned() {
+            return Ok(false);
+        }
         let now = now_millis();
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
@@ -155,7 +224,7 @@ impl App {
     }
 
     /// Hands the reads the center needs to its thread.
-    fn run_center_jobs(&mut self) {
+    pub(in crate::app) fn run_center_jobs(&mut self) {
         let workspace = &mut self.workspace;
         let (Some(center), Some(reads)) = (workspace.agents.as_mut(), &workspace.agents_reads)
         else {
@@ -254,9 +323,15 @@ impl App {
     }
 
     fn close_agents_center<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
-        self.workspace.agents = None;
-        self.workspace.agents_reads = None;
-        self.leave_alt_screen(tui);
+        self.workspace.center_dock.open = false;
+        self.workspace.center_dock.focused = false;
+        self.workspace.center_dock.dragging = false;
+        if !self.mode.is_owned() {
+            self.workspace.agents = None;
+            self.workspace.agents_reads = None;
+            self.leave_alt_screen(tui);
+        }
+        self.schedule_frame(Instant::now());
     }
 
     /// A change the center made itself is no news: a session seen before
@@ -401,7 +476,7 @@ impl App {
     }
 }
 
-fn now_millis() -> u128 {
+pub(in crate::app) fn now_millis() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis())

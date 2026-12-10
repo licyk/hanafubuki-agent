@@ -29,7 +29,7 @@ use crate::keymap::{self, Action};
 use crate::text_formatting::{center_truncate_path, truncate_text};
 
 /// The width from which the status and updated columns are shown.
-const METADATA_FROM: u16 = 56;
+const METADATA_FROM: u16 = 57;
 const STATUS_WIDTH: u16 = 11;
 const UPDATED_WIDTH: u16 = 9;
 /// The marker, the status dot and their spaces.
@@ -39,6 +39,7 @@ const GUTTER: u16 = 4;
 enum Entry {
     Heading(usize),
     Row(usize),
+    Context(usize),
     Gap,
 }
 
@@ -225,7 +226,7 @@ impl AgentsCenter {
             .right_aligned()
             .render(updated, buf);
 
-        let entries = entries(&rows);
+        let entries = entries(&rows, list.width < METADATA_FROM && list.height > 1);
         let height = usize::from(list.height);
         self.view_rows = (height > 0).then_some(height);
         let selected = self.selected_index(&rows);
@@ -244,6 +245,13 @@ impl AgentsCenter {
             let y = list.y + u16::try_from(offset).unwrap_or(0);
             let line = Rect::new(list.x, y, list.width, 1);
             match entry {
+                Entry::Context(index) => {
+                    let row = &rows[*index];
+                    let branch = row.summary.branch.as_deref().unwrap_or("");
+                    Line::from(format!("    {}  {branch}", row.status.label()).dim())
+                        .render(line, buf);
+                    self.layout.rows.push((line, row.summary.session_id));
+                }
                 Entry::Gap => {}
                 Entry::Heading(index) => {
                     let heading = &rows[*index].heading;
@@ -304,7 +312,7 @@ impl AgentsCenter {
 }
 
 /// The rows under their headings, a blank line between two headings.
-fn entries(rows: &[Row]) -> Vec<Entry> {
+fn entries(rows: &[Row], narrow: bool) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         let first = index == 0 || rows[index - 1].heading != row.heading;
@@ -315,6 +323,9 @@ fn entries(rows: &[Row]) -> Vec<Entry> {
             entries.push(Entry::Heading(index));
         }
         entries.push(Entry::Row(index));
+        if narrow {
+            entries.push(Entry::Context(index));
+        }
     }
     entries
 }
