@@ -108,7 +108,7 @@ impl PresetsMenu {
             }
             Err(error) => {
                 let cell = history_cell::new_error_event(format!("Preset {slot}: {error}"));
-                tx.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+                tx.send(AppEvent::CommandReport("presets", Box::new(cell)));
                 MenuKey::Handled
             }
         }

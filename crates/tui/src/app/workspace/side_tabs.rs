@@ -197,7 +197,8 @@ impl App {
             self.open_sidebar(tui);
             self.workspace.sidebar.notice = Some(error);
         } else {
-            self.chat_widget.add_error_message(error);
+            self.chat_widget
+                .show_result("side", crate::history_cell::new_error_event(error));
         }
     }
 
@@ -270,9 +271,11 @@ impl App {
         self.workspace.closing_tabs.remove(&id);
         if let Err(error) = result {
             if self.workspace.sidebar.closing.remove(&id) {
-                self.workspace.sidebar.notice = Some(error.clone());
+                self.workspace.sidebar.notice = Some(error);
+            } else {
+                self.chat_widget
+                    .show_result("close", crate::history_cell::new_error_event(error));
             }
-            self.chat_widget.add_error_message(error);
             return;
         }
         let visible_here = self.side_tabs().any(|tab| tab.session == id)
@@ -292,8 +295,10 @@ impl App {
             self.workspace.saved_chats.retain(|(saved, _)| *saved != id);
         }
         self.request_sidebar_sessions();
-        self.chat_widget
-            .add_info_message("Side conversation closed.".into());
+        self.chat_widget.show_result(
+            "close",
+            crate::history_cell::new_info_event("Side conversation closed.".into(), None),
+        );
         self.sidebar_tab_closed(tui, id);
     }
 }

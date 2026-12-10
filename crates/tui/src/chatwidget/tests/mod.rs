@@ -552,7 +552,9 @@ fn raw_takes_on_off_or_nothing_and_says_how_it_is_used() {
         );
     }
     chat.dispatch_command(command("raw"), "sideways".to_string());
-    assert_eq!(drain(&events).0, vec!["■ Usage: /raw [on|off]"]);
+    assert!(
+        matches!(other_events(&events).as_slice(), [AppEvent::CommandReport("raw", cell)] if cell_text(cell.as_ref()) == "■ Usage: /raw [on|off]")
+    );
 }
 
 #[test]

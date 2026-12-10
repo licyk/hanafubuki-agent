@@ -27,7 +27,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
         "off" => Some(false),
         _ => {
             let usage = history_cell::new_error_event(USAGE.to_string());
-            context.send(AppEvent::InsertHistoryCell(Box::new(usage)));
+            context.show_result(usage);
             return;
         }
     };

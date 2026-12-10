@@ -182,11 +182,12 @@ fn budget(context: &mut CommandContext<'_>, goal: AgentGoal) {
                     time_budget_seconds,
                 },
             ),
-            None => tx.send(AppEvent::InsertHistoryCell(Box::new(
-                history_cell::new_error_event(format!(
+            None => tx.send(AppEvent::CommandReport(
+                "goal",
+                Box::new(history_cell::new_error_event(format!(
                     "/goal: `{count}` is not a number of tokens"
-                )),
-            ))),
+                ))),
+            )),
         }),
     );
     if let Some(tokens) = goal.token_budget {

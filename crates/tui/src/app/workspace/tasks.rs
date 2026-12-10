@@ -17,8 +17,12 @@ impl App {
         match event {
             TasksEvent::Open(section) => {
                 let Some(root) = self.main_session_id() else {
-                    self.chat_widget
-                        .add_error_message("Start a conversation before opening /tasks.".into());
+                    self.chat_widget.show_result(
+                        "tasks",
+                        crate::history_cell::new_error_event(
+                            "Start a conversation before opening /tasks.".into(),
+                        ),
+                    );
                     return;
                 };
                 self.enter_alt_screen(tui, true);

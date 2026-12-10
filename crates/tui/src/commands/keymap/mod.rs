@@ -159,7 +159,7 @@ fn change_item(name: String, action: Action, bindings: Option<Vec<Binding>>) -> 
         actions: vec![Box::new(move |tx: &AppEventSender| {
             if let Err(error) = save(tx, action, bindings.clone()) {
                 let cell = history_cell::new_error_event(format!("/keymap: {error}"));
-                tx.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+                tx.send(AppEvent::CommandReport("keymap", Box::new(cell)));
             }
         })],
         dismiss_on_select: true,

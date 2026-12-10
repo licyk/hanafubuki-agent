@@ -58,9 +58,12 @@ impl App {
         let opened = match self.main_bridge().open_child(child) {
             Ok(opened) => opened,
             Err(error) => {
-                return self
-                    .chat_widget
-                    .add_error_message(format!("The subagent was not shown: {error}"))
+                return self.chat_widget.show_result(
+                    "subagents",
+                    crate::history_cell::new_error_event(format!(
+                        "The subagent was not shown: {error}"
+                    )),
+                )
             }
         };
         self.leave_child(tui);

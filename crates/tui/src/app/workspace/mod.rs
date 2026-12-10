@@ -440,7 +440,9 @@ impl App {
         }
         match self.main_bridge().open_side(message, false) {
             Ok(()) => self.workspace.opening_side = true,
-            Err(error) => self.chat_widget.add_error_message(error),
+            Err(error) => self
+                .chat_widget
+                .show_result("side", crate::history_cell::new_error_event(error)),
         }
     }
 
@@ -560,8 +562,13 @@ impl App {
         } else if self.workspace.child.is_some() {
             self.leave_child(tui);
         } else {
-            self.chat_widget
-                .add_info_message("No side conversation is open.".to_string());
+            self.chat_widget.show_result(
+                "close",
+                crate::history_cell::new_info_event(
+                    "No side conversation is open.".to_string(),
+                    None,
+                ),
+            );
         }
     }
 
