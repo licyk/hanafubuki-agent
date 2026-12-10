@@ -54,12 +54,6 @@ reason = "The remote backend's whole trait implementation, beside the id mapping
 # length is: one arm a command, in the order the command table lists them. A
 # split would need a second dispatch to choose between the halves.
 [[exceptions]]
-path = "crates/tui/src/agent_bridge/commands.rs"
-function = "AgentBridge::run_command"
-ceiling = 203
-reason = "An exhaustive dispatch over the interface's commands; one arm each, no catch-all."
-
-[[exceptions]]
 path = "crates/tui/src/agent_bridge/sessions.rs"
 function = "AgentBridge::run_session_call"
 ceiling = 202

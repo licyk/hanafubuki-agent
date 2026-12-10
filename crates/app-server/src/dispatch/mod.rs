@@ -155,6 +155,28 @@ impl AppServer {
             }
             Frame::Response { .. } => return,
         };
+        if method == method::METHOD_PROVIDERS_MODELS {
+            let agent = self.agent.clone();
+            let outbound = self.outbound.clone();
+            tokio::spawn(async move {
+                let result =
+                    match decode::<hanafubuki_agent::AgentProviderModelCatalogRequest>(params) {
+                        Ok(request) => agent
+                            .list_provider_models(request)
+                            .await
+                            .map_err(RpcError::internal)
+                            .and_then(to_value),
+                        Err(error) => Err(error),
+                    };
+                if let Some(outbound) = outbound {
+                    let _ = outbound.send(match result {
+                        Ok(value) => Frame::response(id, value),
+                        Err(error) => Frame::error(id, error),
+                    });
+                }
+            });
+            return;
+        }
         if method == method::METHOD_SESSION_SHELL {
             if let Err(error) = self.shell(id.clone(), params) {
                 if let Some(outbound) = &self.outbound {
@@ -210,6 +232,16 @@ impl AppServer {
             method::METHOD_SESSION_SET_SANDBOX_MODE => self.set_sandbox_mode(params),
             method::METHOD_SESSION_PERMISSION_MODES => self.permission_modes(params).await,
             method::METHOD_PERMISSIONS_APPROVE => self.approve_denial(params),
+            method::METHOD_MODEL_FORGET => {
+                let params: hanafubuki_agent_app_server_protocol::payload::ModelForgetParams =
+                    decode(params)?;
+                to_value(
+                    self.agent
+                        .forget_learned_model_facts(&params.provider_id, params.model.as_deref())
+                        .await
+                        .map_err(RpcError::internal)?,
+                )
+            }
             method::METHOD_PROVIDERS_REGISTRY => self.providers_registry().await,
             method::METHOD_MODEL_METADATA => self.model_metadata(params).await,
             method::METHOD_ROLES_LIST => self.roles(),
@@ -321,16 +353,25 @@ impl AppServer {
     async fn set_model(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetModelParams = decode(params)?;
         let session_id = self.known(params.session_id)?;
-        let current = self
-            .agent
-            .snapshot(session_id)
-            .map_err(|error| RpcError::internal(error.to_string()))?;
+        let (generation, revision) = match params.expected {
+            Some(version) => (
+                hanafubuki_agent::AgentGeneration::new(version.generation),
+                hanafubuki_agent::AgentRevision::new(version.revision),
+            ),
+            None => {
+                let current = self
+                    .agent
+                    .snapshot(session_id)
+                    .map_err(|error| RpcError::internal(error.to_string()))?;
+                (current.generation, current.revision)
+            }
+        };
         let snapshot = self
             .agent
             .set_session_model(hanafubuki_agent::AgentSessionModelSelectionRequest {
                 session_id,
-                generation: current.generation,
-                revision: current.revision,
+                generation,
+                revision,
                 provider_id: params.provider_id,
                 model: params.model,
             })

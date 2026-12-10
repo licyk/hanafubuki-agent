@@ -41,9 +41,18 @@ async fn served(name: &str, answers: &[&str]) -> Served {
 }
 
 async fn serve_responses(name: &str, responses: Vec<(Vec<u8>, Duration)>) -> Served {
+    serve_configured(name, responses, |_| {}).await
+}
+
+async fn serve_configured(
+    name: &str,
+    responses: Vec<(Vec<u8>, Duration)>,
+    configure: impl FnOnce(&hanafubuki_agent::AgentConfig),
+) -> Served {
     let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
     let (service, _paths, _config) = service_with_host(name, test_host, |_, config| {
         configure_test_provider(config, &model.base_url, None);
+        configure(config);
         config.set_plugin_disabled("titles", true).unwrap();
         config.set_plugin_disabled("remote", true).unwrap();
     });
@@ -609,6 +618,67 @@ async fn a_chunked_image_is_stored_and_sent_by_the_served_session() {
         .requests()
         .iter()
         .any(|req| String::from_utf8_lossy(&req.body).contains("data:image/")));
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_providers_uses_the_selected_server_model_and_rejects_stale_writes() {
+    use hanafubuki_agent::test_support::{add_test_provider, FakeListing, FakeServer};
+    use hanafubuki_agent_app_server_protocol::{method, payload::*};
+    let other = FakeServer::with_listings(
+        vec![(
+            assistant_events("The answer is from the second provider."),
+            Duration::ZERO,
+        )],
+        vec![FakeListing::ok(r#"{"data":[{"id":"fixture-model"}]}"#)],
+    )
+    .await;
+    let server = serve_configured("app-server-model-selection", vec![], |config| {
+        add_test_provider(config, "other", "Other", &other.base_url);
+    })
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let id = client.create_session(None, None).await.unwrap();
+    let catalog: Vec<hanafubuki_agent::AgentProviderModelCatalogResult> = client
+        .request(
+            method::METHOD_PROVIDERS_MODELS,
+            &ProviderModelsParams {
+                provider_ids: Some(vec!["other".into()]),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(catalog.len(), 1);
+    assert_eq!(catalog[0].provider_id, "other");
+    assert_eq!(catalog[0].models[0].entry.id, "fixture-model");
+    let before = &client.resume(id).await.unwrap()["snapshot"];
+    let mut params = SessionSetModelParams {
+        expected: Some(SessionVersion {
+            generation: before["generation"].as_u64().unwrap(),
+            revision: before["revision"].as_u64().unwrap(),
+        }),
+        session_id: id,
+        provider_id: "other".into(),
+        model: "fixture-model".into(),
+    };
+    let selected: hanafubuki_agent::AgentSessionRuntimeSnapshot = client
+        .request(method::METHOD_SESSION_SET_MODEL, &params)
+        .await
+        .unwrap();
+    assert_eq!(selected.selected_model().provider_id, "other");
+    params.provider_id = "provider-1".into();
+    assert!(client
+        .request::<_, serde_json::Value>(method::METHOD_SESSION_SET_MODEL, &params)
+        .await
+        .is_err());
+    assert!(drive(&client, id, "Which provider?")
+        .await
+        .contains("The answer is from the second provider."));
+    assert_eq!(other.requests.lock().unwrap().len(), 1);
+    assert!(server._model.requests.lock().unwrap().is_empty());
     client.disconnect();
     server.listening.stop();
     shutdown_service(server.service).await;

@@ -56,6 +56,7 @@ impl AgentBackend for Local {
 
     fn set_session_model(
         &self,
+        provider_id: String,
         session: AgentSessionRuntimeSnapshot,
         model: String,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
@@ -65,7 +66,7 @@ impl AgentBackend for Local {
                     session_id: session.id,
                     generation: session.generation,
                     revision: session.revision,
-                    provider_id: session.provider_id,
+                    provider_id,
                     model,
                 })
                 .await
@@ -412,6 +413,27 @@ impl AgentBackend for Local {
             .agent
             .resolve_user_input(session_id, turn_id, generation, request_id, answers);
         Box::pin(async move { result.map(|_| ()) })
+    }
+
+    fn provider_models(
+        &self,
+        provider_ids: Option<Vec<String>>,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentProviderModelCatalogResult>> {
+        Box::pin(async move {
+            self.agent
+                .list_provider_models(hanafubuki_agent::AgentProviderModelCatalogRequest {
+                    provider_ids,
+                })
+                .await
+        })
+    }
+
+    fn forget_model(&self, provider_id: String, model: Option<String>) -> BackendFuture<'_, usize> {
+        Box::pin(async move {
+            self.agent
+                .forget_learned_model_facts(&provider_id, model.as_deref())
+                .await
+        })
     }
 
     fn provider_registry(

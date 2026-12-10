@@ -102,15 +102,10 @@ impl AgentBridge {
             } => return Ok(self.list_models(listing, provider_ids)),
             AgentCommand::SetModel { provider_id, model } => {
                 let session = self.current()?;
-                self.spawn(move |agent| async move {
-                    let session = agent
-                        .set_session_model(AgentSessionModelSelectionRequest {
-                            session_id: session.id,
-                            generation: session.generation,
-                            revision: session.revision,
-                            provider_id,
-                            model,
-                        })
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    let session = backend
+                        .set_session_model(provider_id, session, model)
                         .await
                         .map_err(|error| format!("the model was not changed: {error}"))?;
                     Ok(Some(AgentReply::Update(Box::new(
@@ -120,9 +115,10 @@ impl AgentBridge {
             }
             AgentCommand::ForgetLearnedModelFacts => {
                 let session = self.current()?.selected_model();
-                self.spawn(move |agent| async move {
-                    let forgotten = agent
-                        .forget_learned_model_facts(&session.provider_id, Some(&session.model))
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    let forgotten = backend
+                        .forget_model(session.provider_id, Some(session.model.clone()))
                         .await
                         .map_err(|error| format!("nothing was forgotten: {error}"))?;
                     Ok(Some(AgentReply::Update(Box::new(
@@ -692,7 +688,7 @@ async fn new_session(
         .map_err(|error| format!("the session was not created: {error}"))?;
     match model {
         Some(model) => backend
-            .set_session_model(session, model)
+            .set_session_model(session.provider_id.clone(), session, model)
             .await
             .map_err(|error| format!("the model was not set: {error}")),
         _ => Ok(session),

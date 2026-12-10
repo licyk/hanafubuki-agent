@@ -472,12 +472,28 @@ impl AgentBackend for Remote {
 
     fn set_session_model(
         &self,
+        provider_id: String,
         session: AgentSessionRuntimeSnapshot,
         model: String,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
-        let provider = session.provider_id.clone();
+        let expected = Some(
+            hanafubuki_agent_app_server_protocol::payload::SessionVersion {
+                generation: session.generation.value(),
+                revision: session.revision.value(),
+            },
+        );
         self.switched(session, move |service, peer| async move {
-            service.set_session_model(peer, &provider, &model).await
+            service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_SET_MODEL,
+                    &hanafubuki_agent_app_server_protocol::payload::SessionSetModelParams {
+                        session_id: peer,
+                        provider_id,
+                        model,
+                        expected,
+                    },
+                )
+                .await
         })
     }
 
@@ -789,6 +805,36 @@ impl AgentBackend for Remote {
         Box::pin(async move {
             let result = self.service.permission_modes(peer?).await?;
             decode(result)
+        })
+    }
+
+    fn provider_models(
+        &self,
+        provider_ids: Option<Vec<String>>,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentProviderModelCatalogResult>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_PROVIDERS_MODELS,
+                    &hanafubuki_agent_app_server_protocol::payload::ProviderModelsParams {
+                        provider_ids,
+                    },
+                )
+                .await
+        })
+    }
+
+    fn forget_model(&self, provider_id: String, model: Option<String>) -> BackendFuture<'_, usize> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_MODEL_FORGET,
+                    &hanafubuki_agent_app_server_protocol::payload::ModelForgetParams {
+                        provider_id,
+                        model,
+                    },
+                )
+                .await
         })
     }
 

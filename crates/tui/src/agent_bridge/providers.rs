@@ -2,7 +2,7 @@
 //! the Providers and the model policy are written through the settings
 //! catalog.
 
-use hanafubuki_agent::{AgentHandle, AgentListedModel, AgentProviderModelCatalogRequest};
+use hanafubuki_agent::AgentListedModel;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 
@@ -21,8 +21,9 @@ pub(crate) struct ProviderModels {
 
 impl AgentBridge {
     pub(super) fn list_provider_models(&self, provider_id: String) {
-        self.spawn(move |agent| async move {
-            let models = list(&agent, provider_id).await;
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let models = list(backend.as_ref(), provider_id).await;
             Ok(Some(AgentReply::Update(Box::new(
                 TurnUpdate::ProviderModels(models),
             ))))
@@ -30,8 +31,8 @@ impl AgentBridge {
     }
 }
 
-async fn list(agent: &AgentHandle, provider_id: String) -> ProviderModels {
-    let registry = agent.provider_registry_snapshot().await.ok();
+async fn list(agent: &dyn super::backend::AgentBackend, provider_id: String) -> ProviderModels {
+    let registry = agent.provider_registry().await.ok();
     let name = registry
         .as_ref()
         .and_then(|registry| {
@@ -52,9 +53,7 @@ async fn list(agent: &AgentHandle, provider_id: String) -> ProviderModels {
         .await
         .is_ok_and(|view| view.settings.model_metadata.models_dev);
     let result = agent
-        .list_provider_models(AgentProviderModelCatalogRequest {
-            provider_ids: Some(vec![provider_id.clone()]),
-        })
+        .provider_models(Some(vec![provider_id.clone()]))
         .await
         .and_then(|catalogs| {
             let catalog = catalogs

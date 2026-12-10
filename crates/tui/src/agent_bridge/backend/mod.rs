@@ -120,6 +120,7 @@ pub trait AgentBackend: TurnBackend + Send + Sync {
     /// `session` switched to `model` on its own Provider.
     fn set_session_model(
         &self,
+        provider_id: String,
         session: AgentSessionRuntimeSnapshot,
         model: String,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
@@ -295,6 +296,13 @@ pub trait AgentBackend: TurnBackend + Send + Sync {
 
     /// The hooks the Agent's files and plugins declare.
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks>;
+
+    fn provider_models(
+        &self,
+        provider_ids: Option<Vec<String>>,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentProviderModelCatalogResult>>;
+
+    fn forget_model(&self, provider_id: String, model: Option<String>) -> BackendFuture<'_, usize>;
 
     /// Every Provider the driven Agent has configured, which `/model` lists.
     fn provider_registry(

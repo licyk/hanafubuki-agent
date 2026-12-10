@@ -7,9 +7,8 @@
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentImageInputPolicy, AgentProviderModelCatalogRequest,
-    AgentProviderModelCatalogResult, AgentProviderRegistrySnapshot, AgentSessionRuntimeSnapshot,
-    ModelMetadata,
+    AgentImageInputPolicy, AgentProviderModelCatalogResult, AgentProviderRegistrySnapshot,
+    AgentSessionRuntimeSnapshot, ModelMetadata,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -77,12 +76,11 @@ impl AgentBridge {
         // only the session's own model is then missing.
         let session = self.current().ok();
         let tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
         let backend = self.backend.clone();
         self.agent.runtime().handle().spawn(async move {
             let provider_ids = match provider_ids {
                 Some(provider_ids) => provider_ids,
-                None => match start(&agent, &backend, session).await {
+                None => match start(&backend, session).await {
                     Ok(start) => {
                         let provider_ids = start.providers.iter().map(|(id, _)| id.clone());
                         let provider_ids = provider_ids.collect();
@@ -95,11 +93,10 @@ impl AgentBridge {
                     }
                 },
             };
-            let runtime = agent.runtime().handle().clone();
             for provider_id in provider_ids {
-                let (agent, tx) = (agent.clone(), tx.clone());
-                runtime.spawn(async move {
-                    let listed = list(&agent, provider_id).await;
+                let (backend, tx) = (backend.clone(), tx.clone());
+                tokio::spawn(async move {
+                    let listed = list(backend.as_ref(), provider_id).await;
                     send(&tx, listing, ModelListEvent::Listed(listed));
                 });
             }
@@ -132,7 +129,6 @@ fn send(tx: &AppEventSender, listing: u64, event: ModelListEvent) {
 }
 
 async fn start(
-    agent: &AgentHandle,
     backend: &Arc<dyn super::backend::AgentBackend>,
     session: Option<AgentSessionRuntimeSnapshot>,
 ) -> Result<ModelListStart, String> {
@@ -148,8 +144,14 @@ async fn start(
     {
         Some(session) => Some(CurrentModel {
             // A Provider gone since the session chose it has no facts.
-            metadata: agent
-                .model_metadata(&session.provider_id, &session.model)
+            metadata: backend
+                .model_metadata(
+                    hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams {
+                        provider_id: Some(session.provider_id.clone()),
+                        model: Some(session.model.clone()),
+                        session_id: None,
+                    },
+                )
                 .await
                 .unwrap_or_default(),
             provider: provider_name(&registry, &session.provider_id),
@@ -220,11 +222,12 @@ fn policy_note(registry: &AgentProviderRegistrySnapshot) -> Option<String> {
 
 /// One Provider's listing; whatever fails, it answers, so the list counts
 /// every Provider it showed.
-async fn list(agent: &AgentHandle, provider_id: String) -> AgentProviderModelCatalogResult {
+async fn list(
+    agent: &dyn super::backend::AgentBackend,
+    provider_id: String,
+) -> AgentProviderModelCatalogResult {
     let listed = agent
-        .list_provider_models(AgentProviderModelCatalogRequest {
-            provider_ids: Some(vec![provider_id.clone()]),
-        })
+        .provider_models(Some(vec![provider_id.clone()]))
         .await
         .and_then(|catalogs| {
             catalogs

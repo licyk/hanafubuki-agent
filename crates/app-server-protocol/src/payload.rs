@@ -163,7 +163,29 @@ pub struct SessionForkResult {
 /// `session/set-model`: the model the session runs, on its own Provider.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SessionVersion {
+    pub generation: u64,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModelsParams {
+    pub provider_ids: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelForgetParams {
+    pub provider_id: String,
+    pub model: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionSetModelParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<SessionVersion>,
     pub session_id: u64,
     pub provider_id: String,
     pub model: String,
