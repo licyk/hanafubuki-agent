@@ -51,7 +51,9 @@ pub use mcp::{
 mod plugins;
 pub use plugins::AgentPluginOverview;
 pub use plugins::AgentSettingsView;
+mod file_references;
 mod presentation;
+pub use file_references::{AgentFileReference, AgentFileReferencePage, AgentItemFileReferences};
 pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
 mod project_group;
 pub use project_group::{AgentProjectGroup, AgentProjectPage};

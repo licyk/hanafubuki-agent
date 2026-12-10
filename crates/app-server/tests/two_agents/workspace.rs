@@ -386,3 +386,48 @@ async fn document_watch_delivers_server_edits_after_reattaching() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn transcript_file_references_resolve_in_the_served_session() {
+    use hanafubuki_agent::{AgentFileReferencePage, AgentSessionId, AgentTranscriptPageRequest};
+    use hanafubuki_agent_app_server_protocol::method::METHOD_HISTORY_FILE_REFERENCES;
+    let server = served("reference-links", &["Open [source](notes/source.rs#L3C2)."]).await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let id = first.create_session(None, None).await.unwrap();
+    let root = test_paths("reference-workspace").app_data_dir;
+    first
+        .set_working_directory(id, &root.to_string_lossy())
+        .await
+        .unwrap();
+    drive(&first, id, "Where is the source?").await;
+    let request = AgentTranscriptPageRequest {
+        session_id: AgentSessionId::new(id),
+        page_size: 20,
+        cursor: None,
+        direction: Default::default(),
+        through_revision: None,
+    };
+    let page: AgentFileReferencePage = first
+        .request(METHOD_HISTORY_FILE_REFERENCES, &request)
+        .await
+        .unwrap();
+    let file = page
+        .items
+        .iter()
+        .flat_map(|item| &item.files)
+        .next()
+        .unwrap();
+    assert_eq!(file.path, root.join("notes/source.rs"));
+    assert_eq!(file.location.unwrap().column, Some(2));
+    let second = client(server.address);
+    second.connect().await.unwrap();
+    assert!(second
+        .request::<_, AgentFileReferencePage>(METHOD_HISTORY_FILE_REFERENCES, &request)
+        .await
+        .is_err());
+    first.disconnect();
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

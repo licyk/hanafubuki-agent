@@ -180,6 +180,15 @@ impl AppServer {
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(batch)
     }
+    pub(super) fn file_references(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let request: hanafubuki_agent::AgentTranscriptPageRequest = decode(params)?;
+        self.known(request.session_id.value())?;
+        to_value(
+            self.agent
+                .file_references(request)
+                .map_err(RpcError::internal)?,
+        )
+    }
     pub(super) fn presented_page(&self, params: Option<Value>) -> Result<Value, RpcError> {
         let request: hanafubuki_agent::AgentTranscriptPageRequest = decode(params)?;
         if request.direction != hanafubuki_agent::AgentHistorySortDirection::Descending {

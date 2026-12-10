@@ -14,7 +14,7 @@ use url::Url;
 
 /// Whether `destination` names a local path: a `file://` URL, an absolute
 /// or `~/`, `./`, `../` path, a Windows drive path or a UNC path.
-pub(super) fn is_local_path_like_link(destination: &str) -> bool {
+pub fn is_local_path_like_link(destination: &str) -> bool {
     destination.starts_with("file://")
         || destination.starts_with('/')
         || destination.starts_with("~/")
@@ -30,7 +30,7 @@ pub(super) fn is_local_path_like_link(destination: &str) -> bool {
 
 /// The target of a local link as shown, relative to `cwd` when under it;
 /// `None` when a `file://` URL cannot be read.
-pub(super) fn render_local_link_target(destination: &str, cwd: Option<&str>) -> Option<String> {
+pub fn render_local_link_target(destination: &str, cwd: Option<&str>) -> Option<String> {
     let (path_text, location_suffix) = parse_local_link_target(destination)?;
     let mut rendered = display_local_link_path(&path_text, cwd);
     if let Some(location_suffix) = location_suffix {
@@ -41,7 +41,7 @@ pub(super) fn render_local_link_target(destination: &str, cwd: Option<&str>) -> 
 
 /// The destination's path (forward slashes, decoded) and its location
 /// suffix as `:line[:column][-line[:column]]`.
-pub(crate) fn parse_local_link_target(destination: &str) -> Option<(String, Option<String>)> {
+fn parse_local_link_target(destination: &str) -> Option<(String, Option<String>)> {
     if destination.starts_with("file://") {
         let url = Url::parse(destination).ok()?;
         let path_text = normalize_local_link_path_text(&file_url_path(&url));
@@ -120,7 +120,7 @@ fn push_hash_location_point(out: &mut String, point: &str) -> Option<()> {
 
 /// The trailing `:line`, `:line:column` or range (`-` or `–` between two of
 /// them) of a path; a drive's colon (`C:/`) is never one.
-pub(crate) fn colon_location_suffix(path_text: &str) -> Option<&str> {
+fn colon_location_suffix(path_text: &str) -> Option<&str> {
     path_text
         .match_indices(':')
         .map(|(index, _)| &path_text[index..])
@@ -201,7 +201,7 @@ fn is_absolute_local_link_path(path_text: &str) -> bool {
 
 /// `path_text` without its trailing separators, a root (`/`, `//`, `C:/`)
 /// kept whole.
-pub(super) fn trim_trailing_local_path_separator(path_text: &str) -> &str {
+pub fn trim_trailing_local_path_separator(path_text: &str) -> &str {
     if path_text == "/" || path_text == "//" {
         return path_text;
     }
@@ -242,6 +242,49 @@ fn display_local_link_path(path_text: &str, cwd: Option<&str>) -> String {
         }
     }
     path_text
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FileLocation {
+    pub line: usize,
+    pub column: Option<usize>,
+}
+
+/// A document destination in the producing workspace, without consulting the local filesystem.
+pub fn document_link(destination: &str) -> Option<(String, Option<FileLocation>)> {
+    if destination.is_empty()
+        || destination.starts_with('#')
+        || destination.contains(char::is_control)
+    {
+        return None;
+    }
+    let windows_drive = matches!(destination.as_bytes(), [drive,b':',sep,..] if drive.is_ascii_alphabetic() && matches!(sep,b'/'|b'\\'));
+    if destination.starts_with("//")
+        || (destination.contains("://") && !destination.starts_with("file://"))
+        || (!windows_drive
+            && !destination.starts_with("file://")
+            && colon_location_suffix(destination).is_none()
+            && url::Url::parse(destination).is_ok())
+    {
+        return None;
+    }
+    let (path, location) = parse_local_link_target(destination)?;
+    if path.contains(char::is_control) {
+        return None;
+    }
+    let line = location.as_deref().and_then(|v| {
+        let mut point = v
+            .trim_start_matches(':')
+            .split(['-', '–'])
+            .next()?
+            .split(':');
+        Some(FileLocation {
+            line: point.next()?.parse().ok()?,
+            column: point.next().and_then(|v| v.parse().ok()),
+        })
+    });
+
+    Some((path, line))
 }
 
 #[cfg(test)]

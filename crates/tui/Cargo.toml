@@ -13,6 +13,7 @@ base64.workspace = true
 chrono = "0.4"
 hanafubuki-agent.workspace = true
 hanafubuki-agent-runtime.workspace = true
+hanafubuki-agent-foundation.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-app-server-client.workspace = true
 icu_properties = "2"

@@ -5,6 +5,10 @@ use hanafubuki_agent::{
 };
 use hanafubuki_agent_app_server_protocol::{method, payload::ToolDisplayParams};
 pub trait PresentationBackend {
+    fn file_references(
+        &self,
+        request: AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage>;
     fn presented_page(
         &self,
         request: AgentTranscriptPageRequest,
@@ -18,6 +22,12 @@ pub trait PresentationBackend {
     ) -> BackendFuture<'_, Option<AgentToolCallDisplay>>;
 }
 impl PresentationBackend for Local {
+    fn file_references(
+        &self,
+        request: AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage> {
+        Box::pin(async move { self.agent.file_references(request) })
+    }
     fn presented_page(
         &self,
         request: AgentTranscriptPageRequest,
@@ -50,6 +60,17 @@ impl PresentationBackend for Local {
     }
 }
 impl PresentationBackend for Remote {
+    fn file_references(
+        &self,
+        mut request: AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage> {
+        Box::pin(async move {
+            request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
+            self.service
+                .request(method::METHOD_HISTORY_FILE_REFERENCES, &request)
+                .await
+        })
+    }
     fn presented_page(
         &self,
         mut request: AgentTranscriptPageRequest,

@@ -11,11 +11,11 @@
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::local_links::{is_local_path_like_link, render_local_link_target};
 use super::output::display_width;
 use super::Writer;
 use crate::terminal_detection::{TerminalInfo, TerminalName};
 use crate::terminal_hyperlinks::{annotate_web_urls_in_line, web_destination, HyperlinkLine};
+use hanafubuki_agent_foundation::file_links::{is_local_path_like_link, render_local_link_target};
 
 /// Whether a web link shows its label alone, its destination being the
 /// hyperlink's, or its destination after it too. A heuristic over the

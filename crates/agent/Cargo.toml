@@ -13,6 +13,7 @@ readme = "../../README.md"
 test-support = ["dep:axum", "dep:rmcp", "hanafubuki-agent-mcp/test-support"]
 
 [dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }
 hanafubuki-agent-kernel.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-host.workspace = true

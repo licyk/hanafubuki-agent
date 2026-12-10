@@ -12,9 +12,7 @@ use tokio::sync::watch;
 use super::AgentBridge;
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
-use crate::sidebar_files::{
-    history_references, DocumentContent, FileEntry, FileTarget, FileUpdate,
-};
+use crate::sidebar_files::{DocumentContent, FileEntry, FileTarget, FileUpdate};
 
 fn send(tx: &AppEventSender, update: FileUpdate) {
     tx.send(AppEvent::Workspace(WorkspaceEvent::Files(Box::new(update))));
@@ -27,7 +25,6 @@ impl AgentBridge {
     pub(crate) fn sidebar_inventory(&self, request: u64) -> watch::Sender<()> {
         let session = self.session_id();
         let tx = self.app_event_tx.untagged();
-        let agent = self.agent.clone();
         let (changed, mut changes) = watch::channel(());
         let backend = self.backend.clone();
         self.io.handle().spawn(async move {
@@ -38,7 +35,6 @@ impl AgentBridge {
                 Ok(roots) => (roots, None),
                 Err(error) => (vec![], Some(error)),
             };
-            let root = roots.first().cloned();
             send(
                 &tx,
                 FileUpdate::Inventory {
@@ -47,7 +43,7 @@ impl AgentBridge {
                     error,
                 },
             );
-            let (Some(id), Some(root)) = (session, root) else {
+            let Some(id) = session else {
                 return;
             };
             let mut newest = None;
@@ -61,7 +57,6 @@ impl AgentBridge {
                     if changes.has_changed().is_err() {
                         return;
                     }
-                    let reader = agent.clone();
                     let query = AgentTranscriptPageRequest {
                         session_id: id,
                         page_size: super::commands::REPLAYED_ITEMS,
@@ -69,13 +64,7 @@ impl AgentBridge {
                         direction: AgentHistorySortDirection::Descending,
                         through_revision,
                     };
-                    let result =
-                        tokio::task::spawn_blocking(move || reader.read_transcript_page(query))
-                            .await;
-                    let page = match result
-                        .map_err(|e| e.to_string())
-                        .and_then(|r| r.map_err(|e| e.to_string()))
-                    {
+                    let page = match backend.file_references(query).await {
                         Ok(page) => page,
                         Err(error) => {
                             send(
@@ -98,9 +87,17 @@ impl AgentBridge {
                             reached_head = true;
                             break;
                         }
-                        history_references(item.content, &root, &mut entries, &mut seen, |patch| {
-                            agent.preview_patch(patch)
-                        });
+                        for file in item.files {
+                            if seen.insert(PathKey::of(&file.path)) {
+                                entries.push(FileEntry {
+                                    label: file.label,
+                                    target: FileTarget::Document {
+                                        path: file.path,
+                                        line: file.location,
+                                    },
+                                });
+                            }
+                        }
                     }
                     if !entries.is_empty() {
                         let count = entries.len();

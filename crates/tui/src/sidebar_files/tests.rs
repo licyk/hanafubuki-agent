@@ -105,36 +105,6 @@ async fn image_content_is_recognised_by_bytes_and_fits_the_panel_after_resize() 
     assert!(DocumentContent::decode(vec![0, 1, 2], Path::new("binary")).is_err());
 }
 
-#[test]
-fn history_file_links_decode_locations_and_skip_non_files_and_duplicates() {
-    let mut seen = std::collections::HashSet::new();
-    let mut entries = vec![];
-    let root = std::env::temp_dir();
-    let item = hanafubuki_agent::ConversationItem::UserMessage {
-        images: vec![],
-        text: "[doc](notes.md:8:2) [same](notes.md) [web](https://example.org/x) `src/other.rs`"
-            .into(),
-    };
-    history_references(item, &root, &mut entries, &mut seen, |_| {
-        unreachable!("text links do not invoke the patch parser")
-    });
-    assert_eq!(entries.len(), 2);
-    assert_eq!(
-        entries[0].target,
-        FileTarget::Document {
-            path: root.join("notes.md"),
-            line: Some(Location {
-                line: 8,
-                column: Some(2)
-            })
-        }
-    );
-    assert_eq!(
-        entries[1].target,
-        FileTarget::document(root.join("src/other.rs"))
-    );
-}
-
 fn painted_rows(buf: &Buffer) -> String {
     buf.content
         .chunks(usize::from(buf.area.width))

@@ -19,13 +19,7 @@ use ratatui::{
 use crate::agent_bridge::AgentBridge;
 use document::Document;
 pub(crate) use document::DocumentContent;
-pub(crate) use links::references as history_references;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Location {
-    pub(super) line: usize,
-    pub(super) column: Option<usize>,
-}
+use hanafubuki_agent_foundation::file_links::FileLocation as Location;
 
 #[derive(Clone, Debug)]
 pub(crate) enum FileTarget {
@@ -270,11 +264,6 @@ impl SidebarFiles {
                 None
             }
             FileTarget::Document { path, line } => {
-                let path = if let Some(root) = self.roots.first() {
-                    hanafubuki_agent::normalize_path(root.join(&path)).unwrap_or(path)
-                } else {
-                    path
-                };
                 if let Some(doc) = self.doc_mut(&path) {
                     doc.go_to(line);
                     return Some(doc.path.clone());
