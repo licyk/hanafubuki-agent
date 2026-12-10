@@ -10,7 +10,8 @@
 
 mod menu;
 
-use hanafubuki_agent::{AgentGoal, AgentGoalBudgets, AgentGoalStatus};
+use hanafubuki_agent_client_types::AgentGoalBudgets;
+use hanafubuki_agent_session_types::{AgentGoal, AgentGoalStatus};
 
 use super::{CommandContext, CommandSpec};
 use crate::agent_bridge::{GoalCall, GoalReply};

@@ -2,7 +2,9 @@
 //! model, which the efforts offered are drawn from, and the session's
 //! effort set, or stepped a level (Alt+, and Alt+.).
 
-use hanafubuki_agent::{AgentSessionRuntimeSnapshot, ModelMetadata, ModelReasoningEffort};
+use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
+use hanafubuki_agent_model_api::ModelMetadata;
+use hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::model_facts::{step_effort, EffortStep};

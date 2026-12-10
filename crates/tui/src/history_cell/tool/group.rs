@@ -3,7 +3,7 @@
 //! Consecutive calls of one kind in a compact entry, after Codex's
 //! exploration cell. Expanded, each call keeps its own view.
 
-use hanafubuki_agent::AgentToolDisplay;
+use hanafubuki_agent_contracts::AgentToolDisplay;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;

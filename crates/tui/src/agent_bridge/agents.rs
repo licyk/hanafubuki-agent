@@ -1,9 +1,9 @@
 //! Command-center actions use the same session controller as an opened chat.
 
 use super::{workspace::block_on_backend, AgentBridge};
-use hanafubuki_agent::{
+use hanafubuki_agent_client_types::AgentTaskAction;
+use hanafubuki_agent_session_types::{
     AgentSessionId, AgentSessionOrigin, AgentSessionSummary, AgentSessionTitleRenameRequest,
-    AgentTaskAction,
 };
 
 impl AgentBridge {

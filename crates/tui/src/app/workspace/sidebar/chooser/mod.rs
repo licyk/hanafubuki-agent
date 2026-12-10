@@ -6,7 +6,7 @@ mod rows;
 use crate::agent_bridge::NavigationAgent;
 use crate::sidebar_files::{FileTarget, SidebarFiles};
 use crate::style::selection_style;
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
     buffer::Buffer,
     layout::{Position, Rect},

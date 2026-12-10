@@ -7,7 +7,8 @@ use crate::agent_bridge::AgentReply;
 use crate::app_event::AppEvent;
 use std::{collections::BTreeMap, sync::Arc};
 
-use hanafubuki_agent::{AgentEvent, RemoteEvent};
+use hanafubuki_agent_app_server_client::RemoteEvent;
+use hanafubuki_agent_session_types::AgentEvent;
 
 use super::Remote;
 
@@ -29,7 +30,9 @@ pub(crate) fn forward(
                     for peer in ids.service.driven_session_ids() {
                         let after = consumed.get(&peer).copied();
                         let batch = ids.service.events(peer, after).await.and_then(|reply| {
-                            serde_json::from_value::<hanafubuki_agent::AgentEventBatch>(reply)
+                            serde_json::from_value::<
+                                    hanafubuki_agent_session_types::AgentEventBatch,
+                                >(reply)
                                 .map_err(|e| e.to_string())
                         });
                         match batch {
@@ -56,13 +59,14 @@ pub(crate) fn forward(
                     RemoteEvent::BackgroundChanged { session_id } => {
                         if let Ok(peer) = session_id.parse() {
                             send(crate::app_event::AppEvent::AgentBackground(
-                                hanafubuki_agent::AgentBackgroundEvent::Changed {
+                                hanafubuki_agent_client_types::AgentBackgroundEvent::Changed {
                                     root: ids.local_id(peer),
                                 },
                             ));
                         }
                     }
                     RemoteEvent::ServerShutdown { reason } => {
+                        send(AppEvent::AgentStatusChanged);
                         let reason =
                             reason.map_or_else(String::new, |reason| format!(" ({reason})"));
                         disconnected(&send, format!("the server is shutting down{reason}. Reconnect after it restarts to inspect the session."));
@@ -101,8 +105,8 @@ fn deliver(
     *cursor = event.sequence.value();
     if matches!(
         event.kind,
-        hanafubuki_agent::AgentEventKind::ApprovalRequested { .. }
-            | hanafubuki_agent::AgentEventKind::UserInputRequested { .. }
+        hanafubuki_agent_session_types::AgentEventKind::ApprovalRequested { .. }
+            | hanafubuki_agent_session_types::AgentEventKind::UserInputRequested { .. }
     ) {
         return;
     }

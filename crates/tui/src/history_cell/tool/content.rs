@@ -7,7 +7,7 @@
 //! resource by their address, never their bytes. `/raw` keeps a text as it
 //! came, as Codex's raw lines do.
 
-use hanafubuki_agent::AgentOutputBlock;
+use hanafubuki_agent_contracts::AgentOutputBlock;
 
 use super::{size_label, text, text_lines, Extent, ToolCall, View};
 use crate::history_cell::ActivityDisclosure;

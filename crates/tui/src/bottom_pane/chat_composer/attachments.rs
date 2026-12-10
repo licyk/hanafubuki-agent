@@ -11,7 +11,7 @@
 //! without it (`UserMessage::available`). Codex's remote image rows are not
 //! ported.
 
-use hanafubuki_agent::MAXIMUM_USER_IMAGES_PER_MESSAGE;
+use hanafubuki_agent_session_types::MAXIMUM_USER_IMAGES_PER_MESSAGE;
 use ratatui::crossterm::event::{KeyEvent, KeyEventKind};
 
 use super::ChatComposer;

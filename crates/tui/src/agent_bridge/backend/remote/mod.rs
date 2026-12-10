@@ -13,10 +13,11 @@
 use ids::Ids;
 use std::sync::Arc;
 
-use hanafubuki_agent::{
+use hanafubuki_agent_app_server_client::RemoteAgentService;
+use hanafubuki_agent_approval::{ApprovalRequestId, ApprovalUserDecision};
+use hanafubuki_agent_session_types::{
     AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot, AgentTurnId,
-    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
-    RemoteAgentService,
+    AgentUserInputAnswer, AgentUserInputRequestId,
 };
 use parking_lot::Mutex;
 
@@ -221,7 +222,7 @@ impl AgentBackend for Remote {
     fn list_skills(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot> {
+    ) -> BackendFuture<'_, hanafubuki_agent_skills::SkillCatalogSnapshot> {
         let peer = session_id.and_then(|session_id| self.peer_id(session_id));
         let service = self.service.clone();
         Box::pin(async move { decode(service.list_skills(peer).await?) })
@@ -230,24 +231,28 @@ impl AgentBackend for Remote {
     fn mcp_snapshot(
         &self,
         _session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::McpApplicationSnapshot> {
         let service = self.service.clone();
         Box::pin(async move { decode(service.mcp_snapshot().await?) })
     }
 
-    fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>> {
+    fn packages(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentPackageStatus>> {
         let service = self.service.clone();
         Box::pin(async move { decode(installed(&service.packages().await?, "packages")) })
     }
 
-    fn plugin_overview(&self) -> BackendFuture<'_, hanafubuki_agent::AgentPluginOverview> {
+    fn plugin_overview(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentPluginOverview> {
         Box::pin(async move { decode(self.service.packages().await?) })
     }
 
     fn transcript_page(
         &self,
-        request: hanafubuki_agent::AgentTranscriptPageRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage> {
+        request: hanafubuki_agent_session_types::AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentTranscriptPage> {
         // The page is the peer's, asked for by the session id this interface
         // knows: the peer numbers its own sessions its own way.
         let peer = self.peer_of(request.session_id);
@@ -255,7 +260,7 @@ impl AgentBackend for Remote {
             let mut request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             request["sessionId"] = serde_json::json!(peer?);
             let page = self.service.transcript_page(request).await?;
-            let mut page: hanafubuki_agent::AgentTranscriptPage = decode(page)?;
+            let mut page: hanafubuki_agent_session_types::AgentTranscriptPage = decode(page)?;
             for item in &mut page.items {
                 item.source_session_id = self.local_id(item.source_session_id.value());
             }
@@ -267,14 +272,14 @@ impl AgentBackend for Remote {
         &self,
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentEditFromTurn> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let edited = self
                 .service
                 .edit_from_turn(peer?, &turn_id.to_string())
                 .await?;
-            let mut edited: hanafubuki_agent::AgentEditFromTurn = decode(edited)?;
+            let mut edited: hanafubuki_agent_client_types::AgentEditFromTurn = decode(edited)?;
             self.service.drive(edited.session.id.value());
             self.map_snapshot(&mut edited.session);
             Ok(edited)
@@ -283,14 +288,15 @@ impl AgentBackend for Remote {
 
     fn rename_session(
         &self,
-        request: hanafubuki_agent::AgentSessionTitleRenameRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot> {
+        request: hanafubuki_agent_session_types::AgentSessionTitleRenameRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot> {
         Box::pin(async move {
             let mut request = request;
             request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
             let request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             let renamed = self.service.rename_session(request).await?;
-            let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot = decode(renamed)?;
+            let mut snapshot: hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot =
+                decode(renamed)?;
             self.map_snapshot(&mut snapshot);
             Ok(snapshot)
         })
@@ -343,7 +349,7 @@ impl AgentBackend for Remote {
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentWorktree> {
         Box::pin(async move {
             self.service
                 .request(
@@ -370,7 +376,7 @@ impl AgentBackend for Remote {
         })
     }
 
-    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
+    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentHooks> {
         Box::pin(async move {
             let hooks = self.service.hooks_list().await?;
             decode(hooks)
@@ -380,7 +386,7 @@ impl AgentBackend for Remote {
     fn goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>> {
+    ) -> BackendFuture<'_, Option<hanafubuki_agent_session_types::AgentGoal>> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.goal(peer?).await?;
@@ -392,8 +398,8 @@ impl AgentBackend for Remote {
         &self,
         session_id: AgentSessionId,
         objective: String,
-        budgets: hanafubuki_agent::AgentGoalBudgets,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+        budgets: hanafubuki_agent_client_types::AgentGoalBudgets,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let budgets = serde_json::to_value(budgets).map_err(|error| error.to_string())?;
@@ -413,7 +419,7 @@ impl AgentBackend for Remote {
     fn pause_goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.pause_goal(peer?).await?;
@@ -424,7 +430,7 @@ impl AgentBackend for Remote {
     fn resume_goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal> {
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
             let goal = self.service.resume_goal(peer?).await?;
@@ -541,7 +547,7 @@ impl AgentBackend for Remote {
     fn set_session_effort(
         &self,
         session: AgentSessionRuntimeSnapshot,
-        effort: Option<hanafubuki_agent::ModelReasoningEffort>,
+        effort: Option<hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         let effort = effort
             .and_then(|effort| serde_json::to_value(effort).ok())
@@ -554,7 +560,7 @@ impl AgentBackend for Remote {
     fn background_tasks(
         &self,
         root: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentBackgroundTasks> {
         let (service, peer) = (self.service.clone(), self.peer_of(root));
         Box::pin(async move {
             let mut tasks = decode(service.background_tasks(peer?).await?)?;
@@ -590,11 +596,11 @@ impl AgentBackend for Remote {
 
     fn list_sessions(
         &self,
-        request: hanafubuki_agent::AgentSessionListRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage> {
+        request: hanafubuki_agent_session_types::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionPage> {
         let service = self.service.clone();
         Box::pin(async move {
-            let mut page: hanafubuki_agent::AgentSessionPage = service
+            let mut page: hanafubuki_agent_session_types::AgentSessionPage = service
                 .request(
                     hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_LIST,
                     &self.list_params(request)?,
@@ -613,12 +619,12 @@ impl AgentBackend for Remote {
     fn events_since(
         &self,
         session_id: AgentSessionId,
-        after: Option<hanafubuki_agent::AgentEventSequence>,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentEventBatch> {
+        after: Option<hanafubuki_agent_session_types::AgentEventSequence>,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentEventBatch> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
             let after = after.map(|after| after.value());
-            let mut batch: hanafubuki_agent::AgentEventBatch =
+            let mut batch: hanafubuki_agent_session_types::AgentEventBatch =
                 decode(service.events(peer?, after).await?)?;
             for event in &mut batch.events {
                 event.session_id = self.local_id(event.session_id.value());
@@ -642,7 +648,7 @@ impl AgentBackend for Remote {
     fn model_metadata(
         &self,
         model: hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams,
-    ) -> BackendFuture<'_, hanafubuki_agent::ModelMetadata> {
+    ) -> BackendFuture<'_, hanafubuki_agent_model_api::ModelMetadata> {
         let service = self.service.clone();
         Box::pin(async move {
             let answer = match (model.session_id, model.provider_id, model.model) {
@@ -690,7 +696,7 @@ impl AgentBackend for Remote {
     fn grant_package_permissions(
         &self,
         id: String,
-        permissions: hanafubuki_agent::PackagePermissions,
+        permissions: hanafubuki_agent_packages::PackagePermissions,
     ) -> BackendFuture<'_, ()> {
         let service = self.service.clone();
         Box::pin(async move {
@@ -712,17 +718,17 @@ impl AgentBackend for Remote {
     fn advisor_status(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, Option<hanafubuki_agent::AdvisorSessionStatus>> {
+    ) -> BackendFuture<'_, Option<hanafubuki_agent_client_types::AdvisorSessionStatus>> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move { decode(service.advisor_status(peer?).await?) })
     }
 
-    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent::AdvisorStats> {
+    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent_client_types::AdvisorStats> {
         let service = self.service.clone();
         Box::pin(async move { decode(service.advisor_stats().await?) })
     }
 
-    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus> {
+    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent_memory::AgentMemoryStatus> {
         let service = self.service.clone();
         Box::pin(async move { decode(service.memory_status().await?) })
     }
@@ -765,7 +771,7 @@ impl AgentBackend for Remote {
     fn set_permission_mode(
         &self,
         session_id: AgentSessionId,
-        mode: hanafubuki_agent::AgentPermissionMode,
+        mode: hanafubuki_agent_foundation::agent_settings::AgentPermissionMode,
     ) -> BackendFuture<'_, ()> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
@@ -778,7 +784,7 @@ impl AgentBackend for Remote {
     fn set_sandbox_mode(
         &self,
         session_id: AgentSessionId,
-        mode: hanafubuki_agent::AgentSandboxMode,
+        mode: hanafubuki_agent_foundation::agent_settings::AgentSandboxMode,
     ) -> BackendFuture<'_, ()> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
@@ -805,7 +811,8 @@ impl AgentBackend for Remote {
     fn provider_models(
         &self,
         provider_ids: Option<Vec<String>>,
-    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentProviderModelCatalogResult>> {
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentProviderModelCatalogResult>>
+    {
         Box::pin(async move {
             self.service
                 .request(
@@ -834,7 +841,7 @@ impl AgentBackend for Remote {
 
     fn provider_registry(
         &self,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentProviderRegistrySnapshot> {
+    ) -> BackendFuture<'_, hanafubuki_agent_settings_types::AgentProviderRegistrySettings> {
         let service = self.service.clone();
         Box::pin(async move {
             let registry = service.providers_registry().await?;

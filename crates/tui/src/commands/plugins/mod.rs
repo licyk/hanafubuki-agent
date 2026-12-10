@@ -23,7 +23,7 @@ use crate::app_event::AgentCommand;
 use crate::history_cell;
 use crate::settings_center::{Attach, PageOverride};
 use browser::PluginsBrowser;
-use hanafubuki_agent::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsGroup;
 
 pub(crate) static PLUGINS: CommandSpec = CommandSpec {
     name: "plugins",

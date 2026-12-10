@@ -21,9 +21,9 @@
 use std::collections::VecDeque;
 use std::io::{Read, Seek, Write};
 
-use hanafubuki_agent::{
-    complete_prefix_len, render_styled_text, sgr_sequence, styled_terminal_text, AgentStyledText,
-    AgentTextStyle, StyledRender,
+use hanafubuki_agent_contracts::{AgentStyledText, AgentTextStyle};
+use hanafubuki_agent_foundation::terminal_text::{
+    complete_prefix_len, render_styled_text, sgr_sequence, styled_terminal_text, StyledRender,
 };
 use parking_lot::Mutex;
 use ratatui::text::Line;

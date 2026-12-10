@@ -1,10 +1,11 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{
-    McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLogin, McpOAuthLoginRequest,
-};
 use hanafubuki_agent_app_server_protocol::method;
+use hanafubuki_agent_client_types::{
+    McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLoginRequest,
+};
+use hanafubuki_agent_mcp::McpOAuthLogin;
 
 pub trait McpOAuthBackend {
     fn oauth_start(&self, request: McpOAuthLoginRequest) -> BackendFuture<'_, McpOAuthLogin>;

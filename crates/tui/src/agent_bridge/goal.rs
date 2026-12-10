@@ -3,7 +3,8 @@
 //! session's goal. Every reply carries the goal as it is now, which the
 //! status line takes (the session's events carry it only during a turn).
 
-use hanafubuki_agent::{AgentGoal, AgentGoalBudgets, AgentGoalStatus, AgentSessionId};
+use hanafubuki_agent_client_types::AgentGoalBudgets;
+use hanafubuki_agent_session_types::{AgentGoal, AgentGoalStatus, AgentSessionId};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;

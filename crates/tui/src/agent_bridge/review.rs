@@ -5,7 +5,8 @@
 //! the chat holds a message sent meanwhile until it ends, so the next turn
 //! reads what the review found.
 
-use hanafubuki_agent::{AgentReviewOutput, AgentReviewTarget, AgentReviewTargets, AgentSessionId};
+use hanafubuki_agent_client_types::{AgentReviewOutput, AgentReviewTarget, AgentReviewTargets};
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 

@@ -13,7 +13,8 @@
 use std::io::{self, Write};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use hanafubuki_agent::{AgentAgentsGrouping, AgentSessionId, AgentSessionSummary};
+use hanafubuki_agent_session_types::{AgentSessionId, AgentSessionSummary};
+use hanafubuki_agent_settings_types::AgentAgentsGrouping;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use serde_json::json;

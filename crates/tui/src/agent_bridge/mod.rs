@@ -61,15 +61,18 @@ mod workspace;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    AgentGoal, AgentPermissionMode, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext,
-    AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted,
-    AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted, ApprovalRequest,
-    ApprovalRequestId, ModelReasoningEffort, SkillCatalogSnapshot,
+use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
+use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, ModelReasoningEffort};
+use hanafubuki_agent_session_types::{
+    AgentGoal, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext, AgentSessionId,
+    AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted, AgentUserInputRequest,
+    AgentUserInputRequestId, AgentWakeTurnAccepted,
 };
+use hanafubuki_agent_skills::SkillCatalogSnapshot;
 use tokio::sync::oneshot;
 
 use crate::app_event::{AppEvent, AppEventSender, Op};
+#[cfg(test)]
 pub(crate) use background::BackgroundSink;
 pub(crate) use catalog::{CatalogCall, CatalogOutcome, CatalogReply};
 pub(crate) use center_reads::{
@@ -77,6 +80,7 @@ pub(crate) use center_reads::{
 };
 pub(crate) use commands::{RoleChoices, StatusReport};
 pub(crate) use effort::{EffortCall, EffortChoices};
+#[cfg(test)]
 pub(crate) use events::StatusSink;
 pub(crate) use goal::{GoalCall, GoalReply};
 pub(crate) use hooks::{needing_review, HooksCall, HooksReply};
@@ -127,7 +131,7 @@ pub(crate) enum TurnUpdate {
     PlanCompleted,
     PatchPreview {
         call_id: String,
-        preview: hanafubuki_agent::AgentPatchPreview,
+        preview: hanafubuki_agent_contracts::AgentPatchPreview,
     },
     ToolStarted {
         user_shell: bool,
@@ -156,13 +160,16 @@ pub(crate) enum TurnUpdate {
     },
     ToolExecution {
         call_id: String,
-        status: hanafubuki_agent::AgentExecutionProgressStatus,
+        status: hanafubuki_agent_session_types::AgentExecutionProgressStatus,
         exit_code: Option<i32>,
     },
     ApprovalRequested(ApprovalRequest),
     /// Answered, by the person or by a policy; its overlay closes.
     ApprovalResolved(ApprovalRequestId),
-    AsyncQuestions(String, Vec<hanafubuki_agent::AgentAsyncQuestion>),
+    AsyncQuestions(
+        String,
+        Vec<hanafubuki_agent_session_types::AgentAsyncQuestion>,
+    ),
     UserInputRequested(AgentUserInputRequest),
     UserInputResolved(AgentUserInputRequestId),
     /// What became of the steering message `id` the chat sent.
@@ -336,7 +343,7 @@ pub(crate) struct AgentBridge {
     pending_title: Option<String>,
     pending_permissions: (
         Option<AgentPermissionMode>,
-        Option<hanafubuki_agent::AgentSandboxMode>,
+        Option<hanafubuki_agent_foundation::agent_settings::AgentSandboxMode>,
     ),
     /// While a session is being created: what was asked meanwhile, in
     /// order, carried out once it exists.

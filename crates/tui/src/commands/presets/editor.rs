@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use hanafubuki_agent::{AgentTuiPreferencesPatch, AgentTuiPreset};
+use hanafubuki_agent_settings_types::{AgentTuiPreferencesPatch, AgentTuiPreset};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;

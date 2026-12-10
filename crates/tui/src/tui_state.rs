@@ -2,8 +2,9 @@
 use crate::agent_bridge::backend::AgentBackend;
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
-pub(crate) use hanafubuki_agent::AgentsMarks;
-use hanafubuki_agent::{AgentInterfacePatch, AgentSessionId};
+use hanafubuki_agent_client_types::AgentInterfacePatch;
+pub(crate) use hanafubuki_agent_client_types::AgentsMarks;
+use hanafubuki_agent_session_types::AgentSessionId;
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc};
 use tokio::sync::mpsc as queue;
@@ -28,10 +29,11 @@ impl TuiState {
             .block_on(async move { reader.interface_state().await })
             .map_err(|e| e.to_string())
             .and_then(|v| v);
-        let state = read.unwrap_or_else(|error| hanafubuki_agent::AgentInterfaceState {
-            warning: Some(error),
-            ..Default::default()
-        });
+        let state =
+            read.unwrap_or_else(|error| hanafubuki_agent_client_types::AgentInterfaceState {
+                warning: Some(error),
+                ..Default::default()
+            });
         let (sender, mut rx) =
             queue::unbounded_channel::<(AgentInterfacePatch, Option<Completion>)>();
         let notify = events.clone();

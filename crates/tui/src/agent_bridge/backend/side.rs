@@ -1,10 +1,12 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{AgentSessionId, AgentSessionRuntimeSnapshot, AgentSessionSummary};
 use hanafubuki_agent_app_server_protocol::{
     method,
     payload::{SessionIdParams, SideCloseParams, SideCreateParams, SidePromptParams},
+};
+use hanafubuki_agent_session_types::{
+    AgentSessionId, AgentSessionRuntimeSnapshot, AgentSessionSummary,
 };
 pub trait SideBackend {
     fn open_side(
@@ -35,9 +37,9 @@ impl SideBackend for Local {
                 .create_side_conversation(
                     parent,
                     if saved {
-                        hanafubuki_agent::AgentSessionPersistence::Durable
+                        hanafubuki_agent_session_types::AgentSessionPersistence::Durable
                     } else {
-                        hanafubuki_agent::AgentSessionPersistence::Ephemeral
+                        hanafubuki_agent_session_types::AgentSessionPersistence::Ephemeral
                     },
                 )
                 .map_err(crate::agent_bridge::side::side_error)

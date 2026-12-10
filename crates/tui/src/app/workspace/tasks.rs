@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{backend::Backend, crossterm::event::KeyEvent};
 
 use crate::app::App;

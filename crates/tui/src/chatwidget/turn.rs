@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentReasoningId, AgentToolCallDisplay};
+use hanafubuki_agent_session_types::{AgentReasoningId, AgentToolCallDisplay};
 
 use super::input_queue::Ending;
 use super::ChatWidget;
@@ -196,7 +196,11 @@ impl ChatWidget {
     /// place, and the call that starts takes the entry over, which is then
     /// the call's own (`PatchPreviewCell::take_over`) rather than a second
     /// entry beside it.
-    fn on_patch_preview(&mut self, call_id: String, preview: hanafubuki_agent::AgentPatchPreview) {
+    fn on_patch_preview(
+        &mut self,
+        call_id: String,
+        preview: hanafubuki_agent_contracts::AgentPatchPreview,
+    ) {
         if let Some((id, cell)) = &self.live_patch_preview {
             if id == &call_id {
                 let cell = cell.clone();
@@ -290,7 +294,7 @@ impl ChatWidget {
     fn on_tool_execution(
         &mut self,
         call_id: &str,
-        status: hanafubuki_agent::AgentExecutionProgressStatus,
+        status: hanafubuki_agent_session_types::AgentExecutionProgressStatus,
         exit_code: Option<i32>,
     ) {
         let cell = self

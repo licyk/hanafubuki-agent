@@ -44,7 +44,7 @@ impl DocumentContent {
         {
             let mut decoder = image.into_decoder().map_err(|e| e.to_string())?;
             let (w, h) = decoder.dimensions();
-            if u64::from(w) * u64::from(h) > hanafubuki_agent::MAXIMUM_IMAGE_PIXELS {
+            if u64::from(w) * u64::from(h) > hanafubuki_agent_client_types::MAXIMUM_IMAGE_PIXELS {
                 return Err("Image exceeds the preview pixel budget".into());
             }
             let orientation = decoder.orientation().map_err(|e| e.to_string())?;
@@ -493,8 +493,8 @@ impl Document {
 
         None
     }
-    pub(super) fn canonical_key(&self) -> hanafubuki_agent::PathKey {
-        hanafubuki_agent::PathKey::of(&self.canonical)
+    pub(super) fn canonical_key(&self) -> hanafubuki_agent_foundation::paths::PathKey {
+        hanafubuki_agent_foundation::paths::PathKey::of(&self.canonical)
     }
 
     fn relative_link(&self, target: FileTarget) -> Option<FileTarget> {

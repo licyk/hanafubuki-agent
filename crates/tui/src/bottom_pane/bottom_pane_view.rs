@@ -1,8 +1,7 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
-use hanafubuki_agent::{
-    AgentUserInputRequest, AgentUserInputRequestId, ApprovalRequest, ApprovalRequestId,
-};
+use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
+use hanafubuki_agent_session_types::{AgentUserInputRequest, AgentUserInputRequestId};
 use ratatui::crossterm::event::KeyEvent;
 
 use super::CancellationEvent;

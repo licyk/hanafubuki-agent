@@ -10,7 +10,7 @@ mod prompts;
 mod strip;
 mod visibility;
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
     backend::Backend,
     buffer::Buffer,
@@ -46,7 +46,8 @@ impl PartialEq for Tab {
                 left == right
             }
             (Self::Document(left), Self::Document(right)) => {
-                hanafubuki_agent::PathKey::of(left) == hanafubuki_agent::PathKey::of(right)
+                hanafubuki_agent_foundation::paths::PathKey::of(left)
+                    == hanafubuki_agent_foundation::paths::PathKey::of(right)
             }
             _ => false,
         }
@@ -139,7 +140,7 @@ impl Sidebar {
 
     pub(in crate::app) fn note_event(&self, event: &crate::app_event::AppEvent) {
         if matches!(self.page, Some(Page::Chooser))
-            && matches!(event, crate::app_event::AppEvent::Agent(e) if Some(e.session_id) == self.owner && matches!(e.kind, hanafubuki_agent::AgentEventKind::HistoryCommitted { .. }))
+            && matches!(event, crate::app_event::AppEvent::Agent(e) if Some(e.session_id) == self.owner && matches!(e.kind, hanafubuki_agent_session_types::AgentEventKind::HistoryCommitted { .. }))
         {
             self.files.note_commit();
         }

@@ -9,8 +9,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use hanafubuki_agent::{ApprovalDecision, ApprovalRequest, DecisionFuture};
 use hanafubuki_agent_app_server_client::ApprovalRequest as PeerApproval;
+use hanafubuki_agent_app_server_client::{ApprovalDecision, DecisionFuture};
+use hanafubuki_agent_approval::ApprovalRequest;
 use parking_lot::Mutex;
 use tokio::sync::oneshot;
 
@@ -28,7 +29,7 @@ pub(crate) struct PeerApprovals {
     /// The peer's own request id for each id shown here, so an answer names
     /// the request the peer waits on. The two numberings are kept apart
     /// rather than converted: the peer's ids are strings it chose.
-    peers: Mutex<BTreeMap<u64, (hanafubuki_agent::AgentSessionId, String)>>,
+    peers: Mutex<BTreeMap<u64, (hanafubuki_agent_session_types::AgentSessionId, String)>>,
     next: Mutex<u64>,
 }
 
@@ -36,7 +37,7 @@ impl PeerApprovals {
     /// The id this interface shows the peer's `request_id` under.
     pub(crate) fn local_request_id(
         &self,
-        session_id: hanafubuki_agent::AgentSessionId,
+        session_id: hanafubuki_agent_session_types::AgentSessionId,
         request_id: &str,
     ) -> u64 {
         let mut peers = self.peers.lock();
@@ -71,9 +72,9 @@ impl PeerApprovals {
         else {
             return Box::pin(async { ApprovalDecision::Deny });
         };
-        let Ok(action) =
-            serde_json::from_value::<hanafubuki_agent::ApprovalAction>(request.action.clone())
-        else {
+        let Ok(action) = serde_json::from_value::<hanafubuki_agent_approval::ApprovalAction>(
+            request.action.clone(),
+        ) else {
             return Box::pin(async { ApprovalDecision::Deny });
         };
         let shown = self.local_request_id(session_id, &request.request_id);
@@ -87,7 +88,7 @@ impl PeerApprovals {
             crate::agent_bridge::AgentReply::PeerApproval {
                 session_id,
                 request: Box::new(ApprovalRequest {
-                    request_id: hanafubuki_agent::ApprovalRequestId::from_number(shown),
+                    request_id: hanafubuki_agent_approval::ApprovalRequestId::from_number(shown),
                     operation_id: request.request_id.clone(),
                     action,
                     requested_at_ms: 0,
@@ -109,7 +110,7 @@ impl PeerApprovals {
     pub(crate) fn answer(
         &self,
         shown: u64,
-        decision: hanafubuki_agent::ApprovalUserDecision,
+        decision: hanafubuki_agent_approval::ApprovalUserDecision,
     ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
         if !self.is_waiting(shown) {
             return None;
@@ -145,7 +146,7 @@ pub(crate) struct PeerDecider {
     pub(crate) events: AppEventSender,
 }
 
-impl hanafubuki_agent::ApprovalDecider for PeerDecider {
+impl hanafubuki_agent_app_server_client::ApprovalDecider for PeerDecider {
     fn decide<'a>(&'a self, request: &'a PeerApproval) -> DecisionFuture<'a> {
         self.approvals.ask(&self.events, request)
     }
@@ -158,11 +159,11 @@ pub(crate) struct PeerAnswerer {
     pub(crate) events: AppEventSender,
 }
 
-impl hanafubuki_agent::QuestionAnswerer for PeerAnswerer {
+impl hanafubuki_agent_app_server_client::QuestionAnswerer for PeerAnswerer {
     fn answer<'a>(
         &'a self,
-        request: &'a hanafubuki_agent::QuestionRequest,
-    ) -> hanafubuki_agent::AnswerFuture<'a> {
+        request: &'a hanafubuki_agent_app_server_client::QuestionRequest,
+    ) -> hanafubuki_agent_app_server_client::AnswerFuture<'a> {
         self.questions.ask(&self.events, request)
     }
 }
@@ -176,9 +177,9 @@ mod tests;
 /// public `ApprovalRequest` carries no field for it, and it serves local and
 /// peer alike.
 pub(crate) fn show(
-    shown_session: Option<hanafubuki_agent::AgentSessionId>,
+    shown_session: Option<hanafubuki_agent_session_types::AgentSessionId>,
     label: String,
-    session_id: hanafubuki_agent::AgentSessionId,
+    session_id: hanafubuki_agent_session_types::AgentSessionId,
     mut request: ApprovalRequest,
 ) -> Option<crate::agent_bridge::TurnUpdate> {
     if Some(session_id) != shown_session {
@@ -203,9 +204,11 @@ pub(crate) fn show(
 /// whole turn on the peer, which is worse than not being asked at all.
 #[derive(Default)]
 pub(crate) struct PeerQuestions {
-    waiting: Mutex<BTreeMap<u64, oneshot::Sender<Vec<hanafubuki_agent::AgentUserInputAnswer>>>>,
+    waiting: Mutex<
+        BTreeMap<u64, oneshot::Sender<Vec<hanafubuki_agent_session_types::AgentUserInputAnswer>>>,
+    >,
     /// The peer's own request id for each question shown here.
-    peers: Mutex<BTreeMap<u64, (hanafubuki_agent::AgentSessionId, String)>>,
+    peers: Mutex<BTreeMap<u64, (hanafubuki_agent_session_types::AgentSessionId, String)>>,
     next: Mutex<u64>,
 }
 
@@ -213,7 +216,7 @@ impl PeerQuestions {
     /// The id this interface shows the peer's `request_id` under.
     fn local_request_id(
         &self,
-        session_id: hanafubuki_agent::AgentSessionId,
+        session_id: hanafubuki_agent_session_types::AgentSessionId,
         request_id: &str,
     ) -> u64 {
         let mut peers = self.peers.lock();
@@ -244,22 +247,26 @@ impl PeerQuestions {
     pub(crate) fn ask(
         self: &Arc<Self>,
         events: &AppEventSender,
-        request: &hanafubuki_agent::QuestionRequest,
-    ) -> hanafubuki_agent::AnswerFuture<'_> {
+        request: &hanafubuki_agent_app_server_client::QuestionRequest,
+    ) -> hanafubuki_agent_app_server_client::AnswerFuture<'_> {
         let Some(session_id) = request
             .session_id
             .parse::<u64>()
             .ok()
             .and_then(|id| events.peer_session(id))
         else {
-            return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
+            return Box::pin(async {
+                hanafubuki_agent_app_server_client::QuestionOutcome::Cancelled
+            });
         };
-        let Ok(questions) = serde_json::from_value::<Vec<hanafubuki_agent::AgentUserInputQuestion>>(
-            request.questions.clone(),
-        ) else {
+        let Ok(questions) = serde_json::from_value::<
+            Vec<hanafubuki_agent_session_types::AgentUserInputQuestion>,
+        >(request.questions.clone()) else {
             // A question this build cannot read is dismissed, never answered
             // with something the person did not say.
-            return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
+            return Box::pin(async {
+                hanafubuki_agent_app_server_client::QuestionOutcome::Cancelled
+            });
         };
         let shown = self.local_request_id(session_id, &request.request_id);
         let session_id = request
@@ -271,8 +278,8 @@ impl PeerQuestions {
         events.send(AppEvent::AgentReply(
             crate::agent_bridge::AgentReply::PeerQuestion {
                 session_id,
-                request: Box::new(hanafubuki_agent::AgentUserInputRequest {
-                    request_id: hanafubuki_agent::AgentUserInputRequestId::new(shown),
+                request: Box::new(hanafubuki_agent_session_types::AgentUserInputRequest {
+                    request_id: hanafubuki_agent_session_types::AgentUserInputRequestId::new(shown),
                     call_id: request.request_id.clone(),
                     questions,
                     is_blocking: true,
@@ -282,10 +289,10 @@ impl PeerQuestions {
         ));
         Box::pin(async move {
             match answers.await {
-                Ok(answers) => hanafubuki_agent::QuestionOutcome::Answered(
+                Ok(answers) => hanafubuki_agent_app_server_client::QuestionOutcome::Answered(
                     serde_json::to_value(answers).unwrap_or(serde_json::Value::Null),
                 ),
-                Err(_) => hanafubuki_agent::QuestionOutcome::Cancelled,
+                Err(_) => hanafubuki_agent_app_server_client::QuestionOutcome::Cancelled,
             }
         })
     }
@@ -299,7 +306,7 @@ impl PeerQuestions {
     pub(crate) fn answer(
         &self,
         shown: u64,
-        answers: Vec<hanafubuki_agent::AgentUserInputAnswer>,
+        answers: Vec<hanafubuki_agent_session_types::AgentUserInputAnswer>,
     ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
         self.peers.lock().remove(&shown);
         let waiting = self.waiting.lock().remove(&shown)?;
@@ -318,9 +325,9 @@ impl PeerQuestions {
 /// showing is dropped: the peer's own countdown answers it, which is what a
 /// question nobody is looking at gets.
 pub(crate) fn show_question(
-    shown_session: Option<hanafubuki_agent::AgentSessionId>,
-    session_id: hanafubuki_agent::AgentSessionId,
-    request: hanafubuki_agent::AgentUserInputRequest,
+    shown_session: Option<hanafubuki_agent_session_types::AgentSessionId>,
+    session_id: hanafubuki_agent_session_types::AgentSessionId,
+    request: hanafubuki_agent_session_types::AgentUserInputRequest,
 ) -> Option<crate::agent_bridge::TurnUpdate> {
     if Some(session_id) != shown_session {
         return None;
@@ -331,15 +338,17 @@ pub(crate) fn show_question(
 /// The plugin's decision for the person's choice: a different vocabulary
 /// because the two cross a protocol boundary.
 pub(crate) fn peer_decision(
-    decision: hanafubuki_agent::ApprovalUserDecision,
-) -> hanafubuki_agent::ApprovalDecision {
-    use hanafubuki_agent::ApprovalUserDecision;
+    decision: hanafubuki_agent_approval::ApprovalUserDecision,
+) -> hanafubuki_agent_app_server_client::ApprovalDecision {
+    use hanafubuki_agent_approval::ApprovalUserDecision;
     match decision {
-        ApprovalUserDecision::AllowOnce => hanafubuki_agent::ApprovalDecision::AllowOnce,
-        ApprovalUserDecision::AllowForSession => {
-            hanafubuki_agent::ApprovalDecision::AllowForSession
+        ApprovalUserDecision::AllowOnce => {
+            hanafubuki_agent_app_server_client::ApprovalDecision::AllowOnce
         }
-        ApprovalUserDecision::Deny => hanafubuki_agent::ApprovalDecision::Deny,
+        ApprovalUserDecision::AllowForSession => {
+            hanafubuki_agent_app_server_client::ApprovalDecision::AllowForSession
+        }
+        ApprovalUserDecision::Deny => hanafubuki_agent_app_server_client::ApprovalDecision::Deny,
     }
 }
 

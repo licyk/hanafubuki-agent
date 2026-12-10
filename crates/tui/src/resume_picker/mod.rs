@@ -22,7 +22,7 @@ mod filter_tabs;
 mod lookup;
 
 use chrono::{DateTime, Utc};
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest, AgentSessionPage,
 };
 use ratatui::buffer::Buffer;

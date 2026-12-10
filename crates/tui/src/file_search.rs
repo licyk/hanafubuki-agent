@@ -1,7 +1,7 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
 use crate::agent_bridge::AgentBridge;
-pub(crate) use hanafubuki_agent::mention_search::FileMatch;
+pub(crate) use hanafubuki_agent_foundation::file_match::FileMatch;
 use tokio::sync::watch;
 
 #[derive(Default)]

@@ -10,9 +10,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use hanafubuki_agent::{
-    AgentEventKind, AgentPermissionMode, AgentSandboxMode, AgentSessionId, PermissionReviewStatus,
-};
+use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, AgentSandboxMode};
+use hanafubuki_agent_session_types::{AgentEventKind, AgentSessionId, PermissionReviewStatus};
 
 use super::{AgentBridge, SessionReply, TurnUpdate};
 
@@ -184,7 +183,7 @@ impl AgentBridge {
         let backend = self.backend.clone();
         self.spawn_session_call("setup-default-sandbox", async move {
             backend
-                .settings_action(hanafubuki_agent::SettingsActionRequest {
+                .settings_action(hanafubuki_agent_client_types::SettingsActionRequest {
                     collection: "sandboxMaintenance".into(),
                     record: Some("system".into()),
                     action: "setup".into(),

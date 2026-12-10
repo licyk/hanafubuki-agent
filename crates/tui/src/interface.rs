@@ -9,12 +9,10 @@ use std::io::IsTerminal;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    AgentBackgroundEventSink, AgentResumeCwd, AgentSessionId, AgentSessionListRequest,
-    AgentStatusEventSink,
-};
+use hanafubuki_agent_session_types::{AgentSessionId, AgentSessionListRequest};
+use hanafubuki_agent_settings_types::AgentResumeCwd;
 
-use crate::agent_bridge::{AgentBridge, AgentReply, BackgroundSink, StatusSink};
+use crate::agent_bridge::{AgentBridge, AgentReply};
 use crate::app::App;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::{Appearance, AppearanceEvent};
@@ -28,8 +26,7 @@ use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
 
-/// The channel the interface is told on, made before the Agent is: the
-/// Agent's runtime takes its status sink ([`TuiEvents::status_sink`]).
+/// Events and interactive requests delivered to this terminal client.
 pub struct TuiEvents {
     sender: AppEventSender,
     receiver: Receiver<AppEvent>,
@@ -70,18 +67,6 @@ impl TuiEvents {
             approvals: Default::default(),
             questions: Default::default(),
         }
-    }
-
-    /// For `AgentRuntimeHost::status`: the interface notices when the
-    /// Agent stops under a running turn.
-    pub fn status_sink(&self) -> Arc<dyn AgentStatusEventSink> {
-        Arc::new(StatusSink(self.sender.clone()))
-    }
-
-    /// For `AgentRuntimeHost::background`: the session shown is woken for
-    /// its background work by the interface.
-    pub fn background_sink(&self) -> Arc<dyn AgentBackgroundEventSink> {
-        Arc::new(BackgroundSink(self.sender.clone()))
     }
 
     /// Builds a client whose approval and question requests reach this terminal.
@@ -129,7 +114,7 @@ pub struct TuiOptions {
     pub endpoint: Option<String>,
     pub local_daemon: Option<TuiLocalDaemon>,
     pub workspace_roots: Vec<std::path::PathBuf>,
-    pub permission: Option<hanafubuki_agent::AgentPermissionMode>,
+    pub permission: Option<hanafubuki_agent_foundation::agent_settings::AgentPermissionMode>,
 }
 
 /// A lazy launcher for the private server, called only when a remote client selects local.

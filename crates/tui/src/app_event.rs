@@ -7,15 +7,16 @@ use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Instant;
 
-use hanafubuki_agent::{
-    AgentBackgroundEvent, AgentEvent, AgentSessionId, AgentSessionMode, AgentUserInputAnswer,
-    AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+use hanafubuki_agent_approval::{ApprovalRequestId, ApprovalUserDecision};
+use hanafubuki_agent_client_types::AgentBackgroundEvent;
+use hanafubuki_agent_session_types::{
+    AgentEvent, AgentSessionId, AgentSessionMode, AgentUserInputAnswer, AgentUserInputRequestId,
 };
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 
 use crate::user_message::UserMessage;
 
-use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
+use hanafubuki_agent_settings_types::{AgentTuiPreferences, AgentTuiPreferencesPatch};
 
 use crate::agent_bridge::{
     AgentReply, EffortCall, GoalCall, HooksCall, McpCall, PluginsCall, ReviewCall, SessionCall,
@@ -252,10 +253,13 @@ impl AppEventSender {
             ..self.untagged()
         }
     }
-    pub(crate) fn peer_session(&self, wire: u64) -> Option<hanafubuki_agent::AgentSessionId> {
+    pub(crate) fn peer_session(
+        &self,
+        wire: u64,
+    ) -> Option<hanafubuki_agent_session_types::AgentSessionId> {
         match &self.peer {
             Some(peer) => Some(peer.upgrade()?.local_id(wire)),
-            None => Some(hanafubuki_agent::AgentSessionId::new(wire)),
+            None => Some(hanafubuki_agent_session_types::AgentSessionId::new(wire)),
         }
     }
 

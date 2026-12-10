@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use hanafubuki_agent::{AgentGoal, AgentGoalStatus};
+use hanafubuki_agent_session_types::{AgentGoal, AgentGoalStatus};
 use ratatui::{style::Stylize, text::Line};
 
 use crate::history_cell::format_tokens_compact;

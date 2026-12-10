@@ -6,9 +6,12 @@
 //! switched before its URL is typed), and its actions; a record being
 //! added, or a commit group, whose fields are a draft saved together.
 
-use hanafubuki_agent::{
-    SettingChange, SettingKind, SettingSpec, SettingValue, SettingWriteOp, SettingsActionRequest,
-    SettingsCatalog, SettingsCollection, SettingsRecord, SettingsSection, SettingsWrite,
+use hanafubuki_agent_client_types::{
+    SettingsActionRequest, SettingsCatalog, SettingsCollection, SettingsRecord,
+};
+use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec, SettingValue};
+use hanafubuki_agent_settings_types::{
+    SettingChange, SettingWriteOp, SettingsSection, SettingsWrite,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{Map, Value};
@@ -244,7 +247,8 @@ impl FormPage {
                         .into_iter()
                         .flat_map(|collection| collection.actions.iter().enumerate())
                         .filter(|(_, action)| {
-                            action.scope == hanafubuki_agent::SettingsActionScope::Record
+                            action.scope
+                                == hanafubuki_agent_client_types::SettingsActionScope::Record
                                 && action.id != SAVE
                         })
                         .map(|(index, _)| Line::Action(index)),
@@ -385,7 +389,7 @@ impl FormPage {
                 }
                 if matches!(
                     spec.picker,
-                    Some(hanafubuki_agent::SettingPicker::HookToolMatcher)
+                    Some(hanafubuki_agent_foundation::settings::SettingPicker::HookToolMatcher)
                 ) && matches!(self.value(catalog, "event"), Some(SettingValue::Text(event)) if matches!(event.as_str(), "PreToolUse" | "PostToolUse"))
                 {
                     return Effect::Push(Box::new(Page::Tool(
@@ -632,6 +636,6 @@ impl FormPage {
 
 fn add_action(
     collection: Option<&SettingsCollection>,
-) -> Option<&hanafubuki_agent::SettingsAction> {
+) -> Option<&hanafubuki_agent_client_types::SettingsAction> {
     collection?.actions.iter().find(|action| action.id == ADD)
 }

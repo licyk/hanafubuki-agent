@@ -4,7 +4,7 @@
 //! the review itself: the verdict, the explanation, and each finding with
 //! its priority, title, location and body.
 
-use hanafubuki_agent::{AgentReviewFinding, AgentReviewOutput};
+use hanafubuki_agent_client_types::{AgentReviewFinding, AgentReviewOutput};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

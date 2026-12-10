@@ -1,18 +1,21 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{AgentBackgroundTasks, AgentTaskAction, AgentTaskView};
-use hanafubuki_agent::{
-    AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentSessionId,
-};
 use hanafubuki_agent_app_server_protocol::{method, payload::SessionIdParams};
+use hanafubuki_agent_client_types::{AgentBackgroundTasks, AgentTaskAction, AgentTaskView};
+use hanafubuki_agent_execution::{
+    AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome,
+};
+use hanafubuki_agent_session_types::AgentSessionId;
 
 pub trait BackgroundBackend {
     fn project_page(
         &self,
-        request: hanafubuki_agent::AgentSessionListRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage>;
-    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>>;
+        request: hanafubuki_agent_session_types::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentProjectPage>;
+    fn live_session_summaries(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentLiveSession>>;
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView>;
     fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()>;
     fn terminals(
@@ -29,8 +32,8 @@ pub trait BackgroundBackend {
 impl BackgroundBackend for Local {
     fn project_page(
         &self,
-        request: hanafubuki_agent::AgentSessionListRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage> {
+        request: hanafubuki_agent_session_types::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentProjectPage> {
         Box::pin(async move {
             self.agent
                 .list_sessions_page(request)
@@ -38,7 +41,9 @@ impl BackgroundBackend for Local {
                 .map_err(|e| e.to_string())
         })
     }
-    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>> {
+    fn live_session_summaries(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentLiveSession>> {
         Box::pin(async move { Ok(self.agent.live_session_summaries()) })
     }
 
@@ -92,12 +97,12 @@ impl Remote {
 impl BackgroundBackend for Remote {
     fn project_page(
         &self,
-        request: hanafubuki_agent::AgentSessionListRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentProjectPage> {
+        request: hanafubuki_agent_session_types::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentProjectPage> {
         Box::pin(async move {
             let mut params = self.list_params(request)?;
             params.include_projects = true;
-            let mut page: hanafubuki_agent::AgentProjectPage = self
+            let mut page: hanafubuki_agent_client_types::AgentProjectPage = self
                 .service
                 .request(method::METHOD_SESSION_LIST, &params)
                 .await?;
@@ -107,9 +112,11 @@ impl BackgroundBackend for Remote {
             Ok(page)
         })
     }
-    fn live_session_summaries(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentLiveSession>> {
+    fn live_session_summaries(
+        &self,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentLiveSession>> {
         Box::pin(async move {
-            let mut live: Vec<hanafubuki_agent::AgentLiveSession> = self
+            let mut live: Vec<hanafubuki_agent_client_types::AgentLiveSession> = self
                 .service
                 .request(method::METHOD_SESSION_LIVE, &())
                 .await?;

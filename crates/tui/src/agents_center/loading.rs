@@ -10,7 +10,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use hanafubuki_agent::{AgentSessionId, AgentSessionListRequest, AgentSessionParentFilter};
+use hanafubuki_agent_session_types::{
+    AgentSessionId, AgentSessionListRequest, AgentSessionParentFilter,
+};
 
 use super::AgentsCenter;
 use crate::agent_bridge::{CenterJob, CenterRead, LiveSession, RootsRead};

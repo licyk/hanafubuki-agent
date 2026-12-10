@@ -214,13 +214,17 @@ pub(super) fn document_title(
     use crate::line_truncation::document_label;
     let name = crate::text_formatting::strip_terminal_controls(&path.to_string_lossy());
     let parts: Vec<_> = name.rsplit(['/', '\\']).collect();
-    let target = hanafubuki_agent::PathKey::of(path);
+    let target = hanafubuki_agent_foundation::paths::PathKey::of(path);
     let others = tabs
         .iter()
         .filter_map(|(tab, _)| match tab {
-            super::Tab::Document(other) if hanafubuki_agent::PathKey::of(other) != target => Some(
-                crate::text_formatting::strip_terminal_controls(&other.to_string_lossy()),
-            ),
+            super::Tab::Document(other)
+                if hanafubuki_agent_foundation::paths::PathKey::of(other) != target =>
+            {
+                Some(crate::text_formatting::strip_terminal_controls(
+                    &other.to_string_lossy(),
+                ))
+            }
             _ => None,
         })
         .collect::<Vec<_>>();

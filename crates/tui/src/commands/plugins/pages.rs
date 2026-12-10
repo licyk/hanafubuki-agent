@@ -6,10 +6,8 @@
 //! and the confirmations. Each page is a list whose rows each carry what
 //! choosing it does; a row that only informs does nothing.
 
-use hanafubuki_agent::{
-    AgentMarketplace, AgentMarketplacePlugin, AgentPackageStatus, MarketplaceSourceType,
-    PackageSource,
-};
+use hanafubuki_agent_client_types::{AgentMarketplace, AgentMarketplacePlugin, AgentPackageStatus};
+use hanafubuki_agent_packages::{MarketplaceSourceType, PackageSource};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};

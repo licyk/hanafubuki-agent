@@ -3,7 +3,7 @@
 //! events carry neither its output nor its arguments). A call is shown as
 //! its tool's presenter says (`AgentToolCallDisplay`).
 
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentRevision, AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnId,
 };
 
@@ -14,7 +14,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 /// session yet (at the start, after `/new`), which the next message creates.
 #[derive(Debug)]
 pub(crate) struct OpenedSession {
-    pub(crate) running: Option<hanafubuki_agent::AgentTurnAccepted>,
+    pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     pub(crate) session_id: Option<AgentSessionId>,
     pub(crate) work: Option<super::WorkSnapshot>,
     /// The session's model; with none yet, the one it will get.
@@ -40,7 +40,7 @@ pub(crate) struct OlderTranscript {
     pub(crate) through_revision: AgentRevision,
 }
 
-pub(crate) use hanafubuki_agent::AgentTranscriptEntry as ReplayedItem;
+pub(crate) use hanafubuki_agent_client_types::AgentTranscriptEntry as ReplayedItem;
 
 impl AgentBridge {
     /// Read the original command for an abbreviated start, or the finished display.

@@ -6,7 +6,8 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentHooks, HookTrust, SettingsActionRequest};
+use hanafubuki_agent_client_types::{AgentHooks, SettingsActionRequest};
+use hanafubuki_agent_hooks::HookTrust;
 use serde_json::{json, Map, Value};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};

@@ -7,7 +7,8 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use hanafubuki_agent::{AgentBackgroundStatus, AgentReasoningSnapshot, AgentWakeState};
+use hanafubuki_agent_client_types::{AgentBackgroundStatus, AgentWakeState};
+use hanafubuki_agent_session_types::AgentReasoningSnapshot;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

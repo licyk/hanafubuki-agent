@@ -9,7 +9,8 @@ mod links;
 
 use std::path::{Path, PathBuf};
 
-use hanafubuki_agent::{AgentSessionId, PathKey};
+use hanafubuki_agent_foundation::paths::PathKey;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
     buffer::Buffer,
     crossterm::event::{KeyEvent, MouseEvent},
@@ -151,7 +152,7 @@ impl SidebarFiles {
     pub(crate) fn relative_path(&self, path: &Path) -> PathBuf {
         self.roots
             .iter()
-            .find_map(|root| hanafubuki_agent::relative_below(path, root))
+            .find_map(|root| hanafubuki_agent_foundation::paths::relative_below(path, root))
             .unwrap_or_else(|| path.to_owned())
     }
 

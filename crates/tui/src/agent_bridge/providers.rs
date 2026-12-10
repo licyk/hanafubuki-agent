@@ -2,7 +2,7 @@
 //! the Providers and the model policy are written through the settings
 //! catalog.
 
-use hanafubuki_agent::AgentListedModel;
+use hanafubuki_agent_client_types::AgentListedModel;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 

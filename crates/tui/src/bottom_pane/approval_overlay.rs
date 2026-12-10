@@ -6,7 +6,7 @@
 //! a risk and a summary, so the kind picks the question and the summary is
 //! what is shown.
 
-use hanafubuki_agent::{
+use hanafubuki_agent_approval::{
     ApprovalActionKind, ApprovalRequest, ApprovalRequestId, ApprovalUserDecision,
 };
 use ratatui::buffer::Buffer;

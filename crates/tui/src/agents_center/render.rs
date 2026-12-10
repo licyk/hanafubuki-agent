@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use hanafubuki_agent::AgentSessionSummary;
+use hanafubuki_agent_session_types::AgentSessionSummary;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};

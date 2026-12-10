@@ -11,7 +11,7 @@ use std::io::Write;
 use std::io::{self};
 use std::path::PathBuf;
 
-use hanafubuki_agent::{
+use hanafubuki_agent_contracts::{
     AgentPatchFile, AgentPatchHunkStart, AgentPatchLine, AgentPatchLineKind, AgentPatchOperation,
     AgentPatchPreview,
 };

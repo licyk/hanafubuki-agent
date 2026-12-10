@@ -20,7 +20,7 @@ use std::time::Duration;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 
-use hanafubuki_agent::AgentStyledText;
+use hanafubuki_agent_contracts::AgentStyledText;
 
 use super::live_output::LiveOutput;
 use super::styled_output::output_lines;
@@ -167,7 +167,9 @@ pub(super) fn streamed(
 
 pub(super) fn expand_script(call: &ToolCall, view: &mut View, extent: Extent) {
     let script = match call.outcome.as_ref().and_then(|o| o.display.as_ref()) {
-        Some(hanafubuki_agent::AgentToolDisplay::Command { command, .. }) => Some(command.as_str()),
+        Some(hanafubuki_agent_contracts::AgentToolDisplay::Command { command, .. }) => {
+            Some(command.as_str())
+        }
         _ => call.subject.as_deref(),
     };
     if let Some(script) = script {

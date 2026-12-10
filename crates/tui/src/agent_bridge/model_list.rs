@@ -6,9 +6,11 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    AgentImageInputPolicy, AgentProviderModelCatalogResult, AgentProviderRegistrySnapshot,
-    AgentSessionRuntimeSnapshot, ModelMetadata,
+use hanafubuki_agent_client_types::AgentProviderModelCatalogResult;
+use hanafubuki_agent_model_api::ModelMetadata;
+use hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot;
+use hanafubuki_agent_settings_types::{
+    AgentImageInputPolicy, AgentProviderRegistrySettings as AgentProviderRegistrySnapshot,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};

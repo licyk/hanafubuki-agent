@@ -1,7 +1,7 @@
 //! A directory listing (`list_directory`). Collapsed: `Listed`, the path
 //! and how many entries. Expanded: the entries, directories first.
 
-use hanafubuki_agent::{AgentListingEntry, AgentListingEntryKind};
+use hanafubuki_agent_contracts::{AgentListingEntry, AgentListingEntryKind};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

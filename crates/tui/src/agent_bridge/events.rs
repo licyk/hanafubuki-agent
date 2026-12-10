@@ -4,9 +4,11 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    AgentEvent, AgentEventKind, AgentEventSink, AgentStatusEventSink, AgentToolProgressUpdate,
-    AgentTurnAccepted, AgentTurnTerminalReason,
+#[cfg(test)]
+use hanafubuki_agent::AgentStatusEventSink;
+use hanafubuki_agent_session_types::{
+    AgentEvent, AgentEventKind, AgentEventSink, AgentToolProgressUpdate, AgentTurnAccepted,
+    AgentTurnTerminalReason,
 };
 
 use super::{AgentBridge, TurnEnd, TurnUpdate};
@@ -83,7 +85,7 @@ impl AgentBridge {
             AgentEventKind::ProposedPlanCompleted { .. } => TurnUpdate::PlanCompleted,
             AgentEventKind::ToolInputPreview {
                 call_id,
-                display: hanafubuki_agent::AgentToolDisplay::Patch { preview },
+                display: hanafubuki_agent_contracts::AgentToolDisplay::Patch { preview },
             } => TurnUpdate::PatchPreview {
                 call_id: call_id.clone(),
                 preview,
@@ -228,8 +230,10 @@ impl AgentEventSink for DiscardSink {
 }
 
 /// The Agent slot's changes into the app loop.
+#[cfg(test)]
 pub(crate) struct StatusSink(pub(crate) AppEventSender);
 
+#[cfg(test)]
 impl AgentStatusEventSink for StatusSink {
     fn status_changed(&self) {
         self.0.send(AppEvent::AgentStatusChanged);

@@ -5,7 +5,7 @@
 //! content store's size; with `cache`, the cache report. A session that
 //! never ran the `hierarchical` strategy says so.
 
-use hanafubuki_agent::AgentCompressionStatus;
+use hanafubuki_agent_session_types::AgentCompressionStatus;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

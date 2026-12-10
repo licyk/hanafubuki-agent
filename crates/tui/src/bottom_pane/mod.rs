@@ -43,9 +43,9 @@ mod textarea;
 
 use std::time::Duration;
 
-use hanafubuki_agent::{
-    AgentReasoningSnapshot, AgentUserInputRequest, AgentUserInputRequestId, ApprovalRequest,
-    ApprovalRequestId,
+use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
+use hanafubuki_agent_session_types::{
+    AgentReasoningSnapshot, AgentUserInputRequest, AgentUserInputRequestId,
 };
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
@@ -501,7 +501,7 @@ impl BottomPane {
         self.request_redraw();
     }
 
-    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent::AgentGoal>) {
+    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent_session_types::AgentGoal>) {
         self.composer.set_goal(goal);
         self.request_redraw();
     }

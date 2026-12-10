@@ -57,8 +57,9 @@ impl App {
                     }
                 }
                 if let AppEvent::Agent(event) = inner.as_ref() {
-                    if let hanafubuki_agent::AgentEventKind::SessionTitleUpdated { title } =
-                        &event.kind
+                    if let hanafubuki_agent_session_types::AgentEventKind::SessionTitleUpdated {
+                        title,
+                    } = &event.kind
                     {
                         if let Some(tab) = self
                             .workspace
@@ -102,7 +103,9 @@ impl App {
                 Route::Workspace(WorkspaceEvent::OpenChild(self.main_session_id().unwrap()))
             }
             // All conversations hear of the Agent's state and keep streaming.
-            AppEvent::AgentBackground(hanafubuki_agent::AgentBackgroundEvent::Changed { root }) => {
+            AppEvent::AgentBackground(
+                hanafubuki_agent_client_types::AgentBackgroundEvent::Changed { root },
+            ) => {
                 for tab in &mut self.workspace.hidden {
                     tab.parked.bridge.tree_changed(root);
                 }

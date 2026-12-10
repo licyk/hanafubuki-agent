@@ -19,9 +19,11 @@ impl Remote {
 
     pub(in crate::agent_bridge::backend) fn list_params(
         &self,
-        mut request: hanafubuki_agent::AgentSessionListRequest,
+        mut request: hanafubuki_agent_session_types::AgentSessionListRequest,
     ) -> Result<hanafubuki_agent_app_server_protocol::payload::SessionListParams, String> {
-        if let hanafubuki_agent::AgentSessionParentFilter::ChildrenOf(id) = &mut request.parent {
+        if let hanafubuki_agent_session_types::AgentSessionParentFilter::ChildrenOf(id) =
+            &mut request.parent
+        {
             *id = AgentSessionId::new(self.peer_of(*id)?);
         }
         let value = serde_json::to_value(request).map_err(|e| e.to_string())?;
@@ -45,7 +47,7 @@ impl Remote {
 
     pub(in crate::agent_bridge::backend) fn map_snapshot(
         &self,
-        snapshot: &mut hanafubuki_agent::AgentSessionRuntimeSnapshot,
+        snapshot: &mut hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot,
     ) {
         snapshot.id = self.local_id(snapshot.id.value());
         snapshot.parent_session_id = snapshot
@@ -58,7 +60,7 @@ impl Remote {
 
     pub(in crate::agent_bridge::backend) fn map_summary(
         &self,
-        summary: &mut hanafubuki_agent::AgentSessionSummary,
+        summary: &mut hanafubuki_agent_session_types::AgentSessionSummary,
     ) {
         summary.session_id = self.local_id(summary.session_id.value());
         summary.parent_session_id = summary

@@ -33,7 +33,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent::{AgentReasoningId, AgentSessionMode, AgentTuiPreferences};
+use hanafubuki_agent_session_types::{AgentReasoningId, AgentSessionMode};
+use hanafubuki_agent_settings_types::AgentTuiPreferences;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;

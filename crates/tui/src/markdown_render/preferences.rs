@@ -10,7 +10,7 @@
 //! terminal's, detected once at launch. Tests keep the fallback, which
 //! shows the destination, unless they set it.
 
-use hanafubuki_agent::AgentTuiRendering;
+use hanafubuki_agent_settings_types::AgentTuiRendering;
 
 use super::WebLinkDisplay;
 

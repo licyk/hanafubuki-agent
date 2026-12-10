@@ -8,7 +8,8 @@ use crate::line_truncation::{
 use crate::sidebar_files::{FileEntry, FileTarget, SidebarFiles};
 use crate::text_formatting::strip_terminal_controls;
 use crate::wrapping::display_width;
-use hanafubuki_agent::{AgentSessionId, AgentSubagentState};
+use hanafubuki_agent_client_types::AgentSubagentState;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
     style::{Style, Styled},
     text::Line,

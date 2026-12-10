@@ -8,10 +8,12 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    AgentProviderRegistrySnapshot, AgentTuiPreferences, AgentTuiPreferencesPatch,
-    SettingsActionOutcome, SettingsActionRequest, SettingsCatalog, SettingsWrite,
-    SettingsWriteOutcome,
+use hanafubuki_agent_client_types::{
+    SettingsActionOutcome, SettingsActionRequest, SettingsCatalog,
+};
+use hanafubuki_agent_settings_types::{
+    AgentProviderRegistrySettings as AgentProviderRegistrySnapshot, AgentTuiPreferences,
+    AgentTuiPreferencesPatch, SettingsWrite, SettingsWriteOutcome,
 };
 
 use super::AgentBridge;

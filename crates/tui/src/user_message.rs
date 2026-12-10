@@ -10,9 +10,9 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
-use hanafubuki_agent::AgentImageAttachmentRef;
 #[cfg(test)]
 use hanafubuki_agent::DesktopAgentImageInput;
+use hanafubuki_agent_session_types::AgentImageAttachmentRef;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserMessage {
@@ -47,7 +47,7 @@ pub enum ImageSource {
 /// Both the live preview and the transcript show the answer in someone's
 /// words while sending and copying the actual user message.
 pub(crate) fn display_text(message: &str) -> String {
-    let answers = hanafubuki_agent::AgentAsyncQuestionReply::from_message(message);
+    let answers = hanafubuki_agent_session_types::AgentAsyncQuestionReply::from_message(message);
     if answers.is_empty() {
         return crate::mention_codec::display_text(message);
     }

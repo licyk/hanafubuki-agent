@@ -25,10 +25,9 @@ mod tests;
 mod tool_picker;
 mod values;
 
-use hanafubuki_agent::{
-    SettingChange, SettingValue, SettingWriteOp, SettingsActionRequest, SettingsCatalog,
-    SettingsWrite,
-};
+use hanafubuki_agent_client_types::{SettingsActionRequest, SettingsCatalog};
+use hanafubuki_agent_foundation::settings::SettingValue;
+use hanafubuki_agent_settings_types::{SettingChange, SettingWriteOp, SettingsWrite};
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };

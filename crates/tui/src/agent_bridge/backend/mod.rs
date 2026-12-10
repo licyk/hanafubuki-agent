@@ -45,9 +45,10 @@ pub(crate) use remote::Remote;
 use std::future::Future;
 use std::pin::Pin;
 
-use hanafubuki_agent::{
+use hanafubuki_agent_approval::{ApprovalRequestId, ApprovalUserDecision};
+use hanafubuki_agent_session_types::{
     AgentGeneration, AgentSessionId, AgentSessionMode, AgentSessionRuntimeSnapshot, AgentTurnId,
-    AgentUserInputAnswer, AgentUserInputRequestId, ApprovalRequestId, ApprovalUserDecision,
+    AgentUserInputAnswer, AgentUserInputRequestId,
 };
 
 /// A future the backend returns, boxed so the trait stays object-safe: the
@@ -59,7 +60,7 @@ pub type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> +
 /// How a review ended, as a backend can tell it apart: a cancellation is the
 /// person's interrupt, not a failure, and a review that cannot run says why.
 pub type ReviewRun = hanafubuki_agent_app_server_protocol::payload::ReviewOutcome<
-    Box<hanafubuki_agent::AgentReviewOutput>,
+    Box<hanafubuki_agent_client_types::AgentReviewOutput>,
 >;
 
 /// What `/permissions` reports, from the three answers a backend has: the
@@ -68,10 +69,10 @@ pub type ReviewRun = hanafubuki_agent_app_server_protocol::payload::ReviewOutcom
 /// local and a remote session read the same way.
 #[cfg(test)]
 pub(crate) fn permission_result(
-    permission: Option<hanafubuki_agent::AgentPermissionMode>,
-    configured: hanafubuki_agent::AgentPermissionMode,
-    own_sandbox: Option<hanafubuki_agent::AgentSandboxMode>,
-    configured_sandbox: Option<hanafubuki_agent::AgentSandboxMode>,
+    permission: Option<hanafubuki_agent_foundation::agent_settings::AgentPermissionMode>,
+    configured: hanafubuki_agent_foundation::agent_settings::AgentPermissionMode,
+    own_sandbox: Option<hanafubuki_agent_foundation::agent_settings::AgentSandboxMode>,
+    configured_sandbox: Option<hanafubuki_agent_foundation::agent_settings::AgentSandboxMode>,
     status: hanafubuki_agent::sandbox::SandboxStatus,
 ) -> hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult {
     use hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult;
@@ -106,7 +107,7 @@ pub(crate) fn permission_result(
 /// the facade answers with.
 #[cfg(test)]
 pub(crate) fn contribution_result(
-    mode: hanafubuki_agent::AgentMemoryContributionMode,
+    mode: hanafubuki_agent_session_types::AgentMemoryContributionMode,
     revision: u64,
 ) -> hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult {
     use hanafubuki_agent_app_server_protocol::payload::MemoryContributionResult;
@@ -155,8 +156,8 @@ pub trait AgentBackend:
     fn submit_wake(
         &self,
         _id: AgentSessionId,
-        _sink: std::sync::Arc<dyn hanafubuki_agent::AgentEventSink>,
-    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentWakeTurnAccepted>> {
+        _sink: std::sync::Arc<dyn hanafubuki_agent_session_types::AgentEventSink>,
+    ) -> BackendFuture<'_, Option<hanafubuki_agent_session_types::AgentWakeTurnAccepted>> {
         Box::pin(async { Ok(None) })
     }
 
@@ -214,7 +215,7 @@ pub trait AgentBackend:
     fn set_session_effort(
         &self,
         session: AgentSessionRuntimeSnapshot,
-        effort: Option<hanafubuki_agent::ModelReasoningEffort>,
+        effort: Option<hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
     /// Who approves what the session's commands do, and what they can reach:
@@ -222,12 +223,12 @@ pub trait AgentBackend:
     fn set_permission_mode(
         &self,
         session_id: AgentSessionId,
-        mode: hanafubuki_agent::AgentPermissionMode,
+        mode: hanafubuki_agent_foundation::agent_settings::AgentPermissionMode,
     ) -> BackendFuture<'_, ()>;
     fn set_sandbox_mode(
         &self,
         session_id: AgentSessionId,
-        mode: hanafubuki_agent::AgentSandboxMode,
+        mode: hanafubuki_agent_foundation::agent_settings::AgentSandboxMode,
     ) -> BackendFuture<'_, ()>;
 
     /// What `/permissions` reports: the session's own mode, the driven
@@ -255,38 +256,41 @@ pub trait AgentBackend:
     fn list_skills(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::SkillCatalogSnapshot>;
+    ) -> BackendFuture<'_, hanafubuki_agent_skills::SkillCatalogSnapshot>;
 
     /// The MCP servers' status, which the MCP page reports.
     fn mcp_snapshot(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::McpApplicationSnapshot>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::McpApplicationSnapshot>;
 
     /// The installed packages and the marketplaces they come from, which the
     /// plugin browser lists.
-    fn packages(&self) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentPackageStatus>>;
+    fn packages(&self)
+        -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentPackageStatus>>;
 
-    fn plugin_overview(&self) -> BackendFuture<'_, hanafubuki_agent::AgentPluginOverview>;
+    fn plugin_overview(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentPluginOverview>;
 
     /// One page of the session's transcript.
     fn transcript_page(
         &self,
-        request: hanafubuki_agent::AgentTranscriptPageRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentTranscriptPage>;
+        request: hanafubuki_agent_session_types::AgentTranscriptPageRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentTranscriptPage>;
 
     /// Forks the session before a turn, so its message can be edited.
     fn edit_from_turn(
         &self,
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentEditFromTurn>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentEditFromTurn>;
 
     /// Renames the session.
     fn rename_session(
         &self,
-        request: hanafubuki_agent::AgentSessionTitleRenameRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionRuntimeSnapshot>;
+        request: hanafubuki_agent_session_types::AgentSessionTitleRenameRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot>;
 
     /// The person's recent messages.
     fn recent_messages(
@@ -319,7 +323,7 @@ pub trait AgentBackend:
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentWorktree>;
     fn worktree_bind(
         &self,
         session_id: AgentSessionId,
@@ -327,19 +331,19 @@ pub trait AgentBackend:
     ) -> BackendFuture<'_, ()>;
 
     /// The hooks the Agent's files and plugins declare.
-    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks>;
+    fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentHooks>;
 
     fn provider_models(
         &self,
         provider_ids: Option<Vec<String>>,
-    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentProviderModelCatalogResult>>;
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentProviderModelCatalogResult>>;
 
     fn forget_model(&self, provider_id: String, model: Option<String>) -> BackendFuture<'_, usize>;
 
     /// Every Provider the driven Agent has configured, which `/model` lists.
     fn provider_registry(
         &self,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentProviderRegistrySnapshot>;
+    ) -> BackendFuture<'_, hanafubuki_agent_settings_types::AgentProviderRegistrySettings>;
 
     /// The roles it offers, which `/role` picks among.
     fn roles(
@@ -351,7 +355,7 @@ pub trait AgentBackend:
     fn background_tasks(
         &self,
         root: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentBackgroundTasks>;
 
     /// Loads the session so it can be read and continued: one the Agent has
     /// not touched since it started is on disk. On a peer this is
@@ -365,16 +369,16 @@ pub trait AgentBackend:
     /// lists.
     fn list_sessions(
         &self,
-        request: hanafubuki_agent::AgentSessionListRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionPage>;
+        request: hanafubuki_agent_session_types::AgentSessionListRequest,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionPage>;
 
     /// The session's events from `after` on, which a journal the interface
     /// follows reads to see what it missed.
     fn events_since(
         &self,
         session_id: AgentSessionId,
-        after: Option<hanafubuki_agent::AgentEventSequence>,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentEventBatch>;
+        after: Option<hanafubuki_agent_session_types::AgentEventSequence>,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentEventBatch>;
 
     /// The session as the driven Agent has it now, which the status line
     /// reads: a peer's session is as much a session as this machine's.
@@ -388,14 +392,14 @@ pub trait AgentBackend:
     fn model_metadata(
         &self,
         model: hanafubuki_agent_app_server_protocol::payload::ModelMetadataParams,
-    ) -> BackendFuture<'_, hanafubuki_agent::ModelMetadata>;
+    ) -> BackendFuture<'_, hanafubuki_agent_model_api::ModelMetadata>;
 
     /// Grants a plugin the permissions a person chose, and saves its
     /// settings, on the driven Agent.
     fn grant_package_permissions(
         &self,
         id: String,
-        permissions: hanafubuki_agent::PackagePermissions,
+        permissions: hanafubuki_agent_packages::PackagePermissions,
     ) -> BackendFuture<'_, ()>;
     fn set_package_settings(
         &self,
@@ -414,12 +418,12 @@ pub trait AgentBackend:
     fn advisor_status(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, Option<hanafubuki_agent::AdvisorSessionStatus>>;
-    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent::AdvisorStats>;
+    ) -> BackendFuture<'_, Option<hanafubuki_agent_client_types::AdvisorSessionStatus>>;
+    fn advisor_stats(&self) -> BackendFuture<'_, hanafubuki_agent_client_types::AdvisorStats>;
 
     /// The memory store's status, and a session's contribution to it, which
     /// the Memory tab reports and changes.
-    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent::AgentMemoryStatus>;
+    fn memory_status(&self) -> BackendFuture<'_, hanafubuki_agent_memory::AgentMemoryStatus>;
     fn memory_contribution(
         &self,
         session_id: AgentSessionId,
@@ -436,15 +440,15 @@ pub trait AgentBackend:
     fn goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, Option<hanafubuki_agent::AgentGoal>>;
+    ) -> BackendFuture<'_, Option<hanafubuki_agent_session_types::AgentGoal>>;
 
     /// Sets the session's goal, which continues its turn until it is met.
     fn set_goal(
         &self,
         session_id: AgentSessionId,
         objective: String,
-        budgets: hanafubuki_agent::AgentGoalBudgets,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+        budgets: hanafubuki_agent_client_types::AgentGoalBudgets,
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal>;
 
     /// Removes the goal; whether the session had one.
     fn clear_goal(&self, session_id: AgentSessionId) -> BackendFuture<'_, bool>;
@@ -453,11 +457,11 @@ pub trait AgentBackend:
     fn pause_goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal>;
     fn resume_goal(
         &self,
         session_id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentGoal>;
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentGoal>;
 
     /// Answers an approval the turn asked for.
     fn resolve_approval(

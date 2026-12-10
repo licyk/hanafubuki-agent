@@ -3,7 +3,7 @@
 
 mod renderer;
 
-use hanafubuki_agent::{AgentTuiPreferences, AgentWelcomeTheme};
+use hanafubuki_agent_settings_types::{AgentTuiPreferences, AgentWelcomeTheme};
 use std::hash::{BuildHasher, Hasher};
 use std::time::{Duration, Instant};
 

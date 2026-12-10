@@ -3,7 +3,7 @@
 //! what is not there yet — and both send the person to a different place
 //! depending on which half it is.
 
-use hanafubuki_agent::AgentProviderRegistrySnapshot;
+use hanafubuki_agent_settings_types::AgentProviderRegistrySettings as AgentProviderRegistrySnapshot;
 
 /// What a first message still lacks, each absence sending the person
 /// somewhere else: a Provider is added in the settings center's Providers,

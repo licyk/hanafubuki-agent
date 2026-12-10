@@ -17,8 +17,9 @@ pub(crate) mod theme_picker;
 
 use std::time::Instant;
 
-use hanafubuki_agent::{
-    AgentPermissionMode, AgentStatusLineOverflow, AgentStatusLinePlace, AgentTuiPreferences,
+use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
+use hanafubuki_agent_settings_types::{
+    AgentStatusLineOverflow, AgentStatusLinePlace, AgentTuiPreferences,
 };
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -347,7 +348,7 @@ impl Appearance {
             .map(|item| self.place_of(*item).row)
             .max()
             .unwrap_or(1)
-            .min(hanafubuki_agent::STATUS_LINE_ROWS)
+            .min(hanafubuki_agent_settings_types::STATUS_LINE_ROWS)
     }
 
     /// What the footer does when a row does not fit beside the counts.

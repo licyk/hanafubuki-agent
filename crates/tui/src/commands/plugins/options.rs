@@ -7,10 +7,11 @@
 //! when it is secret, or a list of texts), and the values it saves, each
 //! checked as the write will check it.
 
-use hanafubuki_agent::{
-    AgentPackageStatus, AgentPluginOptionsStatus, AgentPluginStatus, PluginOptionSchema,
-    ResolvedPluginOption, SettingKind, SettingSpec, SettingValue,
+use hanafubuki_agent_client_types::{
+    AgentPackageStatus, AgentPluginOptionsStatus, AgentPluginStatus,
 };
+use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec, SettingValue};
+use hanafubuki_agent_packages::{PluginOptionSchema, ResolvedPluginOption};
 use serde_json::{Map, Value};
 
 use super::pages::OptionsOf;

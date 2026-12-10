@@ -63,7 +63,8 @@ mod worktree;
 
 use std::fmt;
 
-use hanafubuki_agent::{AgentSessionMode, AgentTuiPreferences};
+use hanafubuki_agent_session_types::AgentSessionMode;
+use hanafubuki_agent_settings_types::AgentTuiPreferences;
 
 use crate::agent_bridge::model_list::ModelListUpdate;
 use crate::agent_bridge::{

@@ -5,7 +5,7 @@
 //! own copy: once the turn is accepted, the clipboard images' copies are
 //! removed.
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;

@@ -2,7 +2,7 @@
 
 use super::AgentBridge;
 use crate::{app::WorkspaceEvent, app_event::AppEvent, user_message::prompt_preview};
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 impl AgentBridge {
     pub(crate) fn read_side_prompts(&self, parent: AgentSessionId, ids: Vec<AgentSessionId>) {

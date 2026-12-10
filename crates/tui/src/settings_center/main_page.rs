@@ -6,10 +6,11 @@
 //! path is edited in its row, a list of texts opens a list, a member of a
 //! commit group opens a form of its group, and `r` resets.
 
-use hanafubuki_agent::{
-    SettingKind, SettingPicker, SettingSource, SettingSpec, SettingValue, SettingsCatalog,
-    SettingsGroup,
+use hanafubuki_agent_client_types::SettingsCatalog;
+use hanafubuki_agent_foundation::settings::{
+    SettingKind, SettingPicker, SettingSpec, SettingValue,
 };
+use hanafubuki_agent_settings_types::{SettingSource, SettingsGroup};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
@@ -119,7 +120,7 @@ fn model_provider<'a>(
 fn state<'a>(
     catalog: &'a SettingsCatalog,
     key: &str,
-) -> Option<&'a hanafubuki_agent::SettingState> {
+) -> Option<&'a hanafubuki_agent_settings_types::SettingState> {
     catalog
         .sections
         .iter()

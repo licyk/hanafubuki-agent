@@ -7,7 +7,7 @@
 //! the loading line; then each model with its fact columns, as `/model`
 //! does, and under the list the selected model's facts with their sources.
 
-use hanafubuki_agent::AgentListedModel;
+use hanafubuki_agent_client_types::AgentListedModel;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;

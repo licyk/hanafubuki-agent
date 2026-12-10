@@ -26,7 +26,7 @@ use std::io::{self, Write};
 use std::sync::Arc;
 use std::time::Instant;
 
-use hanafubuki_agent::AgentScrollbackMouse;
+use hanafubuki_agent_settings_types::AgentScrollbackMouse;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Rect, Size};

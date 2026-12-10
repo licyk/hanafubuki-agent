@@ -99,7 +99,7 @@ fn set_panic_hook() {
     INSTALLED.call_once(|| {
         let hook = panic::take_hook();
         panic::set_hook(Box::new(move |panic_info| {
-            if !hanafubuki_agent::panic::is_panic_contained() {
+            if !hanafubuki_agent_foundation::panic::is_panic_contained() {
                 let _ = restore();
             }
             hook(panic_info);

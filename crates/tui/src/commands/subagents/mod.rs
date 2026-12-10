@@ -11,7 +11,8 @@
 
 mod picker;
 
-use hanafubuki_agent::{AgentSubagentState, ModelReasoningEffort};
+use hanafubuki_agent_client_types::AgentSubagentState;
+use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

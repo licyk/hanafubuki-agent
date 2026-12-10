@@ -8,10 +8,11 @@
 //! Codex's `/skills` opens a menu; here it writes the catalog the way
 //! `/mcp` writes the servers.
 
-use hanafubuki_agent::{
-    McpApplicationSnapshot, McpConnectionPhase, McpServerConfig, McpServerStatus,
-    McpTransportConfig, SkillCatalogSnapshot,
+use hanafubuki_agent_client_types::McpApplicationSnapshot;
+use hanafubuki_agent_mcp::{
+    McpConnectionPhase, McpServerConfig, McpServerStatus, McpTransportConfig,
 };
+use hanafubuki_agent_skills::SkillCatalogSnapshot;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 

@@ -12,8 +12,9 @@
 //! `commondir`, once for each directory: no process is started.
 
 use super::status::{Group, Status};
-pub(crate) use hanafubuki_agent::AgentProjectGroup as Place;
-use hanafubuki_agent::{AgentAgentsGrouping, AgentSessionSummary};
+pub(crate) use hanafubuki_agent_client_types::AgentProjectGroup as Place;
+use hanafubuki_agent_session_types::AgentSessionSummary;
+use hanafubuki_agent_settings_types::AgentAgentsGrouping;
 
 /// What a heading is told apart by; its order is the headings' order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

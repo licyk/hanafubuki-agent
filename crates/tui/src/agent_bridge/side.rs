@@ -4,9 +4,9 @@
 //! comes back through its own sender, so the app tells the conversations
 //! apart.
 
-use hanafubuki_agent::{
+use hanafubuki_agent_approval::ApprovalRequest;
+use hanafubuki_agent_session_types::{
     AgentEventKind, AgentEventSequence, AgentSessionId, AgentSessionOrigin, AgentTurnAccepted,
-    ApprovalRequest,
 };
 
 use super::{AgentBridge, OpenedSession, SetupNeeded, TurnUpdate};
@@ -41,7 +41,7 @@ pub(crate) struct OpenedChild {
     pub(crate) parent_title: String,
     after: Option<AgentEventSequence>,
     running: Option<AgentTurnAccepted>,
-    clocks: Option<(u128, hanafubuki_agent::AgentReasoningSnapshot)>,
+    clocks: Option<(u128, hanafubuki_agent_session_types::AgentReasoningSnapshot)>,
     waiting: Vec<ApprovalRequest>,
 }
 
@@ -274,8 +274,8 @@ impl AgentBridge {
 }
 
 #[cfg(test)]
-pub(super) fn side_error(error: hanafubuki_agent::AgentError) -> String {
-    use hanafubuki_agent::AgentError;
+pub(super) fn side_error(error: hanafubuki_agent_session_types::AgentError) -> String {
+    use hanafubuki_agent_session_types::AgentError;
     match error {
         AgentError::InvalidInput(message) if message.contains("no turn yet") => {
             SIDE_NEEDS_A_TURN.to_string()

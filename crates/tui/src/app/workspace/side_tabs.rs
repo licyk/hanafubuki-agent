@@ -4,7 +4,7 @@
 
 use std::io::{self, Write};
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::backend::Backend;
 
 use super::{App, Focus, Second};

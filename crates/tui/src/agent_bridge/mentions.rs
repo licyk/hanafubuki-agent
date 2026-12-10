@@ -3,7 +3,7 @@
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::bottom_pane::mentions::{Candidate, MentionType, Selection};
 use crate::mentions::Catalog;
-use hanafubuki_agent::AgentSessionListRequest;
+use hanafubuki_agent_session_types::AgentSessionListRequest;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

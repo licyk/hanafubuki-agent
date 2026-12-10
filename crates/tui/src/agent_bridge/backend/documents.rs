@@ -1,6 +1,6 @@
 //! Browsing and watching documents on the serving Agent.
 use super::BackendFuture;
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 pub trait DocumentBackend {
     /// One document of it, and one of its directories.
     fn read_document(
@@ -50,7 +50,7 @@ impl DocumentBackend for super::Local {
         let document = self.agent.read_workspace_document(
             session_id,
             &path,
-            hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES,
+            hanafubuki_agent_client_types::MAXIMUM_SOURCE_IMAGE_BYTES,
         );
         Box::pin(async move {
             let document = document?;

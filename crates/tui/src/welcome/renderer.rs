@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use hanafubuki_agent::AgentWelcomeTheme;
+use hanafubuki_agent_settings_types::AgentWelcomeTheme;
 use image::{imageops, RgbaImage};
 use ratatui::{buffer::Buffer, layout::Rect, style::Color};
 use serde::Deserialize;

@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::commands::no_session;
 use super::{AgentBridge, AgentReply, SessionCall, SessionReply, TurnUpdate};
@@ -292,12 +292,14 @@ async fn enter_worktree(
         if let Some(title) = name {
             let snapshot = backend.read_snapshot(fork).await.map_err(kept)?;
             backend
-                .rename_session(hanafubuki_agent::AgentSessionTitleRenameRequest {
-                    session_id: fork,
-                    generation: snapshot.generation,
-                    revision: snapshot.revision,
-                    title,
-                })
+                .rename_session(
+                    hanafubuki_agent_session_types::AgentSessionTitleRenameRequest {
+                        session_id: fork,
+                        generation: snapshot.generation,
+                        revision: snapshot.revision,
+                        title,
+                    },
+                )
                 .await
                 .map_err(kept)?;
         }

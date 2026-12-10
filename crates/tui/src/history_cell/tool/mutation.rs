@@ -1,7 +1,7 @@
 //! A move or a delete (`move_path`, `delete_path`): `Moved a → b`,
 //! `Deleted x (-10)`, with nothing more to show.
 
-use hanafubuki_agent::AgentMutationKind;
+use hanafubuki_agent_contracts::AgentMutationKind;
 use ratatui::style::Stylize;
 
 use super::{ToolCall, View};

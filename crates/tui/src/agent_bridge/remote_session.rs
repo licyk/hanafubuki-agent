@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::backend::{AgentBackend, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};

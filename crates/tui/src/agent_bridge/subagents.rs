@@ -20,9 +20,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use hanafubuki_agent::{
-    AgentEventKind, AgentEventSequence, AgentSessionId, AgentSubagentState, AgentSubagentStatus,
-    AgentTurnAccepted, AgentTurnId, ModelReasoningEffort,
+use hanafubuki_agent_client_types::{AgentSubagentState, AgentSubagentStatus};
+use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
+use hanafubuki_agent_session_types::{
+    AgentEventKind, AgentEventSequence, AgentSessionId, AgentTurnAccepted, AgentTurnId,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -268,10 +269,12 @@ async fn navigation_agents(
             |title| format!("Main agent · {}", title.value),
         ),
         status: match snapshot.turn.as_ref().map(|turn| turn.phase) {
-            Some(hanafubuki_agent::AgentTurnPhase::WaitingForUserInput) => {
+            Some(hanafubuki_agent_session_types::AgentTurnPhase::WaitingForUserInput) => {
                 AgentSubagentState::Waiting
             }
-            Some(hanafubuki_agent::AgentTurnPhase::Failed) => AgentSubagentState::Failed,
+            Some(hanafubuki_agent_session_types::AgentTurnPhase::Failed) => {
+                AgentSubagentState::Failed
+            }
             Some(phase) if !phase.is_terminal() => AgentSubagentState::Running,
             _ => AgentSubagentState::Idle,
         },

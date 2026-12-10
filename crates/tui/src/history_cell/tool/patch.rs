@@ -2,7 +2,7 @@
 
 //! A patch entry shows each file's first changed rows and expands to its full diff.
 
-use hanafubuki_agent::AgentPatchPreview;
+use hanafubuki_agent_contracts::AgentPatchPreview;
 
 use super::{clipped, wrapped, Extent, View, PREVIEW_LINES};
 use crate::diff_render::{

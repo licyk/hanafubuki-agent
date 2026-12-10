@@ -10,7 +10,7 @@
 //! leaving it. Every other terminal over SSH takes the alternate screen as
 //! it does locally.
 
-use hanafubuki_agent::{AgentAlternateScreen, AgentTuiPreferences};
+use hanafubuki_agent_settings_types::{AgentAlternateScreen, AgentTuiPreferences};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TranscriptMode {

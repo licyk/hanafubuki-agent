@@ -11,7 +11,7 @@
 //! bridge keeps ten), searchable; the one chosen is approved for one retry,
 //! which is still reviewed (Codex's auto-review denials popup).
 
-use hanafubuki_agent::{AgentPermissionMode, AgentSandboxMode};
+use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, AgentSandboxMode};
 
 use super::confirm::{confirm, Confirmation};
 use super::{send_session_call, send_step, CommandContext, CommandSpec};

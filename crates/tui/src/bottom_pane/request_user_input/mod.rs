@@ -19,7 +19,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentUserInputAnswer, AgentUserInputQuestion, AgentUserInputRequest, AgentUserInputRequestId,
     AgentUserInputResponse,
 };

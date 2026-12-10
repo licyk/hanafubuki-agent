@@ -6,7 +6,8 @@
 //! other. Its Memory store page is the rest: the memory's status, whether
 //! this session contributes, and Reset after a confirmation.
 
-use hanafubuki_agent::{AgentMemoryStatus, SettingsGroup};
+use hanafubuki_agent_memory::AgentMemoryStatus;
+use hanafubuki_agent_settings_types::SettingsGroup;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::style::Stylize;
 use ratatui::text::Line;

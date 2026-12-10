@@ -3,7 +3,8 @@
 //! The Built-in tab: the plugins compiled into the Agent, each with its
 //! state and summary, turned on and off, and the ones with options.
 
-use hanafubuki_agent::{AgentPluginState, AgentPluginStatus};
+use hanafubuki_agent_client_types::AgentPluginStatus;
+use hanafubuki_agent_host::ModuleState as AgentPluginState;
 
 use super::pages::{call, After, Choice, Row};
 use crate::agent_bridge::{PluginsCall, PluginsState};

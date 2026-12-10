@@ -32,7 +32,8 @@ mod web;
 
 use std::time::Instant;
 
-use hanafubuki_agent::{AgentToolCallDisplay, AgentToolDisplay};
+use hanafubuki_agent_contracts::AgentToolDisplay;
+use hanafubuki_agent_session_types::AgentToolCallDisplay;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;

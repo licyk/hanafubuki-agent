@@ -8,10 +8,11 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{
-    package_setting_key, AgentPackageStatus, PackagePermissions, SettingChange, SettingWriteOp,
-    SettingsActionOutcome, SettingsActionRequest, SettingsWrite,
+use hanafubuki_agent_client_types::{
+    package_setting_key, AgentPackageStatus, SettingsActionOutcome, SettingsActionRequest,
 };
+use hanafubuki_agent_packages::PackagePermissions;
+use hanafubuki_agent_settings_types::{SettingChange, SettingWriteOp, SettingsWrite};
 use serde_json::{json, Map, Value};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -68,7 +69,7 @@ pub(crate) enum PluginsCall {
     },
 }
 
-pub(crate) use hanafubuki_agent::AgentPluginOverview as PluginsState;
+pub(crate) use hanafubuki_agent_client_types::AgentPluginOverview as PluginsState;
 
 /// What a call did, for the browser to say.
 #[derive(Debug)]
@@ -293,7 +294,9 @@ async fn installed(
                 .flatten()
                 .find(|hook| hook.key == *key)
                 .map(|hook| {
-                    let hanafubuki_agent::AgentHookHandler::Command { command, .. } = &hook.handler;
+                    let hanafubuki_agent_client_types::AgentHookHandler::Command {
+                        command, ..
+                    } = &hook.handler;
                     command.clone()
                 })
                 .unwrap_or_else(|| key.clone());

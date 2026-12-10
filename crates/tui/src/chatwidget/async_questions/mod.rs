@@ -9,7 +9,7 @@ use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent::AgentAsyncQuestion;
+use hanafubuki_agent_session_types::AgentAsyncQuestion;
 
 use super::ChatWidget;
 use crate::bottom_pane::TextArea;
@@ -53,11 +53,13 @@ impl Pending {
         if answer.is_empty() {
             return None;
         }
-        Some(hanafubuki_agent::AgentAsyncQuestionReply::message(
-            &self.id,
-            &self.title,
-            answer,
-        ))
+        Some(
+            hanafubuki_agent_session_types::AgentAsyncQuestionReply::message(
+                &self.id,
+                &self.title,
+                answer,
+            ),
+        )
     }
 }
 

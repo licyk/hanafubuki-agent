@@ -6,9 +6,10 @@
 //! through. The sources' names are model-api's
 //! (`ModelMetadataSource::label`).
 
-use hanafubuki_agent::{
-    reasoning_effort_choices, KnownReasoning, ModelMetadata, ModelReasoningEffort, SettingChoice,
-};
+use hanafubuki_agent_client_types::reasoning_effort_choices;
+use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
+use hanafubuki_agent_foundation::settings::SettingChoice;
+use hanafubuki_agent_model_api::{KnownReasoning, ModelMetadata};
 
 use crate::bottom_pane::RowFacts;
 use crate::history_cell::format_tokens_compact;

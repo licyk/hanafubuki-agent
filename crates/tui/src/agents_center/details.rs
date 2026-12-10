@@ -9,7 +9,7 @@
 //! it. From 90 columns it stands beside the list; narrower, it takes the
 //! list's place while a child is selected.
 
-use hanafubuki_agent::AgentSessionSummary;
+use hanafubuki_agent_session_types::AgentSessionSummary;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
@@ -224,7 +224,7 @@ impl AgentsCenter {
 struct ChildLines {
     lines: Vec<Line<'static>>,
     /// Each child's line among `lines`.
-    rows: Vec<(usize, hanafubuki_agent::AgentSessionId)>,
+    rows: Vec<(usize, hanafubuki_agent_session_types::AgentSessionId)>,
 }
 
 fn fact(name: &'static str, value: &str, width: usize) -> Line<'static> {

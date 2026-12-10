@@ -1,9 +1,9 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::AgentSessionId;
-use hanafubuki_agent::AgentWorktree;
 use hanafubuki_agent_app_server_protocol::{method, payload::FsRootsParams};
+use hanafubuki_agent_client_types::AgentWorktree;
+use hanafubuki_agent_session_types::AgentSessionId;
 use std::path::PathBuf;
 pub trait WorkspaceBackend {
     fn worktree_availability(

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::{App, Page};
 use crate::history_cell::UserHistoryCell;

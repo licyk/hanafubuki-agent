@@ -3,9 +3,10 @@
 //! What a value reads as in a row (Codex's `[x] On`, a choice's label, a
 //! number), the layer that set it, and the words the tabs are named by.
 
-use hanafubuki_agent::{
-    SettingCondition, SettingKind, SettingSource, SettingSpec, SettingValue, SettingsGroup,
+use hanafubuki_agent_foundation::settings::{
+    SettingCondition, SettingKind, SettingSpec, SettingValue,
 };
+use hanafubuki_agent_settings_types::{SettingSource, SettingsGroup};
 
 /// The tabs, in their order.
 pub(super) const GROUPS: [SettingsGroup; 10] = [

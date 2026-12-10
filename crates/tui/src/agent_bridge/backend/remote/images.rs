@@ -1,7 +1,6 @@
-use hanafubuki_agent::{
-    MAXIMUM_SOURCE_IMAGES_BYTES, MAXIMUM_SOURCE_IMAGE_BYTES, MAXIMUM_USER_IMAGES_PER_MESSAGE,
-};
 use hanafubuki_agent_app_server_protocol::images::{ImageDetail, ImageInput};
+use hanafubuki_agent_client_types::{MAXIMUM_SOURCE_IMAGES_BYTES, MAXIMUM_SOURCE_IMAGE_BYTES};
+use hanafubuki_agent_session_types::MAXIMUM_USER_IMAGES_PER_MESSAGE;
 use tokio::io::AsyncReadExt;
 
 use crate::user_message::{ImageSource, MessageImage};

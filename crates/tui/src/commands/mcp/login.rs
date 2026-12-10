@@ -3,7 +3,7 @@
 //! the browser, which Esc (or Ctrl-C) cancels. `c` copies the address,
 //! which the center's alternate screen keeps from being selected.
 
-use hanafubuki_agent::McpServerId;
+use hanafubuki_agent_mcp::McpServerId;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use ratatui::layout::Rect;

@@ -10,7 +10,7 @@
 use std::io::{self, Write};
 use std::time::Instant;
 
-use hanafubuki_agent::{
+use hanafubuki_agent_settings_types::{
     AgentTuiPreferences, AgentTuiPreferencesPatch, SettingChange, SettingWriteOp, SettingsWrite,
 };
 use ratatui::backend::Backend;

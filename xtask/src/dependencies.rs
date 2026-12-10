@@ -244,16 +244,29 @@ const LAYERS: &[(&str, &[&str])] = &[
             WORKTREE,
         ],
     ),
-    // The terminal interface over the facade, the binary's self-update over
-    // the foundation, and the command line over all three.
+    // The facade is used only by the real-runtime test harness.
     (
         "hanafubuki-agent-tui",
         &[
             FACADE,
-            FOUNDATION,
-            "hanafubuki-agent-app-server-protocol",
             "hanafubuki-agent-app-server-client",
+            "hanafubuki-agent-app-server-protocol",
+            "hanafubuki-agent-approval",
+            "hanafubuki-agent-client-types",
+            "hanafubuki-agent-compression",
+            "hanafubuki-agent-contracts",
+            "hanafubuki-agent-execution",
+            "hanafubuki-agent-foundation",
+            "hanafubuki-agent-hooks",
+            "hanafubuki-agent-host",
+            "hanafubuki-agent-mcp",
+            "hanafubuki-agent-memory",
+            "hanafubuki-agent-model-api",
+            "hanafubuki-agent-packages",
             "hanafubuki-agent-runtime",
+            "hanafubuki-agent-session-types",
+            "hanafubuki-agent-settings-types",
+            "hanafubuki-agent-skills",
         ],
     ),
     ("hanafubuki-agent-update", &[FOUNDATION]),
@@ -320,6 +333,7 @@ pub struct Package {
 #[derive(Debug, Deserialize)]
 pub struct Dependency {
     pub name: String,
+    pub kind: Option<String>,
 }
 
 pub fn run(root: &Path) -> Result<(), String> {
@@ -406,7 +420,7 @@ pub fn rule_violations(metadata: &Metadata) -> Vec<String> {
         .map(|package| package.name.as_str())
         .filter(|name| is_plugin(name))
         .collect();
-    let mut violations = Vec::new();
+    let mut violations = client_boundary(metadata);
     for package in &metadata.packages {
         let name = package.name.as_str();
         let depends_on = |other: &str| {
@@ -486,6 +500,35 @@ pub fn rule_violations(metadata: &Metadata) -> Vec<String> {
                     "{name} depends on {kardia}; only the plugin host, the plugin API, the kernel, the plugins and the facade may"
                 ));
             }
+        }
+    }
+    violations
+}
+
+/// The production client must be buildable without an Agent installation.
+fn client_boundary(metadata: &Metadata) -> Vec<String> {
+    let mut pending = vec!["hanafubuki-agent-tui"];
+    let mut seen = BTreeSet::new();
+    let mut violations = Vec::new();
+    while let Some(name) = pending.pop() {
+        if !seen.insert(name) {
+            continue;
+        }
+        if matches!(
+            name,
+            KERNEL | FACADE | CONFIG | "hanafubuki-agent-app-server"
+        ) || name.starts_with(PLUGIN_PREFIX)
+        {
+            violations.push(format!("the production TUI reaches {name}"));
+            continue;
+        }
+        if let Some(pkg) = metadata.packages.iter().find(|p| p.name == name) {
+            pending.extend(
+                pkg.dependencies
+                    .iter()
+                    .filter(|d| d.kind.is_none() && d.name.starts_with("hanafubuki-agent"))
+                    .map(|d| d.name.as_str()),
+            );
         }
     }
     violations

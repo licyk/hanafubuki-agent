@@ -762,7 +762,7 @@ impl ChatComposer {
         self.is_compacting = compacting;
     }
 
-    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent::AgentGoal>) {
+    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent_session_types::AgentGoal>) {
         self.goal_status.update(goal, Instant::now());
     }
 

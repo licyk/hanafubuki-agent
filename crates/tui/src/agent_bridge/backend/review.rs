@@ -2,17 +2,17 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote, ReviewRun};
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 pub trait ReviewBackend {
     fn review_targets(
         &self,
         session: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentReviewTargets>;
     fn start_review(
         &self,
         session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
+        target: hanafubuki_agent_client_types::AgentReviewTarget,
     ) -> BackendFuture<'_, ReviewRun>;
     fn cancel_review(&self, session: AgentSessionId) -> BackendFuture<'_, ()>;
 }
@@ -22,7 +22,7 @@ impl ReviewBackend for Local {
     fn review_targets(
         &self,
         session: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentReviewTargets> {
         Box::pin(async move {
             self.agent
                 .review_targets_for_session(session)
@@ -33,15 +33,16 @@ impl ReviewBackend for Local {
     fn start_review(
         &self,
         session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
+        target: hanafubuki_agent_client_types::AgentReviewTarget,
     ) -> BackendFuture<'_, ReviewRun> {
         Box::pin(async move {
             Ok(match self.agent.start_review(session_id, target).await {
                 Ok(output) => ReviewRun::Finished(Box::new(output)),
-                Err(hanafubuki_agent::AgentError::Cancelled) => ReviewRun::Cancelled,
-                Err(hanafubuki_agent::AgentError::FeatureUnavailable { reason, .. }) => {
-                    ReviewRun::Unavailable(reason)
-                }
+                Err(hanafubuki_agent_session_types::AgentError::Cancelled) => ReviewRun::Cancelled,
+                Err(hanafubuki_agent_session_types::AgentError::FeatureUnavailable {
+                    reason,
+                    ..
+                }) => ReviewRun::Unavailable(reason),
                 Err(error) => return Err(error.to_string()),
             })
         })
@@ -60,7 +61,7 @@ impl ReviewBackend for Remote {
     fn review_targets(
         &self,
         session: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentReviewTargets> {
         Box::pin(async move {
             let targets = self.service.review_targets(self.peer_of(session)?).await?;
             serde_json::from_value(targets).map_err(|e| e.to_string())
@@ -69,7 +70,7 @@ impl ReviewBackend for Remote {
     fn start_review(
         &self,
         session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
+        target: hanafubuki_agent_client_types::AgentReviewTarget,
     ) -> BackendFuture<'_, ReviewRun> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {

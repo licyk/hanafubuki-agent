@@ -5,8 +5,8 @@
 //! they found: a session opened (and its transcript replayed), the model
 //! picker and the reports.
 
-use hanafubuki_agent::panic::catch_panic;
-use hanafubuki_agent::AgentProviderRegistrySnapshot;
+use hanafubuki_agent_foundation::panic::catch_panic;
+use hanafubuki_agent_settings_types::AgentProviderRegistrySettings as AgentProviderRegistrySnapshot;
 
 use super::input_queue::Ending;
 use super::ChatWidget;

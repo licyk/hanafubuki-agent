@@ -73,9 +73,9 @@ pub(super) async fn document_changes(
                     return;
                 }
                 event = events.recv() => match event {
-                    Ok(hanafubuki_agent::RemoteEvent::FsChanged { watch_id:id,.. }) if id == watch_id => {changed.send_replace(());}
+                    Ok(hanafubuki_agent_app_server_client::RemoteEvent::FsChanged { watch_id:id,.. }) if id == watch_id => {changed.send_replace(());}
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {changed.send_replace(());}
-                    Ok(hanafubuki_agent::RemoteEvent::ConnectionLost{..} | hanafubuki_agent::RemoteEvent::ServerShutdown{..})
+                    Ok(hanafubuki_agent_app_server_client::RemoteEvent::ConnectionLost{..} | hanafubuki_agent_app_server_client::RemoteEvent::ServerShutdown{..})
                         | Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                     Ok(_) => {}
                 }
@@ -86,7 +86,7 @@ pub(super) async fn document_changes(
 }
 
 use super::super::{BackendFuture, DocumentBackend};
-use hanafubuki_agent::AgentSessionId;
+use hanafubuki_agent_session_types::AgentSessionId;
 impl DocumentBackend for super::Remote {
     fn read_document(
         &self,

@@ -15,10 +15,11 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hanafubuki_agent::{
-    AgentBackgroundEvent, AgentEvent, AgentEventKind, AgentGeneration, AgentSessionId,
-    AgentSubagentState, AgentTurnId, AgentUserInputAnswer, AgentUserInputRequest,
-    AgentUserInputRequestId, ApprovalRequest, ApprovalRequestId, ApprovalUserDecision,
+use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId, ApprovalUserDecision};
+use hanafubuki_agent_client_types::{AgentBackgroundEvent, AgentSubagentState};
+use hanafubuki_agent_session_types::{
+    AgentEvent, AgentEventKind, AgentGeneration, AgentSessionId, AgentTurnId, AgentUserInputAnswer,
+    AgentUserInputRequest, AgentUserInputRequestId,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};

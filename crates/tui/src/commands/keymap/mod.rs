@@ -12,7 +12,7 @@ mod capture;
 
 use std::collections::BTreeMap;
 
-use hanafubuki_agent::AgentTuiPreferencesPatch;
+use hanafubuki_agent_settings_types::AgentTuiPreferencesPatch;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
@@ -23,7 +23,7 @@ use crate::history_cell::{self, PlainHistoryCell};
 use crate::keymap::{self, conflicts, Action, Binding, ACTIONS};
 use crate::settings_center::{Attach, PageOverride};
 use capture::{Capture, KeymapCapture};
-use hanafubuki_agent::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsGroup;
 
 pub(super) static KEYMAP: CommandSpec = CommandSpec {
     name: "keymap",

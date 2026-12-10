@@ -13,7 +13,7 @@ mod editor;
 
 use std::collections::BTreeMap;
 
-use hanafubuki_agent::{AgentTuiPreferencesPatch, AgentTuiPreset};
+use hanafubuki_agent_settings_types::{AgentTuiPreferencesPatch, AgentTuiPreset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -23,7 +23,7 @@ use crate::app_event::{AppCommand, AppEvent, AppEventSender};
 use crate::bottom_pane::{GenericDisplayRow, MenuKey, MenuModel, MenuView};
 use crate::history_cell;
 use crate::settings_center::{Attach, PageOverride};
-use hanafubuki_agent::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsGroup;
 
 pub(crate) static PRESETS: CommandSpec = CommandSpec {
     name: "presets",

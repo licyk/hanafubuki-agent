@@ -10,7 +10,7 @@
 //! turn completed and Inactive one whose last turn was interrupted or
 //! cancelled (or a child's failed: its failure asks nothing of you).
 
-use hanafubuki_agent::{AgentSessionLifecycle, AgentSessionSummary, AgentTurnPhase};
+use hanafubuki_agent_session_types::{AgentSessionLifecycle, AgentSessionSummary, AgentTurnPhase};
 
 /// How urgent a session is, the most urgent first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

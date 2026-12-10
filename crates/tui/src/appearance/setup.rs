@@ -15,7 +15,7 @@ use super::items::{parse_items, StatusLineItem, SurfaceItem, TerminalTitleItem};
 use super::{status_line, terminal_title_text, Appearance, AppearanceEvent, SurfaceValues};
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::bottom_pane::{MultiSelectItem, MultiSelectPicker};
-use hanafubuki_agent::{AgentStatusLineOverflow, AgentStatusLinePlace};
+use hanafubuki_agent_settings_types::{AgentStatusLineOverflow, AgentStatusLinePlace};
 
 /// The setup's own entry: whether the items take the theme's colours.
 const COLORS_ID: &str = "use-theme-colors";
@@ -82,7 +82,7 @@ pub(crate) fn status_line_setup(appearance: &Appearance, tx: AppEventSender) -> 
             .map(|item| place_of(item.id()).row)
             .max()
             .unwrap_or(1)
-            .min(hanafubuki_agent::STATUS_LINE_ROWS);
+            .min(hanafubuki_agent_settings_types::STATUS_LINE_ROWS);
         let lines: Vec<Line<'static>> = (1..=rows)
             .flat_map(|row| [at(row, false), at(row, true)])
             .flatten()

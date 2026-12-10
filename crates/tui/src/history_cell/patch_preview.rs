@@ -13,7 +13,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use hanafubuki_agent::{AgentPatchLineKind, AgentPatchPreview};
+use hanafubuki_agent_contracts::{AgentPatchLineKind, AgentPatchPreview};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 

@@ -30,7 +30,7 @@ pub(crate) use style::{current_diff_render_style_context, DiffLineType, DiffRend
 pub(crate) use style::{with_diff_style_context, DiffColorLevel, DiffTheme};
 pub(crate) use wrap::{line_number_width, push_wrapped_diff_line};
 
-use hanafubuki_agent::{
+use hanafubuki_agent_contracts::{
     AgentPatchFile, AgentPatchLineKind, AgentPatchOperation, AgentPatchPreview,
 };
 use std::path::Path;

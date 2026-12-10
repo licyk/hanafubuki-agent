@@ -6,7 +6,7 @@
 
 mod login;
 
-use hanafubuki_agent::McpServerId;
+use hanafubuki_agent_mcp::McpServerId;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

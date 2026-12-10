@@ -1,10 +1,12 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{mention_search::FileMatch, AgentSessionId, RemoteEvent};
+use hanafubuki_agent_app_server_client::RemoteEvent;
 use hanafubuki_agent_app_server_protocol::{
     method::METHOD_MENTION_SEARCH, payload::MentionSearchParams,
 };
+use hanafubuki_agent_foundation::file_match::FileMatch;
+use hanafubuki_agent_session_types::AgentSessionId;
 use std::sync::Arc;
 use tokio::sync::watch;
 

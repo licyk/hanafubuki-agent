@@ -3,7 +3,7 @@
 //! query highlighted where it matched literally (it is a regular
 //! expression, which the interface does not evaluate).
 
-use hanafubuki_agent::AgentSearchMatch;
+use hanafubuki_agent_contracts::AgentSearchMatch;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 

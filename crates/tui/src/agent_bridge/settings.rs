@@ -7,8 +7,9 @@
 //! the settings center's. What a call found comes back as a
 //! [`SettingsReply`]; a failure names the command.
 
-use hanafubuki_agent::{AgentMemoryContributionMode, AgentMemoryStatus, AgentSessionId};
-pub(crate) use hanafubuki_agent::{AgentWarning as Warning, AgentWarningSource as WarningSource};
+pub(crate) use hanafubuki_agent_foundation::diagnostic::{Warning, WarningSource};
+use hanafubuki_agent_memory::AgentMemoryStatus;
+use hanafubuki_agent_session_types::{AgentMemoryContributionMode, AgentSessionId};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 

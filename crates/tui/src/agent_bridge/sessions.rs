@@ -8,9 +8,11 @@
 
 use std::path::{Path, PathBuf};
 
-use hanafubuki_agent::{
-    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentPermissionMode, AgentRecap,
-    AgentSandboxMode, AgentSessionId, AgentSessionTitleRenameRequest, AgentWorktree,
+use hanafubuki_agent_client_types::{AgentRecap, AgentWorktree};
+use hanafubuki_agent_execution::AgentBackgroundTerminalSnapshot;
+use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, AgentSandboxMode};
+use hanafubuki_agent_session_types::{
+    AgentCompressionStatus, AgentSessionId, AgentSessionTitleRenameRequest,
 };
 
 use super::commands::no_session;
@@ -539,12 +541,14 @@ impl AgentBridge {
                     move || async move {
                         let session = backend.read_snapshot(fork).await?;
                         backend
-                            .rename_session(hanafubuki_agent::AgentSessionTitleRenameRequest {
-                                session_id: session.id,
-                                generation: session.generation,
-                                revision: session.revision,
-                                title: name,
-                            })
+                            .rename_session(
+                                hanafubuki_agent_session_types::AgentSessionTitleRenameRequest {
+                                    session_id: session.id,
+                                    generation: session.generation,
+                                    revision: session.revision,
+                                    title: name,
+                                },
+                            )
                             .await
                             .map(|summary| summary.title.map(|title| title.value))
                     }

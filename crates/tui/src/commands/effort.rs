@@ -7,7 +7,9 @@
 //! `/effort default` set it at once. A running turn takes the change at its
 //! next step, so it is allowed during one.
 
-use hanafubuki_agent::{reasoning_effort_choices, KnownReasoning, ModelReasoningEffort};
+use hanafubuki_agent_client_types::reasoning_effort_choices;
+use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
+use hanafubuki_agent_model_api::KnownReasoning;
 
 use super::prompt::PromptView;
 use super::{send_step, CommandContext, CommandSpec};

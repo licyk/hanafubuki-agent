@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use hanafubuki_agent::PermissionReviewStatus;
+use hanafubuki_agent_session_types::PermissionReviewStatus;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 

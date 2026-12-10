@@ -1,17 +1,18 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{AgentCompressionStatus, AgentRecap, AgentSessionId};
 use hanafubuki_agent_app_server_protocol::{
     method,
     payload::{SessionExportFileParams, SessionIdParams},
 };
+use hanafubuki_agent_client_types::AgentRecap;
+use hanafubuki_agent_session_types::{AgentCompressionStatus, AgentSessionId};
 use std::path::PathBuf;
 pub trait TranscriptBackend {
     fn session_context(
         &self,
         id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext>;
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionContext>;
     fn export_text(&self, id: AgentSessionId) -> BackendFuture<'_, String>;
     fn export_path(&self, id: AgentSessionId) -> BackendFuture<'_, PathBuf>;
     fn export_file(&self, id: AgentSessionId, path: PathBuf) -> BackendFuture<'_, PathBuf>;
@@ -24,7 +25,7 @@ impl TranscriptBackend for Local {
     fn session_context(
         &self,
         id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext> {
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionContext> {
         Box::pin(async move {
             self.agent
                 .session_context(id)
@@ -64,7 +65,9 @@ impl TranscriptBackend for Local {
     fn recap(&self, id: AgentSessionId) -> BackendFuture<'_, AgentRecap> {
         Box::pin(async move {
             self.agent.recap_session(id).await.map_err(|e| match e {
-                hanafubuki_agent::AgentError::FeatureUnavailable { reason, .. } => {
+                hanafubuki_agent_session_types::AgentError::FeatureUnavailable {
+                    reason, ..
+                } => {
                     format!("recaps are unavailable: {reason}")
                 }
                 error => format!("no recap: {error}"),
@@ -79,7 +82,7 @@ impl TranscriptBackend for Remote {
     fn session_context(
         &self,
         id: AgentSessionId,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext> {
+    ) -> BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionContext> {
         Box::pin(async move {
             self.service
                 .request(

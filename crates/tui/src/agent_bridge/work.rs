@@ -1,6 +1,6 @@
 //! Presentation of authoritative compaction and permission-review events.
 
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentCompactionStatus, AgentCompactionTrigger, AgentEventKind, PermissionReviewStatus,
 };
 
@@ -125,8 +125,8 @@ impl WorkSnapshot {
     }
 }
 
-impl From<hanafubuki_agent::AgentTranscriptReview> for WorkSnapshot {
-    fn from(review: hanafubuki_agent::AgentTranscriptReview) -> Self {
+impl From<hanafubuki_agent_client_types::AgentTranscriptReview> for WorkSnapshot {
+    fn from(review: hanafubuki_agent_client_types::AgentTranscriptReview) -> Self {
         Self::review(
             review.review_id,
             review.action,

@@ -4,7 +4,7 @@
 //! what it said so far; and the cells of an older page of its transcript,
 //! which the owned transcript loads as the reader nears its start.
 
-use hanafubuki_agent::AgentToolCallDisplay;
+use hanafubuki_agent_session_types::AgentToolCallDisplay;
 
 use super::ChatWidget;
 use crate::agent_bridge::{HooksCall, OpenedSession, ReplayedItem};

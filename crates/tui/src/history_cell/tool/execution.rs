@@ -2,7 +2,8 @@
 
 //! A command's process can keep running after its tool call has returned.
 
-use hanafubuki_agent::{AgentExecutionProgressStatus, AgentToolDisplay};
+use hanafubuki_agent_contracts::AgentToolDisplay;
+use hanafubuki_agent_session_types::AgentExecutionProgressStatus;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use std::time::Duration;

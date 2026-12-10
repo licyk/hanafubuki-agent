@@ -6,7 +6,8 @@
 //! which types one in the row's editor) and for a confirmation; and a
 //! list of texts, each item a row, added, edited and removed one at a time.
 
-use hanafubuki_agent::{SettingKind, SettingSpec, SettingValue, SettingsActionRequest};
+use hanafubuki_agent_client_types::SettingsActionRequest;
+use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec, SettingValue};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 

@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use hanafubuki_agent::AgentTuiPreferences;
+use hanafubuki_agent_settings_types::AgentTuiPreferences;
 
 use super::ChatWidget;
 use crate::agent_bridge::SessionStatus;

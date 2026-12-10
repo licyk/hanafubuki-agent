@@ -7,7 +7,7 @@
 //! keys, where its command runs, and is refused during a task as its
 //! command is.
 
-use hanafubuki_agent::AgentSessionMode;
+use hanafubuki_agent_session_types::AgentSessionMode;
 use ratatui::crossterm::event::KeyEvent;
 
 use super::ChatWidget;

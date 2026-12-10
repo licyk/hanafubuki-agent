@@ -3,12 +3,12 @@
 //! out its breakdown: a row per group with a bar of its share of the
 //! window, its percent and its tokens, then the window's free space, then
 //! the prompt cache. The bars, the token counts and the hit rates are the
-//! panel's own helpers (`hanafubuki_agent::panel`).
+//! panel's own helpers (`hanafubuki_agent_compression`).
 
-use hanafubuki_agent::panel::{
+use hanafubuki_agent_compression::{
     bar, cache_hit_stats, format_compact_tokens, format_hit_rate, CacheUsageSample,
 };
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentContextComposition, AgentContextRequest, AgentModelUsage, AgentReportedPrompt,
     AgentSessionContext, AgentUsageSource,
 };

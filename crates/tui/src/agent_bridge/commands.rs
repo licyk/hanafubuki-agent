@@ -7,12 +7,14 @@
 
 use std::path::PathBuf;
 
-use hanafubuki_agent::{
-    AgentHistorySortDirection, AgentPermissionMode, AgentResumeCwd, AgentSessionId,
-    AgentSessionLifecycle, AgentSessionListRequest, AgentSessionMode, AgentSessionPage,
-    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
-    ModelMetadata,
+use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
+use hanafubuki_agent_model_api::ModelMetadata;
+use hanafubuki_agent_session_types::{
+    AgentHistorySortDirection, AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest,
+    AgentSessionMode, AgentSessionPage, AgentSessionRuntimeSnapshot,
+    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
 };
+use hanafubuki_agent_settings_types::AgentResumeCwd;
 
 use super::{
     setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
@@ -35,7 +37,7 @@ pub(crate) struct RoleChoices {
 /// What `/status` shows.
 #[derive(Debug)]
 pub(crate) struct StatusReport {
-    pub(crate) advisor: Option<hanafubuki_agent::AdvisorSessionStatus>,
+    pub(crate) advisor: Option<hanafubuki_agent_client_types::AdvisorSessionStatus>,
     pub(crate) session: AgentSessionRuntimeSnapshot,
     /// The session's Provider, by its name.
     pub(crate) provider: String,
@@ -487,7 +489,8 @@ impl AgentBridge {
             super::workspace::block_on_backend(&self.io, move || async move {
                 let has_model = backend.load_session(session_id, page_size).await?;
                 let runtime = backend.read_snapshot(session_id).await?;
-                let side = runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+                let side = runtime.origin
+                    == Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side);
                 let page = backend
                     .presented_page(
                         AgentTranscriptPageRequest {
@@ -504,18 +507,20 @@ impl AgentBridge {
                 Ok((runtime, page, has_model))
             })?
         };
-        let side = runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+        let side = runtime.origin == Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side);
         let work = runtime.compaction.as_ref().and_then(|snapshot| {
-            super::WorkSnapshot::from_event(&hanafubuki_agent::AgentEventKind::CompactionUpdated {
-                compaction: snapshot.clone(),
-            })
+            super::WorkSnapshot::from_event(
+                &hanafubuki_agent_session_types::AgentEventKind::CompactionUpdated {
+                    compaction: snapshot.clone(),
+                },
+            )
         });
         let session = OpenedSession {
             running: runtime
                 .turn
                 .as_ref()
                 .filter(|turn| !turn.phase.is_terminal())
-                .map(|turn| hanafubuki_agent::AgentTurnAccepted {
+                .map(|turn| hanafubuki_agent_session_types::AgentTurnAccepted {
                     session_id,
                     turn_id: turn.id,
                     generation: turn.generation,

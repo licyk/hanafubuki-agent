@@ -8,10 +8,15 @@
 //! of the session's tree is `subagents`', and what a subagent asks is
 //! `children`'s.
 
-use hanafubuki_agent::{AgentBackgroundEvent, AgentBackgroundEventSink, AgentWakeTurnAccepted};
+#[cfg(test)]
+use hanafubuki_agent::AgentBackgroundEventSink;
+use hanafubuki_agent_client_types::AgentBackgroundEvent;
+use hanafubuki_agent_session_types::AgentWakeTurnAccepted;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
-use crate::app_event::{AppEvent, AppEventSender};
+use crate::app_event::AppEvent;
+#[cfg(test)]
+use crate::app_event::AppEventSender;
 
 impl AgentBridge {
     /// What the bridge does with `event`; what the chat shows of it.
@@ -118,8 +123,10 @@ impl AgentBridge {
 
 /// The Agent's background events into the app loop: `event` must not
 /// block.
+#[cfg(test)]
 pub(crate) struct BackgroundSink(pub(crate) AppEventSender);
 
+#[cfg(test)]
 impl AgentBackgroundEventSink for BackgroundSink {
     fn event(&self, event: AgentBackgroundEvent) {
         self.0.send(AppEvent::AgentBackground(event));

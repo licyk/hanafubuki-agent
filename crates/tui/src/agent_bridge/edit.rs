@@ -15,7 +15,7 @@
 //! conversation but started no turn, so the transcript does not offer it
 //! for editing and the scan steps over it.
 
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest, AgentTurnId,
     ConversationItem,
 };

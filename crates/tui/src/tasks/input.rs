@@ -47,7 +47,7 @@ impl Tasks {
                 if self.view.as_ref().is_some_and(|view| {
                     matches!(
                         view.tasks.wake,
-                        hanafubuki_agent::AgentWakeState::Paused { .. }
+                        hanafubuki_agent_client_types::AgentWakeState::Paused { .. }
                     )
                 }) =>
             {

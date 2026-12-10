@@ -7,7 +7,7 @@
 //! recap replaces; here it is a line of its own. Without the `recap`
 //! plugin, the failure says why.
 
-use hanafubuki_agent::AgentRecap;
+use hanafubuki_agent_client_types::AgentRecap;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

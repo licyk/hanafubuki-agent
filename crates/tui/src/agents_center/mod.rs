@@ -34,9 +34,10 @@ mod status;
 
 use std::collections::HashMap;
 
-use hanafubuki_agent::{
-    AgentAgentsGrouping, AgentRevision, AgentSessionId, AgentSessionSummary, AgentTurnPhase,
+use hanafubuki_agent_session_types::{
+    AgentRevision, AgentSessionId, AgentSessionSummary, AgentTurnPhase,
 };
+use hanafubuki_agent_settings_types::AgentAgentsGrouping;
 use ratatui::layout::Rect;
 
 use crate::agent_bridge::{Exchange, LiveSession, Waiting};

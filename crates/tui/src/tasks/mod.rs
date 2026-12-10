@@ -3,9 +3,10 @@
 mod input;
 mod render;
 
-pub(crate) use hanafubuki_agent::AgentTaskView as TaskView;
+pub(crate) use hanafubuki_agent_client_types::AgentTaskView as TaskView;
 
-use hanafubuki_agent::{AgentBackgroundTerminal, AgentSessionId};
+use hanafubuki_agent_client_types::AgentBackgroundTerminal;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 #[derive(Clone, Debug)]
 pub(crate) enum TaskAction {

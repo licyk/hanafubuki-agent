@@ -24,7 +24,7 @@ use crate::bottom_pane::{
 };
 use crate::commands::CommandReply;
 use crate::render::renderable::Renderable;
-use hanafubuki_agent::AgentPackageStatus;
+use hanafubuki_agent_client_types::AgentPackageStatus;
 
 const SOURCE: &str = "source";
 const SUBMIT: &str = "submit";

@@ -6,7 +6,9 @@
 
 use std::time::Instant;
 
-use hanafubuki_agent::{SettingApply, SettingsCatalog, SettingsWriteOutcome};
+use hanafubuki_agent_client_types::SettingsCatalog;
+use hanafubuki_agent_foundation::settings::SettingApply;
+use hanafubuki_agent_settings_types::SettingsWriteOutcome;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};

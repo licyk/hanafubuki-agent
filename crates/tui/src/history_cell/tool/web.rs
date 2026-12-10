@@ -2,7 +2,7 @@
 //! each result's title and address. A page: `Fetched` and its address;
 //! expanded, its title and first lines.
 
-use hanafubuki_agent::AgentWebResult;
+use hanafubuki_agent_contracts::AgentWebResult;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

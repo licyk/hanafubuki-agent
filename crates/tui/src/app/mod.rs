@@ -258,7 +258,9 @@ impl App {
                 self.queue_settings_page_check();
             }
             AppEvent::AgentBackground(event) => {
-                if let hanafubuki_agent::AgentBackgroundEvent::Changed { root } = &event {
+                if let hanafubuki_agent_client_types::AgentBackgroundEvent::Changed { root } =
+                    &event
+                {
                     self.refresh_tasks(*root);
                 }
                 if let Some(update) = self.bridge.background(event) {

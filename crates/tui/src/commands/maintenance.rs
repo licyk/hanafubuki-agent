@@ -6,7 +6,7 @@ use crate::app_event::AppEvent;
 use crate::bottom_pane::{ListSelectionView, SelectionItem, SelectionViewParams};
 use crate::settings_center::{Attach, PageOverride};
 use crate::TuiMaintenanceAction;
-use hanafubuki_agent::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsGroup;
 
 pub(super) static MAINTENANCE: CommandSpec = CommandSpec {
     name: "maintenance",

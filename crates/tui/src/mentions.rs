@@ -2,7 +2,8 @@
 
 use crate::bottom_pane::mentions::{Candidate, MentionType, Selection};
 use crate::bottom_pane::skill_popup::MentionItem;
-use hanafubuki_agent::{AgentPackageStatus, SkillAvailabilityState, SkillCatalogEntry};
+use hanafubuki_agent_client_types::AgentPackageStatus;
+use hanafubuki_agent_skills::{SkillAvailabilityState, SkillCatalogEntry};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Catalog {

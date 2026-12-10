@@ -8,7 +8,7 @@
 //! its command (`commands::theme::PAGE`), and the center asks the registry
 //! for the one a row has, falling back to the generic row.
 
-use hanafubuki_agent::SettingsGroup;
+use hanafubuki_agent_settings_types::SettingsGroup;
 
 use crate::commands::{CommandContext, CommandSpec, SETTINGS_PAGES};
 

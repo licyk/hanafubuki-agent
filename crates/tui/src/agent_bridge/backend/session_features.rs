@@ -1,11 +1,12 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{AdvisorAnswer, AgentSessionId, AgentSessionStatusView};
 use hanafubuki_agent_app_server_protocol::{
     method,
     payload::{AdvisorActiveParams, AdvisorConsultParams, SessionIdParams},
 };
+use hanafubuki_agent_client_types::{AdvisorAnswer, AgentSessionStatusView};
+use hanafubuki_agent_session_types::AgentSessionId;
 pub trait SessionFeatures {
     fn session_status_view(&self, id: AgentSessionId) -> BackendFuture<'_, AgentSessionStatusView>;
     fn suggest_title(&self, id: AgentSessionId) -> BackendFuture<'_, String>;

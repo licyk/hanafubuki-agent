@@ -4,7 +4,7 @@
 //! as a menu): the objective, its status, budgets and usage, then what can
 //! be done with it.
 
-use hanafubuki_agent::{AgentGoal, AgentGoalStatus};
+use hanafubuki_agent_session_types::{AgentGoal, AgentGoalStatus};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};

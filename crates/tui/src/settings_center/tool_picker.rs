@@ -4,8 +4,9 @@
 use super::editor::{LineEditor, ListState};
 use super::render::Row;
 use super::{Effect, Page};
-use hanafubuki_agent::{
-    SettingChoice, SettingKind, SettingPicker, SettingSpec, SettingValue, SettingsCatalog,
+use hanafubuki_agent_client_types::SettingsCatalog;
+use hanafubuki_agent_foundation::settings::{
+    SettingChoice, SettingKind, SettingPicker, SettingSpec, SettingValue,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 

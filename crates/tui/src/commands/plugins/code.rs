@@ -2,7 +2,8 @@
 //! while it is not granted, its guest's state, and its settings, which a
 //! form edits as JSON.
 
-use hanafubuki_agent::{AgentPackageStatus, PackagePermissions, RuntimeKind, WorkspaceAccess};
+use hanafubuki_agent_client_types::AgentPackageStatus;
+use hanafubuki_agent_packages::{PackagePermissions, RuntimeKind, WorkspaceAccess};
 
 use super::pages::{action, call, info, After, Choice, Page, Prompt, Row};
 use crate::agent_bridge::PluginsCall;

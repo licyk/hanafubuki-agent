@@ -8,7 +8,7 @@
 //! The 16 palette colours are the terminal's own (its theme), the 256-colour
 //! palette and 24-bit colour pass through.
 
-use hanafubuki_agent::{AgentStyledText, AgentTextColor, AgentTextStyle};
+use hanafubuki_agent_contracts::{AgentStyledText, AgentTextColor, AgentTextStyle};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 

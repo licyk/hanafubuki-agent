@@ -15,7 +15,7 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent::{
+use hanafubuki_agent_session_types::{
     AgentHistorySortDirection, AgentSessionId, AgentSessionListRequest, AgentSessionSummary,
     AgentTranscriptPageRequest, ConversationItem,
 };
@@ -76,7 +76,8 @@ pub(crate) enum CenterRead {
 
 #[derive(Debug)]
 pub(crate) struct RootsRead {
-    pub(crate) places: std::collections::HashMap<String, hanafubuki_agent::AgentProjectGroup>,
+    pub(crate) places:
+        std::collections::HashMap<String, hanafubuki_agent_client_types::AgentProjectGroup>,
     pub(crate) sessions: Vec<AgentSessionSummary>,
     /// More pages follow.
     pub(crate) more: bool,
@@ -90,7 +91,9 @@ pub(crate) struct Exchange {
     pub(crate) answer: Option<String>,
 }
 
-pub(crate) use hanafubuki_agent::{AgentLiveSession as LiveSession, AgentWaiting as Waiting};
+pub(crate) use hanafubuki_agent_client_types::{
+    AgentLiveSession as LiveSession, AgentWaiting as Waiting,
+};
 
 /// The reads' thread, which ends when this is dropped.
 pub(crate) struct CenterReader {

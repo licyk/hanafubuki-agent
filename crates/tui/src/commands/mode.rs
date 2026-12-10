@@ -2,7 +2,7 @@
 
 //! `/mode`: the list of the session's modes, the current one marked.
 
-use hanafubuki_agent::AgentSessionMode;
+use hanafubuki_agent_session_types::AgentSessionMode;
 
 use super::{CommandContext, CommandSpec};
 use crate::app_event::{AgentCommand, AppEvent, Op};

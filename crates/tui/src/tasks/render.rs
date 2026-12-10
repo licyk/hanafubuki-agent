@@ -1,4 +1,4 @@
-use hanafubuki_agent::{AgentSubagentState, AgentWakePause, AgentWakeState};
+use hanafubuki_agent_client_types::{AgentSubagentState, AgentWakePause, AgentWakeState};
 use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Direction, Layout, Rect},

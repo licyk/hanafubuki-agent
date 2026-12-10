@@ -5,7 +5,7 @@
 //! `new_unified_exec_processes_output`); `/stop` (or `/clean`) stops them
 //! all after a confirmation.
 
-use hanafubuki_agent::AgentBackgroundTerminalSnapshot;
+use hanafubuki_agent_execution::AgentBackgroundTerminalSnapshot;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 

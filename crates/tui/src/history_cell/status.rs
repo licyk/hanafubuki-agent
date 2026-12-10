@@ -8,9 +8,10 @@
 
 use std::path::PathBuf;
 
-use hanafubuki_agent::{
-    request_reasoning_effort, AgentBackgroundCompactionState, AgentCapabilityScopeSummary,
-    AgentPermissionMode, AgentSessionMode, Sourced,
+use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
+use hanafubuki_agent_model_api::{request_reasoning_effort, Sourced};
+use hanafubuki_agent_session_types::{
+    AgentBackgroundCompactionState, AgentCapabilityScopeSummary, AgentSessionMode,
 };
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
@@ -35,7 +36,7 @@ const LABELS: [&str; 10] = [
 
 #[derive(Debug)]
 pub(crate) struct StatusHistoryCell {
-    advisor: Option<hanafubuki_agent::AdvisorSessionStatus>,
+    advisor: Option<hanafubuki_agent_client_types::AdvisorSessionStatus>,
     model: String,
     reasoning_effort: Option<String>,
     /// The effort a request carries in place of the configured one, when

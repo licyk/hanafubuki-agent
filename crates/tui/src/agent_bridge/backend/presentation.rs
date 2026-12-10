@@ -1,16 +1,16 @@
 #[cfg(test)]
 use super::Local;
 use super::{BackendFuture, Remote};
-use hanafubuki_agent::{
-    AgentPresentedPage, AgentSessionId, AgentToolCallDisplay, AgentTranscriptPageRequest,
-    AgentTurnId,
-};
 use hanafubuki_agent_app_server_protocol::{method, payload::ToolDisplayParams};
+use hanafubuki_agent_client_types::AgentPresentedPage;
+use hanafubuki_agent_session_types::{
+    AgentSessionId, AgentToolCallDisplay, AgentTranscriptPageRequest, AgentTurnId,
+};
 pub trait PresentationBackend {
     fn file_references(
         &self,
         request: AgentTranscriptPageRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage>;
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentFileReferencePage>;
     fn presented_page(
         &self,
         request: AgentTranscriptPageRequest,
@@ -28,7 +28,7 @@ impl PresentationBackend for Local {
     fn file_references(
         &self,
         request: AgentTranscriptPageRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentFileReferencePage> {
         Box::pin(async move { self.agent.file_references(request) })
     }
     fn presented_page(
@@ -66,7 +66,7 @@ impl PresentationBackend for Remote {
     fn file_references(
         &self,
         mut request: AgentTranscriptPageRequest,
-    ) -> BackendFuture<'_, hanafubuki_agent::AgentFileReferencePage> {
+    ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentFileReferencePage> {
         Box::pin(async move {
             request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
             self.service

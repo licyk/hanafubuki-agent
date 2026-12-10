@@ -7,9 +7,10 @@
 //! and kept. The chat also reads there whether the session's model is known
 //! not to read images, and whether it waits on its background work.
 
-use hanafubuki_agent::{
-    AgentBackgroundStatus, AgentCompressionSummary, AgentGoal, AgentPermissionMode, AgentSessionId,
-    AgentTaskPlanStepStatus,
+use hanafubuki_agent_client_types::AgentBackgroundStatus;
+use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
+use hanafubuki_agent_session_types::{
+    AgentCompressionSummary, AgentGoal, AgentSessionId, AgentTaskPlanStepStatus,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -17,7 +18,7 @@ use crate::app_event::AppEvent;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SessionStatus {
-    pub(crate) advisor: Option<hanafubuki_agent::AdvisorSessionStatus>,
+    pub(crate) advisor: Option<hanafubuki_agent_client_types::AdvisorSessionStatus>,
     pub(crate) session_id: AgentSessionId,
     pub(crate) title: Option<String>,
     pub(crate) agent_label: String,
@@ -97,7 +98,9 @@ impl AgentBridge {
             advisor: view.advisor,
             session_id,
             agent_label: match snapshot.origin {
-                Some(hanafubuki_agent::AgentSessionOrigin::Side) => "Side conversation".to_string(),
+                Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side) => {
+                    "Side conversation".to_string()
+                }
                 _ if snapshot.parent_session_id.is_some() => format!(
                     "Agent {}",
                     snapshot

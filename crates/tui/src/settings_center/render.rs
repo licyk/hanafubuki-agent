@@ -7,7 +7,8 @@
 //! Under 45 columns of description, the selected row's description wraps
 //! below the list instead.
 
-use hanafubuki_agent::{SettingKind, SettingSpec, SettingValue, SettingsCatalog};
+use hanafubuki_agent_client_types::SettingsCatalog;
+use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec, SettingValue};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Style, Stylize};
@@ -373,7 +374,10 @@ fn render_tabs(
 }
 
 /// The values, collections and records of `group` that have an issue.
-fn issues_in(catalog: &SettingsCatalog, group: hanafubuki_agent::SettingsGroup) -> usize {
+fn issues_in(
+    catalog: &SettingsCatalog,
+    group: hanafubuki_agent_settings_types::SettingsGroup,
+) -> usize {
     let values = catalog
         .sections
         .iter()

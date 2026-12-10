@@ -2,15 +2,15 @@
 use super::Local;
 use super::{BackendFuture, Remote};
 use crate::user_message::UserMessage;
-use hanafubuki_agent::{
-    AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
-};
 use hanafubuki_agent_app_server_protocol::payload::{
     SessionPromptResult, SessionShellParams, TurnIdentity,
 };
 use hanafubuki_agent_app_server_protocol::{
     method,
     payload::{ContentBlock, SessionPromptParams, SessionSteerParams, SessionSteerResult},
+};
+use hanafubuki_agent_session_types::{
+    AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
 };
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ pub trait TurnBackend {
         &self,
         session_id: AgentSessionId,
         generation: AgentGeneration,
-        revision: hanafubuki_agent::AgentRevision,
+        revision: hanafubuki_agent_session_types::AgentRevision,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, ()>;
 
@@ -123,7 +123,7 @@ impl TurnBackend for Local {
         &self,
         session_id: AgentSessionId,
         generation: AgentGeneration,
-        revision: hanafubuki_agent::AgentRevision,
+        revision: hanafubuki_agent_session_types::AgentRevision,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, ()> {
         Box::pin(async move {
@@ -247,7 +247,7 @@ impl TurnBackend for Remote {
         &self,
         session_id: AgentSessionId,
         generation: AgentGeneration,
-        revision: hanafubuki_agent::AgentRevision,
+        revision: hanafubuki_agent_session_types::AgentRevision,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, ()> {
         Box::pin(async move {
@@ -262,7 +262,7 @@ impl TurnBackend for Remote {
                 },
             };
             self.service
-                .request::<_, hanafubuki_agent::AgentCompactionOutcome>(
+                .request::<_, hanafubuki_agent_session_types::AgentCompactionOutcome>(
                     method::METHOD_SESSION_COMPACT,
                     &params,
                 )

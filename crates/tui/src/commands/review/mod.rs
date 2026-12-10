@@ -11,7 +11,7 @@
 mod cell;
 mod picker;
 
-use hanafubuki_agent::AgentReviewTarget;
+use hanafubuki_agent_client_types::AgentReviewTarget;
 
 use super::{CommandContext, CommandSpec};
 use crate::agent_bridge::{ReviewCall, ReviewEnd, ReviewReply};

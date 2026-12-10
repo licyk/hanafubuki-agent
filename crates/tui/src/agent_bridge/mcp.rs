@@ -4,7 +4,8 @@
 
 use std::fmt;
 
-use hanafubuki_agent::{McpApplicationSnapshot, McpServerId};
+use hanafubuki_agent_client_types::McpApplicationSnapshot;
+use hanafubuki_agent_mcp::McpServerId;
 use tokio::sync::oneshot;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -93,7 +94,7 @@ impl AgentBridge {
             let result = async {
                 let callback = hanafubuki_agent_app_server_client::BrowserCallback::bind().await?;
                 let login = backend
-                    .oauth_start(hanafubuki_agent::McpOAuthLoginRequest {
+                    .oauth_start(hanafubuki_agent_client_types::McpOAuthLoginRequest {
                         server_id: server_id.clone(),
                         redirect_uri: callback.redirect_uri(),
                     })
@@ -110,16 +111,18 @@ impl AgentBridge {
                 {
                     Ok(callback_url) => {
                         backend
-                            .oauth_complete(hanafubuki_agent::McpOAuthCallbackRequest {
-                                server_id: server_id.clone(),
-                                flow_id: login.flow_id,
-                                callback_url,
-                            })
+                            .oauth_complete(
+                                hanafubuki_agent_client_types::McpOAuthCallbackRequest {
+                                    server_id: server_id.clone(),
+                                    flow_id: login.flow_id,
+                                    callback_url,
+                                },
+                            )
                             .await
                     }
                     Err(error) => {
                         let _ = backend
-                            .oauth_cancel(hanafubuki_agent::McpOAuthCancelRequest {
+                            .oauth_cancel(hanafubuki_agent_client_types::McpOAuthCancelRequest {
                                 server_id: server_id.clone(),
                                 flow_id: login.flow_id,
                             })

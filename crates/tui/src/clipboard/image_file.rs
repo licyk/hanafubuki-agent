@@ -10,11 +10,11 @@
 //! first needs it, removed with what it holds when the interface exits.
 
 use crate::user_message::{ImageSource, MessageImage};
-use hanafubuki_agent::image_file::megabytes;
-pub(crate) use hanafubuki_agent::image_file::{
+use hanafubuki_agent_client_types::image_file::megabytes;
+pub(crate) use hanafubuki_agent_client_types::image_file::{
     check_pixels, file_name, inspect, is_image, Inspection,
 };
-use hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES;
+use hanafubuki_agent_client_types::MAXIMUM_SOURCE_IMAGE_BYTES;
 use image::ImageFormat;
 use std::io;
 use std::path::{Path, PathBuf};

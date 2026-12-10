@@ -1,4 +1,5 @@
-use hanafubuki_agent::{AgentSessionId, AgentTaskAction};
+use hanafubuki_agent_client_types::AgentTaskAction;
+use hanafubuki_agent_session_types::AgentSessionId;
 
 use super::AgentBridge;
 use crate::app::WorkspaceEvent;

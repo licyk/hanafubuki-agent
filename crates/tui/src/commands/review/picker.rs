@@ -6,7 +6,7 @@
 //! Picking a target starts the review; Esc on a page goes back to the
 //! presets, and on the presets closes the picker.
 
-use hanafubuki_agent::{AgentReviewTarget, AgentReviewTargets};
+use hanafubuki_agent_client_types::{AgentReviewTarget, AgentReviewTargets};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use ratatui::layout::Rect;

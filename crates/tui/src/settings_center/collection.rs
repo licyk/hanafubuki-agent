@@ -4,7 +4,7 @@
 //! records with their state and summary, adding one (`a`), deleting the
 //! selected one (`d`), and the collection's own actions.
 
-use hanafubuki_agent::{
+use hanafubuki_agent_client_types::{
     SettingsActionRequest, SettingsActionScope, SettingsCatalog, SettingsCollection, SettingsRecord,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

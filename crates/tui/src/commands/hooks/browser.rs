@@ -8,9 +8,8 @@
 //! waiting is trusted. Every change is saved at once, and the hooks are
 //! read again after it.
 
-use hanafubuki_agent::{
-    AgentHook, AgentHookHandler, AgentHooks, HookEventName, HookSource, HookTrust,
-};
+use hanafubuki_agent_client_types::{AgentHook, AgentHookHandler, AgentHooks};
+use hanafubuki_agent_hooks::{HookEventName, HookSource, HookTrust};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;

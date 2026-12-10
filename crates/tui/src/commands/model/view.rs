@@ -8,7 +8,8 @@
 //! leaves out nothing, marks the models that have settings already, and
 //! ends with a row that types in a pair its Providers do not list.
 
-use hanafubuki_agent::{AgentListedModel, AgentProviderModelCatalogResult, ModelMetadata};
+use hanafubuki_agent_client_types::{AgentListedModel, AgentProviderModelCatalogResult};
+use hanafubuki_agent_model_api::ModelMetadata;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;

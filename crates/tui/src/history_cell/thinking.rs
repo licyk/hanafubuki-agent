@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent::AgentReasoningId;
+use hanafubuki_agent_session_types::AgentReasoningId;
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 

@@ -9,7 +9,7 @@
 //! under the data directory's `worktrees/`; outside a repository, or
 //! without the `worktree` plugin, the command says why there is none.
 
-use hanafubuki_agent::AgentWorktree;
+use hanafubuki_agent_client_types::AgentWorktree;
 
 use super::cd::PROJECT_NOTE;
 use super::confirm::{confirm, Confirmation};

@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hanafubuki_agent::{
-    AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest, PathKey,
+use hanafubuki_agent_foundation::paths::PathKey;
+use hanafubuki_agent_session_types::{
+    AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest,
 };
 use tokio::sync::watch;
 

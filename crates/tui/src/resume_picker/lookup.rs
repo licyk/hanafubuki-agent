@@ -5,7 +5,7 @@
 //! one session has it. The sessions are those the picker lists: the top
 //! level's, not archived, with a turn.
 
-use hanafubuki_agent::{AgentSessionId, AgentSessionListRequest, AgentSessionPage};
+use hanafubuki_agent_session_types::{AgentSessionId, AgentSessionListRequest, AgentSessionPage};
 
 /// The history store's largest page.
 const PAGE_SIZE: usize = 100;

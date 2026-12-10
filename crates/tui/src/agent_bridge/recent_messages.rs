@@ -3,7 +3,7 @@
 //! the Agent's runtime. A reply always comes, empty when the read failed or
 //! never ran, so navigation or search waiting for it ends.
 
-use hanafubuki_agent::RECENT_USER_MESSAGES_MAX;
+use hanafubuki_agent_session_types::RECENT_USER_MESSAGES_MAX;
 
 use super::AgentBridge;
 use crate::app_event::{AppEvent, AppEventSender};

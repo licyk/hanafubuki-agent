@@ -4,7 +4,7 @@
 //! The cells of plan mode's proposed plan (its streamed rows, then its
 //! Markdown) and of the task checklist.
 
-use hanafubuki_agent::{AgentTaskPlanStep, AgentTaskPlanStepStatus};
+use hanafubuki_agent_session_types::{AgentTaskPlanStep, AgentTaskPlanStepStatus};
 use ratatui::style::{Style, Styled, Stylize};
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
