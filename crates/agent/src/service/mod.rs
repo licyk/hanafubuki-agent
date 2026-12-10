@@ -27,6 +27,8 @@ use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+mod construction_guard;
+use construction_guard::StopWorkersUnlessBuilt;
 mod live_sessions;
 pub use live_sessions::{AgentLiveSession, AgentWaiting};
 mod task_manager;
@@ -678,42 +680,4 @@ fn open_history_store(
     }
     .map(Arc::new)
     .map_err(|error| error.to_string())
-}
-
-/// Stops the Agent's worker groups when its construction fails part-way:
-/// the history store and the memory supervisor run threads in them before
-/// the last steps can still fail, and a service that was never built has no
-/// shutdown to stop them.
-struct StopWorkersUnlessBuilt {
-    groups: Option<[BackgroundWorkerGroup; 2]>,
-}
-
-impl StopWorkersUnlessBuilt {
-    fn new(groups: [BackgroundWorkerGroup; 2]) -> Self {
-        Self {
-            groups: Some(groups),
-        }
-    }
-
-    fn built(mut self) {
-        self.groups = None;
-    }
-}
-
-impl Drop for StopWorkersUnlessBuilt {
-    fn drop(&mut self) {
-        let Some(groups) = self.groups.take() else {
-            return;
-        };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-        for group in groups {
-            for diagnostic in group.shutdown(deadline) {
-                log::warn!(
-                    "a failed Agent construction left worker {} running: {}",
-                    diagnostic.worker,
-                    diagnostic.message
-                );
-            }
-        }
-    }
 }

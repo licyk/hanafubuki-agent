@@ -23,9 +23,26 @@ impl AppServer {
         };
         let agent = self.agent.clone();
         let sink = self.sink();
+        let routes = self.routes.clone();
         self.spawn_work(id, async move {
+            let observe = std::sync::Arc::new(move |receipt: AgentInputReceipt| {
+                if let Some((outbound, _)) = routes.route(session.value()) {
+                    let frame = hanafubuki_agent_app_server_protocol::frame::Frame::notification(
+                        hanafubuki_agent_app_server_protocol::method::METHOD_INPUT_CHANGED,
+                        Some(serde_json::json!({"sessionId": session.value(), "receipt": receipt})),
+                    );
+                    let _ = outbound.send(frame);
+                }
+            });
             let mut ticket = agent
-                .accept_input(session, params.operation_id, input, params.when_idle, sink)
+                .accept_input(
+                    session,
+                    params.operation_id,
+                    input,
+                    params.when_idle,
+                    sink,
+                    observe,
+                )
                 .map_err(RpcError::internal)?;
             let state = if params.wait_for_admission {
                 ticket
@@ -41,6 +58,7 @@ impl AppServer {
             };
             to_value(AgentInputReceipt {
                 id: ticket.id,
+                draft: ticket.draft,
                 state,
             })
         })
@@ -54,7 +72,11 @@ impl AppServer {
     pub(super) fn release_input(&self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: InputId = decode(params)?;
         self.agent
-            .release_input(self.known(params.session_id)?, &params.operation_id)
+            .release_input(
+                self.known(params.session_id)?,
+                &params.operation_id,
+                params.queued_only,
+            )
             .map_err(RpcError::internal)?;
         Ok(serde_json::json!({}))
     }

@@ -7,7 +7,7 @@ use hanafubuki_agent_app_server_protocol::payload::{
 };
 use hanafubuki_agent_app_server_protocol::{
     method,
-    payload::{ContentBlock, SessionPromptParams, SessionSteerParams, SessionSteerResult},
+    payload::{SessionSteerParams, SessionSteerResult},
 };
 use hanafubuki_agent_session_types::{
     AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
@@ -163,38 +163,7 @@ impl TurnBackend for Remote {
         input: UserMessage,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
-        let peer = self.peer_of(session_id);
-        Box::pin(async move {
-            let session = peer?;
-            let images = self.images(session, input.images).await?;
-            let mut content_blocks = vec![ContentBlock::Text { text: input.text }];
-            content_blocks.extend(
-                images
-                    .into_iter()
-                    .map(|image| ContentBlock::Image { image }),
-            );
-            let receipt: SessionPromptResult = self
-                .service
-                .request(
-                    method::METHOD_SESSION_PROMPT,
-                    &SessionPromptParams {
-                        session_id: session,
-                        content_blocks,
-                        time_zone: None,
-                    },
-                )
-                .await?;
-            Ok(AgentTurnAccepted {
-                session_id,
-                turn_id: AgentTurnId::new(
-                    receipt
-                        .turn_id
-                        .parse()
-                        .map_err(|_| "invalid turn id in server receipt")?,
-                ),
-                generation: AgentGeneration::new(receipt.generation),
-            })
-        })
+        Box::pin(async move { self.admit_message(session_id, input, false).await })
     }
 
     fn steer_turn(
@@ -279,6 +248,18 @@ impl TurnBackend for Remote {
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
+            if turn.is_none() {
+                return self
+                    .admit_message(
+                        session_id,
+                        UserMessage {
+                            text: format!("!{command}"),
+                            ..Default::default()
+                        },
+                        true,
+                    )
+                    .await;
+            }
             let params = SessionShellParams {
                 session_id: self.peer_of(session_id)?,
                 command,

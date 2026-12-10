@@ -2772,6 +2772,7 @@ dependencies = [
  "unicode-segmentation",
  "unicode-width",
  "url",
+ "uuid",
  "vt100",
  "which",
  "winsplit",

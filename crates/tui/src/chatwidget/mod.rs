@@ -20,6 +20,7 @@ mod input_flow;
 mod input_queue;
 mod replay;
 mod second;
+mod server_inputs;
 mod shell;
 mod shortcuts;
 mod streaming;
@@ -138,6 +139,8 @@ pub(crate) struct ChatWidget {
     hooks_checked: bool,
     /// What the person sent that the conversation has not taken yet.
     input_queue: input_queue::InputQueue,
+    server_inputs: Vec<server_inputs::Pending>,
+    acknowledging_inputs: std::collections::BTreeSet<String>,
     async_questions: async_questions::Questions,
     /// A `!command` was sent and its turn has not ended.
     user_shell: bool,
@@ -201,6 +204,8 @@ impl ChatWidget {
             model_override,
             hooks_checked: false,
             input_queue: input_queue::InputQueue::default(),
+            server_inputs: Vec::new(),
+            acknowledging_inputs: Default::default(),
             async_questions: Default::default(),
             user_shell: false,
         }

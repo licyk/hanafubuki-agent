@@ -10,6 +10,8 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
+mod inputs;
+pub use inputs::InputBackend;
 mod documents;
 pub use documents::DocumentBackend;
 mod search;
@@ -123,6 +125,7 @@ pub(crate) fn contribution_result(
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
     SideBackend
+    + InputBackend
     + DocumentBackend
     + FileSearchBackend
     + SessionFeatures

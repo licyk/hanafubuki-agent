@@ -60,7 +60,21 @@ impl AgentBridge {
             return Some(TurnUpdate::Work(work));
         }
         let update = match event.kind {
-            AgentEventKind::TurnStarted { .. } => TurnUpdate::Started,
+            AgentEventKind::TurnStarted { .. } => {
+                self.turn_running = true;
+                if let Some(turn_id) = event.turn_id {
+                    self.turn = Some(AgentTurnAccepted {
+                        session_id: event.session_id,
+                        turn_id,
+                        generation: event.generation,
+                    });
+                    self.last_followed_start = Some(turn_id);
+                    if let Some(input) = self.followed_inputs.remove(&turn_id) {
+                        return Some(TurnUpdate::QueuedTurnStarted(input));
+                    }
+                }
+                TurnUpdate::Started
+            }
             AgentEventKind::ReasoningStarted { reasoning_id, .. } => {
                 TurnUpdate::ReasoningStarted(reasoning_id)
             }

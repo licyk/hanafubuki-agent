@@ -32,6 +32,9 @@ impl AgentBridge {
     ) -> Self {
         Self {
             io,
+            input_read: 0,
+            followed_inputs: Default::default(),
+            last_followed_start: None,
             mention_search: Default::default(),
             local_daemon: None,
             connection_profile: Default::default(),

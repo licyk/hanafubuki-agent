@@ -158,6 +158,7 @@ impl AgentBridge {
         let Some(session_id) = self.session_id else {
             return;
         };
+        self.read_inputs(session_id);
         self.send_session_status();
         let backend = self.backend.clone();
         self.spawn(async move {

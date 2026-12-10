@@ -2325,3 +2325,15 @@ reason = "Initial state and connection-scoped reply routing of the terminal clie
 [[original]]
 path = "crates/tui/src/main.rs"
 reason = "Standalone terminal client entry point for an existing server."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/inputs.rs"
+reason = "Client operations for recoverable input admission."
+
+[[original]]
+path = "crates/tui/src/chatwidget/server_inputs.rs"
+reason = "Terminal display and editing of server-owned queued inputs."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/inputs.rs"
+reason = "Admission and recovery of input receipts on the selected server."

@@ -282,6 +282,14 @@ impl InputQueue {
         self.ended = Some(ending);
     }
 
+    pub(super) fn in_review(&self) -> bool {
+        self.review
+    }
+
+    pub(super) fn queues_on_server(&self, running: bool, queue: bool) -> bool {
+        self.review || (running && queue)
+    }
+
     pub(super) fn review_started(&mut self) {
         self.review = true;
     }

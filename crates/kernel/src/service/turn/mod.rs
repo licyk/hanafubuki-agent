@@ -66,7 +66,10 @@ impl Drop for ManagedTurnTaskGuard {
 
 impl AgentService {
     /// Wait for the current turn and compaction to finish committing before submitting queued work.
-    pub async fn wait_for_idle_session(&self, session: AgentSessionId) -> Result<(), AgentError> {
+    pub async fn wait_for_idle_session(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<Option<AgentTurnId>, AgentError> {
         self.session(session)?
             .wait_until(|record| {
                 let busy = record.status.persisting_revision.is_some()
@@ -80,7 +83,19 @@ impl AgentService {
                         .compaction
                         .as_ref()
                         .is_some_and(|op| !op.snapshot.status.is_terminal());
-                Ok((!busy).then_some(()))
+                Ok((!busy).then(|| {
+                    record
+                        .runtime
+                        .turn
+                        .as_ref()
+                        .filter(|turn| {
+                            matches!(
+                                turn.phase,
+                                AgentTurnPhase::Cancelled | AgentTurnPhase::Interrupted
+                            )
+                        })
+                        .map(|turn| turn.id)
+                }))
             })
             .await
     }

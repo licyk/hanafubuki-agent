@@ -58,6 +58,21 @@ pub(crate) fn forward(
             };
             let RemoteEvent::SessionEvent { session_id, event } = event else {
                 match event {
+                    RemoteEvent::InputChanged {
+                        session_id,
+                        receipt,
+                    } => {
+                        if let (Ok(peer), Ok(row)) =
+                            (session_id.parse(), serde_json::from_value(receipt))
+                        {
+                            send(AppEvent::AgentReply(AgentReply::Input(
+                                crate::agent_bridge::InputReply::InputProgress(
+                                    ids.local_id(peer),
+                                    row,
+                                ),
+                            )));
+                        }
+                    }
                     RemoteEvent::BackgroundChanged { session_id } => {
                         if let Ok(peer) = session_id.parse() {
                             send(crate::app_event::AppEvent::AgentBackground(

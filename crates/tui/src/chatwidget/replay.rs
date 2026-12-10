@@ -27,6 +27,8 @@ impl ChatWidget {
             crate::welcome::Welcome::new(opened.transcript.is_empty() && opened.older.is_none());
         self.welcome.configure(&self.preferences);
         self.input_queue = super::input_queue::InputQueue::default();
+        self.server_inputs.clear();
+        self.acknowledging_inputs.clear();
         self.reset_async_questions();
         self.user_shell = false;
         self.sync_pending_input();

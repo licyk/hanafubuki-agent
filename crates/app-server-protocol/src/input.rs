@@ -31,6 +31,8 @@ pub enum SessionInput {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputId {
+    #[serde(default)]
+    pub queued_only: bool,
     pub session_id: u64,
     pub operation_id: String,
 }

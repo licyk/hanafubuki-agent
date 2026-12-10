@@ -29,6 +29,11 @@ impl ChatWidget {
         }
         match update {
             TurnUpdate::RestoreElapsed(started) => self.bottom_pane.restore_elapsed(started),
+            TurnUpdate::QueuedTurnStarted(row) => { self.apply_input_receipts(vec![row]); self.on_task_started(); },
+            TurnUpdate::InputProgress(row) => self.apply_input_receipts(vec![row]),
+            TurnUpdate::ServerInputs(rows) => self.server_receipts(rows),
+            TurnUpdate::InputRecalled(id,message) => self.recalled_input(id,message),
+            TurnUpdate::InputError(id,error) => self.input_error(id,error),
             TurnUpdate::Started => self.on_task_started(),
             TurnUpdate::ReasoningStarted(reasoning_id) => self.on_reasoning_started(reasoning_id),
             TurnUpdate::ReasoningDelta {

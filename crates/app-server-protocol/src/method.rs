@@ -19,6 +19,7 @@ pub const METHOD_SIDE_LIST: &str = "side/list";
 pub const METHOD_SIDE_PROMPT: &str = "side/prompt";
 pub const METHOD_SESSION_COMPACT: &str = "session/compact";
 pub const METHOD_INPUT_SUBMIT: &str = "session/input/submit";
+pub const METHOD_INPUT_CHANGED: &str = "session.inputChanged";
 pub const METHOD_INPUT_LIST: &str = "session/input/list";
 pub const METHOD_INPUT_RELEASE: &str = "session/input/release";
 pub const METHOD_SESSION_SHELL: &str = "session/shell";
@@ -138,6 +139,7 @@ pub const NOTIFICATIONS: &[&str] = &[
     METHOD_FS_CHANGED,
     METHOD_MENTION_MATCHES,
     METHOD_BACKGROUND_CHANGED,
+    METHOD_INPUT_CHANGED,
 ];
 
 /// The requests a server makes of its client, each answered once.

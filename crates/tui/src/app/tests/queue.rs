@@ -273,11 +273,17 @@ fn editing_queued_inputs_releases_the_preview_rows() {
         let one = harness.pump_until_screen_shows("Queued follow-up inputs");
         let one_gap = working_composer_gap(&one);
         harness.type_and_queue("Second queued message.");
-        let two = harness.pump_until_screen_shows("↳ Second queued message.");
+        harness.pump_until("second draft acknowledged", |h| {
+            h.screen().contains("↳ Second queued message.")
+                && !h.screen().contains("Sending to server")
+        });
+        let two = harness.screen();
         assert!(working_composer_gap(&two) > one_gap, "{mode:?}:\n{two}");
 
         harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
-        harness.app.draw(&mut harness.tui).unwrap();
+        harness.pump_until("withdrawal of the second message", |h| {
+            h.app.chat_widget.composer_text() == "Second queued message."
+        });
         let screen = harness.screen();
         assert_eq!(
             working_composer_gap(&screen),
@@ -285,7 +291,9 @@ fn editing_queued_inputs_releases_the_preview_rows() {
             "{mode:?}:\n{screen}"
         );
         harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
-        harness.app.draw(&mut harness.tui).unwrap();
+        harness.pump_until("withdrawal of the first message", |h| {
+            !h.screen().contains("Queued follow-up inputs")
+        });
         let screen = harness.screen();
         assert!(!screen.contains("Queued follow-up inputs"), "{screen}");
         assert_eq!(working_composer_gap(&screen), gap, "{mode:?}:\n{screen}");
@@ -390,8 +398,9 @@ fn tab_queues_each_message_for_a_turn_of_its_own_after_the_running_one() {
     harness.pump_until_running();
     harness.type_and_queue("Queued one.");
     harness.type_and_queue("Queued two.");
-    let queued = harness.pump_until_screen_shows("Queued follow-up inputs");
-    assert!(queued.contains("↳ Queued two."), "{queued}");
+    harness.pump_until("both follow-ups accepted", |h| {
+        h.screen().contains("↳ Queued two.") && !h.screen().contains("Sending to server")
+    });
 
     harness.server.hold.notify_one();
     harness.pump_until_screen_shows("Third.");
@@ -436,7 +445,9 @@ fn an_interrupt_puts_the_queue_back_in_the_composer_and_sends_nothing() {
     // No steer waits: Esc interrupts, as Ctrl-C does.
     harness.key(KeyCode::Esc);
     harness.pump_until_turn_ends();
-    assert_eq!(harness.app.chat_widget.composer_text(), "Queued.");
+    harness.pump_until("the server to return the interrupted draft", |h| {
+        h.app.chat_widget.composer_text() == "Queued."
+    });
     harness.app.draw(&mut harness.tui).unwrap();
     assert!(!harness.screen().contains("Queued follow-up inputs"));
     harness.pump_until("the interruption", |harness| {
@@ -457,7 +468,9 @@ fn shift_left_edits_the_last_queued_message_but_a_selection_keeps_its_keys() {
     harness.pump_until_running();
     harness.type_and_queue("Queued one.");
     harness.type_and_queue("Queued two.");
-    harness.pump_until_screen_shows("↳ Queued two.");
+    harness.pump_until("both queued drafts acknowledged", |h| {
+        h.screen().contains("↳ Queued two.") && !h.screen().contains("Sending to server")
+    });
 
     // A keyboard selection in the conversation takes Shift+Left.
     harness.key_with(KeyCode::Char(' '), KeyModifiers::CONTROL);
@@ -469,7 +482,9 @@ fn shift_left_edits_the_last_queued_message_but_a_selection_keeps_its_keys() {
     assert!(harness.app.chat_widget.is_task_running());
 
     harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
-    assert_eq!(harness.app.chat_widget.composer_text(), "Queued two.");
+    harness.pump_until("the server to withdraw the last draft", |h| {
+        h.app.chat_widget.composer_text() == "Queued two."
+    });
     harness.app.draw(&mut harness.tui).unwrap();
     let screen = harness.screen();
     assert!(screen.contains("↳ Queued one."), "{screen}");

@@ -61,6 +61,7 @@ pub(crate) struct PendingInput {
     pub(crate) steers: Vec<String>,
     /// Sent once the turn (or the review) ends, together.
     pub(crate) held: Vec<String>,
+    pub(crate) sending: Vec<String>,
     /// Queued with Tab, each starting a turn of its own.
     pub(crate) queued: Vec<String>,
     /// Whether Shift+Left takes one of `steers` back: the turn still runs
@@ -79,7 +80,8 @@ impl super::BottomPane {
 
 impl PendingInput {
     pub(crate) fn is_empty(&self) -> bool {
-        self.steers.is_empty()
+        self.sending.is_empty()
+            && self.steers.is_empty()
             && self.held.is_empty()
             && self.queued.is_empty()
             && self.questions == 0
@@ -129,6 +131,15 @@ impl PendingInput {
                     ]));
                 }
             }
+        }
+        if !self.sending.is_empty() {
+            push_section(
+                &mut lines,
+                width,
+                vec![Span::from("Sending to server")],
+                &self.sending,
+                false,
+            );
         }
         if !self.held.is_empty() {
             let header = vec![Span::from("Messages to be submitted at end of turn")];

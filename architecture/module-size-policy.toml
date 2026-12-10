@@ -35,10 +35,6 @@ reason = "Over the limit when the limit was introduced; not yet reviewed for sho
 # "what can a backend do" would have to open all of them, and adding a method
 # would mean choosing a file. They are listed at the size they were reviewed
 # at, so growth still fails.
-[[exceptions]]
-path = "crates/tui/src/agent_bridge/mod.rs"
-ceiling = 627
-reason = "The bridge's public surface: its fields, `TurnUpdate` and `AgentReply`, and the one dispatch that settles both. The behaviour each arm carries lives in its own module; what is here is the vocabulary they share, which a split would only move. `TurnUpdate::PatchPreview` names its call, so the preview's entry is its own."
 
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"

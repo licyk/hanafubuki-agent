@@ -95,6 +95,13 @@ impl ChatWidget {
         self.session_open = true;
         let running = self.bottom_pane.is_task_running();
         // A `!command` reads no messages: they wait for it.
+        if self
+            .input_queue
+            .queues_on_server(running, queue || self.user_shell)
+        {
+            self.queue_on_server(message, matches!(kind, QueuedInput::Shell));
+            return true;
+        }
         let submission = if queue || self.user_shell {
             self.input_queue
                 .queue(Queued::with_kind(message, kind), running)
@@ -202,7 +209,9 @@ impl ChatWidget {
     /// Esc while a turn runs: `true` when it only said why the review is
     /// not cancelled; otherwise the bottom pane interrupts.
     pub(super) fn esc_handled(&mut self) -> bool {
-        if self.input_queue.esc() == EscAction::WarnReview {
+        if (self.input_queue.in_review() && !self.server_inputs.is_empty())
+            || self.input_queue.esc() == EscAction::WarnReview
+        {
             self.add_to_history(history_cell::new_warning_event(
                 REVIEW_HOLDS_MESSAGES.to_string(),
             ));
@@ -215,7 +224,7 @@ impl ChatWidget {
     /// composer, before the draft; `false` with none waiting.
     pub(super) fn edit_queued_message(&mut self) -> bool {
         let Some(message) = self.input_queue.pop_editable() else {
-            return false;
+            return self.recall_server_input();
         };
         self.bottom_pane.restore_draft(message);
         self.sync_pending_input();
@@ -224,7 +233,7 @@ impl ChatWidget {
 
     /// Whether a message waits or is about to start a turn.
     pub(crate) fn has_pending_input(&self) -> bool {
-        self.input_queue.is_busy()
+        !self.server_inputs.is_empty() || self.input_queue.is_busy()
     }
 
     #[cfg(test)]
@@ -234,6 +243,7 @@ impl ChatWidget {
 
     pub(super) fn sync_pending_input(&mut self) {
         let mut preview = self.input_queue.preview();
+        self.server_queue_preview(&mut preview);
         preview.questions = self.async_questions.summary();
         preview.question_deadline = self.async_questions.deadline();
         self.bottom_pane.set_pending_input(preview);

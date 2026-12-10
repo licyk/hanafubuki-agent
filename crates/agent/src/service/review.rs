@@ -32,10 +32,15 @@ impl AgentApplicationService {
             .await?
             .primary()
             .clone();
-        self.feature(REVIEW_PLUGIN, |reviews: Arc<ReviewService>| async move {
-            reviews.start(parent, target, cwd).await
-        })
-        .await
+        let result = self
+            .feature(REVIEW_PLUGIN, |reviews: Arc<ReviewService>| async move {
+                reviews.start(parent, target, cwd).await
+            })
+            .await;
+        if matches!(result, Err(AgentError::Cancelled)) {
+            self.return_queued_inputs(parent);
+        }
+        result
     }
 
     /// Interrupts the review session `child` (listed among its parent's

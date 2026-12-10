@@ -12,17 +12,7 @@ pub use hanafubuki_agent_client_types::{
 pub const MAXIMUM_IMAGE_DIMENSION: u32 = 2048;
 pub const MAXIMUM_NORMALIZED_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DesktopAgentImageInput {
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub attachment: Option<hanafubuki_agent_kernel::AgentImageAttachmentRef>,
-    pub display_name: String,
-    #[serde(default)]
-    pub detail: hanafubuki_agent_kernel::AgentImageDetail,
-}
+pub use hanafubuki_agent_client_types::DesktopAgentImageInput;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

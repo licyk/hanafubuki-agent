@@ -5,6 +5,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::protocol;
 use serde_json::Value;
 
 pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
@@ -24,6 +25,10 @@ pub enum RemoteEvent {
             hanafubuki_agent_foundation::file_match::FileMatch,
         >,
     ),
+    InputChanged {
+        receipt: Value,
+        session_id: String,
+    },
     BackgroundChanged {
         session_id: String,
     },
@@ -55,6 +60,7 @@ impl RemoteEvent {
     pub fn session_id(&self) -> Option<&str> {
         match self {
             Self::SessionEvent { session_id, .. }
+            | Self::InputChanged { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
             Self::MentionMatches(_)
@@ -143,5 +149,66 @@ impl ApprovalDecider for RejectAll {
     /// Nobody is there: `Deny` is this decider's answer, not a person's.
     fn answers(&self) -> bool {
         false
+    }
+}
+
+/// The event a notification carries, or none for a method this plugin does
+/// not carry.
+pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
+    let method = frame.method.as_deref()?;
+    let params = frame.params.clone()?;
+    match method {
+        protocol::method::METHOD_SESSION_EVENT => {
+            let parsed: protocol::SessionEventParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::SessionEvent {
+                session_id: parsed.session_id.to_string(),
+                event: parsed.event,
+            })
+        }
+        protocol::method::METHOD_INPUT_CHANGED => Some(RemoteEvent::InputChanged {
+            session_id: params.get("sessionId")?.as_u64()?.to_string(),
+            receipt: params.get("receipt")?.clone(),
+        }),
+        protocol::method::METHOD_BACKGROUND_CHANGED => {
+            let parsed: protocol::SessionIdParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::BackgroundChanged {
+                session_id: parsed.session_id.to_string(),
+            })
+        }
+        protocol::method::METHOD_SESSION_STATUS => {
+            let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::SessionStatus {
+                session_id: parsed.session_id.to_string(),
+                status: serde_json::to_value(parsed.status).unwrap_or(Value::Null),
+            })
+        }
+        protocol::method::METHOD_SERVER_SHUTDOWN => Some(RemoteEvent::ServerShutdown {
+            reason: params
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        }),
+        protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(
+            serde_json::from_value(params).ok()?,
+        )),
+        protocol::method::METHOD_FS_CHANGED => {
+            let watch_id = params.get("watchId")?.as_str()?.to_string();
+            let changed_paths = params
+                .get("changedPaths")
+                .and_then(Value::as_array)
+                .map(|paths| {
+                    paths
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(RemoteEvent::FsChanged {
+                watch_id,
+                changed_paths,
+            })
+        }
+        _ => None,
     }
 }

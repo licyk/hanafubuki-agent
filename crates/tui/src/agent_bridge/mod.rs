@@ -35,6 +35,8 @@ mod work;
 pub(crate) use work::WorkSnapshot;
 mod goal;
 mod hooks;
+mod inputs;
+pub(crate) use inputs::InputReply;
 mod mcp;
 mod mentions;
 pub(crate) mod model_list;
@@ -59,6 +61,7 @@ mod subagents;
 mod tasks;
 mod workspace;
 
+use crate::user_message::UserMessage;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -104,6 +107,11 @@ pub(crate) use subagents::{NavigationAgent, SubagentsCall, SubagentsReply};
 /// commands it asked for found.
 #[derive(Debug)]
 pub(crate) enum TurnUpdate {
+    QueuedTurnStarted(hanafubuki_agent_client_types::AgentInputReceipt),
+    InputProgress(hanafubuki_agent_client_types::AgentInputReceipt),
+    ServerInputs(Vec<hanafubuki_agent_client_types::AgentInputReceipt>),
+    InputRecalled(String, UserMessage),
+    InputError(String, String),
     Mentions {
         session_id: Option<AgentSessionId>,
         catalog: crate::mentions::Catalog,
@@ -251,6 +259,7 @@ pub(crate) enum TurnEnd {
 
 /// The outcome of a call into the Agent that ran as a task.
 pub(crate) enum AgentReply {
+    Input(inputs::InputReply),
     /// `/remote` reached a peer: from now on the interface drives it.
     /// The interface now drives `backend`. `reached` is the peer it reaches,
     /// when it is one: a peer keeps its sessions — and their turns — running
@@ -350,6 +359,12 @@ pub(crate) struct AgentBridge {
     /// order, carried out once it exists.
     creating: Option<Vec<Op>>,
     app_event_tx: AppEventSender,
+    input_read: u64,
+    followed_inputs: std::collections::BTreeMap<
+        hanafubuki_agent_session_types::AgentTurnId,
+        hanafubuki_agent_client_types::AgentInputReceipt,
+    >,
+    last_followed_start: Option<hanafubuki_agent_session_types::AgentTurnId>,
     turn: Option<AgentTurnAccepted>,
     /// A turn was submitted and has not ended; `turn` is unknown until the
     /// submission is accepted.
@@ -414,6 +429,20 @@ impl AgentBridge {
             return None;
         }
         match op {
+            Op::QueueInput { id, message, shell } => {
+                if let Some(session) = self.session_id {
+                    self.enqueue_input(session, id, message, shell);
+                } else {
+                    self.create_session(vec![Op::QueueInput { id, message, shell }]);
+                }
+                None
+            }
+            Op::ReleaseInput { id, recall } => {
+                if let Some(session) = self.session_id {
+                    self.release_input(session, id, recall);
+                }
+                None
+            }
             Op::UserInput(message) => match (self.session_id, self.turn_running) {
                 (None, _) => {
                     self.create_session(vec![Op::UserInput(message)]);
@@ -557,6 +586,7 @@ impl AgentBridge {
                 Some(TurnUpdate::Ended(TurnEnd::Failed(message)))
             }
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
+            AgentReply::Input(reply) => self.input_reply(reply),
             AgentReply::ReloadSession(session) => self.reload_session(session),
             AgentReply::ConnectionLost => {
                 // The turn is still running on the peer, but this side cannot

@@ -168,6 +168,8 @@ impl AgentBridge {
     ) -> Option<TurnUpdate> {
         let stop = Arc::new(AtomicBool::new(false));
         self.following = Some(Following(stop.clone()));
+        self.followed_inputs.clear();
+        self.last_followed_start = running.map(|turn| turn.turn_id);
         let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
         self.io.handle().spawn(async move {

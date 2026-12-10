@@ -709,8 +709,35 @@ fn esc_with_steers_waiting_interrupts_and_sends_them_as_one_turn_keeping_the_dra
     assert_eq!(chat.bottom_pane.composer_text(), "draft");
 }
 
+fn queued_receipt(
+    events: &Receiver<AppEvent>,
+    text: &str,
+    shell: bool,
+) -> hanafubuki_agent_client_types::AgentInputReceipt {
+    let (_, ops) = drain(events);
+    let [Op::QueueInput {
+        id,
+        message,
+        shell: queued_shell,
+    }] = ops.as_slice()
+    else {
+        panic!("expected server submission: {ops:?}")
+    };
+    assert_eq!(message.text, text);
+    assert_eq!(*queued_shell, shell);
+    hanafubuki_agent_client_types::AgentInputReceipt {
+        id: id.clone(),
+        state: hanafubuki_agent_client_types::AgentInputState::Queued,
+        draft: Some(hanafubuki_agent_client_types::AgentInputDraft {
+            text: text.into(),
+            shell,
+            images: vec![],
+        }),
+    }
+}
+
 #[test]
-fn an_interrupt_puts_the_waiting_messages_back_before_the_draft() {
+fn an_interrupt_restores_the_servers_returned_message_and_the_unread_steer() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
     chat.submit_user_message("Steer.".into());
@@ -718,82 +745,82 @@ fn an_interrupt_puts_the_waiting_messages_back_before_the_draft() {
         id: 0,
         outcome: SteerOutcome::Accepted(1),
     });
-    chat.queue_user_message(super::input_queue::Queued::text("Queued."));
-    chat.set_composer_text("draft".to_string());
     drain(&events);
-    // Ctrl-C (no Esc): nothing is sent.
+    chat.queue_user_message(super::input_queue::Queued::text("Queued."));
+    let mut receipt = queued_receipt(&events, "Queued.", false);
+    chat.set_composer_text("draft".into());
+    receipt.state = hanafubuki_agent_client_types::AgentInputState::Returned;
+    chat.handle_turn_update(TurnUpdate::InputProgress(receipt));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Interrupted));
-    let (cells, ops) = drain(&events);
-    assert!(cells[0].contains("Conversation interrupted"), "{cells:?}");
-    assert!(ops.is_empty(), "{ops:?}");
-    assert_eq!(chat.bottom_pane.composer_text(), "Steer.\nQueued.\ndraft");
-    assert!(!screen(&chat, 80).contains("Queued follow-up inputs"));
+    assert_eq!(
+        chat.bottom_pane.composer_text(),
+        "Steer.
+Queued.
+draft"
+    );
 }
 
 #[test]
-fn tab_queues_while_a_turn_runs_and_sends_at_once_with_nothing_running() {
+fn tab_distinguishes_pending_submission_from_server_acceptance() {
     let (mut chat, events) = chat();
-    chat.set_composer_text("now".to_string());
+    chat.set_composer_text("now".into());
     chat.handle_key_event(key(KeyCode::Tab));
     assert_eq!(drain(&events).1, vec![Op::UserInput("now".into())]);
-
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.set_composer_text("later".to_string());
-    let drafting = screen(&chat, 80);
-    assert!(drafting.contains("tab to queue message"), "{drafting}");
+    chat.set_composer_text("later".into());
     chat.handle_key_event(key(KeyCode::Tab));
-    assert_eq!(drain(&events), (Vec::new(), Vec::new()));
-    let queued = screen(&chat, 80);
-    assert!(queued.contains("Queued follow-up inputs"), "{queued}");
-    assert!(queued.contains("↳ later"), "{queued}");
-
-    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Failed("boom".to_string())));
-    let (cells, ops) = drain(&events);
-    assert_eq!(trimmed(cells), vec!["■ boom", "› later"]);
-    assert_eq!(ops, vec![Op::UserInput("later".into())]);
-}
-
-#[test]
-fn shift_left_and_alt_up_put_the_last_queued_message_back_before_the_draft() {
-    let (mut chat, events) = chat();
-    chat.handle_turn_update(TurnUpdate::Started);
-    chat.queue_user_message(super::input_queue::Queued::text("one"));
-    chat.queue_user_message(super::input_queue::Queued::text("two"));
-    chat.set_composer_text("draft".to_string());
-    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
-    assert_eq!(chat.bottom_pane.composer_text(), "two\ndraft");
-    chat.handle_key_event(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
-    assert_eq!(chat.bottom_pane.composer_text(), "one\ntwo\ndraft");
-    assert!(!screen(&chat, 80).contains("Queued follow-up inputs"));
-    // Nothing queued: the key is the composer's, which does nothing.
-    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
-    assert_eq!(chat.bottom_pane.composer_text(), "one\ntwo\ndraft");
-    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
+    assert!(screen(&chat, 80).contains("Sending to server"));
+    let row = queued_receipt(&events, "later", false);
+    chat.handle_turn_update(TurnUpdate::InputProgress(row));
+    assert!(screen(&chat, 80).contains("Queued follow-up inputs"));
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Failed("boom".into())));
     assert!(drain(&events).1.is_empty());
 }
 
-/// Tab queues what the composer holds whatever it is; each kind runs the
-/// way Enter would have run it once the queue reaches it.
 #[test]
-fn tab_queues_a_shell_command_and_runs_it_after_the_turn() {
+fn editing_a_sent_draft_waits_for_withdrawal_and_an_unsent_one_returns_immediately() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.set_composer_text("!ls".to_string());
-    chat.handle_key_event(key(KeyCode::Tab));
-    assert!(
-        drain(&events).1.is_empty(),
-        "a shell command waits for the turn"
+    chat.queue_user_message("one");
+    let row = queued_receipt(&events, "one", false);
+    chat.queue_user_message("two");
+    chat.set_composer_text("draft".into());
+    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
+    assert_eq!(
+        chat.bottom_pane.composer_text(),
+        "two
+draft"
     );
-    let queued = screen(&chat, 80);
-    assert!(queued.contains("Queued follow-up inputs"), "{queued}");
-    assert!(queued.contains("↳ !ls"), "{queued}");
+    let id = row.id.clone();
+    chat.handle_turn_update(TurnUpdate::InputProgress(row));
+    chat.handle_key_event(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
+    assert_eq!(
+        drain(&events).1,
+        vec![Op::ReleaseInput {
+            id: id.clone(),
+            recall: Some("one".into())
+        }]
+    );
+    chat.handle_turn_update(TurnUpdate::InputRecalled(id, "one".into()));
+    assert_eq!(
+        chat.bottom_pane.composer_text(),
+        "one
+two
+draft"
+    );
+}
 
+#[test]
+fn tab_queues_shell_on_the_server_once() {
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.set_composer_text("!ls".into());
+    chat.handle_key_event(key(KeyCode::Tab));
+    let row = queued_receipt(&events, "!ls", true);
+    chat.handle_turn_update(TurnUpdate::InputProgress(row));
+    assert!(screen(&chat, 80).contains("↳ !ls"));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
-    let ops = drain(&events).1;
-    assert!(
-        matches!(ops.as_slice(), [Op::UserShellCommand(command)] if command == "ls"),
-        "{ops:?}"
-    );
+    assert!(drain(&events).1.is_empty());
 }
 
 #[test]

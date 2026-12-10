@@ -487,7 +487,7 @@ fn handle_frame(
         answer_request(frame, shared, writer, decider, answerer);
         return;
     }
-    if let Some(event) = notification_event(frame) {
+    if let Some(event) = crate::event::notification_event(frame) {
         // A driven session's watermark moves with the live events, so a
         // reconnect resumes from what was actually handed on: replaying them
         // would show the interface the same turn twice.
@@ -633,61 +633,4 @@ fn answer_question(
             params,
         ));
     }));
-}
-
-/// The event a notification carries, or none for a method this plugin does
-/// not carry.
-fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
-    let method = frame.method.as_deref()?;
-    let params = frame.params.clone()?;
-    match method {
-        protocol::method::METHOD_SESSION_EVENT => {
-            let parsed: protocol::SessionEventParams = serde_json::from_value(params).ok()?;
-            Some(RemoteEvent::SessionEvent {
-                session_id: parsed.session_id.to_string(),
-                event: parsed.event,
-            })
-        }
-        protocol::method::METHOD_BACKGROUND_CHANGED => {
-            let parsed: protocol::SessionIdParams = serde_json::from_value(params).ok()?;
-            Some(RemoteEvent::BackgroundChanged {
-                session_id: parsed.session_id.to_string(),
-            })
-        }
-        protocol::method::METHOD_SESSION_STATUS => {
-            let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
-            Some(RemoteEvent::SessionStatus {
-                session_id: parsed.session_id.to_string(),
-                status: serde_json::to_value(parsed.status).unwrap_or(Value::Null),
-            })
-        }
-        protocol::method::METHOD_SERVER_SHUTDOWN => Some(RemoteEvent::ServerShutdown {
-            reason: params
-                .get("reason")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-        }),
-        protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(
-            serde_json::from_value(params).ok()?,
-        )),
-        protocol::method::METHOD_FS_CHANGED => {
-            let watch_id = params.get("watchId")?.as_str()?.to_string();
-            let changed_paths = params
-                .get("changedPaths")
-                .and_then(Value::as_array)
-                .map(|paths| {
-                    paths
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(RemoteEvent::FsChanged {
-                watch_id,
-                changed_paths,
-            })
-        }
-        _ => None,
-    }
 }

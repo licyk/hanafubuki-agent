@@ -137,7 +137,7 @@ category = "ipc-request"
 reason = "The model metadata settings inside `AgentSettingsPatch` (`agent_settings_write`); read from the file setting by setting by its specs, never as the file's table."
 
 [[types]]
-path = "crates/agent/src/attachments.rs"
+path = "crates/client-types/src/input.rs"
 type = "DesktopAgentImageInput"
 category = "ipc-request"
 reason = "An image inside `DesktopAgentTurnInput` and `DesktopAgentSteeringInput`."

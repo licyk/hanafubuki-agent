@@ -1,5 +1,5 @@
-use hanafubuki_agent_foundation::file_links::FileLocation;
 use super::*;
+use hanafubuki_agent_foundation::file_links::FileLocation;
 #[test]
 fn file_links_follow_workspace_paths_and_locations() {
     let root = std::env::temp_dir();
