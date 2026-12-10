@@ -85,7 +85,8 @@ pub struct StoreSpec {
     pub command: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ContentStoreStats {
     pub entries: usize,
     pub unique_contents: usize,

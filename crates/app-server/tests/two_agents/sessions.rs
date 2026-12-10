@@ -1,0 +1,241 @@
+use super::*;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chunked_image_is_stored_and_sent_by_the_served_session() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use hanafubuki_agent_app_server_protocol::{
+        images::{ImageDetail, ImageInput, IMAGE_CHUNK_BYTES},
+        method::METHOD_SESSION_PROMPT,
+        payload::{ContentBlock, SessionPromptParams, SessionPromptResult},
+    };
+    let server = served("server-upload", &["Received the image."]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let session = client.create_session(None, None).await.unwrap();
+    let mut png = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    png.resize(IMAGE_CHUNK_BYTES + 1, 0);
+    let image = client
+        .upload_image(session, "from-clipboard.png", ImageDetail::Auto, &png)
+        .await
+        .unwrap();
+    assert_eq!(image.source_session_id, session);
+    assert_eq!((image.width, image.height), (1, 1));
+    let mut events = client.subscribe().unwrap();
+    let _: SessionPromptResult = client
+        .request(
+            METHOD_SESSION_PROMPT,
+            &SessionPromptParams {
+                session_id: session,
+                time_zone: None,
+                content_blocks: vec![
+                    ContentBlock::Text {
+                        text: "Describe this.".into(),
+                    },
+                    ContentBlock::Image {
+                        image: ImageInput::Attachment { attachment: image },
+                    },
+                ],
+            },
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let RemoteEvent::SessionEvent { event, .. } = events.recv().await.unwrap() {
+                match event["kind"]["type"].as_str() {
+                    Some("turn_completed") => break,
+                    Some("turn_failed" | "turn_cancelled") => panic!("turn ended: {event}"),
+                    _ => {}
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(server
+        ._model
+        .requests()
+        .iter()
+        .any(|req| String::from_utf8_lossy(&req.body).contains("data:image/")));
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manual_compaction_reads_the_prompt_file_from_the_server_workspace() {
+    use hanafubuki_agent::{
+        AgentCompactionOutcome, AgentCompactionStatus, SettingChange, SettingWriteOp, SettingsWrite,
+    };
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{FsRootsResult, SessionVersion, VersionedSessionParams},
+    };
+    let server = served(
+        "app-server-manual-compaction",
+        &["The answer is recorded.", "Summary of the remote work."],
+    )
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let session = client.create_session(None, None).await.unwrap();
+    drive(&client, session, "Begin a conversation.").await;
+    let roots: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(session)).await.unwrap()).unwrap();
+    let text = "Preserve the server's open tasks";
+    std::fs::write(Path::new(&roots.roots[0]).join("summary.md"), text).unwrap();
+    client
+        .settings_write(
+            serde_json::to_value(SettingsWrite {
+                changes: vec![SettingChange {
+                    key: "compaction.promptFile".into(),
+                    op: SettingWriteOp::Set("summary.md".into()),
+                }],
+            })
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let read = &client.resume(session).await.unwrap()["snapshot"];
+    let params = VersionedSessionParams {
+        session_id: session,
+        expected: SessionVersion {
+            generation: read["generation"].as_u64().unwrap(),
+            revision: read["revision"].as_u64().unwrap(),
+        },
+    };
+    let outcome: AgentCompactionOutcome = client
+        .request(method::METHOD_SESSION_COMPACT, &params)
+        .await
+        .unwrap();
+    assert_eq!(outcome.compaction.status, AgentCompactionStatus::Completed);
+    let body: serde_json::Value = {
+        let requests = server._model.requests.lock().unwrap();
+        serde_json::from_slice(&requests.last().unwrap().body).unwrap()
+    };
+    assert_eq!(
+        body["input"].as_array().unwrap().last().unwrap()["content"][0]["text"],
+        text
+    );
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn live_tool_details_and_paged_replay_use_the_same_server_presenter() {
+    use hanafubuki_agent::{
+        AgentHistorySortDirection, AgentPresentedPage, AgentSessionId, AgentToolCallDisplay,
+        AgentToolDisplay, AgentTranscriptEntry, AgentTranscriptPageRequest,
+    };
+    use hanafubuki_agent_app_server_protocol::{method, payload::ToolDisplayParams};
+    let server=serve_responses("app-server-presenter",vec![
+        (hanafubuki_agent::test_support::tool_events("update_plan",r#"{"explanation":"Track remote work","plan":[{"step":"Verify","status":"completed"}]}"#),Duration::ZERO),
+        (assistant_events("The answer is ready."),Duration::ZERO)
+    ]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let id = client.create_session(None, None).await.unwrap();
+    drive(&client, id, "Track the work").await;
+    let snapshot = server.service.snapshot(AgentSessionId::new(id)).unwrap();
+    let mut params = ToolDisplayParams {
+        session_id: id,
+        turn_id: snapshot.turn.map(|t| t.id.value()),
+        call_id: "call-tool".into(),
+    };
+    let live: AgentToolCallDisplay = client
+        .request(method::METHOD_HISTORY_TOOL_DISPLAY, &params)
+        .await
+        .unwrap();
+    assert!(
+        matches!(&live.display,Some(AgentToolDisplay::TaskPlan{explanation:Some(note),..}) if note=="Track remote work")
+    );
+    params.turn_id = Some(params.turn_id.unwrap() + 1);
+    let missing: Option<AgentToolCallDisplay> = client
+        .request(method::METHOD_HISTORY_TOOL_DISPLAY, &params)
+        .await
+        .unwrap();
+    assert!(missing.is_none());
+    let mut request = AgentTranscriptPageRequest {
+        session_id: AgentSessionId::new(id),
+        page_size: 1,
+        cursor: None,
+        direction: AgentHistorySortDirection::Descending,
+        through_revision: Some(snapshot.revision),
+    };
+    loop {
+        let page: AgentPresentedPage = client
+            .request(method::METHOD_HISTORY_PRESENTED_PAGE, &request)
+            .await
+            .unwrap();
+        if let Some(AgentTranscriptEntry::Tool { display, .. }) = page.items.first() {
+            assert_eq!(display, &live.display);
+            break;
+        }
+        request.cursor = Some(
+            page.older_cursor
+                .expect("the tool call is on an older page"),
+        );
+    }
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn export_and_copy_read_the_server_history_and_publish_files_without_replacing_them() {
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{SessionExportFileParams, SessionIdParams},
+    };
+    let server = served("export-server", &["An answer from the remote model."]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let id = client.create_session(None, None).await.unwrap();
+    let workspace = test_paths("export-workspace");
+    client
+        .set_working_directory(id, &workspace.managed_instances_dir.to_string_lossy())
+        .await
+        .unwrap();
+    let answer = drive(&client, id, "What is the answer?").await;
+    let session = SessionIdParams { session_id: id };
+    assert_eq!(
+        client
+            .request::<_, Option<String>>(method::METHOD_SESSION_LAST_ANSWER, &session)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(answer.as_str())
+    );
+    let markdown: String = client
+        .request(method::METHOD_SESSION_EXPORT, &session)
+        .await
+        .unwrap();
+    let suggested: std::path::PathBuf = client
+        .request(method::METHOD_SESSION_EXPORT_PATH, &session)
+        .await
+        .unwrap();
+    assert!(suggested.ends_with(format!("hanafubuki-agent-session-{id}.md")));
+    let params = SessionExportFileParams {
+        session_id: id,
+        path: "conversation.md".into(),
+    };
+    let saved: std::path::PathBuf = client
+        .request(method::METHOD_SESSION_EXPORT_FILE, &params)
+        .await
+        .unwrap();
+    assert!(markdown.contains("What is the answer?") && markdown.contains(&answer));
+    let path = workspace.managed_instances_dir.join("conversation.md");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), markdown);
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), markdown);
+    std::fs::write(&path, "User edits").unwrap();
+    assert!(client
+        .request::<_, String>(method::METHOD_SESSION_EXPORT_FILE, &params)
+        .await
+        .is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "User edits");
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+    std::fs::remove_dir_all(workspace.app_data_dir).unwrap();
+}

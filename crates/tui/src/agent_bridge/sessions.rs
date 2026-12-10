@@ -6,15 +6,12 @@
 //! [`SessionReply`] for the command that asked; a failure names that
 //! command.
 
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use hanafubuki_agent::{
-    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentError, AgentEventSink,
-    AgentHandle, AgentHistorySortDirection, AgentPermissionMode, AgentRecap, AgentSandboxMode,
-    AgentSessionHeadForkRequest, AgentSessionId, AgentSessionRuntimeSnapshot,
-    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest, AgentWorktree, ConversationItem,
+    AgentBackgroundTerminalSnapshot, AgentCompressionStatus, AgentEventSink, AgentHandle,
+    AgentPermissionMode, AgentRecap, AgentSandboxMode, AgentSessionHeadForkRequest, AgentSessionId,
+    AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest, AgentWorktree,
 };
 
 use super::commands::no_session;
@@ -22,10 +19,6 @@ use super::permissions::DeniedAction;
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
 use crate::resume_picker::ArchiveRequest;
-
-/// How many of the latest transcript items are searched for the last
-/// answer.
-const LAST_ANSWER_ITEMS: usize = 64;
 
 /// What the session commands ask of the Agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,36 +334,39 @@ impl AgentBridge {
                 return Ok(None);
             }
             SessionCall::ExportPath => {
-                let name = format!("hanafubuki-agent-session-{}.md", self.current_id()?);
-                let path = match self.workspace_roots().into_iter().next() {
-                    Some(root) => root.join(name),
-                    None => PathBuf::from(name),
-                };
-                reply(SessionReply::ExportPath(path))
+                let id = self.current_id()?;
+                let backend = self.backend.clone();
+                self.spawn_session_call("export", move |_| async move {
+                    backend.export_path(id).await.map(SessionReply::ExportPath)
+                });
+                return Ok(None);
             }
             SessionCall::Export(destination) => {
-                let session_id = self.current_id()?;
-                let root = self.workspace_roots().into_iter().next();
-                self.blocking_session_call("export", move |agent| {
-                    let markdown = agent
-                        .export_session_markdown(session_id)
-                        .map_err(|error| format!("the conversation was not exported: {error}"))?;
+                let id = self.current_id()?;
+                let backend = self.backend.clone();
+                self.spawn_session_call("export", move |_| async move {
                     match destination {
-                        ExportDestination::Clipboard => Ok(SessionReply::ExportedText(markdown)),
-                        ExportDestination::File(path) => {
-                            write_new_file(&path, root.as_deref(), &markdown)
-                                .map(SessionReply::ExportedFile)
-                        }
+                        ExportDestination::Clipboard => backend
+                            .export_text(id)
+                            .await
+                            .map(SessionReply::ExportedText),
+                        ExportDestination::File(path) => backend
+                            .export_file(id, path)
+                            .await
+                            .map(SessionReply::ExportedFile),
                     }
                 });
                 return Ok(None);
             }
             SessionCall::LastAnswer => {
-                let answer = match self.session_id {
-                    Some(session_id) => last_answer(&self.agent, session_id)?,
-                    None => None,
+                let Some(id) = self.session_id else {
+                    return Ok(Some(reply(SessionReply::LastAnswer(None))));
                 };
-                reply(SessionReply::LastAnswer(answer))
+                let backend = self.backend.clone();
+                self.spawn_session_call("copy", move |_| async move {
+                    backend.last_answer(id).await.map(SessionReply::LastAnswer)
+                });
+                return Ok(None);
             }
             SessionCall::AdvisorStats => {
                 let backend = self.backend.clone();
@@ -386,17 +382,9 @@ impl AgentBridge {
             SessionCall::Remote(url) => return Ok(self.remote(url)),
             SessionCall::Recap => {
                 let session_id = self.current_id()?;
-                self.spawn_session_call("recap", move |agent| async move {
-                    agent
-                        .recap_session(session_id)
-                        .await
-                        .map(SessionReply::Recap)
-                        .map_err(|error| match error {
-                            AgentError::FeatureUnavailable { reason, .. } => {
-                                format!("recaps are unavailable: {reason}")
-                            }
-                            error => format!("no recap: {error}"),
-                        })
+                let backend = self.backend.clone();
+                self.spawn_session_call("recap", move |_| async move {
+                    backend.recap(session_id).await.map(SessionReply::Recap)
                 });
                 return Ok(None);
             }
@@ -407,10 +395,9 @@ impl AgentBridge {
                         cache,
                     })));
                 };
-                self.blocking_session_call("compression", move |agent| {
-                    let status = agent
-                        .compression_status(session_id)
-                        .map_err(|error| format!("the compression was not read: {error}"))?;
+                let backend = self.backend.clone();
+                self.spawn_session_call("compression", move |_| async move {
+                    let status = backend.compression(session_id).await?;
                     Ok(SessionReply::Compression {
                         status: status.map(Box::new),
                         cache,
@@ -670,38 +657,4 @@ pub(super) fn fork_at_head(
         )
         .map_err(|error| format!("the fork was made but not named: {error}"))?;
     Ok((fork.id, renamed.title.map(|title| title.value)))
-}
-
-/// The text of the session's latest assistant message, if any.
-fn last_answer(agent: &AgentHandle, session_id: AgentSessionId) -> Result<Option<String>, String> {
-    let page = agent
-        .read_transcript_page(AgentTranscriptPageRequest {
-            session_id,
-            page_size: LAST_ANSWER_ITEMS,
-            cursor: None,
-            direction: AgentHistorySortDirection::Descending,
-            through_revision: None,
-        })
-        .map_err(|error| format!("the last answer was not read: {error}"))?;
-    Ok(page.items.into_iter().find_map(|item| match item.content {
-        ConversationItem::AssistantMessage { text, .. } if !text.trim().is_empty() => Some(text),
-        _ => None,
-    }))
-}
-
-/// Writes `text` into `path`, a relative one under `root`; an existing file
-/// is not replaced.
-fn write_new_file(path: &Path, root: Option<&Path>, text: &str) -> Result<PathBuf, String> {
-    let path = match root {
-        Some(root) if path.is_relative() => root.join(path),
-        _ => path.to_path_buf(),
-    };
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|error| format!("{} was not created: {error}", path.display()))?;
-    file.write_all(text.as_bytes())
-        .map_err(|error| format!("{} was not written: {error}", path.display()))?;
-    Ok(path)
 }

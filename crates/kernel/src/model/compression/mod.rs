@@ -142,7 +142,8 @@ pub use hanafubuki_agent_compression::ContentStoreStats as AgentContentStoreStat
 
 /// A session's hierarchical compression as a person reads it (the terminal
 /// interface's `/compression`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentCompressionStatus {
     /// billion-context's status panel: the context, the nudge and the
     /// compressible ranges, the active blocks by tier.

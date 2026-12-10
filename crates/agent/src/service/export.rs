@@ -27,6 +27,64 @@ const ARGUMENTS_CHARS: usize = 200;
 const OUTPUT_LINES: usize = 10;
 
 impl AgentApplicationService {
+    pub async fn suggested_export_path(
+        &self,
+        id: AgentSessionId,
+    ) -> Result<std::path::PathBuf, AgentError> {
+        Ok(self
+            .workspace_directory(Some(id))
+            .await?
+            .join(format!("hanafubuki-agent-session-{id}.md")))
+    }
+
+    pub async fn export_session_file(
+        &self,
+        id: AgentSessionId,
+        path: String,
+    ) -> Result<std::path::PathBuf, String> {
+        let files = self.session_files(id).await?;
+        let service = self.clone();
+        hanafubuki_agent_foundation::blocking::run_blocking_operation(
+            self.blocking.as_ref(),
+            "save conversation export",
+            move || {
+                let markdown = service
+                    .export_session_markdown(id)
+                    .map_err(|e| e.to_string())?;
+                files
+                    .save_export(&path, &markdown)
+                    .map_err(|e| format!("{path} was not created: {e}"))
+            },
+        )
+        .await?
+    }
+
+    pub fn last_assistant_answer(&self, id: AgentSessionId) -> Result<Option<String>, AgentError> {
+        let mut request = AgentTranscriptPageRequest {
+            session_id: id,
+            page_size: 64,
+            cursor: None,
+            direction: AgentHistorySortDirection::Descending,
+            through_revision: None,
+        };
+        loop {
+            let page = self.read_transcript_page(request.clone())?;
+            if let Some(answer) = page.items.into_iter().find_map(|item| match item.content {
+                ConversationItem::AssistantMessage { text, .. } if !text.trim().is_empty() => {
+                    Some(text)
+                }
+                _ => None,
+            }) {
+                return Ok(Some(answer));
+            }
+            let Some(cursor) = page.older_cursor else {
+                return Ok(None);
+            };
+            request.cursor = Some(cursor);
+            request.through_revision = Some(page.through_revision);
+        }
+    }
+
     /// `session_id`'s conversation as Markdown: a `## User`, `## Assistant`,
     /// `## Plan` or `## Activity` section per message, plan or tool call,
     /// oldest first. A conversation with nothing to show is `InvalidInput`.

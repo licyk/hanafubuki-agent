@@ -345,6 +345,7 @@ pub(crate) async fn request(
     let wait_for_work = matches!(
         method,
         protocol::method::METHOD_SESSION_COMPACT
+            | protocol::method::METHOD_SESSION_RECAP
             | protocol::method::METHOD_REVIEW_START
             | protocol::method::METHOD_REVIEW_CANCEL
     ) || (method == protocol::method::METHOD_SESSION_SHELL

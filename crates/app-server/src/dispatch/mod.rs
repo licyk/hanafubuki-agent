@@ -11,6 +11,7 @@ mod manage;
 mod queries;
 mod session_settings;
 mod sessions;
+mod transcript;
 mod turns;
 
 use std::sync::Arc;
@@ -175,6 +176,8 @@ impl AppServer {
             method::METHOD_BACKGROUND_CONTROL => self.control_task(id.clone(), params),
             method::METHOD_BACKGROUND_STOP_TERMINALS => self.stop_terminals(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
+            method::METHOD_SESSION_RECAP => self.recap(id.clone(), params),
+            method::METHOD_SESSION_EXPORT_FILE => self.export_file(id.clone(), params),
             method::METHOD_SESSION_COMPACT => self.compact(id.clone(), params),
             _ => {
                 let answer = self.call(&method, params).await;
@@ -219,6 +222,12 @@ impl AppServer {
                     decode(params)?;
                 let session = self.known(chunk.session_id)?;
                 to_value(self.uploads.append(&self.agent, session, chunk)?)
+            }
+            method::METHOD_SESSION_EXPORT
+            | method::METHOD_SESSION_EXPORT_PATH
+            | method::METHOD_SESSION_LAST_ANSWER
+            | method::METHOD_SESSION_COMPRESSION => {
+                self.read_transcript_command(method, params).await
             }
             method::METHOD_SESSION_CREATE => self.create_session(params).await,
             method::METHOD_SESSION_PROMPT => self.prompt(params).await,

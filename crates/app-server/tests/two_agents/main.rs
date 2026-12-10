@@ -488,3 +488,5 @@ async fn two_connections_never_see_each_others_sessions() {
 }
 
 mod operations;
+mod sessions;
+mod workspace;

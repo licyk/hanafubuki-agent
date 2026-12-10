@@ -1,6 +1,27 @@
 use super::*;
 
 impl WorkspaceFsService {
+    /// Publish a user-requested conversation export without replacing an existing file.
+    pub fn save_export(
+        &self,
+        requested: &str,
+        markdown: &str,
+    ) -> Result<std::path::PathBuf, WorkspaceFsError> {
+        let target = crate::resolver::resolve_missing(&self.policy(), requested, false)?;
+        let bytes = markdown.as_bytes();
+        atomic_write(
+            target.target.system(),
+            bytes,
+            &sha256_hex(bytes),
+            None,
+            AtomicPublishMode::CreateNew,
+            &CancellationToken::default(),
+            &self.publish_hook,
+            || revalidate_missing_after_staging(&target),
+        )?;
+        Ok(target.target.native().to_path_buf())
+    }
+
     pub(super) fn write_file(
         &self,
         target: TargetPlan,
