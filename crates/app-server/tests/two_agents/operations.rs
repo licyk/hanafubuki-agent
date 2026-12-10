@@ -729,3 +729,51 @@ async fn task_details_and_controls_follow_the_parent_session_tree() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn git_diff_uses_the_current_workspace_of_each_served_session() {
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_FS_DIFF,
+        payload::{FsRootsParams, FsRootsResult},
+    };
+    let server = served("session-diff", &[]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let first = client.create_session(None, None).await.unwrap();
+    let second = client.create_session(None, None).await.unwrap();
+    let roots: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(first)).await.unwrap()).unwrap();
+    let params = |session| FsRootsParams {
+        session_id: Some(session),
+    };
+    for (session, name) in [(first, "first-repository"), (second, "second-repository")] {
+        let dir = Path::new(&roots.roots[0]).join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&dir)
+            .status()
+            .unwrap()
+            .success());
+        std::fs::write(dir.join("new file.txt"), format!("{name}\n")).unwrap();
+        client
+            .set_working_directory(session, &dir.to_string_lossy())
+            .await
+            .unwrap();
+    }
+    for (session, expected, other) in [
+        (first, "first-repository", "second-repository"),
+        (second, "second-repository", "first-repository"),
+    ] {
+        let patch = client
+            .request::<_, Option<String>>(METHOD_FS_DIFF, &params(session))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(patch.contains(&format!("+{expected}")), "{patch}");
+        assert!(!patch.contains(other));
+    }
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

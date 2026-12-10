@@ -26,7 +26,6 @@ mod external_editor;
 mod file_search;
 mod footer_hint;
 mod fuzzy_match;
-mod get_git_diff;
 mod history_cell;
 mod insert_history;
 mod interface;

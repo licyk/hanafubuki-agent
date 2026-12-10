@@ -523,6 +523,10 @@ path = "crates/tui/src/agent_bridge/mod.rs"
 reason = "The adapter between the facade and the interface, written for the Agent; it stands where Codex has its ConversationManager."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/workspace.rs"
+reason = "Routes workspace operations to the selected session runtime."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/background.rs"
 reason = "Requests and outcomes for work owned by the serving session."
 
@@ -1017,10 +1021,6 @@ reason = "/permissions, /approve, /cd and /worktree end to end over the standalo
 [[original]]
 path = "crates/tui/src/bottom_pane/module_view.rs"
 reason = "The isolation of a command's views over catch_panic, written for the Agent."
-
-[[original]]
-path = "crates/tui/src/get_git_diff/tests.rs"
-reason = "The diff over temporary Git repositories, written for the port."
 
 [[original]]
 path = "crates/tui/src/agent_bridge/review.rs"

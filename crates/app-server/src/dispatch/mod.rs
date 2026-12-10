@@ -170,6 +170,7 @@ impl AppServer {
         let answer = match method.as_str() {
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
             method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
+            method::METHOD_FS_DIFF => self.workspace_diff(id.clone(), params),
             method::METHOD_BACKGROUND_CONTROL => self.control_task(id.clone(), params),
             method::METHOD_BACKGROUND_STOP_TERMINALS => self.stop_terminals(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),

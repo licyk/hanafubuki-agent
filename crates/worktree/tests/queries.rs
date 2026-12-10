@@ -208,3 +208,24 @@ fn diff_reads_staged_unstaged_and_untracked_and_releases_processes() {
     assert!(diff.contains("Untracked files\nnew.txt"));
     repo.assert_no_process_left();
 }
+
+#[test]
+fn display_diff_reads_tracked_and_untracked_patches_in_the_workspace() {
+    let repo = repository();
+    let dir = repo.path().join("workspace");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("tracked.txt"), "before\n").unwrap();
+    setup_git(&dir, &["add", "tracked.txt"]);
+    commit(&dir, "tracked");
+    std::fs::write(dir.join("tracked.txt"), "after\n").unwrap();
+    std::fs::write(dir.join("new file.txt"), "added\n").unwrap();
+    std::fs::write(repo.path().join("outside.txt"), "unrelated\n").unwrap();
+    let patch = repo.queries.display_diff(&dir).unwrap().unwrap();
+    for line in ["-before", "+after", "new file.txt", "+added"] {
+        assert!(patch.contains(line), "{patch}");
+    }
+    assert!(!patch.contains("unrelated"));
+    let outside = tempfile::tempdir().unwrap();
+    assert!(repo.queries.display_diff(outside.path()).unwrap().is_none());
+    repo.assert_no_process_left();
+}

@@ -57,6 +57,7 @@ pub const METHOD_PACKAGES_STATUS: &str = "packages/status";
 pub const METHOD_PACKAGES_GRANT_PERMISSIONS: &str = "packages/grant-permissions";
 pub const METHOD_PACKAGES_SET_SETTINGS: &str = "packages/set-settings";
 pub const METHOD_HOOKS_LIST: &str = "hooks/list";
+pub const METHOD_FS_DIFF: &str = "fs/diff";
 pub const METHOD_FS_ROOTS: &str = "fs/roots";
 pub const METHOD_HISTORY_PRESENTED_PAGE: &str = "history/presented-page";
 pub const METHOD_HISTORY_TOOL_DISPLAY: &str = "history/tool-display";

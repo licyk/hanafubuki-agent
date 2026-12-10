@@ -10,6 +10,24 @@ use hanafubuki_agent_app_server_protocol::payload::{
 };
 
 impl AppServer {
+    pub(super) fn workspace_diff(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: FsRootsParams = decode(params)?;
+        let session = params.session_id.map(|id| self.known(id)).transpose()?;
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            to_value(
+                agent
+                    .display_diff(session)
+                    .await
+                    .map_err(|e| RpcError::internal(e.to_string()))?,
+            )
+        })
+    }
+
     /// A worktree for the session, on **this** machine's file system — which
     /// is the peer's when this server is a peer.
     pub(super) async fn worktree_create(

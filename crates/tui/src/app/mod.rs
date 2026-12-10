@@ -35,7 +35,6 @@ pub(crate) use workspace::{SettingsPageAction, WorkspaceEvent};
 
 use keys::is_transcript_key;
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
@@ -55,7 +54,6 @@ use crate::clipboard::Clipboard;
 use crate::diff_render::git_diff_lines;
 use crate::external_editor::EditorVariables;
 use crate::file_search::FileSearchManager;
-use crate::get_git_diff::get_git_diff;
 use crate::history_cell::{HistoryCell, HistoryRenderMode};
 use crate::keymap::ChordState;
 use crate::pager_overlay::Overlay;
@@ -84,8 +82,6 @@ pub(crate) struct App {
     pub(crate) bridge: AgentBridge,
     pub(crate) app_event_tx: AppEventSender,
     file_search: FileSearchManager,
-    /// The workspace's first root, where `/diff` runs `git`.
-    diff_directory: Option<PathBuf>,
     /// The session's cells as committed: the owned transcript's entries,
     /// or what the terminal-mode transcript overlay opens on.
     transcript_cells: Vec<Arc<dyn HistoryCell>>,
@@ -142,8 +138,7 @@ impl App {
         Self {
             chat_widget,
             bridge,
-            file_search: FileSearchManager::new(roots.clone(), app_event_tx.clone()),
-            diff_directory: roots.into_iter().next(),
+            file_search: FileSearchManager::new(roots, app_event_tx.clone()),
             app_event_tx,
             transcript_cells: Vec::new(),
             mode,
@@ -546,19 +541,7 @@ impl App {
 
     /// Runs `git diff` off the loop; its output opens the diff overlay.
     fn start_diff(&self) {
-        // The app's own, whichever conversation has the focus.
-        let tx = self.app_event_tx.untagged();
-        let directory = self.diff_directory.clone();
-        std::thread::spawn(move || {
-            let text = match directory.as_deref().map(get_git_diff) {
-                Some(Ok((true, diff_text))) => diff_text,
-                Some(Ok((false, _))) | None => {
-                    "`/diff` — _not inside a git repository_".to_string()
-                }
-                Some(Err(e)) => format!("Failed to compute diff: {e}"),
-            };
-            tx.send(AppEvent::DiffResult(text));
-        });
+        self.bridge.start_diff(self.app_event_tx.untagged());
     }
 
     /// Adds `cell` to the transcript, where a `live` one goes on changing;

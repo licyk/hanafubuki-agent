@@ -2,6 +2,7 @@
 // `codex-rs/git-utils/src/info.rs` (`local_git_branches`,
 // `current_branch_name`, `recent_commits`) and `src/branch.rs`
 // (`merge_base_with_head`) at commit `57a808a392`.
+// The unified diff follows `codex-rs/tui/src/get_git_diff.rs` at `rust-v0.93.0`.
 // Copyright 2025 OpenAI. Licensed under the Apache License, Version 2.0
 // (http://www.apache.org/licenses/LICENSE-2.0).
 // Modified for hanafubuki-agent: `git` runs through the Agent's
@@ -17,7 +18,7 @@ use std::path::Path;
 
 use hanafubuki_agent_process::executor::ExecutorManager;
 
-use crate::git::{git, git_text, git_text_unless_one};
+use crate::git::{git, git_output, git_text, git_text_unless_one};
 use crate::WorktreeError;
 
 /// A commit of the current branch's history.
@@ -69,6 +70,64 @@ impl GitQueries {
             sections.push(format!("Untracked files\n{untracked}"));
         }
         Ok(sections.join("\n\n"))
+    }
+
+    /// Unified patches under this workspace, including the content of untracked files.
+    /// A directory outside a work tree has no diff view.
+    pub fn display_diff(&self, cwd: &Path) -> Result<Option<String>, WorktreeError> {
+        let (status, inside, _) =
+            git_output(&self.executor, cwd, &["rev-parse", "--is-inside-work-tree"])?;
+        if status != Some(0) || inside.trim_ascii() != b"true" {
+            return Ok(None);
+        }
+        let mut patch = git(
+            &self.executor,
+            cwd,
+            &[
+                "diff",
+                "--relative",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+                ".",
+            ],
+        )?;
+        let untracked = git(
+            &self.executor,
+            cwd,
+            &[
+                "ls-files",
+                "-z",
+                "--others",
+                "--exclude-standard",
+                "--",
+                ".",
+            ],
+        )?;
+        let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        for path in untracked.split(|b| *b == 0).filter(|name| !name.is_empty()) {
+            let path = std::str::from_utf8(path).map_err(|e| WorktreeError::Git(e.to_string()))?;
+            let (status, stdout, stderr) = git_output(
+                &self.executor,
+                cwd,
+                &[
+                    "diff",
+                    "--no-index",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--",
+                    null,
+                    path,
+                ],
+            )?;
+            if !matches!(status, Some(0 | 1)) {
+                return Err(WorktreeError::Git(
+                    String::from_utf8_lossy(&stderr).into_owned(),
+                ));
+            }
+            patch.extend(stdout);
+        }
+        Ok(Some(String::from_utf8_lossy(&patch).into_owned()))
     }
 
     /// Limits review evidence to the selected workspace, including when it is a repository subdirectory.

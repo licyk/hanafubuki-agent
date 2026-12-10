@@ -108,6 +108,7 @@ Some code is derived from other projects and keeps their attribution as their li
   - the `recap` plugin's prompt and conversation selection (`crates/agent/src/plugins/recap/prompt.rs`, `history.rs`), from `codex-rs/context-fragments/src/recap_prompt.rs`, `codex-rs/tui/src/app/recap.rs` and `recap_history.rs` (`57a808a392`);
   - the MCP OAuth loopback (`crates/foundation/src/oauth_callback.rs`), from `codex-rs/rmcp-client/src/perform_oauth_login.rs` (`57a808a392`);
   - the Git worktrees (`crates/worktree/src`: `git.rs`, `manager.rs`, `owner.rs`), from `codex-rs/worktree`, and the review queries (`crates/worktree/src/queries.rs`), from `codex-rs/git-utils/src/info.rs` and `branch.rs` (`57a808a392`);
+  - the unified diff in `crates/worktree/src/queries.rs`, from `codex-rs/tui/src/get_git_diff.rs` (`rust-v0.93.0`);
   - the side conversation's policy and boundary (`crates/agent/src/side_conversation.rs`), from `codex-rs/context-fragments/src/side_conversation.rs` (`57a808a392`);
   - the `goal` plugin's tools, continuation templates and context (`crates/agent/src/plugins/goal`: `tools.rs`, `templates.rs`, `context.rs`), from `codex-rs/ext/goal` and `codex-rs/core/src/context/user_goal.rs` (`57a808a392`);
   - the hooks (`crates/hooks/src`: `event.rs`, `matcher.rs`, `config.rs`, `discovery.rs`, `command.rs`, `output.rs`, `engine.rs`), from `codex-rs/hooks`, with the hook configuration of `codex-rs/protocol` and `codex-rs/config` and the tool names of `codex-rs/core/src/tools/hook_names.rs` (`57a808a392`);

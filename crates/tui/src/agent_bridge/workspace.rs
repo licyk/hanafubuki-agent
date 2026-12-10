@@ -31,6 +31,20 @@ pub(crate) struct EnteredWorktree {
 }
 
 impl AgentBridge {
+    pub(crate) fn start_diff(&self, sender: crate::app_event::AppEventSender) {
+        let backend = self.backend.clone();
+        let session = self.session_id;
+        self.spawn(move |_| async move {
+            let text = match backend.display_diff(session).await {
+                Ok(Some(diff)) => diff,
+                Ok(None) => "`/diff` — _not inside a git repository_".to_string(),
+                Err(error) => format!("Failed to compute diff: {error}"),
+            };
+            sender.send(AppEvent::DiffResult(text));
+            Ok(None)
+        });
+    }
+
     /// What the workspace calls answer: the roots, and the directories of
     /// the path `/cd`'s picker asked about.
     pub(super) fn workspace_reply(

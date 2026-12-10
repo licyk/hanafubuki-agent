@@ -84,6 +84,27 @@ fn git_unless_one(
     cwd: &Path,
     args: &[&str],
 ) -> Result<Option<Vec<u8>>, WorktreeError> {
+    let (exit_code, stdout, stderr) = git_output(executor, cwd, args)?;
+    match exit_code {
+        Some(0) => Ok(Some(stdout)),
+        Some(1) if stderr.iter().all(u8::is_ascii_whitespace) => Ok(None),
+        _ => {
+            let stderr = String::from_utf8_lossy(&stderr);
+            let stderr = stderr.trim();
+            Err(WorktreeError::Git(if stderr.is_empty() {
+                format!("git {} exited with {exit_code:?}", args.join(" "))
+            } else {
+                stderr.to_string()
+            }))
+        }
+    }
+}
+
+pub(crate) fn git_output(
+    executor: &ExecutorManager,
+    cwd: &Path,
+    args: &[&str],
+) -> Result<Finished, WorktreeError> {
     let executor_id = format!("worktree-git-{}", NEXT_GIT.fetch_add(1, Ordering::Relaxed));
     let reservation = reserve_executor_id(executor, &executor_id, &ProcessOwnerId::generate())
         .map_err(WorktreeError::Git)?;
@@ -117,21 +138,9 @@ fn git_unless_one(
     };
     let finished = wait(executor, &receipt);
     let disposed = dispose_reserved_executor(executor, &receipt);
-    let (exit_code, stdout, stderr) = finished?;
+    let finished = finished?;
     disposed.map_err(WorktreeError::Git)?;
-    match exit_code {
-        Some(0) => Ok(Some(stdout)),
-        Some(1) if stderr.iter().all(u8::is_ascii_whitespace) => Ok(None),
-        _ => {
-            let stderr = String::from_utf8_lossy(&stderr);
-            let stderr = stderr.trim();
-            Err(WorktreeError::Git(if stderr.is_empty() {
-                format!("git {} exited with {exit_code:?}", args.join(" "))
-            } else {
-                stderr.to_string()
-            }))
-        }
-    }
+    Ok(finished)
 }
 
 /// `git`'s stdout as one line of text.
