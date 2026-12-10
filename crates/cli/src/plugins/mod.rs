@@ -21,12 +21,12 @@ mod scaffold;
 use std::path::Path;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentMarketplace, AgentPackageInstall, AgentPackageSource, AgentPackageStatus,
+    AgentMarketplace, AgentPackageInstall, AgentPackageSource, AgentPackageStatus,
     MarketplaceAddRequest, MarketplaceSourceType, PackageSource,
 };
 use serde::Serialize;
 
-use crate::agent::{block_on, with_agent};
+use crate::admin::{block_on, with_admin, Admin};
 use crate::cli::{GlobalArgs, MarketplaceCommand, PluginsCommand};
 use crate::exit::Failure;
 
@@ -54,7 +54,7 @@ pub(crate) fn run(global: &GlobalArgs, command: PluginsCommand) -> Result<(), Fa
     {
         install_source(plugin, marketplace.clone())?;
     }
-    with_agent(global, |agent| match command {
+    with_admin(global, |agent| match command {
         PluginsCommand::List { available, json } => list(agent, available, json),
         PluginsCommand::Add {
             plugin,
@@ -180,7 +180,7 @@ fn install_source(
     })
 }
 
-fn set_enabled(agent: &AgentHandle, id: String, enabled: bool) -> Result<(), Failure> {
+fn set_enabled(agent: &Admin, id: String, enabled: bool) -> Result<(), Failure> {
     let package = block_on(agent, move |agent| async move {
         agent.set_package_enabled(&id, enabled).await
     })?;
@@ -191,15 +191,10 @@ fn set_enabled(agent: &AgentHandle, id: String, enabled: bool) -> Result<(), Fai
 
 /// The installed plugins; with `available`, each added marketplace's
 /// plugins under it, then the installed plugins no marketplace offers.
-fn list(agent: &AgentHandle, available: bool, json: bool) -> Result<(), Failure> {
+fn list(agent: &Admin, available: bool, json: bool) -> Result<(), Failure> {
     let (packages, marketplaces) = block_on(agent, move |agent| async move {
-        let packages = agent.packages().await?;
-        let marketplaces = if available {
-            agent.marketplaces().await?
-        } else {
-            Vec::new()
-        };
-        Ok::<_, String>((packages, marketplaces))
+        let overview = agent.listing().await?;
+        Ok::<_, String>((overview.packages, overview.marketplaces))
     })?;
     if json {
         #[derive(Serialize)]
@@ -289,7 +284,7 @@ fn list(agent: &AgentHandle, available: bool, json: bool) -> Result<(), Failure>
     Ok(())
 }
 
-fn marketplace(agent: &AgentHandle, command: MarketplaceCommand) -> Result<(), Failure> {
+fn marketplace(agent: &Admin, command: MarketplaceCommand) -> Result<(), Failure> {
     match command {
         MarketplaceCommand::Add {
             source,
@@ -297,6 +292,14 @@ fn marketplace(agent: &AgentHandle, command: MarketplaceCommand) -> Result<(), F
             sparse_paths,
         } => {
             let shown = source.clone();
+            let source = if Path::new(&source).is_dir() {
+                std::path::absolute(&source)
+                    .map_err(|e| Failure::new(e.to_string()))?
+                    .to_string_lossy()
+                    .into_owned()
+            } else {
+                source
+            };
             let added = block_on(agent, move |agent| async move {
                 agent
                     .add_marketplace(MarketplaceAddRequest {

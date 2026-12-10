@@ -567,3 +567,64 @@ fn roles_list_and_show_resolve_without_the_agent_and_doctor_reports_them() {
         "{report}"
     );
 }
+
+#[test]
+fn management_commands_share_the_live_daemon() {
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let home = Home::new();
+    home.run(&["daemon", "start"]).expect(0);
+    struct Stop<'a>(&'a Home);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            self.0.run(&["daemon", "stop"]);
+        }
+    }
+    let _stop = Stop(&home);
+    let initial = home.run(&["daemon", "status"]).expect(0).stdout();
+    home.run(&[
+        "providers",
+        "add",
+        "Live",
+        "--base-url",
+        "http://127.0.0.1:9/v1",
+        "--header",
+        "X-Demo=private-value",
+    ])
+    .expect(0);
+    let providers = home.run(&["providers", "list"]).expect(0).stdout();
+    assert!(
+        providers.contains("Live")
+            && providers.contains("X-Demo")
+            && !providers.contains("private-value")
+    );
+    home.run(&["config", "set", "permissionMode", "auto_review"])
+        .expect(0);
+    assert!(home.file("config.toml").contains("auto_review"));
+    home.run(&[
+        "mcp",
+        "add",
+        "live",
+        "--disabled",
+        "--url",
+        "http://127.0.0.1:9/mcp",
+    ])
+    .expect(0);
+    assert!(home
+        .run(&["mcp", "list"])
+        .expect(0)
+        .stdout()
+        .contains("live (disabled)"));
+    home.run(&["mcp", "remove", "live"]).expect(0);
+    assert!(!home
+        .run(&["mcp", "list"])
+        .expect(0)
+        .stdout()
+        .contains("live (disabled)"));
+    home.run(&["skills", "list"]).expect(0);
+    home.run(&["plugins", "list", "--json"]).expect(0);
+    home.run(&["memory", "status"]).expect(0);
+    assert_eq!(home.run(&["daemon", "status"]).expect(0).stdout(), initial);
+}

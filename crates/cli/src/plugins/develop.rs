@@ -7,14 +7,15 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use hanafubuki_agent::{
-    validate_package, AgentDirs, AgentHandle, AgentPackageInstall, AgentPackageSource,
-    AgentPackageStatus, AgentPackageValidation, GuestState,
+    validate_package, AgentDirs, AgentPackageInstall, AgentPackageSource, AgentPackageStatus,
+    AgentPackageValidation, GuestState,
 };
 use notify::{RecursiveMode, Watcher};
 
 use super::code::{confirm_grant, grant_permissions, permissions_text, print_guest, settled};
 use super::print_json;
-use crate::agent::{block_on, with_agent, with_agent_in};
+use crate::admin::{block_on, with_admin, Admin};
+use crate::agent::with_agent_in;
 use crate::cli::GlobalArgs;
 use crate::exit::Failure;
 
@@ -100,7 +101,9 @@ fn run_once(global: &GlobalArgs, dir: &Path) -> Result<AgentPackageStatus, Failu
         config_dir: home.path().join("config"),
         data_dir: home.path().join("data"),
     };
-    with_agent_in(global, dirs, |agent| {
+    with_agent_in(global, dirs, |handle| {
+        let admin = Admin::Embedded(handle.clone());
+        let agent = &admin;
         let install = install(agent, dir)?;
         if let Some(permissions) = install.permissions {
             grant_permissions(agent, &install.package.id, permissions)?;
@@ -113,7 +116,7 @@ fn run_once(global: &GlobalArgs, dir: &Path) -> Result<AgentPackageStatus, Failu
 /// after each change to its files, until Ctrl+C. It stays installed.
 pub(crate) fn dev(global: &GlobalArgs, dir: &Path, grant: bool) -> Result<(), Failure> {
     let dir = absolute(dir)?;
-    with_agent(global, |agent| {
+    with_admin(global, |agent| {
         let (events, received) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(watch_sender(events.clone(), &dir))
             .map_err(|error| Failure::new(format!("the directory cannot be watched: {error}")))?;
@@ -157,7 +160,7 @@ fn wait_for_change(received: &Receiver<DevEvent>) -> bool {
 /// for what its code asks for and was not granted, and prints how its guest
 /// runs. Returns its id.
 fn reinstall(
-    agent: &AgentHandle,
+    agent: &Admin,
     dir: &Path,
     grant: bool,
     previous: Option<&str>,
@@ -188,7 +191,7 @@ fn reinstall(
     Ok(id)
 }
 
-fn install(agent: &AgentHandle, dir: &Path) -> Result<AgentPackageInstall, Failure> {
+fn install(agent: &Admin, dir: &Path) -> Result<AgentPackageInstall, Failure> {
     let source = AgentPackageSource::Directory {
         path: dir.to_path_buf(),
         marketplace: None,
@@ -215,7 +218,7 @@ fn watch_sender(
     }
 }
 
-fn watch_interrupt(agent: &AgentHandle, events: Sender<DevEvent>) {
+fn watch_interrupt(agent: &Admin, events: Sender<DevEvent>) {
     agent.runtime().handle().spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             let _ = events.send(DevEvent::Interrupted);

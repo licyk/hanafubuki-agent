@@ -10,7 +10,8 @@ use hanafubuki_agent::{
     McpConnectionPhase, ModelMetadata, ModelMetadataSource, ModelReasoningSupport,
 };
 
-use crate::agent::{block_on, Standalone};
+use crate::admin::{block_on, Admin};
+use crate::agent::Standalone;
 use crate::cli::GlobalArgs;
 use crate::exit::{Failure, FAILURE, SUCCESS};
 use crate::mcp::phase;
@@ -53,7 +54,7 @@ pub(crate) fn run(global: &GlobalArgs, online: bool) -> Result<u8, Failure> {
     } else if !available {
         report.skip("online", "the data directory is unavailable");
     } else {
-        reach(&mut report, &standalone, default_provider);
+        reach(&mut report, global, &standalone, default_provider);
     }
     standalone.shutdown();
     Ok(report.print())
@@ -266,8 +267,16 @@ fn recoveries(report: &mut Report, config: &AgentConfig) {
 
 /// Starts the Agent, lists the default Provider's models with what is known
 /// of each, and connects the enabled MCP servers.
-fn reach(report: &mut Report, standalone: &Standalone, default_provider: Option<String>) {
-    let agent = match standalone.start() {
+fn reach(
+    report: &mut Report,
+    global: &GlobalArgs,
+    standalone: &Standalone,
+    default_provider: Option<String>,
+) {
+    let agent = match crate::admin::running(global).and_then(|active| match active {
+        Some(agent) => Ok(agent),
+        None => standalone.start().map(Admin::Embedded),
+    }) {
         Ok(agent) => agent,
         Err(failure) => {
             report.fail("online", &failure.message);
@@ -313,7 +322,12 @@ fn reach(report: &mut Report, standalone: &Standalone, default_provider: Option<
         }
         let id = server.id.clone();
         let connected = block_on(&agent, move |agent| async move {
-            agent.mcp_connect(server.id).await
+            agent
+                .apply::<()>(hanafubuki_agent_app_server::ManagementAction::ConnectMcp {
+                    id: server.id,
+                })
+                .await?;
+            agent.mcp_snapshot().await
         });
         let status = connected.map(|snapshot| {
             snapshot

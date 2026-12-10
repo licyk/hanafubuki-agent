@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 default = ["tui"]
-tui = ["dep:hanafubuki-agent-runtime", "dep:hanafubuki-agent-tui"]
+tui = ["dep:hanafubuki-agent-tui"]
 
 [dependencies]
 sha2.workspace = true
@@ -24,7 +24,7 @@ hanafubuki-agent-app-server-client.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-websocket-auth.workspace = true
-hanafubuki-agent-runtime = { workspace = true, optional = true }
+hanafubuki-agent-runtime.workspace = true
 hanafubuki-agent-tui = { workspace = true, optional = true }
 # `update`, the check at launch and the prompt.
 hanafubuki-agent-update.workspace = true

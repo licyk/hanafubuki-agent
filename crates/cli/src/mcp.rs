@@ -12,13 +12,14 @@ use hanafubuki_agent::{
     McpStreamableHttpConfig, McpTransportConfig,
 };
 
-use crate::agent::{block_on, with_agent};
+use crate::admin::{block_on, with_admin};
 use crate::cli::{GlobalArgs, McpCommand, OAuth};
 use crate::exit::Failure;
+use hanafubuki_agent_app_server::ManagementAction;
 
 pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failure> {
     match command {
-        McpCommand::List => with_agent(global, |agent| {
+        McpCommand::List => with_admin(global, |agent| {
             let snapshot = block_on(agent, |agent| async move { agent.mcp_snapshot().await })?;
             for server in &snapshot.settings.servers {
                 println!("{}", describe(server));
@@ -26,7 +27,7 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
             for server in &snapshot.plugin_servers {
                 println!("{}  (plugin {})", describe(&server.server), server.plugin);
             }
-            for key in snapshot.settings.credentials.keys() {
+            for key in &snapshot.credential_names {
                 println!("credential {} (set)", key.as_str());
             }
             Ok(())
@@ -41,7 +42,7 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
         } => {
             let id = server_id(&id)?;
             let transport = transport(url, oauth, environment, command)?;
-            with_agent(global, |agent| {
+            with_admin(global, |agent| {
                 let snapshot = block_on(agent, move |agent| async move {
                     let current = agent.mcp_snapshot().await?;
                     let defaults = current.server_defaults;
@@ -66,11 +67,14 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
                         tool_exposure_policies: BTreeMap::new(),
                     };
                     agent
-                        .mcp_write_server(McpServerWriteRequest {
-                            expected_revision: current.settings.revision,
-                            server,
+                        .apply::<()>(ManagementAction::WriteMcp {
+                            request: McpServerWriteRequest {
+                                expected_revision: current.settings.revision,
+                                server,
+                            },
                         })
-                        .await
+                        .await?;
+                    agent.mcp_snapshot().await
                 })?;
                 print_status(&snapshot);
                 Ok(())
@@ -78,13 +82,15 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
         }
         McpCommand::Remove { id } => {
             let server_id = server_id(&id)?;
-            with_agent(global, |agent| {
+            with_admin(global, |agent| {
                 block_on(agent, move |agent| async move {
                     let current = agent.mcp_snapshot().await?;
                     agent
-                        .mcp_delete_server(McpServerDeleteRequest {
-                            expected_revision: current.settings.revision,
-                            server_id,
+                        .apply::<()>(ManagementAction::DeleteMcp {
+                            request: McpServerDeleteRequest {
+                                expected_revision: current.settings.revision,
+                                server_id,
+                            },
                         })
                         .await
                 })
@@ -93,10 +99,13 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
         }
         McpCommand::Connect { id } => {
             let server_id = server_id(&id)?;
-            with_agent(global, |agent| {
+            with_admin(global, |agent| {
                 let connecting = server_id.clone();
                 let snapshot = block_on(agent, move |agent| async move {
-                    agent.mcp_connect(connecting).await
+                    agent
+                        .apply::<()>(ManagementAction::ConnectMcp { id: connecting })
+                        .await?;
+                    agent.mcp_snapshot().await
                 })?;
                 let status = snapshot
                     .servers
@@ -120,18 +129,14 @@ pub(crate) fn run(global: &GlobalArgs, command: McpCommand) -> Result<(), Failur
         // this machine since the authorization comes back to a local port.
         McpCommand::Login { id } => {
             let server_id = server_id(&id)?;
-            with_agent(global, |agent| {
+            with_admin(global, |agent| {
                 let snapshot = block_on(agent, move |agent| async move {
                     agent
-                        .mcp_oauth_login(
-                            server_id,
-                            |url| {
-                                println!("Open this URL in a browser on this machine to log in:");
-                                println!("{url}");
-                                let _ = std::io::stdout().flush();
-                            },
-                            std::future::pending(),
-                        )
+                        .mcp_login(server_id, |url| {
+                            println!("Open this URL in a browser on this machine to log in:");
+                            println!("{url}");
+                            let _ = std::io::stdout().flush();
+                        })
                         .await
                 })?;
                 println!("{id}: logged in");

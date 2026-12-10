@@ -19,6 +19,17 @@ use crate::cli::{ConfigCommand, GlobalArgs};
 use crate::exit::Failure;
 
 pub(crate) fn run(global: &GlobalArgs, command: ConfigCommand) -> Result<(), Failure> {
+    if let ConfigCommand::Set { key, value } = &command {
+        if let Some(admin) = crate::admin::running(global)? {
+            let key = key.clone();
+            let value = parse_config_value(value).map_err(Failure::new)?;
+            return crate::admin::block_on(&admin, move |admin| async move {
+                admin
+                    .apply(hanafubuki_agent_app_server::ManagementAction::SetConfig { key, value })
+                    .await
+            });
+        }
+    }
     let standalone = Standalone::open(global, AgentRuntimeHost::default())?;
     let result = match command {
         ConfigCommand::Path => {

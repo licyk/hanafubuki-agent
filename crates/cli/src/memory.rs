@@ -1,12 +1,12 @@
 //! `memory status|reset`, through the running Agent's memory.
 
-use crate::agent::with_agent;
+use crate::admin::{block_on, with_admin};
 use crate::cli::{GlobalArgs, MemoryCommand};
 use crate::exit::Failure;
 
 pub(crate) fn run(global: &GlobalArgs, command: MemoryCommand) -> Result<(), Failure> {
-    with_agent(global, |agent| {
-        let status = agent.memory_status().map_err(Failure::new)?;
+    with_admin(global, |agent| {
+        let status = block_on(agent, |agent| async move { agent.memory_status().await })?;
         match command {
             MemoryCommand::Status => {
                 println!("enabled: {}", status.enabled);
@@ -18,10 +18,9 @@ pub(crate) fn run(global: &GlobalArgs, command: MemoryCommand) -> Result<(), Fai
                 }
                 Ok(())
             }
-            MemoryCommand::Reset => agent
-                .reset_memory(status.generation)
-                .map(|_| ())
-                .map_err(Failure::new),
+            MemoryCommand::Reset => block_on(agent, move |agent| async move {
+                agent.reset_memory(status.generation).await
+            }),
         }
     })
 }

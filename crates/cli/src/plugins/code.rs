@@ -5,13 +5,13 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::{
-    AgentHandle, AgentPackageStatus, AgentPluginState, GuestState, PackagePermissions, RuntimeKind,
+    AgentPackageStatus, AgentPluginState, GuestState, PackagePermissions, RuntimeKind,
     WorkspaceAccess,
 };
 use serde_json::Value;
 
 use super::print_json;
-use crate::agent::block_on;
+use crate::admin::{block_on, Admin};
 use crate::exit::Failure;
 
 /// How long a guest has to settle (run, fail or be refused) after a change.
@@ -19,7 +19,7 @@ const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 const SETTLE_POLL: Duration = Duration::from_millis(100);
 
 /// `plugins grant ID`: running it is the consent to what it prints.
-pub(crate) fn grant(agent: &AgentHandle, id: String) -> Result<(), Failure> {
+pub(crate) fn grant(agent: &Admin, id: String) -> Result<(), Failure> {
     let package = installed(agent, &id)?;
     let Some(guest) = &package.guest else {
         return Err(Failure::new(format!(
@@ -41,7 +41,7 @@ pub(crate) fn grant(agent: &AgentHandle, id: String) -> Result<(), Failure> {
 }
 
 pub(crate) fn grant_permissions(
-    agent: &AgentHandle,
+    agent: &Admin,
     id: &str,
     permissions: PackagePermissions,
 ) -> Result<(), Failure> {
@@ -74,11 +74,7 @@ pub(crate) fn confirm_grant(id: &str, permissions: &PackagePermissions) -> Resul
 }
 
 /// `plugins settings ID [--set JSON | --get]`.
-pub(crate) fn settings(
-    agent: &AgentHandle,
-    id: String,
-    set: Option<String>,
-) -> Result<(), Failure> {
+pub(crate) fn settings(agent: &Admin, id: String, set: Option<String>) -> Result<(), Failure> {
     let Some(set) = set else {
         let package = installed(agent, &id)?;
         let Some(guest) = package.guest else {
@@ -105,7 +101,7 @@ pub(crate) fn settings(
     Ok(())
 }
 
-pub(crate) fn installed(agent: &AgentHandle, id: &str) -> Result<AgentPackageStatus, Failure> {
+pub(crate) fn installed(agent: &Admin, id: &str) -> Result<AgentPackageStatus, Failure> {
     let id = id.to_string();
     block_on(agent, move |agent| async move {
         let package = agent.package(&id).await?;
@@ -118,14 +114,14 @@ pub(crate) fn installed(agent: &AgentHandle, id: &str) -> Result<AgentPackageSta
 /// `stopped` until the command's Agent starts it, and for a moment while a
 /// new start replaces its last one; it stays `stopped` when the `plugins`
 /// row, which runs the guests, does not run (safe mode, or turned off).
-pub(crate) fn settled(agent: &AgentHandle, id: &str) -> Result<AgentPackageStatus, Failure> {
+pub(crate) fn settled(agent: &Admin, id: &str) -> Result<AgentPackageStatus, Failure> {
     let deadline = Instant::now() + SETTLE_TIMEOUT;
     loop {
         let package = installed(agent, id)?;
         let state = package.guest.as_ref().map(|guest| guest.status.state);
         let moving = match state {
             Some(GuestState::Starting | GuestState::Restarting) => true,
-            Some(GuestState::Stopped) => package.enabled && guests_run(agent),
+            Some(GuestState::Stopped) => package.enabled && guests_run(agent)?,
             _ => false,
         };
         if !moving || Instant::now() >= deadline {
@@ -136,14 +132,15 @@ pub(crate) fn settled(agent: &AgentHandle, id: &str) -> Result<AgentPackageStatu
 }
 
 /// Whether the `plugins` row, which runs the guests, is running or about to.
-fn guests_run(agent: &AgentHandle) -> bool {
-    agent.plugin_status().iter().any(|row| {
+fn guests_run(agent: &Admin) -> Result<bool, Failure> {
+    let rows = block_on(agent, |agent| async move { agent.plugin_status().await })?;
+    Ok(rows.iter().any(|row| {
         row.name == "plugins"
             && matches!(
                 row.state,
                 AgentPluginState::Pending | AgentPluginState::Active
             )
-    })
+    }))
 }
 
 /// How the package's guest is doing: its state, why it is not running, what

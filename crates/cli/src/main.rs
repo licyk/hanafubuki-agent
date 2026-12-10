@@ -1,6 +1,7 @@
 //! `hanafubuki-agent`: the standalone Agent's command line
 //! (site/content/docs/cli-reference.en.mdx).
 
+mod admin;
 mod agent;
 mod app_server;
 mod cli;
