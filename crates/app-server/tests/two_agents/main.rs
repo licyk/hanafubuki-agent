@@ -330,9 +330,8 @@ async fn drive(client: &RemoteAgentService, session_id: u64, text: &str) -> Stri
         if from != session_id.to_string() {
             continue;
         }
-        let text = event.to_string();
-        if let Some(index) = text.find("The answer") {
-            answer.push_str(&text[index..]);
+        if event["kind"]["type"] == "assistant_text_delta" {
+            answer.push_str(event["kind"]["delta"].as_str().unwrap());
         }
         match event["kind"]["type"].as_str().unwrap_or_default() {
             "turn_completed" => return answer,

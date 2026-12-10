@@ -476,3 +476,105 @@ async fn live_tool_details_and_paged_replay_use_the_same_server_presenter() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn review_reads_session_branches_and_a_new_controller_can_cancel_it() {
+    use hanafubuki_agent::{AgentReviewTarget, AgentReviewTargets};
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_REVIEW_CANCEL,
+        payload::{FsRootsResult, SessionIdParams},
+    };
+    let server = serve_responses(
+        "review-session",
+        vec![
+            (assistant_events("Ready."), Duration::ZERO),
+            (
+                hanafubuki_agent::test_support::HOLD.as_bytes().to_vec(),
+                Duration::ZERO,
+            ),
+        ],
+    )
+    .await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let session = first.create_session(None, None).await.unwrap();
+    let roots: FsRootsResult =
+        serde_json::from_value(first.fs_roots(Some(session)).await.unwrap()).unwrap();
+    let repo = Path::new(&roots.roots[0]).join("review-workspace");
+    std::fs::create_dir_all(&repo).unwrap();
+    for args in [
+        vec!["init", "-b", "peer-review"],
+        vec![
+            "-c",
+            "user.name=Reviewer",
+            "-c",
+            "user.email=review@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Only on the server",
+        ],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    first
+        .set_working_directory(session, &repo.to_string_lossy())
+        .await
+        .unwrap();
+    assert_eq!(drive(&first, session, "begin").await, "Ready.");
+    let targets: AgentReviewTargets =
+        serde_json::from_value(first.review_targets(session).await.unwrap()).unwrap();
+    assert_eq!(targets.current_branch.as_deref(), Some("peer-review"));
+    assert_eq!(targets.commits[0].subject, "Only on the server");
+
+    let reviewer = first.clone();
+    let review = tokio::spawn(async move {
+        reviewer
+            .review_start(
+                session,
+                serde_json::to_value(AgentReviewTarget::Custom {
+                    instructions: "Inspect the changes".into(),
+                })
+                .unwrap(),
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while server._model.requests().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), first.fs_roots(Some(session)))
+        .await
+        .unwrap()
+        .unwrap();
+    let second = client(server.address);
+    second.connect().await.unwrap();
+    let params = SessionIdParams {
+        session_id: session,
+    };
+    assert!(second
+        .request::<_, ()>(METHOD_REVIEW_CANCEL, &params)
+        .await
+        .is_err());
+    second.resume(session).await.unwrap();
+    second
+        .request::<_, ()>(METHOD_REVIEW_CANCEL, &params)
+        .await
+        .unwrap();
+    assert_eq!(review.await.unwrap().unwrap()["status"], "cancelled");
+    first.disconnect();
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

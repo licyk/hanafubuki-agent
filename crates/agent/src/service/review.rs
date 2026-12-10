@@ -49,6 +49,46 @@ impl AgentApplicationService {
         .await
     }
 
+    /// Cancel the active review of this parent, including one started by a previous client.
+    pub async fn cancel_session_review(&self, parent: AgentSessionId) -> Result<(), AgentError> {
+        use crate::{
+            AgentSessionListRequest, AgentSessionOrigin, AgentSessionParentFilter, AgentTurnPhase,
+        };
+
+        let mut request = AgentSessionListRequest {
+            parent: AgentSessionParentFilter::ChildrenOf(parent),
+            ..Default::default()
+        };
+        let mut cancelled = false;
+        loop {
+            let page = self.list_sessions_page(request.clone())?;
+            for child in page.sessions {
+                if child.origin == Some(AgentSessionOrigin::Review)
+                    && matches!(
+                        child.latest_turn_phase,
+                        Some(
+                            AgentTurnPhase::Sampling
+                                | AgentTurnPhase::RunningTools
+                                | AgentTurnPhase::WaitingForUserInput
+                        )
+                    )
+                {
+                    self.cancel_review(child.session_id).await?;
+                    cancelled = true;
+                }
+            }
+            let Some(cursor) = page.next_cursor else {
+                break;
+            };
+            request.cursor = Some(cursor);
+        }
+        if cancelled {
+            Ok(())
+        } else {
+            Err(AgentError::InvalidInput("No review is running.".into()))
+        }
+    }
+
     /// What a review can target in the working directory's repository: its
     /// branches, the current branch and its latest commits.
     /// `FeatureUnavailable` while the `review` plugin is not running.

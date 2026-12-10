@@ -375,10 +375,10 @@ impl RemoteAgentService {
     }
 
     /// What `/review` offers on the peer.
-    pub async fn review_targets(&self) -> Result<Value, String> {
+    pub async fn review_targets(&self, session_id: u64) -> Result<Value, String> {
         self.goal_call(
             protocol::method::METHOD_REVIEW_TARGETS,
-            serde_json::json!({}),
+            serde_json::json!({"sessionId": session_id}),
         )
         .await
     }

@@ -5,10 +5,7 @@
 //! the chat holds a message sent meanwhile until it ends, so the next turn
 //! reads what the review found.
 
-use hanafubuki_agent::{
-    AgentReviewOutput, AgentReviewTarget, AgentReviewTargets, AgentSessionId,
-    AgentSessionListRequest, AgentSessionOrigin, AgentSessionParentFilter, AgentTurnPhase,
-};
+use hanafubuki_agent::{AgentReviewOutput, AgentReviewTarget, AgentReviewTargets, AgentSessionId};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 
@@ -56,10 +53,10 @@ impl AgentBridge {
     pub(super) fn review_call(&mut self, call: ReviewCall) -> Option<TurnUpdate> {
         let reply = match call {
             ReviewCall::Open => match self.reviewable() {
-                Ok(_) => {
+                Ok(session) => {
                     let backend = self.backend.clone();
                     self.spawn(move |_agent| async move {
-                        let targets = backend.review_targets().await;
+                        let targets = backend.review_targets(session).await;
                         Ok(Some(reply(ReviewReply::Ready(targets))))
                     });
                     return None;
@@ -69,7 +66,11 @@ impl AgentBridge {
             ReviewCall::Start(target) => self
                 .start_review(target)
                 .unwrap_or_else(ReviewReply::Failed),
-            ReviewCall::Cancel => self.cancel_review().unwrap_or_else(ReviewReply::Failed),
+            ReviewCall::Cancel => match self.cancel_review() {
+                Ok(Some(reply)) => reply,
+                Ok(None) => return None,
+                Err(error) => ReviewReply::Failed(error),
+            },
         };
         Some(TurnUpdate::Review(reply))
     }
@@ -94,13 +95,6 @@ impl AgentBridge {
             return Err("a review does not start while a turn runs.".to_string());
         }
         let session_id = self.session_id.ok_or(NO_TURN_YET)?;
-        let opened = self
-            .agent
-            .open_session(session_id, 1)
-            .map_err(|error| format!("the session was not read: {error}"))?;
-        if opened.transcript.items.is_empty() {
-            return Err(NO_TURN_YET.to_string());
-        }
         Ok(session_id)
     }
 
@@ -130,49 +124,22 @@ impl AgentBridge {
     /// Interrupts the review session that runs: a child of the session of
     /// origin `Review` whose turn has not ended (the earlier reviews are
     /// children too).
-    fn cancel_review(&mut self) -> Result<ReviewReply, String> {
-        let parent = self
+    fn cancel_review(&mut self) -> Result<Option<ReviewReply>, String> {
+        let parent = self.session_id.ok_or("No review is running.")?;
+        let waiting = self
             .review
             .as_ref()
-            .map(|review| review.parent)
-            .ok_or("No review is running.")?;
-        let children = self
-            .agent
-            .list_sessions_page(AgentSessionListRequest {
-                parent: AgentSessionParentFilter::ChildrenOf(parent),
-                ..AgentSessionListRequest::default()
-            })
-            .map_err(|error| format!("the review was not found: {error}"))?;
-        let running: Vec<AgentSessionId> = children
-            .sessions
-            .into_iter()
-            .filter(|child| {
-                child.origin == Some(AgentSessionOrigin::Review)
-                    && !matches!(
-                        child.latest_turn_phase,
-                        Some(
-                            AgentTurnPhase::Completed
-                                | AgentTurnPhase::Cancelled
-                                | AgentTurnPhase::Failed
-                                | AgentTurnPhase::Interrupted
-                        )
-                    )
-            })
-            .map(|child| child.session_id)
-            .collect();
-        if running.is_empty() {
-            return Err("The review is still starting; cancel it again in a moment.".to_string());
-        }
-        self.spawn(move |agent| async move {
-            for child in running {
-                agent
-                    .cancel_review(child)
-                    .await
-                    .map_err(|error| format!("the review was not cancelled: {error}"))?;
-            }
-            Ok(None)
+            .is_some_and(|review| review.parent == parent);
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let result = match backend.cancel_review(parent).await {
+                Ok(()) if waiting => return Ok(None),
+                Ok(()) => AgentReply::ReviewEnded(ReviewEnd::Cancelled),
+                Err(error) => reply(ReviewReply::Failed(error)),
+            };
+            Ok(Some(result))
         });
-        Ok(ReviewReply::Cancelling)
+        Ok(waiting.then_some(ReviewReply::Cancelling))
     }
 }
 

@@ -342,9 +342,13 @@ pub(crate) async fn request(
     if let Some(reason) = shared.closed_reason() {
         return Err(format!("the peer connection is closed: {reason}"));
     }
-    let wait_for_work = method == protocol::method::METHOD_SESSION_COMPACT
-        || (method == protocol::method::METHOD_SESSION_SHELL
-            && params.get("turn").is_some_and(|turn| !turn.is_null()));
+    let wait_for_work = matches!(
+        method,
+        protocol::method::METHOD_SESSION_COMPACT
+            | protocol::method::METHOD_REVIEW_START
+            | protocol::method::METHOD_REVIEW_CANCEL
+    ) || (method == protocol::method::METHOD_SESSION_SHELL
+        && params.get("turn").is_some_and(|turn| !turn.is_null()));
     let id = shared.next_request_id();
     let (sender, receiver) = oneshot::channel();
     shared.requests.lock().insert(id, sender);

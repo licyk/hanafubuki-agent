@@ -9,7 +9,7 @@ use hanafubuki_agent::{
     ApprovalRequestId, ApprovalUserDecision,
 };
 
-use super::{permission_result, AgentBackend, BackendFuture, ReviewRun};
+use super::{permission_result, AgentBackend, BackendFuture};
 
 /// The Agent this process runs.
 pub(crate) struct Local {
@@ -288,15 +288,6 @@ impl AgentBackend for Local {
         })
     }
 
-    fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
-        Box::pin(async move {
-            self.agent
-                .review_targets()
-                .await
-                .map_err(|error| error.to_string())
-        })
-    }
-
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
         Box::pin(async move {
             self.agent
@@ -542,23 +533,6 @@ impl AgentBackend for Local {
                 .set_package_settings(&id, settings)
                 .await
                 .map_err(|error| error.to_string())
-        })
-    }
-
-    fn start_review(
-        &self,
-        session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
-    ) -> BackendFuture<'_, ReviewRun> {
-        Box::pin(async move {
-            Ok(match self.agent.start_review(session_id, target).await {
-                Ok(output) => super::ReviewRun::Finished(Box::new(output)),
-                Err(hanafubuki_agent::AgentError::Cancelled) => super::ReviewRun::Cancelled,
-                Err(hanafubuki_agent::AgentError::FeatureUnavailable { reason, .. }) => {
-                    super::ReviewRun::Unavailable(reason)
-                }
-                Err(error) => return Err(error.to_string()),
-            })
         })
     }
 

@@ -167,6 +167,8 @@ impl AppServer {
             return;
         }
         let answer = match method.as_str() {
+            method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
+            method::METHOD_REVIEW_CANCEL => self.review_cancel(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
             method::METHOD_SESSION_COMPACT => self.compact(id.clone(), params),
             _ => {
@@ -196,16 +198,13 @@ impl AppServer {
 
     async fn call(&mut self, method: &str, params: Option<Value>) -> Result<Value, RpcError> {
         let _admission = match (&self.shutdown, method) {
-            (
-                Some(shutdown),
-                method::METHOD_SESSION_CREATE
-                | method::METHOD_SESSION_PROMPT
-                | method::METHOD_REVIEW_START,
-            ) => Some(
-                shutdown
-                    .admit()
-                    .ok_or_else(|| RpcError::internal("the server is draining"))?,
-            ),
+            (Some(shutdown), method::METHOD_SESSION_CREATE | method::METHOD_SESSION_PROMPT) => {
+                Some(
+                    shutdown
+                        .admit()
+                        .ok_or_else(|| RpcError::internal("the server is draining"))?,
+                )
+            }
             _ => None,
         };
         match method {
@@ -269,8 +268,7 @@ impl AppServer {
             method::METHOD_PACKAGES_SET_SETTINGS => self.packages_settings(params).await,
             method::METHOD_GOAL_GET => self.goal_get(params).await,
             method::METHOD_HOOKS_LIST => self.hooks_list().await,
-            method::METHOD_REVIEW_TARGETS => self.review_targets().await,
-            method::METHOD_REVIEW_START => self.review_start(params).await,
+            method::METHOD_REVIEW_TARGETS => self.review_targets(params).await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
             method::METHOD_FS_ROOTS => self.fs_roots(params),
             method::METHOD_HISTORY_PRESENTED_PAGE => self.presented_page(params),

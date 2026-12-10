@@ -11,6 +11,8 @@
 //! taken.
 
 mod local;
+mod review;
+pub use review::ReviewBackend;
 mod presentation;
 pub use presentation::PresentationBackend;
 mod mcp;
@@ -40,11 +42,9 @@ pub type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> +
 
 /// How a review ended, as a backend can tell it apart: a cancellation is the
 /// person's interrupt, not a failure, and a review that cannot run says why.
-pub enum ReviewRun {
-    Finished(Box<hanafubuki_agent::AgentReviewOutput>),
-    Cancelled,
-    Unavailable(String),
-}
+pub type ReviewRun = hanafubuki_agent_app_server_protocol::payload::ReviewOutcome<
+    Box<hanafubuki_agent::AgentReviewOutput>,
+>;
 
 /// What `/permissions` reports, from the three answers a backend has: the
 /// session's own mode, the Agent's configured one, and the sandbox in effect
@@ -102,7 +102,7 @@ pub(crate) fn contribution_result(
 
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
-    PresentationBackend + McpOAuthBackend + SettingsBackend + TurnBackend + Send + Sync
+    ReviewBackend + PresentationBackend + McpOAuthBackend + SettingsBackend + TurnBackend + Send + Sync
 {
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a
@@ -286,9 +286,6 @@ pub trait AgentBackend:
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, ()>;
 
-    /// What `/review` offers: the Agent's branches, commits and so on.
-    fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets>;
-
     /// The hooks the Agent's files and plugins declare.
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks>;
 
@@ -382,15 +379,6 @@ pub trait AgentBackend:
     fn restore_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()>;
     fn delete_session(&self, session_id: AgentSessionId) -> BackendFuture<'_, ()>;
     fn fork_at_head(&self, session_id: AgentSessionId) -> BackendFuture<'_, AgentSessionId>;
-
-    /// Runs a review of `target`, reporting into the session that runs there.
-    /// Its three endings are the review's own: it finished, it was
-    /// interrupted, or it could not run and why.
-    fn start_review(
-        &self,
-        session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
-    ) -> BackendFuture<'_, ReviewRun>;
 
     /// What the advisor holds for the session, and its retained outcomes.
     fn advisor_status(

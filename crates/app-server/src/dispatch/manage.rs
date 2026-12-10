@@ -40,10 +40,12 @@ impl AppServer {
         Ok(Value::Object(serde_json::Map::new()))
     }
 
-    pub(super) async fn review_targets(&mut self) -> Result<Value, RpcError> {
+    pub(super) async fn review_targets(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session = self.known(params.session_id)?;
         let targets = self
             .agent
-            .review_targets()
+            .review_targets_for_session(session)
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(targets)
@@ -351,18 +353,46 @@ impl AppServer {
     }
 
     /// Runs a review of what the target names, reporting into the session.
-    pub(super) async fn review_start(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+    pub(super) fn review_start(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        use hanafubuki_agent_app_server_protocol::payload::ReviewOutcome;
         let params: ReviewStartParams = decode(params)?;
         let session_id = self.known(params.session_id)?;
         let target = serde_json::from_value(params.target).map_err(|error| {
             RpcError::invalid_params("target", format!("the target is not one: {error}"))
         })?;
-        let output = self
-            .agent
-            .start_review(session_id, target)
-            .await
-            .map_err(|error| RpcError::internal(error.to_string()))?;
-        to_value(output)
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            let result = match agent.start_review(session_id, target).await {
+                Ok(output) => ReviewOutcome::Finished(output),
+                Err(hanafubuki_agent::AgentError::Cancelled) => ReviewOutcome::Cancelled,
+                Err(hanafubuki_agent::AgentError::FeatureUnavailable { reason, .. }) => {
+                    ReviewOutcome::Unavailable(reason)
+                }
+                Err(error) => return Err(RpcError::internal(error.to_string())),
+            };
+            to_value(result)
+        })
+    }
+
+    pub(super) fn review_cancel(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session = self.known(params.session_id)?;
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            agent
+                .cancel_session_review(session)
+                .await
+                .map_err(|error| RpcError::internal(error.to_string()))?;
+            Ok(Value::Null)
+        })
     }
 
     /// A session tree's background work: the sub-agents, the terminals and

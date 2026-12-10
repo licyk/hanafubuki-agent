@@ -311,13 +311,6 @@ impl AgentBackend for Remote {
         })
     }
 
-    fn review_targets(&self) -> BackendFuture<'_, hanafubuki_agent::AgentReviewTargets> {
-        Box::pin(async move {
-            let targets = self.service.review_targets().await?;
-            decode(targets)
-        })
-    }
-
     fn hooks_list(&self) -> BackendFuture<'_, hanafubuki_agent::AgentHooks> {
         Box::pin(async move {
             let hooks = self.service.hooks_list().await?;
@@ -664,19 +657,6 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, ()> {
         let service = self.service.clone();
         Box::pin(async move { service.set_package_settings(&id, settings).await })
-    }
-
-    fn start_review(
-        &self,
-        session_id: AgentSessionId,
-        target: hanafubuki_agent::AgentReviewTarget,
-    ) -> BackendFuture<'_, super::ReviewRun> {
-        let (service, peer) = (self.service.clone(), self.peer_of(session_id));
-        Box::pin(async move {
-            let target = serde_json::to_value(target).map_err(|error| error.to_string())?;
-            let output = service.review_start(peer?, target).await?;
-            Ok(super::ReviewRun::Finished(Box::new(decode(output)?)))
-        })
     }
 
     fn advisor_status(

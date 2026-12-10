@@ -628,6 +628,15 @@ pub struct ReviewStartParams {
     pub target: serde_json::Value,
 }
 
+/// The completed review, or an expected terminal state of the review service.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "status", content = "value", rename_all = "camelCase")]
+pub enum ReviewOutcome<T> {
+    Finished(T),
+    Cancelled,
+    Unavailable(String),
+}
+
 /// `packages/grant-permissions`: what a plugin was granted. The permissions
 /// are carried as the manifest's own type writes them.
 #[derive(Clone, Debug, Deserialize, Serialize)]
