@@ -143,8 +143,4 @@ pub(super) async fn user_table(
         .collect())
 }
 
-/// `name` as one key of a dotted TOML key, quoted: a JSON string is a TOML
-/// basic string.
-pub(super) fn quoted(name: &str) -> String {
-    serde_json::Value::String(name.to_string()).to_string()
-}
+pub(super) use hanafubuki_agent_client_types::quoted_setting_key as quoted;

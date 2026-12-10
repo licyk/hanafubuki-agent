@@ -12,9 +12,10 @@ use hanafubuki_agent_config::{
 };
 use serde_json::{Map, Value};
 
-use super::profiles::quoted;
 use crate::packages::AgentPackageStatus;
 use crate::service::AgentApplicationService;
+pub use hanafubuki_agent_client_types::package_setting_key;
+use hanafubuki_agent_client_types::package_settings_prefix as prefix;
 
 /// Where the package sections come after the built-in plugins' options.
 const FIRST_ORDER: usize = 1000;
@@ -179,24 +180,4 @@ async fn written(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default())
-}
-
-/// `plugins."<id>".settings`.
-fn prefix(id: &str) -> String {
-    format!("plugins.{}.settings", quoted(id))
-}
-
-/// The key a write of settings names the setting `option` of the code of
-/// the installed plugin `id` by (`plugins."<id>".settings.<option>`), the
-/// option quoted when it is not a bare TOML key.
-pub fn package_setting_key(id: &str, option: &str) -> String {
-    let bare = !option.is_empty()
-        && option
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    if bare {
-        format!("{}.{option}", prefix(id))
-    } else {
-        format!("{}.{}", prefix(id), quoted(option))
-    }
 }

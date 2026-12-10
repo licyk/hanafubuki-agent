@@ -20,3 +20,4 @@ hanafubuki-agent-packages.workspace = true
 hanafubuki-agent-session-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }

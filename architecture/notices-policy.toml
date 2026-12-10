@@ -2305,9 +2305,9 @@ markers = ["Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0)."]
 notice = "crates/foundation/src/file_match.rs"
 
 [[derived]]
-path = "crates/agent/src/image_file.rs"
+path = "crates/client-types/src/image_file.rs"
 markers = ["Modified from OpenAI Codex 57a808a392 (Apache-2.0)."]
-notice = "crates/agent/src/image_file.rs"
+notice = "crates/client-types/src/image_file.rs"
 
 [[original]]
 path = "crates/tui/src/agent_bridge/backend/search.rs"

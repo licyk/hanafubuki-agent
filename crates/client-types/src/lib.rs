@@ -47,3 +47,8 @@ pub use settings::{
     SettingsAction, SettingsActionOutcome, SettingsActionRequest, SettingsActionScope,
     SettingsCatalog, SettingsCollection, SettingsRecord, SettingsToolChoices,
 };
+pub mod image_file;
+mod settings_fields;
+pub use settings_fields::{
+    package_setting_key, package_settings_prefix, quoted_setting_key, reasoning_effort_choices,
+};

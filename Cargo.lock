@@ -2225,6 +2225,7 @@ dependencies = [
  "hanafubuki-agent-packages",
  "hanafubuki-agent-session-types",
  "hanafubuki-agent-settings-types",
+ "image",
  "serde",
  "serde_json",
 ]

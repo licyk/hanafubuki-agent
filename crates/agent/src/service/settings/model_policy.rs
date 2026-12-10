@@ -280,25 +280,7 @@ fn describe_known(fields: &mut [SettingSpec], metadata: &ModelMetadata) {
     }
 }
 
-/// The levels an effort is chosen from, the model's default marked: those
-/// `known` names, none when it names none. `/effort` and the settings
-/// center's row offer them, beside the Provider's default and a typed one.
-pub fn reasoning_effort_choices(known: &KnownReasoning) -> Vec<SettingChoice> {
-    let KnownReasoning::Levels { efforts, default } = known else {
-        return Vec::new();
-    };
-    efforts
-        .iter()
-        .map(|effort| {
-            let label = if Some(effort) == default.as_ref() {
-                format!("{effort} (model default)")
-            } else {
-                effort.to_string()
-            };
-            SettingChoice::new(effort.as_str(), label)
-        })
-        .collect()
-}
+pub use hanafubuki_agent_client_types::reasoning_effort_choices;
 
 /// An effort: one of `values`, one typed (checked as an effort when the
 /// record is written), or unset.
