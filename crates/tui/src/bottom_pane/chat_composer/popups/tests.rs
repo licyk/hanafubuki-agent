@@ -445,7 +445,8 @@ fn slash_popup_activated_for_bare_slash_and_valid_prefixes() {
 fn file_match(path: &str, root: &str, primary: bool) -> FileMatch {
     FileMatch {
         path: PathBuf::from(path),
-        root: PathBuf::from(root),
+        absolute_path: PathBuf::from(root).join(path),
+        is_image: false,
         primary,
         indices: vec![0, 1],
         is_dir: false,

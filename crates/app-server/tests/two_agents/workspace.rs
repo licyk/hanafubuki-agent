@@ -261,3 +261,73 @@ async fn worktrees_use_the_session_repository_and_keep_the_original_workspace() 
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mention_search_ranks_server_files_and_directories_and_inspects_images_there() {
+    use base64::Engine;
+    use hanafubuki_agent::RemoteEvent;
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_MENTION_SEARCH,
+        payload::{FsRootsResult, MentionSearchParams},
+    };
+    let server = served("mention-search", &[]).await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let id = first.create_session(None, None).await.unwrap();
+    let roots: FsRootsResult =
+        serde_json::from_value(first.fs_roots(Some(id)).await.unwrap()).unwrap();
+    let root = Path::new(&roots.roots[0]).join("search-root");
+    std::fs::create_dir_all(root.join("needle-directory")).unwrap();
+    std::fs::write(root.join("needle-picture"), base64::engine::general_purpose::STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY7sAAAAASUVORK5CYII=").unwrap()).unwrap();
+    first
+        .set_working_directory(id, &root.to_string_lossy())
+        .await
+        .unwrap();
+    let mut events = first.subscribe().unwrap();
+    let p = |query: &str| MentionSearchParams {
+        search_id: 9,
+        session_id: Some(id),
+        query: query.into(),
+    };
+    first
+        .request::<_, ()>(METHOD_MENTION_SEARCH, &p("ndl"))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let RemoteEvent::MentionMatches(found) = events.recv().await.unwrap() {
+                if found.query == "ndl" && found.matches.len() == 2 {
+                    assert!(found.matches.iter().any(|entry| entry.is_dir));
+                    let picture = found.matches.iter().find(|entry| entry.is_image).unwrap();
+                    assert_eq!(picture.mention(), "needle-picture");
+                    assert_eq!(picture.absolute_path, root.join("needle-picture"));
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    first
+        .request::<_, ()>(METHOD_MENTION_SEARCH, &p("picture"))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let RemoteEvent::MentionMatches(found) = events.recv().await.unwrap() {
+                if found.query == "picture" && found.matches.len() == 1 {
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    first
+        .request::<_, ()>(METHOD_MENTION_SEARCH, &p(""))
+        .await
+        .unwrap();
+    first.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

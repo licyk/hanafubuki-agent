@@ -54,6 +54,7 @@ log.workspace = true
 notify.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
 ignore.workspace = true
+nucleo = "0.5"
 parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

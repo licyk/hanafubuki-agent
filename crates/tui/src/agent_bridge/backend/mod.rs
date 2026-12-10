@@ -10,6 +10,8 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
+mod search;
+pub use search::FileSearchBackend;
 mod background;
 pub use background::BackgroundBackend;
 mod workspace;
@@ -113,6 +115,7 @@ pub(crate) fn contribution_result(
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
     SideBackend
+    + FileSearchBackend
     + SessionFeatures
     + TranscriptBackend
     + WorkspaceBackend

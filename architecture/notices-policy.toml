@@ -2296,3 +2296,27 @@ notice = "crates/agent/src/service/warnings.rs"
 path = "crates/foundation/src/diagnostic.rs"
 markers = ["Modified from OpenAI Codex 57a808a392 (Apache-2.0)."]
 notice = "crates/foundation/src/diagnostic.rs"
+
+[[derived]]
+path = "crates/agent/src/mention_search"
+markers = ["Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0)."]
+notice = "crates/agent/src/mention_search"
+
+[[derived]]
+path = "crates/foundation/src/file_match.rs"
+markers = ["Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0)."]
+notice = "crates/foundation/src/file_match.rs"
+
+[[derived]]
+path = "crates/agent/src/image_file.rs"
+markers = ["Modified from OpenAI Codex 57a808a392 (Apache-2.0)."]
+notice = "crates/agent/src/image_file.rs"
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/search.rs"
+reason = "Connects mention queries and notifications to the owning workspace search."
+
+[[derived]]
+path = "crates/agent/src/mention_search.rs"
+markers = ["Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0)."]
+notice = "crates/agent/src/mention_search.rs"

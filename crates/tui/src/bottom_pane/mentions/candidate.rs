@@ -13,6 +13,7 @@ pub(crate) enum Selection {
     File {
         path: PathBuf,
         absolute_path: PathBuf,
+        is_image: bool,
     },
     Tool {
         insert_text: String,

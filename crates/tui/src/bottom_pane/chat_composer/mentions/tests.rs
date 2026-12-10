@@ -188,7 +188,8 @@ fn file_completion_preserves_paste_and_bound_mentions_and_quotes_spaces() {
         "ma".into(),
         vec![FileMatch {
             path: "my folder/main.rs".into(),
-            root: "/work".into(),
+            absolute_path: "/work/my folder/main.rs".into(),
+            is_image: false,
             primary: true,
             indices: vec![],
             score: 100,
@@ -217,7 +218,8 @@ fn image_completion_uses_search_root_and_preserves_existing_bindings() {
         "cat".into(),
         vec![FileMatch {
             path: "cat.png".into(),
-            root: home.path().into(),
+            absolute_path: file.clone(),
+            is_image: true,
             primary: true,
             indices: vec![],
             score: 100,

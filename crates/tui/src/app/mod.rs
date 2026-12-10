@@ -134,11 +134,10 @@ impl App {
         render_mode: HistoryRenderMode,
         tui_state: TuiState,
     ) -> Self {
-        let roots = bridge.workspace_roots();
         Self {
             chat_widget,
             bridge,
-            file_search: FileSearchManager::new(roots, app_event_tx.clone()),
+            file_search: FileSearchManager::default(),
             app_event_tx,
             transcript_cells: Vec::new(),
             mode,
@@ -281,9 +280,15 @@ impl App {
             }
             AppEvent::StreamUpdate(update) => self.apply_stream_update(update),
             AppEvent::ConsolidateStream(consolidation) => self.consolidate_stream(consolidation),
-            AppEvent::StartFileSearch(query) => self.file_search.on_user_query(query),
-            AppEvent::FileSearchResult { query, matches } => {
-                self.chat_widget.apply_file_search_result(query, matches)
+            AppEvent::StartFileSearch(query) => self.file_search.on_user_query(query, &self.bridge),
+            AppEvent::FileSearchResult {
+                key,
+                query,
+                matches,
+            } => {
+                if self.file_search.accepts(key) {
+                    self.chat_widget.apply_file_search_result(query, matches)
+                }
             }
             AppEvent::ReadRecentMessages => self.bridge.read_recent_messages(),
             AppEvent::RecentMessagesRead(messages) => {
@@ -323,7 +328,11 @@ impl App {
     /// replaces the transcript, which starts with its header.
     pub(crate) fn show_update(&mut self, update: TurnUpdate) {
         self.update_sidebar_agents(&update);
+        if matches!(&update, TurnUpdate::Session(reply) if reply.working_directory().is_some()) {
+            self.file_search.clear();
+        }
         if let TurnUpdate::SessionOpened(opened) = &update {
+            self.file_search.clear();
             self.transcript_cells.clear();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());
             let history = if self.older_transcript.is_some() {

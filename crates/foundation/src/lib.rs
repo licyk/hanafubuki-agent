@@ -13,6 +13,7 @@ pub mod diagnostic;
 pub mod environment;
 pub mod environment_policy;
 pub mod file_lock;
+pub mod file_match;
 pub mod json_normalization;
 pub mod memory_version;
 pub mod module_faults;

@@ -19,6 +19,11 @@ pub enum RemoteEvent {
         session_id: String,
         event: Value,
     },
+    MentionMatches(
+        hanafubuki_agent_app_server_protocol::payload::MentionSearchResults<
+            hanafubuki_agent_foundation::file_match::FileMatch,
+        >,
+    ),
     BackgroundChanged {
         session_id: String,
     },
@@ -52,9 +57,10 @@ impl RemoteEvent {
             Self::SessionEvent { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
-            Self::ServerShutdown { .. } | Self::FsChanged { .. } | Self::ConnectionLost { .. } => {
-                None
-            }
+            Self::MentionMatches(_)
+            | Self::ServerShutdown { .. }
+            | Self::FsChanged { .. }
+            | Self::ConnectionLost { .. } => None,
         }
     }
 }

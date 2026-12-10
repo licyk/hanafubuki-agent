@@ -26,6 +26,7 @@ fn rows() -> Vec<SearchResult> {
             selection: Selection::File {
                 path: name.into(),
                 absolute_path: name.into(),
+                is_image: false,
             },
             match_indices: None,
             score: 0,
@@ -184,6 +185,7 @@ fn long_mentions_leave_room_for_distinguishing_parent_paths() {
             selection: Selection::File {
                 path: name.into(),
                 absolute_path: name.into(),
+                is_image: false,
             },
             match_indices: None,
             score: 0,

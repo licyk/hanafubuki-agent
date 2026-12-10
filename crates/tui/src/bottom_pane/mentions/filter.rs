@@ -113,7 +113,8 @@ fn file_match_to_row(file_match: &FileMatch) -> SearchResult {
         },
         selection: Selection::File {
             path: file_match.mention().into(),
-            absolute_path: file_match.root.join(&file_match.path),
+            absolute_path: file_match.absolute_path.clone(),
+            is_image: file_match.is_image,
         },
         match_indices: Some(
             file_match

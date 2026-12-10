@@ -15,6 +15,9 @@ Third-party notices
 
 - OpenAI Codex (https://github.com/openai/codex), Apache License 2.0,
   Copyright 2025 OpenAI:
+  - The terminal file matcher now lives in `crates/agent/src/mention_search.rs`, `crates/agent/src/mention_search` and
+    `crates/foundation/src/file_match.rs` (rust-v0.93.0). Shared image inspection
+    lives in `crates/agent/src/image_file.rs` (57a808a392).
   - The warning categories and diagnostics formerly collected by the terminal
     now live in `crates/agent/src/service/warnings.rs`
     and `crates/foundation/src/diagnostic.rs` (57a808a392).

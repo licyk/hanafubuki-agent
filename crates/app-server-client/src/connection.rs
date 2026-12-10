@@ -653,6 +653,9 @@ fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
                 .and_then(Value::as_str)
                 .map(str::to_string),
         }),
+        protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(
+            serde_json::from_value(params).ok()?,
+        )),
         protocol::method::METHOD_FS_CHANGED => {
             let watch_id = params.get("watchId")?.as_str()?.to_string();
             let changed_paths = params

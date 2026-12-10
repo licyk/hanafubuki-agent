@@ -8,6 +8,7 @@
 mod background;
 mod images;
 mod manage;
+mod mention_search;
 mod queries;
 mod session_settings;
 mod sessions;
@@ -54,6 +55,13 @@ pub struct AppServer {
     options: AppServerOptions,
     instance_id: Option<String>,
     uploads: images::Uploads,
+    mention_searches: std::collections::BTreeMap<
+        u64,
+        (
+            Option<AgentSessionId>,
+            hanafubuki_agent::mention_search::FileSearchSession,
+        ),
+    >,
     capabilities: ClientCapabilities,
     /// The carrier's sender, set when the connection is served: frames must
     /// leave by the carrier, so the server does not take one before it.
@@ -107,6 +115,7 @@ impl AppServer {
             options,
             instance_id: None,
             uploads: Default::default(),
+            mention_searches: Default::default(),
             capabilities: ClientCapabilities::default(),
             outbound: None,
             stop: false,
@@ -319,6 +328,7 @@ impl AppServer {
             method::METHOD_WORKTREE_LIST => self.worktree_list(params).await,
             method::METHOD_WORKTREE_REMOVE => self.worktree_remove(params).await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
+            method::METHOD_MENTION_SEARCH => self.mention_search(params),
             method::METHOD_FS_ROOTS => self.fs_roots(params),
             method::METHOD_HISTORY_PRESENTED_PAGE => self.presented_page(params),
             method::METHOD_HISTORY_TOOL_DISPLAY => self.tool_display(params),

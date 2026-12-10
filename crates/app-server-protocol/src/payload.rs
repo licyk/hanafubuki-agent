@@ -794,3 +794,19 @@ pub struct AdvisorActiveParams {
 pub struct WarningsParams {
     pub configuration_only: bool,
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionSearchParams {
+    pub search_id: u64,
+    pub session_id: Option<u64>,
+    pub query: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionSearchResults<T> {
+    pub search_id: u64,
+    pub query: String,
+    pub matches: Vec<T>,
+}

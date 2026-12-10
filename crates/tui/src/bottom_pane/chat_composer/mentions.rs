@@ -257,7 +257,13 @@ impl ChatComposer {
                         Selection::File {
                             path,
                             absolute_path,
-                        } => self.complete_file(range, &path.to_string_lossy(), &absolute_path),
+                            is_image,
+                        } => self.complete_file(
+                            range,
+                            &path.to_string_lossy(),
+                            &absolute_path,
+                            is_image,
+                        ),
                         Selection::Tool { insert_text, path } => {
                             self.complete_mention(range, &insert_text, path.as_deref());
                             if !unified {
@@ -279,14 +285,15 @@ impl ChatComposer {
         (InputResult::None, true)
     }
 
-    fn complete_file(&mut self, range: Range<usize>, path: &str, file: &std::path::Path) {
+    fn complete_file(
+        &mut self,
+        range: Range<usize>,
+        path: &str,
+        file: &std::path::Path,
+        is_image: bool,
+    ) {
         let range = self.separate_completion(range);
-        if self.image_attachable().is_ok()
-            && matches!(
-                crate::clipboard::image_file::inspect(file),
-                crate::clipboard::image_file::Inspection::Image
-            )
-        {
+        if self.image_attachable().is_ok() && is_image {
             let start = range.start;
             self.textarea.replace_range(range, "");
             self.textarea.set_cursor(start);

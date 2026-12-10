@@ -63,6 +63,7 @@ pub(crate) enum AppEvent {
     RecordMention(String),
     /// The best files for `query` so far.
     FileSearchResult {
+        key: u64,
         query: String,
         matches: Vec<FileMatch>,
     },

@@ -32,45 +32,18 @@ const TICK_TIMEOUT_MS: u64 = 10;
 /// How often an idle matcher looks at the shutdown flag.
 const IDLE_CHECK: Duration = Duration::from_millis(100);
 
-/// A single match result returned from the search.
-///
-/// * `path`  – Path to the matched file (relative to `root`).
-/// * `indices` – The character indices of `path` that matched the query,
-///   unique and sorted in ascending order, for highlighting.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FileMatch {
-    pub(crate) path: PathBuf,
-    pub(crate) root: PathBuf,
-    /// Whether `root` is the first workspace root, the one a relative path
-    /// is read against.
-    pub(crate) primary: bool,
-    pub(crate) indices: Vec<u32>,
-    pub(crate) is_dir: bool,
-    pub(crate) score: i32,
-}
-
-impl FileMatch {
-    /// What a mention of the file inserts: the path relative to the first
-    /// root, or the whole path for a file in another root.
-    pub(crate) fn mention(&self) -> String {
-        if self.primary {
-            self.path.to_string_lossy().into_owned()
-        } else {
-            self.root.join(&self.path).to_string_lossy().into_owned()
-        }
-    }
-}
+pub use hanafubuki_agent_foundation::file_match::FileMatch;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct FileSearchSnapshot {
-    pub(crate) query: String,
-    pub(crate) matches: Vec<FileMatch>,
-    pub(crate) total_match_count: usize,
-    pub(crate) scanned_file_count: usize,
-    pub(crate) walk_complete: bool,
+pub struct FileSearchSnapshot {
+    pub query: String,
+    pub matches: Vec<FileMatch>,
+    pub total_match_count: usize,
+    pub scanned_file_count: usize,
+    pub walk_complete: bool,
 }
 
-pub(crate) trait SessionReporter: Send + Sync + 'static {
+pub trait SessionReporter: Send + Sync + 'static {
     /// Called when the debounced top-N changes.
     fn on_update(&self, snapshot: &FileSearchSnapshot);
 
@@ -79,13 +52,37 @@ pub(crate) trait SessionReporter: Send + Sync + 'static {
     fn on_complete(&self);
 }
 
-pub(crate) struct FileSearchSession {
+impl<F> SessionReporter for F
+where
+    F: Fn(&FileSearchSnapshot) + Send + Sync + 'static,
+{
+    fn on_update(&self, snapshot: &FileSearchSnapshot) {
+        self(snapshot)
+    }
+    fn on_complete(&self) {}
+}
+
+impl crate::AgentApplicationService {
+    pub fn start_mention_search(
+        &self,
+        session: Option<crate::AgentSessionId>,
+        reporter: Arc<dyn SessionReporter>,
+    ) -> Result<FileSearchSession, String> {
+        let roots = match session {
+            Some(id) => self.session_workspace_roots(id)?,
+            None => self.workspace_roots()?,
+        };
+        Ok(create_session(roots.into_vec(), reporter))
+    }
+}
+
+pub struct FileSearchSession {
     inner: Arc<SessionInner>,
 }
 
 impl FileSearchSession {
     /// Update the query. This should be cheap relative to re-walking.
-    pub(crate) fn update_query(&self, pattern_text: &str) {
+    pub fn update_query(&self, pattern_text: &str) {
         let _ = self
             .inner
             .work_tx
@@ -102,7 +99,7 @@ impl Drop for FileSearchSession {
 
 /// Starts walking `roots` (the first is the primary one) on background
 /// threads; the matches of each query reach `reporter`.
-pub(crate) fn create_session(
+pub fn create_session(
     roots: Vec<PathBuf>,
     reporter: Arc<dyn SessionReporter>,
 ) -> FileSearchSession {
@@ -236,6 +233,7 @@ fn matcher_worker(
     let mut indices_matcher = Matcher::new(config);
     let shutdown_requested = || inner.shutdown.load(Ordering::Relaxed);
 
+    let mut image_cache = std::collections::HashMap::new();
     let mut last_query = String::new();
     // When the next snapshot is due; `None` while none is.
     let mut next_notify: Option<Instant> = None;
@@ -252,6 +250,7 @@ fn matcher_worker(
                     &inner,
                     &nucleo,
                     &mut indices_matcher,
+                    &mut image_cache,
                     &last_query,
                     walk_complete,
                 );
@@ -305,12 +304,14 @@ fn snapshot(
     inner: &SessionInner,
     nucleo: &Nucleo<Arc<str>>,
     indices_matcher: &mut Matcher,
+    image_cache: &mut std::collections::HashMap<Arc<str>, bool>,
     query: &str,
     walk_complete: bool,
 ) -> FileSearchSnapshot {
     let snapshot = nucleo.snapshot();
     let limit = snapshot.matched_item_count().min(LIMIT);
     let pattern = snapshot.pattern().column_pattern(0);
+    let mut current_images = std::collections::HashMap::new();
     let matches = snapshot
         .matched_items(..limit)
         .filter_map(|item| {
@@ -324,16 +325,25 @@ fn snapshot(
                 .unwrap_or_default() as i32;
             indices.sort_unstable();
             indices.dedup();
+            let is_dir = Path::new(full_path).is_dir();
+            let is_image = !is_dir
+                && image_cache.get(item.data).copied().unwrap_or_else(|| {
+                    crate::image_file::inspect(Path::new(full_path))
+                        == crate::image_file::Inspection::Image
+                });
+            current_images.insert(item.data.clone(), is_image);
             Some(FileMatch {
                 path: PathBuf::from(relative_path),
-                root: inner.search_directories[root_idx].clone(),
+                absolute_path: full_path.into(),
+                is_image,
                 primary: root_idx == 0,
                 indices,
-                is_dir: Path::new(full_path).is_dir(),
+                is_dir,
                 score,
             })
         })
         .collect();
+    *image_cache = current_images;
     FileSearchSnapshot {
         query: query.to_string(),
         matches,

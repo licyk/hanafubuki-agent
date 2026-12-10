@@ -7,7 +7,38 @@ use hanafubuki_agent::AgentSessionListRequest;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use crate::app_event::AppEvent;
+use std::sync::Arc;
+
 impl AgentBridge {
+    pub(crate) fn start_file_search(
+        &self,
+        key: u64,
+        query: String,
+    ) -> tokio::sync::watch::Sender<String> {
+        let (changes, queries) = tokio::sync::watch::channel(query);
+        let backend = self.backend.clone();
+        let session = self.session_id();
+        let tx = self.app_event_tx.clone();
+        self.spawn_with(move |_| async move {
+            backend
+                .search_files(
+                    session,
+                    key,
+                    queries,
+                    Arc::new(move |query, matches| {
+                        tx.send(AppEvent::FileSearchResult {
+                            key,
+                            query,
+                            matches,
+                        });
+                    }),
+                )
+                .await
+        });
+        changes
+    }
+
     pub(super) fn load_mentions(&self) {
         let session = self.session_id();
         let backend = self.backend.clone();
