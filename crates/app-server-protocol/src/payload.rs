@@ -102,6 +102,10 @@ pub struct SessionResumeParams {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionResumeResult {
+    #[serde(default)]
+    pub truncated: bool,
+    #[serde(default)]
+    pub oldest_available_sequence: u64,
     /// The session as the server has it.
     pub snapshot: serde_json::Value,
     /// What happened while the client was away.

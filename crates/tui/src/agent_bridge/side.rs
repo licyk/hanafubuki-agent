@@ -124,6 +124,7 @@ impl AgentBridge {
                     parent,
                     saved,
                     session: OpenedSession {
+                        running: None,
                         work: None,
                         session_id: Some(snapshot.id),
                         model: snapshot.model,

@@ -18,6 +18,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 /// session yet (at the start, after `/new`), which the next message creates.
 #[derive(Debug)]
 pub(crate) struct OpenedSession {
+    pub(crate) running: Option<hanafubuki_agent::AgentTurnAccepted>,
     pub(crate) session_id: Option<AgentSessionId>,
     pub(crate) work: Option<super::WorkSnapshot>,
     /// The session's model; with none yet, the one it will get.

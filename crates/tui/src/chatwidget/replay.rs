@@ -88,6 +88,9 @@ impl ChatWidget {
         for cell in self.replayed_cells(opened.transcript) {
             self.add_boxed_history(cell);
         }
+        if opened.running.is_some() {
+            self.on_task_started();
+        }
         if let Some(work) = opened.work {
             if work.committed {
                 // The committed summary above already occupies its history position.

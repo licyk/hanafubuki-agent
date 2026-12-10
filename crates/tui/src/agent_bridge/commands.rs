@@ -547,6 +547,16 @@ impl AgentBridge {
             })
         });
         let session = OpenedSession {
+            running: opened
+                .runtime
+                .turn
+                .as_ref()
+                .filter(|turn| !turn.phase.is_terminal())
+                .map(|turn| hanafubuki_agent::AgentTurnAccepted {
+                    session_id,
+                    turn_id: turn.id,
+                    generation: turn.generation,
+                }),
             work,
             session_id: Some(session_id),
             model: opened.runtime.model.clone(),
@@ -658,6 +668,7 @@ pub(super) async fn no_session(agent: &AgentHandle, model: Option<String>) -> Op
             .unwrap_or_default(),
     };
     OpenedSession {
+        running: None,
         work: None,
         session_id: None,
         model,

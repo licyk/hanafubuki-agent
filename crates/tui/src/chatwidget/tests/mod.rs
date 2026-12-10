@@ -174,6 +174,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
     let (mut chat, events) = chat();
     drain(&events);
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+        running: None,
         work: None,
         session_id: Some(hanafubuki_agent::AgentSessionId::new(7)),
         model: "fixture-model".to_string(),
@@ -601,6 +602,7 @@ fn the_hooks_are_checked_once_a_run_and_waiting_ones_are_a_warning() {
     let (mut chat, events) = chat();
     drain(&events);
     let opened = |session_id| OpenedSession {
+        running: None,
         work: None,
         session_id,
         model: "fixture-model".to_string(),
@@ -863,6 +865,7 @@ fn a_session_opened_drops_what_waited_for_the_previous_one() {
     chat.handle_turn_update(TurnUpdate::Started);
     chat.queue_user_message(super::input_queue::Queued::text("for the old session"));
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+        running: None,
         work: None,
         session_id: None,
         model: "fixture-model".to_string(),

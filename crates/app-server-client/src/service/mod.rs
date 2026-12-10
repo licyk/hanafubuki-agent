@@ -430,6 +430,16 @@ impl RemoteAgentService {
         Ok(self.channels.events.subscribe())
     }
 
+    pub fn driven_session_ids(&self) -> Vec<u64> {
+        self.channels
+            .driven
+            .lock()
+            .entries()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     /// Takes back the sessions this client was driving, after a drop.
     ///
     /// The peer kept running them: its turns did not stop because this side

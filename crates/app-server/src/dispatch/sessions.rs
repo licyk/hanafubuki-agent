@@ -255,15 +255,12 @@ impl AppServer {
         //
         // The answer to `has_model` is what the client reports as needing a
         // model, so it is part of the answer rather than a separate question.
-        let has_model = self
-            .agent
-            .activate_recovered_session(session_id)
-            .map_err(|error| {
-                RpcError::invalid_params(
-                    "sessionId",
-                    format!("no session {} to resume: {error}", params.session_id),
-                )
-            })?;
+        let has_model = self.agent.resume_session(session_id).map_err(|error| {
+            RpcError::invalid_params(
+                "sessionId",
+                format!("no session {} to resume: {error}", params.session_id),
+            )
+        })?;
         self.hold(session_id);
         let snapshot = self
             .agent
@@ -293,6 +290,8 @@ impl AppServer {
         to_value(SessionResumeResult {
             snapshot: serde_json::to_value(snapshot).unwrap_or(Value::Null),
             events,
+            truncated: batch.truncated,
+            oldest_available_sequence: batch.oldest_available_sequence.value(),
             next_sequence: batch.next_sequence.value(),
             has_model,
         })

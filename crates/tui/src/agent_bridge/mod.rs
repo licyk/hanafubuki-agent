@@ -271,6 +271,7 @@ pub(crate) enum AgentReply {
     /// notice beside this one gives — and `/remote` takes the session back
     /// over.
     ConnectionLost,
+    ReloadSession(AgentSessionId),
     TurnAccepted(AgentTurnAccepted),
     TurnRejected(String),
     Failed(String),
@@ -611,6 +612,7 @@ impl AgentBridge {
                 Some(TurnUpdate::Ended(TurnEnd::Failed(message)))
             }
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
+            AgentReply::ReloadSession(session) => self.reload_session(session),
             AgentReply::ConnectionLost => {
                 // The turn is still running on the peer, but this side cannot
                 // follow it any more. Ending it here is what stops the
@@ -654,8 +656,8 @@ impl AgentBridge {
                     self.pending_worktree = None;
                 }
                 self.session_id = opened.session_id;
-                self.turn = None;
-                self.turn_running = false;
+                self.turn = opened.running;
+                self.turn_running = self.turn.is_some();
                 self.load_session_status();
                 // Its subagents may still work, and ask.
                 if !self.watch_only {

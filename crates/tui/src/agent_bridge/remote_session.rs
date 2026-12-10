@@ -138,6 +138,20 @@ impl AgentBridge {
 }
 
 impl AgentBridge {
+    pub(crate) fn drives(&self, source: &Arc<dyn AgentBackend>) -> bool {
+        Arc::ptr_eq(&self.backend, source)
+    }
+
+    pub(super) fn reload_session(&mut self, session: AgentSessionId) -> Option<TurnUpdate> {
+        if self.session_id != Some(session) {
+            return None;
+        }
+        match self.open(session) {
+            Ok(opened) => self.reply(AgentReply::SessionOpened(opened)),
+            Err(error) => Some(TurnUpdate::Error(error)),
+        }
+    }
+
     /// The interface drives `backend` from here on, and reaches `reached`
     /// through it when it is a peer.
     ///

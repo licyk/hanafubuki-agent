@@ -29,6 +29,7 @@ use crate::history_cell::HistoryCell;
 use crate::streaming::controller::{Consolidation, StreamUpdate};
 
 pub(crate) enum AppEvent {
+    Peer(Arc<dyn crate::TuiBackend>, Box<AppEvent>),
     Key(KeyEvent),
     Paste(String),
     /// The pointer, reported while a transcript view captures it.

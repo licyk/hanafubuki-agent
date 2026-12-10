@@ -207,6 +207,11 @@ impl App {
         tui: &mut Tui<B>,
         event: AppEvent,
     ) -> bool {
+        let event = match event {
+            AppEvent::Peer(source, inner) if self.bridge.drives(&source) => *inner,
+            AppEvent::Peer(..) => return true,
+            other => other,
+        };
         self.workspace.sidebar.note_event(&event);
         let keep_running = match self.route_event(event) {
             workspace::Route::Here(event) => self.handle_here(tui, event),
@@ -313,7 +318,7 @@ impl App {
             AppEvent::Command(command) => self.run_app_command(tui, command),
             AppEvent::Appearance(event) => self.apply_appearance(event),
             AppEvent::CommandStep(step) => self.chat_widget.run_command_step(step),
-            AppEvent::Second(..) | AppEvent::Workspace(_) => {}
+            AppEvent::Peer(..) | AppEvent::Second(..) | AppEvent::Workspace(_) => {}
             AppEvent::Exit => return false,
         }
         true

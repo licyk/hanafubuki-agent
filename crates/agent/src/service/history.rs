@@ -61,6 +61,23 @@ impl AgentApplicationService {
         self.core.activate_session(session_id)
     }
 
+    /// Opening a live session preserves the transport selected for its current work.
+    pub fn resume_session(&self, session_id: AgentSessionId) -> Result<bool, String> {
+        if self.core.is_session_loaded(session_id) {
+            let snapshot = self
+                .core
+                .snapshot(session_id)
+                .map_err(|error| error.to_string())?;
+            return Ok(self
+                .config
+                .providers()
+                .ok()
+                .and_then(|registry| resolve_session_provider(&registry, &snapshot.provider_id))
+                .is_some());
+        }
+        self.activate_recovered_session(session_id)
+    }
+
     /// Loads `session_id` and gives it a transport, so a session whose
     /// process is gone can be opened, read and continued. Its own Provider
     /// serves it while that one still exists and is enabled; otherwise the
