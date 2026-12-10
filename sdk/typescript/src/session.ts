@@ -31,7 +31,11 @@ export class Session {
     this.id = id;
   }
 
-  /** Sends `text` and waits for the turn to finish. */
+  /** Start implementation and return the target session and turn receipt. */
+  async implementPlan(generation: number, revision: number, messageId: number, target: "current" | "fresh" = "current"): Promise<{ sessionId: number; turnId: string; generation: number }> {
+    return await this.agent.call("session/implement-plan", {sessionId: this.id, generation, revision, messageId, target}) as { sessionId: number; turnId: string; generation: number };
+  }
+
   async run(text: string): Promise<Turn> {
     const events: AgentEvent[] = [];
     let finalResponse = "";

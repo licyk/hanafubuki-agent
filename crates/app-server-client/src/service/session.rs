@@ -11,6 +11,17 @@ use crate::protocol;
 use super::RemoteAgentService;
 
 impl RemoteAgentService {
+    pub async fn implement_plan(
+        &self,
+        params: &hanafubuki_agent_app_server_protocol::plan::ImplementPlanParams,
+    ) -> Result<hanafubuki_agent_app_server_protocol::plan::ImplementPlanResult, String> {
+        let result: hanafubuki_agent_app_server_protocol::plan::ImplementPlanResult = self
+            .request(protocol::method::METHOD_SESSION_IMPLEMENT_PLAN, params)
+            .await?;
+        self.drive(result.session_id);
+        Ok(result)
+    }
+
     pub async fn resume(&self, session_id: u64) -> Result<Value, String> {
         self.resume_from(session_id, None).await
     }

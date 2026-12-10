@@ -21,6 +21,21 @@ pub(in crate::service) struct SessionRecord {
 }
 
 impl SessionRecord {
+    pub(in crate::service) fn plan_text(&self, expected: crate::AgentMessageId) -> Option<&str> {
+        self.conversation
+            .history
+            .iter()
+            .rev()
+            .find_map(|item| match &item.content {
+                ConversationItem::AssistantMessage {
+                    message_id,
+                    proposed_plan: Some(crate::AgentPlanBlock { text }),
+                    ..
+                } if *message_id == expected && !text.trim().is_empty() => Some(text.as_str()),
+                _ => None,
+            })
+    }
+
     pub(in crate::service) fn context_route(&self) -> [u8; 32] {
         Self::model_context_route(&self.settings.config, self.settings.model.as_ref())
     }

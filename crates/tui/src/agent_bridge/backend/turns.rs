@@ -5,6 +5,7 @@ use crate::user_message::UserMessage;
 use hanafubuki_agent_app_server_protocol::payload::{
     SessionPromptResult, SessionShellParams, TurnIdentity,
 };
+use hanafubuki_agent_app_server_protocol::plan::{ImplementPlanParams, PlanTarget};
 use hanafubuki_agent_app_server_protocol::{
     method,
     payload::{SessionSteerParams, SessionSteerResult},
@@ -15,6 +16,13 @@ use hanafubuki_agent_session_types::{
 use std::sync::Arc;
 
 pub trait TurnBackend {
+    fn implement_plan(
+        &self,
+        request: hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+        target: PlanTarget,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted>;
+
     /// Starts a turn; its progress arrives as events.
     fn submit_turn(
         &self,
@@ -59,6 +67,45 @@ pub trait TurnBackend {
 }
 #[cfg(test)]
 impl TurnBackend for Local {
+    fn implement_plan(
+        &self,
+        request: hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+        target: PlanTarget,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted> {
+        Box::pin(async move {
+            match target {
+                PlanTarget::Current => {
+                    self.agent
+                        .submit_plan_implementation_with_sink(request, sink)
+                        .await
+                }
+                PlanTarget::Fresh => {
+                    let (session, text) = self
+                        .agent
+                        .create_plan_implementation_session(request)
+                        .await?;
+                    self.agent
+                        .submit_turn_with_sink(
+                            session.id,
+                            hanafubuki_agent::AgentTurnRequest {
+                                text,
+                                ..Default::default()
+                            },
+                            sink,
+                        )
+                        .await
+                        .map_err(|why| {
+                            format!(
+                                "session {} was created but implementation did not start: {why}",
+                                session.id
+                            )
+                        })
+                }
+            }
+        })
+    }
+
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
@@ -157,6 +204,36 @@ impl TurnBackend for Local {
     }
 }
 impl TurnBackend for Remote {
+    fn implement_plan(
+        &self,
+        request: hanafubuki_agent_session_types::AgentPlanImplementationRequest,
+        target: PlanTarget,
+        _sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, AgentTurnAccepted> {
+        Box::pin(async move {
+            let result = self
+                .service
+                .implement_plan(&ImplementPlanParams {
+                    session_id: self.peer_of(request.session_id)?,
+                    generation: request.generation.value(),
+                    revision: request.revision.value(),
+                    message_id: request.message_id.value(),
+                    target,
+                })
+                .await?;
+            Ok(AgentTurnAccepted {
+                session_id: self.local_id(result.session_id),
+                turn_id: AgentTurnId::new(
+                    result
+                        .turn_id
+                        .parse()
+                        .map_err(|_| "invalid turn id in server receipt")?,
+                ),
+                generation: AgentGeneration::new(result.generation),
+            })
+        })
+    }
+
     fn submit_turn(
         &self,
         session_id: AgentSessionId,

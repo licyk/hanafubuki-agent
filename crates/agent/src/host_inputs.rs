@@ -11,6 +11,7 @@ use hanafubuki_agent_kernel::{
 use super::DesktopAgentImageInput;
 
 /// A user message that starts a turn.
+#[derive(Default)]
 pub struct AgentTurnRequest {
     pub text: String,
     pub images: Vec<DesktopAgentImageInput>,

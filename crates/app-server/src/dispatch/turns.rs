@@ -116,6 +116,61 @@ impl AppServer {
         Ok((turn.id, turn.generation))
     }
 
+    pub(super) async fn implement_plan(
+        &mut self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        use hanafubuki_agent_app_server_protocol::plan::{
+            ImplementPlanParams, ImplementPlanResult, PlanTarget,
+        };
+        let params: ImplementPlanParams = decode(params)?;
+        let request = hanafubuki_agent::AgentPlanImplementationRequest {
+            session_id: self.known(params.session_id)?,
+            generation: hanafubuki_agent::AgentGeneration::new(params.generation),
+            revision: hanafubuki_agent::AgentRevision::new(params.revision),
+            message_id: hanafubuki_agent::AgentMessageId::new(params.message_id),
+        };
+        let accepted = match params.target {
+            PlanTarget::Current => self
+                .agent
+                .submit_plan_implementation_with_sink(request, self.sink())
+                .await
+                .map_err(RpcError::internal)?,
+            PlanTarget::Fresh => {
+                let (session, text) = self
+                    .agent
+                    .create_plan_implementation_session(request)
+                    .await
+                    .map_err(RpcError::internal)?;
+                self.hold(session.id);
+                self.agent
+                    .submit_turn_with_sink(
+                        session.id,
+                        AgentTurnRequest {
+                            text,
+                            ..Default::default()
+                        },
+                        self.sink(),
+                    )
+                    .await
+                    .map_err(|why| {
+                        let mut error = RpcError::internal(format!(
+                            "session {} was created but implementation did not start: {why}",
+                            session.id
+                        ));
+                        error.data = Some(serde_json::json!({"sessionId":session.id.value()}));
+                        error
+                    })?
+            }
+        };
+        self.status(accepted.session_id.value(), SessionStatus::Running);
+        to_value(ImplementPlanResult {
+            session_id: accepted.session_id.value(),
+            turn_id: accepted.turn_id.to_string(),
+            generation: accepted.generation.value(),
+        })
+    }
+
     pub(super) async fn prompt(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionPromptParams = decode(params)?;
         let session_id = self.known(params.session_id)?;

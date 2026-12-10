@@ -279,3 +279,9 @@ path = "crates/app-server/src/management.rs"
 type = "ManagementAction"
 category = "ipc-request"
 reason = "An authenticated client requests a typed management operation."
+
+[[types]]
+path = "crates/app-server-protocol/src/plan.rs"
+type = "ImplementPlanParams"
+category = "ipc-request"
+reason = "An explicit request to implement the identified final plan."

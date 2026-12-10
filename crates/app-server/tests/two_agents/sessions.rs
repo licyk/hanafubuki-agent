@@ -450,3 +450,51 @@ async fn interface_state_merges_marks_and_mentions_from_independent_connections(
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_fresh_implementation_claims_the_committed_plan_once() {
+    use hanafubuki_agent_app_server_protocol::plan::{ImplementPlanParams, PlanTarget};
+    let server = served(
+        "implement-plan",
+        &[
+            "<proposed_plan>\nTest the change.\n</proposed_plan>",
+            "Implemented.",
+        ],
+    )
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let source = client.create_session(Some("plan"), None).await.unwrap();
+    let mut events = client.subscribe().unwrap();
+    client.prompt(source, "Plan the change").await.unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let RemoteEvent::SessionEvent { event, .. } = events.recv().await.unwrap() {
+                if event["kind"]["type"] == "turn_completed" {
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let source_snapshot = client.snapshot(source).await.unwrap();
+    let request = ImplementPlanParams {
+        session_id: source,
+        generation: source_snapshot["generation"].as_u64().unwrap(),
+        revision: source_snapshot["revision"].as_u64().unwrap(),
+        message_id: source_snapshot["implementablePlan"].as_u64().unwrap(),
+        target: PlanTarget::Fresh,
+    };
+    let accepted = client.implement_plan(&request).await.unwrap();
+    assert_ne!(accepted.session_id, source);
+    assert_eq!(client.snapshot(source).await.unwrap()["mode"], "plan");
+    assert_eq!(
+        client.snapshot(accepted.session_id).await.unwrap()["mode"],
+        "default"
+    );
+    assert!(client.implement_plan(&request).await.is_err());
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

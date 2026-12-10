@@ -434,11 +434,11 @@ fn validate_turn_input(input: &crate::AgentTurnInput) -> Result<(), AgentError> 
 
 /// A plan implementation is admitted only for the exact completed Plan turn
 /// whose final answer holds the committed plan.
-fn validate_plan_implementation(
-    record: &SessionRecord,
+fn validate_plan_implementation<'a>(
+    record: &'a SessionRecord,
     session_id: AgentSessionId,
     request: &crate::AgentPlanImplementationRequest,
-) -> Result<(), AgentError> {
+) -> Result<&'a str, AgentError> {
     if request.session_id != session_id
         || record.status.generation != request.generation
         || record.status.revision != request.revision.value()
@@ -459,20 +459,51 @@ fn validate_plan_implementation(
     {
         return Err(AgentError::StaleRevision);
     }
-    let has_exact_plan = record.conversation.history.iter().rev().any(|item| {
-        matches!(
-            &item.content,
-            ConversationItem::AssistantMessage {
-                message_id,
-                proposed_plan: Some(AgentPlanBlock { text }),
-                ..
-            } if *message_id == request.message_id && !text.trim().is_empty()
-        )
-    });
-    if !has_exact_plan {
-        return Err(AgentError::InvalidInput(
+    record.plan_text(request.message_id).ok_or_else(|| {
+        AgentError::InvalidInput(
             "the selected final assistant message has no committed plan".to_string(),
-        ));
+        )
+    })
+}
+
+impl AgentService {
+    /// Claims this revision of a committed plan and creates an independent root
+    /// with the source's model, workspace, role, permission and sandbox.
+    pub fn create_plan_implementation_session(
+        &self,
+        request: crate::AgentPlanImplementationRequest,
+    ) -> Result<(AgentSessionRuntimeSnapshot, String), AgentError> {
+        let cell = self.session(request.session_id)?;
+        let mut guard = cell.lock_after_persistence_blocking()?;
+        let record = &mut *guard;
+        if record.status.disposing
+            || record
+                .runtime
+                .compaction
+                .as_ref()
+                .is_some_and(|c| !c.snapshot.status.is_terminal())
+        {
+            return Err(AgentError::SessionMutationNotConfirmed);
+        }
+        let text = validate_plan_implementation(record, request.session_id, &request)?.to_owned();
+        let mut config = record.settings.config.clone();
+        config.mode = crate::AgentSessionMode::Default;
+        let model = record.settings.model.clone();
+        let workspace = record.lineage.workspace.clone();
+        let mut runtime = SessionRuntime::idle();
+        runtime.permission_mode = record.runtime.permission_mode;
+        runtime.sandbox_mode = record.runtime.sandbox_mode;
+        let previous = record.rollback_state();
+        record.status.revision = record
+            .status
+            .revision
+            .checked_add(1)
+            .expect("agent session revision exhausted");
+        record.status.updated_at = now_millis();
+        let staged = StagedPersistence::commit(&cell, record, previous);
+        drop(guard);
+        self.persist_staged_blocking(staged)?;
+        let session = self.create_session_with_model(config, model, workspace, runtime)?;
+        Ok((session, format!("Implement the following plan.\n\n{text}")))
     }
-    Ok(())
 }

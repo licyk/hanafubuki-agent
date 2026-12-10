@@ -248,6 +248,25 @@ async fn implementing_an_exact_plan_atomically_switches_to_default_and_starts_th
         assert_eq!(stale, Err(AgentError::StaleRevision));
         assert_eq!(test_session_view(&service, session.id).unwrap(), planned);
     }
+    let (fresh, opener) = service
+        .create_plan_implementation_session(exact_request)
+        .unwrap();
+    assert!(opener.contains("Apply the change"));
+    assert_eq!(
+        fresh.mode,
+        hanafubuki_agent_kernel::AgentSessionMode::Default
+    );
+    assert!(fresh.parent_session_id.is_none());
+    assert!(service.test_model_context(fresh.id).unwrap().is_empty());
+    assert!(matches!(
+        service.create_plan_implementation_session(exact_request),
+        Err(AgentError::StaleRevision)
+    ));
+    let planned = test_session_view(&service, session.id).unwrap();
+    assert_eq!(
+        planned.mode,
+        hanafubuki_agent_kernel::AgentSessionMode::Plan
+    );
     let accepted = service
         .submit_plan_implementation_with_sink(
             AgentPlanImplementationRequest {

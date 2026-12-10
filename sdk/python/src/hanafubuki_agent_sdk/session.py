@@ -25,6 +25,21 @@ class Session:
         self.id = session_id
         self._through = 0
 
+    def implement_plan(
+        self, generation: int, revision: int, message_id: int, *, fresh: bool = False
+    ) -> Dict[str, Any]:
+        """Start implementing the committed proposal and return the target session and turn."""
+        return self._agent.call(
+            "session/implement-plan",
+            {
+                "sessionId": self.id,
+                "generation": generation,
+                "revision": revision,
+                "messageId": message_id,
+                "target": "fresh" if fresh else "current",
+            },
+        )
+
     def run(self, text: str, timeout: float = 1800.0) -> Turn:
         """Sends ``text`` and waits for the turn to finish."""
         events = list(self.run_streamed(text, timeout=timeout))

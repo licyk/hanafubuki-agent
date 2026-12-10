@@ -544,6 +544,8 @@ impl AgentSessionRuntimeSnapshot {
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionRuntimeSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementable_plan: Option<AgentMessageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_selection: Option<AgentSelectedModel>,
     pub id: AgentSessionId,
     pub forked_from_session_id: Option<AgentSessionId>,

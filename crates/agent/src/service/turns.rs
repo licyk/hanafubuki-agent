@@ -151,6 +151,23 @@ impl AgentApplicationService {
         .await?
     }
 
+    pub async fn create_plan_implementation_session(
+        &self,
+        request: AgentPlanImplementationRequest,
+    ) -> Result<(crate::AgentSessionRuntimeSnapshot, String), String> {
+        self.activate_provider_session(request.session_id).await?;
+        let core = self.core.clone();
+        hanafubuki_agent_foundation::blocking::run_blocking_operation(
+            self.blocking.as_ref(),
+            "create plan implementation session",
+            move || {
+                core.create_plan_implementation_session(request)
+                    .map_err(|error| error.to_string())
+            },
+        )
+        .await?
+    }
+
     pub async fn submit_plan_implementation_with_sink(
         &self,
         request: AgentPlanImplementationRequest,

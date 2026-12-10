@@ -13,6 +13,16 @@ pub(in crate::service) fn snapshot(
     let active_activities = record.runtime.activities.active_snapshots();
     let recent_activities = record.runtime.activities.recent_snapshots();
     AgentSessionRuntimeSnapshot {
+        implementable_plan: record
+            .runtime
+            .turn
+            .as_ref()
+            .filter(|turn| {
+                record.settings.config.mode == crate::AgentSessionMode::Plan
+                    && turn.phase == crate::AgentTurnPhase::Completed
+            })
+            .and_then(|turn| turn.final_answer_message_id)
+            .filter(|id| record.plan_text(*id).is_some()),
         pending_selection: record.settings.selected_override(),
         id: session_id,
         forked_from_session_id: record.forked_from_session_id,
@@ -91,6 +101,7 @@ pub(in crate::service) fn persisted_runtime_snapshot(
         .collect::<Vec<_>>();
     recent_activities.reverse();
     AgentSessionRuntimeSnapshot {
+        implementable_plan: None,
         pending_selection: None,
         id: runtime.id,
         forked_from_session_id: runtime.forked_from_session_id,

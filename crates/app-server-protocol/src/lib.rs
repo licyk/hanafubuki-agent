@@ -21,6 +21,7 @@ pub mod input;
 pub mod maintenance;
 pub mod method;
 pub mod payload;
+pub mod plan;
 pub mod settings;
 
 pub use error::RpcError;

@@ -278,6 +278,7 @@ impl AppServer {
                 Some(shutdown),
                 method::METHOD_SESSION_CREATE
                 | method::METHOD_SESSION_PROMPT
+                | method::METHOD_SESSION_IMPLEMENT_PLAN
                 | method::METHOD_SIDE_CREATE,
             ) => Some(
                 shutdown
@@ -307,6 +308,7 @@ impl AppServer {
             method::METHOD_SESSION_CREATE => self.create_session(params).await,
             method::METHOD_INPUT_LIST => self.input_receipts(params),
             method::METHOD_INPUT_RELEASE => self.release_input(params),
+            method::METHOD_SESSION_IMPLEMENT_PLAN => self.implement_plan(params).await,
             method::METHOD_SESSION_PROMPT => self.prompt(params).await,
             method::METHOD_SESSION_STEER => self.steer(params).await,
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,

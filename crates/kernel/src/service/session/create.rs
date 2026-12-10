@@ -10,7 +10,12 @@ impl AgentService {
             .default_model
             .clone()
             .ok_or_else(|| AgentError::InvalidInput("no default model provider".to_string()))?;
-        self.create_session_with_model(config, model, crate::AgentSessionWorkspace::default())
+        self.create_session_with_model(
+            config,
+            model,
+            crate::AgentSessionWorkspace::default(),
+            SessionRuntime::idle(),
+        )
     }
 
     /// Creates a session over a configured provider in `workspace`; the
@@ -48,7 +53,7 @@ impl AgentService {
             &config.model,
         );
         config.set_context_window(window);
-        self.create_session_with_model(config, model, workspace)
+        self.create_session_with_model(config, model, workspace, SessionRuntime::idle())
     }
 
     pub fn create_unconfigured_session(
@@ -61,7 +66,12 @@ impl AgentService {
                 "an unconfigured Agent session cannot contain a model".to_string(),
             ));
         }
-        self.create_session_with_model(config, Arc::new(UnavailableRecoveredModel), workspace)
+        self.create_session_with_model(
+            config,
+            Arc::new(UnavailableRecoveredModel),
+            workspace,
+            SessionRuntime::idle(),
+        )
     }
 
     /// Restores durable sessions without replaying any interrupted operation.
@@ -70,11 +80,12 @@ impl AgentService {
     /// as empty registries. An active turn becomes terminal `Interrupted`, and
     /// each committed tool call without a committed output receives a durable
     /// synthetic error output so a later sampling request cannot replay it.
-    pub(super) fn create_session_with_model(
+    pub(in crate::service) fn create_session_with_model(
         &self,
         mut config: AgentSessionConfig,
         model: Arc<dyn ModelPort>,
         workspace: crate::AgentSessionWorkspace,
+        runtime: SessionRuntime,
     ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(AgentError::ShuttingDown);
@@ -131,7 +142,7 @@ impl AgentService {
                 next_message_id: 1,
             },
             journal: SessionJournal::empty(),
-            runtime: SessionRuntime::idle(),
+            runtime,
         };
         let cell = self.inner.sessions.insert(record, &self.inner.accepting)?;
         if let Err(error) = self.persist_current_conversation(&cell, true) {
