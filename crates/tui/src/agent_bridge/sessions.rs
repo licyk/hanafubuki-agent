@@ -145,6 +145,7 @@ pub(crate) enum SessionReply {
         /// platform's default.
         sandbox: AgentSandboxMode,
         /// Whether this machine can give a sandbox.
+        windows_setup: bool,
         sandbox_available: bool,
         sandbox_reason: Option<String>,
     },

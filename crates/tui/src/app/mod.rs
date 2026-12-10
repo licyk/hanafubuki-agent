@@ -127,13 +127,14 @@ pub(crate) struct App {
 impl App {
     /// The app over `chat_widget`, which must have been made for `mode`.
     pub(crate) fn new(
-        chat_widget: ChatWidget,
+        mut chat_widget: ChatWidget,
         bridge: AgentBridge,
         app_event_tx: AppEventSender,
         mode: TranscriptMode,
         render_mode: HistoryRenderMode,
         tui_state: TuiState,
     ) -> Self {
+        chat_widget.set_windows_setup(bridge.windows_setup());
         Self {
             chat_widget,
             bridge,
@@ -246,8 +247,17 @@ impl App {
                 }
             }
             AppEvent::AgentReply(reply) => {
+                let connected = matches!(
+                    reply,
+                    crate::agent_bridge::AgentReply::RemoteConnected { .. }
+                );
                 if let Some(update) = self.bridge.reply(reply) {
                     self.show_update(update);
+                }
+                if connected {
+                    self.chat_widget
+                        .set_windows_setup(self.bridge.windows_setup());
+                    self.file_search.clear();
                 }
                 self.queue_settings_page_check();
             }

@@ -121,6 +121,12 @@ impl Remote {
 pub(crate) const REMOTE_ID_BASE: u64 = 1_000_000_000;
 
 impl AgentBackend for Remote {
+    fn windows_setup(&self) -> bool {
+        self.service
+            .server()
+            .is_some_and(|peer| peer.platform == "windows")
+    }
+
     fn is_remote(&self) -> bool {
         true
     }

@@ -218,7 +218,8 @@ fn a_prefix_is_a_case_insensitive_subsequence_of_an_enabled_command() {
     assert!(!has_prefix("zz", &[]));
     assert!(!has_prefix("rsm", &["resume", "rename"]));
     assert!(!has_prefix("qu", &["exit"]));
-    assert_eq!(has_prefix("setup-default", &[]), cfg!(windows));
+    assert!(has_prefix("setup-default", &[]));
+    assert!(!has_prefix("setup-default", &["setup-default-sandbox"]));
 }
 
 /// The chat and what it sent, for the commands' own tests too.

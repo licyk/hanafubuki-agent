@@ -45,6 +45,8 @@ pub struct ClientCapabilities {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
+    #[serde(default)]
+    pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<ServerInstance>,
     pub server_info: ServerInfo,
@@ -57,7 +59,6 @@ pub struct InitializeResult {
 pub struct ServerInstance {
     pub id: String,
     pub pid: u32,
-    pub platform: String,
 }
 
 /// The server's own name and version.
@@ -283,6 +284,8 @@ pub struct SessionPermissionModesResult {
     /// The session's own sandbox mode, when it set one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox_override: Option<String>,
+    #[serde(default)]
+    pub windows_setup: bool,
     pub sandbox_available: bool,
     /// Why the sandbox is unavailable, when it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]

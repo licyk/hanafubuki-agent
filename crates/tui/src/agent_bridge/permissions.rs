@@ -73,6 +73,10 @@ impl RecentDenials {
 }
 
 impl AgentBridge {
+    pub(crate) fn windows_setup(&self) -> bool {
+        self.backend.windows_setup()
+    }
+
     /// Reads the session's own modes from the Agent that runs it, so the next
     /// session the interface creates keeps them. Only what the session set is
     /// carried: the Agent's configured mode is already the next session's.
@@ -167,6 +171,7 @@ impl AgentBridge {
                     .ok_or_else(|| format!("`{}` is not a permission mode", modes.configured))?,
                 sandbox: sandbox(&modes.sandbox)
                     .ok_or_else(|| format!("`{}` is not a sandbox mode", modes.sandbox))?,
+                windows_setup: modes.windows_setup,
                 sandbox_available: modes.sandbox_available,
                 sandbox_reason: modes.sandbox_reason,
             })
@@ -175,8 +180,17 @@ impl AgentBridge {
     }
 
     pub(super) fn setup_windows_sandbox(&self) {
-        self.spawn_session_call("setup-default-sandbox", move |agent| async move {
-            agent.setup_default_windows_sandbox().await?;
+        let backend = self.backend.clone();
+        self.spawn_session_call("setup-default-sandbox", move |_| async move {
+            backend
+                .settings_action(hanafubuki_agent::SettingsActionRequest {
+                    collection: "sandboxMaintenance".into(),
+                    record: Some("system".into()),
+                    action: "setup".into(),
+                    expected_revision: None,
+                    values: Default::default(),
+                })
+                .await?;
             Ok(SessionReply::WindowsSandboxReady)
         });
     }

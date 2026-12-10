@@ -49,6 +49,7 @@ fn what_permissions_reports_crosses_with_the_sandbox_override_alone_absent() {
         configured: "manual".to_string(),
         sandbox: "full-access".to_string(),
         sandbox_override: Some("full-access".to_string()),
+        windows_setup: true,
         sandbox_available: true,
         sandbox_reason: None,
     };
@@ -59,6 +60,7 @@ fn what_permissions_reports_crosses_with_the_sandbox_override_alone_absent() {
             "configured": "manual",
             "sandbox": "full-access",
             "sandboxOverride": "full-access",
+            "windowsSetup":true,
             "sandboxAvailable": true,
         }),
         "a reason nobody gave is not written"
@@ -70,6 +72,7 @@ fn what_permissions_reports_crosses_with_the_sandbox_override_alone_absent() {
         configured: "manual".to_string(),
         sandbox: "read-only".to_string(),
         sandbox_override: None,
+        windows_setup: true,
         sandbox_available: false,
         sandbox_reason: Some("no sandbox on this machine".to_string()),
     };

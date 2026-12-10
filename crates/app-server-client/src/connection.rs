@@ -286,6 +286,7 @@ async fn initialize(
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
     Ok(ServerInfo {
         instance: initialized.instance,
+        platform: initialized.platform,
         name: initialized.server_info.name,
         version: initialized.server_info.version,
     })

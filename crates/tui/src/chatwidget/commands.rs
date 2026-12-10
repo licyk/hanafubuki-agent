@@ -138,6 +138,10 @@ impl ChatWidget {
 
     /// The views of commands that panicked since the last look (drawing
     /// them, or handling a key): those commands are turned off.
+    pub(crate) fn set_windows_setup(&mut self, supported: bool) {
+        self.bottom_pane.set_windows_setup(supported);
+    }
+
     pub(crate) fn reap_failed_views(&mut self) {
         for failure in self.bottom_pane.take_view_failures() {
             self.command_failed(failure.command, &failure.message);

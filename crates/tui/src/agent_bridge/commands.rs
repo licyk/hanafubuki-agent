@@ -220,8 +220,9 @@ impl AgentBridge {
             }
             AgentCommand::Context => {
                 let session = self.current()?;
-                self.spawn(move |agent| async move {
-                    let context = agent
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    let context = backend
                         .session_context(session.id)
                         .await
                         .map_err(|error| format!("the context was not read: {error}"))?;

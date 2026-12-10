@@ -192,14 +192,6 @@ impl fmt::Debug for CommandSpec {
     }
 }
 
-/// The commands this platform leaves out of the popup: the Windows
-/// sandbox's setup elsewhere. Typed, they still run and say so.
-pub(crate) const HIDDEN_HERE: &[&str] = if cfg!(windows) {
-    &[]
-} else {
-    &["setup-default-sandbox"]
-};
-
 /// The command named or aliased exactly `name`.
 pub(crate) fn find(name: &str) -> Option<&'static CommandSpec> {
     COMMANDS
@@ -214,7 +206,7 @@ pub(crate) fn has_prefix(name: &str, disabled: &[&str]) -> bool {
     let name = name.to_lowercase();
     COMMANDS
         .into_iter()
-        .filter(|command| !disabled.contains(&command.name) && !HIDDEN_HERE.contains(&command.name))
+        .filter(|command| !disabled.contains(&command.name))
         .flat_map(CommandSpec::names)
         .any(|known| {
             let mut characters = known.chars();

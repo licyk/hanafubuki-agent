@@ -252,6 +252,7 @@ impl AppServer {
             method::METHOD_SESSION_EXPORT
             | method::METHOD_SESSION_EXPORT_PATH
             | method::METHOD_SESSION_LAST_ANSWER
+            | method::METHOD_SESSION_CONTEXT
             | method::METHOD_SESSION_COMPRESSION => {
                 self.read_transcript_command(method, params).await
             }
@@ -385,11 +386,11 @@ impl AppServer {
         }
         self.capabilities = params.capabilities;
         to_value(InitializeResult {
+            platform: std::env::consts::OS.into(),
             instance: self.instance_id.clone().map(|id| {
                 hanafubuki_agent_app_server_protocol::payload::ServerInstance {
                     id,
                     pid: std::process::id(),
-                    platform: std::env::consts::OS.into(),
                 }
             }),
             server_info: self.options.server.clone(),

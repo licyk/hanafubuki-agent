@@ -132,6 +132,7 @@ pub(crate) struct ChatComposer {
     mention_catalog_requested: bool,
     mention_usage: HashMap<String, usize>,
     /// The commands turned off after they panicked.
+    windows_setup: bool,
     disabled_commands: Vec<&'static str>,
     /// In a second conversation (a side conversation, a subagent shown):
     /// the only commands it runs.
@@ -200,6 +201,7 @@ impl ChatComposer {
             mention_catalog: Default::default(),
             mention_catalog_requested: false,
             mention_usage: HashMap::new(),
+            windows_setup: cfg!(windows),
             disabled_commands: Vec::new(),
             command_scope: None,
             history_search: None,

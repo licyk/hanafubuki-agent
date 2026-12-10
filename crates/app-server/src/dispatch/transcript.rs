@@ -21,6 +21,9 @@ impl AppServer {
             method::METHOD_SESSION_LAST_ANSWER => {
                 to_value(self.agent.last_assistant_answer(id).map_err(read)?)
             }
+            method::METHOD_SESSION_CONTEXT => {
+                to_value(self.agent.session_context(id).await.map_err(read)?)
+            }
             method::METHOD_SESSION_COMPRESSION => {
                 to_value(self.agent.compression_status(id).map_err(read)?)
             }

@@ -27,6 +27,10 @@ impl Local {
 }
 
 impl AgentBackend for Local {
+    fn windows_setup(&self) -> bool {
+        cfg!(windows)
+    }
+
     fn is_remote(&self) -> bool {
         false
     }

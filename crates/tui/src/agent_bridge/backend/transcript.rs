@@ -6,6 +6,10 @@ use hanafubuki_agent_app_server_protocol::{
 };
 use std::path::PathBuf;
 pub trait TranscriptBackend {
+    fn session_context(
+        &self,
+        id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext>;
     fn export_text(&self, id: AgentSessionId) -> BackendFuture<'_, String>;
     fn export_path(&self, id: AgentSessionId) -> BackendFuture<'_, PathBuf>;
     fn export_file(&self, id: AgentSessionId, path: PathBuf) -> BackendFuture<'_, PathBuf>;
@@ -14,6 +18,17 @@ pub trait TranscriptBackend {
     fn compression(&self, id: AgentSessionId) -> BackendFuture<'_, Option<AgentCompressionStatus>>;
 }
 impl TranscriptBackend for Local {
+    fn session_context(
+        &self,
+        id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext> {
+        Box::pin(async move {
+            self.agent
+                .session_context(id)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
     fn export_text(&self, id: AgentSessionId) -> BackendFuture<'_, String> {
         Box::pin(async move {
             self.agent
@@ -58,6 +73,21 @@ impl TranscriptBackend for Local {
     }
 }
 impl TranscriptBackend for Remote {
+    fn session_context(
+        &self,
+        id: AgentSessionId,
+    ) -> BackendFuture<'_, hanafubuki_agent::AgentSessionContext> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    method::METHOD_SESSION_CONTEXT,
+                    &SessionIdParams {
+                        session_id: self.peer_of(id)?,
+                    },
+                )
+                .await
+        })
+    }
     fn export_text(&self, id: AgentSessionId) -> BackendFuture<'_, String> {
         Box::pin(async move {
             self.service

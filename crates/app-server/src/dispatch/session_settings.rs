@@ -158,6 +158,7 @@ impl AppServer {
         let name =
             |value: serde_json::Value| value.as_str().map(str::to_string).unwrap_or_default();
         to_value(SessionPermissionModesResult {
+            windows_setup: cfg!(windows),
             permission: permission
                 .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
             configured: name(

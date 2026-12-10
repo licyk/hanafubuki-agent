@@ -18,14 +18,8 @@ pub(super) static SETUP_DEFAULT_SANDBOX: CommandSpec = CommandSpec {
 };
 
 fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
-    if !cfg!(windows) {
-        return context.add_to_history(history_cell::new_info_event(
-            "/setup-default-sandbox is for Windows; the sandbox here needs no setup.".into(),
-            None,
-        ));
-    }
     context.add_to_history(history_cell::new_info_event(
-        "Setting up the Windows sandbox; approve the Windows administrator prompt to continue."
+        "Requesting Windows sandbox setup on the server. Approve its administrator prompt to continue."
             .into(),
         Some("The configuration is saved only after setup succeeds.".into()),
     ));

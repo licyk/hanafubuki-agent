@@ -67,7 +67,7 @@ fn quit_hidden_in_empty_filter_but_shown_for_prefix() {
 
 #[test]
 fn the_unfiltered_list_is_the_registry_in_order() {
-    let mut expected = vec![
+    let expected = vec![
         "advisor",
         "advisor-off",
         "advisor-manual",
@@ -129,8 +129,6 @@ fn the_unfiltered_list_is_the_registry_in_order() {
         "clear",
         "exit",
     ];
-    // The Windows sandbox's setup is listed on Windows only.
-    expected.retain(|name| cfg!(windows) || *name != "setup-default-sandbox");
     assert_eq!(filtered("/"), expected);
 }
 

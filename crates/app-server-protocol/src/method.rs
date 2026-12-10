@@ -134,3 +134,5 @@ pub const NOTIFICATIONS: &[&str] = &[
 pub const REQUESTS_FROM_SERVER: &[&str] = &[METHOD_APPROVAL_REQUEST, METHOD_QUESTION_ASK];
 
 pub const METHOD_DIAGNOSTICS_WARNINGS: &str = "diagnostics/warnings";
+
+pub const METHOD_SESSION_CONTEXT: &str = "session/context";

@@ -122,12 +122,14 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
             session,
             configured,
             sandbox,
+            windows_setup,
             sandbox_available,
             sandbox_reason,
         } => show_presets(
             context,
             session.unwrap_or(configured),
             sandbox,
+            windows_setup,
             sandbox_available,
             sandbox_reason,
         ),
@@ -171,6 +173,7 @@ fn show_presets(
     context: &mut CommandContext<'_>,
     mode: AgentPermissionMode,
     sandbox: AgentSandboxMode,
+    windows_setup: bool,
     sandbox_available: bool,
     sandbox_reason: Option<String>,
 ) {
@@ -201,7 +204,7 @@ fn show_presets(
             }
         })
         .collect();
-    if cfg!(windows) && !sandbox_available {
+    if windows_setup && !sandbox_available {
         items.push(SelectionItem {
             name: "Set up Windows sandbox".into(),
             description: Some(

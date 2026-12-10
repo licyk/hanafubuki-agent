@@ -72,6 +72,7 @@ pub(crate) fn permission_result(
     use hanafubuki_agent_app_server_protocol::payload::SessionPermissionModesResult;
     let name = |value: serde_json::Value| value.as_str().map(str::to_string).unwrap_or_default();
     SessionPermissionModesResult {
+        windows_setup: cfg!(windows),
         permission: permission
             .map(|mode| name(serde_json::to_value(mode).unwrap_or(serde_json::Value::Null))),
         configured: name(serde_json::to_value(configured).unwrap_or(serde_json::Value::Null)),
@@ -132,6 +133,7 @@ pub trait AgentBackend:
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.
     fn is_remote(&self) -> bool;
+    fn windows_setup(&self) -> bool;
 
     /// The session number the model can use in a thread reference.
     fn thread_id(&self, session: AgentSessionId) -> Result<u64, String> {

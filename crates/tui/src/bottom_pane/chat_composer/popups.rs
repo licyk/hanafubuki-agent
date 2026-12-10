@@ -25,6 +25,10 @@ impl ChatComposer {
         !matches!(self.active_popup, ActivePopup::None) || self.history_search_active()
     }
 
+    pub(crate) fn set_windows_setup(&mut self, supported: bool) {
+        self.windows_setup = supported;
+    }
+
     /// Turns `/name` off: the popup leaves it out, and typing it says so.
     pub(crate) fn disable_command(&mut self, name: &'static str) {
         if !self.disabled_commands.contains(&name) {
@@ -51,6 +55,9 @@ impl ChatComposer {
     /// outside the scope.
     fn hidden_commands(&self) -> Vec<&'static str> {
         let mut hidden = self.disabled_commands.clone();
+        if !self.windows_setup {
+            hidden.push("setup-default-sandbox");
+        }
         if let Some(scope) = self.command_scope {
             hidden.extend(
                 commands::COMMANDS
@@ -248,7 +255,7 @@ impl ChatComposer {
         if name.is_empty() {
             return rest_after_name.is_empty();
         }
-        commands::has_prefix(name, &self.disabled_commands)
+        commands::has_prefix(name, &self.hidden_commands())
     }
 
     /// Synchronize `self.command_popup` with the current text in the
