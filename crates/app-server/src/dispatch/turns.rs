@@ -20,6 +20,58 @@ impl AppServer {
                 })
             })
             .transpose()?;
+        let agent = self.agent.clone();
+        let sink = self.sink();
+        self.spawn_work(id, async move {
+            let result = match turn {
+                Some(turn) => agent
+                    .run_user_shell_command_in_turn(turn, params.command, sink)
+                    .await
+                    .map(|()| turn),
+                None => {
+                    agent
+                        .submit_user_shell_command_with_sink(session_id, params.command, sink)
+                        .await
+                }
+            };
+            result.map_err(RpcError::internal).and_then(|receipt| {
+                to_value(SessionPromptResult {
+                    turn_id: receipt.turn_id.to_string(),
+                    generation: receipt.generation.value(),
+                })
+            })
+        })
+    }
+
+    pub(super) fn compact(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::VersionedSessionParams =
+            decode(params)?;
+        let session = self.known(params.session_id)?;
+        let agent = self.agent.clone();
+        let sink = self.sink();
+        self.spawn_work(id, async move {
+            let result = agent
+                .compact_session_with_sink(
+                    session,
+                    hanafubuki_agent::AgentGeneration::new(params.expected.generation),
+                    hanafubuki_agent::AgentRevision::new(params.expected.revision),
+                    sink,
+                )
+                .await
+                .map_err(|error| RpcError::internal(error.to_string()))?;
+            to_value(result)
+        })
+    }
+
+    pub(super) fn spawn_work(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        work: impl std::future::Future<Output = Result<Value, RpcError>> + Send + 'static,
+    ) -> Result<(), RpcError> {
         let admission = self
             .shutdown
             .as_ref()
@@ -32,31 +84,13 @@ impl AppServer {
             .outbound
             .clone()
             .ok_or_else(|| RpcError::internal("the connection is closed"))?;
-        let agent = self.agent.clone();
-        let sink = self.sink();
         tokio::spawn(async move {
             let _admission = admission;
-            let result = match turn {
-                Some(turn) => agent
-                    .run_user_shell_command_in_turn(turn, params.command, sink)
-                    .await
-                    .map(|()| turn),
-                None => {
-                    agent
-                        .submit_user_shell_command_with_sink(session_id, params.command, sink)
-                        .await
-                }
-            };
-            let reply = match result.map_err(RpcError::internal).and_then(|receipt| {
-                to_value(SessionPromptResult {
-                    turn_id: receipt.turn_id.to_string(),
-                    generation: receipt.generation.value(),
-                })
-            }) {
-                Ok(value) => Frame::response(id, value),
+            let frame = match work.await {
+                Ok(result) => Frame::response(id, result),
                 Err(error) => Frame::error(id, error),
             };
-            let _ = outbound.send(reply);
+            let _ = outbound.send(frame);
         });
         Ok(())
     }

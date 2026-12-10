@@ -166,15 +166,25 @@ impl AppServer {
             self.query(id, method, params);
             return;
         }
-        if method == method::METHOD_SESSION_SHELL {
-            if let Err(error) = self.shell(id.clone(), params) {
-                if let Some(outbound) = &self.outbound {
-                    let _ = outbound.send(Frame::error(id, error));
-                }
+        let answer = match method.as_str() {
+            method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
+            method::METHOD_SESSION_COMPACT => self.compact(id.clone(), params),
+            _ => {
+                let answer = self.call(&method, params).await;
+                self.respond(id, answer);
+                return;
             }
-            return;
+        };
+        if let Err(error) = answer {
+            self.respond(id, Err(error));
         }
-        let answer = self.call(&method, params).await;
+    }
+
+    fn respond(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        answer: Result<Value, RpcError>,
+    ) {
         let frame = match answer {
             Ok(result) => Frame::response(id, result),
             Err(error) => Frame::error(id, error),

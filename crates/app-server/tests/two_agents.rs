@@ -844,3 +844,63 @@ async fn the_client_receives_the_browser_redirect_and_the_server_finishes_oauth(
     shutdown_service(server.service).await;
     fixture.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manual_compaction_reads_the_prompt_file_from_the_server_workspace() {
+    use hanafubuki_agent::{
+        AgentCompactionOutcome, AgentCompactionStatus, SettingChange, SettingWriteOp, SettingsWrite,
+    };
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{FsRootsResult, SessionVersion, VersionedSessionParams},
+    };
+    let server = served(
+        "app-server-manual-compaction",
+        &["The answer is recorded.", "Summary of the remote work."],
+    )
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let session = client.create_session(None, None).await.unwrap();
+    drive(&client, session, "Begin a conversation.").await;
+    let roots: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(session)).await.unwrap()).unwrap();
+    let text = "Preserve the server's open tasks";
+    std::fs::write(Path::new(&roots.roots[0]).join("summary.md"), text).unwrap();
+    client
+        .settings_write(
+            serde_json::to_value(SettingsWrite {
+                changes: vec![SettingChange {
+                    key: "compaction.promptFile".into(),
+                    op: SettingWriteOp::Set("summary.md".into()),
+                }],
+            })
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let read = &client.resume(session).await.unwrap()["snapshot"];
+    let params = VersionedSessionParams {
+        session_id: session,
+        expected: SessionVersion {
+            generation: read["generation"].as_u64().unwrap(),
+            revision: read["revision"].as_u64().unwrap(),
+        },
+    };
+    let outcome: AgentCompactionOutcome = client
+        .request(method::METHOD_SESSION_COMPACT, &params)
+        .await
+        .unwrap();
+    assert_eq!(outcome.compaction.status, AgentCompactionStatus::Completed);
+    let body: serde_json::Value = {
+        let requests = server._model.requests.lock().unwrap();
+        serde_json::from_slice(&requests.last().unwrap().body).unwrap()
+    };
+    assert_eq!(
+        body["input"].as_array().unwrap().last().unwrap()["content"][0]["text"],
+        text
+    );
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

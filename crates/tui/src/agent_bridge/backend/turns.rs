@@ -40,6 +40,14 @@ pub trait TurnBackend {
         generation: AgentGeneration,
     ) -> BackendFuture<'_, ()>;
 
+    fn compact(
+        &self,
+        session_id: AgentSessionId,
+        generation: AgentGeneration,
+        revision: hanafubuki_agent::AgentRevision,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, ()>;
+
     fn shell(
         &self,
         session_id: AgentSessionId,
@@ -106,6 +114,22 @@ impl TurnBackend for Local {
                 .await
                 .map(|_| ())
                 .map_err(|error| error.to_string())
+        })
+    }
+
+    fn compact(
+        &self,
+        session_id: AgentSessionId,
+        generation: AgentGeneration,
+        revision: hanafubuki_agent::AgentRevision,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            self.agent
+                .compact_session_with_sink(session_id, generation, revision, sink)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         })
     }
 
@@ -215,6 +239,34 @@ impl TurnBackend for Remote {
             generation: generation.value(),
         };
         Box::pin(async move { self.service.cancel_turn(peer?, Some(turn)).await })
+    }
+
+    fn compact(
+        &self,
+        session_id: AgentSessionId,
+        generation: AgentGeneration,
+        revision: hanafubuki_agent::AgentRevision,
+        _sink: Arc<dyn AgentEventSink>,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            use hanafubuki_agent_app_server_protocol::payload::{
+                SessionVersion, VersionedSessionParams,
+            };
+            let params = VersionedSessionParams {
+                session_id: self.peer_of(session_id)?,
+                expected: SessionVersion {
+                    generation: generation.value(),
+                    revision: revision.value(),
+                },
+            };
+            self.service
+                .request::<_, hanafubuki_agent::AgentCompactionOutcome>(
+                    method::METHOD_SESSION_COMPACT,
+                    &params,
+                )
+                .await
+                .map(|_| ())
+        })
     }
 
     fn shell(

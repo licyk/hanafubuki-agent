@@ -160,7 +160,14 @@ pub struct SessionForkResult {
     pub restored_prompt: Option<String>,
 }
 
-/// `session/set-model`: the model the session runs, on its own Provider.
+/// A session mutation made against the version the caller observed.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionedSessionParams {
+    pub session_id: u64,
+    pub expected: SessionVersion,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionVersion {

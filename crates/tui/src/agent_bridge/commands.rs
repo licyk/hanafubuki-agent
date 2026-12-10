@@ -82,14 +82,10 @@ impl AgentBridge {
             AgentCommand::Compact => {
                 let session = self.current()?;
                 let sink = self.sink();
-                self.spawn(move |agent| async move {
-                    agent
-                        .compact_session_with_sink(
-                            session.id,
-                            session.generation,
-                            session.revision,
-                            sink,
-                        )
+                let backend = self.backend.clone();
+                self.spawn(move |_| async move {
+                    backend
+                        .compact(session.id, session.generation, session.revision, sink)
                         .await
                         .map_err(|error| format!("the conversation was not compacted: {error}"))?;
                     // The install's event showed it, as every install's does.
