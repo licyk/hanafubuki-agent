@@ -1,3 +1,5 @@
+// Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).
+
 use super::FileTarget;
 impl FileTarget {
     pub(crate) fn link(destination: &str) -> Option<Self> {

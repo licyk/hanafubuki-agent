@@ -20,7 +20,10 @@ Third-party notices
     lives in `crates/agent/src/image_file.rs` (57a808a392).
   - The warning categories and diagnostics formerly collected by the terminal
     now live in `crates/agent/src/service/warnings.rs`
-    and `crates/foundation/src/diagnostic.rs` (57a808a392).
+    and `crates/foundation/src/diagnostic.rs` (57a808a392). The transcript's
+    file-link parser and tests now live in `crates/foundation/src/file_links.rs`
+    and `file_links/tests.rs` (57a808a392). The server's file reference
+    projection lives in `crates/agent/src/service/file_references.rs` (cf3ff1530d82).
   - The memory read, extraction and consolidation prompts and local memory
     tools in `crates/memory/src/retrieval`, `crates/agent/src/memory/prompts`
     and `crates/memory/src/prompts` are adapted

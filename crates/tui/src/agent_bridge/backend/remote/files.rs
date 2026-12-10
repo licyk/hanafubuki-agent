@@ -66,3 +66,34 @@ pub(super) async fn list_directories(
         .map(|entry| std::path::PathBuf::from(entry.path))
         .collect())
 }
+
+pub(super) async fn document_changes(
+    service: std::sync::Arc<RemoteAgentService>,
+    peer: Option<u64>,
+    path: std::path::PathBuf,
+    watch_id: String,
+) -> Result<tokio::sync::watch::Receiver<()>, String> {
+    let mut events = service.subscribe()?;
+    service
+        .watch(peer, &path.to_string_lossy(), &watch_id)
+        .await?;
+    let (changed, changes) = tokio::sync::watch::channel(());
+    tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                _ = changed.closed() => {
+                    let _ = service.unwatch(&watch_id).await;
+                    return;
+                }
+                event = events.recv() => match event {
+                    Ok(hanafubuki_agent::RemoteEvent::FsChanged { watch_id:id,.. }) if id == watch_id => {changed.send_replace(());}
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {changed.send_replace(());}
+                    Ok(hanafubuki_agent::RemoteEvent::ConnectionLost{..} | hanafubuki_agent::RemoteEvent::ServerShutdown{..})
+                        | Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                    Ok(_) => {}
+                }
+            }
+        }
+    });
+    Ok(changes)
+}

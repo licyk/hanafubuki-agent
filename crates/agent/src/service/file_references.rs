@@ -1,3 +1,5 @@
+// Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).
+
 //! Workspace files mentioned by transcript items, resolved on the machine that owns the session.
 use crate::{AgentApplicationService, AgentRevision, AgentTranscriptPageRequest, ConversationItem};
 use hanafubuki_agent_foundation::file_links::{document_link, FileLocation};
