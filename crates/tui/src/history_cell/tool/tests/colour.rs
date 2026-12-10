@@ -145,7 +145,8 @@ fn a_multiline_command_is_highlighted_in_details_before_any_output() {
     let mut cell = new_tool_call("call-1".into(), "exec_command".into(), Some(script.into()));
     let running = cell.transcript_lines(120);
     let shown = text(&running);
-    assert!(shown.contains("Running echo 'first' …"), "{shown}");
+    assert!(text(&cell.display_lines(120)).contains("Running echo 'first' …"));
+    assert!(!shown.contains('…'), "{shown}");
     assert!(shown.contains("$ echo 'first'"), "{shown}");
     assert!(shown.contains("printf '%s' \"$HOME\""), "{shown}");
     cell.complete("call-1", false);

@@ -127,6 +127,12 @@ pub(crate) fn new_user_shell_command(call_id: String, shown: AgentToolCallDispla
 }
 
 impl ToolCallCell {
+    pub(crate) fn set_command_script(&mut self, call_id: &str, script: String) {
+        if let Some(call) = self.call_mut(call_id) {
+            call.subject = Some(script);
+        }
+    }
+
     pub(crate) fn group(&self) -> Option<ToolGroup> {
         self.calls
             .first()
@@ -193,7 +199,15 @@ impl ToolCallCell {
             call.subject = shown.subject;
         }
         if let Some(outcome) = &mut call.outcome {
+            let use_stream = matches!(
+                &shown.display,
+                Some(AgentToolDisplay::Command {
+                    truncated: true,
+                    ..
+                })
+            ) && call.live.as_ref().is_some_and(LiveOutput::has_capture);
             if shown.display.is_some()
+                && !use_stream
                 && (call.execution.is_none()
                     || matches!(
                         shown.display.as_ref(),
@@ -412,6 +426,13 @@ impl ToolCall {
         {
             let mut view = self.display_view(display, failed, extent);
             view.failed |= failed;
+            // A refused command can have a normal tool error instead of a command result.
+            if self.name == EXEC_COMMAND && !matches!(display, AgentToolDisplay::Command { .. }) {
+                view.hidden.get_or_insert(ActivityDisclosure::Generic);
+                if extent.expanded {
+                    command::expand_script(self, &mut view, extent);
+                }
+            }
             return view;
         }
         // Until its display arrives, and when none does, a call keeps what
@@ -465,6 +486,7 @@ impl ToolCall {
                 exit_code,
                 duration_millis,
                 styled,
+                truncated,
                 ..
             } => command::view(
                 self,
@@ -473,6 +495,7 @@ impl ToolCall {
                     cwd: cwd.as_deref(),
                     output,
                     styled: styled.as_ref(),
+                    truncated: *truncated,
                     exit_code: *exit_code,
                     duration_millis: *duration_millis,
                 },

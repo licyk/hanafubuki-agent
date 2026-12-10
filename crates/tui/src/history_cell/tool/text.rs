@@ -92,6 +92,9 @@ pub(super) fn view(call: &ToolCall, failed: bool, lines: Vec<String>, extent: Ex
 }
 
 fn called_title(call: &ToolCall, failed: bool) -> Vec<Span<'static>> {
+    if failed && call.name == EXEC_COMMAND && call.subject.is_some() {
+        return command_title(call, "Failed exec_command:", true).title;
+    }
     if failed {
         let title = match call.name.as_str() {
             "ask_advisor" => Some("Advisor consultation failed"),

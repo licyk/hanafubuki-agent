@@ -8,7 +8,7 @@ expression: "both(&cell, 60)"
     line 14
     exit 101 · 4.2s
 ─── expanded (Some(OutputLines(11))) ───
-• Ran cargo test -p foo …
+• Ran
   └ $ cargo test -p foo
         --all-features
     line 1

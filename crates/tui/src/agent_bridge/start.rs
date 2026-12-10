@@ -42,6 +42,10 @@ impl AgentBridge {
                     accepted
                 }
                 Start::ShellCommand(command) => {
+                    let sink = std::sync::Arc::new(super::events::ShellSink {
+                        sink,
+                        command: command.clone(),
+                    });
                     agent
                         .submit_user_shell_command_with_sink(session_id, command, sink)
                         .await

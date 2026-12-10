@@ -78,6 +78,7 @@ fn skipped_output_ends_the_line_before_it_and_shows_as_a_gap() {
     let mut output = pushed(&["kept\nhalf"]);
     output.push("after\n", true);
     assert_eq!(lines(&output), ["kept", "half", "…", "after"]);
+    assert_eq!(output.detail_lines(), output.lines().0);
 }
 
 #[test]
@@ -94,6 +95,12 @@ fn the_first_and_the_newest_lines_are_kept_with_how_many_fell_between() {
     assert_eq!(shown[HEAD_LINES], "… +600 lines");
     assert_eq!(shown[HEAD_LINES + 1], "line 801");
     assert_eq!(shown.last().unwrap(), "line 1000");
+    let details = output.detail_lines();
+    assert_eq!(details.len(), count);
+    assert!(details
+        .iter()
+        .enumerate()
+        .all(|(i, line)| line.to_string() == format!("line {}", i + 1)));
 }
 
 #[test]
@@ -196,6 +203,7 @@ fn a_pty_row_keeps_its_colours_when_written_again() {
     // a reset, and an unfinished row again after `\r ESC[2K`.
     let mut output = pushed(&["\x1b[0;33mwarn\x1b[0m 1/2"]);
     output.push("\r\x1b[2K\x1b[0;33mwarn\x1b[0m 2/2\n", false);
+    assert_eq!(output.detail_lines(), output.lines().0);
     let yellow = Style::default().fg(Color::Yellow);
     assert_eq!(
         runs(&output),

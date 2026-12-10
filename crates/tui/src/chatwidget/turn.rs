@@ -65,6 +65,13 @@ impl ChatWidget {
             TurnUpdate::ToolDisplayed { call_id, display } => {
                 self.on_tool_displayed(&call_id, display)
             }
+            TurnUpdate::CommandScript(_, call_id, script) => {
+                if let Some((_, cell)) = self.running_tools.iter().chain(&self.executing_tools)
+                    .chain(&self.awaiting_display).find(|(id, _)| *id == call_id) {
+                    cell.update(|cell| cell.set_command_script(&call_id, script));
+                    self.request_redraw();
+                }
+            }
             TurnUpdate::ToolOutput {
                 call_id,
                 text,

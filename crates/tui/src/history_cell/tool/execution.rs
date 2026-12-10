@@ -55,7 +55,7 @@ impl ToolCall {
 
     pub(super) fn execution_view(&self, extent: Extent) -> Option<View> {
         let execution = self.execution.as_ref()?;
-        // A foreground command's final result has the complete, styled output.
+        // A foreground command has a final result and a known exit code.
         // A yielded result is only a slice; keep the monitor's stream instead.
         if self
             .outcome

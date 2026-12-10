@@ -39,6 +39,7 @@ pub(super) struct Command<'a> {
     pub(super) command: &'a str,
     pub(super) cwd: Option<&'a str>,
     pub(super) output: &'a str,
+    pub(super) truncated: bool,
     pub(super) styled: Option<&'a AgentStyledText>,
     pub(super) exit_code: Option<i32>,
     pub(super) duration_millis: Option<u64>,
@@ -62,7 +63,11 @@ pub(super) fn view(call: &ToolCall, command: &Command, failed: bool, extent: Ext
         let verb = if call.by_user { "You ran" } else { "Ran" };
         let (title, cut) = header(verb, &script_lines);
         title_cut = cut;
-        title
+        if extent.expanded && (cut || script_lines.len() > 1) {
+            vec![verb.bold()]
+        } else {
+            title
+        }
     };
 
     let output = output_lines(command.output, command.styled);
@@ -84,7 +89,21 @@ pub(super) fn view(call: &ToolCall, command: &Command, failed: bool, extent: Ext
         if !interaction {
             details = script_rows(&script_lines, extent);
         }
-        details.extend(output_rows(&output, extent));
+        if let Some(live) = call.live.as_ref().filter(|live| {
+            command.truncated
+                && call.execution.is_some()
+                && !call.is_running()
+                && live.has_capture()
+        }) {
+            if live.has_gap() {
+                details.push(Line::from("Tool result".dim()));
+                details.extend(output_rows(&output, extent));
+                details.push(Line::from("Live output".dim()));
+            }
+            details.extend(output_rows(&live.detail_lines(), extent));
+        } else {
+            details.extend(output_rows(&output, extent));
+        }
         details.push(ending(command));
     }
     if call.by_user && failed {
@@ -99,7 +118,11 @@ pub(super) fn view(call: &ToolCall, command: &Command, failed: bool, extent: Ext
         title,
         preview,
         details,
-        hidden: hidden(output.len(), cut || title_cut || script_lines.len() > 1),
+        hidden: if call.live.is_some() {
+            Some(ActivityDisclosure::Generic)
+        } else {
+            hidden(output.len(), cut || title_cut || script_lines.len() > 1)
+        },
     }
 }
 
@@ -119,24 +142,47 @@ pub(super) fn header(verb: &str, script_lines: &[Line<'static>]) -> (Vec<Span<'s
 /// `header` with what the call's process printed so far under it: the last
 /// lines, as the finished command shows its output; expanded, the command
 /// as it started and the lines kept.
-pub(super) fn streamed(call: &ToolCall, header: View, live: &LiveOutput, extent: Extent) -> View {
+pub(super) fn streamed(
+    call: &ToolCall,
+    mut header: View,
+    live: &LiveOutput,
+    extent: Extent,
+) -> View {
     let (output, count) = live.lines();
     let (preview, cut) = last_rows(&output, extent);
-    let mut details = Vec::new();
     if extent.expanded {
         if call.name == EXEC_COMMAND {
-            if let Some(subject) = &call.subject {
-                let script = highlight_code_to_lines(&strip_terminal_controls(subject), "bash");
-                details = script_rows(&script, extent);
-            }
+            expand_script(call, &mut header, extent);
         }
-        details.extend(output_rows(&output, extent));
+        header
+            .details
+            .extend(output_rows(&live.detail_lines(), extent));
     }
     View {
         preview,
-        details,
         hidden: hidden(count, cut),
         ..header
+    }
+}
+
+pub(super) fn expand_script(call: &ToolCall, view: &mut View, extent: Extent) {
+    let script = match call.outcome.as_ref().and_then(|o| o.display.as_ref()) {
+        Some(hanafubuki_agent::AgentToolDisplay::Command { command, .. }) => Some(command.as_str()),
+        _ => call.subject.as_deref(),
+    };
+    if let Some(script) = script {
+        let lines = highlight_code_to_lines(&strip_terminal_controls(script), "bash");
+        if lines.len() > 1
+            || lines
+                .first()
+                .is_some_and(|line| line.width() > TITLE_COLUMNS)
+            || call.subject.as_deref().is_some_and(|s| s.ends_with('…'))
+        {
+            view.title.truncate(1);
+        }
+        let mut details = script_rows(&lines, extent);
+        details.append(&mut view.details);
+        view.details = details;
     }
 }
 

@@ -11,9 +11,7 @@ use hanafubuki_agent_execution::{
 };
 use hanafubuki_agent_foundation::background_worker::BackgroundWorkerGroup;
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
-use hanafubuki_agent_foundation::terminal_text::{
-    aligned_start, resume_point, styled_terminal_text, ALIGN_SEARCH_BYTES,
-};
+use hanafubuki_agent_foundation::terminal_text::styled_terminal_text;
 use std::time::Duration;
 
 /// The activity an execution reports into: its session (for worker names)
@@ -24,9 +22,7 @@ pub(crate) struct ExecutionActivity {
     pub(crate) progress: Arc<dyn AgentToolProgressSink>,
 }
 
-/// Output one progress update carries. A monitor further behind than this
-/// skips to the newest output and reports the gap as truncated, since the
-/// live preview shows only the newest lines.
+/// Bound each read and progress event while draining all available output in order.
 const MONITOR_READ_BYTES: usize = 8 * 1024;
 const MONITOR_POLL: Duration = Duration::from_millis(100);
 
@@ -234,36 +230,39 @@ pub(crate) fn monitor_execution(
         {
             return;
         }
-        // The status is read first and one read reaches its offset (the skip
-        // bounds what is left), so a terminal status follows all its output.
+        // Drain through the observed offset before reporting its terminal status.
         let Ok(snapshot) = executions.snapshot(scope, execution_id) else {
             return;
         };
-        let skip_to = snapshot
-            .output_offset
-            .saturating_sub(MONITOR_READ_BYTES as u64);
-        let skipped = skip_to > offset;
-        if snapshot.output_offset > offset {
-            if let Ok(mut output) = executions.read_output(
-                scope,
-                execution_id,
-                Some(offset.max(skip_to)),
-                Some(MONITOR_READ_BYTES),
-            ) {
-                if skipped {
-                    output.truncated = true;
-                    skip_to_aligned_start(&mut output);
-                    screen = None;
-                }
-                if screen.is_none() {
-                    screen = TerminalScreen::for_output(&output);
-                }
-                if let Some(screen) = screen.as_mut() {
-                    render_screen(screen, &mut output);
-                }
-                report_execution_output_to(progress, generation, &output);
-                offset = output.next_offset;
+        while snapshot.output_offset > offset && !cancellation.is_cancelled() {
+            let Ok(mut output) =
+                executions.read_output(scope, execution_id, Some(offset), Some(MONITOR_READ_BYTES))
+            else {
+                break;
+            };
+            if output.next_offset <= offset {
+                break;
             }
+            if output.truncated {
+                screen = None;
+            }
+            if screen.is_none() {
+                screen = TerminalScreen::for_output(&output);
+            }
+            if let Some(screen) = screen.as_mut() {
+                render_screen(screen, &mut output);
+            }
+            report_execution_output_to(progress, generation, &output);
+            offset = output.next_offset;
+        }
+        if snapshot.status.is_terminal() && offset < snapshot.output_offset {
+            progress.report(AgentToolProgressUpdate::ExecutionOutput {
+                execution_id: execution_id.value(),
+                generation: generation.value(),
+                truncated: true,
+                text: String::new(),
+                next_offset: snapshot.output_offset,
+            });
         }
         let current = (
             snapshot.status,
@@ -302,27 +301,6 @@ fn render_screen(screen: &mut TerminalScreen, output: &mut AgentExecutionOutput)
     }];
 }
 
-/// Drop what precedes the first place `output`, read from a skipped-to
-/// offset, renders from (see [`resume_point`]).
-fn skip_to_aligned_start(output: &mut AgentExecutionOutput) {
-    let mut skip = {
-        let start = output
-            .chunks
-            .iter()
-            .flat_map(|chunk| chunk.text.as_bytes())
-            .take(ALIGN_SEARCH_BYTES)
-            .copied()
-            .collect::<Vec<_>>();
-        resume_point(&start)
-    };
-    for chunk in &mut output.chunks {
-        let drop = skip.min(chunk.text.len());
-        chunk.text.drain(..drop);
-        skip -= drop;
-    }
-    output.chunks.retain(|chunk| !chunk.text.is_empty());
-}
-
 pub(crate) fn report_execution_output_to(
     progress: &dyn AgentToolProgressSink,
     generation: AgentExecutionGeneration,
@@ -336,14 +314,24 @@ pub(crate) fn report_execution_output_to(
     if combined.is_empty() && !output.truncated {
         return;
     }
-    let text = bound_execution_output(&combined);
-    progress.report(AgentToolProgressUpdate::ExecutionOutput {
-        execution_id: output.execution_id.value(),
-        generation: generation.value(),
-        truncated: output.truncated || text.len() < combined.len(),
-        text,
-        next_offset: output.next_offset,
-    });
+    let mut remaining = combined.as_str();
+    let mut gap = output.truncated;
+    loop {
+        let end = remaining.floor_char_boundary(MONITOR_READ_BYTES.min(remaining.len()));
+        let (text, rest) = remaining.split_at(end);
+        progress.report(AgentToolProgressUpdate::ExecutionOutput {
+            execution_id: output.execution_id.value(),
+            generation: generation.value(),
+            truncated: gap,
+            text: text.to_owned(),
+            next_offset: output.next_offset,
+        });
+        if rest.is_empty() {
+            break;
+        }
+        remaining = rest;
+        gap = false;
+    }
 }
 
 pub(crate) fn report_execution_status(
@@ -377,17 +365,6 @@ pub(crate) fn execution_progress_status(
         AgentExecutionStatus::Cancelled => AgentExecutionProgressStatus::Cancelled,
         AgentExecutionStatus::TimedOut => AgentExecutionProgressStatus::TimedOut,
     }
-}
-
-/// Keep the newest `MAX_BYTES` of an update: the text ends at `next_offset`,
-/// so its tail is what the preview continues from.
-pub(crate) fn bound_execution_output(value: &str) -> String {
-    const MAX_BYTES: usize = 8 * 1024;
-    if value.len() <= MAX_BYTES {
-        return value.to_owned();
-    }
-    let start = aligned_start(value.as_bytes(), value.len() - MAX_BYTES);
-    value[start..].to_owned()
 }
 
 #[cfg(test)]

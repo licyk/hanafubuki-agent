@@ -6,11 +6,12 @@
 use std::collections::HashMap;
 
 use hanafubuki_agent::{
-    AgentHandle, AgentRevision, AgentSessionId, AgentSessionMode, AgentToolCallDisplay,
-    AgentToolDisplay, AgentToolDisplayMetadata, ConversationItem,
+    AgentHandle, AgentHistorySortDirection, AgentRevision, AgentSessionId, AgentSessionMode,
+    AgentToolCallDisplay, AgentToolDisplay, AgentToolDisplayMetadata, AgentTranscriptPageRequest,
+    AgentTurnId, ConversationItem,
 };
 
-use super::{AgentBridge, AgentReply};
+use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::{AppEvent, AppEventSender};
 
 /// What the interface shows from now on: a reopened session, or no
@@ -146,11 +147,13 @@ pub(crate) fn transcript(
                 ..
             } => {
                 let shown = agent.present_tool_call(namespace.as_deref(), &name, &arguments, None);
+                let tool = hanafubuki_agent::flattened_tool_call_name(namespace.as_deref(), &name);
                 transcript.push(ReplayedItem::Tool {
                     call_id: call_id.clone(),
-                    name: hanafubuki_agent::flattened_tool_call_name(namespace.as_deref(), &name)
-                        .into_owned(),
-                    subject: shown.subject,
+                    subject: command_script(&tool, &arguments)
+                        .map(str::to_owned)
+                        .or(shown.subject),
+                    name: tool.into_owned(),
                     is_error: false,
                     display: None,
                 });
@@ -251,24 +254,90 @@ pub(crate) fn transcript(
 }
 
 impl AgentBridge {
-    /// Reads what the finished call `call_id` shows on a blocking thread
-    /// of the Agent's runtime, and replies with it. A reply always comes,
-    /// with no display when the read failed or never ran, so the call's
-    /// entry is never left waiting.
-    pub(super) fn read_tool_display(&self, session_id: AgentSessionId, call_id: String) {
+    /// Read the original command for an abbreviated start, or the finished display.
+    /// Project the matching history items just as replay does, including on a peer.
+    pub(super) fn read_tool_display(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: Option<AgentTurnId>,
+        call_id: String,
+        command_only: bool,
+    ) {
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
+        let mut request = AgentTranscriptPageRequest {
+            session_id,
+            page_size: self.page_size,
+            cursor: None,
+            through_revision: None,
+            direction: AgentHistorySortDirection::Descending,
+        };
         let mut reply = DisplayReply {
             app_event_tx: self.app_event_tx.clone(),
             session_id,
             call_id,
             display: None,
+            command_only,
         };
-        // A runtime that has shut down drops the closure, and the reply
-        // with it.
-        drop(self.agent.runtime().handle().spawn_blocking(move || {
-            let display = agent.tool_display(reply.session_id, &reply.call_id);
-            reply.shows(display.ok().flatten());
-        }));
+        self.agent.runtime().handle().spawn_blocking(move || {
+            let mut items = Vec::new();
+            loop {
+                let page = if backend.is_remote() {
+                    let backend = backend.clone();
+                    let request = request.clone();
+                    super::workspace::block_on_backend(&agent, move || async move {
+                        backend.transcript_page(request).await
+                    })
+                } else {
+                    agent
+                        .read_transcript_page(request.clone())
+                        .map_err(|err| err.to_string())
+                };
+                let Ok(page) = page else { return };
+                for item in page.items {
+                    if turn_id.is_some() && item.turn_id != turn_id {
+                        continue;
+                    }
+                    match &item.content {
+                        ConversationItem::ToolOutput { call_id, .. }
+                            if *call_id == reply.call_id =>
+                        {
+                            items.push((item.item_id.value(), item.content));
+                        }
+                        ConversationItem::ToolCall { call_id, .. }
+                        | ConversationItem::UserShellCommand { call_id, .. }
+                            if *call_id == reply.call_id =>
+                        {
+                            items.push((item.item_id.value(), item.content));
+                            reply.shows(match transcript(&agent, items).pop() {
+                                Some(ReplayedItem::Tool {
+                                    subject, display, ..
+                                }) => Some(AgentToolCallDisplay { subject, display }),
+                                Some(ReplayedItem::UserShellCommand { display, .. }) => {
+                                    Some(display)
+                                }
+                                _ => None,
+                            });
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(cursor) = page.older_cursor else {
+                    return;
+                };
+                request.cursor = Some(cursor);
+                request.through_revision = Some(page.through_revision);
+            }
+        });
+    }
+}
+
+fn command_script<'a>(name: &str, arguments: &'a serde_json::Value) -> Option<&'a str> {
+    if name == "exec_command" {
+        arguments.get("cmd")?.as_str()
+    } else {
+        None
     }
 }
 
@@ -278,6 +347,7 @@ struct DisplayReply {
     session_id: AgentSessionId,
     call_id: String,
     display: Option<AgentToolCallDisplay>,
+    command_only: bool,
 }
 
 impl DisplayReply {
@@ -288,6 +358,19 @@ impl DisplayReply {
 
 impl Drop for DisplayReply {
     fn drop(&mut self) {
+        if self.command_only {
+            if let Some(script) = self.display.take().and_then(|shown| shown.subject) {
+                self.app_event_tx
+                    .send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+                        TurnUpdate::CommandScript(
+                            self.session_id,
+                            std::mem::take(&mut self.call_id),
+                            script,
+                        ),
+                    ))));
+            }
+            return;
+        }
         self.app_event_tx
             .send(AppEvent::AgentReply(AgentReply::ToolDisplayed {
                 session_id: self.session_id,

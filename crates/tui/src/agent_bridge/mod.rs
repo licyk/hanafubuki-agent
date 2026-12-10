@@ -62,9 +62,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentAvailability, AgentEventSink, AgentGoal, AgentHandle, AgentPermissionMode,
-    AgentReasoningId, AgentReasoningSnapshot, AgentRuntime, AgentSessionContext, AgentSessionId,
-    AgentSessionMode, AgentSlot, AgentToolCallDisplay, AgentTurnAccepted, AgentUserInputRequest,
+    AgentAvailability, AgentGoal, AgentHandle, AgentPermissionMode, AgentReasoningId,
+    AgentReasoningSnapshot, AgentRuntime, AgentSessionContext, AgentSessionId, AgentSessionMode,
+    AgentSlot, AgentToolCallDisplay, AgentTurnAccepted, AgentUserInputRequest,
     AgentUserInputRequestId, AgentWakeTurnAccepted, ApprovalRequest, ApprovalRequestId,
     ModelReasoningEffort, SkillCatalogSnapshot,
 };
@@ -79,7 +79,6 @@ pub(crate) use center_reads::{
 pub(crate) use commands::{with_model, RoleChoices, StatusReport};
 pub(crate) use effort::{EffortCall, EffortChoices};
 pub(crate) use events::StatusSink;
-use events::{DiscardSink, EventSink};
 pub(crate) use goal::{GoalCall, GoalReply};
 pub(crate) use hooks::{needing_review, HooksCall, HooksReply};
 pub(crate) use mcp::{McpCall, McpReply};
@@ -142,6 +141,7 @@ pub(crate) enum TurnUpdate {
         call_id: String,
         is_error: bool,
     },
+    CommandScript(AgentSessionId, String, String),
     /// What a finished call shows, read off the interface's thread; `None`
     /// when it could not be read.
     ToolDisplayed {
@@ -491,7 +491,10 @@ impl AgentBridge {
                     let Some(turn) = self.turn else {
                         return Some(start::undelivered_command(&command));
                     };
-                    let sink = self.sink();
+                    let sink = Arc::new(events::ShellSink {
+                        sink: self.sink(),
+                        command: command.clone(),
+                    });
                     self.spawn(move |agent| async move {
                         agent
                             .run_user_shell_command_in_turn(turn, command, sink)
@@ -661,6 +664,7 @@ impl AgentBridge {
                 Some(TurnUpdate::SessionOpened(opened))
             }
             AgentReply::Update(update) => match *update {
+                TurnUpdate::CommandScript(id, ..) if Some(id) != self.session_id => None,
                 TurnUpdate::Mentions { session_id, .. }
                 | TurnUpdate::MentionTasks { session_id, .. }
                     if session_id != self.session_id =>
@@ -785,15 +789,5 @@ impl AgentBridge {
                 app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(message)));
             }
         });
-    }
-
-    /// Where a call's events go. A subagent this bridge follows has every
-    /// event of its own from its journal, so a call's copies, which would
-    /// show (and end) its turn twice, are dropped.
-    fn sink(&self) -> Arc<dyn AgentEventSink> {
-        match self.following {
-            Some(_) => Arc::new(DiscardSink),
-            None => Arc::new(EventSink(self.app_event_tx.clone())),
-        }
     }
 }

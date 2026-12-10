@@ -19,7 +19,10 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
     };
     for mode in [TranscriptMode::Owned, TranscriptMode::Terminal] {
         let mut harness = Harness::start_with(
-            vec![command_call(command), assistant_events("The command ran.")],
+            vec![
+                command_call(&format!("{command}\n# full-script-tail")),
+                assistant_events("The command ran."),
+            ],
             true,
             mode,
         );
@@ -33,6 +36,24 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
         assert!(screen.contains("Running echo live-first"), "{screen}");
         assert!(!has_output_row(&screen, "live-second"), "{screen}");
 
+        let command_cell = harness
+            .app
+            .transcript_cells
+            .iter()
+            .find(|cell| cell.activity_ids() == ["tool:call-tool"])
+            .unwrap();
+        assert!(command_cell
+            .display_lines(super::WIDTH)
+            .iter()
+            .all(|line| !line.to_string().contains("full-script-tail")));
+        harness.click_on("+ Show details");
+        harness.pump_until("the final line of the expanded script", |h| {
+            h.rows()
+                .iter()
+                .any(|row| row.trim() == "# full-script-tail")
+        });
+        harness.click_on("− Hide details");
+
         std::fs::write(harness.home.path().join("project").join("gate"), "").unwrap();
         harness.pump_until("the answer", |harness| {
             harness.screen().contains("The command ran.")
@@ -43,6 +64,61 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
         });
         assert!(has_output_row(&harness.screen(), "live-first"));
     }
+}
+
+#[test]
+fn expanded_output_keeps_every_received_line_when_the_model_result_is_limited() {
+    let args = serde_json::json!({
+        "cmd": if cfg!(windows) { "Get-Content payload.txt" } else { "cat payload.txt" },
+        "max_output_bytes": 256,
+        "yield_time_ms": 30_000
+    });
+    let mut harness = Harness::start_with(
+        vec![
+            tool_events("exec_command", &args.to_string()),
+            assistant_events("Read the payload."),
+        ],
+        true,
+        TranscriptMode::Owned,
+    );
+    let mut lines: Vec<_> = (0..800).map(|n| format!("payload entry {n:04}")).collect();
+    lines[400] = format!("{} middle-line-tail", "x".repeat(17_000));
+    std::fs::write(
+        harness.home.path().join("project/payload.txt"),
+        lines.join("\n"),
+    )
+    .unwrap();
+    harness.type_and_submit("Read the payload file.");
+    harness.pump_until_screen_shows("Yes, proceed");
+    harness.key(KeyCode::Char('y'));
+    harness.pump_until_screen_shows("Read the payload.");
+    harness.pump_until_turn_ends();
+    harness.pump_until("the completed command display", |h| {
+        h.app.transcript_cells.iter().any(|cell| {
+            cell.expanded_lines(super::WIDTH)
+                .iter()
+                .any(|line| line.to_string().contains('✓'))
+        })
+    });
+    assert!(!harness.transcript().contains("middle-line-tail"));
+    let details = harness
+        .app
+        .transcript_cells
+        .iter()
+        .flat_map(|cell| cell.expanded_lines(super::WIDTH))
+        .map(|line| line.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for expected in [
+        "payload entry 0000",
+        "payload entry 0399",
+        "middle-line-tail",
+        "payload entry 0401",
+        "payload entry 0799",
+    ] {
+        assert!(details.contains(expected), "missing {expected}");
+    }
+    assert!(!details.contains("bytes omitted"));
 }
 
 #[test]

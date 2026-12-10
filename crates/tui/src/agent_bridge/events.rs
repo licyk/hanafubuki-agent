@@ -2,6 +2,8 @@
 //! shows ([`TurnUpdate`]), and the sinks that bring them (and the Agent
 //! slot's changes) into the app loop.
 
+use std::sync::Arc;
+
 use hanafubuki_agent::{
     AgentEvent, AgentEventKind, AgentEventSink, AgentStatusEventSink, AgentToolProgressUpdate,
     AgentTurnAccepted, AgentTurnTerminalReason,
@@ -11,6 +13,16 @@ use super::{AgentBridge, TurnEnd, TurnUpdate};
 use crate::app_event::{AppEvent, AppEventSender};
 
 impl AgentBridge {
+    /// Where a call's events go. A subagent this bridge follows has every
+    /// event of its own from its journal, so a call's copies, which would
+    /// show (and end) its turn twice, are dropped.
+    pub(super) fn sink(&self) -> Arc<dyn AgentEventSink> {
+        match self.following {
+            Some(_) => Arc::new(DiscardSink),
+            None => Arc::new(EventSink(self.app_event_tx.clone())),
+        }
+    }
+
     /// What the chat widget makes of one of the Agent's events, if anything.
     pub(crate) fn event(&mut self, event: AgentEvent) -> Option<TurnUpdate> {
         if Some(event.session_id) != self.session_id {
@@ -80,14 +92,24 @@ impl AgentBridge {
                 call_id,
                 name,
                 presentation,
-            } => TurnUpdate::ToolStarted {
-                user_shell: presentation.action.as_str() == "user_shell_command",
-                call_id,
-                name,
-                subject: presentation.subject,
-            },
+            } => {
+                if name == "exec_command"
+                    && presentation
+                        .subject
+                        .as_deref()
+                        .is_some_and(|s| s.ends_with('…'))
+                {
+                    self.read_tool_display(event.session_id, event.turn_id, call_id.clone(), true);
+                }
+                TurnUpdate::ToolStarted {
+                    user_shell: presentation.action.as_str() == "user_shell_command",
+                    call_id,
+                    name,
+                    subject: presentation.subject,
+                }
+            }
             AgentEventKind::ToolCompleted { call_id, is_error } => {
-                self.read_tool_display(event.session_id, call_id.clone());
+                self.read_tool_display(event.session_id, event.turn_id, call_id.clone(), false);
                 TurnUpdate::ToolCompleted { call_id, is_error }
             }
             // Only output names its call; a process the Agent reports itself
@@ -200,6 +222,24 @@ impl AgentEventSink for EventSink {
 }
 
 pub(super) struct DiscardSink;
+
+/// A concurrent `!` command is committed only when it finishes. Its submitting
+/// interface already has the script, including while approval or execution is pending.
+pub(super) struct ShellSink {
+    pub(super) sink: Arc<dyn AgentEventSink>,
+    pub(super) command: String,
+}
+
+impl AgentEventSink for ShellSink {
+    fn emit(&self, mut event: AgentEvent) {
+        if let AgentEventKind::ToolStarted { presentation, .. } = &mut event.kind {
+            if presentation.action.as_str() == "user_shell_command" {
+                presentation.subject = Some(self.command.clone());
+            }
+        }
+        self.sink.emit(event);
+    }
+}
 
 impl AgentEventSink for DiscardSink {
     fn emit(&self, _event: AgentEvent) {}

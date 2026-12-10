@@ -11,6 +11,7 @@ fn a_display_reply_is_sent_when_dropped_with_or_without_a_display() {
         app_event_tx: AppEventSender::new(sender.clone()),
         session_id: AgentSessionId::new(3),
         call_id: call_id.to_string(),
+        command_only: false,
         display: None,
     };
 

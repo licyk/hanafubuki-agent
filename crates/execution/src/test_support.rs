@@ -233,7 +233,14 @@ impl AgentExecutionProcessPort for FakeAgentExecutionProcessPort {
             .output
             .len()
             .saturating_sub(max_bytes.unwrap_or(usize::MAX));
-        let start = requested.max(oldest).min(session.output.len());
+        let start = if requested < oldest {
+            oldest
+                + hanafubuki_agent_foundation::terminal_text::resume_point(
+                    &session.output[oldest..],
+                )
+        } else {
+            requested.min(session.output.len())
+        };
         let end = start
             .saturating_add(max_bytes.unwrap_or(usize::MAX))
             .min(session.output.len());

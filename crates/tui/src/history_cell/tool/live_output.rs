@@ -1,10 +1,11 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
 //! A running call's output as it streams, after Codex's
-//! `LiveCommandOutput`: the lines a terminal would show, bounded. The first
+//! `LiveCommandOutput`. Disclosure reads the received stream from a spool.
+//! In the compact buffer the first
 //! and the newest lines are kept, with how many fell between them; each
 //! line is cut at a bound, so output that never ends a line cannot grow the
-//! entry either.
+//! preview either.
 //!
 //! The text arrives as terminal text: a pipe's as the process wrote it, a
 //! PTY's as its screen's rows (each styled run between its SGR sequence and
@@ -18,12 +19,15 @@
 //! as in a terminal, and starts plain again after a gap.
 
 use std::collections::VecDeque;
+use std::io::{Read, Seek, Write};
 
 use hanafubuki_agent::{
     complete_prefix_len, render_styled_text, sgr_sequence, styled_terminal_text, AgentStyledText,
     AgentTextStyle, StyledRender,
 };
+use parking_lot::Mutex;
 use ratatui::text::Line;
+use tempfile::{spooled_tempfile, SpooledTempFile};
 
 use super::styled_output::{line_text, styled_line, truncate_line};
 
@@ -40,6 +44,7 @@ const GAP: &str = "…";
 
 #[derive(Debug, Default)]
 pub(crate) struct LiveOutput {
+    capture: Capture,
     head: Vec<Line<'static>>,
     /// The newest lines, once the head is full.
     tail: VecDeque<Line<'static>>,
@@ -54,6 +59,7 @@ pub(crate) struct LiveOutput {
 impl LiveOutput {
     /// Adds `text`; `truncated` says output was skipped before it.
     pub(crate) fn push(&mut self, text: &str, truncated: bool) {
+        self.capture.append(text, truncated);
         if truncated {
             // The line before the gap is never finished.
             let pending = std::mem::take(&mut self.pending);
@@ -84,6 +90,25 @@ impl LiveOutput {
             self.pending.replace_range(..complete, &collapsed);
             self.pen = AgentTextStyle::default();
         }
+    }
+
+    pub(super) fn detail_lines(&self) -> Vec<Line<'static>> {
+        match self.capture.read() {
+            Ok(lines) => lines,
+            Err(error) => {
+                let (mut rows, _) = self.lines();
+                rows.push(Line::from(format!("Full output unavailable: {error}")));
+                rows
+            }
+        }
+    }
+
+    pub(super) fn has_capture(&self) -> bool {
+        self.capture.len > 0 && self.capture.error.is_none()
+    }
+
+    pub(super) fn has_gap(&self) -> bool {
+        !self.capture.gaps.is_empty()
     }
 
     /// The lines to show, the omitted ones as one line between the first
@@ -136,6 +161,82 @@ impl LiveOutput {
             self.omitted += 1;
         }
         self.tail.push_back(line);
+    }
+}
+
+/// Keep a command's received terminal stream for disclosure. Small streams stay
+/// in memory; longer-running commands spill into an automatically removed file.
+#[derive(Debug)]
+struct Capture {
+    data: Mutex<SpooledTempFile>,
+    len: usize,
+    gaps: Vec<usize>,
+    error: Option<std::io::Error>,
+}
+
+impl Default for Capture {
+    fn default() -> Self {
+        Self {
+            data: Mutex::new(spooled_tempfile(MAX_PENDING_BYTES)),
+            len: 0,
+            gaps: Vec::new(),
+            error: None,
+        }
+    }
+}
+
+impl Capture {
+    fn append(&mut self, text: &str, gap: bool) {
+        if self.error.is_some() {
+            return;
+        }
+        if gap {
+            self.gaps.push(self.len);
+        }
+        // A successful read leaves the cursor at the end. A failed read may not.
+        let data = self.data.get_mut();
+        if let Err(error) = data
+            .seek(std::io::SeekFrom::Start(self.len as u64))
+            .and_then(|_| data.write_all(text.as_bytes()))
+        {
+            self.error = Some(error);
+        } else {
+            self.len += text.len();
+        }
+    }
+
+    fn read(&self) -> std::io::Result<Vec<Line<'static>>> {
+        if let Some(error) = &self.error {
+            return Err(std::io::Error::other(error.to_string()));
+        }
+        let mut bytes = Vec::with_capacity(self.len);
+        let mut data = self.data.lock();
+        data.rewind()?;
+        data.read_to_end(&mut bytes)?;
+        let mut rows = Vec::new();
+        let mut start = 0;
+        for (index, end) in self
+            .gaps
+            .iter()
+            .copied()
+            .chain(std::iter::once(self.len))
+            .enumerate()
+        {
+            let chunk = &bytes[start..end];
+            let rendered = render_styled_text(
+                &chunk[..complete_prefix_len(chunk)],
+                AgentTextStyle::default(),
+            );
+            rows.extend(super::styled_output::output_lines(
+                &rendered.text,
+                Some(&rendered.styles),
+            ));
+            if index < self.gaps.len() {
+                rows.push(Line::from(GAP));
+            }
+            start = end;
+        }
+        Ok(rows)
     }
 }
 

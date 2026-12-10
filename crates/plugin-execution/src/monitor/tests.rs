@@ -323,22 +323,25 @@ fn execution_output_progress_preserves_content_is_bounded_and_capability_free() 
     );
 
     let updates = sink.updates.lock().unwrap();
-    let AgentToolProgressUpdate::ExecutionOutput {
-        execution_id,
-        generation,
-        text,
-        next_offset,
-        truncated,
-    } = &updates[0]
-    else {
-        panic!("execution output progress")
-    };
-    assert_eq!((*execution_id, *generation, *next_offset), (17, 3, 12345));
-    assert!(*truncated);
-    assert!(text.contains("visible"));
-    assert!(text.contains("do-not-publish"));
-    assert!(text.len() <= 8 * 1024);
-    let serialized = serde_json::to_string(&updates[0]).unwrap();
+    let mut joined = String::new();
+    for (index, update) in updates.iter().enumerate() {
+        let AgentToolProgressUpdate::ExecutionOutput {
+            execution_id,
+            generation,
+            text,
+            next_offset,
+            truncated,
+        } = update
+        else {
+            panic!("execution output progress")
+        };
+        assert_eq!((*execution_id, *generation, *next_offset), (17, 3, 12345));
+        assert_eq!(*truncated, index == 0);
+        assert!(text.len() <= MONITOR_READ_BYTES);
+        joined.push_str(text);
+    }
+    assert_eq!(joined, output.chunks[0].text);
+    let serialized = serde_json::to_string(&*updates).unwrap();
     for forbidden in ["receipt", "owner", "executorId", "environment", "cwd"] {
         assert!(!serialized.contains(forbidden));
     }
@@ -509,20 +512,4 @@ fn a_pty_preview_carries_each_rows_colours_closed_within_the_row() {
             "{row:?}"
         );
     }
-}
-
-#[test]
-fn bounding_an_update_never_starts_it_inside_an_escape_sequence() {
-    use hanafubuki_agent_foundation::terminal_text::render_plain_text;
-
-    // The front trim goes to 8194 - 8192 = 2, inside `ESC [ 3 1 m`.
-    let value = format!("\x1b[31mred\n{}\n", "y".repeat(8184));
-    assert_eq!(value.len(), 8194);
-    let text = render_plain_text(bound_execution_output(&value).as_bytes());
-    assert!(
-        text.ends_with(&format!("{}\n", "y".repeat(8184))),
-        "{text:?}"
-    );
-    // Only the rest of the cut sequence can leave an `m`.
-    assert!(!text.contains('m'), "{:?}", &text[..16]);
 }

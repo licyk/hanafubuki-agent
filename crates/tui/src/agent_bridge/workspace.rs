@@ -12,8 +12,9 @@ use hanafubuki_agent::{
 };
 
 use super::commands::no_session;
+use super::events::EventSink;
 use super::sessions::fork_at_head;
-use super::{AgentBridge, AgentReply, EventSink, SessionCall, SessionReply, TurnUpdate};
+use super::{AgentBridge, AgentReply, SessionCall, SessionReply, TurnUpdate};
 use crate::app_event::AppEvent;
 
 /// The plugin row that serves the worktree calls.
