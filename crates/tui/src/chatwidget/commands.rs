@@ -182,6 +182,23 @@ impl ChatWidget {
         }
     }
 
+    fn report_reply(
+        &mut self,
+        name: &'static str,
+        id: uuid::Uuid,
+        pages: Result<Vec<crate::report_view::ReportPage>, String>,
+    ) {
+        let pages = pages.unwrap_or_else(|message| {
+            vec![crate::report_view::ReportPage::lines(
+                "Error",
+                vec![message.into()],
+            )]
+        });
+        self.bottom_pane
+            .offer_command_reply(name, commands::CommandReply::Report(id, pages));
+        self.request_redraw();
+    }
+
     /// What the commands found; an update of the turn is handed back.
     pub(super) fn handle_command_update(&mut self, update: TurnUpdate) -> Option<TurnUpdate> {
         match update {
@@ -257,11 +274,11 @@ impl ChatWidget {
                     None,
                 ));
             }
-            TurnUpdate::StatusReport(report) => {
-                self.add_to_history(history_cell::new_status_output(&report))
+            TurnUpdate::StatusReport(id, report) => {
+                self.report_reply("status", id, report.map(|r|history_cell::new_status_output(&r).pages()));
             }
-            TurnUpdate::ContextReport(context) => {
-                self.add_to_history(history_cell::new_context_output(&context))
+            TurnUpdate::ContextReport(id, report) => {
+                self.report_reply("context", id, report.map(|r|history_cell::new_context_output(&r).pages()));
             }
             TurnUpdate::ProviderModels(models) => {
                 self.run_command(&commands::PROVIDERS, |context| {

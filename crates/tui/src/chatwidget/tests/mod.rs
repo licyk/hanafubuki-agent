@@ -511,10 +511,11 @@ fn a_command_that_needs_a_session_asks_for_one_first() {
     let (mut chat, events) = chat();
     drain(&events);
     chat.dispatch_command(command("status"), String::new());
-    assert_eq!(
-        drain(&events).1,
-        vec![Op::EnsureSession, Op::Command(AgentCommand::Status)]
-    );
+    assert!(matches!(
+        drain(&events).1.as_slice(),
+        [Op::EnsureSession, Op::Command(AgentCommand::Status(_))]
+    ));
+    assert!(screen(&chat, 60).contains("Loading"));
     chat.dispatch_command(command("mcp"), "verbose".to_string());
     assert_eq!(
         drain(&events).1,

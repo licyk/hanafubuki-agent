@@ -216,9 +216,9 @@ pub(crate) enum AgentCommand {
     /// The roles `/role` offers.
     ListRoles,
     SetRole(String),
-    Status,
+    Status(uuid::Uuid),
     /// What `/context` shows: the session's last request, group by group.
-    Context,
+    Context(uuid::Uuid),
     /// The models of the Provider with this id.
     ProviderModels(String),
     Mcp(McpCall),

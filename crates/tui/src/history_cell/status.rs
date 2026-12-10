@@ -15,11 +15,10 @@ use hanafubuki_agent_session_types::{
 };
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
-use super::{plain_lines, with_border, HistoryCell};
 use crate::agent_bridge::StatusReport;
-use crate::text_formatting::center_truncate_path;
+use crate::report_view::ReportPage;
 
 const LABELS: [&str; 10] = [
     "Model",
@@ -143,16 +142,10 @@ impl StatusHistoryCell {
     }
 }
 
-impl HistoryCell for StatusHistoryCell {
-    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
-        let available_inner_width = usize::from(width.saturating_sub(4));
-        if available_inner_width == 0 {
-            return Vec::new();
-        }
+impl StatusHistoryCell {
+    pub(crate) fn pages(&self) -> Vec<ReportPage> {
         let formatter = FieldFormatter::from_labels(LABELS);
-        let value_width = formatter.value_width(available_inner_width);
-
-        let mut lines: Vec<Line<'static>> = vec![
+        let mut lines = vec![
             Line::from(vec![
                 Span::from(format!("{}>_ ", FieldFormatter::INDENT)).dim(),
                 Span::from("hanafubuki-agent").bold(),
@@ -188,14 +181,11 @@ impl HistoryCell for StatusHistoryCell {
                 ))],
             ));
         }
-        let mut roots = self.roots.iter().map(|root| {
-            let root = root.to_string_lossy();
-            if root.width() > value_width {
-                center_truncate_path(&root, value_width)
-            } else {
-                root.into_owned()
-            }
-        });
+        let overview = ReportPage::lines("Overview", std::mem::take(&mut lines));
+        let mut roots = self
+            .roots
+            .iter()
+            .map(|root| root.to_string_lossy().into_owned());
         if let Some(first) = roots.next() {
             lines.push(formatter.line("Directory", vec![Span::from(first)]));
         }
@@ -216,6 +206,7 @@ impl HistoryCell for StatusHistoryCell {
             }
             lines.push(formatter.line("Role", spans));
         }
+        let configuration = ReportPage::lines("Configuration", std::mem::take(&mut lines));
         lines.push(formatter.line("Session", vec![Span::from(self.session.clone())]));
         lines.push(Line::default());
         lines.push(formatter.line("Token usage", self.token_usage_spans()));
@@ -230,19 +221,7 @@ impl HistoryCell for StatusHistoryCell {
             lines.push(formatter.line("Compaction", vec![Span::from(state)]));
         }
 
-        let content_width = lines.iter().map(Line::width).max().unwrap_or(0);
-        let inner_width = content_width.min(available_inner_width);
-        let lines = lines
-            .into_iter()
-            .map(|line| truncate_line_to_width(line, inner_width))
-            .collect();
-        let mut out: Vec<Line<'static>> = vec!["/status".magenta().into(), Line::default()];
-        out.extend(with_border(lines));
-        out
-    }
-
-    fn raw_lines(&self) -> Vec<Line<'static>> {
-        plain_lines(self.display_lines(u16::MAX))
+        vec![overview, configuration, ReportPage::lines("Session", lines)]
     }
 }
 
@@ -310,10 +289,6 @@ impl FieldFormatter {
         Line::from(all_spans)
     }
 
-    fn value_width(&self, available_inner_width: usize) -> usize {
-        available_inner_width.saturating_sub(self.value_offset)
-    }
-
     fn label_span(&self, label: &str) -> Span<'static> {
         let mut buf = String::with_capacity(self.value_offset);
         buf.push_str(self.indent);
@@ -329,54 +304,6 @@ impl FieldFormatter {
 
         Span::from(buf).dim()
     }
-}
-
-fn truncate_line_to_width(line: Line<'static>, max_width: usize) -> Line<'static> {
-    if max_width == 0 {
-        return Line::from(Vec::<Span<'static>>::new());
-    }
-
-    let mut used = 0usize;
-    let mut spans_out: Vec<Span<'static>> = Vec::new();
-
-    for span in line.spans {
-        let text = span.content.into_owned();
-        let style = span.style;
-        let span_width = UnicodeWidthStr::width(text.as_str());
-
-        if span_width == 0 {
-            spans_out.push(Span::styled(text, style));
-            continue;
-        }
-
-        if used >= max_width {
-            break;
-        }
-
-        if used + span_width <= max_width {
-            used += span_width;
-            spans_out.push(Span::styled(text, style));
-            continue;
-        }
-
-        let mut truncated = String::new();
-        for ch in text.chars() {
-            let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0);
-            if used + ch_width > max_width {
-                break;
-            }
-            truncated.push(ch);
-            used += ch_width;
-        }
-
-        if !truncated.is_empty() {
-            spans_out.push(Span::styled(truncated, style));
-        }
-
-        break;
-    }
-
-    Line::from(spans_out)
 }
 
 /// The permission mode as the configuration names it.

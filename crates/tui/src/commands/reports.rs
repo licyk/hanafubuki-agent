@@ -30,5 +30,5 @@ pub(super) static STATUS: CommandSpec = CommandSpec {
     inline_args: false,
     during_task: true,
     needs_session: true,
-    dispatch: |context, _args| context.agent_command(AgentCommand::Status),
+    dispatch: |context, _args| context.query_report(AgentCommand::Status),
 };

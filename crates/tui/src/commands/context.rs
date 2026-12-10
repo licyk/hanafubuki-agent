@@ -12,5 +12,5 @@ pub(super) static CONTEXT: CommandSpec = CommandSpec {
     inline_args: false,
     during_task: true,
     needs_session: true,
-    dispatch: |context, _args| context.agent_command(AgentCommand::Context),
+    dispatch: |context, _args| context.query_report(AgentCommand::Context),
 };

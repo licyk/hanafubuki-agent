@@ -42,6 +42,7 @@ mod mermaid;
 mod model_facts;
 mod pager_overlay;
 mod render;
+mod report_view;
 mod resume_picker;
 mod settings_center;
 mod shimmer;

@@ -311,6 +311,31 @@ impl ContextHistoryCell {
     }
 }
 
+impl ContextHistoryCell {
+    pub(crate) fn pages(mut self) -> Vec<crate::report_view::ReportPage> {
+        use crate::report_view::ReportPage;
+        let request = std::mem::take(&mut self.heading)
+            .into_iter()
+            .map(Line::from)
+            .collect();
+        let cache = std::mem::take(&mut self.cache)
+            .into_iter()
+            .map(Line::from)
+            .collect();
+        vec![
+            ReportPage::lines("Request", request),
+            ReportPage::new("Composition", move |width| {
+                if self.rows.is_empty() {
+                    vec!["No request breakdown available.".into()]
+                } else {
+                    self.row_lines(usize::from(width))
+                }
+            }),
+            ReportPage::lines("Cache", cache),
+        ]
+    }
+}
+
 impl HistoryCell for ContextHistoryCell {
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         let width = usize::from(width.max(1));

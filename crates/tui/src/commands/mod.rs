@@ -270,6 +270,7 @@ pub(crate) fn send_step(
 /// What the Agent answered a command's call, for the command's view.
 #[derive(Debug)]
 pub(crate) enum CommandReply {
+    Report(uuid::Uuid, Vec<crate::report_view::ReportPage>),
     ProviderModels(ProviderModels),
     /// What `/model`'s listing heard.
     ModelList(ModelListUpdate),
@@ -427,6 +428,16 @@ impl<'a> CommandContext<'a> {
 
     pub(crate) fn send(&self, event: AppEvent) {
         self.app_event_tx.send(event);
+    }
+
+    pub(crate) fn query_report(&mut self, call: fn(uuid::Uuid) -> AgentCommand) {
+        let id = uuid::Uuid::new_v4();
+        self.show_view(Box::new(crate::report_view::ReportView::pending(
+            self.command.name,
+            id,
+            self.app_event_tx(),
+        )));
+        self.agent_command(call(id));
     }
 
     pub(crate) fn agent_command(&self, command: AgentCommand) {

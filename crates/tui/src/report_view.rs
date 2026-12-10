@@ -1,0 +1,351 @@
+//! A command result owned by its viewer. Pages are laid out at the current terminal width.
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::style::Stylize;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Widget;
+use std::cell::{Cell, RefCell};
+
+use crate::app_event::{AppCommand, AppEvent, AppEventSender};
+use crate::bottom_pane::{BottomPaneView, CancellationEvent};
+use crate::commands::CommandReply;
+use crate::history_cell::HistoryCell;
+use crate::keymap::{self, Action};
+use crate::render::renderable::Renderable;
+use crate::wrapping::word_wrap_lines;
+
+pub(crate) struct ReportPage {
+    title: &'static str,
+    rows: Box<dyn Fn(u16) -> Vec<Line<'static>> + Send + Sync>,
+}
+
+impl std::fmt::Debug for ReportPage {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_tuple("ReportPage").field(&self.title).finish()
+    }
+}
+
+impl ReportPage {
+    pub(crate) fn new(
+        title: &'static str,
+        rows: impl Fn(u16) -> Vec<Line<'static>> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            title,
+            rows: Box::new(rows),
+        }
+    }
+
+    pub(crate) fn lines(title: &'static str, rows: Vec<Line<'static>>) -> Self {
+        Self::new(title, move |_| rows.clone())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Control {
+    Tab(usize),
+    Page(bool),
+    Close,
+    Copy,
+    Row(usize),
+}
+
+#[derive(Default)]
+struct Geometry {
+    hits: Vec<(Rect, Control)>,
+    body: Rect,
+    rows: usize,
+    copy: String,
+}
+
+pub(crate) struct ReportView {
+    title: &'static str,
+    pages: Vec<ReportPage>,
+    tab: usize,
+    selected: Cell<usize>,
+    offset: Cell<usize>,
+    geometry: RefCell<Geometry>,
+    complete: bool,
+    request: Option<uuid::Uuid>,
+    tx: AppEventSender,
+}
+
+impl ReportView {
+    pub(crate) fn new(title: &'static str, pages: Vec<ReportPage>, tx: AppEventSender) -> Self {
+        Self {
+            title,
+            pages,
+            tab: 0,
+            selected: Cell::default(),
+            offset: Cell::default(),
+            geometry: RefCell::default(),
+            complete: false,
+            request: None,
+            tx,
+        }
+    }
+    pub(crate) fn pending(title: &'static str, id: uuid::Uuid, tx: AppEventSender) -> Self {
+        let mut view = Self::new(
+            title,
+            vec![ReportPage::lines("", vec!["Loading…".into()])],
+            tx,
+        );
+        view.request = Some(id);
+        view
+    }
+
+    pub(crate) fn cell(
+        title: &'static str,
+        cell: impl HistoryCell + 'static,
+        tx: AppEventSender,
+    ) -> Self {
+        Self::new(
+            title,
+            vec![ReportPage::new("", move |width| cell.display_lines(width))],
+            tx,
+        )
+    }
+
+    fn activate(&mut self, action: Control) {
+        match action {
+            Control::Tab(tab) => {
+                if self.tab != tab {
+                    self.tab = tab;
+                    self.selected.set(0);
+                    self.offset.set(0);
+                }
+            }
+            Control::Close => self.complete = true,
+            Control::Page(down) => {
+                self.move_by(down, usize::from(self.geometry.borrow().body.height.max(1)))
+            }
+            Control::Row(index) => self.selected.set(index),
+            Control::Copy => {
+                let text = self.geometry.borrow().copy.clone();
+                if !text.is_empty() {
+                    self.tx.send(AppEvent::Command(AppCommand::Copy(text)));
+                }
+            }
+        }
+    }
+    fn move_by(&self, down: bool, count: usize) {
+        let current = self.selected.get();
+        self.selected.set(if down {
+            current
+                .saturating_add(count)
+                .min(self.geometry.borrow().rows.saturating_sub(1))
+        } else {
+            current.saturating_sub(count)
+        });
+    }
+}
+
+impl BottomPaneView for ReportView {
+    fn take_command_reply(&mut self, reply: CommandReply) -> Option<CommandReply> {
+        match reply {
+            CommandReply::Report(id, pages) if self.request == Some(id) => {
+                self.pages = pages;
+                self.request = None;
+                None
+            }
+            other => Some(other),
+        }
+    }
+    fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
+        let pos = Position::new(mouse.column, mouse.row);
+        let geom = self.geometry.borrow();
+        let action = match mouse.kind {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if geom.body.contains(pos) => {
+                Control::Page(mouse.kind == MouseEventKind::ScrollDown)
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                geom.hits.iter().find(|(r, _)| r.contains(pos))?.1
+            }
+            _ => return None,
+        };
+        drop(geom);
+        self.activate(action);
+        Some(KeyCode::Null)
+    }
+    fn handle_key_event(&mut self, key: KeyEvent) {
+        if key.kind == KeyEventKind::Release {
+            return;
+        }
+        for (action, down, count) in [
+            (Action::ScrollUp, false, 1),
+            (Action::ScrollDown, true, 1),
+            (
+                Action::PageUp,
+                false,
+                usize::from(self.geometry.borrow().body.height.max(1)),
+            ),
+            (
+                Action::PageDown,
+                true,
+                usize::from(self.geometry.borrow().body.height.max(1)),
+            ),
+            (Action::JumpTop, false, usize::MAX),
+            (Action::JumpBottom, true, usize::MAX),
+        ] {
+            if keymap::matches(action, &key) {
+                self.move_by(down, count);
+                return;
+            }
+        }
+        let n = self.pages.len().max(1);
+        match key.code {
+            KeyCode::Tab | KeyCode::Right => self.activate(Control::Tab((self.tab + 1) % n)),
+            KeyCode::BackTab | KeyCode::Left => self.activate(Control::Tab((self.tab + n - 1) % n)),
+            KeyCode::Esc => self.activate(Control::Close),
+            KeyCode::Char('y') => self.activate(Control::Copy),
+            _ => {}
+        }
+    }
+    fn is_complete(&self) -> bool {
+        self.complete
+    }
+    fn on_ctrl_c(&mut self) -> CancellationEvent {
+        self.complete = true;
+        CancellationEvent::Handled
+    }
+}
+
+impl Renderable for ReportView {
+    fn desired_height(&self, width: u16) -> u16 {
+        let count = self.pages.get(self.tab).map_or(0, |p| {
+            (p.rows)(width)
+                .iter()
+                .map(|l| l.width().max(1).div_ceil(usize::from(width.max(1))))
+                .sum::<usize>()
+        });
+        u16::try_from(count).unwrap_or(u16::MAX).saturating_add(4)
+    }
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        let tabs_visible = self.pages.len() > 1;
+        let [header, tabs, body, footer] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(u16::from(tabs_visible)),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        let mut geom = Geometry {
+            body,
+            ..Default::default()
+        };
+        Line::from(format!("/{}", self.title).bold()).render(header, buf);
+        if tabs_visible {
+            let labels: Vec<_> = self
+                .pages
+                .iter()
+                .map(|p| format!(" {} ", p.title))
+                .collect();
+            let mut start = 0;
+            while start < self.tab
+                && labels[start..=self.tab]
+                    .iter()
+                    .map(|l| unicode_width::UnicodeWidthStr::width(l.as_str()))
+                    .sum::<usize>()
+                    > usize::from(tabs.width)
+            {
+                start += 1;
+            }
+            let mut x = tabs.x;
+            for (i, label) in labels.into_iter().enumerate().skip(start) {
+                let span = Span::styled(label, crate::style::section_tab_style(i == self.tab));
+                let width = (span.width() as u16).min(tabs.right() - x);
+                if width == 0 {
+                    break;
+                }
+                let rect = Rect::new(x, tabs.y, width, tabs.height);
+                span.render(rect, buf);
+                geom.hits.push((rect, Control::Tab(i)));
+                x += width;
+            }
+        }
+        let logical = self
+            .pages
+            .get(self.tab)
+            .map(|p| (p.rows)(body.width.max(1)))
+            .unwrap_or_default();
+        let mut rows = Vec::new();
+        for line in logical {
+            let index = rows.len();
+            let value = line.to_string();
+            rows.extend(
+                word_wrap_lines([line], usize::from(body.width.max(1)))
+                    .into_iter()
+                    .map(|row| (row, index)),
+            );
+            if rows.len() == index {
+                rows.push((Line::default(), index))
+            }
+            let chosen = self.selected.get();
+            if (index..rows.len()).contains(&chosen) {
+                geom.copy = value;
+            }
+        }
+        geom.rows = rows.len();
+        let selected = self.selected.get().min(rows.len().saturating_sub(1));
+        self.selected.set(selected);
+        let height = usize::from(body.height.max(1));
+        let offset = self
+            .offset
+            .get()
+            .min(selected)
+            .max(selected.saturating_add(1).saturating_sub(height))
+            .min(rows.len().saturating_sub(height));
+        self.offset.set(offset);
+        for (i, (line, _)) in rows
+            .into_iter()
+            .enumerate()
+            .skip(offset)
+            .take(usize::from(body.height))
+        {
+            let rect = Rect::new(body.x, body.y + (i - offset) as u16, body.width, 1);
+            if i == selected {
+                line.bold().render(rect, buf)
+            } else {
+                line.render(rect, buf)
+            }
+            geom.hits.push((rect, Control::Row(i)));
+        }
+        let mut hints = vec![("esc close".to_string(), Control::Close)];
+        for (action, label, control) in [
+            (Action::PageUp, "up", Control::Page(false)),
+            (Action::PageDown, "down", Control::Page(true)),
+        ] {
+            if let Some(key) = keymap::hint(action) {
+                hints.push((format!("{} {label}", Span::from(key).content), control));
+            }
+        }
+        if tabs_visible {
+            hints.push((
+                "tab next".into(),
+                Control::Tab((self.tab + 1) % self.pages.len()),
+            ));
+        }
+        if !geom.copy.is_empty() {
+            hints.push(("y copy".into(), Control::Copy));
+        }
+        let mut x = footer.x;
+        for (label, action) in hints {
+            let span = Span::from(label).dim();
+            let width = (span.width() as u16).min(footer.right().saturating_sub(x));
+            if width == 0 {
+                break;
+            }
+            let rect = Rect::new(x, footer.y, width, footer.height);
+            span.render(rect, buf);
+            geom.hits.push((rect, action));
+            x = x.saturating_add(width + 2);
+        }
+        *self.geometry.borrow_mut() = geom;
+    }
+}
+
+#[cfg(test)]
+mod tests;
