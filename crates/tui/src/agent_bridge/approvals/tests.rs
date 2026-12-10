@@ -160,3 +160,90 @@ fn a_peers_approval_is_labelled_and_only_for_the_session_shown() {
     )
     .is_none());
 }
+
+#[tokio::test]
+async fn approvals_with_identical_server_ids_reach_only_their_own_connection() {
+    use crate::agent_bridge::{
+        backend::{AgentBackend, Remote},
+        AgentReply,
+    };
+    let (tx, rx) = channel();
+    let sender = AppEventSender::new(tx);
+    let approvals = Arc::new(PeerApprovals::default());
+    let make = || {
+        Remote::interactive(
+            Default::default(),
+            approvals.clone(),
+            Default::default(),
+            sender.clone(),
+        )
+    };
+    let first = make();
+    let second = make();
+    let asked = asked();
+    let send = |remote: &Arc<Remote>| {
+        let events = sender.for_peer(Arc::downgrade(remote));
+        let answer = approvals.ask(&events, &asked);
+        let AppEvent::Peer(origin, event) = rx.try_recv().unwrap() else {
+            panic!("unscoped approval")
+        };
+        let expected: Arc<dyn AgentBackend> = remote.clone();
+        assert!(Arc::ptr_eq(&origin, &expected));
+        let AppEvent::AgentReply(AgentReply::PeerApproval {
+            session_id,
+            request,
+        }) = *event
+        else {
+            panic!("expected approval")
+        };
+        assert_eq!(session_id, remote.local_id(7));
+        assert!(show(
+            Some(session_id),
+            remote.label(),
+            session_id,
+            (*request).clone()
+        )
+        .is_some());
+        (request.request_id.value(), answer)
+    };
+    let (one, first_answer) = send(&first);
+    let (two, second_answer) = send(&second);
+    assert_ne!(one, two);
+    approvals.decide(two, ApprovalDecision::Deny);
+    assert!(approvals.is_waiting(one));
+    approvals.decide(one, ApprovalDecision::AllowOnce);
+    assert_eq!(first_answer.await, ApprovalDecision::AllowOnce);
+    assert_eq!(second_answer.await, ApprovalDecision::Deny);
+}
+
+#[tokio::test]
+async fn a_peer_receives_every_answer_to_a_multi_question_request() {
+    let (tx, rx) = channel();
+    let questions = Arc::new(super::PeerQuestions::default());
+    let request = hanafubuki_agent::QuestionRequest {
+        request_id: "42".into(),
+        session_id: "7".into(),
+        questions: json!([
+            {"id":"one","header":"one","question":"First?","options":[],"isOther":true},
+            {"id":"two","header":"two","question":"Second?","options":[],"isOther":true}
+        ]),
+    };
+    let answer = questions.ask(&AppEventSender::new(tx), &request);
+    let AppEvent::AgentReply(crate::agent_bridge::AgentReply::PeerQuestion { request, .. }) =
+        rx.try_recv().unwrap()
+    else {
+        panic!("expected a question")
+    };
+    let answers = json!([
+        {"questionId":"one","response":{"kind":"text","text":"first"}},
+        {"questionId":"two","response":{"kind":"text","text":"second"}}
+    ]);
+    questions.answer(
+        request.request_id.value(),
+        serde_json::from_value(answers.clone()).unwrap(),
+    );
+    assert_eq!(
+        answer.await,
+        hanafubuki_agent::QuestionOutcome::Answered(answers)
+    );
+}

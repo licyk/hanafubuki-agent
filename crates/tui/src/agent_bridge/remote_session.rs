@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentApplicationService, AgentSessionId, RemoteAgentService, RemoteConfig};
+use hanafubuki_agent::{AgentApplicationService, AgentSessionId, RemoteConfig};
 
 use super::backend::{AgentBackend, Local, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -96,37 +96,14 @@ impl AgentBridge {
             // hands each to the overlay and waits, which is why it had to be
             // asynchronous. Questions stay dismissed until their own wiring
             // lands, so the peer is not told it can ask one.
-            let decider = Arc::new(super::approvals::PeerDecider {
-                approvals: approvals.clone(),
-                events: app_event_tx.clone(),
-            });
-            let answerer = Arc::new(super::approvals::PeerAnswerer {
-                questions: questions.clone(),
-                events: app_event_tx.clone(),
-            });
-            let service = Arc::new(RemoteAgentService::new(
-                config,
-                decider,
-                answerer,
-                hanafubuki_agent::AgentCancellationToken::default(),
-            ));
-            if let Err(error) = service.connect().await {
+            let remote = Remote::interactive(config, approvals, questions, app_event_tx.clone());
+            if let Err(error) = remote.client().connect().await {
                 app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
                     "the peer was not reached: {error}"
                 ))));
                 return Ok(());
             }
-            let events = match service.subscribe() {
-                Ok(events) => events,
-                Err(error) => {
-                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
-                        "the peer's events: {error}"
-                    ))));
-                    return Ok(());
-                }
-            };
-            let remote = Arc::new(Remote::new(service));
-            super::backend::forward(events, remote.clone(), app_event_tx.clone());
+            remote.start_events(app_event_tx.clone(), &runtime)?;
             app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
                 backend: remote,
                 reached: Some(url),

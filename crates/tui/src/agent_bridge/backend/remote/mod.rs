@@ -39,12 +39,8 @@ pub fn over_connection(
     events: &crate::TuiEvents,
     runtime: &tokio::runtime::Handle,
 ) -> Result<Arc<dyn AgentBackend>, String> {
-    let subscribed = service
-        .subscribe()
-        .map_err(|error| format!("the connection's events: {error}"))?;
     let remote = Arc::new(Remote::new(service));
-    let _entered = runtime.enter();
-    forward(subscribed, remote.clone(), events.sender());
+    remote.start_events(events.sender(), runtime)?;
     Ok(remote)
 }
 
@@ -56,6 +52,44 @@ pub(crate) struct Remote {
 }
 
 impl Remote {
+    pub(crate) fn interactive(
+        config: hanafubuki_agent_app_server_client::RemoteConfig,
+        approvals: Arc<crate::agent_bridge::approvals::PeerApprovals>,
+        questions: Arc<crate::agent_bridge::approvals::PeerQuestions>,
+        sender: crate::app_event::AppEventSender,
+    ) -> Arc<Self> {
+        use crate::agent_bridge::approvals::{PeerAnswerer, PeerDecider};
+        Arc::new_cyclic(|peer| {
+            let events = sender.for_peer(peer.clone());
+            Self::new(Arc::new(RemoteAgentService::new(
+                config,
+                Arc::new(PeerDecider {
+                    approvals,
+                    events: events.clone(),
+                }),
+                Arc::new(PeerAnswerer { questions, events }),
+                Default::default(),
+            )))
+        })
+    }
+
+    pub(crate) fn start_events(
+        self: &Arc<Self>,
+        sender: crate::app_event::AppEventSender,
+        runtime: &tokio::runtime::Handle,
+    ) -> Result<(), String> {
+        let events = self
+            .service
+            .subscribe()
+            .map_err(|e| format!("the connection's events: {e}"))?;
+        let _entered = runtime.enter();
+        forward(events, self.clone(), sender);
+        Ok(())
+    }
+    pub(crate) fn client(&self) -> Arc<RemoteAgentService> {
+        self.service.clone()
+    }
+
     /// Asks the peer to change the session `session` names, and answers with
     /// the session as the peer now has it, under this interface's id. The
     /// peer numbers its sessions its own way, so the id it answers with is

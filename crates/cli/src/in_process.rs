@@ -25,7 +25,7 @@ use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
 pub(crate) async fn backend(
     service: Arc<AgentApplicationService>,
     client: Arc<RemoteAgentService>,
-) -> Result<Arc<RemoteAgentService>, String> {
+) -> Result<(), String> {
     let (to_server, mut server_inbound) = tokio::sync::mpsc::unbounded_channel::<Message>();
     let (from_server, client_reads) = tokio::sync::mpsc::unbounded_channel::<Message>();
     // The server's own channels: what it reads, and what it writes.
@@ -84,5 +84,5 @@ pub(crate) async fn backend(
         .connect_over(client_reads, to_server, "in-process")
         .await
         .map_err(|error| format!("the in-process Agent was not reached: {error}"))?;
-    Ok(client)
+    Ok(())
 }

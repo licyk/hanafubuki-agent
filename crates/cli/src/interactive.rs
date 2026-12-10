@@ -75,20 +75,15 @@ pub(crate) fn run(
         // the Agent's runtime: the connection is what the interface drives.
         let backend = if global.in_process {
             let service = agent.service();
-            let connected = agent
+            let client = events.client(Default::default());
+            agent
                 .runtime()
-                .block_on(crate::in_process::backend(
-                    service,
-                    events.client(Default::default()),
-                ))
+                .block_on(crate::in_process::backend(service, client.service()))
                 .map_err(|failure| Failure::new(failure.to_string()))?
                 .map_err(Failure::new)?;
-            let backend = hanafubuki_agent_tui::backend_over_connection(
-                connected,
-                &events,
-                agent.runtime().handle(),
-            )
-            .map_err(Failure::new)?;
+            let backend = client
+                .into_backend(&events, agent.runtime().handle())
+                .map_err(Failure::new)?;
             Some(backend)
         } else {
             None

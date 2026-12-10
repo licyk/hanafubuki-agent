@@ -7,19 +7,13 @@ pub(super) struct Ids {
     by_local: BTreeMap<u64, u64>,
     /// This interface's id, by the peer's.
     by_peer: BTreeMap<u64, u64>,
-    /// The next id this interface hands out. It starts above every local
-    /// session's, so the two spaces cannot meet.
-    next: u64,
 }
 
 impl Remote {
     pub(crate) fn new(service: Arc<RemoteAgentService>) -> Self {
         Self {
             service,
-            ids: Mutex::new(Ids {
-                next: REMOTE_ID_BASE,
-                ..Ids::default()
-            }),
+            ids: Mutex::new(Ids::default()),
         }
     }
 
@@ -65,13 +59,14 @@ impl Remote {
     }
 
     /// This interface's id for `peer`, handing one out the first time.
-    pub(in crate::agent_bridge::backend) fn local_id(&self, peer: u64) -> AgentSessionId {
+    pub(crate) fn local_id(&self, peer: u64) -> AgentSessionId {
         let mut ids = self.ids.lock();
         if let Some(local) = ids.by_peer.get(&peer) {
             return AgentSessionId::new(*local);
         }
-        let local = ids.next;
-        ids.next += 1;
+        static NEXT_SESSION: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(REMOTE_ID_BASE);
+        let local = NEXT_SESSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ids.by_local.insert(local, peer);
         ids.by_peer.insert(peer, local);
         AgentSessionId::new(local)

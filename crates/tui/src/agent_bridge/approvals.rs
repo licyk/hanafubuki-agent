@@ -28,21 +28,28 @@ pub(crate) struct PeerApprovals {
     /// The peer's own request id for each id shown here, so an answer names
     /// the request the peer waits on. The two numberings are kept apart
     /// rather than converted: the peer's ids are strings it chose.
-    peers: Mutex<BTreeMap<u64, String>>,
+    peers: Mutex<BTreeMap<u64, (hanafubuki_agent::AgentSessionId, String)>>,
     next: Mutex<u64>,
 }
 
 impl PeerApprovals {
     /// The id this interface shows the peer's `request_id` under.
-    pub(crate) fn local_request_id(&self, request_id: &str) -> u64 {
+    pub(crate) fn local_request_id(
+        &self,
+        session_id: hanafubuki_agent::AgentSessionId,
+        request_id: &str,
+    ) -> u64 {
         let mut peers = self.peers.lock();
-        if let Some((shown, _)) = peers.iter().find(|(_, peer)| *peer == request_id) {
+        if let Some((shown, _)) = peers
+            .iter()
+            .find(|(_, (owner, peer))| *owner == session_id && peer == request_id)
+        {
             return *shown;
         }
         let mut next = self.next.lock();
         *next += 1;
-        let shown = *next;
-        peers.insert(shown, request_id.to_string());
+        let shown = super::backend::remote::REMOTE_ID_BASE + *next;
+        peers.insert(shown, (session_id, request_id.to_string()));
         shown
     }
 
@@ -56,7 +63,12 @@ impl PeerApprovals {
         events: &AppEventSender,
         request: &PeerApproval,
     ) -> DecisionFuture<'_> {
-        let Ok(session_id) = request.session_id.parse::<u64>() else {
+        let Some(session_id) = request
+            .session_id
+            .parse::<u64>()
+            .ok()
+            .and_then(|id| events.peer_session(id))
+        else {
             return Box::pin(async { ApprovalDecision::Deny });
         };
         let Ok(action) =
@@ -64,12 +76,12 @@ impl PeerApprovals {
         else {
             return Box::pin(async { ApprovalDecision::Deny });
         };
-        let shown = self.local_request_id(&request.request_id);
+        let shown = self.local_request_id(session_id, &request.request_id);
         let (sender, decision) = oneshot::channel();
         self.waiting.lock().insert(shown, Waiting { sender });
         events.send(AppEvent::AgentReply(
             crate::agent_bridge::AgentReply::PeerApproval {
-                session_id: hanafubuki_agent::AgentSessionId::new(session_id),
+                session_id,
                 request: Box::new(ApprovalRequest {
                     request_id: hanafubuki_agent::ApprovalRequestId::from_number(shown),
                     operation_id: request.request_id.clone(),
@@ -98,9 +110,6 @@ impl PeerApprovals {
         if !self.is_waiting(shown) {
             return None;
         }
-        if !self.peers.lock().contains_key(&shown) {
-            return None;
-        }
         if self.decide(shown, peer_decision(decision)) {
             return Some(None);
         }
@@ -118,6 +127,7 @@ impl PeerApprovals {
     /// `false` when nothing of that id waits, so a repeated answer changes
     /// nothing.
     pub(crate) fn decide(&self, shown: u64, decision: ApprovalDecision) -> bool {
+        self.peers.lock().remove(&shown);
         match self.waiting.lock().remove(&shown) {
             Some(waiting) => waiting.sender.send(decision).is_ok(),
             None => false,
@@ -189,23 +199,30 @@ pub(crate) fn show(
 /// whole turn on the peer, which is worse than not being asked at all.
 #[derive(Default)]
 pub(crate) struct PeerQuestions {
-    waiting: Mutex<BTreeMap<u64, oneshot::Sender<hanafubuki_agent::AgentUserInputAnswer>>>,
+    waiting: Mutex<BTreeMap<u64, oneshot::Sender<Vec<hanafubuki_agent::AgentUserInputAnswer>>>>,
     /// The peer's own request id for each question shown here.
-    peers: Mutex<BTreeMap<u64, String>>,
+    peers: Mutex<BTreeMap<u64, (hanafubuki_agent::AgentSessionId, String)>>,
     next: Mutex<u64>,
 }
 
 impl PeerQuestions {
     /// The id this interface shows the peer's `request_id` under.
-    fn local_request_id(&self, request_id: &str) -> u64 {
+    fn local_request_id(
+        &self,
+        session_id: hanafubuki_agent::AgentSessionId,
+        request_id: &str,
+    ) -> u64 {
         let mut peers = self.peers.lock();
-        if let Some((shown, _)) = peers.iter().find(|(_, peer)| *peer == request_id) {
+        if let Some((shown, _)) = peers
+            .iter()
+            .find(|(_, (owner, peer))| *owner == session_id && peer == request_id)
+        {
             return *shown;
         }
         let mut next = self.next.lock();
         *next += 1;
-        let shown = *next;
-        peers.insert(shown, request_id.to_string());
+        let shown = super::backend::remote::REMOTE_ID_BASE + *next;
+        peers.insert(shown, (session_id, request_id.to_string()));
         shown
     }
 
@@ -225,7 +242,12 @@ impl PeerQuestions {
         events: &AppEventSender,
         request: &hanafubuki_agent::QuestionRequest,
     ) -> hanafubuki_agent::AnswerFuture<'_> {
-        let Ok(session_id) = request.session_id.parse::<u64>() else {
+        let Some(session_id) = request
+            .session_id
+            .parse::<u64>()
+            .ok()
+            .and_then(|id| events.peer_session(id))
+        else {
             return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
         };
         let Ok(questions) = serde_json::from_value::<Vec<hanafubuki_agent::AgentUserInputQuestion>>(
@@ -235,12 +257,12 @@ impl PeerQuestions {
             // with something the person did not say.
             return Box::pin(async { hanafubuki_agent::QuestionOutcome::Cancelled });
         };
-        let shown = self.local_request_id(&request.request_id);
+        let shown = self.local_request_id(session_id, &request.request_id);
         let (sender, answers) = oneshot::channel();
         self.waiting.lock().insert(shown, sender);
         events.send(AppEvent::AgentReply(
             crate::agent_bridge::AgentReply::PeerQuestion {
-                session_id: hanafubuki_agent::AgentSessionId::new(session_id),
+                session_id,
                 request: Box::new(hanafubuki_agent::AgentUserInputRequest {
                     request_id: hanafubuki_agent::AgentUserInputRequestId::new(shown),
                     call_id: request.request_id.clone(),
@@ -252,8 +274,8 @@ impl PeerQuestions {
         ));
         Box::pin(async move {
             match answers.await {
-                Ok(answer) => hanafubuki_agent::QuestionOutcome::Answered(
-                    serde_json::to_value(vec![answer]).unwrap_or(serde_json::Value::Null),
+                Ok(answers) => hanafubuki_agent::QuestionOutcome::Answered(
+                    serde_json::to_value(answers).unwrap_or(serde_json::Value::Null),
                 ),
                 Err(_) => hanafubuki_agent::QuestionOutcome::Cancelled,
             }
@@ -271,9 +293,9 @@ impl PeerQuestions {
         shown: u64,
         answers: Vec<hanafubuki_agent::AgentUserInputAnswer>,
     ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
-        let answer = answers.into_iter().next()?;
+        self.peers.lock().remove(&shown);
         let waiting = self.waiting.lock().remove(&shown)?;
-        if waiting.send(answer).is_ok() {
+        if waiting.send(answers).is_ok() {
             Some(None)
         } else {
             Some(Some(crate::agent_bridge::TurnUpdate::Notice(

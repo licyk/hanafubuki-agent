@@ -37,6 +37,24 @@ pub struct TuiEvents {
     questions: Arc<crate::agent_bridge::approvals::PeerQuestions>,
 }
 
+/// The protocol client and the terminal session identities used by its interaction handlers.
+pub struct TuiClient {
+    remote: Arc<crate::agent_bridge::backend::Remote>,
+}
+impl TuiClient {
+    pub fn service(&self) -> Arc<hanafubuki_agent_app_server_client::RemoteAgentService> {
+        self.remote.client()
+    }
+    pub fn into_backend(
+        self,
+        events: &TuiEvents,
+        runtime: &tokio::runtime::Handle,
+    ) -> Result<Arc<dyn crate::TuiBackend>, String> {
+        self.remote.start_events(events.sender(), runtime)?;
+        Ok(self.remote)
+    }
+}
+
 impl TuiEvents {
     /// The loop's sender, for a host that produces events of its own.
     pub(crate) fn sender(&self) -> AppEventSender {
@@ -67,23 +85,15 @@ impl TuiEvents {
     }
 
     /// Builds a client whose approval and question requests reach this terminal.
-    pub fn client(
-        &self,
-        config: hanafubuki_agent_app_server_client::RemoteConfig,
-    ) -> Arc<hanafubuki_agent_app_server_client::RemoteAgentService> {
-        use crate::agent_bridge::approvals::{PeerAnswerer, PeerDecider};
-        Arc::new(hanafubuki_agent_app_server_client::RemoteAgentService::new(
-            config,
-            Arc::new(PeerDecider {
-                approvals: self.approvals.clone(),
-                events: self.sender(),
-            }),
-            Arc::new(PeerAnswerer {
-                questions: self.questions.clone(),
-                events: self.sender(),
-            }),
-            Default::default(),
-        ))
+    pub fn client(&self, config: hanafubuki_agent_app_server_client::RemoteConfig) -> TuiClient {
+        TuiClient {
+            remote: crate::agent_bridge::backend::Remote::interactive(
+                config,
+                self.approvals.clone(),
+                self.questions.clone(),
+                self.sender(),
+            ),
+        }
     }
 
     /// For the command line's update check, which may end before the

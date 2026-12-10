@@ -208,13 +208,16 @@ impl AppServer {
 
     async fn call(&mut self, method: &str, params: Option<Value>) -> Result<Value, RpcError> {
         let _admission = match (&self.shutdown, method) {
-            (Some(shutdown), method::METHOD_SESSION_CREATE | method::METHOD_SESSION_PROMPT) => {
-                Some(
-                    shutdown
-                        .admit()
-                        .ok_or_else(|| RpcError::internal("the server is draining"))?,
-                )
-            }
+            (
+                Some(shutdown),
+                method::METHOD_SESSION_CREATE
+                | method::METHOD_SESSION_PROMPT
+                | method::METHOD_SIDE_CREATE,
+            ) => Some(
+                shutdown
+                    .admit()
+                    .ok_or_else(|| RpcError::internal("the server is draining"))?,
+            ),
             _ => None,
         };
         match method {

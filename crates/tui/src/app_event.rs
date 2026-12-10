@@ -230,13 +230,31 @@ pub(crate) struct AppEventSender {
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
+    peer: Option<std::sync::Weak<crate::agent_bridge::backend::Remote>>,
 }
 
 impl AppEventSender {
     pub(crate) fn new(app_event_tx: Sender<AppEvent>) -> Self {
         Self {
             app_event_tx,
+            peer: None,
             second: None,
+        }
+    }
+
+    pub(crate) fn for_peer(
+        &self,
+        peer: std::sync::Weak<crate::agent_bridge::backend::Remote>,
+    ) -> Self {
+        Self {
+            peer: Some(peer),
+            ..self.untagged()
+        }
+    }
+    pub(crate) fn peer_session(&self, wire: u64) -> Option<hanafubuki_agent::AgentSessionId> {
+        match &self.peer {
+            Some(peer) => Some(peer.upgrade()?.local_id(wire)),
+            None => Some(hanafubuki_agent::AgentSessionId::new(wire)),
         }
     }
 
@@ -244,6 +262,7 @@ impl AppEventSender {
     pub(crate) fn for_second(&self, id: u64) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            peer: self.peer.clone(),
             second: Some(id),
         }
     }
@@ -252,6 +271,7 @@ impl AppEventSender {
     pub(crate) fn untagged(&self) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            peer: self.peer.clone(),
             second: None,
         }
     }
@@ -261,6 +281,13 @@ impl AppEventSender {
     pub(crate) fn send(&self, event: AppEvent) {
         let event = match self.second {
             Some(id) => AppEvent::Second(id, Box::new(event)),
+            None => event,
+        };
+        let event = match &self.peer {
+            Some(peer) => {
+                let Some(peer) = peer.upgrade() else { return };
+                AppEvent::Peer(peer, Box::new(event))
+            }
             None => event,
         };
         let _ = self.app_event_tx.send(event);

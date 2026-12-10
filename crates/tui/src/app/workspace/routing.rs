@@ -28,7 +28,11 @@ impl App {
     pub(in crate::app) fn peer_event(&self, event: AppEvent) -> AppEvent {
         let session = match &event {
             AppEvent::Agent(event) => event.session_id,
-            AppEvent::AgentReply(crate::agent_bridge::AgentReply::ReloadSession(id)) => *id,
+            AppEvent::AgentReply(
+                crate::agent_bridge::AgentReply::ReloadSession(id)
+                | crate::agent_bridge::AgentReply::PeerApproval { session_id: id, .. }
+                | crate::agent_bridge::AgentReply::PeerQuestion { session_id: id, .. },
+            ) => *id,
             _ => return event,
         };
         let tab = self

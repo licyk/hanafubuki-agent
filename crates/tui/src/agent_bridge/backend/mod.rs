@@ -32,7 +32,7 @@ pub use turns::TurnBackend;
 pub(crate) mod remote;
 
 pub(crate) use local::Local;
-pub(crate) use remote::{forward, Remote};
+pub(crate) use remote::Remote;
 
 use std::future::Future;
 use std::pin::Pin;
