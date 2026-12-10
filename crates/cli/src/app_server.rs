@@ -15,32 +15,54 @@ use hanafubuki_agent_app_server::transport::Carrier;
 use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
 use hanafubuki_agent_app_server_protocol::payload::ServerInfo;
 
-use crate::agent::{block_on, with_agent};
+use crate::agent::{block_on, Standalone};
 use crate::cli::{AppServerArgs, AppServerTransport, GlobalArgs};
 use crate::exit::Failure;
+use hanafubuki_agent_app_server::{Routes, ServerBackground};
 
 pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failure> {
-    with_agent(global, |agent| {
-        block_on(agent, |agent| async move {
+    let (background, worker) = ServerBackground::channel();
+    let host = hanafubuki_agent::AgentRuntimeHost {
+        background,
+        ..Default::default()
+    };
+    let standalone = Standalone::open(global, host)?;
+    let result = standalone.start().and_then(|agent| {
+        block_on(&agent, |agent| async move {
             let service = agent.service();
-            match args.transport {
-                AppServerTransport::Stdio => {
-                    serve(
-                        service,
-                        hanafubuki_agent_app_server::transport::stdio::carrier(),
-                    )
-                    .await
+            let routes = Arc::new(Routes::new());
+            let background = worker.run(service.clone(), routes.clone());
+            let serving = async move {
+                match args.transport {
+                    AppServerTransport::Stdio => {
+                        serve(
+                            service,
+                            routes,
+                            hanafubuki_agent_app_server::transport::stdio::carrier(),
+                        )
+                        .await
+                    }
+                    AppServerTransport::Websocket => websocket(service, routes, args).await,
+                    AppServerTransport::Socket => socket(service, routes, args).await,
                 }
-                AppServerTransport::Websocket => websocket(service, args).await,
-                AppServerTransport::Socket => socket(service, args).await,
+            };
+            tokio::select! {
+                result = serving => result,
+                () = background => Err("the server background event stream closed".to_string()),
             }
         })
-    })
+    });
+    standalone.shutdown();
+    result
 }
 
 /// One connection over stdio, until the client closes it.
-async fn serve(service: Arc<AgentApplicationService>, carrier: Carrier) -> Result<(), String> {
-    let mut server = AppServer::new(service, options());
+async fn serve(
+    service: Arc<AgentApplicationService>,
+    routes: Arc<Routes>,
+    carrier: Carrier,
+) -> Result<(), String> {
+    let mut server = AppServer::over(service, options(), routes, 1);
     server.serve(carrier).await
 }
 
@@ -48,6 +70,7 @@ async fn serve(service: Arc<AgentApplicationService>, carrier: Carrier) -> Resul
 /// the process is stopped.
 async fn websocket(
     service: Arc<AgentApplicationService>,
+    routes: Arc<Routes>,
     args: AppServerArgs,
 ) -> Result<(), String> {
     let policy = credential(&args)?;
@@ -66,7 +89,6 @@ async fn websocket(
         auth: policy,
         max_connections: args.max_connections,
     };
-    let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
     let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let listing = listen(listening_options, move |carrier| {
         let service = service.clone();
@@ -90,7 +112,11 @@ async fn websocket(
 /// A Unix domain socket on this machine, serving every connection it accepts
 /// until the process is stopped. Its directory is this user's alone, which is
 /// what stands in for a credential: nothing else can reach the path.
-async fn socket(service: Arc<AgentApplicationService>, args: AppServerArgs) -> Result<(), String> {
+async fn socket(
+    service: Arc<AgentApplicationService>,
+    routes: Arc<Routes>,
+    args: AppServerArgs,
+) -> Result<(), String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
     let idle_agent = service.clone();
@@ -98,7 +124,6 @@ async fn socket(service: Arc<AgentApplicationService>, args: AppServerArgs) -> R
         .socket_path
         .clone()
         .unwrap_or_else(crate::daemon::socket_path);
-    let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
     let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
     // A host that asks the daemon to stop ends the process, not only its own
     // connection: the next connection would otherwise be served as if

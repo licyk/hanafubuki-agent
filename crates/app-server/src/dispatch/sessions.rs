@@ -222,7 +222,7 @@ impl AppServer {
 
     pub(super) fn settle_question(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let answer: QuestionAnswer = decode(params)?;
-        let session_id = self.known(answer.session_id)?;
+        let session_id = self.interaction_session(answer.session_id)?;
         // The answer goes to the turn that is waiting for it, as a local
         // one's does. Without this the slot was settled and the kernel never
         // learned the answers, which left the question open on the server
@@ -269,7 +269,13 @@ impl AppServer {
             .agent
             .snapshot(session_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;
-        self.sink().restore_pending(&snapshot);
+        let sink = self.sink();
+        sink.restore_pending(&snapshot);
+        for child in self.routes.children_of(session_id.value()) {
+            if let Ok(child) = self.agent.snapshot(AgentSessionId::new(child)) {
+                sink.restore_pending(&child);
+            }
+        }
         // What the client missed, so taking a session over and catching up is
         // one call rather than three.
         let after = params

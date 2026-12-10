@@ -12,12 +12,14 @@
 //! Frames arrive over a carrier ([`transport`]); the server knows nothing
 //! about which one, and a carrier knows nothing about what a frame means.
 
+mod background;
 pub mod dispatch;
 mod routes;
 mod shutdown;
 mod sink;
 pub mod transport;
 
+pub use background::ServerBackground;
 pub use dispatch::{AppServer, AppServerOptions};
 pub use routes::Routes;
 pub use shutdown::ShutdownSignal;

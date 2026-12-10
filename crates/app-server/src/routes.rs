@@ -30,6 +30,7 @@ use tokio::sync::mpsc::UnboundedSender;
 pub struct Routes {
     inner: Mutex<BTreeMap<u64, Route>>,
     next_request: AtomicI64,
+    children: Mutex<BTreeMap<u64, u64>>,
 }
 
 struct Route {
@@ -73,13 +74,49 @@ impl Routes {
         );
     }
 
+    pub(crate) fn follow_child(&self, child: u64, root: u64) {
+        self.children.lock().insert(child, root);
+    }
+
+    pub(crate) fn finish_child(&self, child: u64) {
+        self.children.lock().remove(&child);
+    }
+
+    pub(crate) fn children_of(&self, root: u64) -> Vec<u64> {
+        self.children
+            .lock()
+            .iter()
+            .filter_map(|(child, parent)| (*parent == root).then_some(*child))
+            .collect()
+    }
+
+    fn destination(&self, session: u64, routes: &BTreeMap<u64, Route>) -> u64 {
+        if routes.contains_key(&session) {
+            return session;
+        }
+        self.children
+            .lock()
+            .get(&session)
+            .copied()
+            .unwrap_or(session)
+    }
+
+    pub(crate) fn interaction_route(&self, session: u64) -> Option<(UnboundedSender<Frame>, u64)> {
+        let routes = self.inner.lock();
+        let dest = self.destination(session, &routes);
+        routes
+            .get(&dest)
+            .map(|route| (route.outbound.clone(), route.owner))
+    }
+
     pub(crate) fn interaction(
         &self,
         session: u64,
         request: Interaction,
     ) -> Option<(UnboundedSender<Frame>, bool, RequestId)> {
         let mut routes = self.inner.lock();
-        let route = routes.get_mut(&session)?;
+        let dest = self.destination(session, &routes);
+        let route = routes.get_mut(&dest)?;
         if !route.delivered.insert(request) {
             return None;
         }
@@ -92,7 +129,9 @@ impl Routes {
     }
 
     pub(crate) fn resolved(&self, session: u64, request: Interaction) {
-        if let Some(route) = self.inner.lock().get_mut(&session) {
+        let mut routes = self.inner.lock();
+        let dest = self.destination(session, &routes);
+        if let Some(route) = routes.get_mut(&dest) {
             route.delivered.remove(&request);
         }
     }

@@ -17,6 +17,7 @@
 //! turn asks of a person ([`AgentBackgroundEvent::Child`], `child.rs`).
 
 mod child;
+mod defer;
 mod dispatcher;
 mod feed;
 mod pause;
@@ -77,6 +78,7 @@ impl AgentBackgroundEventSink for NoopAgentBackgroundEventSink {
 /// this instance runs (which outlive the plugin's restarts).
 #[derive(Clone)]
 pub(crate) struct Wakes {
+    deferred: defer::DeferredWakes,
     pub(crate) sink: Arc<dyn AgentBackgroundEventSink>,
     pub(crate) pauses: Pauses,
     pub(crate) feed: Arc<Feed>,
@@ -90,6 +92,7 @@ impl Wakes {
         let signals = Arc::new(Signals::default());
         Self {
             sink,
+            deferred: Default::default(),
             pauses: Pauses::default(),
             runs: SubagentRuns::new(feed.clone(), signals.clone()),
             signals,

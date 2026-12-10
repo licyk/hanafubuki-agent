@@ -352,6 +352,7 @@ impl AgentApplicationService {
         generation: AgentGeneration,
         revision: AgentRevision,
     ) -> Result<AgentCompactionOutcome, AgentError> {
+        let _wake = self.wakes.defer(session_id);
         self.activate_provider_session(session_id)
             .await
             .map_err(AgentError::InvalidInput)?;
@@ -367,6 +368,7 @@ impl AgentApplicationService {
         revision: AgentRevision,
         event_sink: Arc<dyn AgentEventSink>,
     ) -> Result<AgentCompactionOutcome, AgentError> {
+        let _wake = self.wakes.defer(session_id);
         self.activate_provider_session(session_id)
             .await
             .map_err(AgentError::InvalidInput)?;

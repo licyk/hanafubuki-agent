@@ -21,6 +21,7 @@ pub const METHOD_PERMISSIONS_APPROVE: &str = "permissions/approve";
 pub const METHOD_PROVIDERS_REGISTRY: &str = "providers/registry";
 pub const METHOD_MODEL_METADATA: &str = "model/metadata";
 pub const METHOD_ROLES_LIST: &str = "roles/list";
+pub const METHOD_BACKGROUND_CHANGED: &str = "background.changed";
 pub const METHOD_BACKGROUND_TASKS: &str = "background/tasks";
 pub const METHOD_ADVISOR_STATUS: &str = "advisor/status";
 pub const METHOD_ADVISOR_STATS: &str = "advisor/stats";

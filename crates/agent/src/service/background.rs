@@ -58,6 +58,9 @@ impl AgentApplicationService {
         session_id: AgentSessionId,
         event_sink: Arc<dyn AgentEventSink>,
     ) -> Result<Option<AgentWakeTurnAccepted>, String> {
+        if self.wakes.is_deferred(session_id) {
+            return Ok(None);
+        }
         let session = self.activate_provider_session(session_id).await?;
         if session.wake_policy == AgentWakePolicy::Off {
             return Ok(None);

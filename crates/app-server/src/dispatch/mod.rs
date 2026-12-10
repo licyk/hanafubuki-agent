@@ -486,7 +486,7 @@ impl AppServer {
             ApprovalDecision::AllowForSession => ApprovalUserDecision::AllowForSession,
             ApprovalDecision::Deny => ApprovalUserDecision::Deny,
         };
-        let session_id = self.known(answer.session_id)?;
+        let session_id = self.interaction_session(answer.session_id)?;
         self.agent
             .resolve_approval(
                 session_id,
@@ -518,6 +518,20 @@ impl AppServer {
     /// serving, so the sender is there; the fallback keeps the type total.
     fn sink(&self) -> Arc<EventForwarder> {
         EventForwarder::new(self.routes.clone(), self.agent.clone())
+    }
+
+    fn interaction_session(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {
+        if self
+            .routes
+            .interaction_route(session_id)
+            .is_some_and(|(_, owner)| owner == self.connection)
+        {
+            return Ok(AgentSessionId::new(session_id));
+        }
+        Err(RpcError::invalid_params(
+            "sessionId",
+            "this connection does not control the interaction",
+        ))
     }
 
     fn known(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {

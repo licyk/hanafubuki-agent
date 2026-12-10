@@ -607,6 +607,12 @@ fn notification_event(frame: &protocol::IncomingFrame) -> Option<RemoteEvent> {
                 event: parsed.event,
             })
         }
+        protocol::method::METHOD_BACKGROUND_CHANGED => {
+            let parsed: protocol::SessionIdParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::BackgroundChanged {
+                session_id: parsed.session_id.to_string(),
+            })
+        }
         protocol::method::METHOD_SESSION_STATUS => {
             let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::SessionStatus {

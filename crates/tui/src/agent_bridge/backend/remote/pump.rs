@@ -42,6 +42,15 @@ pub(crate) fn forward(
                     // the turn it was waiting on is still running there. The
                     // interface has to be told, or it waits for a request that
                     // will only time out.
+                    RemoteEvent::BackgroundChanged { session_id } => {
+                        if let Ok(peer) = session_id.parse() {
+                            sender.send(crate::app_event::AppEvent::AgentBackground(
+                                hanafubuki_agent::AgentBackgroundEvent::Changed {
+                                    root: ids.local_id(peer),
+                                },
+                            ));
+                        }
+                    }
                     RemoteEvent::ServerShutdown { reason } => {
                         let why = reason.unwrap_or_else(|| "it shut down".to_string());
                         sender.send(crate::app_event::AppEvent::AgentReply(

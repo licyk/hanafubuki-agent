@@ -25,6 +25,7 @@ impl AgentApplicationService {
         parent: AgentSessionId,
         target: AgentReviewTarget,
     ) -> Result<AgentReviewOutput, AgentError> {
+        let _wake = self.wakes.defer(parent);
         let cwd = self
             .driver
             .workspace_roots_async(parent)

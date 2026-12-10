@@ -15,11 +15,22 @@ pub enum RemoteEvent {
     /// `session.event`: the Agent reported something in `session_id`. Every
     /// event of every session this connection drives is reported, so a
     /// subscriber that follows one filters by [`Self::session_id`].
-    SessionEvent { session_id: String, event: Value },
+    SessionEvent {
+        session_id: String,
+        event: Value,
+    },
+    BackgroundChanged {
+        session_id: String,
+    },
     /// `session.status`: whether the session is working.
-    SessionStatus { session_id: String, status: Value },
+    SessionStatus {
+        session_id: String,
+        status: Value,
+    },
     /// `server.shutdown`: the server is stopping, and says why.
-    ServerShutdown { reason: Option<String> },
+    ServerShutdown {
+        reason: Option<String>,
+    },
     /// `fs.changed`: a watched document changed, under the id the client
     /// gave that watch.
     FsChanged {
@@ -29,16 +40,18 @@ pub enum RemoteEvent {
     /// The connection is gone. Nothing will arrive on it until the worker
     /// reconnects, and a caller that was waiting on a turn has to be told:
     /// the turn itself is still running on the peer.
-    ConnectionLost { reason: String },
+    ConnectionLost {
+        reason: String,
+    },
 }
 
 impl RemoteEvent {
     /// The session this event belongs to, when it names one.
     pub fn session_id(&self) -> Option<&str> {
         match self {
-            Self::SessionEvent { session_id, .. } | Self::SessionStatus { session_id, .. } => {
-                Some(session_id)
-            }
+            Self::SessionEvent { session_id, .. }
+            | Self::BackgroundChanged { session_id }
+            | Self::SessionStatus { session_id, .. } => Some(session_id),
             Self::ServerShutdown { .. } | Self::FsChanged { .. } | Self::ConnectionLost { .. } => {
                 None
             }

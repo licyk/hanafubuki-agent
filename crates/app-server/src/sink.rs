@@ -68,7 +68,9 @@ impl EventForwarder {
     /// has taken the session over. What keeps two connections apart is the
     /// table — a session has one route — not this check.
     fn outbound_of(&self, session_id: u64) -> Option<UnboundedSender<Frame>> {
-        self.routes.route(session_id).map(|(outbound, _)| outbound)
+        self.routes
+            .interaction_route(session_id)
+            .map(|(outbound, _)| outbound)
     }
 }
 
