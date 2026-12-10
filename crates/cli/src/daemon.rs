@@ -43,13 +43,21 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
                         instance.stop().await?;
                     }
                     if matches!(command, DaemonCommand::Start | DaemonCommand::Restart) {
-                        instance.start(global, true).await?;
+                        instance.start(global, Launch::Command).await?;
                     }
                     Ok(())
                 }
             }
         })
         .map_err(Failure::new)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Launch {
+    Command,
+    #[cfg(feature = "tui")]
+    Terminal,
+    Resume,
 }
 
 struct Instance {
@@ -61,6 +69,7 @@ struct Instance {
 #[cfg(feature = "tui")]
 pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
+    resume: bool,
 ) -> Result<hanafubuki_agent::RemoteConfig, String> {
     let mut launch = global.clone();
     launch.instructions_file = None;
@@ -74,7 +83,16 @@ pub(crate) fn local_target(
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let _lock = instance.launch_lock().await?;
-        instance.start(global, false).await
+        instance
+            .start(
+                global,
+                if resume {
+                    Launch::Resume
+                } else {
+                    Launch::Terminal
+                },
+            )
+            .await
     })?;
     Ok(hanafubuki_agent::RemoteConfig {
         mode: hanafubuki_agent::RemoteMode::Socket,
@@ -96,7 +114,7 @@ pub(crate) async fn running_target(
     server_options.add_dirs.clear();
     server_options.permission_mode = None;
     server_options.instructions_file = None;
-    check_options(&server_options, &info).map_err(Failure::usage)?;
+    check_options(&server_options, &info, false).map_err(Failure::usage)?;
     Ok(Some(hanafubuki_agent::RemoteConfig {
         mode: hanafubuki_agent::RemoteMode::Socket,
         url: instance.path.to_string_lossy().into_owned(),
@@ -141,11 +159,12 @@ impl Instance {
         Ok(lock)
     }
 
-    async fn start(&self, global: &crate::cli::GlobalArgs, announce: bool) -> Result<(), String> {
+    async fn start(&self, global: &crate::cli::GlobalArgs, launch: Launch) -> Result<(), String> {
+        let announce = launch == Launch::Command;
         #[cfg(windows)]
         hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
         if let Some((_, info)) = self.connect().await? {
-            check_options(global, &info)?;
+            check_options(global, &info, launch == Launch::Resume)?;
             if announce {
                 println!(
                     "the daemon is already running at {} (pid {})",
@@ -383,6 +402,7 @@ async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_js
 fn check_options(
     global: &crate::cli::GlobalArgs,
     info: &hanafubuki_agent_app_server_protocol::payload::ServerInstance,
+    resume: bool,
 ) -> Result<(), String> {
     let options = startup_options(global)?;
     for (key, value) in &options {
@@ -390,7 +410,7 @@ fn check_options(
             return Err(format!("daemon {} is already running with different {key}; run daemon restart with the requested options",info.pid));
         }
     }
-    if info.startup_options.contains_key("terminalLaunch") {
+    if !resume && info.startup_options.contains_key("terminalLaunch") {
         for key in ["--profile", "--config"] {
             if info.startup_options.get(key) != options.get(key) {
                 return Err(format!("daemon {} uses a previous terminal's {key}; restart it with this invocation's configuration",info.pid));

@@ -85,10 +85,11 @@ pub(crate) fn run(
     };
     let launch_args = global.clone();
     let local: hanafubuki_agent_tui::TuiLocalDaemon =
-        Arc::new(move || crate::daemon::local_target(&launch_args));
+        Arc::new(move || crate::daemon::local_target(&launch_args, false));
     let target = match &endpoint {
         Some(url) => profile.for_endpoint(url, true),
-        None => local().map_err(Failure::new)?,
+        None => crate::daemon::local_target(global, matches!(resume, Some(TuiResume::Session(_))))
+            .map_err(Failure::new)?,
     };
     let io =
         hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io").map_err(Failure::new)?;
