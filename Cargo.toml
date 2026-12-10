@@ -11,6 +11,10 @@ license = "GPL-3.0-only"
 repository = "https://github.com/licyk/hanafubuki-agent"
 rust-version = "1.99"
 
+[profile.release]
+lto = "thin"
+codegen-units = 8
+
 [workspace.dependencies]
 # The workspace's own crates.
 hanafubuki-agent = { path = "crates/agent", version = "0.19.3" }
