@@ -10,6 +10,8 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
+mod documents;
+pub use documents::DocumentBackend;
 mod search;
 pub use search::FileSearchBackend;
 mod background;
@@ -120,6 +122,7 @@ pub(crate) fn contribution_result(
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
     SideBackend
+    + DocumentBackend
     + FileSearchBackend
     + SessionFeatures
     + TranscriptBackend
@@ -312,34 +315,6 @@ pub trait AgentBackend:
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, Vec<std::path::PathBuf>>;
 
-    /// One document of it, and one of its directories.
-    fn read_document(
-        &self,
-        session_id: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)>;
-    fn resolve_directory(
-        &self,
-        base: Option<String>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, String>;
-
-    fn list_directory(
-        &self,
-        session_id: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult>;
-
-    /// The directories `path` holds, files left out and no workspace
-    /// boundary, so `/cd`'s picker can reach any directory a session could
-    /// be moved to. [`Self::list_directory`] stays inside the workspace: a
-    /// conversation's documents are not the same question as where it could
-    /// work.
-    fn list_directories(
-        &self,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult>;
-
     /// A worktree on the driven Agent's machine, and the session bound to it.
     fn worktree_create(
         &self,
@@ -377,15 +352,6 @@ pub trait AgentBackend:
         &self,
         root: AgentSessionId,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentBackgroundTasks>;
-
-    /// Follows a document where it lives, under `watch_id`; a change comes
-    /// back as the connection's `fs.changed`.
-    fn document_changes(
-        &self,
-        session: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-        watch_id: String,
-    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>>;
 
     /// Loads the session so it can be read and continued: one the Agent has
     /// not touched since it started is on disk. On a peer this is

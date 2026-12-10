@@ -258,54 +258,6 @@ impl AgentBackend for Local {
         })
     }
 
-    fn read_document(
-        &self,
-        session_id: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)> {
-        let document = self.agent.read_workspace_document(
-            session_id,
-            &path,
-            hanafubuki_agent::MAXIMUM_SOURCE_IMAGE_BYTES,
-        );
-        Box::pin(async move {
-            let document = document?;
-            Ok((document.path, document.bytes))
-        })
-    }
-
-    fn resolve_directory(
-        &self,
-        base: Option<String>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, String> {
-        Box::pin(async move {
-            self.agent
-                .resolve_working_directory(base.as_deref().map(std::path::Path::new), &path)
-                .map(|p| p.native_text().to_string())
-        })
-    }
-
-    fn list_directory(
-        &self,
-        session_id: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
-        let listed = self
-            .agent
-            .browse_workspace_directory(session_id, &path)
-            .map(listing);
-        Box::pin(async move { listed })
-    }
-
-    fn list_directories(
-        &self,
-        path: std::path::PathBuf,
-    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
-        let listed = self.agent.list_directories(&path).map(listing);
-        Box::pin(async move { listed })
-    }
-
     fn worktree_create(
         &self,
         session_id: Option<AgentSessionId>,
@@ -609,32 +561,6 @@ impl AgentBackend for Local {
         })
     }
 
-    fn document_changes(
-        &self,
-        session: Option<AgentSessionId>,
-        path: std::path::PathBuf,
-        watch_id: String,
-    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>> {
-        let agent = self.agent.clone();
-        let _ = watch_id;
-        Box::pin(async move {
-            let (changed, changes) = tokio::sync::watch::channel(());
-            let signal = changed.clone();
-            let watch = tokio::task::spawn_blocking(move || {
-                agent.watch_workspace_document(session, &path, move || {
-                    signal.send_replace(());
-                })
-            })
-            .await
-            .map_err(|e| e.to_string())??;
-            tokio::spawn(async move {
-                changed.closed().await;
-                drop(watch)
-            });
-            Ok(changes)
-        })
-    }
-
     fn load_session(
         &self,
         session_id: AgentSessionId,
@@ -772,29 +698,5 @@ impl AgentBackend for Local {
     ) -> BackendFuture<'_, ()> {
         let result = self.agent.approve_denied_action(session_id, &review_id);
         Box::pin(async move { result.map_err(|error| error.to_string()) })
-    }
-}
-
-fn listing(
-    list: hanafubuki_agent::AgentDirectoryListing,
-) -> hanafubuki_agent_app_server_protocol::FsListResult {
-    use hanafubuki_agent_app_server_protocol::{FsEntry, FsListResult};
-    FsListResult {
-        path: list.path.display().to_string(),
-        parent: list.parent.map(|p| p.display().to_string()),
-        entries: list
-            .entries
-            .into_iter()
-            .map(|e| FsEntry {
-                name: e
-                    .path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-                path: e.path.display().to_string(),
-                directory: e.directory,
-            })
-            .collect(),
     }
 }

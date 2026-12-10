@@ -84,3 +84,68 @@ pub(super) async fn document_changes(
     });
     Ok(changes)
 }
+
+use super::super::{BackendFuture, DocumentBackend};
+use hanafubuki_agent::AgentSessionId;
+impl DocumentBackend for super::Remote {
+    fn read_document(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, (std::path::PathBuf, Vec<u8>)> {
+        let (service, peer) = (
+            self.service.clone(),
+            session_id.map(|id| self.peer_of(id)).transpose(),
+        );
+        Box::pin(async move { read(&service, peer?, &path).await })
+    }
+
+    fn resolve_directory(
+        &self,
+        base: Option<String>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, String> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_FS_RESOLVE_DIRECTORY,
+                    &hanafubuki_agent_app_server_protocol::filesystem::ResolveDirectoryParams {
+                        base,
+                        path: path.to_string_lossy().into_owned(),
+                    },
+                )
+                .await
+        })
+    }
+
+    fn list_directory(
+        &self,
+        session_id: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
+        let (service, peer) = (
+            self.service.clone(),
+            session_id.map(|id| self.peer_of(id)).transpose(),
+        );
+        Box::pin(async move { list(&service, peer?, &path).await })
+    }
+
+    fn list_directories(
+        &self,
+        path: std::path::PathBuf,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult> {
+        let service = self.service.clone();
+        Box::pin(async move { list_directories(&service, &path).await })
+    }
+
+    fn document_changes(
+        &self,
+        session: Option<AgentSessionId>,
+        path: std::path::PathBuf,
+        watch_id: String,
+    ) -> BackendFuture<'_, tokio::sync::watch::Receiver<()>> {
+        let service = self.service.clone();
+        let peer = session.map(|id| self.peer_of(id)).transpose();
+        Box::pin(async move { document_changes(service, peer?, path, watch_id).await })
+    }
+}
