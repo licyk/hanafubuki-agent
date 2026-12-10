@@ -551,8 +551,8 @@ async fn registry_and_runtime_preferences_expose_only_client_fields() {
         .unwrap();
     assert_eq!(providers["records"][0]["secretsSet"][0], "apiToken");
     let field = serde_json::json!({"group":"providers","record":"provider-1","key":"apiToken"});
-    let mut revision = providers["revision"].as_u64().unwrap();
-    for (changes, expected) in [
+    let initial_revision = providers["revision"].as_u64().unwrap();
+    for (revision, (changes, expected)) in (initial_revision..).zip([
         (
             serde_json::json!({"displayName":"Renamed"}),
             Some("provider-test-credential"),
@@ -562,14 +562,13 @@ async fn registry_and_runtime_preferences_expose_only_client_fields() {
             Some("replacement-for-test"),
         ),
         (serde_json::json!({"apiToken":null}), None),
-    ] {
+    ]) {
         let _:serde_json::Value=client.request(METHOD_SETTINGS_ACTION,&serde_json::json!({"collection":"providers","record":"provider-1","action":"save","expectedRevision":revision,"values":changes})).await.unwrap();
         let read: Option<String> = client
             .request(METHOD_SETTINGS_SECRET, &field)
             .await
             .unwrap();
         assert_eq!(read.as_deref(), expected);
-        revision += 1;
     }
     let nonsecret: Result<serde_json::Value, _> = client
         .request(
