@@ -197,6 +197,7 @@ impl GoalRuntime {
     pub(super) async fn admitted(
         &self,
         session_id: AgentSessionId,
+        mode: AgentSessionMode,
     ) -> Result<Option<AgentGoal>, AgentError> {
         let Some(goal) = self.goal(session_id).await? else {
             self.sessions.lock().remove(&session_id);
@@ -209,12 +210,12 @@ impl GoalRuntime {
             accounting.seen_objective = Some(goal.objective.clone());
             return Ok(Some(goal));
         }
-        let session = self.session(session_id).await?;
-        let now = now_millis();
-        if session.mode == AgentSessionMode::Plan {
+        if mode == AgentSessionMode::Plan {
             self.sessions.lock().remove(&session_id);
             return Ok(Some(goal));
         }
+        let session = self.session(session_id).await?;
+        let now = now_millis();
         let point = self.point(session_id);
         let (tokens, _, next) = accrual(&session, point, now);
         let goal = if tokens > 0 {

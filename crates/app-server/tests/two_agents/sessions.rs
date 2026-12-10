@@ -486,6 +486,9 @@ async fn a_remote_fresh_implementation_claims_the_committed_plan_once() {
         message_id: source_snapshot["implementablePlan"].as_u64().unwrap(),
         target: PlanTarget::Fresh,
     };
+    let other = super::client(server.address);
+    other.connect().await.unwrap();
+    assert!(other.implement_plan(&request).await.is_err());
     let accepted = client.implement_plan(&request).await.unwrap();
     assert_ne!(accepted.session_id, source);
     assert_eq!(client.snapshot(source).await.unwrap()["mode"], "plan");
@@ -494,6 +497,18 @@ async fn a_remote_fresh_implementation_claims_the_committed_plan_once() {
         "default"
     );
     assert!(client.implement_plan(&request).await.is_err());
+    other.resume(source).await.unwrap();
+    assert_eq!(
+        other.snapshot(source).await.unwrap()["implementablePlan"],
+        request.message_id
+    );
+    other.resume(accepted.session_id).await.unwrap();
+    assert_eq!(
+        other.snapshot(accepted.session_id).await.unwrap()["mode"],
+        "default"
+    );
+    assert!(client.implement_plan(&request).await.is_err());
+    other.disconnect();
     client.disconnect();
     server.listening.stop();
     shutdown_service(server.service).await;

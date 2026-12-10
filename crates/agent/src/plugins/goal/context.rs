@@ -60,7 +60,7 @@ impl ContextContributor for GoalContext {
         Box::pin(async move {
             // A goal that cannot be read leaves the turn without its
             // section rather than refusing the turn.
-            let goal = match self.0.admitted(request.session_id).await {
+            let goal = match self.0.admitted(request.session_id, request.mode).await {
                 Ok(goal) => goal,
                 Err(error) => {
                     log::warn!(

@@ -485,6 +485,9 @@ impl AgentService {
         {
             return Err(AgentError::SessionMutationNotConfirmed);
         }
+        if record.status.lifecycle == AgentSessionLifecycle::Archived {
+            return Err(AgentError::SessionArchived);
+        }
         let text = validate_plan_implementation(record, request.session_id, &request)?.to_owned();
         let mut config = record.settings.config.clone();
         config.mode = crate::AgentSessionMode::Default;
@@ -503,7 +506,7 @@ impl AgentService {
         let staged = StagedPersistence::commit(&cell, record, previous);
         drop(guard);
         self.persist_staged_blocking(staged)?;
-        let session = self.create_session_with_model(config, model, workspace, runtime)?;
+        let session = self.create_root_session(config, model, workspace, runtime)?;
         Ok((session, format!("Implement the following plan.\n\n{text}")))
     }
 }

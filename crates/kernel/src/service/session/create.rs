@@ -10,12 +10,7 @@ impl AgentService {
             .default_model
             .clone()
             .ok_or_else(|| AgentError::InvalidInput("no default model provider".to_string()))?;
-        self.create_session_with_model(
-            config,
-            model,
-            crate::AgentSessionWorkspace::default(),
-            SessionRuntime::idle(),
-        )
+        self.create_session_with_model(config, model, crate::AgentSessionWorkspace::default())
     }
 
     /// Creates a session over a configured provider in `workspace`; the
@@ -53,7 +48,7 @@ impl AgentService {
             &config.model,
         );
         config.set_context_window(window);
-        self.create_session_with_model(config, model, workspace, SessionRuntime::idle())
+        self.create_session_with_model(config, model, workspace)
     }
 
     pub fn create_unconfigured_session(
@@ -66,26 +61,14 @@ impl AgentService {
                 "an unconfigured Agent session cannot contain a model".to_string(),
             ));
         }
-        self.create_session_with_model(
-            config,
-            Arc::new(UnavailableRecoveredModel),
-            workspace,
-            SessionRuntime::idle(),
-        )
+        self.create_session_with_model(config, Arc::new(UnavailableRecoveredModel), workspace)
     }
 
-    /// Restores durable sessions without replaying any interrupted operation.
-    ///
-    /// Presentation events and pending approvals are intentionally rebuilt
-    /// as empty registries. An active turn becomes terminal `Interrupted`, and
-    /// each committed tool call without a committed output receives a durable
-    /// synthetic error output so a later sampling request cannot replay it.
-    pub(in crate::service) fn create_session_with_model(
+    fn create_session_with_model(
         &self,
         mut config: AgentSessionConfig,
         model: Arc<dyn ModelPort>,
         workspace: crate::AgentSessionWorkspace,
-        runtime: SessionRuntime,
     ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(AgentError::ShuttingDown);
@@ -98,6 +81,21 @@ impl AgentService {
                 "model compaction capability does not match the frozen session config".to_string(),
             ));
         }
+        let model = self.learning_model_port(
+            model,
+            config.model.clone(),
+            super::model_facts::configured_facts(&config),
+        );
+        self.create_root_session(config, model, workspace, SessionRuntime::idle())
+    }
+
+    pub(in crate::service) fn create_root_session(
+        &self,
+        config: AgentSessionConfig,
+        model: Arc<dyn ModelPort>,
+        workspace: crate::AgentSessionWorkspace,
+        runtime: SessionRuntime,
+    ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
         let session_id = self
             .inner
             .history_store
@@ -105,11 +103,6 @@ impl AgentService {
             .map_err(history_store_error)?;
         let now = now_millis();
         let effective_input_capabilities = self.session_input_capabilities(model.as_ref(), &config);
-        let model = self.learning_model_port(
-            model,
-            config.model.clone(),
-            super::model_facts::configured_facts(&config),
-        );
         let record = SessionRecord {
             session_id,
             forked_from_session_id: None,

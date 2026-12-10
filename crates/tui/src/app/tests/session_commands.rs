@@ -425,3 +425,38 @@ fn remote_alone_says_which_agent_is_driven_and_local_keeps_the_session() {
     assert!(!harness.transcript().contains("driving local"));
     assert_eq!(harness.app.bridge.session_id(), Some(session));
 }
+
+#[test]
+fn plan_command_and_proposal_picker_deliver_implementation_to_the_chosen_session() {
+    for fresh in [false, true] {
+        let mut harness = Harness::start(vec![
+            assistant_events("<proposed_plan>\nInspect the fixture.\n</proposed_plan>"),
+            assistant_events("Implementation finished."),
+        ]);
+        harness.type_and_submit("/plan Inspect the fixture");
+        harness.pump_until_screen_shows("Implement this plan?");
+        let source = harness.app.bridge.session_id().unwrap();
+        harness.key(KeyCode::Esc);
+        harness.type_and_submit("/plan");
+        harness.pump_until_screen_shows("Implement this plan?");
+        if fresh {
+            harness.key(KeyCode::Down);
+        }
+        harness.key(KeyCode::Enter);
+        harness.pump_until_screen_shows("Implementation finished.");
+        harness.pump_until_turn_ends();
+        let target = harness.app.bridge.session_id().unwrap();
+        assert_eq!(source != target, fresh);
+        let service = harness.runtime.slot().agent().unwrap();
+        assert_eq!(
+            service.snapshot(target).unwrap().mode,
+            hanafubuki_agent::AgentSessionMode::Default
+        );
+        if fresh {
+            assert_eq!(
+                service.snapshot(source).unwrap().mode,
+                hanafubuki_agent::AgentSessionMode::Plan
+            );
+        }
+    }
+}

@@ -519,10 +519,10 @@ async fn a_contributor_is_told_the_tools_the_step_offers() {
     assert!(tool_names(&requests[0])
         .iter()
         .all(|name| unscoped.contains(name)));
-    // What the scope or the mode leaves out is not.
+    // Role restrictions apply independently of the collaboration mode.
     assert!(!scoped.contains("control_instance"), "{scoped:?}");
     assert!(scoped.contains("configure_instance") && scoped.contains("list_instances"));
-    assert!(!plan.contains("control_instance") && !plan.contains("configure_instance"));
+    assert_eq!(plan, unscoped);
     assert!(plan.contains("list_instances"), "{plan:?}");
 }
 

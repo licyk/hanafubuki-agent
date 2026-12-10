@@ -3,7 +3,7 @@
 //! output; and what a Provider's refusal of the parameter teaches.
 
 use hanafubuki_agent_model_api::{
-    ModelMetadataSource, ModelReasoningConfig, ModelReasoningSupport,
+    ModelMetadataSource, ModelReasoningConfig, ModelReasoningEffort, ModelReasoningSupport,
 };
 
 use super::model_facts::configured_facts;
@@ -38,11 +38,20 @@ impl AgentService {
             })
             .unwrap_or_default();
         let support = facts.reasoning.map(|fact| fact.value);
-        use hanafubuki_agent_model_api::ModelReasoningEffort;
-        let medium = ModelReasoningEffort::Medium;
         let configured = if planning && !config.scope.role_sets_effort {
-            record.runtime.turn.as_ref().and_then(|turn|turn.extensions.get::<hanafubuki_agent_contracts::PlanReasoningEffort>()).map(|value| &value.0)
-                .or_else(|| matches!(&support,Some(ModelReasoningSupport::Supported {efforts,..}) if efforts.contains(&medium)).then_some(&medium))
+            let preference = record
+                .runtime
+                .turn
+                .as_ref()
+                .and_then(|turn| {
+                    turn.extensions
+                        .get::<hanafubuki_agent_contracts::PlanReasoningEffort>()
+                })
+                .map(|value| &value.0);
+            let supports_medium = matches!(support.as_ref(), Some(ModelReasoningSupport::Supported { efforts, default })
+                if efforts.contains(&ModelReasoningEffort::Medium) || default.as_ref() == Some(&ModelReasoningEffort::Medium));
+            preference
+                .or(supports_medium.then_some(&ModelReasoningEffort::Medium))
                 .or(config.reasoning_effort.as_ref())
         } else {
             config.reasoning_effort.as_ref()

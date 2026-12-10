@@ -39,13 +39,11 @@ fn call_events(call: ModelToolCall) -> Vec<ModelResult<ModelEvent>> {
 /// "recovered", and returns the error the model read back for the call.
 async fn rejected_call_output(
     first: Vec<ModelResult<ModelEvent>>,
-    mode: hanafubuki_agent_kernel::AgentSessionMode,
+    session_config: hanafubuki_agent_kernel::AgentSessionConfig,
 ) -> serde_json::Value {
     let model = ScriptedEventModel::new([first, deterministic_assistant_events("recovered")]);
     let tools = FakeTools::new([]).await;
     let service = AgentService::new(Arc::new(model.clone()), tools.registries());
-    let mut session_config = config();
-    session_config.mode = mode;
     let session = service.create_session(session_config).unwrap();
 
     let outcome = service
@@ -91,11 +89,7 @@ async fn an_unadvertised_namespace_is_preserved_in_the_rejection() {
         json!({"instanceId":"instance-a", "action":"start"}),
     );
     requested.namespace = Some("other".into());
-    let output = rejected_call_output(
-        call_events(requested),
-        hanafubuki_agent_kernel::AgentSessionMode::Default,
-    )
-    .await;
+    let output = rejected_call_output(call_events(requested), config()).await;
     assert_eq!(
         output["error"],
         "no tool named `other__control_instance` is available in this step"
@@ -104,24 +98,27 @@ async fn an_unadvertised_namespace_is_preserved_in_the_rejection() {
 
 #[tokio::test]
 async fn unknown_and_hidden_tools_get_one_identical_error_and_never_run() {
-    let unknown = rejected_call_output(
-        call_events(call("unknown_mutation", json!({}))),
-        hanafubuki_agent_kernel::AgentSessionMode::Default,
-    )
-    .await;
+    let unknown =
+        rejected_call_output(call_events(call("unknown_mutation", json!({}))), config()).await;
     assert_eq!(
         unknown,
         json!({ "error": "no tool named `unknown_mutation` is available in this step" })
     );
-    // Plan mode hides mutations, deferred and direct alike: a call names
-    // them exactly as it would a tool that does not exist.
+    // A role can hide deferred and direct tools in either collaboration mode.
     for hidden in ["configure_instance", "control_instance"] {
+        let mut scoped = config();
+        scoped.mode = hanafubuki_agent_kernel::AgentSessionMode::Plan;
+        scoped
+            .scope
+            .tools
+            .deny
+            .insert(hanafubuki_agent_kernel::ToolPattern::parse(hidden).unwrap());
         let output = rejected_call_output(
             call_events(call(
                 hidden,
                 json!({ "instanceId": "instance-a", "action": "start" }),
             )),
-            hanafubuki_agent_kernel::AgentSessionMode::Plan,
+            scoped,
         )
         .await;
         assert_eq!(
@@ -149,7 +146,7 @@ async fn a_malformed_tool_search_is_a_field_named_error() {
     ] {
         let output = rejected_call_output(
             call_events(call("search_tools", arguments)),
-            hanafubuki_agent_kernel::AgentSessionMode::Default,
+            config(),
         )
         .await;
         assert_eq!(output, json!({ "error": expected }));
@@ -163,7 +160,7 @@ async fn oversized_arguments_are_answered_without_running_the_tool() {
             "control_instance",
             json!({ "instanceId": "instance-a", "action": "x".repeat(70 * 1024) }),
         )),
-        hanafubuki_agent_kernel::AgentSessionMode::Default,
+        config(),
     )
     .await;
     let error = output["error"].as_str().unwrap();
@@ -188,11 +185,7 @@ async fn unparseable_arguments_are_answered_with_a_preview_and_no_approval() {
         "expected `,` or `}` at line 1 column 20",
         "{\"instanceId\": \"a\" \"action\"",
     ));
-    let output = rejected_call_output(
-        call_events(unparseable),
-        hanafubuki_agent_kernel::AgentSessionMode::Default,
-    )
-    .await;
+    let output = rejected_call_output(call_events(unparseable), config()).await;
     assert_eq!(
         output,
         json!({
