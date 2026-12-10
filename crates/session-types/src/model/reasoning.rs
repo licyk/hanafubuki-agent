@@ -16,9 +16,19 @@ pub enum AgentReasoningPhase {
 pub struct AgentReasoningSnapshot {
     pub sampling_step: u32,
     pub phase: AgentReasoningPhase,
+    #[serde(
+        default,
+        deserialize_with = "hanafubuki_agent_foundation::json_millis::optional"
+    )]
     pub active_since: Option<u128>,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub step_completed_millis: u128,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub turn_completed_millis: u128,
+    #[serde(
+        default,
+        deserialize_with = "hanafubuki_agent_foundation::json_millis::optional"
+    )]
     pub last_completed_at: Option<u128>,
 }
 

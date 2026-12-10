@@ -48,8 +48,10 @@ pub struct AgentGoal {
     pub time_used_seconds: u64,
     /// Milliseconds since the Unix epoch.
     #[serde(default)]
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub created_at: u128,
     #[serde(default)]
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub updated_at: u128,
 }
 

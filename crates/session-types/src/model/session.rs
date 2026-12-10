@@ -275,6 +275,7 @@ pub struct AgentTaskPlanSnapshot {
     pub revision: u64,
     pub explanation: Option<String>,
     pub plan: Vec<AgentTaskPlanStep>,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub updated_at: u128,
 }
 
@@ -312,6 +313,7 @@ pub struct AgentUserInputRequest {
     /// turn goes on.
     #[serde(default = "default_true")]
     pub is_blocking: bool,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub requested_at: u128,
 }
 
@@ -389,6 +391,7 @@ fn default_true() -> bool {
 pub struct AgentUserInputResolution {
     pub request_id: AgentUserInputRequestId,
     pub answers: Vec<AgentUserInputAnswer>,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub resolved_at: u128,
 }
 

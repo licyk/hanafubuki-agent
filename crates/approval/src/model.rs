@@ -435,7 +435,9 @@ pub struct ApprovalRequest {
     pub request_id: ApprovalRequestId,
     pub operation_id: String,
     pub action: ApprovalAction,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub requested_at_ms: u128,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub expires_at_ms: u128,
     /// Whether the user may answer `AllowForSession`.
     pub offers_allow_for_session: bool,
@@ -447,6 +449,7 @@ pub struct ApprovalResolution {
     pub request_id: ApprovalRequestId,
     pub decision: ApprovalDecision,
     pub source: ApprovalDecisionSource,
+    #[serde(deserialize_with = "hanafubuki_agent_foundation::json_millis::required")]
     pub resolved_at_ms: u128,
 }
 
