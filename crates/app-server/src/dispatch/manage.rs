@@ -421,7 +421,7 @@ impl AppServer {
     ) -> Result<Value, RpcError> {
         let params: PackageSettingsParams = decode(params)?;
         self.agent
-            .set_package_settings(&params.id, params.settings)
+            .save_package_settings(&params.id, params.settings, params.preserve_secrets)
             .await
             .map_err(RpcError::internal)?;
         Ok(Value::Object(serde_json::Map::new()))

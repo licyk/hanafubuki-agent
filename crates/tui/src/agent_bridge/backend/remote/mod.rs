@@ -736,7 +736,7 @@ impl AgentBackend for Remote {
         settings: serde_json::Value,
     ) -> BackendFuture<'_, ()> {
         let service = self.service.clone();
-        Box::pin(async move { service.set_package_settings(&id, settings).await })
+        Box::pin(async move { service.set_package_settings(&id, settings, true).await })
     }
 
     fn advisor_status(

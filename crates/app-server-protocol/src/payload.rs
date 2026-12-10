@@ -678,6 +678,8 @@ pub struct PackageGrantParams {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageSettingsParams {
+    #[serde(default)]
+    pub preserve_secrets: bool,
     pub id: String,
     pub settings: serde_json::Value,
 }

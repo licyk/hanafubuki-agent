@@ -162,7 +162,7 @@ async fn write_package(
 }
 
 /// The settings of `id` as the user's file holds them.
-async fn written(
+pub(in crate::service) async fn written(
     service: &AgentApplicationService,
     id: &str,
 ) -> Result<Map<String, Value>, String> {

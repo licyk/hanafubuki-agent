@@ -42,7 +42,7 @@ impl Admin {
     ) -> Result<(), String> {
         match self {
             Self::Embedded(h) => h.set_package_settings(id, v).await,
-            Self::Daemon { service, .. } => service.set_package_settings(id, v).await,
+            Self::Daemon { service, .. } => service.set_package_settings(id, v, false).await,
         }
     }
     pub(crate) async fn package(&self, id: &str) -> Result<Option<AgentPackageStatus>, String> {

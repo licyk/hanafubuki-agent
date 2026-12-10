@@ -37,8 +37,18 @@ impl AgentApplicationService {
     /// JSON Schema, and each value the bounds of the option it lowers to,
     /// so the guest receives them as written.
     pub async fn set_package_settings(&self, id: &str, settings: Value) -> Result<(), String> {
+        self.save_package_settings(id, settings, false).await
+    }
+
+    /// Saves an object edited from a masked snapshot, retaining omitted secret fields.
+    pub async fn save_package_settings(
+        &self,
+        id: &str,
+        settings: Value,
+        preserve_secrets: bool,
+    ) -> Result<(), String> {
         let id = PluginId::parse(id).map_err(|error| error.to_string())?;
-        let settings = match settings {
+        let mut settings = match settings {
             Value::Null => None,
             Value::Object(settings) => Some(settings),
             _ => return Err("a plugin's settings are an object".to_string()),
@@ -51,6 +61,22 @@ impl AgentApplicationService {
             .ok_or_else(|| format!("plugin `{id}` is not installed"))?;
         if package.guest.is_none() {
             return Err(format!("plugin `{id}` has no code to configure"));
+        }
+        if let (true, Some(schema), Some(values)) =
+            (preserve_secrets, &package.config_schema, &mut settings)
+        {
+            if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+                let mut written =
+                    super::settings::written_package_settings(self, &id.key()).await?;
+                for (key, spec) in properties {
+                    if spec.get("x-secret") == Some(&Value::Bool(true)) && !values.contains_key(key)
+                    {
+                        if let Some(value) = written.remove(key) {
+                            values.insert(key.clone(), value);
+                        }
+                    }
+                }
+            }
         }
         if let (Some(schema), Some(settings)) = (&package.config_schema, &settings) {
             hanafubuki_agent_kernel::validate_dynamic_tool_arguments(

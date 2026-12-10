@@ -248,10 +248,20 @@ pub struct AgentPluginContextContribution {
 impl AgentPackageStatus {
     pub fn hide_secret_settings(&mut self) {
         if let Some(guest) = &mut self.guest {
-            if let Some(opts) = &mut guest.options {
-                for spec in opts.schema.options.iter().filter(|s| s.is_secret()) {
-                    guest.settings.remove(&spec.key);
+            if let Some(properties) = guest
+                .config_schema
+                .as_mut()
+                .and_then(|schema| schema.get_mut("properties"))
+                .and_then(Value::as_object_mut)
+            {
+                for (key, property) in properties {
+                    if property.get("x-secret") == Some(&Value::Bool(true)) {
+                        guest.settings.remove(key);
+                        *property = serde_json::json!({"x-secret": true});
+                    }
                 }
+            }
+            if let Some(opts) = &mut guest.options {
                 opts.hide_secrets();
             }
         }

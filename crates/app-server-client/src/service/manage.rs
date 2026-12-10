@@ -91,9 +91,10 @@ impl RemoteAgentService {
         &self,
         id: &str,
         settings: serde_json::Value,
+        preserve_secrets: bool,
     ) -> Result<(), String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::json!({ "id": id, "settings": settings });
+        let params = serde_json::json!({ "id": id, "settings": settings, "preserveSecrets": preserve_secrets });
         connection::request(
             &shared,
             &writer,

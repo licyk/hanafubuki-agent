@@ -142,7 +142,7 @@ fn write_manifest(source: &std::path::Path, version: &str, kinds: &[&str]) {
             "permissions": { "workspace": "none" },
             "configSchema": {
                 "type": "object",
-                "properties": { "board": { "type": "string" } },
+                "properties": { "board": { "type": "string" }, "token": {"type":"string","x-secret":true,"examples":["example-hidden"]} },
             },
         })
         .to_string(),
@@ -286,15 +286,29 @@ async fn a_code_plugin_contributes_to_a_turn_and_its_crash_stays_its_own() {
         .unwrap_err();
     assert!(refused.contains("configSchema"), "{refused}");
     service
-        .set_package_settings(ID, json!({ "board": "B-7" }))
+        .set_package_settings(
+            ID,
+            json!({ "board": "B-6", "token": "test-private-setting" }),
+        )
+        .await
+        .unwrap();
+    service
+        .save_package_settings(ID, json!({ "board": "B-7" }), true)
         .await
         .unwrap();
     let first = running(&service, None).await;
     let guest = first.guest.as_ref().unwrap();
     assert_eq!(
         guest.settings,
-        Map::from_iter([("board".into(), json!("B-7"))])
+        Map::from_iter([
+            ("board".into(), json!("B-7")),
+            ("token".into(), json!("test-private-setting"))
+        ])
     );
+    let mut public = first.clone();
+    public.hide_secret_settings();
+    let public = serde_json::to_string(&public).unwrap();
+    assert!(!public.contains("test-private-setting") && !public.contains("example-hidden"));
     assert!(guest.config_schema.is_some());
     assert!(guest.status.issues.is_empty(), "{:?}", guest.status.issues);
 

@@ -21,6 +21,7 @@ mod mcp;
 mod mcp_secrets;
 mod model_policy;
 mod package_defaults;
+pub(super) use package_settings::written as written_package_settings;
 mod package_settings;
 mod packages;
 mod plugin_mcp;
