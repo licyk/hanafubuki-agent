@@ -49,7 +49,8 @@ impl AgentBridge {
         self.turn_running = true;
         self.waking = Some(Vec::new());
         let sink = self.sink();
-        self.spawn(move |agent| async move {
+        let agent = self.agent.clone();
+        self.spawn(async move {
             let accepted = agent.submit_wake_turn_with_sink(session_id, sink).await;
             Ok(Some(AgentReply::WakeTurn(accepted)))
         });

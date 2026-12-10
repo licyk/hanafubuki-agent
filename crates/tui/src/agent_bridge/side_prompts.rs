@@ -8,7 +8,7 @@ impl AgentBridge {
     pub(crate) fn read_side_prompts(&self, parent: AgentSessionId, ids: Vec<AgentSessionId>) {
         let sender = self.app_event_tx.untagged();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let mut prompts = Vec::new();
             for id in ids {
                 let preview = backend

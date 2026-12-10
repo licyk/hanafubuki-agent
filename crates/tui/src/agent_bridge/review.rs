@@ -55,7 +55,7 @@ impl AgentBridge {
             ReviewCall::Open => match self.reviewable() {
                 Ok(session) => {
                     let backend = self.backend.clone();
-                    self.spawn(move |_agent| async move {
+                    self.spawn(async move {
                         let targets = backend.review_targets(session).await;
                         Ok(Some(reply(ReviewReply::Ready(targets))))
                     });
@@ -107,7 +107,7 @@ impl AgentBridge {
         // run there says so in the reviewer's language, and an interrupt is
         // still an interrupt.
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let end = match backend.start_review(parent, target).await {
                 Ok(super::backend::ReviewRun::Finished(output)) => ReviewEnd::Finished(output),
                 Ok(super::backend::ReviewRun::Cancelled) => ReviewEnd::Cancelled,
@@ -131,7 +131,7 @@ impl AgentBridge {
             .as_ref()
             .is_some_and(|review| review.parent == parent);
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let result = match backend.cancel_review(parent).await {
                 Ok(()) if waiting => return Ok(None),
                 Ok(()) => AgentReply::ReviewEnded(ReviewEnd::Cancelled),

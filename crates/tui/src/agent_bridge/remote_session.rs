@@ -178,7 +178,7 @@ impl AgentBridge {
     /// interface says so instead of showing a conversation it cannot follow.
     pub(super) fn reconnected(&mut self, session_id: AgentSessionId) -> TurnUpdate {
         let backend = self.backend.clone();
-        let reconnected = super::workspace::block_on_backend(&self.agent, move || async move {
+        let reconnected = super::workspace::block_on_backend(&self.io, move || async move {
             backend.reconnect().await
         });
         let label = self.backend.label();

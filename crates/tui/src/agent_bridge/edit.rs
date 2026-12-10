@@ -39,7 +39,7 @@ impl AgentBridge {
             .ok_or_else(|| "the conversation is not saved yet".to_string())?;
         let turn_id = self.prompt_turn(session_id, prompts)?;
         let backend = self.backend.clone();
-        let edited = super::workspace::block_on_backend(&self.agent, move || async move {
+        let edited = super::workspace::block_on_backend(&self.io, move || async move {
             backend.edit_from_turn(session_id, turn_id).await
         })?;
         let opened = self.open(edited.session.id)?;
@@ -80,7 +80,7 @@ impl AgentBridge {
                 direction: AgentHistorySortDirection::Descending,
                 through_revision,
             };
-            let page = super::workspace::block_on_backend(&self.agent, move || async move {
+            let page = super::workspace::block_on_backend(&self.io, move || async move {
                 backend.transcript_page(request).await
             })
             .map_err(|error| format!("the conversation was not read: {error}"))?;

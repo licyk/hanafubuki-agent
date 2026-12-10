@@ -8,7 +8,7 @@ use crate::tasks::{TaskAction, TasksEvent};
 impl AgentBridge {
     pub(crate) fn read_tasks(&self, root: AgentSessionId, sender: AppEventSender) {
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let result = backend.task_view(root).await;
             sender.send(AppEvent::Workspace(WorkspaceEvent::Tasks(Box::new(
                 TasksEvent::Read { root, result },
@@ -24,7 +24,7 @@ impl AgentBridge {
         sender: AppEventSender,
     ) {
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let result = match action {
                 TaskAction::CloseAgent(session_id) => {
                     backend

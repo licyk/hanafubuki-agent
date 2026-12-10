@@ -53,8 +53,7 @@ impl AgentBridge {
     /// configuration cannot be read.
     pub(crate) fn tui_preferences(&self) -> AgentTuiPreferences {
         let backend = self.backend.clone();
-        self.agent
-            .runtime()
+        self.io
             .block_on(async move { backend.tui_preferences().await })
             .ok()
             .and_then(Result::ok)
@@ -67,7 +66,7 @@ impl AgentBridge {
     pub(crate) fn save_tui_preferences(&self, patch: AgentTuiPreferencesPatch, message: String) {
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let saved = backend.write_tui_preferences(patch.clone()).await;
             app_event_tx.send(AppEvent::Command(AppCommand::PreferencesSaved {
                 patch,
@@ -83,7 +82,7 @@ impl AgentBridge {
     pub(crate) fn write_tui_settings(&self, write: SettingsWrite, message: String) {
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let (written, shadowed) = match backend.settings_write(write).await {
                 Ok(outcome) => (
                     backend.tui_preferences().await,
@@ -104,7 +103,7 @@ impl AgentBridge {
     pub(crate) fn catalog_call(&self, request: u64, call: CatalogCall) {
         let app_event_tx = self.app_event_tx.untagged();
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let reply = run(&backend, request, call).await;
             app_event_tx.send(AppEvent::Workspace(WorkspaceEvent::Settings(Box::new(
                 reply,

@@ -66,7 +66,7 @@ impl AgentBridge {
                     return Some(reply(SubagentsReply::Listed(Vec::new())));
                 };
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     let listed = match navigation_agents(&*backend, parent).await {
                         Ok(statuses) => SubagentsReply::Listed(statuses),
                         Err(error) => SubagentsReply::Failed(subagents_error(error)),
@@ -81,7 +81,7 @@ impl AgentBridge {
     pub(crate) fn list_sidebar_sessions(&self, parent: AgentSessionId) {
         let backend = self.backend.clone();
         let sender = self.app_event_tx.untagged();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let saved = backend.saved_side_chats(parent).await.map(|chats| {
                 chats
                     .into_iter()
@@ -110,7 +110,7 @@ impl AgentBridge {
     pub(crate) fn list_subagents_to_step(&self, parent: AgentSessionId, forward: bool) {
         let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let listed = navigation_agents(&*backend, parent)
                 .await
                 .map(|statuses| {
@@ -138,7 +138,7 @@ impl AgentBridge {
         // The tree is the driven Agent's, so its root is read there.
         let root_of_session = {
             let backend = self.backend.clone();
-            super::workspace::block_on_backend(&self.agent, move || async move {
+            super::workspace::block_on_backend(&self.io, move || async move {
                 super::subagents::navigation_root(&*backend, session).await
             })
         };
@@ -147,7 +147,7 @@ impl AgentBridge {
         }
         self.send_session_status();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let read = navigation_agents(&*backend, root)
                 .await
                 .map_err(|error| format!("the subagents were not read: {error}"))?;
@@ -169,7 +169,7 @@ impl AgentBridge {
         self.following = Some(Following(stop.clone()));
         let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             run_follow(backend.as_ref(), session_id, after, &stop, &app_event_tx).await
         });
         let turn = running?;

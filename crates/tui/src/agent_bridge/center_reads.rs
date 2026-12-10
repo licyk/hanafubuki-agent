@@ -107,7 +107,7 @@ impl AgentBridge {
     /// Starts the command center's reads; `app_event_tx` takes the answers.
     pub(crate) fn center_reader(&self, app_event_tx: AppEventSender) -> CenterReader {
         let (jobs, receiver) = channel();
-        let runtime = self.agent.runtime().handle().clone();
+        let runtime = self.io.handle().clone();
         let backend = self.backend.clone();
         std::thread::spawn(move || run(&runtime, backend.as_ref(), &receiver, &app_event_tx));
         CenterReader { jobs }

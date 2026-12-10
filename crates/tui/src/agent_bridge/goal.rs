@@ -74,7 +74,7 @@ impl AgentBridge {
             )));
         };
         let backend = self.backend.clone();
-        self.spawn(move |_agent| async move {
+        self.spawn(async move {
             let reply = run(backend, session_id, call)
                 .await
                 .unwrap_or_else(GoalReply::Failed);

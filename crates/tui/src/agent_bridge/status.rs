@@ -77,7 +77,7 @@ impl AgentBridge {
     pub(super) fn session_status(&self) -> Option<TurnUpdate> {
         let session_id = self.session_id?;
         let backend = self.backend.clone();
-        let view = super::workspace::block_on_backend(&self.agent, move || async move {
+        let view = super::workspace::block_on_backend(&self.io, move || async move {
             backend.session_status_view(session_id).await
         })
         .ok()?;
@@ -157,7 +157,7 @@ impl AgentBridge {
         };
         self.send_session_status();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let permission_mode = backend
                 .settings_view()
                 .await

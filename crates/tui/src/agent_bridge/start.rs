@@ -23,7 +23,7 @@ impl AgentBridge {
         let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let accepted = match start {
                 Start::Message(message) => {
                     let accepted = backend.submit_turn(session_id, message.clone(), sink).await;

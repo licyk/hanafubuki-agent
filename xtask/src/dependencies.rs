@@ -219,6 +219,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             FACADE,
             "hanafubuki-agent-app-server-protocol",
             "hanafubuki-agent-app-server-client",
+            "hanafubuki-agent-runtime",
         ],
     ),
     ("hanafubuki-agent-update", &[FOUNDATION]),

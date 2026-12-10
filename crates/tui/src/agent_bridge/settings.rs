@@ -66,7 +66,7 @@ impl AgentBridge {
         let command = call.command();
         let session = self.session_id;
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let reply = run(&*backend, session, call)
                 .await
                 .unwrap_or_else(|error| SettingsReply::Failed { command, error });
@@ -80,9 +80,10 @@ impl AgentBridge {
     /// interface shows at start.
     pub(crate) fn config_warnings(&self) -> Vec<Warning> {
         let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
-            backend.warnings(true).await
-        })
+        super::workspace::block_on_backend(
+            &self.io,
+            move || async move { backend.warnings(true).await },
+        )
         .unwrap_or_else(|error| vec![Warning::new(WarningSource::Configuration, error)])
     }
 }

@@ -228,7 +228,7 @@ impl AgentBridge {
     fn consult_advisor(&self, question: String) -> Result<Option<TurnUpdate>, String> {
         let id = self.current_id()?;
         let backend = self.backend.clone();
-        self.spawn_session_call("advisor-manual", move |_| async move {
+        self.spawn_session_call("advisor-manual", async move {
             let answer = backend
                 .consult_advisor(id, question)
                 .await
@@ -254,23 +254,20 @@ impl AgentBridge {
     fn activate_advisor(&self, active: bool) -> Result<Option<TurnUpdate>, String> {
         let id = self.current_id()?;
         let backend = self.backend.clone();
-        self.spawn_session_call(
-            if active { "advisor" } else { "advisor-off" },
-            move |_| async move {
-                backend
-                    .set_advisor_active(id, active)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                Ok(SessionReply::AdvisorMessage(
-                    if active {
-                        "Advisor activated."
-                    } else {
-                        "Advisor deactivated."
-                    }
-                    .into(),
-                ))
-            },
-        );
+        self.spawn_session_call(if active { "advisor" } else { "advisor-off" }, async move {
+            backend
+                .set_advisor_active(id, active)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(SessionReply::AdvisorMessage(
+                if active {
+                    "Advisor activated."
+                } else {
+                    "Advisor deactivated."
+                }
+                .into(),
+            ))
+        });
         Ok(None)
     }
 
@@ -288,7 +285,7 @@ impl AgentBridge {
                 let session = self.current()?;
                 let title = session.title.map(|title| title.value);
                 let backend = self.backend.clone();
-                self.spawn_session_call("rename", move |_| async move {
+                self.spawn_session_call("rename", async move {
                     // Without a suggestion (the feature is off, the
                     // conversation is empty) the prompt goes on without one.
                     let suggestion = backend.suggest_title(session.id).await.ok();
@@ -299,7 +296,7 @@ impl AgentBridge {
             SessionCall::Rename(title) => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                let renamed = super::workspace::block_on_backend(&self.agent, move || async move {
+                let renamed = super::workspace::block_on_backend(&self.io, move || async move {
                     backend
                         .rename_session(AgentSessionTitleRenameRequest {
                             session_id: session.id,
@@ -328,7 +325,7 @@ impl AgentBridge {
                 self.pending_title = name;
                 let model = self.model.clone();
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     Ok(Some(AgentReply::SessionOpened(
                         no_session(backend.as_ref(), model).await,
                     )))
@@ -338,7 +335,7 @@ impl AgentBridge {
             SessionCall::ExportPath => {
                 let id = self.current_id()?;
                 let backend = self.backend.clone();
-                self.spawn_session_call("export", move |_| async move {
+                self.spawn_session_call("export", async move {
                     backend.export_path(id).await.map(SessionReply::ExportPath)
                 });
                 return Ok(None);
@@ -346,7 +343,7 @@ impl AgentBridge {
             SessionCall::Export(destination) => {
                 let id = self.current_id()?;
                 let backend = self.backend.clone();
-                self.spawn_session_call("export", move |_| async move {
+                self.spawn_session_call("export", async move {
                     match destination {
                         ExportDestination::Clipboard => backend
                             .export_text(id)
@@ -365,14 +362,14 @@ impl AgentBridge {
                     return Ok(Some(reply(SessionReply::LastAnswer(None))));
                 };
                 let backend = self.backend.clone();
-                self.spawn_session_call("copy", move |_| async move {
+                self.spawn_session_call("copy", async move {
                     backend.last_answer(id).await.map(SessionReply::LastAnswer)
                 });
                 return Ok(None);
             }
             SessionCall::AdvisorStats => {
                 let backend = self.backend.clone();
-                self.spawn_session_call("advisor-stats", move |_| async move {
+                self.spawn_session_call("advisor-stats", async move {
                     let s = backend.advisor_stats().await?;
                     Ok(SessionReply::AdvisorMessage(format!("{} retained outcomes\nAdoption: {}\nValidation: {}\nUnreadable records: {}",s.total,serde_json::json!(s.adoption),serde_json::json!(s.validation),s.malformed)))
                 });
@@ -384,7 +381,7 @@ impl AgentBridge {
             SessionCall::Recap => {
                 let session_id = self.current_id()?;
                 let backend = self.backend.clone();
-                self.spawn_session_call("recap", move |_| async move {
+                self.spawn_session_call("recap", async move {
                     backend.recap(session_id).await.map(SessionReply::Recap)
                 });
                 return Ok(None);
@@ -397,7 +394,7 @@ impl AgentBridge {
                     })));
                 };
                 let backend = self.backend.clone();
-                self.spawn_session_call("compression", move |_| async move {
+                self.spawn_session_call("compression", async move {
                     let status = backend.compression(session_id).await?;
                     Ok(SessionReply::Compression {
                         status: status.map(Box::new),
@@ -411,7 +408,7 @@ impl AgentBridge {
                     return Ok(Some(reply(SessionReply::Terminals(Vec::new()))));
                 };
                 let backend = self.backend.clone();
-                self.spawn_session_call("ps", move |_| async move {
+                self.spawn_session_call("ps", async move {
                     backend
                         .terminals(session_id)
                         .await
@@ -422,7 +419,7 @@ impl AgentBridge {
             SessionCall::StopTerminals => {
                 let session_id = self.current_id()?;
                 let backend = self.backend.clone();
-                self.spawn_session_call("stop", move |_| async move {
+                self.spawn_session_call("stop", async move {
                     let outcome = backend.stop_terminals(session_id).await?;
                     Ok(SessionReply::TerminalsStopped {
                         stopped: outcome.disposed.len(),
@@ -490,7 +487,7 @@ impl AgentBridge {
         // The session is archived or deleted where it runs, then the
         // interface shows none, as `/new` does.
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let done = if archive {
                 backend
                     .archive_session(session.id)
@@ -531,12 +528,12 @@ impl AgentBridge {
         // The fork is made where the session runs, then opened: its id is the
         // driven Agent's, handed back under this interface's numbering.
         let backend = self.backend.clone();
-        let fork = super::workspace::block_on_backend(&self.agent, move || async move {
+        let fork = super::workspace::block_on_backend(&self.io, move || async move {
             backend.fork_at_head(session.id).await
         })?;
         let named = match name {
             Some(name) => {
-                let renamed = super::workspace::block_on_backend(&self.agent, {
+                let renamed = super::workspace::block_on_backend(&self.io, {
                     let backend = self.backend.clone();
                     move || async move {
                         let session = backend.read_snapshot(fork).await?;
@@ -572,7 +569,7 @@ impl AgentBridge {
         let backend = self.backend.clone();
         let id = request.session_id;
         let archive = request.archive;
-        super::workspace::block_on_backend(&self.agent, move || async move {
+        super::workspace::block_on_backend(&self.io, move || async move {
             backend.load_session(id, 1).await?;
             if archive {
                 backend.archive_session(id).await
@@ -607,15 +604,11 @@ impl AgentBridge {
 
     /// Runs `call` on the Agent's runtime; what it found, or its failure,
     /// comes back as `command`'s reply.
-    pub(super) fn spawn_session_call<F>(
-        &self,
-        command: &'static str,
-        call: impl FnOnce(AgentHandle) -> F,
-    ) where
+    pub(super) fn spawn_session_call<F>(&self, command: &'static str, call: F)
+    where
         F: std::future::Future<Output = Result<SessionReply, String>> + Send + 'static,
     {
-        let call = call(self.agent.clone());
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let done = call
                 .await
                 .unwrap_or_else(|error| SessionReply::Failed { command, error });

@@ -88,7 +88,7 @@ impl AgentBridge {
             return Ok(());
         };
         let backend = self.backend.clone();
-        let modes = super::workspace::block_on_backend(&self.agent, move || async move {
+        let modes = super::workspace::block_on_backend(&self.io, move || async move {
             backend.permission_modes(id).await
         })?;
         let permission = |name: &str| -> Option<AgentPermissionMode> {
@@ -112,7 +112,7 @@ impl AgentBridge {
             return Ok(());
         }
         let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
+        super::workspace::block_on_backend(&self.io, move || async move {
             if let Some(sandbox) = sandbox {
                 backend.set_sandbox_mode(id, sandbox).await?;
             }
@@ -133,8 +133,7 @@ impl AgentBridge {
         reply: SessionReply,
     ) {
         let backend = self.backend.clone();
-        self.spawn_session_call("permissions", move |agent| async move {
-            let _ = &agent;
+        self.spawn_session_call("permissions", async move {
             if let Some(sandbox) = sandbox {
                 backend
                     .set_sandbox_mode(id, sandbox)
@@ -156,8 +155,7 @@ impl AgentBridge {
     pub(super) fn permission_modes(&self) -> Result<(), String> {
         let session_id = self.current_id()?;
         let backend = self.backend.clone();
-        self.spawn_session_call("permissions", move |agent| async move {
-            let _ = &agent;
+        self.spawn_session_call("permissions", async move {
             let modes = backend.permission_modes(session_id).await?;
             let permission = |name: &str| -> Option<AgentPermissionMode> {
                 serde_json::from_value(serde_json::Value::String(name.into())).ok()
@@ -181,7 +179,7 @@ impl AgentBridge {
 
     pub(super) fn setup_windows_sandbox(&self) {
         let backend = self.backend.clone();
-        self.spawn_session_call("setup-default-sandbox", move |_| async move {
+        self.spawn_session_call("setup-default-sandbox", async move {
             backend
                 .settings_action(hanafubuki_agent::SettingsActionRequest {
                     collection: "sandboxMaintenance".into(),
@@ -243,8 +241,7 @@ impl AgentBridge {
         };
         let backend = self.backend.clone();
         let denied = review_id.clone();
-        self.spawn_session_call("approve", move |agent| async move {
-            let _ = &agent;
+        self.spawn_session_call("approve", async move {
             backend
                 .approve_denial(session_id, denied)
                 .await

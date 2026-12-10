@@ -59,7 +59,7 @@ impl AgentBridge {
         let sender = self.app_event_tx.untagged();
         let mut reader = self.companion(sender.clone());
         reader.page_size = self.page_size;
-        self.agent.runtime().handle().spawn_blocking(move || {
+        self.io.handle().spawn_blocking(move || {
             let read = if child {
                 reader
                     .open_child(id)
@@ -114,7 +114,7 @@ impl AgentBridge {
         let parent = self.session_id.ok_or(SIDE_NEEDS_A_TURN)?;
         let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let opened = backend
                 .open_side(parent, saved)
                 .await
@@ -148,7 +148,7 @@ impl AgentBridge {
     pub(crate) fn close_side(&self, side: AgentSessionId, archive: bool) {
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let closed = backend
                 .close_side(side, archive)
                 .await
@@ -175,7 +175,7 @@ impl AgentBridge {
             return Err("a side conversation is opened with /side".to_string());
         }
         let reader = self.backend.clone();
-        let parent_title = super::workspace::block_on_backend(&self.agent, move || async move {
+        let parent_title = super::workspace::block_on_backend(&self.io, move || async move {
             reader.read_snapshot(parent).await
         })
         .ok()
@@ -227,7 +227,7 @@ impl AgentBridge {
     ) -> Vec<ApprovalRequest> {
         // The journal is the driven Agent's, so what was asked is read there.
         let backend = self.backend.clone();
-        let Ok(batch) = super::workspace::block_on_backend(&self.agent, move || async move {
+        let Ok(batch) = super::workspace::block_on_backend(&self.io, move || async move {
             backend.events_since(turn.session_id, None).await
         }) else {
             return Vec::new();

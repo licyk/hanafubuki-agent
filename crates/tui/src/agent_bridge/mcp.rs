@@ -64,7 +64,7 @@ impl AgentBridge {
                 // reports, so a peer's are shown as this machine's would be.
                 let backend = self.backend.clone();
                 let session = self.session_id;
-                self.spawn(move |_agent| async move {
+                self.spawn(async move {
                     Ok(Some(update(
                         backend
                             .mcp_snapshot(session)
@@ -89,7 +89,7 @@ impl AgentBridge {
         self.mcp_login = Some(cancel);
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let result = async {
                 let callback = hanafubuki_agent_app_server_client::BrowserCallback::bind().await?;
                 let login = backend

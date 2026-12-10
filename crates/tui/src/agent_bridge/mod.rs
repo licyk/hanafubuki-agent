@@ -310,6 +310,7 @@ pub(crate) struct ReachedPeer {
 }
 
 pub(crate) struct AgentBridge {
+    io: hanafubuki_agent_runtime::ContainedRuntime,
     mention_search: Arc<std::sync::atomic::AtomicU64>,
     /// The standalone runtime, which moves the working directory (`/cd`).
     runtime: Arc<AgentRuntime>,
@@ -413,6 +414,7 @@ impl AgentBridge {
         backend: Arc<dyn backend::AgentBackend>,
     ) -> Self {
         Self {
+            io: agent.runtime().clone(),
             mention_search: Default::default(),
             slot: runtime.slot().clone(),
             runtime,
@@ -494,7 +496,7 @@ impl AgentBridge {
                     };
                     let sink = self.sink();
                     let backend = self.backend.clone();
-                    self.spawn(move |_| async move {
+                    self.spawn(async move {
                         backend
                             .shell(turn.session_id, Some(turn), command, sink)
                             .await?;
@@ -515,7 +517,7 @@ impl AgentBridge {
             Op::Interrupt => {
                 let turn = self.turn?;
                 let backend = self.backend.clone();
-                self.spawn(move |_agent| async move {
+                self.spawn(async move {
                     backend
                         .cancel_turn(turn.session_id, turn.turn_id, turn.generation)
                         .await
@@ -754,13 +756,12 @@ impl AgentBridge {
 
     /// Runs a call on the Agent's runtime; its failure comes back as a
     /// reply.
-    fn spawn<F>(&self, call: impl FnOnce(AgentHandle) -> F)
+    fn spawn<F>(&self, call: F)
     where
         F: std::future::Future<Output = Result<Option<AgentReply>, String>> + Send + 'static,
     {
         let app_event_tx = self.app_event_tx.clone();
-        let call = call(self.agent.clone());
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             match call.await {
                 Ok(Some(reply)) => app_event_tx.send(AppEvent::AgentReply(reply)),
                 Ok(None) => {}
@@ -780,7 +781,7 @@ impl AgentBridge {
         Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
     {
         let app_event_tx = self.app_event_tx.clone();
-        let handle = self.agent.runtime().handle();
+        let handle = self.io.handle();
         let runtime = Arc::new(handle.clone());
         handle.spawn(async move {
             if let Err(message) = call(runtime).await {

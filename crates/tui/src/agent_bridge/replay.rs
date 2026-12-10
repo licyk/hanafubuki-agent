@@ -60,7 +60,7 @@ impl AgentBridge {
             display: None,
             command_only,
         };
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let shown = backend
                 .tool_display(session_id, turn_id, reply.call_id.clone())
                 .await

@@ -9,7 +9,7 @@ use hanafubuki_agent::{
 impl AgentBridge {
     pub(crate) fn fork_listed(&self, session_id: AgentSessionId) -> Result<AgentSessionId, String> {
         let backend = self.backend.clone();
-        block_on_backend(&self.agent, move || async move {
+        block_on_backend(&self.io, move || async move {
             backend.load_session(session_id, 1).await?;
             backend.fork_at_head(session_id).await
         })
@@ -21,7 +21,7 @@ impl AgentBridge {
         title: String,
     ) -> Result<(), String> {
         let backend = self.backend.clone();
-        block_on_backend(&self.agent, move || async move {
+        block_on_backend(&self.io, move || async move {
             backend.load_session(session_id, 1).await?;
             let session = backend.read_snapshot(session_id).await?;
             backend
@@ -39,7 +39,7 @@ impl AgentBridge {
 
     pub(crate) fn delete_listed(&self, session_id: AgentSessionId) -> Result<(), String> {
         let backend = self.backend.clone();
-        block_on_backend(&self.agent, move || async move {
+        block_on_backend(&self.io, move || async move {
             backend.load_session(session_id, 1).await?;
             backend.delete_session(session_id).await
         })
@@ -53,7 +53,7 @@ impl AgentBridge {
             let parent = session
                 .parent_session_id
                 .ok_or("the subagent has no parent")?;
-            self.spawn(move |_| async move {
+            self.spawn(async move {
                 backend.load_session(parent, 1).await?;
                 backend
                     .control_task(parent, AgentTaskAction::CloseAgent { session_id: id })
@@ -62,14 +62,14 @@ impl AgentBridge {
             });
             return Ok(());
         }
-        let turn = block_on_backend(&self.agent, move || async move {
+        let turn = block_on_backend(&self.io, move || async move {
             backend.load_session(id, 1).await?;
             Ok(backend.read_snapshot(id).await?.turn)
         })?
         .filter(|turn| !turn.phase.is_terminal())
         .ok_or("nothing runs there")?;
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             backend.cancel_turn(id, turn.id, turn.generation).await?;
             Ok(None)
         });

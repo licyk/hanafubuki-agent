@@ -39,8 +39,7 @@ impl AgentBridge {
         match call {
             EffortCall::List => {
                 let backend = self.backend.clone();
-                self.spawn(move |agent| async move {
-                    let _ = &agent;
+                self.spawn(async move {
                     let selected = session.selected_model();
                     let metadata = selected_model_metadata(&*backend, &session).await?;
                     Ok(Some(AgentReply::Update(Box::new(
@@ -54,11 +53,11 @@ impl AgentBridge {
             }
             EffortCall::Set(effort) => {
                 let backend = self.backend.clone();
-                self.spawn(move |_agent| async move { set_effort(backend, session, effort).await })
+                self.spawn(async move { set_effort(backend, session, effort).await })
             }
             EffortCall::Step { raise } => {
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     // Steps sent quicker than they are set (a key held) race:
                     // the one refused for a stale revision steps again from the
                     // effort the other set.

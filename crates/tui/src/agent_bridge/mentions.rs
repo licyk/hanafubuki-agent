@@ -42,7 +42,7 @@ impl AgentBridge {
     pub(super) fn load_mentions(&self) {
         let session = self.session_id();
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             // Which capabilities the driven Agent has is asked of it, so a
             // peer offers the mentions its own plugins allow.
             let statuses = backend.plugin_status().await?;
@@ -101,7 +101,7 @@ impl AgentBridge {
         if query.trim().is_empty() {
             return;
         }
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             if pending.load(Ordering::Relaxed) != generation {
                 return Ok(None);

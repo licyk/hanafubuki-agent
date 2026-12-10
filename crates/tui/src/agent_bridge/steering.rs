@@ -38,7 +38,7 @@ impl AgentBridge {
         let unsent = id.is_none().then(|| message.clone());
         let sink = self.sink();
         let backend = self.backend.clone();
-        self.spawn(move |_agent| async move {
+        self.spawn(async move {
             let accepted = backend
                 .steer_turn(
                     turn.session_id,

@@ -99,7 +99,7 @@ pub(crate) enum PluginsReply {
 impl AgentBridge {
     pub(super) fn plugins_call(&mut self, call: PluginsCall) -> Option<TurnUpdate> {
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let done = run(&backend, call).await;
             let state = backend.plugin_overview().await;
             let reply = match (done, state) {

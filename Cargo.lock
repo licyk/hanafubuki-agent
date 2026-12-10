@@ -2683,6 +2683,7 @@ dependencies = [
  "hanafubuki-agent",
  "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-app-server-protocol",
+ "hanafubuki-agent-runtime",
  "icu_properties",
  "image",
  "insta",

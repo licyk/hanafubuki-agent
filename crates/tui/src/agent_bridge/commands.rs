@@ -61,7 +61,7 @@ impl AgentBridge {
                 self.pending_title = None;
                 let model = self.model.clone();
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     Ok(Some(AgentReply::SessionOpened(
                         no_session(backend.as_ref(), model).await,
                     )))
@@ -83,7 +83,7 @@ impl AgentBridge {
                 let session = self.current()?;
                 let sink = self.sink();
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     backend
                         .compact(session.id, session.generation, session.revision, sink)
                         .await
@@ -99,7 +99,7 @@ impl AgentBridge {
             AgentCommand::SetModel { provider_id, model } => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     let session = backend
                         .set_session_model(provider_id, session, model)
                         .await
@@ -112,7 +112,7 @@ impl AgentBridge {
             AgentCommand::ForgetLearnedModelFacts => {
                 let session = self.current()?.selected_model();
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     let forgotten = backend
                         .forget_model(session.provider_id, Some(session.model.clone()))
                         .await
@@ -129,7 +129,7 @@ impl AgentBridge {
                 let session = self.current()?;
                 // The roles are the driven Agent's: a peer offers its own.
                 let backend = self.backend.clone();
-                self.spawn(|_| async move {
+                self.spawn(async move {
                     let roles = backend
                         .roles()
                         .await?
@@ -148,7 +148,7 @@ impl AgentBridge {
             AgentCommand::SetRole(role) => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                self.spawn(move |_agent| async move {
+                self.spawn(async move {
                     let session = backend
                         .set_session_role(session, Some(role))
                         .await
@@ -161,7 +161,7 @@ impl AgentBridge {
             AgentCommand::SetMode(mode) => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                self.spawn(move |_agent| async move {
+                self.spawn(async move {
                     let session = backend
                         .set_session_mode(session, mode)
                         .await
@@ -175,7 +175,7 @@ impl AgentBridge {
             AgentCommand::Status => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     // Everything `/status` reports is the driven Agent's.
                     let modes = backend.permission_modes(session.id).await?;
                     let permission_mode = match modes.permission.as_deref() {
@@ -221,7 +221,7 @@ impl AgentBridge {
             AgentCommand::Context => {
                 let session = self.current()?;
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     let context = backend
                         .session_context(session.id)
                         .await
@@ -246,7 +246,7 @@ impl AgentBridge {
             AgentCommand::Skills => {
                 let backend = self.backend.clone();
                 let session = self.session_id;
-                self.spawn(move |_agent| async move {
+                self.spawn(async move {
                     let catalog = backend
                         .list_skills(session)
                         .await
@@ -279,7 +279,7 @@ impl AgentBridge {
                 .map_err(|error| error.to_string())
         } else {
             let backend = self.backend.clone();
-            super::workspace::block_on_backend(&self.agent, move || async move {
+            super::workspace::block_on_backend(&self.io, move || async move {
                 backend.list_sessions(request).await
             })
         };
@@ -299,7 +299,7 @@ impl AgentBridge {
         // header) names the machine the work happens on.
         let backend = self.backend.clone();
         let session_id = self.session_id;
-        super::workspace::block_on_backend(&self.agent, move || async move {
+        super::workspace::block_on_backend(&self.io, move || async move {
             backend.workspace_roots(session_id).await
         })
         .unwrap_or_default()
@@ -317,8 +317,7 @@ impl AgentBridge {
     pub(crate) fn no_session(&self) -> Result<OpenedSession, String> {
         let backend = self.backend.clone();
         let model = self.model.clone();
-        self.agent
-            .runtime()
+        self.io
             .block_on(async move { no_session(backend.as_ref(), model).await })
             .map_err(|failure| failure.to_string())
     }
@@ -338,7 +337,7 @@ impl AgentBridge {
         let title = self.pending_title.take();
         let worktree = self.pending_worktree.take();
         let app_event_tx = self.app_event_tx.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let reply = match backend
                 .create_session(AgentSessionMode::Default, role, model, roots)
                 .await
@@ -389,7 +388,7 @@ impl AgentBridge {
         let (mut opened, snapshot) = self.open_with_snapshot(session_id)?;
         if let Some(model) = model {
             let backend = self.backend.clone();
-            let changed = super::workspace::block_on_backend(&self.agent, move || async move {
+            let changed = super::workspace::block_on_backend(&self.io, move || async move {
                 backend
                     .set_session_model(snapshot.provider_id.clone(), snapshot, model)
                     .await
@@ -447,7 +446,7 @@ impl AgentBridge {
             return Ok(false);
         }
         let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
+        super::workspace::block_on_backend(&self.io, move || async move {
             backend
                 .set_working_directory(session_id, cwd.into())
                 .await
@@ -493,7 +492,7 @@ impl AgentBridge {
         } else {
             let backend = self.backend.clone();
             let page_size = self.page_size;
-            super::workspace::block_on_backend(&self.agent, move || async move {
+            super::workspace::block_on_backend(&self.io, move || async move {
                 let has_model = backend.load_session(session_id, page_size).await?;
                 let runtime = backend.read_snapshot(session_id).await?;
                 let side = runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
@@ -566,7 +565,7 @@ impl AgentBridge {
             direction: AgentHistorySortDirection::Descending,
             through_revision: Some(older.through_revision),
         };
-        let page = super::workspace::block_on_backend(&self.agent, move || async move {
+        let page = super::workspace::block_on_backend(&self.io, move || async move {
             backend.presented_page(request, side).await
         })?;
         let next = page.older_cursor.map(|cursor| OlderTranscript {
@@ -594,7 +593,7 @@ impl AgentBridge {
                 .map_err(|error| error.to_string());
         }
         let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.agent, move || async move {
+        super::workspace::block_on_backend(&self.io, move || async move {
             backend.read_snapshot(session_id).await
         })
     }

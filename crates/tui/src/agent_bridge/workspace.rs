@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use hanafubuki_agent::{AgentHandle, AgentSessionId};
+use hanafubuki_agent::AgentSessionId;
 
 use super::commands::no_session;
 use super::{AgentBridge, AgentReply, SessionCall, SessionReply, TurnUpdate};
@@ -26,7 +26,7 @@ impl AgentBridge {
     pub(crate) fn start_diff(&self, sender: crate::app_event::AppEventSender) {
         let backend = self.backend.clone();
         let session = self.session_id;
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let text = match backend.display_diff(session).await {
                 Ok(Some(diff)) => diff,
                 Ok(None) => "`/diff` — _not inside a git repository_".to_string(),
@@ -72,7 +72,7 @@ impl AgentBridge {
         };
         let backend = self.backend.clone();
         let asked = path.clone();
-        let (entries, error) = match block_on_backend(&self.agent, move || async move {
+        let (entries, error) = match block_on_backend(&self.io, move || async move {
             backend.list_directories(asked).await
         }) {
             Ok(entries) => (entries, None),
@@ -116,10 +116,10 @@ impl AgentBridge {
             return;
         };
         let backend = self.backend.clone();
-        let agent = self.agent.clone();
+        let io = self.io.clone();
         let app_event_tx = self.app_event_tx.clone();
         std::thread::spawn(move || {
-            let done = super::workspace::block_on_backend(&agent, {
+            let done = super::workspace::block_on_backend(&io, {
                 let backend = backend.clone();
                 let path = path.clone();
                 move || async move { backend.set_working_directory(session_id, path).await }
@@ -141,7 +141,7 @@ impl AgentBridge {
     pub(crate) fn worktrees_unavailable(&self) -> Option<String> {
         let backend = self.backend.clone();
         let session = self.session_id;
-        block_on_backend(&self.agent, move || async move {
+        block_on_backend(&self.io, move || async move {
             backend.worktree_availability(session).await
         })
         .unwrap_or_else(Some)
@@ -169,7 +169,7 @@ impl AgentBridge {
             return Err("there is no conversation to continue".into());
         }
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let reply = match enter_worktree(backend.as_ref(), source, continued, name).await {
                 Ok(entered) => AgentReply::EnteredWorktree(entered),
                 Err(error) => {
@@ -206,7 +206,7 @@ impl AgentBridge {
                     self.backend.is_remote().then(|| entered.path.clone());
                 let model = self.model.clone();
                 let backend = self.backend.clone();
-                self.spawn(move |_| async move {
+                self.spawn(async move {
                     Ok(Some(AgentReply::SessionOpened(
                         no_session(backend.as_ref(), model).await,
                     )))
@@ -223,7 +223,7 @@ impl AgentBridge {
     pub(super) fn list_worktrees(&self) {
         let backend = self.backend.clone();
         let session = self.session_id;
-        self.spawn_session_call("worktree", move |_| async move {
+        self.spawn_session_call("worktree", async move {
             backend
                 .worktree_list(session)
                 .await
@@ -235,7 +235,7 @@ impl AgentBridge {
     pub(super) fn remove_worktree(&self, path: PathBuf) {
         let backend = self.backend.clone();
         let session = self.session_id;
-        self.spawn_session_call("worktree", move |_| async move {
+        self.spawn_session_call("worktree", async move {
             backend
                 .worktree_remove(session, path.clone())
                 .await
@@ -301,16 +301,16 @@ async fn enter_worktree(
 
 /// Waits on `call` from a caller that must stay synchronous. The Agent's
 /// runtime carries it, as it carries every call into the Agent.
-pub(crate) fn block_on_backend<T, F, Fut>(agent: &AgentHandle, call: F) -> Result<T, String>
+pub(crate) fn block_on_backend<T, F, Fut>(
+    io: &hanafubuki_agent_runtime::ContainedRuntime,
+    call: F,
+) -> Result<T, String>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>> + Send + 'static,
     T: Send + 'static,
 {
-    agent
-        .runtime()
-        .block_on(call())
-        .map_err(|failure| failure.to_string())?
+    io.block_on(call()).map_err(|failure| failure.to_string())?
 }
 
 /// A worktree call's failure; without the `worktree` row, why it is down.

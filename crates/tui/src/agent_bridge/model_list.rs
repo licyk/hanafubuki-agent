@@ -77,7 +77,7 @@ impl AgentBridge {
         let session = self.current().ok();
         let tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             let provider_ids = match provider_ids {
                 Some(provider_ids) => provider_ids,
                 None => match start(&backend, session).await {

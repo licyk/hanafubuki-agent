@@ -17,7 +17,7 @@ impl AgentBridge {
         };
         // A runtime that has shut down drops the closure, and the reply
         // with it.
-        drop(self.agent.runtime().handle().spawn(async move {
+        drop(self.io.handle().spawn(async move {
             if let Ok(messages) = backend
                 .recent_messages(RECENT_USER_MESSAGES_MAX, None)
                 .await

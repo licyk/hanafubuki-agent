@@ -30,7 +30,7 @@ impl AgentBridge {
         let agent = self.agent.clone();
         let (changed, mut changes) = watch::channel(());
         let backend = self.backend.clone();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             // The roots are the driven Agent's: a peer's files are listed
             // from the peer, which is where its session's work is.
             let roots = backend.workspace_roots(session).await;
@@ -133,7 +133,7 @@ impl AgentBridge {
         let tx = self.app_event_tx.untagged();
         let backend = self.backend.clone();
         let session = self.session_id();
-        self.agent.runtime().handle().spawn(async move {
+        self.io.handle().spawn(async move {
             // The directory is the driven Agent's, so a peer's is listed from
             // the peer.
             let entries = backend.list_directory(session, path).await.map(|entries| {
@@ -163,8 +163,7 @@ impl AgentBridge {
         let tx = self.app_event_tx.untagged();
         let session = self.session_id();
         let backend = self.backend.clone();
-        self.agent
-            .runtime()
+        self.io
             .handle()
             .spawn(async move {
                 let watch_id = format!("sidebar-{request}");

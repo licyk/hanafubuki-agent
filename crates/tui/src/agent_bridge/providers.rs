@@ -22,7 +22,7 @@ pub(crate) struct ProviderModels {
 impl AgentBridge {
     pub(super) fn list_provider_models(&self, provider_id: String) {
         let backend = self.backend.clone();
-        self.spawn(move |_| async move {
+        self.spawn(async move {
             let models = list(backend.as_ref(), provider_id).await;
             Ok(Some(AgentReply::Update(Box::new(
                 TurnUpdate::ProviderModels(models),

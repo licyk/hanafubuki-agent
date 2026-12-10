@@ -37,7 +37,7 @@ pub(crate) enum HooksReply {
 impl AgentBridge {
     pub(super) fn hooks_call(&mut self, call: HooksCall) -> Option<TurnUpdate> {
         let backend = self.backend.clone();
-        self.spawn(move |_agent| async move {
+        self.spawn(async move {
             let check = call == HooksCall::Check;
             let written = match call {
                 HooksCall::Load | HooksCall::Check => Ok(()),
