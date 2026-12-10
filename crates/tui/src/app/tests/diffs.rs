@@ -24,6 +24,17 @@ const NUMBERED: [&str; 8] = [
 const ADDED_TINT: vt100::Color = vt100::Color::Rgb(33, 58, 43);
 
 impl Harness {
+    fn assert_compact_patch(&mut self) {
+        let screen = self.pump_until_screen_shows("4 +3");
+        for row in ["3 -three", "3 +THREE", "Show details"] {
+            assert!(screen.contains(row), "{screen}");
+        }
+        for row in ["2  two", "7 -seven", "8 +SEVEN"] {
+            assert!(!screen.contains(row), "{screen}");
+        }
+        assert!(self.row_is_tinted("3 +THREE", ADDED_TINT), "{screen}");
+    }
+
     /// Opens the transcript's details: Ctrl-T once in place, twice in the
     /// Scrollback presentation's overlay (compact first).
     fn open_details(&mut self, mode: TranscriptMode) {
@@ -103,7 +114,8 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
                 "{output}"
             );
 
-            harness.open_details(mode);
+            harness.assert_compact_patch();
+            harness.click_on("+ Show details");
             let screen = harness.pump_until_screen_shows("8 +SEVEN");
             for row in NUMBERED {
                 assert!(screen.contains(row), "{mode:?}: {row:?}\n{screen}");
@@ -112,7 +124,8 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
                 harness.row_is_tinted("3 +THREE", ADDED_TINT),
                 "{mode:?}: {screen}"
             );
-            harness.key(KeyCode::Esc);
+            harness.click_on("− Hide details");
+            harness.assert_compact_patch();
 
             harness.type_and_submit("/new");
             harness.pump_until("no session", |harness| {
@@ -124,6 +137,7 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
             harness.pump_until("the resumed transcript", |harness| {
                 harness.transcript().contains("Patched.")
             });
+            harness.assert_compact_patch();
             harness.open_details(mode);
             let resumed = harness.pump_until_screen_shows("8 +SEVEN");
             assert!(resumed.contains("7 -seven"), "{mode:?} resumed: {resumed}");

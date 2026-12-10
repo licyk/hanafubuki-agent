@@ -1,40 +1,51 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-//! A patch (`apply_patch`), whether or not it applied. Collapsed: `Edited`
-//! and the file with its line counts, or `Edited N files` with a row per
-//! file. Expanded: Codex's diff (`diff_render`).
+//! A patch entry shows each file's first changed rows and expands to its full diff.
 
 use hanafubuki_agent::AgentPatchPreview;
 
-use super::{clipped, wrapped, Extent, View};
-use crate::diff_render::{patch_diff_lines, patch_has_lines, patch_summary_rows, patch_title};
+use super::{clipped, wrapped, Extent, View, PREVIEW_LINES};
+use crate::diff_render::{
+    current_diff_render_style_context, file_diff_lines, file_row, patch_diff_lines,
+    patch_has_lines, patch_summary_rows, patch_title,
+};
 use crate::history_cell::ActivityDisclosure;
 
 pub(super) fn view(preview: &AgentPatchPreview, failed: bool, extent: Extent) -> View {
-    let summary = patch_summary_rows(preview);
-    let has_diff = preview.error.is_none() && patch_has_lines(preview);
-    // A row a long path or error takes is cut collapsed, wrapped expanded.
-    let mut cut = false;
-    let rows = summary
-        .iter()
-        .map(|row| {
-            let (row, was_cut) = clipped(row.clone(), extent.columns);
-            cut |= was_cut;
-            row
-        })
-        .collect();
-    View {
-        failed: failed || preview.error.is_some(),
-        title: patch_title(preview, failed),
-        details: match (extent.expanded, has_diff) {
-            (false, _) => Vec::new(),
-            (true, true) => patch_diff_lines(preview, extent.columns),
-            (true, false) => summary
-                .into_iter()
-                .flat_map(|row| wrapped(row, extent.columns, "  "))
-                .collect(),
-        },
-        preview: rows,
-        hidden: (has_diff || cut).then_some(ActivityDisclosure::Generic),
+    let mut view = View::title(
+        patch_title(preview, failed),
+        failed || preview.error.is_some(),
+    );
+    if preview.error.is_none() && patch_has_lines(preview) {
+        view.hidden = Some(ActivityDisclosure::Generic);
+        if extent.expanded {
+            view.details = patch_diff_lines(preview, extent.columns);
+        } else {
+            let style = current_diff_render_style_context();
+            for file in &preview.files {
+                if preview.files.len() > 1 {
+                    view.preview.push(clipped(file_row(file), extent.columns).0);
+                }
+                view.preview.extend(file_diff_lines(
+                    file,
+                    extent.columns,
+                    style,
+                    Some(PREVIEW_LINES),
+                ));
+            }
+        }
+        return view;
     }
+    for row in patch_summary_rows(preview) {
+        if extent.expanded {
+            view.details.extend(wrapped(row, extent.columns, "  "));
+        } else {
+            let (row, cut) = clipped(row, extent.columns);
+            view.preview.push(row);
+            if cut {
+                view.hidden = Some(ActivityDisclosure::Generic);
+            }
+        }
+    }
+    view
 }

@@ -3,6 +3,9 @@ source: crates/tui/src/history_cell/tool/tests/views.rs
 expression: "both(&cell, 40)"
 ---
 • Edited src/lib.rs (+2 -1)
+  └ -    println!("old");
+    +    println!("new");
+    ⋮
 ─── expanded (Some(Generic)) ───
 • Edited src/lib.rs (+2 -1)
   └  fn main() {

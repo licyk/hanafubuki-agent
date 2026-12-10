@@ -120,7 +120,7 @@ pub(crate) fn patch_diff_lines_with_style(
                 .map(line_to_static),
             );
         }
-        render_file(file, &mut out, width, style);
+        out.extend(file_diff_lines(file, width, style, None));
     }
     out
 }
@@ -133,7 +133,7 @@ pub(crate) fn patch_has_lines(preview: &AgentPatchPreview) -> bool {
         .any(|file| !file.lines.is_empty() || file.omitted_lines > 0)
 }
 
-fn file_row(file: &AgentPatchFile) -> RtLine<'static> {
+pub(crate) fn file_row(file: &AgentPatchFile) -> RtLine<'static> {
     let mut row = render_path(file);
     row.push(" ".into());
     row.extend(render_line_count_summary(file.added, file.removed));
@@ -158,16 +158,32 @@ fn render_line_count_summary(added: usize, removed: usize) -> Vec<RtSpan<'static
     ]
 }
 
-fn render_file(
+/// A compact file skips context and caps the body after wrapping to terminal rows.
+pub(crate) fn file_diff_lines(
     file: &AgentPatchFile,
-    out: &mut Vec<RtLine<'static>>,
     width: usize,
     style: DiffRenderStyleContext,
-) {
+    preview_rows: Option<usize>,
+) -> Vec<RtLine<'static>> {
     // A renamed file's content is the destination's, highlighted as such.
     let path = file.moved_to.as_deref().unwrap_or(&file.path);
-    let texts: Vec<String> = file
-        .lines
+    // Include leading context in the highlighter's input so multiline syntax keeps its style.
+    let end = preview_rows.and_then(|limit| {
+        file.lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| {
+                matches!(
+                    line.kind,
+                    AgentPatchLineKind::Added | AgentPatchLineKind::Removed
+                )
+            })
+            .take(limit)
+            .last()
+            .map(|(index, _)| index + 1)
+    });
+    let lines = &file.lines[..end.unwrap_or(file.lines.len())];
+    let texts: Vec<String> = lines
         .iter()
         .map(|line| strip_terminal_controls(&line.text))
         .collect();
@@ -178,11 +194,16 @@ fn render_file(
         .max()
         .map(|max| line_number_width(*max));
     let highlighted = highlight_chunks(path, file, &texts);
+    let mut out = Vec::new();
     let mut seen_content = false;
-    for (index, line) in file.lines.iter().enumerate() {
+    for (index, line) in lines.iter().enumerate() {
+        if preview_rows.is_some_and(|limit| out.len() >= limit) {
+            break;
+        }
         let kind = match line.kind {
             AgentPatchLineKind::Added => DiffLineType::Insert,
             AgentPatchLineKind::Removed => DiffLineType::Delete,
+            AgentPatchLineKind::Context if preview_rows.is_some() => continue,
             AgentPatchLineKind::Context => DiffLineType::Context,
             // The first chunk needs no separator from what is above it.
             AgentPatchLineKind::Hunk if !seen_content => continue,
@@ -213,6 +234,10 @@ fn render_file(
             style,
         ));
     }
+    if let Some(limit) = preview_rows {
+        out.truncate(limit);
+    }
+    out
 }
 
 /// A row between a file's rows (a chunk's `⋮`, a marker), under the line
@@ -289,16 +314,17 @@ fn highlight_chunks(
     file: &AgentPatchFile,
     texts: &[String],
 ) -> Vec<Option<Vec<RtSpan<'static>>>> {
-    let mut highlighted = vec![None; file.lines.len()];
-    let code = |index: &usize| is_code(file.lines[*index].kind);
-    let total_bytes = (0..texts.len())
-        .filter(code)
-        .map(|index| texts[index].len() + 1)
-        .sum();
-    let total_lines = (0..texts.len()).filter(code).count();
+    let mut highlighted = vec![None; texts.len()];
     let Some(lang) = language(path) else {
         return highlighted;
     };
+    let (total_bytes, total_lines) = file
+        .lines
+        .iter()
+        .filter(|line| is_code(line.kind))
+        .fold((0, 0), |(bytes, count), line| {
+            (bytes + line.text.len() + 1, count + 1)
+        });
     if exceeds_highlight_limits(total_bytes, total_lines) {
         return highlighted;
     }
@@ -306,7 +332,7 @@ fn highlight_chunks(
     for index in 0..=texts.len() {
         let ends = index == texts.len() || file.lines[index].kind == AgentPatchLineKind::Hunk;
         if !ends {
-            if code(&index) {
+            if is_code(file.lines[index].kind) {
                 chunk.push(index);
             }
             continue;

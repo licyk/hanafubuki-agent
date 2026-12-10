@@ -5,7 +5,7 @@
 //! Codex's): its header after the bullet, each file's rows under it. The
 //! first row stands behind the entry's `└`, where Codex's indent is four
 //! spaces; a file of several has its row under the header's, not its own
-//! `└`. Collapsed, the entry is its header (a row per file of several).
+//! `└`. Collapsed, each file shows up to three terminal rows of changes.
 
 use hanafubuki_agent::{AgentPatchPreview, AgentToolDisplay};
 
@@ -141,6 +141,31 @@ fn diff_gallery_at_40_and_20_columns() {
 #[test]
 fn collapsed_a_patch_is_its_header_and_its_files() {
     insta::assert_snapshot!(both(&cell(diff_gallery()), 80));
+}
+
+#[test]
+fn wrapping_a_change_uses_the_preview_rows_of_its_file_only() {
+    let cell = cell(patch_preview(vec![
+        patch_file(
+            "update",
+            "a.txt",
+            None,
+            "@@ 9 12\n before\n-abcdefghijklmnopqrstuvwxyz0123456789\n+replacement",
+        ),
+        patch_file("add", "b.txt", None, "+one\n+two\n+three\n+four"),
+    ]));
+    let compact = text(&cell.compact_lines(18));
+    let rows: Vec<_> = compact.lines().collect();
+    let first = rows.iter().position(|row| row.contains("a.txt")).unwrap();
+    let second = rows.iter().position(|row| row.contains("b.txt")).unwrap();
+    assert_eq!(second - first, 4, "{compact}");
+    assert_eq!(rows.len() - second, 4, "{compact}");
+    assert!(rows[first + 1].contains("10 -abc"), "{compact}");
+    assert!(rows[second + 3].contains("3 +three"), "{compact}");
+    for hidden in ["before", "replacement", "four"] {
+        assert!(!compact.contains(hidden), "{compact}");
+        assert!(text(&cell.transcript_lines(80)).contains(hidden));
+    }
 }
 
 /// `/raw` is the expanded entry's text, its line numbers included (Codex's
