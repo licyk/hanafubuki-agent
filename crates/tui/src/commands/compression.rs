@@ -31,7 +31,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
         "" => false,
         "cache" => true,
         _ => {
-            context.add_to_history(history_cell::new_error_event(USAGE.to_string()));
+            context.show_result(history_cell::new_error_event(USAGE.to_string()));
             return;
         }
     };
@@ -44,12 +44,24 @@ pub(super) fn on_reply(
     cache: bool,
 ) {
     match status {
-        None => context.add_to_history(history_cell::new_info_event(
+        None => context.show_result(history_cell::new_info_event(
             "This session is not using hierarchical compression.".to_string(),
             Some("([compaction] strategy = \"hierarchical\" turns it on)".to_string()),
         )),
-        Some(status) if cache => context.add_to_history(CompressionCell::cache(&status)),
-        Some(status) => context.add_to_history(CompressionCell::panel(&status)),
+        Some(status) => {
+            use crate::report_view::{ReportPage, ReportView};
+            let pages = [
+                ("Compression", CompressionCell::panel(&status)),
+                ("Cache", CompressionCell::cache(&status)),
+            ]
+            .into_iter()
+            .map(|(title, cell)| ReportPage::new(title, move |width| cell.display_lines(width)))
+            .collect();
+            context.show_view(Box::new(
+                ReportView::new("compression", pages, context.app_event_tx())
+                    .with_tab(usize::from(cache)),
+            ));
+        }
     }
 }
 

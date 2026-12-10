@@ -303,7 +303,7 @@ impl App {
                 self.chat_widget.apply_recent_messages(messages)
             }
             AppEvent::ExternalEditor => self.edit_in_external_editor(tui),
-            AppEvent::Maintenance(action) => self.run_maintenance(tui, action),
+            AppEvent::Maintenance(action) => self.run_maintenance(action),
             AppEvent::PasteImage => self.paste_image(paste_image::PasteTrigger::Key),
             AppEvent::Diff => self.start_diff(),
             AppEvent::DiffResult(text) => {

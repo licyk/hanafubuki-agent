@@ -63,7 +63,7 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, answer: Option<String>)
     }
     if items.is_empty() {
         let message = "There is no answer to copy yet".to_string();
-        return context.add_to_history(history_cell::new_info_event(message, None));
+        return context.show_result(history_cell::new_info_event(message, None));
     }
     context.show_selection_view(SelectionViewParams {
         title: Some("Copy to clipboard".to_string()),

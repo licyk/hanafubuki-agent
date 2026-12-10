@@ -12,7 +12,7 @@ use ratatui::text::Line;
 use super::confirm::{confirm, Confirmation};
 use super::{CommandContext, CommandSpec};
 use crate::agent_bridge::{SessionCall, SessionReply};
-use crate::history_cell::{self, PlainHistoryCell};
+use crate::history_cell::PlainHistoryCell;
 
 /// How many of a terminal's latest output lines are shown.
 const OUTPUT_LINES: usize = 3;
@@ -52,7 +52,7 @@ pub(super) static STOP: CommandSpec = CommandSpec {
 pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
     match reply {
         SessionReply::Terminals(terminals) => {
-            context.add_to_history(PlainHistoryCell::new(terminal_lines(&terminals)))
+            context.show_result(PlainHistoryCell::new(terminal_lines(&terminals)))
         }
         SessionReply::TerminalsStopped { stopped, failed } => {
             let noun = if stopped == 1 {
@@ -60,15 +60,13 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
             } else {
                 "terminals"
             };
-            context.add_to_history(history_cell::new_info_event(
-                format!("Stopped {stopped} background {noun}"),
-                None,
-            ));
-            for failure in failed {
-                context.add_to_history(history_cell::new_error_event(format!(
-                    "/stop: a background terminal kept running: {failure}"
-                )));
-            }
+            let mut lines = vec![format!("Stopped {stopped} background {noun}").into()];
+            lines.extend(
+                failed
+                    .into_iter()
+                    .map(|e| Line::from(format!("A background terminal kept running: {e}").red())),
+            );
+            context.show_result(PlainHistoryCell::new(lines));
         }
         _ => {}
     }

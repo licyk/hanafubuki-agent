@@ -289,6 +289,8 @@ fn status_shows_a_compaction_running_in_the_background() {
         harness.background_compaction() == Some(AgentBackgroundCompactionState::Running)
     });
     harness.type_and_submit("/status");
+    harness.pump_until_screen_shows("Overview");
+    harness.key(KeyCode::Left);
     let screen = harness.pump_until_screen_shows("compacting in the background");
     assert!(screen.contains("Compaction:"), "{screen}");
     assert_eq!(harness.compacted_cells(), 0);

@@ -43,15 +43,20 @@ fn context_shows_the_next_request_then_the_one_sent_and_its_cache() {
         );
 
         harness.type_and_submit("/context");
-        let screen = harness.pump_until_screen_shows("Cache hit rate: last (no request yet)");
+        let screen = harness.pump_until_screen_shows("No request sent yet. The next: about");
         assert!(
             screen.contains("No request sent yet. The next: about"),
             "{mode:?}:\n{screen}"
         );
         assert!(screen.contains("Context window: 100k"), "{screen}");
+        harness.key(KeyCode::Tab);
+        let screen = harness.pump_until_screen_shows("Instructions");
         assert!(screen.contains("Instructions"), "{screen}");
         assert!(screen.contains("Free"), "{screen}");
 
+        harness.key(KeyCode::Tab);
+        harness.pump_until_screen_shows("Cache hit rate: last (no request yet)");
+        harness.key(KeyCode::Esc);
         harness.type_and_submit("Hello.");
         // The server can receive the request before the UI handles the turn-start event.
         harness.pump_until(
@@ -62,14 +67,20 @@ fn context_shows_the_next_request_then_the_one_sent_and_its_cache() {
         );
         assert!(harness.app.chat_widget.is_task_running());
         harness.type_and_submit("/context");
-        let screen = harness.pump_until_screen_shows("no count from the Provider");
+        harness.pump_until_screen_shows("no count from the Provider");
+        harness.key(KeyCode::Tab);
+        let screen = harness.pump_until_screen_shows("User messages");
         assert!(screen.contains("User messages"), "{mode:?}:\n{screen}");
         assert!(screen.contains("Context sections"), "{screen}");
 
+        harness.key(KeyCode::Esc);
         harness.server.hold.notify_one();
         harness.pump_until_turn_ends();
         harness.type_and_submit("/context");
-        let screen = harness.pump_until_screen_shows("the Provider counted 1.2k");
+        harness.pump_until_screen_shows("the Provider counted 1.2k");
+        harness.key(KeyCode::Tab);
+        harness.key(KeyCode::Tab);
+        let screen = harness.pump_until_screen_shows("Cached tokens: last 900");
         assert!(
             screen.contains("Cache hit rate: last 75.0% · session 75.0% — 900 of 1.2k prompt tokens from cache (1 request)"),
             "{mode:?}:\n{screen}"

@@ -22,7 +22,7 @@ pub(super) static MANUAL: CommandSpec = CommandSpec {
     description: "consult the advisor once",
     inline_args: true,
     dispatch: |ctx, args| {
-        ctx.add_to_history(history_cell::new_info_event(
+        ctx.show_result(history_cell::new_info_event(
             "Consulting the Advisor…".into(),
             None,
         ));

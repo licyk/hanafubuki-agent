@@ -196,12 +196,12 @@ impl App {
                     message.push_str(SHADOWED);
                 }
                 self.adopt_tui_preferences(preferences);
-                self.chat_widget.add_info_message(message.clone());
+
                 Ok(message)
             }
             Err(error) => {
                 let error = format!("{message} It was not saved: {error}");
-                self.chat_widget.add_error_message(error.clone());
+
                 Err(error)
             }
         };
@@ -249,12 +249,12 @@ impl App {
                 // What the keymap cannot use was kept for `/warnings` at
                 // start, and `/keymap` refuses what it would add.
                 self.apply_preferences(preferences);
-                self.chat_widget.add_info_message(message.clone());
+
                 Ok(message)
             }
             Err(error) => {
                 let error = format!("{message} It was not saved: {error}");
-                self.chat_widget.add_error_message(error.clone());
+
                 Err(error)
             }
         };
@@ -267,6 +267,12 @@ impl App {
     fn report_to_settings(&mut self, outcome: Result<String, String>) {
         if let Some(center) = self.workspace.settings_mut() {
             center.report(outcome);
+        } else {
+            let cell = match outcome {
+                Ok(text) => crate::history_cell::new_info_event(text, None),
+                Err(text) => crate::history_cell::new_error_event(text),
+            };
+            self.chat_widget.show_result("config", cell);
         }
     }
 

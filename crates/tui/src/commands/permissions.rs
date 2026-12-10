@@ -98,7 +98,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     }
     match parse_mode(&name) {
         Some(mode) => context.session_call(SessionCall::SetPermissionMode(mode)),
-        None => context.add_to_history(history_cell::new_error_event(format!(
+        None => context.show_result(history_cell::new_error_event(format!(
             "/permissions: no preset or mode `{args}`; use read-only, default, manual, \
              auto-review or full-access"
         ))),
@@ -133,21 +133,19 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
             sandbox_available,
             sandbox_reason,
         ),
-        SessionReply::PermissionModeSet(mode) => {
-            context.add_to_history(history_cell::new_info_event(
-                format!("Permissions set to {}", label(mode)),
-                Some(
-                    "The configured permissionMode stays as it is; a running turn keeps its mode."
-                        .to_string(),
-                ),
-            ))
-        }
+        SessionReply::PermissionModeSet(mode) => context.show_result(history_cell::new_info_event(
+            format!("Permissions set to {}", label(mode)),
+            Some(
+                "The configured permissionMode stays as it is; a running turn keeps its mode."
+                    .to_string(),
+            ),
+        )),
         SessionReply::PresetSet(mode, sandbox) => {
             let preset = PRESETS
                 .iter()
                 .find(|preset| (preset.mode, preset.sandbox) == (mode, sandbox))
                 .map_or("the chosen preset", |preset| preset.label);
-            context.add_to_history(history_cell::new_info_event(
+            context.show_result(history_cell::new_info_event(
                 format!("Permissions set to {preset}"),
                 Some(format!(
                     "Permission mode {}, sandbox {}; the configuration stays as it is, and a \
@@ -158,7 +156,7 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
             ))
         }
         SessionReply::Denials(denials) => show_denials(context, denials),
-        SessionReply::Approved(summary) => context.add_to_history(history_cell::new_info_event(
+        SessionReply::Approved(summary) => context.show_result(history_cell::new_info_event(
             format!("Approved one retry of: {summary}"),
             Some(
                 "The model sees the approval from its next request; the retry is still reviewed."
@@ -248,7 +246,7 @@ fn confirm_full_access(context: &mut CommandContext<'_>) {
 
 fn show_denials(context: &mut CommandContext<'_>, denials: Vec<DeniedAction>) {
     if denials.is_empty() {
-        return context.add_to_history(history_cell::new_info_event(
+        return context.show_result(history_cell::new_info_event(
             "No denied actions to approve.".to_string(),
             Some(
                 "They are kept when automatic review denies an action in this session.".to_string(),

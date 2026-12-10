@@ -18,7 +18,7 @@ pub(super) static SETUP_DEFAULT_SANDBOX: CommandSpec = CommandSpec {
 };
 
 fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
-    context.add_to_history(history_cell::new_info_event(
+    context.show_result(history_cell::new_info_event(
         "Requesting Windows sandbox setup on the server. Approve its administrator prompt to continue."
             .into(),
         Some("The configuration is saved only after setup succeeds.".into()),
@@ -27,7 +27,7 @@ fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
 }
 
 pub(super) fn on_ready(context: &mut CommandContext<'_>) {
-    context.add_to_history(history_cell::new_info_event(
+    context.show_result(history_cell::new_info_event(
         "Windows sandbox ready: elevated sandbox and workspace-write saved.".into(),
         Some("Use /permissions to choose a sandboxed preset for this session; new sessions use the saved configuration.".into()),
     ));

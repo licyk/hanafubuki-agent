@@ -21,7 +21,7 @@ pub struct AdvisorSessionStatus {
     pub limit: Option<usize>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct AdvisorStats {
     pub total: usize,
     pub by_trigger: BTreeMap<AdvisorTrigger, usize>,
@@ -39,7 +39,7 @@ pub enum AdvisorTrigger {
     RepeatedToolCall,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "kebab-case")]
 pub enum Adoption {
     Followed,
@@ -47,7 +47,7 @@ pub enum Adoption {
     Unknown,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "kebab-case")]
 pub enum Validation {
     Passed,

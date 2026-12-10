@@ -50,8 +50,8 @@ pub(crate) static PAGE: PageOverride = PageOverride {
 fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     match args.trim() {
         "" => super::open_settings(context, PAGE.id),
-        "debug" => context.add_to_history(PlainHistoryCell::new(debug_lines())),
-        _ => context.add_to_history(history_cell::new_error_event(
+        "debug" => context.show_result(PlainHistoryCell::new(debug_lines())),
+        _ => context.show_result(history_cell::new_error_event(
             "Usage: /keymap [debug]".to_string(),
         )),
     }

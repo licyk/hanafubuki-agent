@@ -322,6 +322,10 @@ impl BottomPane {
     ) {
         self.view_stack
             .retain(|open| open.command() != Some(command));
+        self.push_report(command, view);
+    }
+
+    pub(crate) fn push_report(&mut self, command: &'static str, view: Box<dyn BottomPaneView>) {
         self.push_view(Box::new(ModuleView::new(
             command,
             view,

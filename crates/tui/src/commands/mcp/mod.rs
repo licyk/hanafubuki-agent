@@ -60,11 +60,11 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
                 target: Some(LOGIN_PAGE.id.to_string()),
                 record: Some(server_id.as_str().to_string()),
             })),
-            Err(_) => context.add_to_history(history_cell::new_error_event(format!(
+            Err(_) => context.show_result(history_cell::new_error_event(format!(
                 "`{id}` is not an MCP server id (letters, digits, `-`, `_` and `.`)"
             ))),
         },
-        _ => context.add_to_history(history_cell::new_error_event(USAGE.to_string())),
+        _ => context.show_result(history_cell::new_error_event(USAGE.to_string())),
     }
 }
 
@@ -74,23 +74,21 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
 pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: McpReply) {
     match &reply {
         McpReply::Report(snapshot) => {
-            return context.add_to_history(history_cell::new_mcp_output(snapshot));
+            return context.show_result(history_cell::new_mcp_output(snapshot));
         }
         // The address on a line of its own, whole, to copy.
-        McpReply::LoginUrl { server_id, url } => {
-            context.add_to_history(PlainHistoryCell::new(vec![
-                Line::from(vec![
-                    "• ".dim(),
-                    format!(
-                        "Open this address in a browser on this machine to log in to {}:",
-                        server_id.as_str()
-                    )
-                    .into(),
-                ]),
-                Line::from(url.clone().cyan()),
-            ]))
-        }
-        McpReply::LoggedIn(server_id) => context.add_to_history(history_cell::new_info_event(
+        McpReply::LoginUrl { server_id, url } => context.show_result(PlainHistoryCell::new(vec![
+            Line::from(vec![
+                "• ".dim(),
+                format!(
+                    "Open this address in a browser on this machine to log in to {}:",
+                    server_id.as_str()
+                )
+                .into(),
+            ]),
+            Line::from(url.clone().cyan()),
+        ])),
+        McpReply::LoggedIn(server_id) => context.show_result(history_cell::new_info_event(
             format!("{}: logged in", server_id.as_str()),
             None,
         )),
@@ -98,6 +96,6 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: McpReply) {
     }
     let left = context.offer_reply(CommandReply::Mcp(reply));
     if let Some(CommandReply::Mcp(McpReply::Failed(error))) = left {
-        context.add_to_history(history_cell::new_error_event(format!("/mcp: {error}")));
+        context.show_result(history_cell::new_error_event(format!("/mcp: {error}")));
     }
 }

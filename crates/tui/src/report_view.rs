@@ -109,6 +109,11 @@ impl ReportView {
         )
     }
 
+    pub(crate) fn with_tab(mut self, index: usize) -> Self {
+        self.tab = index.min(self.pages.len().saturating_sub(1));
+        self
+    }
+
     fn activate(&mut self, action: Control) {
         match action {
             Control::Tab(tab) => {

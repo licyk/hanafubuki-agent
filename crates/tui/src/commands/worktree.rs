@@ -49,15 +49,16 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
                     path.display()
                 )
             };
-            context.add_to_history(history_cell::new_info_event(
+            context.show_result(history_cell::new_info_event(
                 message,
                 Some(PROJECT_NOTE.to_string()),
             ));
         }
         SessionReply::Worktrees(worktrees) => show_worktrees(context, worktrees),
-        SessionReply::WorktreeRemoved(path) => context.add_to_history(
-            history_cell::new_info_event(format!("Removed the worktree {}", path.display()), None),
-        ),
+        SessionReply::WorktreeRemoved(path) => context.show_result(history_cell::new_info_event(
+            format!("Removed the worktree {}", path.display()),
+            None,
+        )),
         _ => {}
     }
 }
@@ -118,7 +119,7 @@ pub(super) fn enter(continued: bool, name: Option<String>) -> SessionCall {
 
 fn show_worktrees(context: &mut CommandContext<'_>, worktrees: Vec<AgentWorktree>) {
     if worktrees.is_empty() {
-        return context.add_to_history(history_cell::new_info_event(
+        return context.show_result(history_cell::new_info_event(
             "This repository has no worktrees of the Agent's yet".to_string(),
             None,
         ));

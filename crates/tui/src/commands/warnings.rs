@@ -36,7 +36,7 @@ fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
 /// there are none.
 pub(crate) fn show_warnings(context: &mut CommandContext<'_>, warnings: Vec<Warning>) {
     if warnings.is_empty() {
-        context.add_to_history(history_cell::new_info_event(
+        context.show_result(history_cell::new_info_event(
             "No warnings.".to_string(),
             None,
         ));

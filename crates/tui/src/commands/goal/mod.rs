@@ -49,9 +49,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
                 },
                 confirmed: false,
             },
-            None => {
-                return context.add_to_history(history_cell::new_error_event(USAGE.to_string()))
-            }
+            None => return context.show_result(history_cell::new_error_event(USAGE.to_string())),
         },
     };
     context.agent_command(AgentCommand::Goal(call));
@@ -107,7 +105,7 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: GoalReply) {
             status => info(context, &format!("Goal {}", status_label(status)), None),
         },
         GoalReply::Failed(error) => {
-            context.add_to_history(history_cell::new_error_event(format!("/goal: {error}")))
+            context.show_result(history_cell::new_error_event(format!("/goal: {error}")))
         }
     }
 }
@@ -236,7 +234,7 @@ fn confirm_replace(
 }
 
 fn info(context: &mut CommandContext<'_>, message: &str, hint: Option<&str>) {
-    context.add_to_history(history_cell::new_info_event(
+    context.show_result(history_cell::new_info_event(
         message.to_string(),
         hint.map(str::to_string),
     ));

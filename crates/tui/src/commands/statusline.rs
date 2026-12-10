@@ -44,7 +44,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     }
     match parse(args) {
         Ok(event) => context.send(AppEvent::Appearance(event)),
-        Err(message) => context.add_to_history(history_cell::new_error_event(message)),
+        Err(message) => context.show_result(history_cell::new_error_event(message)),
     }
 }
 

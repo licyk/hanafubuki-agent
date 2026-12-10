@@ -27,18 +27,18 @@ impl AgentBridge {
     /// `local`; with no argument, says which Agent is being driven.
     pub(super) fn remote(&mut self, url: Option<String>) -> Option<TurnUpdate> {
         let Some(url) = url else {
-            return Some(TurnUpdate::Notice(format!(
+            return Some(TurnUpdate::Session(super::SessionReply::Endpoint(format!(
                 "driving {}",
                 self.backend.label()
-            )));
+            ))));
         };
         let url = url.trim();
         let target = (url != "local").then(|| url.to_owned());
         if self.active_endpoint == target && self.backend.stopped_reason().is_none() {
-            return Some(TurnUpdate::Notice(format!(
+            return Some(TurnUpdate::Session(super::SessionReply::Endpoint(format!(
                 "driving {}",
                 self.backend.label()
-            )));
+            ))));
         }
         if let Some(peer) = self.peers.iter().find(|p| p.url == target) {
             let backend = peer.backend.clone();

@@ -27,7 +27,7 @@ pub(super) static RECAP: CommandSpec = CommandSpec {
     during_task: false,
     needs_session: false,
     dispatch: |context, _args| {
-        context.add_to_history(history_cell::new_info_event(
+        context.show_result(history_cell::new_info_event(
             "Writing a recap…".to_string(),
             None,
         ));
@@ -36,7 +36,7 @@ pub(super) static RECAP: CommandSpec = CommandSpec {
 };
 
 pub(super) fn on_reply(context: &mut CommandContext<'_>, recap: AgentRecap) {
-    context.add_to_history(RecapCell(recap));
+    context.show_result(RecapCell(recap));
 }
 
 /// The recap: `↳ Recap:` and the summary, then `Next:` and the next step.

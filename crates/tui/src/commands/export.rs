@@ -81,7 +81,7 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
         SessionReply::ExportedText(markdown) => {
             context.send(AppEvent::Command(AppCommand::Copy(markdown)))
         }
-        SessionReply::ExportedFile(path) => context.add_to_history(history_cell::new_info_event(
+        SessionReply::ExportedFile(path) => context.show_result(history_cell::new_info_event(
             format!("Saved the conversation to {}", path.display()),
             None,
         )),

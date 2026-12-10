@@ -55,12 +55,14 @@ pub(crate) fn startup_warning(reply: &HooksReply) -> Option<String> {
 /// browser, and a failure none takes into the transcript.
 pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: HooksReply) {
     if let HooksReply::NeedReview(count) = reply {
-        return context.add_to_history(history_cell::new_info_event(need_review(count), None));
+        return context.send(crate::app_event::AppEvent::InsertHistoryCell(Box::new(
+            history_cell::new_info_event(need_review(count), None),
+        )));
     }
     if let Some(CommandReply::Hooks(HooksReply::Failed(error))) =
         context.offer_reply(CommandReply::Hooks(reply))
     {
-        context.add_to_history(history_cell::new_error_event(format!("/hooks: {error}")));
+        context.show_result(history_cell::new_error_event(format!("/hooks: {error}")));
     }
 }
 

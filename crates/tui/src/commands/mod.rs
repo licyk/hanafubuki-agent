@@ -292,7 +292,7 @@ pub(crate) fn on_settings_reply(context: &mut CommandContext<'_>, reply: Setting
             if let Some(CommandReply::Settings(SettingsReply::Failed { command, error })) =
                 context.offer_reply(CommandReply::Settings(reply))
             {
-                context.add_to_history(history_cell::new_error_event(format!(
+                context.show_result(history_cell::new_error_event(format!(
                     "/{command}: {error}"
                 )));
             }
@@ -315,6 +315,8 @@ pub(crate) fn session_reply_command(reply: &SessionReply) -> Option<&'static Com
         | SessionReply::ExportedText(_)
         | SessionReply::ExportedFile(_) => &export::EXPORT,
         SessionReply::LastAnswer(_) => &copy::COPY,
+        SessionReply::AdvisorStats(_) => &advisor::STATS,
+        SessionReply::Endpoint(_) => &remote::REMOTE,
         SessionReply::AdvisorMessage(_) => &advisor::ADVISOR,
         SessionReply::Recap(_) => &recap::RECAP,
         SessionReply::Compression { .. } => &compression::COMPRESSION,
@@ -339,7 +341,7 @@ pub(crate) fn session_reply_command(reply: &SessionReply) -> Option<&'static Com
 /// goes into the transcript.
 pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
     match reply {
-        SessionReply::Failed { command, error } => context.add_to_history(
+        SessionReply::Failed { command, error } => context.show_result(
             history_cell::new_error_event(format!("/{command}: {error}")),
         ),
         SessionReply::Title(_) | SessionReply::TitleSuggestion(_) | SessionReply::Renamed(_) => {
@@ -351,8 +353,16 @@ pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionR
         | SessionReply::ExportedText(_)
         | SessionReply::ExportedFile(_) => export::on_reply(context, reply),
         SessionReply::LastAnswer(answer) => copy::on_reply(context, answer),
-        SessionReply::AdvisorMessage(text) => {
-            context.add_to_history(history_cell::new_info_event(text, None))
+        SessionReply::AdvisorStats(s) => {
+            context.show_result(history_cell::PlainHistoryCell::new(vec![
+                format!("{} retained outcomes", s.total).into(),
+                format!("Adoption: {}", serde_json::json!(s.adoption)).into(),
+                format!("Validation: {}", serde_json::json!(s.validation)).into(),
+                format!("Unreadable records: {}", s.malformed).into(),
+            ]))
+        }
+        SessionReply::Endpoint(text) | SessionReply::AdvisorMessage(text) => {
+            context.show_result(history_cell::new_info_event(text, None))
         }
         SessionReply::Recap(recap) => recap::on_reply(context, recap),
         SessionReply::Compression { status, cache } => {
@@ -499,8 +509,15 @@ impl<'a> CommandContext<'a> {
             .offer_command_reply(self.command.name, reply)
     }
 
-    pub(crate) fn add_to_history(&self, cell: impl HistoryCell + 'static) {
-        self.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+    pub(crate) fn show_result(&mut self, cell: impl HistoryCell + 'static) {
+        self.bottom_pane.push_report(
+            self.command.name,
+            Box::new(crate::report_view::ReportView::cell(
+                self.command.name,
+                cell,
+                self.app_event_tx(),
+            )),
+        );
     }
 
     /// Inserts `text` at the composer's cursor.

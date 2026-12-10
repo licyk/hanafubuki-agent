@@ -39,7 +39,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
         return;
     }
     if context.task_running() {
-        context.add_to_history(history_cell::new_error_event(
+        context.show_result(history_cell::new_error_event(
             "'/review' is disabled while a task is in progress.".to_string(),
         ));
         return;
@@ -62,7 +62,7 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: ReviewReply) {
         }
         ReviewReply::Started(hint) => {
             context.set_task_status(Some(format!("Reviewing {hint}")));
-            context.add_to_history(review_banner(format!(">> Code review started: {hint} <<")));
+            context.show_result(review_banner(format!(">> Code review started: {hint} <<")));
         }
         ReviewReply::Cancelling => {
             context.set_task_status(Some("Cancelling the review".to_string()))
@@ -70,16 +70,17 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: ReviewReply) {
         ReviewReply::Ended(end) => {
             context.set_task_status(None);
             match end {
-                ReviewEnd::Finished(output) => context.add_to_history(ReviewCell::new(*output)),
+                ReviewEnd::Finished(output) => context.show_result(ReviewCell::new(*output)),
                 ReviewEnd::Cancelled => {
-                    context.add_to_history(review_banner("<< Code review cancelled >>".to_string()))
+                    context.show_result(review_banner("<< Code review cancelled >>".to_string()))
                 }
-                ReviewEnd::Failed(error) => context
-                    .add_to_history(history_cell::new_error_event(format!("/review: {error}"))),
+                ReviewEnd::Failed(error) => {
+                    context.show_result(history_cell::new_error_event(format!("/review: {error}")))
+                }
             }
         }
         ReviewReply::Failed(error) => {
-            context.add_to_history(history_cell::new_error_event(format!("/review: {error}")))
+            context.show_result(history_cell::new_error_event(format!("/review: {error}")))
         }
     }
 }

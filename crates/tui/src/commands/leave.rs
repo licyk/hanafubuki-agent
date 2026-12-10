@@ -60,5 +60,5 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
         SessionReply::Deleted => "Session deleted",
         _ => return,
     };
-    context.add_to_history(history_cell::new_info_event(message.to_string(), None));
+    context.show_result(history_cell::new_info_event(message.to_string(), None));
 }

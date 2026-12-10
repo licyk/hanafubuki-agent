@@ -53,7 +53,7 @@ pub(super) fn on_directories(
     label: String,
 ) {
     if let Some(error) = error {
-        context.add_to_history(history_cell::new_error_event(format!("/cd: {error}")));
+        context.show_result(history_cell::new_error_event(format!("/cd: {error}")));
         return;
     }
     let shown = path.display().to_string();
@@ -112,13 +112,13 @@ const USE_THIS: &str = "Use this directory";
 pub(super) fn on_reply(context: &mut CommandContext<'_>, roots: Vec<PathBuf>) {
     let mut roots = roots.into_iter();
     if let Some(first) = roots.next() {
-        context.add_to_history(history_cell::new_info_event(
+        context.show_result(history_cell::new_info_event(
             format!("Working directory changed to {}", first.display()),
             Some(PROJECT_NOTE.to_string()),
         ));
     }
     for root in roots {
-        context.add_to_history(history_cell::new_info_event(
+        context.show_result(history_cell::new_info_event(
             format!("Also in the workspace: {}", root.display()),
             None,
         ));

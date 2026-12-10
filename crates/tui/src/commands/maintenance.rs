@@ -43,9 +43,7 @@ pub(super) static PAGE: PageOverride = PageOverride {
         context.show_view(Box::new(ListSelectionView::new(
             SelectionViewParams {
                 title: Some("Server maintenance".into()),
-                subtitle: Some(
-                    "Runs on the connected server. Press Enter after reading the report.".into(),
-                ),
+                subtitle: Some("Runs on the connected server. Esc closes the report.".into()),
                 items,
                 ..Default::default()
             },

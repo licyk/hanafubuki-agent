@@ -117,6 +117,8 @@ pub(crate) enum SessionReply {
     LastAnswer(Option<String>),
     Recap(AgentRecap),
     AdvisorMessage(String),
+    AdvisorStats(hanafubuki_agent_client_types::AdvisorStats),
+    Endpoint(String),
     /// The session's hierarchical compression; `None` when it has none.
     Compression {
         status: Option<Box<AgentCompressionStatus>>,
@@ -374,7 +376,7 @@ impl AgentBridge {
                 let backend = self.backend.clone();
                 self.spawn_session_call("advisor-stats", async move {
                     let s = backend.advisor_stats().await?;
-                    Ok(SessionReply::AdvisorMessage(format!("{} retained outcomes\nAdoption: {}\nValidation: {}\nUnreadable records: {}",s.total,serde_json::json!(s.adoption),serde_json::json!(s.validation),s.malformed)))
+                    Ok(SessionReply::AdvisorStats(s))
                 });
                 return Ok(None);
             }

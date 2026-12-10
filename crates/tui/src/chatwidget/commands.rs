@@ -46,7 +46,7 @@ impl ChatWidget {
                 "'/{}' is disabled while a task is in progress.",
                 command.name
             );
-            self.add_to_history(history_cell::new_error_event(message));
+            self.show_result(command.name, history_cell::new_error_event(message));
             self.request_redraw();
         }
         refused
@@ -182,6 +182,22 @@ impl ChatWidget {
         }
     }
 
+    pub(crate) fn show_result(
+        &mut self,
+        name: &'static str,
+        cell: impl history_cell::HistoryCell + 'static,
+    ) {
+        self.bottom_pane.push_report(
+            name,
+            Box::new(crate::report_view::ReportView::cell(
+                name,
+                cell,
+                self.app_event_tx.clone(),
+            )),
+        );
+        self.request_redraw();
+    }
+
     fn report_reply(
         &mut self,
         name: &'static str,
@@ -221,7 +237,7 @@ impl ChatWidget {
                 } else {
                     format!("Model changed to {model}")
                 };
-                self.add_to_history(history_cell::new_info_event(
+                self.show_result("model",history_cell::new_info_event(
                     changed,
                     None,
                 ))
@@ -244,13 +260,13 @@ impl ChatWidget {
                         None => "Reasoning effort set to the Provider's default".to_string(),
                     }
                 };
-                self.add_to_history(history_cell::new_info_event(changed, None))
+                self.show_result("effort",history_cell::new_info_event(changed, None))
             }
             TurnUpdate::EffortUnchanged(why) => {
-                self.add_to_history(history_cell::new_info_event(why, None))
+                self.show_result("effort",history_cell::new_info_event(why, None))
             }
             TurnUpdate::LearnedModelFactsForgotten { model, forgotten } => {
-                self.add_to_history(history_cell::new_info_event(
+                self.show_result("model",history_cell::new_info_event(
                     if forgotten {
                         format!("Forgot what the Provider's refusals taught of {model}; its next turn takes what else is known.")
                     } else {
@@ -262,14 +278,14 @@ impl ChatWidget {
             TurnUpdate::RoleChoices(choices) => self.run_command(&commands::ROLE, |context| {
                 commands::show_role_choices(context, choices)
             }),
-            TurnUpdate::RoleChanged(role) => self.add_to_history(history_cell::new_info_event(
+            TurnUpdate::RoleChanged(role) => self.show_result("role",history_cell::new_info_event(
                 format!("Role set to {}", role.as_deref().unwrap_or("default")),
                 None,
             )),
             TurnUpdate::SessionStatus(status) => self.set_session_status(*status),
             TurnUpdate::ModeChanged(mode) => {
                 self.mode = mode;
-                self.add_to_history(history_cell::new_info_event(
+                self.show_result("mode",history_cell::new_info_event(
                     format!("Mode set to {}", commands::mode_name(mode)),
                     None,
                 ));
@@ -291,7 +307,7 @@ impl ChatWidget {
             TurnUpdate::Mentions {catalog,..} => self.bottom_pane.mention_catalog(catalog),
             TurnUpdate::MentionTasks { query,candidates,.. } => self.bottom_pane.mention_tasks(query,candidates),
             TurnUpdate::Skills(catalog) => {
-                self.add_to_history(history_cell::new_skills_output(&catalog))
+                self.show_result("skills",history_cell::new_skills_output(&catalog))
             }
             TurnUpdate::Settings(SettingsReply::Warnings(warnings)) => self.show_warnings(warnings),
             TurnUpdate::Settings(reply) => self.run_command(&commands::MEMORIES, |context| {

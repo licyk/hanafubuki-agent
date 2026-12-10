@@ -40,7 +40,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
                 context.agent_command(AgentCommand::Effort(EffortCall::Set(Some(effort))))
             }
             Err(error) => {
-                context.add_to_history(history_cell::new_error_event(format!("/effort: {error}")))
+                context.show_result(history_cell::new_error_event(format!("/effort: {error}")))
             }
         },
     }

@@ -56,7 +56,7 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: PluginsReply) {
     if let Some(CommandReply::Plugins(PluginsReply::Failed { error, .. })) =
         context.offer_reply(CommandReply::Plugins(reply))
     {
-        context.add_to_history(history_cell::new_error_event(format!("/plugins: {error}")));
+        context.show_result(history_cell::new_error_event(format!("/plugins: {error}")));
     }
 }
 

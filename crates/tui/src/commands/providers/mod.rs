@@ -85,7 +85,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     match args.trim() {
         "" => super::open_settings(context, "providers"),
         "policy" => super::open_settings(context, "modelPolicy"),
-        _ => context.add_to_history(history_cell::new_error_event(
+        _ => context.show_result(history_cell::new_error_event(
             "Usage: /providers [policy]".to_string(),
         )),
     }

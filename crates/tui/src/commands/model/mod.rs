@@ -52,7 +52,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     match args.trim() {
         "" => open(context, Purpose::Session),
         "forget" => context.agent_command(AgentCommand::ForgetLearnedModelFacts),
-        _ => context.add_to_history(history_cell::new_error_event(
+        _ => context.show_result(history_cell::new_error_event(
             "Usage: /model [forget]".to_string(),
         )),
     }

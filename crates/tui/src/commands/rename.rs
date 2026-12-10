@@ -60,7 +60,7 @@ fn take_reply(view: &mut PromptView, reply: CommandReply) -> Option<CommandReply
 
 pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
     match reply {
-        SessionReply::Renamed(title) => context.add_to_history(history_cell::new_info_event(
+        SessionReply::Renamed(title) => context.show_result(history_cell::new_info_event(
             format!("Session renamed to \"{title}\""),
             None,
         )),

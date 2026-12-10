@@ -44,8 +44,9 @@ pub(crate) static SUBAGENTS: CommandSpec = CommandSpec {
 pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: SubagentsReply) {
     match reply {
         SubagentsReply::Listed(statuses) => {
-            context.add_to_history(status_cell(&statuses));
-            if !statuses.is_empty() {
+            if statuses.is_empty() {
+                context.show_result(status_cell(&statuses));
+            } else {
                 let picker = SubagentsPicker::new(statuses, context.app_event_tx());
                 context.show_view(Box::new(picker));
             }
@@ -53,7 +54,7 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: SubagentsReply) 
         SubagentsReply::Changed(statuses) => {
             context.offer_reply(CommandReply::Subagents(statuses));
         }
-        SubagentsReply::Failed(error) => context.add_to_history(history_cell::new_error_event(
+        SubagentsReply::Failed(error) => context.show_result(history_cell::new_error_event(
             format!("/subagents: {error}"),
         )),
     }
