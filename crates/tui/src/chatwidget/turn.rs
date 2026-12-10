@@ -186,10 +186,9 @@ impl ChatWidget {
 
     /// The patch still being written shows as its own entry, so the status
     /// line keeps saying **Working**: one update replaces the entry in
-    /// place, and the call's own entry replaces it when it starts. The
-    /// preview carries the call's id as the model opened it, not the one
-    /// the kernel runs the call under, so its end is decided by the call
-    /// it is a preview of, and by the turn's end.
+    /// place, and the call that starts takes the entry over, which is then
+    /// the call's own (`PatchPreviewCell::take_over`) rather than a second
+    /// entry beside it.
     fn on_patch_preview(&mut self, call_id: String, preview: hanafubuki_agent::AgentPatchPreview) {
         if let Some((id, cell)) = &self.live_patch_preview {
             if id == &call_id {
@@ -199,6 +198,8 @@ impl ChatWidget {
                 return;
             }
         }
+        // A preview of another call gives way to this one: the entry it
+        // stood in stays as it last stood, done.
         self.finish_patch_preview();
         if preview.files.is_empty() {
             return;
@@ -211,8 +212,8 @@ impl ChatWidget {
         self.live_patch_preview = Some((call_id, cell));
     }
 
-    /// The preview's call started, or the turn ended: the entry stays as it
-    /// last stood, done.
+    /// The turn ended, or another preview came first: a preview no call took
+    /// over stays as it last stood, done.
     fn finish_patch_preview(&mut self) {
         if let Some((_, cell)) = self.live_patch_preview.take() {
             cell.update(|cell| cell.finish());
@@ -229,18 +230,24 @@ impl ChatWidget {
         user_shell: bool,
     ) {
         self.had_work_activity = true;
-        if self
-            .live_patch_preview
-            .as_ref()
-            .is_some_and(|(id, _)| *id == call_id || name == APPLY_PATCH)
-        {
-            self.finish_patch_preview();
-        }
+        // The call a preview was of takes the preview's entry over: one
+        // entry that was the patch being written and is the call from then
+        // on, never a `Previewing` header left standing above it.
+        let taken = (name == APPLY_PATCH)
+            .then(|| self.live_patch_preview.take())
+            .flatten();
         self.restore_working_status();
         let group = ToolGroup::for_name(&name);
         let mut call = history_cell::new_tool_call(call_id.clone(), name, subject);
         if user_shell {
             call = call.typed_by_user();
+        }
+        if let Some((_, entry)) = taken {
+            let cell = LiveCell::new(call);
+            entry.update(|preview| preview.take_over(cell.clone()));
+            self.running_tools.push((call_id, cell));
+            self.request_redraw();
+            return;
         }
         if let Some(run) = self
             .tool_group

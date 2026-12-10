@@ -104,7 +104,12 @@ impl<C: HistoryCell> HistoryCell for LiveCell<C> {
     }
 
     fn revision(&self) -> u64 {
-        self.state.read().revision
+        let state = self.state.read();
+        state.revision.wrapping_add(state.cell.content_revision())
+    }
+
+    fn content_revision(&self) -> u64 {
+        self.state.read().cell.content_revision()
     }
 
     fn transcript_animation_tick(&self) -> Option<u64> {

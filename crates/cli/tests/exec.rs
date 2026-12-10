@@ -850,11 +850,18 @@ fn a_sub_agents_question_without_a_terminal_closes_it() {
 fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
     use serde_json::json;
 
-    for enabled in [false, true] {
+    // A server may name a call only in its done event (`call_id` absent
+    // from `output_item.added`): the frames meanwhile carry no id, and the
+    // final one the call's own, which is what `tool_started` then names.
+    for (enabled, named_when_added) in [(false, true), (true, true), (true, false)] {
         let prefix = "*** Begin Patch\n*** Add File: draft.txt\n+draft\n";
         let final_patch = "*** Begin Patch\n*** Add File: final.txt\n+finished\n*** End Patch";
-        let item = json!({"id":"patch-item","call_id":"patch-call","name":"apply_patch","type":"custom_tool_call"});
+        let mut item = json!({"id":"patch-item","name":"apply_patch","type":"custom_tool_call"});
+        if named_when_added {
+            item["call_id"] = json!("patch-call");
+        }
         let mut done = item.clone();
+        done["call_id"] = json!("patch-call");
         done["input"] = json!(final_patch);
         let events = [
             json!({"type":"response.created","response":{"id":"r"}}),
@@ -894,10 +901,19 @@ fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
             .filter(|event| event["kind"]["type"] == "tool_input_preview")
             .collect();
         if enabled {
-            assert_eq!(previews[0]["kind"]["callId"], "patch-call");
+            assert_eq!(
+                previews[0]["kind"]["callId"],
+                if named_when_added { "patch-call" } else { "" },
+                "a frame before the call is named carries no id"
+            );
             assert_eq!(
                 previews[0]["kind"]["display"]["preview"]["files"][0]["path"],
                 "draft.txt"
+            );
+            assert_eq!(
+                previews.last().unwrap()["kind"]["callId"],
+                "patch-call",
+                "the final frame carries the id the call runs under"
             );
             assert_eq!(
                 previews.last().unwrap()["kind"]["display"]["preview"]["files"][0]["path"],

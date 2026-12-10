@@ -30,6 +30,8 @@ impl InputPreviews {
                         call.item_id.clone(),
                         InputPreview {
                             tool: tool.clone(),
+                            // A server may name the call only in its done
+                            // event; the frames meanwhile go out without an id.
                             call_id: call.call_id.clone(),
                             text: String::new(),
                             last_sent: None,
@@ -58,11 +60,15 @@ impl InputPreviews {
             ModelEvent::OutputItemCompleted {
                 item: ModelOutputItem::ToolCall { call },
             } => {
-                let input = self.0.remove(&call.item_id)?;
+                let mut input = self.0.remove(&call.item_id)?;
                 let text = call.arguments.as_str()?;
-                (text.len() <= argument_limit && input.call_id == call.call_id)
-                    .then(|| input.event(presenters, text))
-                    .flatten()
+                if text.len() > argument_limit {
+                    return None;
+                }
+                // The done event carries the call's id as the kernel runs
+                // it under; the final frame goes out under that one.
+                input.call_id = call.call_id.clone();
+                input.event(presenters, text)
             }
             _ => None,
         }

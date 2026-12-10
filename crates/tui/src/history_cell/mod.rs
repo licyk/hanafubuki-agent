@@ -194,6 +194,12 @@ pub(crate) trait HistoryCell: std::fmt::Debug + Send + Sync + Any {
         0
     }
 
+    /// A revision of whatever this cell shows from, which a change of that
+    /// raises: a cell that shows another one's state changes with it.
+    fn content_revision(&self) -> u64 {
+        0
+    }
+
     /// A tick that changes while the cell's lines change with time (a
     /// spinner, a timer), so a cached layout of it is refreshed.
     fn transcript_animation_tick(&self) -> Option<u64> {

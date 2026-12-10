@@ -866,8 +866,8 @@ fn a_finished_stream_hands_over_the_cell_of_its_markdown() {
 }
 
 /// The patch being written is its own entry, so the status line keeps
-/// **Working**: one update repaints the entry in place, and the call's own
-/// entry replaces it when the call starts.
+/// **Working**: one update repaints the entry in place, and the call that
+/// starts takes that entry over rather than standing beside it.
 #[test]
 fn a_patch_preview_is_an_entry_of_its_own_beside_working() {
     let (mut chat, events) = chat_in(false);
@@ -915,17 +915,22 @@ fn a_patch_preview_is_an_entry_of_its_own_beside_working() {
     assert!(text.contains("(+2 -1)"), "{text}");
     assert!(text.contains("+another"), "{text}");
 
-    // Its call started: the preview is told done (Scrollback's tail may
-    // write it), and the call is its own entry.
+    // Its call started: the same entry is the call's now, the preview's
+    // `Previewing` header gone with it.
+    let preview_entry = entries[0].clone();
     tool_started(&mut chat, "call-patch", "apply_patch", None);
-    assert!(transcript(&events, &mut entries));
-    assert_eq!(entries.len(), 2);
-    assert!(cell_text(entries[1].as_ref()).contains("Editing files"));
+    assert!(!transcript(&events, &mut entries));
+    assert_eq!(entries.len(), 1, "the call takes the preview's entry over");
+    assert!(Arc::ptr_eq(&entries[0], &preview_entry));
+    let text = cell_text(entries[0].as_ref());
+    assert!(text.contains("Editing files"), "{text}");
+    assert!(!text.contains("Previewing"), "{text}");
 }
 
-/// The preview's call starts under the id the kernel gave it, not the one
-/// the model opened it with: the preview still ends, its clock stopped,
-/// rather than standing beside the call that runs.
+/// A server may name a call only once it is done, so the preview's frames
+/// went out under no id: the call still takes the preview's entry over,
+/// which is what a `Previewing` header standing above `Added` would mean it
+/// did not.
 #[test]
 fn an_apply_patch_call_ends_the_preview_it_runs() {
     let (mut chat, events) = chat_in(false);
@@ -934,7 +939,7 @@ fn an_apply_patch_call_ends_the_preview_it_runs() {
     transcript(&events, &mut entries);
     entries.clear();
     chat.handle_turn_update(TurnUpdate::PatchPreview {
-        call_id: "call-preview".to_string(),
+        call_id: String::new(),
         preview: patch_preview(vec![patch_file("update", "src/lib.rs", None, "+new")]),
     });
     transcript(&events, &mut entries);
@@ -942,12 +947,20 @@ fn an_apply_patch_call_ends_the_preview_it_runs() {
     assert!(entries[0].transcript_animation_tick().is_some());
 
     tool_started(&mut chat, "call-served", "apply_patch", Some("src/lib.rs"));
-    assert!(transcript(&events, &mut entries));
-    assert_eq!(entries.len(), 2);
-    let preview = cell_text(entries[0].as_ref());
-    assert!(
-        preview.contains("Previewing src/lib.rs (+1 -0)"),
-        "{preview}"
+    transcript(&events, &mut entries);
+    assert_eq!(entries.len(), 1);
+    let text = cell_text(entries[0].as_ref());
+    assert!(!text.contains("Previewing"), "{text}");
+    assert!(text.contains("src/lib.rs"), "{text}");
+
+    // The call's own entry is live under the preview's: the call finishing
+    // shows under it.
+    tool_completed(
+        &mut chat,
+        "call-served",
+        "Updated the following files: M src/lib.rs",
     );
-    assert_eq!(entries[0].transcript_animation_tick(), None);
+    let text = cell_text(entries[0].as_ref());
+    assert!(text.contains("Called apply_patch: src/lib.rs"), "{text}");
+    assert!(text.contains("M src/lib.rs"), "{text}");
 }
