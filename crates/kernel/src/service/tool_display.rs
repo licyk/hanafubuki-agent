@@ -13,7 +13,7 @@ use super::*;
 const TOOL_DISPLAY_PAGE: usize = 64;
 
 /// What an interface shows of one tool call.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentToolCallDisplay {
     /// From the tool's presenter; `None` without one.
@@ -54,6 +54,17 @@ impl AgentService {
         session_id: AgentSessionId,
         call_id: &str,
     ) -> Result<Option<AgentToolCallDisplay>, AgentError> {
+        self.tool_display_at(session_id, None, call_id, None)
+            .map(|found| found.map(|(_, display)| display))
+    }
+
+    pub fn tool_display_at(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: Option<AgentTurnId>,
+        call_id: &str,
+        through_revision: Option<AgentRevision>,
+    ) -> Result<Option<(bool, AgentToolCallDisplay)>, AgentError> {
         let mut output = None;
         let mut images = Vec::new();
         let mut request = AgentTranscriptPageRequest {
@@ -61,13 +72,16 @@ impl AgentService {
             page_size: TOOL_DISPLAY_PAGE,
             cursor: None,
             direction: AgentHistorySortDirection::Descending,
-            through_revision: None,
+            through_revision,
         };
         loop {
             let page = self.read_transcript_page(request.clone())?;
             for item in page.items {
+                if turn_id.is_some() && turn_id != item.turn_id {
+                    continue;
+                }
                 if let Some(display) = user_shell_command_display(&item.content, call_id) {
-                    return Ok(Some(display));
+                    return Ok(Some((false, display)));
                 }
                 match item.content {
                     ConversationItem::ToolOutput {
@@ -87,15 +101,18 @@ impl AgentService {
                         arguments,
                         ..
                     } if id == call_id => {
-                        return Ok(Some(
-                            self.present_tool_call(
+                        return Ok(Some((
+                            output
+                                .as_ref()
+                                .is_some_and(|(out, _): &(ToolOutput, _)| out.is_error),
+                            self.present_transcript_call(
                                 namespace.as_deref(),
                                 &name,
                                 &arguments,
                                 output.as_ref().map(|(output, metadata)| (output, metadata)),
                             )
                             .with_image_attachments(&images),
-                        ));
+                        )));
                     }
                     _ => {}
                 }
@@ -131,6 +148,23 @@ impl AgentService {
         }
     }
 
+    /// Preserve the complete shell command for the transcript detail view.
+    pub fn present_transcript_call(
+        &self,
+        namespace: Option<&str>,
+        name: &str,
+        arguments: &Value,
+        output: Option<(&ToolOutput, &AgentToolDisplayMetadata)>,
+    ) -> AgentToolCallDisplay {
+        let mut display = self.present_tool_call(namespace, name, arguments, output);
+        if hanafubuki_agent_model_api::flattened_tool_call_name(namespace, name) == "exec_command" {
+            if let Some(command) = arguments.get("cmd").and_then(Value::as_str) {
+                display.subject = Some(command.to_owned());
+            }
+        }
+        display
+    }
+
     fn presented_arguments(&self, tool: &str, arguments: &Value) -> Value {
         let snapshot = self.inner.registries.tools.registry().snapshot();
         let schema = snapshot
@@ -145,4 +179,11 @@ impl AgentService {
             _ => arguments.clone(),
         }
     }
+}
+
+pub fn user_shell_display(item: &ConversationItem) -> Option<AgentToolCallDisplay> {
+    let ConversationItem::UserShellCommand { call_id, .. } = item else {
+        return None;
+    };
+    user_shell_command_display(item, call_id)
 }

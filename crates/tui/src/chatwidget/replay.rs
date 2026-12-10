@@ -78,7 +78,8 @@ impl ChatWidget {
             ));
         }
         for item in &opened.transcript {
-            if let ReplayedItem::PermissionReview(work) = item {
+            if let ReplayedItem::PermissionReview(review) = item {
+                let work = crate::agent_bridge::WorkSnapshot::from(review.clone());
                 self.work_entries.insert(
                     work.id.clone(),
                     history_cell::LiveCell::new(history_cell::WorkCell::new(work.clone())),
@@ -204,7 +205,7 @@ impl ChatWidget {
                     cells.push(Box::new(history_cell::new_background_updates(summaries)))
                 }
                 ReplayedItem::PermissionReview(work) => {
-                    cells.push(Box::new(history_cell::WorkCell::new(work)))
+                    cells.push(Box::new(history_cell::WorkCell::new(work.into())))
                 }
                 ReplayedItem::Compacted { item_id, summary } => {
                     cells.push(Box::new(history_cell::WorkCell::replayed(item_id, summary)))

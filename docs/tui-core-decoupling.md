@@ -129,7 +129,7 @@ Provider 的现有配置包含 API token 和附加请求头；`service/provider/
 
 ## 验收设计
 
-测试优先复用 [内存 carrier 与真实服务](../crates/app-server/tests/one_process.rs)、[两个 Agent 与 WebSocket](../crates/app-server/tests/two_agents.rs)、[本地 socket](../crates/app-server/tests/socket_transport.rs)、[客户端重连](../crates/app-server-client/tests/reconnect.rs) 和 [MCP OAuth](../crates/agent/src/tests/tools/mcp_oauth.rs)。现有内存测试便于检查协议，独立进程和两台机器的行为需要另测。
+测试优先复用 [内存 carrier 与真实服务](../crates/app-server/tests/one_process.rs)、[两个 Agent 与 WebSocket](../crates/app-server/tests/two_agents/main.rs)、[本地 socket](../crates/app-server/tests/socket_transport.rs)、[客户端重连](../crates/app-server-client/tests/reconnect.rs) 和 [MCP OAuth](../crates/agent/src/tests/tools/mcp_oauth.rs)。现有内存测试便于检查协议，独立进程和两台机器的行为需要另测。
 
 1. **证明进程与依赖分离。** 用 Cargo metadata 的生产依赖遍历和 `cargo tree -p hanafubuki-agent-tui -e normal` 检查传递依赖，在 xtask 的依赖检查里固定允许方向。单独构建嵌入示例、无 TUI 服务器和客户端。通过 PTY 启动默认 TUI，两次连接同一 data-dir 只生成一个服务 PID；另一 data-dir 连到另一实例。结束 TUI 进程或关闭其控制终端，原服务 PID 仍可响应 initialize。
 2. **证明“操作只发生在远端”。** 客户端和服务器用独立 HOME、配置、工作区、环境变量、凭据存储；放置同名不同内容的文件和 Provider。客户端不给可运行的 Provider/MCP，显式连接远端。经真实 TUI 操作首轮配置、列模/切换、调整模型/角色/权限和设置、发送图片、执行 shell、读写文件、导出、查看 diff、管理 worktree、调用 MCP。分别断言服务器磁盘/实际请求/工具输出和客户端工作区、配置的前后差异。仅在客户端制造同名资源应无效果。

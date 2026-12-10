@@ -692,3 +692,11 @@ pub struct FsChangedNotification {
     pub watch_id: String,
     pub changed_paths: Vec<String>,
 }
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolDisplayParams {
+    pub session_id: u64,
+    pub turn_id: Option<u64>,
+    pub call_id: String,
+}

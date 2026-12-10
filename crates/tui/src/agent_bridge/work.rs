@@ -124,3 +124,16 @@ impl WorkSnapshot {
         }
     }
 }
+
+impl From<hanafubuki_agent::AgentTranscriptReview> for WorkSnapshot {
+    fn from(review: hanafubuki_agent::AgentTranscriptReview) -> Self {
+        Self::review(
+            review.review_id,
+            review.action,
+            review.status,
+            review.rationale,
+            review.started_at,
+            Some(review.completed_at),
+        )
+    }
+}

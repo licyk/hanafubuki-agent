@@ -46,6 +46,8 @@ pub use mcp::{
 };
 mod plugins;
 pub use plugins::AgentSettingsView;
+mod presentation;
+pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
 mod projections;
 mod review;
 pub use projections::AgentRunProjection;

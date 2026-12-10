@@ -97,14 +97,14 @@ fn reopening_failed_work_keeps_partial_text_and_completed_history_is_not_duplica
 #[test]
 fn saved_review_replays_its_original_duration_and_rationale() {
     let (chat, _) = chat();
-    let snapshot = WorkSnapshot::review(
-        "saved".to_string(),
-        "run command".to_string(),
-        hanafubuki_agent::PermissionReviewStatus::Denied,
-        Some("Outside the requested scope".to_string()),
-        1_000,
-        Some(3_500),
-    );
+    let snapshot = hanafubuki_agent::AgentTranscriptReview {
+        review_id: "saved".into(),
+        action: "run command".into(),
+        status: hanafubuki_agent::PermissionReviewStatus::Denied,
+        rationale: Some("Outside the requested scope".into()),
+        started_at: 1_000,
+        completed_at: 3_500,
+    };
     let cells = chat.replayed_cells(vec![ReplayedItem::PermissionReview(snapshot)]);
     let lines = cells[0]
         .transcript_lines(120)

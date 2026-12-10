@@ -523,6 +523,10 @@ path = "crates/tui/src/agent_bridge/mod.rs"
 reason = "The adapter between the facade and the interface, written for the Agent; it stands where Codex has its ConversationManager."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/presentation.rs"
+reason = "Transcript and live tool display requests to the active runtime."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/mcp.rs"
 reason = "Routes OAuth requests to the MCP application that owns the server credentials."
 

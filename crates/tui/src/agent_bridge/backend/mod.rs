@@ -11,6 +11,8 @@
 //! taken.
 
 mod local;
+mod presentation;
+pub use presentation::PresentationBackend;
 mod mcp;
 pub use mcp::McpOAuthBackend;
 mod settings;
@@ -99,7 +101,9 @@ pub(crate) fn contribution_result(
 }
 
 /// What the interface asks of whichever Agent it drives.
-pub trait AgentBackend: McpOAuthBackend + SettingsBackend + TurnBackend + Send + Sync {
+pub trait AgentBackend:
+    PresentationBackend + McpOAuthBackend + SettingsBackend + TurnBackend + Send + Sync
+{
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.

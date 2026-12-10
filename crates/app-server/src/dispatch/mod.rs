@@ -273,6 +273,8 @@ impl AppServer {
             method::METHOD_REVIEW_START => self.review_start(params).await,
             method::METHOD_WORKTREE_CREATE => self.worktree_create(params).await,
             method::METHOD_FS_ROOTS => self.fs_roots(params),
+            method::METHOD_HISTORY_PRESENTED_PAGE => self.presented_page(params),
+            method::METHOD_HISTORY_TOOL_DISPLAY => self.tool_display(params),
             method::METHOD_HISTORY_TRANSCRIPT => self.history_transcript(params),
             method::METHOD_HISTORY_RECENT_MESSAGES => self.history_recent_messages(params),
             method::METHOD_SESSION_RENAME => self.session_rename(params),

@@ -15,7 +15,7 @@ use hanafubuki_agent::{
 };
 
 use super::{
-    replay, setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
+    setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
     SetupNeeded, TurnUpdate,
 };
 use crate::app_event::{AgentCommand, AppEvent, Op};
@@ -437,63 +437,48 @@ impl AgentBridge {
         // this machine's does.
         // This machine's Agent opens a session through the facade, which is
         // one call and loads it; a peer is asked to resume it, then read.
-        let (mut opened, has_model) = if !self.backend.is_remote() {
+        let (runtime, page, has_model) = if !self.backend.is_remote() {
             let opened = self
                 .agent
                 .open_session(session_id, self.page_size)
-                .map_err(|error| format!("the session was not opened: {error}"))?;
+                .map_err(|e| e.to_string())?;
+            let side = opened.runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+            let page = self
+                .agent
+                .present_transcript_page(session_id, opened.transcript, side, false)
+                .map_err(|e| e.to_string())?;
             let has_model = !opened.runtime.model.is_empty();
-            (opened, has_model)
+            (opened.runtime, page, has_model)
         } else {
             let backend = self.backend.clone();
             let page_size = self.page_size;
-            let (transcript, runtime, has_model) =
-                super::workspace::block_on_backend(&self.agent, move || async move {
-                    // A session the Agent has not touched since it started is on
-                    // disk, and reading it before it is loaded fails; this is the
-                    // load. On a peer it is `session/resume`, which is also what
-                    // makes the session this connection's.
-                    let has_model = backend.load_session(session_id, page_size).await?;
-                    let page = backend
-                        .transcript_page(AgentTranscriptPageRequest {
+            super::workspace::block_on_backend(&self.agent, move || async move {
+                let has_model = backend.load_session(session_id, page_size).await?;
+                let runtime = backend.read_snapshot(session_id).await?;
+                let side = runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+                let page = backend
+                    .presented_page(
+                        AgentTranscriptPageRequest {
                             session_id,
                             page_size,
                             cursor: None,
-                            direction: hanafubuki_agent::AgentHistorySortDirection::Descending,
-                            through_revision: None,
-                        })
-                        .await?;
-                    let runtime = backend.read_snapshot(session_id).await?;
-                    Ok((page, runtime, has_model))
-                })
-                .map_err(|error| format!("the session was not opened: {error}"))?;
-            let next_event_sequence = runtime.next_event_sequence;
-            let opened = hanafubuki_agent::AgentSessionOpenResult {
-                runtime,
-                through_revision: transcript.through_revision,
-                transcript,
-                next_event_sequence,
-            };
-            (opened, has_model)
+                            direction: AgentHistorySortDirection::Descending,
+                            through_revision: Some(runtime.revision),
+                        },
+                        side,
+                    )
+                    .await?;
+                Ok((runtime, page, has_model))
+            })?
         };
-        let side = opened.runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
-        if side {
-            keep_side_history(&mut opened.transcript, session_id);
-        }
-        let items = opened
-            .transcript
-            .items
-            .into_iter()
-            .map(|item| (item.item_id.value(), item.content))
-            .collect();
-        let work = opened.runtime.compaction.as_ref().and_then(|snapshot| {
+        let side = runtime.origin == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+        let work = runtime.compaction.as_ref().and_then(|snapshot| {
             super::WorkSnapshot::from_event(&hanafubuki_agent::AgentEventKind::CompactionUpdated {
                 compaction: snapshot.clone(),
             })
         });
         let session = OpenedSession {
-            running: opened
-                .runtime
+            running: runtime
                 .turn
                 .as_ref()
                 .filter(|turn| !turn.phase.is_terminal())
@@ -504,9 +489,9 @@ impl AgentBridge {
                 }),
             work,
             session_id: Some(session_id),
-            model: opened.runtime.model.clone(),
-            mode: opened.runtime.mode,
-            transcript: replay::transcript(&self.agent, items),
+            model: runtime.model.clone(),
+            mode: runtime.mode,
+            transcript: page.items,
             // A session that came back from the disk of a process that is
             // gone has no transport of its own; with no default Provider to
             // give it one, the header says a model is needed, as the same
@@ -515,17 +500,14 @@ impl AgentBridge {
                 provider: false,
                 model: !has_model,
             },
-            older: opened
-                .transcript
-                .older_cursor
-                .map(|cursor| OlderTranscript {
-                    session_id,
-                    cursor,
-                    through_revision: opened.through_revision,
-                    side,
-                }),
+            older: page.older_cursor.map(|cursor| OlderTranscript {
+                session_id,
+                cursor,
+                through_revision: page.through_revision,
+                side,
+            }),
         };
-        Ok((session, opened.runtime))
+        Ok((session, runtime))
     }
 
     /// The page of the transcript before `older`, oldest first, and where
@@ -534,29 +516,23 @@ impl AgentBridge {
         &self,
         older: &OlderTranscript,
     ) -> Result<(Vec<ReplayedItem>, Option<OlderTranscript>), String> {
-        let mut page = self
-            .agent
-            .read_transcript_page(AgentTranscriptPageRequest {
-                session_id: older.session_id,
-                page_size: self.page_size,
-                cursor: Some(older.cursor.clone()),
-                direction: AgentHistorySortDirection::Descending,
-                through_revision: Some(older.through_revision),
-            })
-            .map_err(|error| format!("earlier messages were not read: {error}"))?;
-        if older.side {
-            keep_side_history(&mut page, older.session_id);
-        }
-        let items = page
-            .items
-            .into_iter()
-            .map(|item| (item.item_id.value(), item.content))
-            .collect();
+        let backend = self.backend.clone();
+        let side = older.side;
+        let request = AgentTranscriptPageRequest {
+            session_id: older.session_id,
+            page_size: self.page_size,
+            cursor: Some(older.cursor.clone()),
+            direction: AgentHistorySortDirection::Descending,
+            through_revision: Some(older.through_revision),
+        };
+        let page = super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.presented_page(request, side).await
+        })?;
         let next = page.older_cursor.map(|cursor| OlderTranscript {
             cursor,
             ..older.clone()
         });
-        Ok((replay::transcript(&self.agent, items), next))
+        Ok((page.items, next))
     }
 
     /// The session as it is now, for a call that names its generation and

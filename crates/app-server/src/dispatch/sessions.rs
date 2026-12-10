@@ -170,6 +170,48 @@ impl AppServer {
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(batch)
     }
+    pub(super) fn presented_page(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let request: hanafubuki_agent::AgentTranscriptPageRequest = decode(params)?;
+        if request.direction != hanafubuki_agent::AgentHistorySortDirection::Descending {
+            return Err(RpcError::invalid_params(
+                "direction",
+                "presented pages read newest history first",
+            ));
+        }
+        let id = self.known(request.session_id.value())?;
+        let side = self
+            .agent
+            .snapshot(id)
+            .map_err(|e| RpcError::internal(e.to_string()))?
+            .origin
+            == Some(hanafubuki_agent::AgentSessionOrigin::Side);
+        let older = request.cursor.is_some();
+        let page = self
+            .agent
+            .read_transcript_page(request)
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        to_value(
+            self.agent
+                .present_transcript_page(id, page, side, older)
+                .map_err(|e| RpcError::internal(e.to_string()))?,
+        )
+    }
+
+    pub(super) fn tool_display(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::ToolDisplayParams =
+            decode(params)?;
+        let id = self.known(params.session_id)?;
+        let found = self
+            .agent
+            .tool_display_at(
+                id,
+                params.turn_id.map(AgentTurnId::new),
+                &params.call_id,
+                None,
+            )
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        to_value(found.map(|(_, display)| display))
+    }
     /// One page of the session's transcript, which the interface replays.
     pub(super) fn history_transcript(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let request: hanafubuki_agent::AgentTranscriptPageRequest = decode(params)?;

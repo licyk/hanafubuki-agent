@@ -331,7 +331,7 @@ mod turn;
 mod validation;
 mod wake;
 
-pub use tool_display::AgentToolCallDisplay;
+pub use tool_display::{user_shell_display, AgentToolCallDisplay};
 
 use diagnostics::{trace_tool_call, trace_tool_result};
 use durable::StagedPersistence;

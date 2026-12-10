@@ -1,0 +1,84 @@
+use super::{BackendFuture, Local, Remote};
+use hanafubuki_agent::{
+    AgentPresentedPage, AgentSessionId, AgentToolCallDisplay, AgentTranscriptPageRequest,
+    AgentTurnId,
+};
+use hanafubuki_agent_app_server_protocol::{method, payload::ToolDisplayParams};
+pub trait PresentationBackend {
+    fn presented_page(
+        &self,
+        request: AgentTranscriptPageRequest,
+        side: bool,
+    ) -> BackendFuture<'_, AgentPresentedPage>;
+    fn tool_display(
+        &self,
+        id: AgentSessionId,
+        turn: Option<AgentTurnId>,
+        call: String,
+    ) -> BackendFuture<'_, Option<AgentToolCallDisplay>>;
+}
+impl PresentationBackend for Local {
+    fn presented_page(
+        &self,
+        request: AgentTranscriptPageRequest,
+        side: bool,
+    ) -> BackendFuture<'_, AgentPresentedPage> {
+        Box::pin(async move {
+            let id = request.session_id;
+            let older = request.cursor.is_some();
+            let page = self
+                .agent
+                .read_transcript_page(request)
+                .map_err(|e| e.to_string())?;
+            self.agent
+                .present_transcript_page(id, page, side, older)
+                .map_err(|e| e.to_string())
+        })
+    }
+    fn tool_display(
+        &self,
+        id: AgentSessionId,
+        turn: Option<AgentTurnId>,
+        call: String,
+    ) -> BackendFuture<'_, Option<AgentToolCallDisplay>> {
+        Box::pin(async move {
+            self.agent
+                .tool_display_at(id, turn, &call, None)
+                .map(|found| found.map(|(_, display)| display))
+                .map_err(|e| e.to_string())
+        })
+    }
+}
+impl PresentationBackend for Remote {
+    fn presented_page(
+        &self,
+        mut request: AgentTranscriptPageRequest,
+        _side: bool,
+    ) -> BackendFuture<'_, AgentPresentedPage> {
+        Box::pin(async move {
+            request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
+            self.service
+                .request(method::METHOD_HISTORY_PRESENTED_PAGE, &request)
+                .await
+        })
+    }
+    fn tool_display(
+        &self,
+        id: AgentSessionId,
+        turn: Option<AgentTurnId>,
+        call: String,
+    ) -> BackendFuture<'_, Option<AgentToolCallDisplay>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    method::METHOD_HISTORY_TOOL_DISPLAY,
+                    &ToolDisplayParams {
+                        session_id: self.peer_of(id)?,
+                        turn_id: turn.map(|t| t.value()),
+                        call_id: call,
+                    },
+                )
+                .await
+        })
+    }
+}
