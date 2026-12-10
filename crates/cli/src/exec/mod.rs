@@ -10,6 +10,7 @@
 
 mod answers;
 mod children;
+mod online;
 mod output;
 
 use std::io::{IsTerminal, Read};
@@ -33,30 +34,36 @@ use crate::exit::{Failure, CANCELLED, FAILURE, SUCCESS, UNANSWERED};
 pub(crate) fn run(global: &GlobalArgs, args: ExecArgs) -> Result<u8, Failure> {
     let prompt = prompt(args.prompt.as_deref())?;
     let policy = ApprovePolicy::parse(&args.approve).map_err(Failure::usage)?;
-    let (sender, receiver) = channel();
-    let host = AgentRuntimeHost {
-        status: Arc::new(Channel(sender.clone())),
-        background: Arc::new(Channel(sender.clone())),
-        ..AgentRuntimeHost::default()
-    };
-    let standalone = Standalone::open(global, host)?;
     let mut output: Box<dyn Output> = if args.json {
         Box::new(JsonLines::default())
     } else {
         Box::new(Human::default())
     };
-    let result = standalone.start().and_then(|agent| {
-        Turn {
-            standalone: &standalone,
-            agent: &agent,
-            answers: Answers::new(policy),
-            output: output.as_mut(),
-            receiver,
-        }
-        .run(global.model.clone(), global.role.clone(), prompt, sender)
-    });
-    standalone.shutdown();
-    let code = result?;
+    let io = crate::daemon::client_runtime()?;
+    let code = if let Some(target) = io.block_on(crate::daemon::running_target(global))? {
+        io.block_on(online::run(global, target, prompt, policy, output.as_mut()))
+            .map_err(Failure::new)?
+    } else {
+        let (sender, receiver) = channel();
+        let host = AgentRuntimeHost {
+            status: Arc::new(Channel(sender.clone())),
+            background: Arc::new(Channel(sender.clone())),
+            ..AgentRuntimeHost::default()
+        };
+        let standalone = Standalone::open(global, host)?;
+        let result = standalone.start().and_then(|agent| {
+            Turn {
+                standalone: &standalone,
+                agent: &agent,
+                answers: Answers::new(policy),
+                output: output.as_mut(),
+                receiver,
+            }
+            .run(global.model.clone(), global.role.clone(), prompt, sender)
+        });
+        standalone.shutdown();
+        result?
+    };
     if let Some(path) = &args.output_last_message {
         std::fs::write(path, output.final_message().unwrap_or_default())
             .map_err(|error| Failure::new(format!("write {}: {error}", path.display())))?;
@@ -201,6 +208,7 @@ impl Turn<'_> {
                 Err(_) => return Err(Failure::new("the Agent stopped telling about the turn")),
             };
             self.output.event(&event);
+            self.output.async_questions(&event);
             match &event.kind {
                 AgentEventKind::ToolStarted { call_id, name, .. } => {
                     self.answers.tool_started(call_id, name)
@@ -217,17 +225,6 @@ impl Turn<'_> {
                     ) {
                         self.output
                             .note(&format!("the approval was not answered: {error}"));
-                    }
-                }
-                AgentEventKind::AsyncQuestionsAsked { questions, .. } => {
-                    for question in questions {
-                        self.output.note(&hanafubuki_agent::render_plain_text(
-                            question.title.as_bytes(),
-                        ));
-                        for option in question.options.iter().flatten() {
-                            let option = hanafubuki_agent::render_plain_text(option.as_bytes());
-                            self.output.note(&format!("  - {option}"));
-                        }
                     }
                 }
                 AgentEventKind::UserInputRequested { request } => {

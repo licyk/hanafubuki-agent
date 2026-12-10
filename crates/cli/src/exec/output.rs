@@ -14,6 +14,21 @@ pub(super) trait Output {
     /// The session the turn runs in.
     fn session(&mut self, id: AgentSessionId);
     fn event(&mut self, event: &AgentEvent);
+    fn async_questions(&mut self, event: &AgentEvent) {
+        if let AgentEventKind::AsyncQuestionsAsked { questions, .. } = &event.kind {
+            for question in questions {
+                self.note(&hanafubuki_agent::render_plain_text(
+                    question.title.as_bytes(),
+                ));
+                for option in question.options.iter().flatten() {
+                    self.note(&format!(
+                        "  - {}",
+                        hanafubuki_agent::render_plain_text(option.as_bytes())
+                    ));
+                }
+            }
+        }
+    }
     /// Something `exec` itself did or saw (an approval it answered).
     fn note(&mut self, note: &str);
     /// The turn's final message, once it completed.

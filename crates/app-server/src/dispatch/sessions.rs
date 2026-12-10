@@ -229,7 +229,7 @@ impl AppServer {
 
     pub(super) fn events(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionEventsParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.interaction_session(params.session_id)?;
         let after = params
             .from_sequence
             .map(hanafubuki_agent::AgentEventSequence::new);
