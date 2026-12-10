@@ -1,3 +1,4 @@
+use hanafubuki_agent_foundation::file_links::FileLocation;
 use super::*;
 #[test]
 fn file_links_follow_workspace_paths_and_locations() {
