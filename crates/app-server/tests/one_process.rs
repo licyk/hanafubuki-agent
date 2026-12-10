@@ -75,6 +75,7 @@ async fn a_client_over_channels_reaches_the_agent_in_this_process() {
     let serving = tokio::spawn(async move {
         let mut server = AppServer::new(Arc::new(service), options);
         let carrier = hanafubuki_agent_app_server::transport::Carrier {
+            management: true,
             inbound: carrier_inbound,
             outbound: carrier_outbound,
             running: Box::pin(std::future::pending()),

@@ -19,6 +19,7 @@ async fn serve_initialize(
         mut inbound,
         outbound,
         running,
+        ..
     } = carrier;
     let running = tokio::spawn(running);
     while let Some(frame) = inbound.recv().await {

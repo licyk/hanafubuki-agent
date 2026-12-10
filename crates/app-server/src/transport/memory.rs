@@ -25,6 +25,7 @@ pub fn carrier() -> MemoryPeer {
         Box::pin(std::future::pending::<Result<(), String>>());
     MemoryPeer {
         carrier: Carrier {
+            management: true,
             inbound: to_server,
             outbound: from_server,
             running,

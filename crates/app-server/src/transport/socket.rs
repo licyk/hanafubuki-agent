@@ -198,6 +198,7 @@ where
             }
         });
     let carrier = Carrier {
+        management: true,
         inbound,
         outbound,
         running,

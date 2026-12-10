@@ -14,6 +14,9 @@ pub const INTERNAL_ERROR: i64 = -32603;
 /// client can say which side to upgrade rather than guess.
 pub const INCOMPATIBLE_VERSION: i64 = -32010;
 
+/// The transport did not grant permission for this operation.
+pub const NOT_AUTHORIZED: i64 = -32011;
+
 /// The protocol version this crate speaks. A connection whose two sides
 /// disagree fails `initialize` with [`INCOMPATIBLE_VERSION`] instead of
 /// decoding payloads that mean different things.

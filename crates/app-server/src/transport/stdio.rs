@@ -59,6 +59,7 @@ pub fn carrier() -> Carrier {
         }
     });
     Carrier {
+        management: true,
         inbound,
         outbound,
         running: running as Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>,

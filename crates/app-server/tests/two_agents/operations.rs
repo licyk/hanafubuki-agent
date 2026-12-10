@@ -445,3 +445,60 @@ async fn task_details_and_controls_follow_the_parent_session_tree() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn anonymous_connections_cannot_administer_the_instance() {
+    use hanafubuki_agent_app_server_protocol::method::*;
+    let server = served("anonymous-management", &[]).await;
+    let service = Arc::new(server.service.clone());
+    let listener = listen(
+        WebSocketOptions::new(
+            ([127, 0, 0, 1], 0).into(),
+            hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::none(),
+        ),
+        move |carrier| {
+            let service = service.clone();
+            async move {
+                AppServer::new(
+                    service,
+                    AppServerOptions {
+                        server: ServerInfo {
+                            name: "anonymous".into(),
+                            version: "1".into(),
+                        },
+                    },
+                )
+                .serve(carrier)
+                .await
+            }
+        },
+    )
+    .await
+    .unwrap();
+    let anonymous = client(listener.address);
+    anonymous.connect().await.unwrap();
+    for method in [
+        METHOD_SETTINGS_ACTION,
+        METHOD_SETTINGS_VIEW,
+        METHOD_PROVIDERS_REGISTRY,
+        METHOD_PACKAGES_GRANT_PERMISSIONS,
+        METHOD_MCP_OAUTH_START,
+        METHOD_MCP_SNAPSHOT,
+    ] {
+        let result: Result<serde_json::Value, _> = anonymous
+            .request(method, &serde_json::json!({"management":true}))
+            .await;
+        assert!(
+            result.unwrap_err().contains("authenticated management"),
+            "{method}"
+        );
+    }
+    let owner = client(server.address);
+    owner.connect().await.unwrap();
+    let _: serde_json::Value = owner.request(METHOD_PROVIDERS_REGISTRY, &()).await.unwrap();
+    anonymous.stop();
+    owner.stop();
+    listener.stop();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

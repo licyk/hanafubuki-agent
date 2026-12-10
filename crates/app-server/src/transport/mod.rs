@@ -15,6 +15,8 @@ use hanafubuki_agent_app_server_protocol::frame::Frame;
 /// What a carrier hands the server: the frames it read, and where the
 /// server's go.
 pub struct Carrier {
+    /// Whether this authenticated transport can administer the serving instance.
+    pub management: bool,
     /// Each inbound frame, in order; the channel closing is the peer's end.
     pub inbound: tokio::sync::mpsc::UnboundedReceiver<Frame>,
     /// Where the server puts its frames. A carrier whose peer went closes

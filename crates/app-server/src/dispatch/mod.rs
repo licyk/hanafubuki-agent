@@ -53,6 +53,7 @@ pub struct AppServerOptions {
 pub struct AppServer {
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
+    management: bool,
     instance_id: Option<String>,
     startup_options: std::collections::BTreeMap<String, String>,
     uploads: images::Uploads,
@@ -114,6 +115,7 @@ impl AppServer {
         Self {
             agent,
             options,
+            management: true,
             instance_id: None,
             startup_options: Default::default(),
             uploads: Default::default(),
@@ -144,10 +146,12 @@ impl AppServer {
     /// server to shut down, or the carrier itself fails.
     pub async fn serve(&mut self, carrier: crate::transport::Carrier) -> Result<(), String> {
         let crate::transport::Carrier {
+            management,
             mut inbound,
             outbound,
             running,
         } = carrier;
+        self.management = management;
         self.outbound = Some(outbound);
         // The carrier's own work writes the frames this loop queues, and
         // reads the ones it hands over; it runs beside the loop for as long
@@ -185,6 +189,16 @@ impl AppServer {
             }
             Frame::Response { .. } => return,
         };
+        if !self.management && requires_management(&method) {
+            self.respond(
+                id,
+                Err(RpcError::new(
+                    hanafubuki_agent_app_server_protocol::error::NOT_AUTHORIZED,
+                    "this operation requires an authenticated management connection",
+                )),
+            );
+            return;
+        }
         if matches!(
             method.as_str(),
             method::METHOD_PROVIDERS_MODELS
@@ -561,6 +575,32 @@ impl AppServer {
             ));
         }
     }
+}
+
+fn requires_management(name: &str) -> bool {
+    use method::*;
+    matches!(
+        name,
+        METHOD_SETTINGS_ACTION
+            | METHOD_SETTINGS_WRITE
+            | METHOD_SETTINGS_VIEW
+            | METHOD_SETTINGS_CATALOG
+            | METHOD_PROVIDERS_REGISTRY
+            | METHOD_MCP_SNAPSHOT
+            | METHOD_MCP_OAUTH_START
+            | METHOD_MCP_OAUTH_COMPLETE
+            | METHOD_MCP_OAUTH_CANCEL
+            | METHOD_PACKAGES_GRANT_PERMISSIONS
+            | METHOD_PACKAGES_SET_SETTINGS
+            | METHOD_PERMISSIONS_APPROVE
+            | METHOD_MODEL_FORGET
+            | METHOD_MEMORY_RESET
+            | METHOD_TUI_PATCH
+            | METHOD_INTERFACE_PATCH
+            | METHOD_PACKAGES_STATUS
+            | METHOD_SESSION_SET_SANDBOX_MODE
+            | METHOD_SESSION_SET_PERMISSION_MODE
+    )
 }
 
 fn decode<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcError> {
