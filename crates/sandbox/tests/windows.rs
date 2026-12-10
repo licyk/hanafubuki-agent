@@ -635,15 +635,17 @@ mod windows {
             let root = workspace.path().to_string_lossy().replace('\\', "/");
             let policy = workspace_write(workspace.path(), false);
             let bash = |script: &str| vec![shell.into(), "-c".into(), script.into()];
+            // The runner's PATH can point MSYS2 Bash at Git for Windows' cat.
+            // Exercise each installation's pipe and fork with its own executable.
             let result = run_confined(sandbox, &policy, bash(&format!(
-                "printf hello | cat > '{root}/file'; test \"$(cat '{root}/file')\" = hello && printf msys-ok"
+                "printf hello | /usr/bin/cat > '{root}/file'; test \"$(/usr/bin/cat '{root}/file')\" = hello && printf msys-ok"
             )));
             assert!(result.status.success(), "{shell}: {result:?}");
             assert_eq!(result.stdout, b"msys-ok");
             let read = run_confined(
                 sandbox,
                 &SandboxPolicy::ReadOnly,
-                bash(&format!("cat '{root}/file'")),
+                bash(&format!("/usr/bin/cat '{root}/file'")),
             );
             assert!(read.status.success(), "{shell} read-only startup: {read:?}");
             assert_eq!(read.stdout, b"hello");
