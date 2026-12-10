@@ -44,6 +44,10 @@
 - **连接工具**：支持 MCP、Skills、钩子和可安装插件；插件故障与运行时及其他插件隔离。
 - **自动化与嵌入**：提供无界面的 `exec`、JSON 事件流，以及具有明确类型的 Rust 接口和宿主插件 API。
 
+终端默认连接私有 daemon，关闭终端后已受理的工作继续运行。用
+`hanafubuki-agent --connect wss://agent.example.org` 在远程服务器上工作，
+用 `hanafubuki-agent resume ID --connect wss://agent.example.org` 重新接入该服务器的对话。
+
 ## 安装
 
 Linux、macOS，或使用 MSYS2/Git Bash 的 Windows：

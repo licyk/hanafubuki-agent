@@ -33,7 +33,7 @@ hanafubuki-agent app-server --transport websocket --token-env HANAFUBUKI_APP_SER
 
 **Standard output carries frames and nothing else** on `stdio`, as `exec --json` keeps its own stream clean: every note, warning and log line goes to standard error. A client that reads stdout sees only frames.
 
-The server starts no runtime of its own beyond the Agent every command starts: it drives the same sessions the interface would. The data directory's lock is shared, so a process may serve and be driven at once — which is what the third acceptance criterion checks (`/docs/app-server#being-driven`).
+The standalone server owns the runtime that executes each session. An embedding host can attach the same protocol to its existing runtime. Both can drive another Agent through the remote plugin.
 
 ## Carriers [#carriers]
 
@@ -47,18 +47,24 @@ The WebSocket binds `127.0.0.1:8765` unless `--bind` names another address. A no
 
 ## Authentication [#authentication]
 
+The private socket and host-owned stdio or memory carriers can manage the service. For WebSocket administration, use an authenticated handshake. Anonymous clients have narrower permissions. Settings catalogs and registries mask credentials. Reading a single secret is an explicit management request. Provider and MCP credentials are held on the service and tool approvals apply to individual actions. Use WSS with certificate verification or a protected tunnel across machines.
+
 The credential rides in the handshake's `Authorization: Bearer` header and is checked **before any frame is read**: a wrong or missing one is refused there with `401`, not answered frame by frame. **A token in the URL is not a credential** — a URL ends up in logs and proxy records, so nothing reads a query parameter.
 
-Two modes, and a server started with neither refuses to start:
+Choose one authentication mode for a WebSocket listener. A listener accepting anonymous clients requires an explicit `--allow-anonymous`.
 
 - **`capability-token`** — one shared string. The server keeps its SHA-256 digest and compares digests in constant time. `--ws-token-file` reads it once at start; `--ws-token-sha256` takes the digest directly; `--token-env` is the shorthand for reading it out of the environment.
 - **`signed-bearer-token`** — a JWT signed with HS256. The shared secret (`--ws-shared-secret-file`, at least 32 bytes) verifies the signature; `exp` and `nbf` are checked with the allowed clock skew, and `--ws-issuer` / `--ws-audience` narrow what the server accepts. `aud` may be one name or a list.
 
-Both are shared secrets between the two applications, not user credentials. Nothing about them is written to the configuration: `remote`'s `token` option and these flags read the material from a file or the environment, and `/docs/config-reference#plugin-options` records the client side.
+The remote client can read its bearer credential from its endpoint configuration or from `HANAFUBUKI_REMOTE_TOKEN`. The server reads the verification material using its startup flags. See the [configuration reference](/docs/config-reference#plugin-options).
 
 ## The daemon [#daemon]
 
-A host on this machine should not start the Agent: it should connect to one that is already there. `app-server daemon` keeps one process, reached at a control socket, and any number of hosts connect to it.
+On Windows, implicit daemon attachment requires non-elevated tokens for both processes. Use an ordinary terminal for the local daemon. An authenticated WebSocket host accepts `shutdown`, sends its acknowledgement and drains admitted work before exiting.
+
+The regular terminal starts or reuses the private socket for its data and configuration directories under a launch lock. The daemon has its own PID. Closing the terminal releases the connection. Active turns, accepted queue entries and managed background work participate in the shutdown and idle checks.
+
+A host on this machine should not start the Agent: it should connect to one that is already there. `hanafubuki-agent daemon start` keeps one process, reached at a control socket, and any number of hosts connect to it.
 
 ```sh
 hanafubuki-agent daemon start     # idempotent: says so when one is already up
@@ -75,72 +81,87 @@ hanafubuki-agent daemon restart
 
 ## Protocol [#protocol]
 
+Both SDKs and the Rust client send `protocolVersion: 2` in `initialize`. A version mismatch fails the handshake. The server reports its platform and, when available, its instance identity and PID. A reconnect to a different instance requires an explicit new connection.
+
 The frames are JSON-RPC 2.0, one object a line. The method names and the payloads are declared once, in `hanafubuki-agent-app-server-protocol`, and both sides depend on that crate — a rename breaks the client and the server at compile time rather than at a connection.
 
 ### Client to server [#methods]
 
-| Method                                      | Params                                                                | Result                                                                                                     |
-| ------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `initialize`                                | `cwd`, `protocolVersion`, `capabilities`, `clientInfo?`               | `serverInfo`, `protocolVersion`                                                                            |
-| `session/create`                            | `mode?` (`default`/`plan`), `role?`                                   | `sessionId`, `mode`, `role`                                                                                |
-| `session/resume`                            | `sessionId`, `fromSequence?`                                          | the session's snapshot, the events since `fromSequence`, the next sequence, and `hasModel`                 |
-| `session/prompt`                            | `sessionId`, `contentBlocks`, `timeZone?`                             | `turnId`, `generation`                                                                                     |
-| `session/steer`                             | `sessionId`, `text`                                                   | `accepted`                                                                                                 |
-| `session/cancel`                            | `sessionId`                                                           | —                                                                                                          |
-| `session/events`                            | `sessionId`, `fromSequence?`                                          | the event batch                                                                                            |
-| `session/list`                              | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`, `direction?` | the session page                                                                                           |
-| `session/fork`                              | `sessionId`, `beforeTurnId?`, `atHead?`                               | `sessionId`, `restoredPrompt?`                                                                             |
-| `session/archive` / `session/restore`       | `sessionId`                                                           | —                                                                                                          |
-| `session/delete`                            | `sessionId`                                                           | —                                                                                                          |
-| `session/working-directory/get`/`set`       | `sessionId`, `path?`                                                  | `cwd`                                                                                                      |
-| `session/snapshot`                          | `sessionId`                                                           | the session's snapshot                                                                                     |
-| `session/set-model`                         | `sessionId`, `providerId`, `model`                                    | the session's snapshot                                                                                     |
-| `session/set-mode`                          | `sessionId`, `mode`                                                   | the session's snapshot                                                                                     |
-| `session/set-role`                          | `sessionId`, `role` (`default` for none)                              | the session's snapshot                                                                                     |
-| `session/set-effort`                        | `sessionId`, `effort?`                                                | the session's snapshot                                                                                     |
-| `session/rename`                            | `sessionId`, `generation`, `revision`, `title`                        | the renamed summary                                                                                        |
-| `session/edit-from-turn`                    | `sessionId`, `turnId`                                                 | the fork, its prompt restored                                                                              |
-| `approval/answer`                           | `sessionId`, `turnId`, `generation`, `requestId`, `decision`          | —                                                                                                          |
-| `question/answer`                           | `sessionId`, `turnId`, `generation`, `requestId`, `answers`           | —                                                                                                          |
-| `plugins/status`                            | —                                                                     | every plugin row's status                                                                                  |
-| `skills/list`                               | `sessionId?`                                                          | the Skill catalog                                                                                          |
-| `mcp/snapshot`                              | —                                                                     | the MCP servers' status                                                                                    |
-| `packages/status`                           | —                                                                     | installed packages, marketplaces                                                                           |
-| `hooks/list`                                | —                                                                     | the hooks each event has                                                                                   |
-| `background/tasks`                          | `sessionId`                                                           | a tree's sub-agents, terminals and queued wakes                                                            |
-| `review/targets`                            | —                                                                     | what `/review` offers                                                                                      |
-| `fs/roots`                                  | `sessionId?`                                                          | `roots`, the primary one first                                                                             |
-| `fs/read`                                   | `sessionId?`, `path`, `maxBytes?`                                     | the resolved `path`, `bytesBase64`                                                                         |
-| `fs/list`                                   | `sessionId?`, `path`                                                  | the directory's `entries`                                                                                  |
-| `fs/watch`                                  | `sessionId?`, `path`, `watchId`                                       | the `path` it resolved to                                                                                  |
-| `fs/unwatch`                                | `watchId`                                                             | —                                                                                                          |
-| `worktree/create`                           | `sessionId?`                                                          | the worktree's `path`, `branch`                                                                            |
-| `worktree/bind`                             | `sessionId`, `path`                                                   | —                                                                                                          |
-| `goal/get`                                  | `sessionId`                                                           | the goal, or none                                                                                          |
-| `goal/set`                                  | `sessionId`, `objective`, `budgets?`                                  | the goal                                                                                                   |
-| `goal/clear` / `goal/pause` / `goal/resume` | `sessionId`                                                           | — / the goal / the goal                                                                                    |
-| `history/transcript`                        | the page request                                                      | one page of the transcript                                                                                 |
-| `history/recent-messages`                   | `maximum`, `after?`                                                   | the person's recent messages                                                                               |
-| `settings/catalog` / `settings/view`        | —                                                                     | every setting, as the center shows them                                                                    |
-| `settings/write`                            | `changes`                                                             | what was written, what shadows it, when it applies                                                         |
-| `settings/action`                           | the action request                                                    | the action's outcome                                                                                       |
-| `session/permission-modes`                  | `sessionId`                                                           | the session's mode, the Agent's configured one, the sandbox in effect and whether this machine can give it |
-| `session/set-permission-mode`               | `sessionId`, `mode`                                                   | —                                                                                                          |
-| `session/set-sandbox-mode`                  | `sessionId`, `mode`                                                   | —                                                                                                          |
-| `permissions/approve`                       | `sessionId`, `reviewId`                                               | —                                                                                                          |
-| `providers/registry`                        | —                                                                     | the Providers `/model` lists                                                                               |
-| `roles/list`                                | —                                                                     | each role's name and description                                                                           |
-| `model/metadata`                            | `sessionId`, or `providerId` and `model`                              | what is known of the model                                                                                 |
-| `memory/status`                             | —                                                                     | the store's status                                                                                         |
-| `memory/contribution`                       | `sessionId`                                                           | the session's contribution and its revision                                                                |
-| `memory/set-contribution`                   | `sessionId`, `revision`, `enabled`                                    | the contribution and its new revision                                                                      |
-| `memory/reset`                              | `generation`                                                          | the generation the store now holds                                                                         |
-| `advisor/status`                            | `sessionId`                                                           | what the advisor holds, or none                                                                            |
-| `advisor/stats`                             | —                                                                     | the outcomes it retained                                                                                   |
-| `review/start`                              | `sessionId`, `target`                                                 | what the review found                                                                                      |
-| `packages/grant-permissions`                | `id`, `permissions`                                                   | —                                                                                                          |
-| `packages/set-settings`                     | `id`, `settings`                                                      | —                                                                                                          |
-| `shutdown`                                  | —                                                                     | —                                                                                                          |
+| Method                                                            | Params                                                                | Result                                                                                                     |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`                                                   |
+| `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                                               |
+| `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel`                   |
+| `session/prompt`                                                  | `sessionId`, `contentBlocks`, `timeZone?`                             | `turnId`, `generation`                                                                                     |
+| `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                                         |
+| `session/cancel`                                                  | `sessionId`, `turn?`                                                  | —                                                                                                          |
+| `session/events`                                                  | `sessionId`, `fromSequence?`                                          | the event batch                                                                                            |
+| `session/list`                                                    | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`, `direction?` | the session page                                                                                           |
+| `session/fork`                                                    | `sessionId`, `beforeTurnId?`, `atHead?`                               | `sessionId`, `restoredPrompt?`                                                                             |
+| `session/archive` / `session/restore`                             | `sessionId`                                                           | —                                                                                                          |
+| `session/delete`                                                  | `sessionId`                                                           | —                                                                                                          |
+| `session/working-directory/get` / `session/working-directory/set` | `sessionId`, `path?`                                                  | `cwd`                                                                                                      |
+| `session/snapshot`                                                | `sessionId`                                                           | the session's snapshot                                                                                     |
+| `session/set-model`                                               | `sessionId`, `providerId`, `model`, `expected?`                       | Session snapshot                                                                                           |
+| `session/set-mode`                                                | `sessionId`, `mode`                                                   | the session's snapshot                                                                                     |
+| `session/set-role`                                                | `sessionId`, `role` (`default` for none)                              | the session's snapshot                                                                                     |
+| `session/set-effort`                                              | `sessionId`, `effort?`                                                | the session's snapshot                                                                                     |
+| `session/rename`                                                  | `sessionId`, `generation`, `revision`, `title`                        | the renamed summary                                                                                        |
+| `session/edit-from-turn`                                          | `sessionId`, `turnId`                                                 | the fork, its prompt restored                                                                              |
+| `approval/answer`                                                 | `sessionId`, `turnId`, `generation`, `requestId`, `decision`          | —                                                                                                          |
+| `question/answer`                                                 | `sessionId`, `turnId`, `generation`, `requestId`, `answers`           | —                                                                                                          |
+| `plugins/status`                                                  | —                                                                     | every plugin row's status                                                                                  |
+| `skills/list`                                                     | `sessionId?`                                                          | the Skill catalog                                                                                          |
+| `mcp/snapshot`                                                    | —                                                                     | the MCP servers' status                                                                                    |
+| `packages/status`                                                 | —                                                                     | installed packages, marketplaces                                                                           |
+| `hooks/list`                                                      | —                                                                     | the hooks each event has                                                                                   |
+| `background/tasks`                                                | `sessionId`                                                           | a tree's sub-agents, terminals and queued wakes                                                            |
+| `review/targets`                                                  | —                                                                     | what `/review` offers                                                                                      |
+| `fs/roots`                                                        | `sessionId?`                                                          | `roots`, the primary one first                                                                             |
+| `fs/read`                                                         | `sessionId?`, `path`, `maxBytes?`                                     | the resolved `path`, `bytesBase64`                                                                         |
+| `fs/list`                                                         | `sessionId?`, `path`                                                  | the directory's `entries`                                                                                  |
+| `fs/watch`                                                        | `sessionId?`, `path`, `watchId`                                       | the `path` it resolved to                                                                                  |
+| `fs/unwatch`                                                      | `watchId`                                                             | —                                                                                                          |
+| `worktree/create`                                                 | `sessionId?`                                                          | the worktree's `path`, `branch`                                                                            |
+| `worktree/bind`                                                   | `sessionId`, `path`                                                   | —                                                                                                          |
+| `goal/get`                                                        | `sessionId`                                                           | the goal, or none                                                                                          |
+| `goal/set`                                                        | `sessionId`, `objective`, `budgets?`                                  | the goal                                                                                                   |
+| `goal/clear` / `goal/pause` / `goal/resume`                       | `sessionId`                                                           | — / the goal / the goal                                                                                    |
+| `history/transcript`                                              | the page request                                                      | one page of the transcript                                                                                 |
+| `history/recent-messages`                                         | `maximum`, `after?`                                                   | the person's recent messages                                                                               |
+| `settings/catalog` / `settings/view`                              | —                                                                     | masked settings catalog / effective fields needed by the terminal                                          |
+| `settings/write`                                                  | `changes`                                                             | what was written, what shadows it, when it applies                                                         |
+| `settings/action`                                                 | the action request                                                    | the action's outcome                                                                                       |
+| `session/permission-modes`                                        | `sessionId`                                                           | the session's mode, the Agent's configured one, the sandbox in effect and whether this machine can give it |
+| `session/set-permission-mode`                                     | `sessionId`, `mode`                                                   | —                                                                                                          |
+| `session/set-sandbox-mode`                                        | `sessionId`, `mode`                                                   | —                                                                                                          |
+| `permissions/approve`                                             | `sessionId`, `reviewId`                                               | —                                                                                                          |
+| `providers/registry`                                              | —                                                                     | the Providers `/model` lists                                                                               |
+| `roles/list`                                                      | —                                                                     | each role's name and description                                                                           |
+| `model/metadata`                                                  | `sessionId`, or `providerId` and `model`                              | what is known of the model                                                                                 |
+| `memory/status`                                                   | —                                                                     | the store's status                                                                                         |
+| `memory/contribution`                                             | `sessionId`                                                           | the session's contribution and its revision                                                                |
+| `memory/set-contribution`                                         | `sessionId`, `revision`, `enabled`                                    | the contribution and its new revision                                                                      |
+| `memory/reset`                                                    | `generation`                                                          | the generation the store now holds                                                                         |
+| `advisor/status`                                                  | `sessionId`                                                           | what the advisor holds, or none                                                                            |
+| `advisor/stats`                                                   | —                                                                     | the outcomes it retained                                                                                   |
+| `review/start`                                                    | `sessionId`, `target`                                                 | what the review found                                                                                      |
+| `packages/grant-permissions`                                      | `id`, `permissions`                                                   | —                                                                                                          |
+| `packages/set-settings`                                           | `id`, `settings`, `preserveSecrets?`                                  | —                                                                                                          |
+| `shutdown`                                                        | —                                                                     | —                                                                                                          |
+
+| Area                               | Additional methods                                                                                                                                                                                                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sessions and input                 | `session/live`, `session/status-view`, `session/context`, `session/set-instructions-file`, `session/title-suggest`, `session/image-chunk`, `session/input/submit`, `session/input/list`, `session/input/release`, `session/shell`, `session/compact`, `session/compression`, `session/recap` |
+| History and export                 | `history/open`, `history/presented-page`, `history/file-references`, `history/tool-display`, `session/export`, `session/export-file`, `session/export-path`, `session/last-answer`                                                                                                           |
+| Related sessions                   | `side/create`, `side/list`, `side/prompt`, `side/close`, `review/cancel`, `advisor/consult`, `advisor/set-active`                                                                                                                                                                            |
+| Workspace                          | `fs/diff`, `fs/document-link`, `fs/resolve-directory`, `fs/list-directories`, `fs/mentionSearch`, `worktree/availability`, `worktree/list`, `worktree/remove`                                                                                                                                |
+| Settings and presentation          | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                    |
+| Administration and background work | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                             |
+
+For input that must survive a lost acknowledgement, submit the same `operationId` for the same input. The server owns the per-session queue, emits `session.inputChanged` and retains receipts for `session/input/list` until released. A client reconciles missed notifications against the receipt list. Images from the terminal are uploaded in session-bound chunks. Workspace image paths and export files resolve on the server.
+
+`history/open` reads a conversation without taking control. `session/resume` claims it, returns its journal cursor and identifies a truncated interval. Rebuild that view from persisted history and the current snapshot before following fresh events. Use the observed turn ID and generation for steering or cancellation and the observed generation and revision for a model change. The controller answers pending requests, including ones originating in child sessions.
 
 `session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`.
 
@@ -154,9 +175,11 @@ The client reconnects on its own (`reconnectDelaySeconds`), and once a connectio
 
 The terminal interface takes the same view. `/remote` reuses the backend of a peer it has already reached, so the session it was showing is resumed there — the transcript is read back, and the turn the peer kept running streams on into the same view. `/resume` lists the driven Agent's sessions, so a picker opened over a peer offers that peer's conversations rather than this machine's.
 
-**A turn that is still running is visible to the connection that took it over.** A turn's sink does not hold the frame channel of the connection that started it — that channel dies with the connection. Each event asks a process-wide table who holds the session now, so the connection that resumed it receives the rest of the turn as it happens, streaming deltas included. A session nobody holds sends its events nowhere but the history store, and `session/resume` hands them back. A session still has one holder: the table has one route each, which is what keeps two connections from seeing each other's work.
+The server routes live events to the current controller. If it disconnects during a turn, the server continues writing committed items to history and retaining recent events in the session journal. The next controller can resume from its cursor and receive subsequent streaming deltas.
 
 ### Server to client [#notifications]
+
+The server also emits `background.changed`, `session.inputChanged` and `fs.mentionMatches` for task updates, input receipts and asynchronous mention searches.
 
 | Notification      | Params                                   |
 | ----------------- | ---------------------------------------- |
@@ -202,7 +225,7 @@ Two shapes are deliberately outside it. A struct that only borrows (`StateFile<'
 
 ## Being driven [#being-driven]
 
-A connection's sessions are its own. The server registers every session its client created, forwards the events of those and no others, and refuses a call that names another connection's session rather than serving it. Two clients of one process therefore never see each other's work, and the sessions of the terminal interface are not reachable from either.
+A session lives on the server. Creating or resuming it grants control to the connection. A new controller can take over after a disconnect. A displaced connection cannot mutate the turn. A history reader can inspect the session without acquiring the controller.
 
 ### One machine, both roles [#both-roles]
 
@@ -250,12 +273,14 @@ Three bounds are part of the tool, not of its configuration:
 
 ## The SDKs [#sdks]
 
+The Python and TypeScript SDKs use v2 for both stdio and private sockets. Session creation accepts a model, server workspace roots and an instructions file. An explicit SDK connection `cwd` supplies the default root for new sessions. Use `call(method, params)` for the other methods in the table. Closing a socket detaches the SDK. Closing stdio ends the dedicated child server.
+
 Two thin clients, one for each language a host is likely written in. Both speak the same frames this page documents, so an application that outgrows them can drop to the protocol without rewriting.
 
 - **TypeScript** — `sdk/typescript`, `Agent.connect({ socket } | { command, args })` → `startSession()` → `run()` / `runStreamed()`.
 - **Python** — `sdk/python`, `Agent.connect_socket()` / `Agent.connect_process()` → `start_session()` → `run()` / `run_streamed()`.
 
-The surface is deliberately small: a session, a turn, and the events it reports. **The protocol has scores of methods; the SDKs name the ones an application uses** and leave the rest to `call(method, params)`, which is why an older SDK keeps working against a newer Agent — a method it does not name is still reachable, and a field it does not know is skipped rather than rejected.
+The surface is deliberately small: a session, a turn, and the events it reports. **The protocol has scores of methods; the SDKs name the ones an application uses** and leave the rest to `call(method, params)`, which permits additive extensions within the same protocol version — a method it does not name is still reachable, and a field it does not know is skipped rather than rejected.
 
 The terms are this protocol's: a **session** is a conversation, a **turn** is one prompt and everything it caused. (Codex calls a session a _thread_; that name is an alias, so a migration is a rename rather than a rewrite.)
 

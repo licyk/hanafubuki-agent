@@ -61,6 +61,16 @@ cargo test --workspace --all-features
 
 ## 测试 [#tests]
 
+服务端套件覆盖嵌入门面、内存载体、私有 socket 和两个独立的 WebSocket 客户端。CLI 套件启动真实 daemon 进程。在 Unix 上，PTY 套件会终止并重新打开终端，并从独立的客户端目录访问经鉴权的远程会话。SDK 测试覆盖 socket 和自有 stdio 子进程。提供可访问的测试 Provider 后，两套 SDK 还会执行流式回合测试。
+
+可使用以下命令分别构建三个入口。
+
+```sh
+cargo build -p hanafubuki-agent --examples --features test-support
+cargo build -p hanafubuki-agent-cli --no-default-features
+cargo build -p hanafubuki-agent-tui --bin hanafubuki-agent-tui
+```
+
 `cargo test --workspace --all-features` 运行全部测试。值得知道的几组：
 
 | 测试                                                                                                                                                                 | 内容                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

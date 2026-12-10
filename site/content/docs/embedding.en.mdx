@@ -745,17 +745,19 @@ Use `consult_advisor_with` for a draft, file request or follow-up.
 
 ## Driving the interface over a backend of your own [#interface-backend]
 
-The terminal interface normally drives this machine's Agent through the facade. A host that reaches the same Agent another way — over the `app-server` protocol in its own process, or a peer's — can hand the interface its own backend instead. `TuiOptions.backend` takes one; `None` keeps the facade path.
+An embedded host owns the `AgentRuntime`, its `AgentApplicationService` and its shutdown. Direct facade calls work without a listener. To serve clients, attach one `AppServer` to the existing service and share its routes across connections. Install the sink from `ServerBackground::channel` in the runtime host and run its worker once for that service. This lets accepted input, child sessions and background wakes progress with every terminal detached.
 
-The backend is a `TuiBackend`: the interface's calls, one method each, narrowed to what the interface itself asks. A host builds one with `hanafubuki_agent_tui::backend_over_connection`, which takes a `RemoteAgentService` that is already connected and subscribes it to the loop the interface reads:
+A terminal host owns its event loop and its client I/O runtime. Given a `RemoteConfig` and `TuiOptions`, connect before entering the rendering loop.
 
 ```rust
-let events = TuiEvents::new();
-let service = RemoteAgentService::rejecting(config, cancellation);
-service.connect_over(from_server, to_server, "in-process").await?;
-let backend = hanafubuki_agent_tui::backend_over_connection(service, &mut events)?;
-let options = TuiOptions { backend: Some(backend), ..TuiOptions::default() };
-run(events, &runtime, &agent, options)?;
+let events = hanafubuki_agent_tui::TuiEvents::new();
+let io = hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io")?;
+let client = events.client(config);
+let service = client.service();
+let backend = client.connect(&events, &io)?;
+let result = hanafubuki_agent_tui::run(events, &io, backend, options);
+service.stop();
+result?;
 ```
 
-Two things to know. `connect_over` takes the two ends of a channel of `Message`s, so going this way means the host has chosen a carrier: the frames are JSON-RPC lines whether they travel a socket or a channel. And a host that wants the protocol for its own Agent builds the `AppServer` and holds it — the interface does not build one, so there is never a second server over the same `AgentApplicationService`, whose session registry, pending approvals and watches are each its own. `hanafubuki-agent --in-process` is this path, one command's worth of it, for seeing what a local session looks like when it goes through the protocol.
+For an in-memory carrier, connect the same service with `connect_over(from_server, to_server, "embedded")` and then call `client.into_backend(&events, io.handle())`. Constructing the client through `events.client` wires approval and question handlers before the handshake.

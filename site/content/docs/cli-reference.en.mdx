@@ -38,6 +38,10 @@ The layers and their precedence are in [Configuration layers](/docs/config-layer
 
 ## The terminal interface [#interface]
 
+With no endpoint, the CLI finds or starts the daemon for the selected data and configuration directories. Use `--connect URL` for a remote session or `resume ID --connect URL` to resume one. The separate client executable is `hanafubuki-agent-tui --connect URL`. A service-only build is available with `cargo build -p hanafubuki-agent-cli --no-default-features`.
+
+`-C`, `--add-dir` and `--instructions-file PATH` name paths on the server. An explicit remote connection without a directory starts at the server’s default. Model, role and permission choices apply to the session. Profile, configuration overrides, logging and safe mode belong to server startup. The local launcher reports an incompatible running instance and gives the restart command.
+
 | Command                     | Does                                                                                                           |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `hanafubuki-agent [PROMPT]` | Opens the terminal interface in a new session                                                                  |
@@ -48,7 +52,7 @@ The layers and their precedence are in [Configuration layers](/docs/config-layer
 
 Without a terminal, both exit with code 2. See [Terminal interface](/docs/terminal-interface#modes).
 
-On normal exit with a session open, the interface prints `hanafubuki-agent resume ID` after restoring the terminal and shutting down the Agent. An explicit `--data-dir` is included in the command. See [Quitting](/docs/terminal-interface#quit).
+On exit, the terminal prints a resume command for the connected server and main session. See [Quitting](/docs/terminal-interface#quit).
 
 When an earlier update check found a newer release, both first show the [update prompt](/docs/terminal-interface#update-prompt), before the Agent starts; not when a `PROMPT` is given. Its "Update now" runs [`update`](#update) and ends the program with `update`'s exit code: 0 when it updated or found nothing to install, 1 when it could not; the interface is then not opened. Skip and "Skip until next version" open it as usual.
 
@@ -241,8 +245,6 @@ It serves the same Agent every command starts and registers no tool, so the mode
 
 ## Which commands start the Agent [#agent-start]
 
-`config`, `providers list`, `roles` and `doctor` without `--online` only read and write the configuration (`roles` and `doctor` also read the installed plugins, writing nothing there), and `update` reads it for its proxy: they do not start the Agent, and work while another Agent process runs. The other commands start it, including `mcp list`. They may share a data directory with other running instances; opening or changing a session already owned by another instance is refused ([Concurrent Agents](/docs/data-directory#lock)). The terminal interface's [update prompt](/docs/terminal-interface#update-prompt) comes before its start: "Update now" ends the program without starting the Agent.
+Interactive commands reuse the daemon. With a local daemon running, `exec`, session operations and online administration use its live service. This includes Provider and MCP changes, plugins, Skills, memory, configuration writes and `doctor --online`. Without a daemon these commands can run through the standalone facade. `config get/path/edit`, `roles` and offline `doctor` can read the local configuration without starting an Agent. `update` acts on the CLI installation. Remote maintenance in the TUI runs through the connected server’s maintenance handler.
 
-Every command reads the configuration first, then installs the crash handler and the log file, before it starts the Agent or changes anything. A management command that starts the Agent also connects the enabled MCP servers in the background, as every start does.
-
-Ctrl-C ends any command other than `exec` and the terminal interface at once: the operating system releases the data directory's lock, and the next start cleans up the processes the Agent had started.
+A socket or WebSocket client can detach while the service continues. For a dedicated stdio app-server, closing the host pipe ends the server. See [Daemon and carriers](/docs/app-server#daemon).

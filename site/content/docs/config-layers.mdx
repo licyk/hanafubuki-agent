@@ -65,6 +65,8 @@ hanafubuki-agent config set "projects.'$PWD'.trustLevel" trusted
 
 ## -c 覆盖 [#overrides]
 
+daemon 持有启动时加载的配置层，包括受信任项目配置。交互启动时会核对所请求的 profile 和覆盖项。配置不匹配时，使用所需参数重启 daemon。显式运行 `resume ID` 接管现有会话时，可以省略原来的临时参数。远程终端通过注册表编辑所连接服务的设置，并显示最终生效值和覆盖关系。
+
 `-c 键=值` 只在本次运行中覆盖一个键，可以重复，后面的优先：
 
 ```sh

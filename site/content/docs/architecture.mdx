@@ -27,7 +27,7 @@ Agent 是一个**内核**（`hanafubuki-agent-kernel`），拥有会话、轮次
 | 插件       | `plugin-web`、`plugin-workspace-fs`、`plugin-execution`、`plugin-mcp`、`plugin-worktree`、`plugin-hooks`、`plugin-packages`                              | 每个把一个领域 crate 绑定到扩展点，或作为服务提供给门面的调用；`plugin-packages` 是访客宿主，在进程外或以 WebAssembly 运行已安装插件的代码 |
 | 配置       | `config`                                                                                                                                                 | Agent 自己的配置（`AgentConfig`）：三个 TOML 文件，独立模式下分层                                                                          |
 | 门面       | `hanafubuki-agent`（`crates/agent`）                                                                                                                     | 组合：插件宿主与清单、Agent 自己的插件、槽位、服务 API、宿主接口、独立运行时、数据目录锁、日志                                             |
-| 界面       | `tui`、`update`、`cli`                                                                                                                                   | 终端界面（只依赖门面）；二进制的自更新（只依赖 foundation，只有 CLI 使用它）；`hanafubuki-agent` 二进制（依赖门面、终端界面与自更新）      |
+| 接口       | `app-server-protocol`、`app-server-client`、`app-server`、`tui`、`update`、`cli`                                                                         | 共享协议、客户端传输、服务端分派、终端展示、版本更新和独立启动入口                                                                         |
 
 （表中省略了 `hanafubuki-agent-` 前缀。）门面和终端界面的行都不含 `update`，所以嵌入 Agent 的宿主永远不会链接自更新。除了层表，检查还执行与表无关的规则：不依赖任何 Hanafubuki crate（任何来源）；内核不依赖任何插件；插件依赖插件 API，不依赖内核、门面或其他插件；每个插件 crate 都是门面的依赖（门面挂载它）；只有门面依赖配置 crate；`host` 只依赖 `foundation`；kardia 只出现在 `host`、插件 API、内核、插件和门面中，它的加载器和访客桥（`kardia-loader`、`kardia-hmr`）只出现在访客宿主（`plugin-packages`）中，而且从不使用 `kardia` 门面 crate（它带有 WASM/dylib 热重载）。
 
@@ -350,8 +350,8 @@ Agent 对它访问的每个模型所知道的内容，是内核的 `ModelMetadat
 
 ## 终端界面与命令行 [#the-terminal-interface-and-the-command-line]
 
-- **`hanafubuki-agent-cli`** 是 `hanafubuki-agent` 二进制，位于门面之上，不依赖工作区的其他东西。每个命令从全局标志组合运行时，安装 panic hook 和日志文件；读写配置的命令（`config`、`providers list`、`roles`、离线的 `doctor`）从不启动 Agent，所以它们可以在 Agent 运行时使用；`roles` 和 `doctor` 用包存储的只读列举（`PackageStore::read_installed`：不清理暂存区、不隔离、不写入、不取锁）读取已安装插件的角色。`exec` 自带 sink：轮次的 `AgentEventSink` 和槽位的状态 sink 送入命令线程读取的同一个通道，所以它打印的事件就是门面自己的（`--json` 原样序列化 `AgentEvent`）。见[命令行参考](/docs/cli-reference)。
-- **`hanafubuki-agent-tui`** 是移植到门面之上的 Codex 终端界面（`rust-v0.93.0`），使用上游的 ratatui 0.30 与 crossterm 0.29（Codex 用 git 分支给它们打补丁，crates.io 不接受）。终端底部是内联视口，转录写入终端自己的回滚区。一个适配器（`agent_bridge`）把轮次的 `AgentEvent` 映射为聊天组件显示的内容，把界面的请求映射到门面；一个循环、一个通道：读终端的线程和 Agent 的 sink 都送到同一个通道，会等待的门面调用作为 Agent 运行时的任务运行并在通道上回报，所以循环从不阻塞在 Agent 上。见[终端界面](/docs/terminal-interface)。
+- **`hanafubuki-agent-cli`** 组合独立服务，启动或连接客户端。默认交互命令与 `resume` 复用私有 daemon。CLI 也可作为无终端服务器或单次执行入口。[命令行参考](/docs/cli-reference#agent-start)。
+- **`hanafubuki-agent-tui`** 运行终端事件循环，通过后端发送类型化请求。客户端、会话和设置使用共享数据契约。仓库检查生产依赖的传递闭包，确保终端可以独立于门面、内核、服务器和 remote 插件编译。[嵌入指南](/docs/embedding#interface-backend)。
 
 TUI 工作区分别管理选中的 agent、多个旁路对话和停靠在侧栏中的只读子代理（`app/workspace/child.rs`、`side_tabs.rs`、`routing.rs`）。App 持有当前聚焦的对话，每个后台旁路对话保留自己的聊天组件、桥接层、草稿和记录。重新打开停靠的子代理会重放其记录并跟踪后续事件。事件按所属对话路由，所有活动对话都会收到提交时钟和 Agent 状态更新。切换 agent 不关闭旁路面板；Ctrl+/ 只切换焦点，不改变所选 agent。
 
@@ -362,13 +362,13 @@ TUI 工作区分别管理选中的 agent、多个旁路对话和停靠在侧栏�
 `crates/tui` 中派生自 Codex 的文件都带有说明这一点的标记行（[许可证](/docs/contributing#licence)）。移植对 Codex 的终端界面做了这些改动：
 
 - **上游的 ratatui 与 crossterm。** Codex 用 git 分支给 ratatui 和 crossterm 打补丁，crates.io 不接受；移植使用上游的 ratatui 0.30（它的 `scrolling-regions` 特性让视口增长），通过 ratatui 的重新导出使用 crossterm 0.29，并去掉了终端调色板查询，改用 Codex 在没有它时回退到的固定主题。
-- **在门面之上。** `agent_bridge` 代替 Codex 的 `ConversationManager` 与 `CodexConversation`。工具事件既不带参数也不带输出：调用的标题取 `tool_started` 的主题。命令标题被省略以及工具调用结束时，桥接层从本地或所连接对端的历史记录读取该调用。实时条目与重新打开的会话共用同一套[工具呈现器](/docs/plugin-rules#tool-presenters)。`apply_patch` 调用的 diff 是 Agent 自己的解析器对补丁的读取，只有补丁新增的文件知道行号，所以只有这些行带行号；`read_file` 的行按其结果的 `startLine` 编号。命令的颜色随它的显示而来（`Command.styled`），由执行服务从输出的 SGR 序列读出，放在模型读到的纯文本旁边，实时输出中则在伪终端各行的终端文本里；Codex 把转义序列保留在它的 exec 单元格中并在那里解析（`ansi-to-tui`），Agent 提交的纯文本输出做不到这一点。斜杠命令映射到门面的调用；`/diff` 在第一个工作区根目录运行 `git diff`，这是界面自己的短生命进程，不是 Agent 的工具调用，所以不在 Agent 的进程所有权之内。
+- **工具展示。** 实时调用和重新打开的调用都由桥接层获取服务器的历史与插件展示数据，再由终端布局和着色。斜杠命令调用所连接的服务。例如，`/diff` 请求该服务读取工作区的 Git 差异。
 - **提及。** 统一的 `@` 和 `$` 选择器移植 Codex `57a808a392` 的分类标签、匹配、条目布局、光标边界和完整引用行为，使用本项目的插件、Skill、MCP 服务器和任务目录。异步 `file_search` 模块用 nucleo 索引文件和目录，遵守忽略规则，并通过 pattern matcher 重新取得展示结果的分数。引用以带目标类型的链接保存在用户文本中；`threads` 插件注册 `read_thread`，分页读取任务当前的对话。终端沿用已有的回退配色；OpenAI 账户 Apps 由本项目的 MCP 目录承接。
 - **终端的恢复。** 每次返回（一个 drop guard）和结束进程的 panic 都会恢复终端：界面的 hook 先恢复终端，再运行 Agent 的 hook。被隔离的 panic 让界面继续运行。
 - **SSH 下的 Fullscreen。** `tui.alternateScreen = "auto"` 是否使用备用屏幕，取决于 SSH 会话另一端的终端，而本地的环境变量不会说出它是哪一个：启动时，在 raw 模式打开之后、输入线程读取之前，界面从标准输入的非阻塞副本询问终端的设备属性（`terminal_detection/identity`，Codex `cf3ff1530d82` 的 `terminal_identity`），期限 250 ms。Terminal.app 的一对回答（`?1;2` 与 `>1;95;0`）是唯一让对话留在滚动历史中的回答，因为它的备用屏幕在离开时会丢失已写入的内容；其他任何回答（包括不回答）都是 Fullscreen。在多路复用器下（tmux 和 Zellij 自己作答）、没有 SSH、或设置与 `--no-alt-screen` 已经决定时，不作询问；粘贴进来的相似回答被忽略。
 - **斜杠命令是隔离的模块。** Codex 中平铺的 `SlashCommand` match 变成一张表（`commands`）：每个命令的规格（名字、别名、说明、是否接受行内参数、回合中能否运行、是否需要会话）和它的分派，命令列表、`/名字 参数` 的查找和分派都来自这张表。每次分派，以及命令推入的每个视图（按键处理和绘制），都在 `hanafubuki_agent::panic::catch_panic` 中运行：panic 的命令失去它的视图，在本次运行的剩余时间内关闭，对话中显示一条错误，会话、输入框和其他命令照常工作。聊天本身（输入框、转录、流式输出）不是模块，那里的 panic 仍会结束进程。
 - **设置中心。** `/config` 全屏打开[设置目录](#settings-catalog)，按 Codex 的 `/config` 呈现设置的方式（标签页、标签 · 值 · 说明的行——标签列和值列按各行需要的宽度显示、跨标签页搜索、改动即保存），不为任何一项设置单独写代码：它是一个页面栈，包括标签页、集合的记录、以表单打开的记录或一起保存的一组设置、选项、列表，以及通用行无法表达的页面（主题、状态栏、标题、键位、预设、插件浏览器、钩子审查、记忆存储，以及记录或集合 `add` 的页面：Provider 的模型、MCP 服务器的登录、模型覆盖的选择——它就是 `/model` 的列表），这些页面都是某个命令的界面，只显示在设置中心内：`/theme`、`/mcp`、`/providers` 等设置命令在设置中心打开它们。它的写入和动作在界面的事件循环之外进行，一次一个，每次的回复都带回重新读取的目录；写入被 profile、项目文件或 `-c` 覆盖时会说明。
-- **Agent 工作时发送的消息。** Codex 的输入队列（Enter 引导回合、Tab 排队、Esc 中断并发送等待中的补充消息、Shift+Left 编辑最后一条排队的消息）放在聊天中，每个对话一个，建立在内核的 steering 之上：聊天一次只发送一条补充消息，让回合按顺序接收；每条消息的文本一直保留，直到回合的 `SteeringConsumed` 覆盖它被接受时的序号；回合结束后，要等每条补充消息都得到答复才处理队列，因为内核会丢弃被取消或失败的回合还没读到的内容，并拒收晚到的补充消息。用 Tab 输入的命令立即执行而不排队，Shift+Left 把消息放在草稿之前，而不是覆盖草稿。
+- **排队输入。** 服务按操作 ID 记录已受理的工作。重新连接时，客户端先查询回执再决定是否重试提交，并从服务端恢复队列和活动回合。尚未提交的草稿保留在输入框。
 - **需要时才有会话。** Codex 启动时就开始一个线程；这里的桥在第一条消息或需要会话的命令创建会话之前不持有会话（期间提出的请求等它创建好），`/new` 回到没有会话的状态。创建失败（没有默认 Provider）是对话中的一条错误，而不是退出。
 - **语法高亮和状态显示。** `render/highlight` 保留 Codex 的 syntect 和 two-face 组合（Oniguruma 语法、32 个内置主题、自定义 `.tmTheme` 文件），但没有 Codex 自己的以模型命名的主题；由于不查询终端调色板，默认主题是 two-face 的 `ansi`，它用终端的调色板着色，取代 Codex 根据查询到的背景在 Catppuccin Mocha 和 Latte 之间的选择。主题选择器在列表旁边或下方的示例差异上预览。状态栏和标题去掉了 Codex 的账号、速率限制、费用和版本项目，增加了权限模式和目标；会话的值在事件改变它们时从门面的会话快照读取，Git 分支从 `.git/HEAD` 读取，而不是启动 `git` 进程。Codex 不恢复它最后设置的终端标题；这里把标题压入终端的标题栈，退出时弹出。
 - **工具输出的格式。** 工具返回的 JSON 文本折叠时按 Codex 压缩 MCP 结果的方式压缩，展开时缩进，而 Codex 展开时按原样显示：计划要求缩进的 JSON。Codex 在界面中投影 MCP 结果（`mcp_result.rs`）；这里由回退显示完成（`AgentToolDisplay::Content`），所以无论宿主是谁，媒体到达界面时都只有类型和大小，从不带数据。Codex 根据变更的统一差异为补丁的各行编号；这里由补丁应用器报告每一块应用到的位置，放在结果旁边而不在结果中（`AgentToolDisplayMetadata::patch_hunk_starts`），所以模型读到的与以前相同。差异的配色是 Codex 的；由于不查询终端的调色板（见上文），主题是深色的。

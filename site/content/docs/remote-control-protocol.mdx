@@ -6,7 +6,7 @@ icon: Radio
 
 `remote` 行让这个 Agent 成为**客户端**：它连到另一个 Agent，把提示放进对方的会话，跟随对方报告的事件，并结算对方发出的审批与提问。它说的是本仓库自己的协议，也就是 `hanafubuki-agent app-server` 提供、两边在同一个 crate 里共同声明的那一套（[协议](/docs/app-server#protocol)）——所以两个本仓库安装之间互控不需要任何映射层。
 
-这一行不注册工具、不贡献上下文段，模型看不到它。宿主通过 `ctx.remoteAgent`，或门面的 `remote_agent` 使用它（[远程 agent](/docs/plugin-rules#remote-agent)）。
+宿主可以直接使用共享 Rust 客户端。remote 插件还通过 `ctx.remoteAgent` 和门面的 `remote_agent` 提供服务。启用 `pluginOptions.remote.exposeAsTool` 会注册 `remote_agent` 工具。[插件规则](/docs/plugin-rules#remote-agent)。
 
 ## 端点 [#endpoint]
 
@@ -16,7 +16,7 @@ icon: Radio
 | `token`    | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN` |
 | `provider` | 对端运行时使用的提供商；从各提供商里选                       |
 | `model`    | 它使用的模型；从该提供商的模型里选                           |
-| `mode`     | `direct`、`tunnel` 或 `relay`（见下文）                      |
+| `mode`     | `direct`、`socket`、`tunnel` 或 `relay`                      |
 
 每个选项都写在 `[pluginOptions.remote]` 下，并记录在配置参考里（[插件选项](/docs/config-reference#plugin-options)）。这一行在断开后重连，直到它停止；已经排队的提示不会重放，因为回执不是回合的结果。
 
@@ -101,16 +101,12 @@ tunnelOptions = ["-F", "/dev/null", "-o", "StrictHostKeyChecking=no"]
 
 ## 终端界面作为客户端 [#interface]
 
-`/remote URL` 让终端界面成为本协议的客户端，`/remote local` 重新驱动本机的 Agent。此后界面做的一切都发生在对端——会话在那边创建，它的事件就是聊天已经在渲染的 `AgentEvent`，审批、提问、换模型，以及设置中心的读与写，也都发往那边（[终端界面](/docs/terminal-interface#commands)）。无论往哪个方向切，会话都属于被离开的那个 Agent，所以切换之后的下一条消息在新的地方开会话。
+用 `hanafubuki-agent --connect wss://agent.example.org` 直接连接，也可以用 `/remote URL` 切换。在常规 CLI 中，`/remote local` 连接本机 daemon。各端点拥有自己的会话，恢复列表读取当前服务器的历史。自动重连会先核对服务实例，再接管会话和补读事件。
 
-会话自身的状态也跟着走：它的权限与沙箱（`session/permission-modes`、两个 setter 与 `permissions/approve`）、它的 Provider（`providers/registry`）、对端提供的角色（`roles/list`）、它的记忆库（`memory/*`）、它的顾问（`advisor/*`），以及对对端自己仓库的评审（`review/start`）。状态行读的是会话运行的地方，而不是一片空白。
+`/cd`、目录选择器、文件引用、Git 操作和导出路径都按服务器平台解析。改变目录只作用于选中的会话。服务提供模型列表、凭据管理、设置、主题、工具展示和任务状态，负责执行 shell、插件、MCP 调用和已受理的排队输入，保存结果。终端负责绘制、编辑草稿和读写本机剪贴板，可以按内容上传图片。
 
-**`/cd` 改的是对端的目录，不是本机的。** 两个 Agent 在这里有意不同：本机的 `/cd` 是进程级的——一次调用移动 standalone Agent 的工作根，每个会话在它的下一个回合读到——而对端的是会话自己的，走 `session/working-directory/set`。一个对端服务多个客户端，其中一个人改掉所有人的工作区会是另一个功能。还没有会话时打的 `/cd` 无从移动（路径是会话的属性），界面会记住它，并在会话创建时应用；这份记忆只活在这条连接上，而路径本身立刻显示出来。此后界面渲染的东西——顶部框、页脚的 `current-dir`、`/status`、侧边栏——都从对端读（`fs/roots`），所以显示的是对端的路径。
-
-两个后果值得写出来，而不是让人自己去发现。会话的工作区在对端重启后仍然保留，因为 `cwd` 与 `executionRoot` 在会话记录里（[app-server](/docs/app-server#session-lifecycle)）。而一条尚未创建会话的连接记住的那个 `/cd` 不保留：新会话从对端进程启动时所在的目录开始。
-
-有三样留在这台机器上，各有各的理由。界面偏好（`tui_preferences`）是人的，不是 Agent 的。对端的后台工作是对端自己的，唤醒不该由这个界面去重试（`2396e659`）。而界面对回放记录的呈现——工具行怎么画——来自本机的工具展示器，即便那些回合是对端的，因为那是渲染决定，不是 Agent 的状态。
+审批与提问关联目标会话，由持有控制权的连接回答。MCP OAuth 在终端所在机器打开浏览器、监听本机回调。终端将回调交给发起登录的服务器，由服务器校验流程、交换并保存凭据。
 
 ## 参考实现 [#implementations]
 
-`crates/plugin-remote` 是本页描述的客户端，另一端的服务端是 `crates/app-server` 与 `crates/app-server-protocol`。两者都依赖协议 crate，所以谁也无法与对方走岔。
+终端和 remote 插件共用 `hanafubuki-agent-app-server-client`，由它管理传输、请求配对及重连状态。服务器在嵌入门面上实现共享的 `app-server-protocol` 契约。见[协议参考](/docs/app-server#protocol)。

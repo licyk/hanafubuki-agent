@@ -61,6 +61,16 @@ Besides:
 
 ## Tests [#tests]
 
+The server suites exercise the embedding facade, an in-memory carrier, the private socket, and two clients with independent WebSocket connections. The CLI suites launch real daemon processes. On Unix the PTY suites kill and reopen a terminal and exercise an authenticated remote session from a separate client directory. The SDK suites cover the socket and owned stdio child. A reachable test Provider enables the streamed-turn case in both SDKs.
+
+To build the three entry points independently, run:
+
+```sh
+cargo build -p hanafubuki-agent --examples --features test-support
+cargo build -p hanafubuki-agent-cli --no-default-features
+cargo build -p hanafubuki-agent-tui --bin hanafubuki-agent-tui
+```
+
 `cargo test --workspace --all-features` runs every test. Some groups worth knowing:
 
 | Tests                                                                                                                                                                   | What they cover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

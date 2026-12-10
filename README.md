@@ -47,6 +47,10 @@ Use it on its own, or embed the same runtime in a host such as
   is isolated from the runtime and other plugins.
 - **Automate or embed** with headless `exec`, JSON events, or a typed Rust facade and host plugin API.
 
+The terminal uses a private daemon by default. Closing it leaves accepted work running. Use
+`hanafubuki-agent --connect wss://agent.example.org` to work on a remote server or
+`hanafubuki-agent resume ID --connect wss://agent.example.org` to reattach to its conversation.
+
 ## Install
 
 Linux, macOS, or Windows with MSYS2/Git Bash:

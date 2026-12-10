@@ -14,6 +14,8 @@ Every `exec` creates a new session, kept in the history like one from the termin
 
 ## Where the prompt comes from [#prompt]
 
+When the local daemon is already serving this configuration, `exec` submits its turn there and follows its journal. It can resume an existing server session and handle the turn’s approvals and questions. Without a daemon the CLI composes a standalone runtime for the invocation.
+
 | Written as                            | The prompt                               |
 | ------------------------------------- | ---------------------------------------- |
 | `exec "text"`                         | The argument                             |

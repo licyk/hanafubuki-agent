@@ -6,7 +6,7 @@ icon: Radio
 
 The `remote` row makes this Agent a **client**: it reaches another Agent, queues prompts into its sessions, follows the events it reports, and settles the approvals and questions it asks. The protocol it speaks is this repository's own, the one `hanafubuki-agent app-server` serves and both sides declare in one crate (`/docs/app-server#protocol`) — so two installations of this Agent drive each other with no translation layer between them.
 
-The row registers no tool and contributes no context section: the model never sees it. A host drives it through `ctx.remoteAgent`, or through the facade's `remote_agent` (`/docs/plugin-rules#remote-agent`).
+Hosts can use the shared Rust client directly. The remote plugin additionally exposes the service through `ctx.remoteAgent` and the facade’s `remote_agent`. Enabling `pluginOptions.remote.exposeAsTool` registers the `remote_agent` tool. [Plugin rules](/docs/plugin-rules#remote-agent).
 
 ## The endpoint [#endpoint]
 
@@ -16,7 +16,7 @@ The row registers no tool and contributes no context section: the model never se
 | `token`    | The token the endpoint is opened with; unset reads `HANAFUBUKI_REMOTE_TOKEN` |
 | `provider` | The provider the peer's runtime serves; chosen from the Providers            |
 | `model`    | The model it serves; chosen from that provider's models                      |
-| `mode`     | `direct`, `tunnel` or `relay` (below)                                        |
+| `mode`     | `direct`, `socket`, `tunnel` or `relay`                                      |
 
 Every option is written under `[pluginOptions.remote]` and listed in the configuration reference (`/docs/config-reference#plugin-options`). The row reconnects after a drop until it stops; a prompt already queued is not replayed, since the receipt is not the turn's outcome.
 
@@ -112,18 +112,12 @@ The third shape is the first acceptance criterion: the data directory's lock is 
 
 ## The terminal interface as a client [#interface]
 
-`/remote URL` makes the terminal interface a client of this protocol, and `/remote local` drives this machine's Agent again. Everything the interface does then happens on the peer — a session is made there, its events arrive as the `AgentEvent` the chat already renders, and an approval, a question, a model change and the settings center's reads and writes all go there (`/docs/terminal-interface#commands`). The session belongs to the Agent it is leaving either way, so a switch starts the next session where it now drives.
+Start with `hanafubuki-agent --connect wss://agent.example.org`, switch with `/remote URL`, or use `/remote local` to reach the local daemon from the regular CLI. Each endpoint has its own sessions. The resume picker lists the connected server’s history. A reconnect checks the server instance before reclaiming a session or replaying events.
 
-**Approvals and questions go to the person.** The terminal interface composes its connection with a decider and an answerer that put each request to the overlay a local turn's uses; the choice goes back as `approval/answer` or `question/answer`. A peer's approval is labelled with the backend's name, because a person approving a command must know it is another machine's. `exec` and a host that supplies nothing keep `RejectAll` and `DismissAll`, which is what "nobody can answer" means — and, since the capability now follows the decider, the peer is told so instead of asking.
+The service resolves `/cd`, directory pickers, file references, Git operations and export destinations on its own platform. A directory change belongs to the selected session. The service supplies model lists, credentials, settings, themes, tool presentations and task status. It runs the shell, plugins and MCP clients, owns queued work and records the results. The terminal renders them, edits drafts, handles the local clipboard and can upload an image by content.
 
-The session's own state goes with it: its permissions and sandbox (`session/permission-modes`, the two setters and `permissions/approve`), its Providers (`providers/registry`), the roles the peer offers (`roles/list`), its memory store (`memory/*`), its advisor (`advisor/*`) and a review of the peer's own repository (`review/start`). The status line reads the session where it runs rather than showing nothing.
-
-**`/cd` moves the peer's directory, not this one.** The two agents differ here, on purpose: this machine's `/cd` is process-wide — one call moves the standalone Agent's root, and every session reads it at its next turn — while a peer's is the session's own, over `session/working-directory/set`. A peer serves several clients, so one of them changing everyone's workspace would be a different feature. A `/cd` typed with no session yet cannot move anything (the path is a session's property), so the interface remembers it and applies it when the session is created; that memory lasts the connection, and the interface shows the path at once. What the interface renders afterwards — the header, the footer's `current-dir`, `/status`, the sidebar — is read from the peer (`fs/roots`), so those are the peer's paths.
-
-Two consequences worth stating rather than discovering. A session's workspace survives a peer restart, because `cwd` and `executionRoot` are in the session record (`/docs/app-server#session-lifecycle`). The remembered `/cd` of a connection that had no session does not: a new session starts in the directory the peer's process was started in.
-
-Three things stay on this machine, and each for its own reason. The interface preferences (`tui_preferences`) are the person's, not the Agent's. A peer's background work is the peer's own to take, so its wakes are not this interface's to retry (`2396e659`). And the interface's own presentation — the tool rows a replayed transcript draws — comes from this machine's tool displays even for a peer's turns, since it is a rendering decision and not the Agent's state.
+An approval or question names the target session and goes to its controller. MCP OAuth opens the browser and listens for its loopback redirect on the terminal machine. The terminal returns the callback to the initiating server, which verifies the flow and exchanges and stores the credential.
 
 ## Reference implementation [#implementations]
 
-`crates/plugin-remote` is the client this page describes, and `crates/app-server` with `crates/app-server-protocol` is the server on the other end. Both depend on the protocol crate, so neither can drift from the other.
+The terminal and the remote plugin both use `hanafubuki-agent-app-server-client`. It owns the transport, request correlation and reconnect state. The server implements the shared `app-server-protocol` contract over the embedding facade. See [App-server](/docs/app-server#protocol).
