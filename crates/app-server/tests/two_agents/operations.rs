@@ -578,3 +578,85 @@ async fn review_reads_session_branches_and_a_new_controller_can_cancel_it() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn terminal_management_survives_disconnect_and_respects_session_ownership() {
+    use hanafubuki_agent::{AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome};
+    use hanafubuki_agent_app_server_protocol::{
+        method::{METHOD_BACKGROUND_STOP_TERMINALS, METHOD_BACKGROUND_TERMINALS},
+        payload::SessionIdParams,
+    };
+    let command = if cfg!(windows) {
+        "Start-Sleep -Seconds 60"
+    } else {
+        "sleep 60"
+    };
+    let args = serde_json::json!({"cmd":command, "login":false, "yield_time_ms":100});
+    let server = serve_responses(
+        "terminal-management",
+        vec![
+            (
+                hanafubuki_agent::test_support::tool_events("exec_command", &args.to_string()),
+                Duration::ZERO,
+            ),
+            (assistant_events("The process is running."), Duration::ZERO),
+            (assistant_events("Stopped."), Duration::ZERO),
+        ],
+    )
+    .await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let session = first.create_session(None, None).await.unwrap();
+    first
+        .set_session_permission_mode(session, "full_access")
+        .await
+        .unwrap();
+    first
+        .set_session_sandbox_mode(session, "full-access")
+        .await
+        .unwrap();
+    assert_eq!(
+        drive(&first, session, "Start the process").await,
+        "The process is running."
+    );
+    first.disconnect();
+
+    let second = client(server.address);
+    second.connect().await.unwrap();
+    let other = SessionIdParams {
+        session_id: second.create_session(None, None).await.unwrap(),
+    };
+    let params = SessionIdParams {
+        session_id: session,
+    };
+    assert!(second
+        .request::<_, AgentBackgroundTerminalStopOutcome>(METHOD_BACKGROUND_STOP_TERMINALS, &params)
+        .await
+        .is_err());
+    let empty: Vec<AgentBackgroundTerminalSnapshot> = second
+        .request(METHOD_BACKGROUND_TERMINALS, &other)
+        .await
+        .unwrap();
+    assert!(empty.is_empty());
+    second.resume(session).await.unwrap();
+    let running: Vec<AgentBackgroundTerminalSnapshot> = second
+        .request(METHOD_BACKGROUND_TERMINALS, &params)
+        .await
+        .unwrap();
+    assert_eq!(running.len(), 1);
+    assert_eq!(running[0].command, command);
+    let outcome: AgentBackgroundTerminalStopOutcome = second
+        .request(METHOD_BACKGROUND_STOP_TERMINALS, &params)
+        .await
+        .unwrap();
+    assert!(outcome.retained.is_empty());
+    assert_eq!(outcome.disposed[0].execution_id, running[0].execution_id);
+    let remaining: Vec<AgentBackgroundTerminalSnapshot> = second
+        .request(METHOD_BACKGROUND_TERMINALS, &params)
+        .await
+        .unwrap();
+    assert!(remaining.is_empty());
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

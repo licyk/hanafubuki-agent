@@ -419,26 +419,23 @@ impl AgentBridge {
                 return Ok(None);
             }
             SessionCall::Terminals => {
-                let terminals = match self.session_id {
-                    Some(session_id) => {
-                        self.agent
-                            .list_background_terminals(session_id)
-                            .map_err(|error| {
-                                format!("the background terminals were not listed: {error}")
-                            })?
-                    }
-                    None => Vec::new(),
+                let Some(session_id) = self.session_id else {
+                    return Ok(Some(reply(SessionReply::Terminals(Vec::new()))));
                 };
-                reply(SessionReply::Terminals(terminals))
+                let backend = self.backend.clone();
+                self.spawn_session_call("ps", move |_| async move {
+                    backend
+                        .terminals(session_id)
+                        .await
+                        .map(SessionReply::Terminals)
+                });
+                return Ok(None);
             }
             SessionCall::StopTerminals => {
                 let session_id = self.current_id()?;
-                self.blocking_session_call("stop", move |agent| {
-                    let outcome = agent
-                        .stop_background_terminals_confirmed(session_id)
-                        .map_err(|error| {
-                            format!("the background terminals were not stopped: {error}")
-                        })?;
+                let backend = self.backend.clone();
+                self.spawn_session_call("stop", move |_| async move {
+                    let outcome = backend.stop_terminals(session_id).await?;
                     Ok(SessionReply::TerminalsStopped {
                         stopped: outcome.disposed.len(),
                         failed: outcome

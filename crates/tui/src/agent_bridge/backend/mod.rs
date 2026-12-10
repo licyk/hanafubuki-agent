@@ -10,6 +10,8 @@
 //! the bridge makes it, so the trait never describes a path that is not yet
 //! taken.
 
+mod background;
+pub use background::BackgroundBackend;
 mod local;
 mod review;
 pub use review::ReviewBackend;
@@ -102,7 +104,14 @@ pub(crate) fn contribution_result(
 
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
-    ReviewBackend + PresentationBackend + McpOAuthBackend + SettingsBackend + TurnBackend + Send + Sync
+    BackgroundBackend
+    + ReviewBackend
+    + PresentationBackend
+    + McpOAuthBackend
+    + SettingsBackend
+    + TurnBackend
+    + Send
+    + Sync
 {
     /// Whether this backend drives a peer rather than this machine's Agent.
     /// What a caller asks before using something only this machine has — a

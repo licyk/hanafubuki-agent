@@ -1,0 +1,33 @@
+use super::*;
+use hanafubuki_agent_app_server_protocol::RequestId;
+
+impl AppServer {
+    pub(super) fn terminals(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session = self.known(params.session_id)?;
+        to_value(
+            self.agent
+                .list_background_terminals(session)
+                .map_err(|e| RpcError::internal(e.to_string()))?,
+        )
+    }
+
+    pub(super) fn stop_terminals(
+        &self,
+        id: RequestId,
+        params: Option<Value>,
+    ) -> Result<(), RpcError> {
+        let params: SessionIdParams = decode(params)?;
+        let session = self.known(params.session_id)?;
+        let agent = self.agent.clone();
+        self.spawn_work(id, async move {
+            let outcome = tokio::task::spawn_blocking(move || {
+                agent.stop_background_terminals_confirmed(session)
+            })
+            .await
+            .map_err(|e| RpcError::internal(e.to_string()))?
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+            to_value(outcome)
+        })
+    }
+}

@@ -49,13 +49,3 @@ reason = "The local backend's whole trait implementation: one small body a metho
 path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
 ceiling = 792
 reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one."
-
-# Both are one `match` over every command the interface has, which is what the
-# length is: one arm a command, in the order the command table lists them. A
-# split would need a second dispatch to choose between the halves.
-[[exceptions]]
-path = "crates/tui/src/agent_bridge/sessions.rs"
-function = "AgentBridge::run_session_call"
-ceiling = 202
-reason = "The same, over the session commands' calls."
-

@@ -29,6 +29,7 @@ impl AgentBridge {
         sender: AppEventSender,
     ) {
         let agent = self.agent.clone();
+        let backend = self.backend.clone();
         std::thread::spawn(move || {
             let worker = agent.clone();
             let result = match action {
@@ -40,8 +41,11 @@ impl AgentBridge {
                 TaskAction::CloseTerminal(terminal) => {
                     agent.close_background_terminal(terminal.owner, terminal.terminal.execution_id)
                 }
-                TaskAction::CloseTerminals => agent
-                    .stop_background_terminals_confirmed(root)
+                TaskAction::CloseTerminals => {
+                    super::workspace::block_on_backend(&agent, move || async move {
+                        backend.stop_terminals(root).await
+                    })
+                    .map_err(hanafubuki_agent::AgentError::Internal)
                     .and_then(|outcome| {
                         if outcome.retained.is_empty() {
                             Ok(())
@@ -51,7 +55,8 @@ impl AgentBridge {
                                 outcome.retained.len()
                             )))
                         }
-                    }),
+                    })
+                }
                 TaskAction::Resume => agent.resume_background_wakes(root),
                 TaskAction::Leave | TaskAction::Open(_) => return,
             }
