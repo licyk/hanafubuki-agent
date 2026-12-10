@@ -3,10 +3,9 @@ use hanafubuki_agent_config::{
     AgentProviderRegistrySettings, AgentProviderSettings,
 };
 use hanafubuki_agent_kernel::{
-    AgentGeneration, AgentRevision, AgentSessionId, ModelCatalogEntry, ModelHeader, ModelMetadata,
-    ModelReasoningEffort,
+    AgentGeneration, AgentRevision, AgentSessionId, ModelHeader, ModelReasoningEffort,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 pub type AgentProviderRegistrySnapshot = AgentProviderRegistrySettings;
 
@@ -16,26 +15,7 @@ pub struct AgentProviderModelCatalogRequest {
     pub provider_ids: Option<Vec<String>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentProviderModelCatalogResult {
-    pub provider_id: String,
-    pub display_name: String,
-    pub models: Vec<AgentListedModel>,
-    pub error: Option<String>,
-}
-
-/// A model of a Provider's listing, with what is known of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentListedModel {
-    /// What the listing reported, as it reported it.
-    #[serde(flatten)]
-    pub entry: ModelCatalogEntry,
-    /// Its resolved facts, each with its source: what `model_metadata`
-    /// gives, with this listing as what was reported.
-    pub metadata: ModelMetadata,
-}
+pub use hanafubuki_agent_client_types::{AgentListedModel, AgentProviderModelCatalogResult};
 
 /// One Provider as edited by the user: where a model comes from.
 ///

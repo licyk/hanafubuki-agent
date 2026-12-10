@@ -30,12 +30,7 @@ use parking_lot::RwLock;
 use crate::conversation_reader::AgentConversationReader;
 use options::{ActivationScope, AdvisorOptions};
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct AdvisorSessionStatus {
-    pub active: bool,
-    pub consultations: usize,
-    pub limit: Option<usize>,
-}
+pub use hanafubuki_agent_client_types::AdvisorSessionStatus;
 
 pub(crate) struct ExecutorPin {
     pub target: Option<(String, String)>,

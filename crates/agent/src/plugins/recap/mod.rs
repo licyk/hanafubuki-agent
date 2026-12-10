@@ -17,7 +17,6 @@ use hanafubuki_agent_contracts::BlockingService;
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use hanafubuki_agent_kernel::{AgentError, AgentSessionId};
 use kardia_core::{Context, Disposer, Inject, PluginDef, Service};
-use serde::{Deserialize, Serialize};
 
 use crate::conversation_reader::AgentConversationReader;
 use crate::plugins::structured_request::request_structured;
@@ -26,16 +25,7 @@ use history::{recap_history, RecentExchanges};
 /// The plugin's name, under which it provides its [`RecapService`].
 pub(crate) const RECAP_PLUGIN: &str = "recap";
 
-/// A catch-up on a session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentRecap {
-    /// The goal, the progress made and what blocks it, in plain text.
-    pub summary: String,
-    /// An unanswered question for the user, an agreed next step or the
-    /// remedy for the current blocker, if there is one.
-    pub next_action: Option<String>,
-}
+pub use hanafubuki_agent_client_types::AgentRecap;
 
 /// Provides the [`RecapService`] over `conversations`.
 pub(crate) fn recap_plugin(conversations: AgentConversationReader) -> PluginDef {

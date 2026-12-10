@@ -14,7 +14,6 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 use serde_json::json;
 
-use super::grouping::Place;
 use super::status::Group;
 use super::{AgentsCenter, CenterAction};
 use crate::agent_bridge::{CenterJob, CenterRead, Exchange, LiveSession, RootsRead, Waiting};
@@ -116,7 +115,7 @@ fn read_for(
                 places: roots
                     .iter()
                     .filter_map(|row| row.cwd.as_ref())
-                    .map(|cwd| (cwd.clone(), Place::of(cwd)))
+                    .map(|cwd| (cwd.clone(), hanafubuki_agent::session_project_group(cwd)))
                     .collect(),
                 sessions: roots.to_vec(),
                 more: false,
@@ -379,9 +378,11 @@ fn a_worktree_falls_under_its_main_checkout_in_the_project_grouping() {
     )
     .unwrap();
 
-    let in_worktree = Place::of(&worktree.join("src").display().to_string());
-    let in_main = Place::of(&main.join("src").display().to_string());
-    let elsewhere = Place::of(&home.path().join("other").display().to_string());
+    let in_worktree =
+        hanafubuki_agent::session_project_group(&worktree.join("src").display().to_string());
+    let in_main = hanafubuki_agent::session_project_group(&main.join("src").display().to_string());
+    let elsewhere =
+        hanafubuki_agent::session_project_group(&home.path().join("other").display().to_string());
     assert_eq!(in_worktree.project.0, in_main.project.0);
     assert_ne!(in_worktree.directory.0, in_main.directory.0);
     assert_ne!(elsewhere.project.0, in_main.project.0);

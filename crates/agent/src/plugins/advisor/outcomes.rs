@@ -5,23 +5,9 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::{collections::BTreeMap, io::ErrorKind, path::PathBuf};
+use std::{io::ErrorKind, path::PathBuf};
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "kebab-case")]
-pub enum Adoption {
-    Followed,
-    NotFollowed,
-    Unknown,
-}
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "kebab-case")]
-pub enum Validation {
-    Passed,
-    Failed,
-    NotRun,
-    Unknown,
-}
+pub use hanafubuki_agent_client_types::{Adoption, Validation};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,14 +26,7 @@ struct Record {
     timestamp: u64,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-pub struct AdvisorStats {
-    pub total: usize,
-    pub by_trigger: BTreeMap<AdvisorTrigger, usize>,
-    pub adoption: BTreeMap<Adoption, usize>,
-    pub validation: BTreeMap<Validation, usize>,
-    pub malformed: usize,
-}
+pub use hanafubuki_agent_client_types::AdvisorStats;
 
 pub(super) struct Ledger {
     pub issued: Mutex<HashMap<AgentSessionId, HashMap<String, AdvisorTrigger>>>,

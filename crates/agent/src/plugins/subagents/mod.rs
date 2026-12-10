@@ -28,9 +28,7 @@ use hanafubuki_agent_contracts::{
     BlockingService, ContextRendererRegistry, PromptContributorRegistry, Register,
     ToolPresenterRegistry, ToolRegistry,
 };
-use hanafubuki_agent_kernel::{AgentSessionId, ModelReasoningEffort};
 use kardia_core::{Context, Inject, PluginDef, Service};
-use serde::{Deserialize, Serialize};
 
 pub(crate) use self::options::subagents_option_schema;
 use self::options::{SubagentLimits, SubagentsOptions};
@@ -45,44 +43,7 @@ use crate::wake::Wakes;
 /// The plugin's name, under which it provides its [`SubagentService`].
 pub(crate) const SUBAGENTS_PLUGIN: &str = "subagents";
 
-/// A subagent of a session, as an interface lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentSubagentStatus {
-    pub session_id: AgentSessionId,
-    pub parent_session_id: AgentSessionId,
-    /// Levels below the main conversation (one or two).
-    pub depth: usize,
-    /// Its task name, the title of its session.
-    pub title: String,
-    pub status: AgentSubagentState,
-    /// The Provider (its id), model and reasoning effort its session runs
-    /// on now; no effort is the Provider's default.
-    pub provider_id: String,
-    pub model: String,
-    pub reasoning_effort: Option<ModelReasoningEffort>,
-    /// The start of its latest answer, if it has answered.
-    pub last_answer: Option<String>,
-    /// When its current state began (its turn started, or ended), in Unix
-    /// milliseconds; `None` for an agent this Agent instance has not run.
-    /// An interface shows how long it has been running from it.
-    pub state_since: Option<u64>,
-}
-
-/// Whether a subagent runs a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AgentSubagentState {
-    Running,
-    /// Its turn ended while its background work or updates remain.
-    Waiting,
-    /// The person closed the agent.
-    Closed,
-    /// Its latest turn ended (or was interrupted); it takes follow-up tasks.
-    Idle,
-    /// Its latest turn failed.
-    Failed,
-}
+pub use hanafubuki_agent_client_types::{AgentSubagentState, AgentSubagentStatus};
 
 /// Registers the subagent tools and the orchestrator guidance over
 /// `driver`, with the roles `roles` reads, and provides the

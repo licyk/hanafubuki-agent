@@ -17,14 +17,7 @@ pub enum GitContext {
     Full,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum AdvisorTrigger {
-    #[default]
-    Manual,
-    ExecutorRequested,
-    RepeatedToolCall,
-}
+pub use hanafubuki_agent_client_types::AdvisorTrigger;
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

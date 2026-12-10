@@ -1,20 +1,7 @@
-use crate::{
-    AdvisorSessionStatus, AgentApplicationService, AgentBackgroundStatus, AgentError,
-    AgentSessionId, AgentSessionRuntimeSnapshot,
-};
-use serde::{Deserialize, Serialize};
+use crate::{AgentApplicationService, AgentError, AgentSessionId};
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentSessionStatusView {
-    pub session: AgentSessionRuntimeSnapshot,
-    pub advisor: Option<AdvisorSessionStatus>,
-    pub background: Option<AgentBackgroundStatus>,
-    pub tree_background: Option<AgentBackgroundStatus>,
-    pub git_branch: Option<String>,
-    pub images_refused: Option<String>,
-}
+pub use hanafubuki_agent_client_types::AgentSessionStatusView;
 
 impl AgentApplicationService {
     pub fn session_status_view(

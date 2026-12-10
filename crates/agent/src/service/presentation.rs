@@ -1,78 +1,14 @@
 //! Transcript projections built by the presenters registered in the serving runtime.
 use super::AgentApplicationService;
 use crate::{
-    AgentError, AgentRevision, AgentSessionId, AgentToolCallDisplay, AgentToolDisplay,
-    AgentTranscriptPage, AgentTurnId, ConversationItem, PermissionReviewStatus,
+    AgentError, AgentRevision, AgentSessionId, AgentToolCallDisplay, AgentTranscriptPage,
+    AgentTurnId, ConversationItem,
 };
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentTranscriptReview {
-    pub review_id: String,
-    pub action: String,
-    pub status: PermissionReviewStatus,
-    pub rationale: Option<String>,
-    pub started_at: u64,
-    pub completed_at: u64,
-}
-
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentPresentedPage {
-    pub items: Vec<AgentTranscriptEntry>,
-    pub older_cursor: Option<String>,
-    pub through_revision: AgentRevision,
-}
-/// One entry of a reopened session's transcript.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(
-    tag = "type",
-    content = "value",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum AgentTranscriptEntry {
-    /// A message the person sent, with its images' names.
-    User {
-        text: String,
-        images: Vec<String>,
-        /// Whether it started its turn, rather than arriving while one ran.
-        starts_turn: bool,
-    },
-    /// What the model thought, as Markdown, and for how long.
-    Reasoning {
-        /// Its history item id, which names its entry.
-        item_id: u64,
-        text: String,
-        duration_millis: u64,
-        truncated: bool,
-    },
-    /// An assistant message's markdown.
-    Assistant(String),
-    /// A proposed plan's markdown.
-    Plan(String),
-    Tool {
-        call_id: String,
-        name: String,
-        subject: Option<String>,
-        is_error: bool,
-        /// What its output shows; `None` without an output.
-        display: Option<AgentToolDisplay>,
-    },
-    /// A command the person typed (`!command`) and what it did.
-    UserShellCommand {
-        call_id: String,
-        display: AgentToolCallDisplay,
-    },
-    /// What the session's background work reported, one line per event.
-    BackgroundUpdates(Vec<String>),
-    PermissionReview(AgentTranscriptReview),
-    Compacted {
-        item_id: u64,
-        summary: String,
-    },
-}
+pub use hanafubuki_agent_client_types::{
+    AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview,
+};
 
 impl AgentApplicationService {
     /// Render a descending history page in reading order. A call belongs to

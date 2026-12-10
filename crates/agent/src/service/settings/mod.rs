@@ -12,7 +12,6 @@
 //!
 //! [`AgentConfig::settings_sections`]: hanafubuki_agent_config::AgentConfig::settings_sections
 
-mod client;
 mod config_layers;
 mod hook_definitions;
 mod hooks;
@@ -36,36 +35,19 @@ mod roles;
 mod sandbox;
 mod skills;
 
-use std::collections::BTreeMap;
-
 use hanafubuki_agent_config::{
-    SettingSource, SettingSpec, SettingState, SettingValue, SettingsGroup, SettingsSection,
-    SettingsWrite, SettingsWriteOutcome,
+    SettingSource, SettingSpec, SettingState, SettingsGroup, SettingsSection, SettingsWrite,
+    SettingsWriteOutcome,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::Serialize;
+use serde_json::Value;
 
 use super::AgentApplicationService;
 use crate::host::AgentPluginStatus;
 pub use model_policy::reasoning_effort_choices;
 pub use package_settings::package_setting_key;
 
-/// Every setting, as a settings page shows it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsCatalog {
-    pub tool_choices: SettingsToolChoices,
-    pub sections: Vec<SettingsSection>,
-    pub collections: Vec<SettingsCollection>,
-}
-
-/// Suggestions for editable tool fields. MCP filters use original server names.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsToolChoices {
-    pub agent: Vec<String>,
-    pub mcp: BTreeMap<String, Vec<String>>,
-}
+pub use hanafubuki_agent_client_types::{SettingsCatalog, SettingsToolChoices};
 
 impl AgentApplicationService {
     fn settings_tool_choices(&self) -> SettingsToolChoices {
@@ -91,117 +73,12 @@ impl AgentApplicationService {
     }
 }
 
-/// A list of records edited one at a time (the Providers, the MCP
-/// servers), each record's fields described by `record`, their defaults
-/// what an `add` writes when a field is left out.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsCollection {
-    pub id: String,
-    pub title: String,
-    pub group: SettingsGroup,
-    /// The fields of one record, keys relative to it. A collection without
-    /// a `save` action shows them and writes none.
-    pub record: Vec<SettingSpec>,
-    pub records: Vec<SettingsRecord>,
-    pub actions: Vec<SettingsAction>,
-    /// The revision of the file the records are in, for a collection whose
-    /// writes name it ([`SettingsActionRequest::expected_revision`]).
-    pub revision: Option<u64>,
-    /// Why its records could not all be read.
-    pub issues: Vec<String>,
-}
-
-/// One record of a collection.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsRecord {
-    pub id: String,
-    pub label: String,
-    /// One line about it.
-    pub summary: String,
-    /// A short state shown beside it (`default`, `off`, `ready`).
-    pub state: Option<String>,
-    /// What is wrong with it now, when something is.
-    pub issue: Option<String>,
-    /// Why its fields are shown and not written here (a role defined in a
-    /// file), when they are not; its actions still run.
-    pub read_only: Option<String>,
-    /// Its fields' values by key, including secrets for the local settings UI.
-    pub values: BTreeMap<String, SettingValue>,
-    /// The keys of its secret fields that hold a value.
-    pub secrets_set: Vec<String>,
-}
-
-/// What can be done to a collection or to one of its records. `add`,
-/// `save` and `delete` take the values and remove the record; the others
-/// are the owner's (`set_default`, `list_models`, `connect`, `trust`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsAction {
-    pub id: String,
-    pub label: String,
-    pub scope: SettingsActionScope,
-    /// Asks before it runs.
-    pub confirm: bool,
-    /// For an `add` whose new record the user names (an MCP server, a
-    /// profile, a project), what the name is asked by; `None` when the
-    /// owner names it.
-    pub names_record: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SettingsActionScope {
-    Collection,
-    Record,
-}
-
-/// An action to run on a collection, or on one of its records. A host's
-/// frontend sends it, so it is strict.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SettingsActionRequest {
-    pub collection: String,
-    /// The record it runs on; for `add` in a collection whose records the
-    /// user names (an MCP server, a profile), the new record's id.
-    #[serde(default)]
-    pub record: Option<String>,
-    pub action: String,
-    /// The collection's revision as it was read, for a collection that has
-    /// one: a write over a revision that moved is refused.
-    #[serde(default)]
-    pub expected_revision: Option<u64>,
-    /// The fields `add` and `save` write, keys relative to the record, each
-    /// checked against its spec; a field left out keeps its value (a secret
-    /// included), and `null` unsets an optional one.
-    #[serde(default)]
-    pub values: Map<String, Value>,
-}
+pub use hanafubuki_agent_client_types::{
+    SettingsAction, SettingsActionRequest, SettingsActionScope, SettingsCollection, SettingsRecord,
+};
 
 /// The values may hold a secret: only their keys are shown.
-impl std::fmt::Debug for SettingsActionRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("SettingsActionRequest")
-            .field("collection", &self.collection)
-            .field("record", &self.record)
-            .field("action", &self.action)
-            .field("expected_revision", &self.expected_revision)
-            .field("values", &self.values.keys().collect::<Vec<_>>())
-            .finish()
-    }
-}
-
-/// What an action did.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsActionOutcome {
-    /// The record it made, for `add`.
-    pub record: Option<String>,
-    /// What it found, for an action that reads (`list_models`).
-    pub message: Option<String>,
-}
+pub use hanafubuki_agent_client_types::SettingsActionOutcome;
 
 impl AgentApplicationService {
     /// Every setting: the configuration's sections, the plugins' options
@@ -382,95 +259,9 @@ impl AgentApplicationService {
     }
 }
 
-impl SettingsCollection {
-    fn new(id: &str, title: &str, group: SettingsGroup, record: Vec<SettingSpec>) -> Self {
-        Self {
-            id: id.to_string(),
-            title: title.to_string(),
-            group,
-            record,
-            records: Vec::new(),
-            actions: Vec::new(),
-            revision: None,
-            issues: Vec::new(),
-        }
-    }
-
-    fn with_actions(mut self, actions: Vec<SettingsAction>) -> Self {
-        self.actions = actions;
-        self
-    }
-
-    /// The collection whose owner could not be read: no records, and why.
-    fn unavailable(mut self, error: impl ToString) -> Self {
-        self.issues.push(error.to_string());
-        self
-    }
-}
-
-impl SettingsAction {
-    fn record(id: &str, label: &str) -> Self {
-        Self {
-            id: id.to_string(),
-            label: label.to_string(),
-            scope: SettingsActionScope::Record,
-            confirm: false,
-            names_record: None,
-        }
-    }
-
-    fn collection(id: &str, label: &str) -> Self {
-        Self {
-            scope: SettingsActionScope::Collection,
-            ..Self::record(id, label)
-        }
-    }
-
-    fn confirmed(self) -> Self {
-        Self {
-            confirm: true,
-            ..self
-        }
-    }
-
-    /// An `add` whose new record is named `label` by the user.
-    fn named(self, label: &str) -> Self {
-        Self {
-            names_record: Some(label.to_string()),
-            ..self
-        }
-    }
-}
-
 const ADD: &str = "add";
 const SAVE: &str = "save";
 const DELETE: &str = "delete";
-
-impl SettingsActionRequest {
-    /// The record it names, which the action needs.
-    fn record_id(&self) -> Result<&str, String> {
-        self.record
-            .as_deref()
-            .ok_or_else(|| format!("`{}` runs on a record: name it", self.action))
-    }
-
-    /// The revision it was read at, which a write of its collection needs.
-    fn revision(&self) -> Result<u64, String> {
-        self.expected_revision.ok_or_else(|| {
-            format!(
-                "a write of `{}` names the revision it was read at",
-                self.collection
-            )
-        })
-    }
-
-    fn unknown_action<T>(&self) -> Result<T, String> {
-        Err(format!(
-            "the settings collection `{}` has no action `{}`",
-            self.collection, self.action
-        ))
-    }
-}
 
 /// A value's serialized name (`active`, `chat_completions`).
 fn name_of<T: Serialize>(value: &T) -> String {

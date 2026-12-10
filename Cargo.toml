@@ -27,6 +27,7 @@ hanafubuki-agent-history = { path = "crates/history", version = "0.19.3" }
 hanafubuki-agent-hooks = { path = "crates/hooks", version = "0.19.3" }
 hanafubuki-agent-host = { path = "crates/host", version = "0.19.3" }
 hanafubuki-agent-kernel = { path = "crates/kernel", version = "0.19.3" }
+hanafubuki-agent-client-types = { path = "crates/client-types", version = "0.19.3" }
 hanafubuki-agent-session-types = { path = "crates/session-types", version = "0.19.3" }
 hanafubuki-agent-local-socket = { path = "crates/local-socket", version = "0.19.3" }
 hanafubuki-agent-mcp = { path = "crates/mcp", version = "0.19.3" }

@@ -5,9 +5,10 @@ use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageRead
 
 use super::*;
 
-pub const MAXIMUM_SOURCE_IMAGE_BYTES: usize = 20 * 1024 * 1024;
-pub const MAXIMUM_SOURCE_IMAGES_BYTES: usize = 64 * 1024 * 1024;
-pub const MAXIMUM_IMAGE_PIXELS: u64 = 40_000_000;
+pub use hanafubuki_agent_client_types::{
+    MAXIMUM_IMAGE_PIXELS, MAXIMUM_SOURCE_IMAGES_BYTES, MAXIMUM_SOURCE_IMAGE_BYTES,
+};
+
 pub const MAXIMUM_IMAGE_DIMENSION: u32 = 2048;
 pub const MAXIMUM_NORMALIZED_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 

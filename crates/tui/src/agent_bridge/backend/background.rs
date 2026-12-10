@@ -34,7 +34,7 @@ impl BackgroundBackend for Local {
         Box::pin(async move {
             self.agent
                 .list_sessions_page(request)
-                .map(Into::into)
+                .map(hanafubuki_agent::group_project_sessions)
                 .map_err(|e| e.to_string())
         })
     }

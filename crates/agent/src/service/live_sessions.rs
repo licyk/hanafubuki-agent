@@ -1,30 +1,5 @@
-use crate::{
-    AgentActivityPhase, AgentApplicationService, AgentRevision, AgentSessionId,
-    AgentSessionRuntimeSnapshot,
-};
-use serde::{Deserialize, Serialize};
-/// A session the Agent holds, as the watch sees it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentLiveSession {
-    pub session_id: AgentSessionId,
-    pub parent: Option<AgentSessionId>,
-    pub revision: AgentRevision,
-    pub waiting: Option<AgentWaiting>,
-    /// What its turn does now: an activity's action and subject.
-    pub activity: Option<String>,
-    pub pending_wake_events: usize,
-}
-
-/// What a session waits on you for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AgentWaiting {
-    /// An approval, with what it is for.
-    Approval(String),
-    /// The answer to a question.
-    Question(String),
-}
+use crate::{AgentActivityPhase, AgentApplicationService, AgentSessionRuntimeSnapshot};
+pub use hanafubuki_agent_client_types::{AgentLiveSession, AgentWaiting};
 
 impl AgentApplicationService {
     pub fn live_session_summaries(&self) -> Vec<AgentLiveSession> {

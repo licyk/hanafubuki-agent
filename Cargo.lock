@@ -2070,6 +2070,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "hanafubuki-agent-approval",
+ "hanafubuki-agent-client-types",
  "hanafubuki-agent-config",
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-execution",
@@ -2208,6 +2209,24 @@ dependencies = [
  "toml",
  "vt100",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hanafubuki-agent-client-types"
+version = "0.19.3"
+dependencies = [
+ "hanafubuki-agent-config",
+ "hanafubuki-agent-contracts",
+ "hanafubuki-agent-execution",
+ "hanafubuki-agent-foundation",
+ "hanafubuki-agent-hooks",
+ "hanafubuki-agent-host",
+ "hanafubuki-agent-mcp",
+ "hanafubuki-agent-model-api",
+ "hanafubuki-agent-packages",
+ "hanafubuki-agent-session-types",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

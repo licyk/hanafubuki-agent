@@ -154,12 +154,13 @@ pub use roles::{
 pub use service::workspace::AgentSessionWorkspaceRequest;
 pub use service::AgentPluginOverview;
 pub use service::{
-    package_setting_key, reasoning_effort_choices, AgentApplicationService, AgentEditFromTurn,
-    AgentFileReference, AgentFileReferencePage, AgentHook, AgentHookHandler, AgentHooks,
-    AgentHostPorts, AgentInterfacePatch, AgentInterfaceState, AgentItemFileReferences,
-    AgentListedModel, AgentLiveSession, AgentModelPolicyWriteRequest, AgentPresentedPage,
-    AgentProjectGroup, AgentProjectPage, AgentProviderDeleteRequest, AgentProviderDraft,
-    AgentProviderEnabledRequest, AgentProviderModelCatalogRequest, AgentProviderModelCatalogResult,
+    group_project_sessions, package_setting_key, reasoning_effort_choices, session_project_group,
+    AgentApplicationService, AgentEditFromTurn, AgentFileReference, AgentFileReferencePage,
+    AgentHook, AgentHookHandler, AgentHooks, AgentHostPorts, AgentInterfacePatch,
+    AgentInterfaceState, AgentItemFileReferences, AgentListedModel, AgentLiveSession,
+    AgentModelPolicyWriteRequest, AgentPresentedPage, AgentProjectGroup, AgentProjectPage,
+    AgentProviderDeleteRequest, AgentProviderDraft, AgentProviderEnabledRequest,
+    AgentProviderModelCatalogRequest, AgentProviderModelCatalogResult,
     AgentProviderRegistrySnapshot, AgentProviderWriteRequest, AgentRunProjection,
     AgentServiceInputs, AgentSessionModelSelectionRequest, AgentSessionReasoningEffortRequest,
     AgentSessionStatusView, AgentSettingsView, AgentSkillSessionState, AgentStandaloneSettingsView,

@@ -23,7 +23,7 @@ Third-party notices
     and `crates/foundation/src/diagnostic.rs` (57a808a392). The transcript's
     file-link parser and tests now live in `crates/foundation/src/file_links.rs`
     and `file_links/tests.rs` (57a808a392). The server's file reference
-    projection lives in `crates/agent/src/service/file_references.rs` (cf3ff1530d82).
+    projection lives in `crates/client-types/src/transcript.rs` and `crates/agent/src/service/file_references.rs` (cf3ff1530d82).
   - The memory read, extraction and consolidation prompts and local memory
     tools in `crates/memory/src/retrieval`, `crates/agent/src/memory/prompts`
     and `crates/memory/src/prompts` are adapted
@@ -76,7 +76,7 @@ Third-party notices
     Codex's `codex-rs/git-utils` (`src/info.rs` and `src/branch.rs`,
     commit `57a808a392`). Its unified diff follows Codex's
     `codex-rs/tui/src/get_git_diff.rs` at `rust-v0.93.0`;
-  - project grouping in `crates/agent/src/service/project_group.rs` follows
+  - project grouping in `crates/client-types/src/sessions.rs` and `crates/agent/src/service/project_group.rs` follows
     Codex's `codex-rs/tui/src/app/agents_overview_grouping.rs` (commit
     `57a808a392`);
   - the Markdown export of a conversation
@@ -154,7 +154,7 @@ Third-party notices
   - the `review` plugin's rubric, requests, reading of the reviewer's
     answer, exit messages and the review itself
     (`crates/agent/src/plugins/review`: `rubric.rs`, `request.rs`,
-    `output.rs` and `service.rs`) are derived from Codex's
+    `output.rs` and `service.rs`, and `crates/client-types/src/review.rs`) are derived from Codex's
     `codex-rs/prompts/templates/review/` (`rubric.md`, `exit_success.xml`
     and `exit_interrupted.xml`), `codex-rs/prompts/src/review_request.rs`,
     `codex-rs/prompts/src/review_exit.rs`,

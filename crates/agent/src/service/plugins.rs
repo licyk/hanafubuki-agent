@@ -24,14 +24,7 @@ impl AgentSettingsView {
 }
 use crate::host::{report_reconfigured, AgentPluginStatus};
 
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentPluginOverview {
-    pub packages: Vec<crate::AgentPackageStatus>,
-    pub marketplaces: Vec<crate::AgentMarketplace>,
-    pub builtins: Vec<crate::AgentPluginStatus>,
-    pub safe_mode: bool,
-}
+pub use hanafubuki_agent_client_types::AgentPluginOverview;
 
 impl AgentApplicationService {
     pub async fn plugin_overview(&self) -> Result<AgentPluginOverview, String> {

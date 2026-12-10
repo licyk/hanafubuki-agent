@@ -23,72 +23,13 @@ use hanafubuki_agent_kernel::{
     AgentContinuationHookGeneration, AgentContinuationHookId, AgentContinuationHookProviderId,
     AgentSessionId, ConversationItem,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// What a review found, read from its reviewer's final answer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentReviewOutput {
-    pub findings: Vec<AgentReviewFinding>,
-    /// The reviewer's verdict, `patch is correct` or `patch is incorrect`
-    /// as the rubric asks; empty when it gave none.
-    pub overall_correctness: String,
-    /// Why; the whole answer when it was not the JSON the rubric asks for.
-    pub overall_explanation: String,
-    pub overall_confidence_score: f32,
-    /// The review session, a child of the reviewed one.
-    pub child_session: AgentSessionId,
-}
-
-/// One issue the reviewer flagged.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentReviewFinding {
-    pub title: String,
-    pub body: String,
-    pub confidence_score: f32,
-    /// 0 (P0, drop everything) to 3 (P3, nice to have), when given.
-    pub priority: Option<i32>,
-    pub code_location: Option<AgentReviewCodeLocation>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentReviewCodeLocation {
-    pub absolute_file_path: PathBuf,
-    pub line_range: AgentReviewLineRange,
-}
-
-/// Inclusive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentReviewLineRange {
-    pub start: u32,
-    pub end: u32,
-}
+pub use hanafubuki_agent_client_types::{
+    AgentReviewCodeLocation, AgentReviewFinding, AgentReviewLineRange, AgentReviewOutput,
+};
 
 /// What the user reads when a review produced nothing to show.
-const REVIEW_FALLBACK_MESSAGE: &str = "Reviewer failed to output a response.";
-
-impl AgentReviewOutput {
-    /// The review as the user reads it: the explanation, then the findings,
-    /// each with its location and body.
-    pub fn render_text(&self) -> String {
-        let mut sections = Vec::new();
-        let explanation = self.overall_explanation.trim();
-        if !explanation.is_empty() {
-            sections.push(explanation.to_string());
-        }
-        if !self.findings.is_empty() {
-            sections.push(findings_block(&self.findings).trim().to_string());
-        }
-        if sections.is_empty() {
-            REVIEW_FALLBACK_MESSAGE.to_string()
-        } else {
-            sections.join("\n\n")
-        }
-    }
-}
 
 /// Reads `answer`: the JSON the rubric asks for, else the first JSON object
 /// in it, else its text as the explanation.
@@ -159,32 +100,7 @@ const REVIEW_EXIT_GENERATION: AgentContinuationHookGeneration = {
     AgentContinuationHookGeneration(bytes)
 };
 
-/// The findings as plain text: a header, then each finding's title,
-/// location and indented body.
-fn findings_block(findings: &[AgentReviewFinding]) -> String {
-    let mut lines = vec![String::new()];
-    lines.push(if findings.len() > 1 {
-        "Full review comments:".to_string()
-    } else {
-        "Review comment:".to_string()
-    });
-    for finding in findings {
-        lines.push(String::new());
-        lines.push(match &finding.code_location {
-            Some(location) => format!(
-                "- {} — {}:{}-{}",
-                finding.title,
-                location.absolute_file_path.display(),
-                location.line_range.start,
-                location.line_range.end
-            ),
-            None => format!("- {}", finding.title),
-        });
-        lines.extend(finding.body.lines().map(|line| format!("  {line}")));
-    }
-    lines.join("\n")
-}
-
+use hanafubuki_agent_client_types::findings_block;
 /// `text` as a review's JSON object, if it is one with any of a review's
 /// fields.
 fn review_object(text: &str) -> Option<Map<String, Value>> {

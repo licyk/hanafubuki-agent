@@ -1,50 +1,37 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 use crate::{normalize_path, relative_below, AgentSessionPage, PathKey};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AgentProjectGroup {
-    pub directory: (Vec<u8>, String),
-    pub project: (Vec<u8>, String),
-}
+pub use hanafubuki_agent_client_types::AgentProjectGroup;
 
-impl AgentProjectGroup {
-    pub fn of(cwd: &str) -> Self {
-        let location = |path: &Path| {
-            let name = std::env::home_dir()
-                .and_then(|home| relative_below(path, &home))
-                .map(|rest| Path::new("~").join(rest))
-                .unwrap_or_else(|| path.to_path_buf());
-            (PathKey::of(path).digest_bytes(), name.display().to_string())
-        };
-        let directory = Path::new(cwd);
-        Self {
-            directory: location(directory),
-            project: location(&project(directory)),
-        }
+pub fn session_project_group(cwd: &str) -> AgentProjectGroup {
+    let location = |path: &Path| {
+        let name = std::env::home_dir()
+            .and_then(|home| relative_below(path, &home))
+            .map(|rest| Path::new("~").join(rest))
+            .unwrap_or_else(|| path.to_path_buf());
+        (PathKey::of(path).digest_bytes(), name.display().to_string())
+    };
+    let directory = Path::new(cwd);
+    AgentProjectGroup {
+        directory: location(directory),
+        project: location(&project(directory)),
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AgentProjectPage {
-    pub page: AgentSessionPage,
-    pub places: HashMap<String, AgentProjectGroup>,
-}
-impl From<AgentSessionPage> for AgentProjectPage {
-    fn from(page: AgentSessionPage) -> Self {
-        let mut places = HashMap::new();
-        for cwd in page.sessions.iter().filter_map(|row| row.cwd.as_ref()) {
-            places
-                .entry(cwd.clone())
-                .or_insert_with(|| AgentProjectGroup::of(cwd));
-        }
-        Self { page, places }
+pub use hanafubuki_agent_client_types::AgentProjectPage;
+pub fn group_project_sessions(page: AgentSessionPage) -> AgentProjectPage {
+    let mut places = HashMap::new();
+    for cwd in page.sessions.iter().filter_map(|row| row.cwd.as_ref()) {
+        places
+            .entry(cwd.clone())
+            .or_insert_with(|| session_project_group(cwd));
     }
+    AgentProjectPage { page, places }
 }
 
 /// The project `cwd` is in: within a worktree's checkout, the same

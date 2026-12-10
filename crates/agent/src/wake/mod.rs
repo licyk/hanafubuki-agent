@@ -25,8 +25,6 @@ mod tasks;
 
 use std::sync::Arc;
 
-use hanafubuki_agent_kernel::{AgentEvent, AgentSessionId};
-
 pub(crate) use self::dispatcher::{wake_plugin, Signals};
 pub(crate) use self::feed::Feed;
 pub(crate) use self::pause::Pauses;
@@ -35,28 +33,7 @@ pub(crate) use self::tasks::root_of;
 pub use self::tasks::{AgentBackgroundStatus, AgentBackgroundTasks, AgentBackgroundTerminal};
 use crate::plugins::SubagentRuns;
 
-/// What the Agent tells its host about the sessions' background work.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AgentBackgroundEvent {
-    /// A root has wake events and no turn: `submit_wake_turn_with_sink`
-    /// starts the turn that reads them. Ignoring it leaves them queued for
-    /// the session's next turn.
-    Woken { session_id: AgentSessionId },
-    /// What `background_tasks(root)` answers changed: an agent of the tree
-    /// started, ended, or changed its title or model; an event was queued
-    /// on `root` or delivered; its wakes paused or resumed. Read it again:
-    /// the event is a hint, the snapshot is the truth.
-    Changed { root: AgentSessionId },
-    /// An event of the turn a sub-agent of `root`'s tree runs: its start,
-    /// an approval or a question it asks or that was answered, and its end
-    /// (completed, cancelled or failed). Nothing else of the turn is told:
-    /// its journal has the rest.
-    Child {
-        root: AgentSessionId,
-        session_id: AgentSessionId,
-        event: Box<AgentEvent>,
-    },
-}
+pub use hanafubuki_agent_client_types::AgentBackgroundEvent;
 
 /// Where the Agent tells its host about the sessions' background work,
 /// installed at launch.

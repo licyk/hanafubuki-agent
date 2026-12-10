@@ -1,0 +1,22 @@
+[package]
+name = "hanafubuki-agent-client-types"
+description = "Shared Agent application requests and client views"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent-config.workspace = true
+hanafubuki-agent-contracts.workspace = true
+hanafubuki-agent-execution.workspace = true
+hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-hooks.workspace = true
+hanafubuki-agent-host.workspace = true
+hanafubuki-agent-mcp.workspace = true
+hanafubuki-agent-model-api.workspace = true
+hanafubuki-agent-packages.workspace = true
+hanafubuki-agent-session-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true

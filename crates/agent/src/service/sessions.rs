@@ -4,7 +4,6 @@ use crate::{
     model_api_protocol, session_compaction_strategy, warn_unreachable_background_threshold,
     AgentModelInfo, ResolvedAgentProvider,
 };
-use hanafubuki_agent_kernel::AgentImageAttachmentRef;
 use hanafubuki_agent_kernel::{
     AgentError, AgentEventSink, AgentGeneration, AgentRevision, AgentSessionConfig,
     AgentSessionForkOutcome, AgentSessionForkRequest, AgentSessionHeadForkOutcome,
@@ -14,15 +13,7 @@ use hanafubuki_agent_kernel::{
 };
 use std::sync::atomic::Ordering;
 
-/// What [`AgentApplicationService::edit_from_turn`] made: the fork that
-/// continues the conversation, and the message it was cut before, to edit
-/// and send again.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct AgentEditFromTurn {
-    pub session: AgentSessionRuntimeSnapshot,
-    pub restored_prompt: String,
-    pub restored_images: Vec<AgentImageAttachmentRef>,
-}
+pub use hanafubuki_agent_client_types::AgentEditFromTurn;
 
 impl AgentApplicationService {
     pub fn rename_session(

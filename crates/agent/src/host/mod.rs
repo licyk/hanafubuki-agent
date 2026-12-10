@@ -232,7 +232,7 @@ impl AgentHost {
                     let resolved = settings.plugin_options.resolve(descriptor.name, &schema);
                     Some(AgentPluginOptionsStatus::new(schema, resolved))
                 });
-                AgentPluginStatus::of(status, descriptor, contributions, options)
+                status::plugin_status(status, descriptor, contributions, options)
             })
             .collect()
     }

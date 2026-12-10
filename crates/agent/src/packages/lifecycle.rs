@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use hanafubuki_agent_packages::{MarketplaceSourceType, PackagePermissions};
+use hanafubuki_agent_packages::PackagePermissions;
 use serde::{Deserialize, Serialize};
 
 use super::AgentPackageStatus;
@@ -90,49 +90,7 @@ pub enum AgentPackageChangeKind {
     Failed,
 }
 
-/// A marketplace the user added (`[marketplaces]`), with its plugins.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentMarketplace {
-    pub name: String,
-    /// The name its manifest gives a person.
-    pub display_name: Option<String>,
-    pub source_type: MarketplaceSourceType,
-    /// A git URL, or a local marketplace's directory.
-    pub source: String,
-    pub ref_name: Option<String>,
-    pub sparse_paths: Vec<String>,
-    /// Off turns off every package from it.
-    pub enabled: bool,
-    pub last_updated: Option<String>,
-    pub last_revision: Option<String>,
-    /// Where its manifest is read: the directory, or the checkout of a git
-    /// marketplace.
-    pub root: PathBuf,
-    pub plugins: Vec<AgentMarketplacePlugin>,
-    /// The entries its manifest has that cannot be used.
-    pub issues: Vec<String>,
-    /// Why it cannot be read at all; it lists no plugins then.
-    pub error: Option<String>,
-}
-
-/// A plugin a marketplace offers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentMarketplacePlugin {
-    /// `<plugin>@<marketplace>`.
-    pub id: String,
-    pub name: String,
-    pub display_name: String,
-    pub description: Option<String>,
-    /// A local source's manifest's version.
-    pub version: Option<String>,
-    /// The marketplace lets it be installed.
-    pub installable: bool,
-    pub installed: bool,
-    /// Installed and on.
-    pub enabled: bool,
-}
+pub use hanafubuki_agent_client_types::{AgentMarketplace, AgentMarketplacePlugin};
 
 /// What adding a marketplace did.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

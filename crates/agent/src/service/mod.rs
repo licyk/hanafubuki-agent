@@ -59,7 +59,9 @@ mod presentation;
 pub use file_references::{AgentFileReference, AgentFileReferencePage, AgentItemFileReferences};
 pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
 mod project_group;
-pub use project_group::{AgentProjectGroup, AgentProjectPage};
+pub use project_group::{
+    group_project_sessions, session_project_group, AgentProjectGroup, AgentProjectPage,
+};
 mod projections;
 mod review;
 pub use projections::AgentRunProjection;

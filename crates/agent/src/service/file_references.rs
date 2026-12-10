@@ -1,36 +1,14 @@
 // Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).
 
 //! Workspace files mentioned by transcript items, resolved on the machine that owns the session.
-use crate::{AgentApplicationService, AgentRevision, AgentTranscriptPageRequest, ConversationItem};
-use hanafubuki_agent_foundation::file_links::{document_link, FileLocation};
+use crate::{AgentApplicationService, AgentTranscriptPageRequest, ConversationItem};
+use hanafubuki_agent_foundation::file_links::document_link;
 use pulldown_cmark::{Event, Parser, Tag};
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentFileReference {
-    pub path: PathBuf,
-    pub label: String,
-    pub location: Option<FileLocation>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentItemFileReferences {
-    pub source_session_id: u64,
-    pub item_id: u64,
-    pub item_revision: u64,
-    pub files: Vec<AgentFileReference>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentFileReferencePage {
-    pub items: Vec<AgentItemFileReferences>,
-    pub older_cursor: Option<String>,
-    pub through_revision: AgentRevision,
-}
+pub use hanafubuki_agent_client_types::{
+    AgentFileReference, AgentFileReferencePage, AgentItemFileReferences,
+};
 
 impl AgentApplicationService {
     pub fn file_references(

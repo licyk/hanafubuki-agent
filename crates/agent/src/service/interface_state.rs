@@ -1,11 +1,10 @@
 //! Display state stored alongside the sessions it describes.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::{quarantine_file, write_atomic, AgentSessionId, FileAccess};
-use serde::{Deserialize, Serialize};
 
 use serde_json::{json, Map, Value};
 
@@ -14,31 +13,7 @@ const MAX_STATE_BYTES: u64 = 1024 * 1024;
 /// The most sessions whose last showing is kept; the oldest go first.
 const MAX_SEEN: usize = 2000;
 
-/// What the command center keeps of the sessions.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentsMarks {
-    pub pinned: BTreeSet<AgentSessionId>,
-    pub hidden: BTreeSet<AgentSessionId>,
-    /// When each session was last shown (milliseconds since the epoch).
-    pub seen: BTreeMap<AgentSessionId, u128>,
-}
-
-impl AgentsMarks {
-    /// Whether `session_id` changed (`updated_at`) after it was last shown;
-    /// one never shown here is not.
-    pub fn unread(&self, session_id: AgentSessionId, updated_at: u128) -> bool {
-        self.seen
-            .get(&session_id)
-            .is_some_and(|seen| updated_at > *seen)
-    }
-
-    /// Forgets a deleted session.
-    pub fn forget(&mut self, session_id: AgentSessionId) {
-        self.pinned.remove(&session_id);
-        self.hidden.remove(&session_id);
-        self.seen.remove(&session_id);
-    }
-}
+pub use hanafubuki_agent_client_types::AgentsMarks;
 
 struct StateFile {
     path: PathBuf,
@@ -258,22 +233,7 @@ fn encode(marks: &AgentsMarks, agents: &mut Map<String, Value>) {
     agents.insert("seen".to_string(), Value::Object(seen));
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentInterfaceState {
-    pub agents: AgentsMarks,
-    pub mention_usage: Vec<String>,
-    pub warning: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentInterfacePatch {
-    pub pinned: Vec<(AgentSessionId, bool)>,
-    pub hidden: Vec<(AgentSessionId, bool)>,
-    pub seen: Vec<(AgentSessionId, Option<u128>)>,
-    pub mention: Option<String>,
-}
+pub use hanafubuki_agent_client_types::{AgentInterfacePatch, AgentInterfaceState};
 
 pub(super) struct InterfaceStorage {
     pub(super) root: PathBuf,

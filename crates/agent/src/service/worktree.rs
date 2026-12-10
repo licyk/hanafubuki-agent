@@ -9,23 +9,10 @@ use std::sync::Arc;
 use hanafubuki_agent_kernel::{AgentError, AgentSessionId};
 use hanafubuki_agent_plugin_worktree::{WorktreeService, WORKTREE_PLUGIN};
 use hanafubuki_agent_worktree::Worktree;
-use serde::{Deserialize, Serialize};
 
 use super::AgentApplicationService;
 
-/// A worktree under the data directory's `worktrees/`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentWorktree {
-    /// Its root.
-    pub path: PathBuf,
-    /// The commit checked out.
-    pub head: String,
-    /// The branch checked out; `None` while detached, as a new worktree is.
-    pub branch: Option<String>,
-    /// The session it belongs to.
-    pub owner: Option<AgentSessionId>,
-}
+pub use hanafubuki_agent_client_types::AgentWorktree;
 
 impl AgentApplicationService {
     /// A new worktree of the repository the working directory (the first

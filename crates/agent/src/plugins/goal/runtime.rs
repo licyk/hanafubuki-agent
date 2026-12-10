@@ -20,7 +20,6 @@ use hanafubuki_agent_kernel::{
     AgentSessionMode,
 };
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 
 use super::templates;
 use crate::goals::{AgentGoalApplication, AgentGoalSession};
@@ -28,13 +27,7 @@ use crate::goals::{AgentGoalApplication, AgentGoalSession};
 /// The longest objective, in characters (Codex's bound).
 pub const MAXIMUM_GOAL_OBJECTIVE_CHARS: usize = 4_000;
 
-/// The budgets of a goal; each `None` is unbounded.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentGoalBudgets {
-    pub token_budget: Option<u64>,
-    pub time_budget_seconds: Option<u64>,
-}
+pub use hanafubuki_agent_client_types::AgentGoalBudgets;
 
 /// The goal statuses the model may set with `update_goal`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

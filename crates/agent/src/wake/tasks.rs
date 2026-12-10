@@ -5,63 +5,14 @@
 //! `spawn_agent` returns until its end is queued, so one that ended is
 //! running or queued in what either answers, never neither.
 
-use hanafubuki_agent_execution::AgentBackgroundTerminalSnapshot;
 use hanafubuki_agent_kernel::{AgentBackgroundWork, AgentError, AgentSessionId, AgentWakePolicy};
-use serde::{Deserialize, Serialize};
 
 use super::{AgentWakeState, Wakes};
-use crate::plugins::AgentSubagentStatus;
 use crate::session_driver::AgentSessionDriver;
 
-/// What a session's background work holds open, and what came of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentBackgroundStatus {
-    /// Its sub-agents still working and model-started terminals still running.
-    pub work: AgentBackgroundWork,
-    /// The events queued on it that no turn has delivered yet.
-    pub pending_wake_events: usize,
-    pub wake: AgentWakeState,
-}
-
-/// A root's background work in full: what a task manager lists.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentBackgroundTasks {
-    /// The tree’s live work, including agents whose last turn failed.
-    pub work: AgentBackgroundWork,
-    /// The sub-agents of its tree, oldest first.
-    pub agents: Vec<AgentSubagentStatus>,
-    /// The background terminals of its tree, including their recent output.
-    pub terminals: Vec<AgentBackgroundTerminal>,
-    /// The events queued on the root that no turn has delivered yet.
-    pub pending_wake_events: usize,
-    pub wake: AgentWakeState,
-}
-
-/// A background terminal of a session in a tree.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentBackgroundTerminal {
-    /// The session whose `exec_command` started it.
-    pub owner: AgentSessionId,
-    pub owner_title: Option<String>,
-    pub terminal: AgentBackgroundTerminalSnapshot,
-}
-
-impl AgentBackgroundTasks {
-    /// A root with nothing in the background, as a host knows it before it
-    /// is told anything.
-    pub(super) fn idle() -> Self {
-        Self {
-            work: AgentBackgroundWork::default(),
-            agents: Vec::new(),
-            terminals: Vec::new(),
-            pending_wake_events: 0,
-            wake: AgentWakeState::On,
-        }
-    }
-}
+pub use hanafubuki_agent_client_types::{
+    AgentBackgroundStatus, AgentBackgroundTasks, AgentBackgroundTerminal,
+};
 
 impl Wakes {
     /// `session_id`'s counts. Blocks.

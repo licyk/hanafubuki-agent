@@ -89,7 +89,7 @@ category = "ipc-request"
 reason = "One change inside `SettingsWrite`."
 
 [[types]]
-path = "crates/agent/src/service/settings/mod.rs"
+path = "crates/client-types/src/settings.rs"
 type = "SettingsActionRequest"
 category = "ipc-request"
 reason = "An action on a collection of the settings catalog (`run_settings_action`), which a host's settings page sends; its values are then checked against the record's specs."
@@ -149,7 +149,7 @@ category = "ipc-request"
 reason = "The argument of `agent_install_skill`."
 
 [[types]]
-path = "crates/agent/src/plugins/review/mod.rs"
+path = "crates/client-types/src/review.rs"
 type = "AgentReviewTarget"
 category = "ipc-request"
 reason = "The target of `agent_start_review`."
@@ -173,19 +173,19 @@ category = "ipc-request"
 reason = "The argument of `agent_mcp_delete_server`."
 
 [[types]]
-path = "crates/agent/src/service/mcp/contracts.rs"
+path = "crates/client-types/src/mcp.rs"
 type = "McpOAuthLoginRequest"
 category = "ipc-request"
 reason = "The argument of `agent_mcp_oauth_start`."
 
 [[types]]
-path = "crates/agent/src/service/mcp/contracts.rs"
+path = "crates/client-types/src/mcp.rs"
 type = "McpOAuthCallbackRequest"
 category = "ipc-request"
 reason = "The argument of `agent_mcp_oauth_complete`."
 
 [[types]]
-path = "crates/agent/src/service/mcp/contracts.rs"
+path = "crates/client-types/src/mcp.rs"
 type = "McpOAuthCancelRequest"
 category = "ipc-request"
 reason = "The argument of `agent_mcp_oauth_cancel`."

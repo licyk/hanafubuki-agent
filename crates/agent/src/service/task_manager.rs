@@ -2,45 +2,14 @@
 use std::collections::BTreeMap;
 
 use hanafubuki_agent_foundation::blocking::run_blocking_operation;
-use serde::{Deserialize, Serialize};
 
 use super::AgentApplicationService;
 use crate::{
-    AgentBackgroundTasks, AgentBackgroundWork, AgentError, AgentExecutionId,
-    AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest, ConversationItem,
+    AgentError, AgentHistorySortDirection, AgentSessionId, AgentTranscriptPageRequest,
+    ConversationItem,
 };
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentTaskView {
-    pub tasks: AgentBackgroundTasks,
-    pub details: BTreeMap<AgentSessionId, AgentTaskDetails>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentTaskDetails {
-    pub task: String,
-    pub role: String,
-    pub work: AgentBackgroundWork,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum AgentTaskAction {
-    CloseAgent {
-        session_id: AgentSessionId,
-    },
-    CloseTerminal {
-        owner: AgentSessionId,
-        execution_id: AgentExecutionId,
-    },
-    Resume,
-}
+pub use hanafubuki_agent_client_types::{AgentTaskAction, AgentTaskDetails, AgentTaskView};
 
 impl AgentApplicationService {
     pub async fn task_view(&self, root: AgentSessionId) -> Result<AgentTaskView, AgentError> {

@@ -50,7 +50,7 @@ impl AppServer {
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;
         if params.include_projects {
-            return to_value(hanafubuki_agent::AgentProjectPage::from(page));
+            return to_value(hanafubuki_agent::group_project_sessions(page));
         }
         to_value(page)
     }

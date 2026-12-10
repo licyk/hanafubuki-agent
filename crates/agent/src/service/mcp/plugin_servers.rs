@@ -20,14 +20,7 @@ pub struct McpPluginServer {
     pub server: McpServerConfig,
 }
 
-/// A plugin's server as the MCP manager shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct McpPluginServerSnapshot {
-    pub plugin: String,
-    pub server: McpServerConfig,
-    pub status: hanafubuki_agent_mcp::McpServerStatus,
-}
+pub use hanafubuki_agent_client_types::McpPluginServerSnapshot;
 
 impl AgentMcpApplication {
     /// The plugins' servers that run now.

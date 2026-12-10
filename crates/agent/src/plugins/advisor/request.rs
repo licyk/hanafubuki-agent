@@ -8,21 +8,11 @@ use hanafubuki_agent_foundation::cancellation::CancellationToken;
 use hanafubuki_agent_foundation::paths::PathKey;
 use hanafubuki_agent_kernel::{
     request_reasoning_effort, AgentError, AgentSessionId, ModelError, ModelEvent, ModelInputItem,
-    ModelOutputItem, ModelReasoningConfig, ModelRequest, ModelToolChoice, ModelUsage,
+    ModelOutputItem, ModelReasoningConfig, ModelRequest, ModelToolChoice,
 };
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdvisorAnswer {
-    pub advice_id: String,
-    pub provider: String,
-    pub model: String,
-    pub text: String,
-    pub usage: Option<ModelUsage>,
-    pub scout_usage: Option<ModelUsage>,
-}
+pub use hanafubuki_agent_client_types::AdvisorAnswer;
 
 pub(super) struct SampleInput<'a> {
     pub prompt: &'a str,
