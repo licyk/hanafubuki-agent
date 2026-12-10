@@ -413,7 +413,16 @@ pub struct FsListResult {
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeRemoveParams {
+    pub session_id: Option<u64>,
+    pub path: String,
 }
 
 /// `worktree/bind`: the worktree the session continues in.

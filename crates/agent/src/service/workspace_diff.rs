@@ -9,15 +9,7 @@ impl AgentApplicationService {
         &self,
         session: Option<AgentSessionId>,
     ) -> Result<Option<String>, AgentError> {
-        let cwd = match session {
-            Some(id) => self
-                .driver
-                .workspace_roots_async(id)
-                .await?
-                .primary()
-                .clone(),
-            None => self.working_directory().await?,
-        };
+        let cwd = self.workspace_directory(session).await?;
         let queries = self.git_queries.clone();
         run_blocking_operation(self.blocking.as_ref(), "agent display diff", move || {
             queries.display_diff(&cwd)

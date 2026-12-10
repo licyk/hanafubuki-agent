@@ -4,21 +4,13 @@
 //! `worktree_remove`), which the `worktree` plugin row serves. Moving the
 //! working directory blocks, so it runs on a thread of its own.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::PathBuf;
 
-use hanafubuki_agent::{
-    AgentHandle, AgentPluginState, AgentRuntime, AgentSessionId, AgentSessionRuntimeSnapshot,
-};
+use hanafubuki_agent::{AgentHandle, AgentSessionId};
 
 use super::commands::no_session;
-use super::events::EventSink;
-use super::sessions::fork_at_head;
 use super::{AgentBridge, AgentReply, SessionCall, SessionReply, TurnUpdate};
 use crate::app_event::AppEvent;
-
-/// The plugin row that serves the worktree calls.
-const WORKTREE_ROW: &str = "worktree";
 
 /// A new worktree the working directory moved into.
 #[derive(Debug)]
@@ -166,38 +158,12 @@ impl AgentBridge {
     /// directory is in no Git repository, or the `worktree` row does not
     /// run.
     pub(crate) fn worktrees_unavailable(&self) -> Option<String> {
-        let root = self.workspace_roots().into_iter().next();
-        match &root {
-            Some(root) if in_git_repository(root) => {}
-            Some(root) => {
-                return Some(format!(
-                    "{} is not in a Git repository; a worktree is made from the repository the \
-                     working directory is in",
-                    root.display()
-                ))
-            }
-            None => return Some("there is no working directory".to_string()),
-        }
-        let row = self
-            .agent
-            .plugin_status()
-            .into_iter()
-            .find(|status| status.name == WORKTREE_ROW);
-        match row {
-            Some(row) if row.state == AgentPluginState::Active => None,
-            Some(row) => {
-                let state = format!("{:?}", row.state).to_lowercase();
-                Some(match row.error {
-                    Some(error) => {
-                        format!(
-                            "worktrees are unavailable: the worktree plugin is {state}: {error}"
-                        )
-                    }
-                    None => format!("worktrees are unavailable: the worktree plugin is {state}"),
-                })
-            }
-            None => Some("worktrees are unavailable: there is no worktree plugin".to_string()),
-        }
+        let backend = self.backend.clone();
+        let session = self.session_id;
+        block_on_backend(&self.agent, move || async move {
+            backend.worktree_availability(session).await
+        })
+        .unwrap_or_else(Some)
     }
 
     pub(super) fn worktree_menu(&self) -> Result<TurnUpdate, String> {
@@ -217,18 +183,13 @@ impl AgentBridge {
         continued: bool,
         name: Option<String>,
     ) -> Result<(), String> {
-        let source = if continued {
-            Some(self.current()?)
-        } else {
-            None
-        };
-        let agent = self.agent.clone();
+        let source = self.session_id;
+        if continued && source.is_none() {
+            return Err("there is no conversation to continue".into());
+        }
         let backend = self.backend.clone();
-        let runtime = self.runtime.clone();
-        let app_event_tx = self.app_event_tx.clone();
-        std::thread::spawn(move || {
-            let sink = EventSink(app_event_tx.clone());
-            let reply = match enter_worktree(&agent, &backend, &runtime, &sink, source, name) {
+        self.spawn(move |_| async move {
+            let reply = match enter_worktree(backend.as_ref(), source, continued, name).await {
                 Ok(entered) => AgentReply::EnteredWorktree(entered),
                 Err(error) => {
                     AgentReply::Update(Box::new(TurnUpdate::Session(SessionReply::Failed {
@@ -237,7 +198,7 @@ impl AgentBridge {
                     })))
                 }
             };
-            app_event_tx.send(AppEvent::AgentReply(reply));
+            Ok(Some(reply))
         });
         Ok(())
     }
@@ -260,6 +221,8 @@ impl AgentBridge {
             }
             None => {
                 self.pending_worktree = Some(entered.path.clone());
+                self.pending_remote_workspace =
+                    self.backend.is_remote().then(|| entered.path.clone());
                 let model = self.model.clone();
                 let backend = self.backend.clone();
                 self.spawn(move |_| async move {
@@ -277,9 +240,11 @@ impl AgentBridge {
     }
 
     pub(super) fn list_worktrees(&self) {
-        self.spawn_session_call("worktree", |agent| async move {
-            agent
-                .worktree_list()
+        let backend = self.backend.clone();
+        let session = self.session_id;
+        self.spawn_session_call("worktree", move |_| async move {
+            backend
+                .worktree_list(session)
                 .await
                 .map(SessionReply::Worktrees)
                 .map_err(|error| worktree_error("the worktrees were not listed", error.to_string()))
@@ -287,9 +252,11 @@ impl AgentBridge {
     }
 
     pub(super) fn remove_worktree(&self, path: PathBuf) {
-        self.spawn_session_call("worktree", |agent| async move {
-            agent
-                .worktree_remove(path.clone())
+        let backend = self.backend.clone();
+        let session = self.session_id;
+        self.spawn_session_call("worktree", move |_| async move {
+            backend
+                .worktree_remove(session, path.clone())
                 .await
                 .map(|()| SessionReply::WorktreeRemoved(path))
                 .map_err(|error| worktree_error("the worktree was not removed", error.to_string()))
@@ -300,67 +267,55 @@ impl AgentBridge {
 /// Makes the worktree, forks the session into it when there is one, and
 /// moves the working directory there. A worktree made before a later step
 /// failed is kept, and the failure says where (Codex's retained checkout).
-fn enter_worktree(
-    agent: &AgentHandle,
-    backend: &Arc<dyn super::backend::AgentBackend>,
-    runtime: &Arc<AgentRuntime>,
-    sink: &EventSink,
-    source: Option<AgentSessionRuntimeSnapshot>,
+async fn enter_worktree(
+    backend: &dyn super::backend::AgentBackend,
+    source: Option<AgentSessionId>,
+    continued: bool,
     name: Option<String>,
 ) -> Result<EnteredWorktree, String> {
-    let backend = backend.clone();
-    // The worktree is made where the session runs: a peer's machine when one
-    // is driven, and this one otherwise.
-    let worktree = block_on(agent, |_agent| async move {
-        backend.worktree_create(None).await
-    })?
-    .map_err(|error| worktree_error("no worktree was made", error))?;
-    let path = worktree.path;
-    let kept = |error: String| {
+    let path = backend
+        .worktree_create(source)
+        .await
+        .map_err(|e| worktree_error("no worktree was made", e))?
+        .path;
+    let kept = |why: String| {
         format!(
-            "{error}; the new worktree {} is kept (/worktree, Browse worktrees, removes it)",
+            "{why}; the new worktree {} is kept (/worktree, Browse worktrees, removes it)",
             path.display()
         )
     };
-    let fork = match source {
-        Some(session) => {
-            let (fork, _) = fork_at_head(agent, sink, &session, name).map_err(kept)?;
-            let bound = path.clone();
-            block_on(agent, |agent| async move {
-                agent.worktree_bind(bound, fork).await
-            })
-            .map_err(kept)?
-            .map_err(|error| {
-                kept(worktree_error(
-                    "the fork was not bound to it",
-                    error.to_string(),
-                ))
-            })?;
-            Some(fork)
+    let (fork, roots) = if let Some(parent) = source.filter(|_| continued) {
+        let fork = backend.fork_at_head(parent).await.map_err(&kept)?;
+        if let Some(title) = name {
+            let snapshot = backend.read_snapshot(fork).await.map_err(&kept)?;
+            backend
+                .rename_session(hanafubuki_agent::AgentSessionTitleRenameRequest {
+                    session_id: fork,
+                    generation: snapshot.generation,
+                    revision: snapshot.revision,
+                    title,
+                })
+                .await
+                .map_err(&kept)?;
         }
-        None => None,
+        backend
+            .worktree_bind(fork, path.clone())
+            .await
+            .map_err(&kept)?;
+        let roots = backend
+            .set_working_directory(fork, path.clone())
+            .await
+            .map_err(&kept)?;
+        (Some(fork), roots)
+    } else {
+        (
+            None,
+            backend
+                .prepare_worktree_directory(path.clone())
+                .map_err(&kept)?,
+        )
     };
-    let roots = runtime
-        .set_working_directory(&path)
-        .map_err(|error| kept(format!("the working directory was not changed: {error}")))?;
-    Ok(EnteredWorktree {
-        path,
-        roots: roots.into_vec(),
-        fork,
-    })
-}
-
-/// Runs `call` on the Agent's runtime and waits for it, from a thread of
-/// the interface's own.
-fn block_on<T, F>(agent: &AgentHandle, call: impl FnOnce(AgentHandle) -> F) -> Result<T, String>
-where
-    F: std::future::Future<Output = T> + Send + 'static,
-    T: Send + 'static,
-{
-    agent
-        .runtime()
-        .block_on(call(agent.clone()))
-        .map_err(|failure| failure.to_string())
+    Ok(EnteredWorktree { path, roots, fork })
 }
 
 /// Waits on `call` from a caller that must stay synchronous. The Agent's
@@ -382,12 +337,4 @@ where
 /// already, which for a local one is the facade's own wording.
 fn worktree_error(what: &str, error: String) -> String {
     format!("{what}: {error}")
-}
-
-/// Whether `directory` or a directory above it holds `.git` (a directory,
-/// or a worktree's file).
-fn in_git_repository(directory: &Path) -> bool {
-    directory
-        .ancestors()
-        .any(|directory| directory.join(".git").exists())
 }

@@ -291,10 +291,16 @@ impl AgentBackend for Remote {
         &self,
         session_id: Option<AgentSessionId>,
     ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree> {
-        let peer = session_id.and_then(|session_id| self.peer_id(session_id));
         Box::pin(async move {
-            let worktree = self.service.worktree_create(peer).await?;
-            decode(worktree)
+            self.service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_WORKTREE_CREATE,
+                    &hanafubuki_agent_app_server_protocol::payload::WorktreeCreateParams {
+                        source_session_id: session_id.map(|id| self.peer_of(id)).transpose()?,
+                        session_id: None,
+                    },
+                )
+                .await
         })
     }
 

@@ -35,15 +35,15 @@ impl AgentApplicationService {
         &self,
         owner: Option<AgentSessionId>,
     ) -> Result<AgentWorktree, AgentError> {
-        let source = match owner {
-            Some(id) => self
-                .driver
-                .workspace_roots_async(id)
-                .await?
-                .primary()
-                .clone(),
-            None => self.working_directory().await?,
-        };
+        self.worktree_create_from(owner, owner).await
+    }
+
+    pub async fn worktree_create_from(
+        &self,
+        session: Option<AgentSessionId>,
+        owner: Option<AgentSessionId>,
+    ) -> Result<AgentWorktree, AgentError> {
+        let source = self.workspace_directory(session).await?;
         self.feature(
             WORKTREE_PLUGIN,
             |worktrees: Arc<WorktreeService>| async move {
@@ -71,6 +71,46 @@ impl AgentApplicationService {
             },
         )
         .await
+    }
+
+    pub(super) async fn workspace_directory(
+        &self,
+        session: Option<AgentSessionId>,
+    ) -> Result<PathBuf, AgentError> {
+        Ok(match session {
+            Some(id) => self
+                .driver
+                .workspace_roots_async(id)
+                .await?
+                .primary()
+                .clone(),
+            None => self.working_directory().await?,
+        })
+    }
+
+    pub async fn worktree_unavailability(
+        &self,
+        session: Option<AgentSessionId>,
+    ) -> Result<Option<String>, AgentError> {
+        let cwd = self.workspace_directory(session).await?;
+        if !cwd.ancestors().any(|dir| dir.join(".git").exists()) {
+            return Ok(Some(format!("{} is not in a Git repository; a worktree is made from the repository the working directory is in",cwd.display())));
+        }
+        let status = self
+            .plugin_status()
+            .into_iter()
+            .find(|row| row.name == WORKTREE_PLUGIN);
+        Ok(match status {
+            Some(row) if row.state == crate::AgentPluginState::Active => None,
+            Some(row) => {
+                let state = format!("{:?}", row.state).to_lowercase();
+                let error = row.error.map(|why| format!(": {why}")).unwrap_or_default();
+                Some(format!(
+                    "worktrees are unavailable: the worktree plugin is {state}{error}"
+                ))
+            }
+            None => Some("worktrees are unavailable: there is no worktree plugin".into()),
+        })
     }
 
     /// The worktrees of the repository the working directory is in.

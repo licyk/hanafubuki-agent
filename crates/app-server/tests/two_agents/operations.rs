@@ -777,3 +777,104 @@ async fn git_diff_uses_the_current_workspace_of_each_served_session() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn worktrees_use_the_session_repository_and_keep_the_original_workspace() {
+    use hanafubuki_agent::AgentWorktree;
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{FsRootsParams, FsRootsResult, WorktreeCreateParams, WorktreeRemoveParams},
+    };
+    let server = served("server-worktrees", &[]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let id = client.create_session(None, None).await.unwrap();
+    let session = FsRootsParams {
+        session_id: Some(id),
+    };
+    let roots: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(id)).await.unwrap()).unwrap();
+    let repo = Path::new(&roots.roots[0]).join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec![
+            "-c",
+            "user.name=Reviewer",
+            "-c",
+            "user.email=review@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Server commit",
+        ],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    client
+        .set_working_directory(id, &repo.to_string_lossy())
+        .await
+        .unwrap();
+    assert!(client
+        .request::<_, Option<String>>(method::METHOD_WORKTREE_AVAILABILITY, &session)
+        .await
+        .unwrap()
+        .is_none());
+    let created: AgentWorktree = client
+        .request(
+            method::METHOD_WORKTREE_CREATE,
+            &WorktreeCreateParams {
+                source_session_id: Some(id),
+                session_id: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(created.owner.is_none());
+    let fork = client.create_session(None, None).await.unwrap();
+    client
+        .worktree_bind(fork, &created.path.to_string_lossy())
+        .await
+        .unwrap();
+    client
+        .set_working_directory(fork, &created.path.to_string_lossy())
+        .await
+        .unwrap();
+    let listed: Vec<AgentWorktree> = client
+        .request(method::METHOD_WORKTREE_LIST, &session)
+        .await
+        .unwrap();
+    assert_eq!(listed[0].owner.unwrap().value(), fork);
+    let mut remove = WorktreeRemoveParams {
+        session_id: Some(fork),
+        path: created.path.to_string_lossy().into_owned(),
+    };
+    assert!(client
+        .request::<_, ()>(method::METHOD_WORKTREE_REMOVE, &remove)
+        .await
+        .is_err());
+    client
+        .set_working_directory(fork, &repo.to_string_lossy())
+        .await
+        .unwrap();
+    remove.session_id = Some(id);
+    client
+        .request::<_, ()>(method::METHOD_WORKTREE_REMOVE, &remove)
+        .await
+        .unwrap();
+    assert!(!created.path.exists());
+    let after: FsRootsResult =
+        serde_json::from_value(client.fs_roots(Some(id)).await.unwrap()).unwrap();
+    assert!(Path::new(&after.roots[0]).ends_with("repo"));
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

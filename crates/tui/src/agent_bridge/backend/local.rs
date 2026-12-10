@@ -17,7 +17,7 @@ pub(crate) struct Local {
     /// The standalone runtime, which holds the process-wide working
     /// directory: `/cd` moves it here, and a session reads it at its next
     /// turn. A peer's `/cd` moves that session instead.
-    runtime: Arc<AgentRuntime>,
+    pub(super) runtime: Arc<AgentRuntime>,
 }
 
 impl Local {
@@ -269,7 +269,7 @@ impl AgentBackend for Local {
     ) -> BackendFuture<'_, hanafubuki_agent::AgentWorktree> {
         Box::pin(async move {
             self.agent
-                .worktree_create(session_id)
+                .worktree_create_from(session_id, None)
                 .await
                 .map_err(|error| error.to_string())
         })

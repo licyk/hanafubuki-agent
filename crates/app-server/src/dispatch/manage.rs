@@ -39,15 +39,59 @@ impl AppServer {
             Some(session_id) => Some(self.known(session_id)?),
             None => None,
         };
+        let source = params
+            .source_session_id
+            .map(|id| self.known(id))
+            .transpose()?
+            .or(owner);
         let worktree = self
             .agent
-            .worktree_create(owner)
+            .worktree_create_from(source, owner)
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;
         to_value(worktree)
     }
 
     /// Binds the session to a worktree on **this** machine.
+    pub(super) async fn worktree_availability(
+        &self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let params: FsRootsParams = decode(params)?;
+        let session = params.session_id.map(|id| self.known(id)).transpose()?;
+        to_value(
+            self.agent
+                .worktree_unavailability(session)
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?,
+        )
+    }
+
+    pub(super) async fn worktree_list(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: FsRootsParams = decode(params)?;
+        let worktrees = match params.session_id {
+            Some(id) => self.agent.worktree_list_for_session(self.known(id)?).await,
+            None => self.agent.worktree_list().await,
+        };
+        to_value(worktrees.map_err(|e| RpcError::internal(e.to_string()))?)
+    }
+
+    pub(super) async fn worktree_remove(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::WorktreeRemoveParams =
+            decode(params)?;
+        let path = std::path::PathBuf::from(params.path);
+        match params.session_id {
+            Some(id) => {
+                self.agent
+                    .worktree_remove_for_session(self.known(id)?, path)
+                    .await
+            }
+            None => self.agent.worktree_remove(path).await,
+        }
+        .map_err(|e| RpcError::internal(e.to_string()))?;
+        Ok(Value::Null)
+    }
+
     pub(super) async fn worktree_bind(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: WorktreeBindParams = decode(params)?;
         let session_id = self.known(params.session_id)?;

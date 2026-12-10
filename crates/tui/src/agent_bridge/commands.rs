@@ -288,6 +288,11 @@ impl AgentBridge {
     /// The workspace roots, the first the one relative paths are read
     /// against.
     pub(crate) fn workspace_roots(&self) -> Vec<PathBuf> {
+        if self.session_id.is_none() {
+            if let Some(cwd) = &self.pending_remote_workspace {
+                return vec![cwd.clone()];
+            }
+        }
         // The roots of the Agent being driven: a peer's are asked of it, so
         // everything that renders a directory (`/status`, the sidebar, the
         // header) names the machine the work happens on.
@@ -322,13 +327,11 @@ impl AgentBridge {
     /// exists are carried out then.
     pub(super) fn create_session(&mut self, waiting: Vec<Op>) {
         self.creating = Some(waiting);
-        let agent = self.agent.clone();
         let backend = self.backend.clone();
         let model = self.model.clone();
         let role = self.role.clone();
         let title = self.pending_title.take();
         let worktree = self.pending_worktree.take();
-        let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
         self.agent.runtime().handle().spawn(async move {
             let reply = match new_session(backend.clone(), model, role).await {
@@ -340,7 +343,7 @@ impl AgentBridge {
                             revision: session.revision,
                             title,
                         };
-                        if let Err(error) = agent.rename_session(request, &*sink) {
+                        if let Err(error) = backend.rename_session(request).await {
                             let failed = format!("the session was not named: {error}");
                             app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(failed)));
                         }
