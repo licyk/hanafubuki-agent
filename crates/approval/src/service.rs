@@ -187,6 +187,17 @@ impl ApprovalService {
         }
     }
 
+    pub fn pending_request(&self, id: ApprovalRequestId) -> Option<ApprovalRequest> {
+        let now = self.inner.clock.now_millis();
+        self.inner
+            .state
+            .lock()
+            .pending
+            .get(&id)
+            .filter(|pending| now < pending.request.expires_at_ms)
+            .map(|pending| pending.request.clone())
+    }
+
     pub fn request_manual(
         &self,
         action: ApprovalAction,

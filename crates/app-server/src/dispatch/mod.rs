@@ -12,8 +12,8 @@ mod turns;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
-    AgentApplicationService, AgentEventSink, AgentSessionId, AgentSessionMode, AgentTurnId,
-    AgentTurnRequest, ApprovalRequestId, ApprovalUserDecision,
+    AgentApplicationService, AgentSessionId, AgentSessionMode, AgentTurnId, AgentTurnRequest,
+    ApprovalRequestId, ApprovalUserDecision,
 };
 use hanafubuki_agent_app_server_protocol::error::{RpcError, PROTOCOL_VERSION};
 use hanafubuki_agent_app_server_protocol::frame::Frame;
@@ -31,12 +31,10 @@ use hanafubuki_agent_app_server_protocol::payload::{
     SessionStatus, SessionStatusParams, SessionSteerParams, SessionSteerResult,
     SessionWorkingDirectorySetParams, WorktreeBindParams, WorktreeCreateParams,
 };
-use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::approval::Pending;
 use crate::sink::EventForwarder;
 
 /// What the server reports about itself at `initialize`.
@@ -48,8 +46,7 @@ pub struct AppServerOptions {
 pub struct AppServer {
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
-    pending: Arc<Pending>,
-    capabilities: Arc<Mutex<ClientCapabilities>>,
+    capabilities: ClientCapabilities,
     /// The carrier's sender, set when the connection is served: frames must
     /// leave by the carrier, so the server does not take one before it.
     outbound: Option<UnboundedSender<Frame>>,
@@ -100,8 +97,7 @@ impl AppServer {
         Self {
             agent,
             options,
-            pending: Arc::new(Pending::new()),
-            capabilities: Arc::new(Mutex::new(ClientCapabilities::default())),
+            capabilities: ClientCapabilities::default(),
             outbound: None,
             stop: false,
             shutdown,
@@ -138,14 +134,23 @@ impl AppServer {
     }
 
     async fn handle(&mut self, frame: Frame) {
-        let Frame::Request {
-            id, method, params, ..
-        } = frame
-        else {
-            // A notification is not answered; a response is not expected
-            // here, since every request travels one way or the other as a
-            // call the far side answers.
-            return;
+        let (id, method, params) = match frame {
+            Frame::Request {
+                id, method, params, ..
+            } => (id, method, params),
+            Frame::Notification { method, params, .. } => {
+                match method.as_str() {
+                    method::METHOD_APPROVAL_ANSWER => {
+                        let _ = self.answer_approval(params);
+                    }
+                    method::METHOD_QUESTION_ANSWER => {
+                        let _ = self.answer_question(params);
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            Frame::Response { .. } => return,
         };
         let answer = self.call(&method, params).await;
         let frame = match answer {
@@ -237,7 +242,7 @@ impl AppServer {
                 Some(params.protocol_version),
             ));
         }
-        *self.capabilities.lock() = params.capabilities;
+        self.capabilities = params.capabilities;
         to_value(InitializeResult {
             server_info: self.options.server.clone(),
             protocol_version: PROTOCOL_VERSION,
@@ -478,8 +483,6 @@ impl AppServer {
                 decision,
             )
             .map_err(|error| RpcError::internal(error.to_string()))?;
-        self.pending
-            .answer_approval(&answer.request_id, answer.decision);
         Ok(Value::Object(serde_json::Map::new()))
     }
 
@@ -500,13 +503,8 @@ impl AppServer {
 
     /// Where a turn's events go. A turn is only started once a carrier is
     /// serving, so the sender is there; the fallback keeps the type total.
-    fn sink(&self) -> Arc<dyn AgentEventSink> {
-        EventForwarder::new(
-            self.routes.clone(),
-            self.pending.clone(),
-            self.capabilities.clone(),
-            self.agent.clone(),
-        )
+    fn sink(&self) -> Arc<EventForwarder> {
+        EventForwarder::new(self.routes.clone(), self.agent.clone())
     }
 
     fn known(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {
@@ -527,8 +525,12 @@ impl AppServer {
     /// drive, and its events go here from now on.
     fn hold(&mut self, session_id: AgentSessionId) {
         if let Some(outbound) = &self.outbound {
-            self.routes
-                .hold(session_id.value(), self.connection, outbound.clone());
+            self.routes.hold(
+                session_id.value(),
+                self.connection,
+                outbound.clone(),
+                self.capabilities.clone(),
+            );
         }
     }
 
@@ -583,6 +585,7 @@ fn parse_user_input(text: &str) -> Result<hanafubuki_agent::AgentUserInputReques
 }
 
 fn parse_request(text: &str) -> Result<ApprovalRequestId, RpcError> {
-    serde_json::from_value(serde_json::Value::String(text.to_string()))
+    text.parse::<u64>()
+        .map(ApprovalRequestId::from_number)
         .map_err(|_| RpcError::invalid_params("requestId", format!("`{text}` is not a request id")))
 }

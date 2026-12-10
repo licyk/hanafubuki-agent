@@ -93,7 +93,6 @@ impl AppServer {
             .cancel_turn(session_id, turn_id, generation)
             .await
             .map_err(|error| RpcError::internal(error.to_string()))?;
-        self.pending.clear();
         self.status(params.session_id, SessionStatus::Idle);
         Ok(Value::Object(serde_json::Map::new()))
     }

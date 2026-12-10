@@ -230,14 +230,9 @@ impl AppServer {
         let answers: Vec<hanafubuki_agent::AgentUserInputAnswer> = if answer.cancelled {
             Vec::new()
         } else {
-            serde_json::from_value(answer.answers.clone().unwrap_or(Value::Null)).map_err(
-                |error| {
-                    RpcError::invalid_params(
-                        "answers",
-                        format!("the answers were not read: {error}"),
-                    )
-                },
-            )?
+            serde_json::from_value(answer.answers.unwrap_or(Value::Null)).map_err(|error| {
+                RpcError::invalid_params("answers", format!("the answers were not read: {error}"))
+            })?
         };
         self.agent
             .resolve_user_input(
@@ -248,12 +243,6 @@ impl AppServer {
                 answers,
             )
             .map_err(RpcError::internal)?;
-        if !self.pending.answer_question(&answer) {
-            return Err(RpcError::invalid_params(
-                "requestId",
-                "no question of that id waits for an answer",
-            ));
-        }
         Ok(Value::Object(serde_json::Map::new()))
     }
 
@@ -275,13 +264,12 @@ impl AppServer {
                     format!("no session {} to resume: {error}", params.session_id),
                 )
             })?;
-        let snapshot = self.agent.snapshot(session_id).map_err(|error| {
-            RpcError::invalid_params(
-                "sessionId",
-                format!("no session {} to resume: {error}", params.session_id),
-            )
-        })?;
         self.hold(session_id);
+        let snapshot = self
+            .agent
+            .snapshot(session_id)
+            .map_err(|error| RpcError::internal(error.to_string()))?;
+        self.sink().restore_pending(&snapshot);
         // What the client missed, so taking a session over and catching up is
         // one call rather than three.
         let after = params

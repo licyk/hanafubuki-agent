@@ -89,6 +89,13 @@ async fn serve_responses(name: &str, responses: Vec<(Vec<u8>, Duration)>) -> Ser
 
 /// A `remote` client pointed at `address`.
 fn client(address: std::net::SocketAddr) -> RemoteAgentService {
+    client_with_questions(address, Arc::new(DismissAll))
+}
+
+fn client_with_questions(
+    address: std::net::SocketAddr,
+    questions: Arc<dyn hanafubuki_agent_plugin_remote::QuestionAnswerer>,
+) -> RemoteAgentService {
     RemoteAgentService::new(
         RemoteConfig {
             url: format!("ws://{address}"),
@@ -99,7 +106,7 @@ fn client(address: std::net::SocketAddr) -> RemoteAgentService {
             ..RemoteConfig::default()
         },
         Arc::new(RejectAll),
-        Arc::new(DismissAll),
+        questions,
         hanafubuki_agent_contracts::CancellationToken::default(),
     )
 }
@@ -180,6 +187,109 @@ async fn a_new_controller_can_steer_and_cancel_the_original_running_turn() {
         .unwrap()
         .phase
         .is_terminal());
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+struct AnswerOnConnection {
+    asked: tokio::sync::mpsc::UnboundedSender<String>,
+    release: Arc<tokio::sync::Notify>,
+}
+
+impl hanafubuki_agent_plugin_remote::QuestionAnswerer for AnswerOnConnection {
+    fn answer<'a>(
+        &'a self,
+        request: &'a hanafubuki_agent_plugin_remote::QuestionRequest,
+    ) -> hanafubuki_agent_plugin_remote::AnswerFuture<'a> {
+        Box::pin(async move {
+            self.asked.send(request.request_id.clone()).unwrap();
+            self.release.notified().await;
+            hanafubuki_agent_plugin_remote::QuestionOutcome::Answered(
+                serde_json::json!([{"questionId":"branch","optionId":"main"}]),
+            )
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_connection_can_answer_the_question_left_open_on_the_server() {
+    let options = serde_json::json!({"questions":[{"id":"branch","header":"Branch","question":"Which branch?", "options":[
+        {"id":"main","label":"Main","description":""},{"id":"next","label":"Next","description":""}
+    ]}]});
+    let server = serve_responses(
+        "app-server-pending-input",
+        vec![
+            (
+                hanafubuki_agent::test_support::tool_events(
+                    "request_user_input",
+                    &options.to_string(),
+                ),
+                Duration::ZERO,
+            ),
+            (assistant_events("Answered."), Duration::ZERO),
+        ],
+    )
+    .await;
+    let (asked, mut received) = tokio::sync::mpsc::unbounded_channel();
+    let new_client = || {
+        let release = Arc::new(tokio::sync::Notify::new());
+        (
+            client_with_questions(
+                server.address,
+                Arc::new(AnswerOnConnection {
+                    asked: asked.clone(),
+                    release: release.clone(),
+                }),
+            ),
+            release,
+        )
+    };
+    let (first, old_answer) = new_client();
+    first.connect().await.unwrap();
+    let session = first.create_session(None, None).await.unwrap();
+    first.prompt(session, "ask me").await.unwrap();
+    let timeout = Duration::from_secs(15);
+    let pending = tokio::time::timeout(timeout, received.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    first.disconnect();
+    let (second, answer) = new_client();
+    second.connect().await.unwrap();
+    let mut events = second.subscribe().unwrap();
+    second.resume(session).await.unwrap();
+    assert_eq!(
+        tokio::time::timeout(timeout, received.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        pending
+    );
+    old_answer.notify_one();
+    answer.notify_one();
+    tokio::time::timeout(timeout, async {
+        let mut answered = false;
+        loop {
+            if let RemoteEvent::SessionEvent { event, .. } = events.recv().await.unwrap() {
+                match event["kind"]["type"].as_str() {
+                    Some("user_input_resolved") => {
+                        let result = &event["kind"]["resolution"]["answers"][0];
+                        assert_eq!(result["questionId"], "branch");
+                        answered = true;
+                    }
+                    Some("turn_completed") => {
+                        assert!(answered);
+                        break;
+                    }
+                    Some("turn_failed" | "turn_cancelled") => panic!("turn ended: {event}"),
+                    _ => {}
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
     second.disconnect();
     server.listening.stop();
     shutdown_service(server.service).await;

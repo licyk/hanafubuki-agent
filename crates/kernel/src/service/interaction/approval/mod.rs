@@ -72,6 +72,29 @@ pub(in crate::service) enum ApprovalRoute {
 }
 
 impl AgentService {
+    pub fn pending_approvals(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+    ) -> Vec<crate::ApprovalRequest> {
+        let ids: Vec<_> = self
+            .inner
+            .pending_approvals
+            .lock()
+            .iter()
+            .filter(|(_, route)| {
+                route.identity.session_id == session_id
+                    && route.identity.turn_id == turn_id
+                    && route.identity.generation == generation
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| self.inner.approvals.pending_request(id))
+            .collect()
+    }
+
     pub fn resolve_approval(
         &self,
         session_id: AgentSessionId,

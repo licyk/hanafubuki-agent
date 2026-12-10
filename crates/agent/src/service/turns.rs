@@ -15,6 +15,15 @@ use hanafubuki_agent_kernel::{
 use std::sync::Arc;
 
 impl AgentApplicationService {
+    pub fn pending_approvals(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+    ) -> Vec<crate::ApprovalRequest> {
+        self.core.pending_approvals(session_id, turn_id, generation)
+    }
+
     pub fn resolve_user_input(
         &self,
         session_id: AgentSessionId,

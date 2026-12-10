@@ -6,18 +6,19 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent::{AgentEvent, AgentEventKind, AgentEventSink};
+use crate::routes::Interaction;
+use hanafubuki_agent::{
+    AgentEvent, AgentEventKind, AgentEventSink, AgentGeneration, AgentSessionId,
+    AgentSessionRuntimeSnapshot, AgentTurnId,
+};
 use hanafubuki_agent_app_server_protocol::frame::Frame;
-use hanafubuki_agent_app_server_protocol::frame::RequestId;
 use hanafubuki_agent_app_server_protocol::method::{
     METHOD_APPROVAL_REQUEST, METHOD_QUESTION_ASK, METHOD_SESSION_EVENT, METHOD_SESSION_STATUS,
 };
-use hanafubuki_agent_app_server_protocol::payload::ClientCapabilities;
 use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalRequest as ApprovalRequestParams, QuestionAsked, SessionEventParams, SessionStatus,
     SessionStatusParams,
 };
-use parking_lot::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Forwards a turn's events to one connection. A turn's end also reports the
@@ -29,28 +30,35 @@ pub struct EventForwarder {
     /// that reconnects and takes the session over is where the rest of the
     /// turn belongs.
     routes: Arc<super::Routes>,
-    pending: Arc<super::Pending>,
-    capabilities: Arc<Mutex<ClientCapabilities>>,
     /// What settles an approval or a question the client will not answer.
     agent: Arc<hanafubuki_agent::AgentApplicationService>,
-    /// The ids this server gives its own outgoing requests.
-    next_request: Arc<Mutex<i64>>,
 }
 
 impl EventForwarder {
     pub fn new(
         routes: Arc<super::Routes>,
-        pending: Arc<super::Pending>,
-        capabilities: Arc<Mutex<ClientCapabilities>>,
         agent: Arc<hanafubuki_agent::AgentApplicationService>,
     ) -> Arc<Self> {
-        Arc::new(Self {
-            routes,
-            pending,
-            capabilities,
-            agent,
-            next_request: Arc::new(Mutex::new(0)),
-        })
+        Arc::new(Self { routes, agent })
+    }
+
+    pub(crate) fn restore_pending(&self, snapshot: &AgentSessionRuntimeSnapshot) {
+        let Some(turn) = snapshot
+            .turn
+            .as_ref()
+            .filter(|turn| !turn.phase.is_terminal())
+        else {
+            return;
+        };
+        for request in self
+            .agent
+            .pending_approvals(snapshot.id, turn.id, turn.generation)
+        {
+            self.ask_approval(snapshot.id.value(), turn.id, turn.generation, &request);
+        }
+        if let Some(question) = &snapshot.pending_user_input {
+            self.ask_question(snapshot.id.value(), turn.id, turn.generation, question);
+        }
     }
 
     /// This session's outbound, wherever it goes now.
@@ -73,13 +81,24 @@ impl AgentEventSink for EventForwarder {
         // otherwise hold the turn until the approval timed out.
         match &event.kind {
             AgentEventKind::ApprovalRequested { request } => {
-                self.ask_approval(session_id, &event, request);
+                if let Some(turn) = event.turn_id {
+                    self.ask_approval(session_id, turn, event.generation, request);
+                }
                 return;
             }
             AgentEventKind::UserInputRequested { request } => {
-                self.ask_question(session_id, &event, request);
+                if let Some(turn) = event.turn_id {
+                    self.ask_question(session_id, turn, event.generation, request);
+                }
                 return;
             }
+            AgentEventKind::ApprovalResolved { request_id, .. } => self
+                .routes
+                .resolved(session_id, Interaction::Approval(request_id.value())),
+            AgentEventKind::UserInputResolved { resolution } => self.routes.resolved(
+                session_id,
+                Interaction::Question(resolution.request_id.value()),
+            ),
             _ => {}
         }
         let ended = matches!(
@@ -130,32 +149,32 @@ impl EventForwarder {
     fn ask_approval(
         &self,
         session_id: u64,
-        event: &AgentEvent,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
         request: &hanafubuki_agent::ApprovalRequest,
     ) {
-        if !self.capabilities.lock().approval_requests {
+        let Some((outbound, supported, id)) = self.routes.interaction(
+            session_id,
+            Interaction::Approval(request.request_id.value()),
+        ) else {
+            return;
+        };
+        if !supported {
             // Fail closed, and now: a client that will not answer must not
             // hold the turn until the approval times out.
-            self.refuse(session_id, event, request);
+            self.refuse(session_id, turn_id, generation, request);
             return;
         }
         let request_id = request.request_id.value().to_string();
-        if self.pending.approval(&request_id).is_none() {
-            return;
-        }
         let params = ApprovalRequestParams {
             session_id,
-            turn_id: event.turn_id.map(|id| id.to_string()).unwrap_or_default(),
-            generation: event.generation.value(),
+            turn_id: turn_id.to_string(),
+            generation: generation.value(),
             request_id,
             action: serde_json::to_value(&request.action).unwrap_or(serde_json::Value::Null),
             offers_allow_for_session: request.offers_allow_for_session,
             expires_at_ms: u64::try_from(request.expires_at_ms).unwrap_or(u64::MAX),
         };
-        let Some(outbound) = self.outbound_of(session_id) else {
-            return;
-        };
-        let id = self.next_id();
         match serde_json::to_value(params) {
             Ok(params) => {
                 let _ = outbound.send(Frame::request(id, METHOD_APPROVAL_REQUEST, Some(params)));
@@ -168,30 +187,30 @@ impl EventForwarder {
     fn ask_question(
         &self,
         session_id: u64,
-        event: &AgentEvent,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
         request: &hanafubuki_agent::AgentUserInputRequest,
     ) {
-        if !self.capabilities.lock().user_questions {
+        let Some((outbound, supported, id)) = self.routes.interaction(
+            session_id,
+            Interaction::Question(request.request_id.value()),
+        ) else {
+            return;
+        };
+        if !supported {
             // A turn that cannot put its question to anyone is cancelled
             // rather than left waiting, as `exec` cancels its own.
-            self.cancel(session_id, event);
+            self.cancel(session_id, turn_id, generation);
             return;
         }
         let request_id = request.request_id.value().to_string();
-        if self.pending.question(&request_id).is_none() {
-            return;
-        }
         let params = QuestionAsked {
             session_id,
-            turn_id: event.turn_id.map(|id| id.to_string()).unwrap_or_default(),
-            generation: event.generation.value(),
+            turn_id: turn_id.to_string(),
+            generation: generation.value(),
             request_id,
             questions: serde_json::to_value(&request.questions).unwrap_or(serde_json::Value::Null),
         };
-        let Some(outbound) = self.outbound_of(session_id) else {
-            return;
-        };
-        let id = self.next_id();
         match serde_json::to_value(params) {
             Ok(params) => {
                 let _ = outbound.send(Frame::request(id, METHOD_QUESTION_ASK, Some(params)));
@@ -200,27 +219,17 @@ impl EventForwarder {
         }
     }
 
-    /// The id of a request this server makes. The server's own ids are
-    /// negative, so they never meet the client's, which start at one.
-    fn next_id(&self) -> RequestId {
-        let mut next = self.next_request.lock();
-        *next += 1;
-        RequestId::Number(-*next)
-    }
-
     fn refuse(
         &self,
         session_id: u64,
-        event: &AgentEvent,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
         request: &hanafubuki_agent::ApprovalRequest,
     ) {
-        let Some(turn_id) = event.turn_id else {
-            return;
-        };
         if let Err(error) = self.agent.resolve_approval(
-            hanafubuki_agent::AgentSessionId::new(session_id),
+            AgentSessionId::new(session_id),
             turn_id,
-            event.generation,
+            generation,
             request.request_id,
             hanafubuki_agent::ApprovalUserDecision::Deny,
         ) {
@@ -228,13 +237,9 @@ impl EventForwarder {
         }
     }
 
-    fn cancel(&self, session_id: u64, event: &AgentEvent) {
-        let Some(turn_id) = event.turn_id else {
-            return;
-        };
+    fn cancel(&self, session_id: u64, turn_id: AgentTurnId, generation: AgentGeneration) {
         let agent = self.agent.clone();
-        let generation = event.generation;
-        let session = hanafubuki_agent::AgentSessionId::new(session_id);
+        let session = AgentSessionId::new(session_id);
         // The cancel is asynchronous and `emit` must not block: it runs on
         // the thread that committed the event.
         tokio::spawn(async move {

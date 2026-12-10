@@ -526,6 +526,10 @@ path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
 reason = "An Agent on another machine reached over the app-server protocol, with its session ids renumbered into the interface's own space. Codex drives only its own in-process Agent."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/remote/ids.rs"
+reason = "Peer session id translation extracted from this project's original remote backend."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/remote/pump.rs"
 reason = "The peer's events into the interface's loop, with its session ids rewritten into this interface's space. Codex drives only its own in-process Agent, so it has no peer's events to rewrite."
 
