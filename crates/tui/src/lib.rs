@@ -80,3 +80,4 @@ pub use agent_bridge::backend::{
 pub use interface::{run, TuiEvents, TuiOptions, TuiResume};
 pub use update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 pub use update_prompt::{update_prompt, TuiUpdateChoice, TuiUpdatePrompt};
+pub use user_message::{ImageSource, MessageImage, UserMessage};

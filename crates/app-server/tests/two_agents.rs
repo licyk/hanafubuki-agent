@@ -551,3 +551,65 @@ async fn user_shell_commands_run_in_the_served_workspace_with_and_without_an_act
     shutdown_service(server.service).await;
     std::fs::remove_dir_all(cwd).unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chunked_image_is_stored_and_sent_by_the_served_session() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use hanafubuki_agent_app_server_protocol::{
+        images::{ImageDetail, ImageInput, IMAGE_CHUNK_BYTES},
+        method::METHOD_SESSION_PROMPT,
+        payload::{ContentBlock, SessionPromptParams, SessionPromptResult},
+    };
+    let server = served("server-upload", &["Received the image."]).await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let session = client.create_session(None, None).await.unwrap();
+    let mut png = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unwrap();
+    png.resize(IMAGE_CHUNK_BYTES + 1, 0);
+    let image = client
+        .upload_image(session, "from-clipboard.png", ImageDetail::Auto, &png)
+        .await
+        .unwrap();
+    assert_eq!(image.source_session_id, session);
+    assert_eq!((image.width, image.height), (1, 1));
+    let mut events = client.subscribe().unwrap();
+    let _: SessionPromptResult = client
+        .request(
+            METHOD_SESSION_PROMPT,
+            &SessionPromptParams {
+                session_id: session,
+                time_zone: None,
+                content_blocks: vec![
+                    ContentBlock::Text {
+                        text: "Describe this.".into(),
+                    },
+                    ContentBlock::Image {
+                        image: ImageInput::Attachment { attachment: image },
+                    },
+                ],
+            },
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if let RemoteEvent::SessionEvent { event, .. } = events.recv().await.unwrap() {
+                match event["kind"]["type"].as_str() {
+                    Some("turn_completed") => break,
+                    Some("turn_failed" | "turn_cancelled") => panic!("turn ended: {event}"),
+                    _ => {}
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(server
+        ._model
+        .requests()
+        .iter()
+        .any(|req| String::from_utf8_lossy(&req.body).contains("data:image/")));
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

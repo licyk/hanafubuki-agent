@@ -429,6 +429,7 @@ pub struct SessionEventsParams {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ContentBlock {
+    Image { image: crate::images::ImageInput },
     Text { text: String },
 }
 
@@ -456,6 +457,8 @@ pub struct SessionPromptResult {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSteerParams {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::images::ImageInput>,
     pub session_id: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnIdentity>,

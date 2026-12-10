@@ -12,8 +12,16 @@ use super::{
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(try_from = "String")]
 pub struct AgentAttachmentId(String);
+
+impl TryFrom<String> for AgentAttachmentId {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(value)
+    }
+}
 
 impl AgentAttachmentId {
     pub fn parse(value: String) -> Result<Self, String> {

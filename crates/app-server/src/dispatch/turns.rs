@@ -85,22 +85,22 @@ impl AppServer {
     pub(super) async fn prompt(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionPromptParams = decode(params)?;
         let session_id = self.known(params.session_id)?;
-        let text = params
-            .content_blocks
-            .iter()
-            .map(|block| match block {
-                ContentBlock::Text { text } => text.as_str(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
+        let mut text = Vec::new();
+        let mut images = Vec::new();
+        for block in params.content_blocks {
+            match block {
+                ContentBlock::Text { text: value } => text.push(value),
+                ContentBlock::Image { image } => images.push(super::images::input(image)?),
+            }
+        }
         let sink = self.sink();
         let accepted = self
             .agent
             .submit_turn_with_sink(
                 session_id,
                 AgentTurnRequest {
-                    text,
-                    images: Vec::new(),
+                    text: text.join("\n"),
+                    images,
                     skills: Vec::new(),
                     host: Default::default(),
                 },
@@ -130,7 +130,11 @@ impl AppServer {
                 generation,
                 hanafubuki_agent::AgentSteeringRequest {
                     text: params.text,
-                    images: Vec::new(),
+                    images: params
+                        .images
+                        .into_iter()
+                        .map(super::images::input)
+                        .collect::<Result<_, _>>()?,
                     host: Default::default(),
                 },
                 sink,

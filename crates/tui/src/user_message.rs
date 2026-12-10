@@ -13,24 +13,25 @@ use std::path::PathBuf;
 use hanafubuki_agent::{AgentImageAttachmentRef, DesktopAgentImageInput};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct UserMessage {
-    pub(crate) text: String,
-    pub(crate) images: Vec<MessageImage>,
+pub struct UserMessage {
+    pub text: String,
+    pub images: Vec<MessageImage>,
 }
 
 /// An image a message carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MessageImage {
-    pub(crate) source: ImageSource,
+pub struct MessageImage {
+    pub source: ImageSource,
     /// What the transcript calls it: its file's name.
-    pub(crate) name: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ImageSource {
+pub enum ImageSource {
     /// A file of the person's, attached where it is: a pasted path, or a
     /// file copied in a file manager. Never removed.
     File(PathBuf),
+    Workspace(PathBuf),
     /// A copy of a clipboard image in the run's directory
     /// (`clipboard::image_file::ImageDirectory`). Removed once its message
     /// reached the conversation or its placeholder was deleted, and with the
@@ -143,7 +144,9 @@ impl UserMessage {
             .iter()
             .map(|image| match &image.source {
                 ImageSource::Pasted(path) => path.is_file(),
-                ImageSource::File(_) | ImageSource::Attachment(_) => true,
+                ImageSource::Workspace(_) | ImageSource::File(_) | ImageSource::Attachment(_) => {
+                    true
+                }
             })
             .collect();
         if kept.iter().all(|kept| *kept) {
@@ -184,7 +187,9 @@ impl UserMessage {
             .map(|image| {
                 let (path, attachment) = match &image.source {
                     // Attached only when it is UTF-8 (`image_file::inspect`).
-                    ImageSource::File(path) | ImageSource::Pasted(path) => {
+                    ImageSource::Workspace(path)
+                    | ImageSource::File(path)
+                    | ImageSource::Pasted(path) => {
                         (Some(path.to_string_lossy().into_owned()), None)
                     }
                     ImageSource::Attachment(attachment) => (None, Some(attachment.clone())),

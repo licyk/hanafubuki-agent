@@ -15,6 +15,7 @@
 
 pub mod error;
 pub mod frame;
+pub mod images;
 pub mod method;
 pub mod payload;
 

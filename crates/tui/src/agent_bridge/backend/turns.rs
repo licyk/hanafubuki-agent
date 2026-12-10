@@ -1,10 +1,15 @@
 use super::{BackendFuture, Local, Remote};
+use crate::user_message::UserMessage;
 use hanafubuki_agent::{
     AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
     AgentTurnRequest,
 };
 use hanafubuki_agent_app_server_protocol::payload::{
     SessionPromptResult, SessionShellParams, TurnIdentity,
+};
+use hanafubuki_agent_app_server_protocol::{
+    method,
+    payload::{ContentBlock, SessionPromptParams, SessionSteerParams, SessionSteerResult},
 };
 use std::sync::Arc;
 
@@ -13,7 +18,7 @@ pub trait TurnBackend {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
-        input: AgentTurnRequest,
+        input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted>;
 
@@ -23,8 +28,7 @@ pub trait TurnBackend {
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
         generation: AgentGeneration,
-        text: String,
-        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, (u64, u64)>;
 
@@ -48,12 +52,18 @@ impl TurnBackend for Local {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
-        input: AgentTurnRequest,
+        input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
+            let request = AgentTurnRequest {
+                images: input.request_images(),
+                text: input.text,
+                skills: Vec::new(),
+                host: Default::default(),
+            };
             self.agent
-                .submit_turn_with_sink(session_id, input, sink)
+                .submit_turn_with_sink(session_id, request, sink)
                 .await
         })
     }
@@ -63,8 +73,7 @@ impl TurnBackend for Local {
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
         generation: AgentGeneration,
-        text: String,
-        images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, (u64, u64)> {
         Box::pin(async move {
@@ -74,8 +83,8 @@ impl TurnBackend for Local {
                     turn_id,
                     generation,
                     hanafubuki_agent::AgentSteeringRequest {
-                        text,
-                        images,
+                        images: input.request_images(),
+                        text: input.text,
                         host: Default::default(),
                     },
                     sink,
@@ -125,12 +134,30 @@ impl TurnBackend for Remote {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
-        input: hanafubuki_agent::AgentTurnRequest,
+        input: UserMessage,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         let peer = self.peer_of(session_id);
         Box::pin(async move {
-            let receipt = self.service.prompt(peer?, &input.text).await?;
+            let session = peer?;
+            let images = self.images(session, input.images).await?;
+            let mut content_blocks = vec![ContentBlock::Text { text: input.text }];
+            content_blocks.extend(
+                images
+                    .into_iter()
+                    .map(|image| ContentBlock::Image { image }),
+            );
+            let receipt: SessionPromptResult = self
+                .service
+                .request(
+                    method::METHOD_SESSION_PROMPT,
+                    &SessionPromptParams {
+                        session_id: session,
+                        content_blocks,
+                        time_zone: None,
+                    },
+                )
+                .await?;
             Ok(AgentTurnAccepted {
                 session_id,
                 turn_id: AgentTurnId::new(
@@ -149,8 +176,7 @@ impl TurnBackend for Remote {
         session_id: AgentSessionId,
         turn_id: AgentTurnId,
         generation: AgentGeneration,
-        text: String,
-        _images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
+        input: UserMessage,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, (u64, u64)> {
         let peer = self.peer_of(session_id);
@@ -158,7 +184,23 @@ impl TurnBackend for Remote {
             turn_id: turn_id.to_string(),
             generation: generation.value(),
         };
-        Box::pin(async move { self.service.steer_turn(peer?, &text, Some(turn)).await })
+        Box::pin(async move {
+            let session_id = peer?;
+            let images = self.images(session_id, input.images).await?;
+            let result: SessionSteerResult = self
+                .service
+                .request(
+                    method::METHOD_SESSION_STEER,
+                    &SessionSteerParams {
+                        session_id,
+                        turn: Some(turn),
+                        text: input.text,
+                        images,
+                    },
+                )
+                .await?;
+            Ok((result.sequence, result.revision))
+        })
     }
 
     fn cancel_turn(

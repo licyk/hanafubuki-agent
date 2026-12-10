@@ -290,7 +290,10 @@ impl ChatComposer {
             let start = range.start;
             self.textarea.replace_range(range, "");
             self.textarea.set_cursor(start);
-            self.attach_image(crate::clipboard::image_file::file_image(file));
+            self.attach_image(crate::user_message::MessageImage {
+                source: crate::user_message::ImageSource::Workspace(file.to_owned()),
+                name: crate::clipboard::image_file::file_name(file),
+            });
             self.completion_separator();
             return;
         }

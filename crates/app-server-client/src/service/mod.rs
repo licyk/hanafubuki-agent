@@ -1,5 +1,6 @@
 //! A client connection to the Agent application protocol.
 
+mod images;
 mod manage;
 mod session;
 
@@ -343,6 +344,7 @@ impl RemoteAgentService {
         let (shared, writer) = self.handle()?;
         let params = serde_json::to_value(
             hanafubuki_agent_app_server_protocol::payload::SessionSteerParams {
+                images: Vec::new(),
                 session_id,
                 text: text.into(),
                 turn,

@@ -25,6 +25,7 @@ use std::future::Future;
 
 mod files;
 mod ids;
+mod images;
 mod pump;
 pub(crate) use pump::forward;
 

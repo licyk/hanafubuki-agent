@@ -5,6 +5,7 @@
 //! the loop keeps reading, so the client's answer arrives while the turn
 //! waits rather than after it.
 
+mod images;
 mod manage;
 mod sessions;
 mod turns;
@@ -46,6 +47,7 @@ pub struct AppServerOptions {
 pub struct AppServer {
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
+    uploads: images::Uploads,
     capabilities: ClientCapabilities,
     /// The carrier's sender, set when the connection is served: frames must
     /// leave by the carrier, so the server does not take one before it.
@@ -97,6 +99,7 @@ impl AppServer {
         Self {
             agent,
             options,
+            uploads: Default::default(),
             capabilities: ClientCapabilities::default(),
             outbound: None,
             stop: false,
@@ -186,6 +189,12 @@ impl AppServer {
         };
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
+            method::METHOD_SESSION_IMAGE_CHUNK => {
+                let chunk: hanafubuki_agent_app_server_protocol::images::ImageChunk =
+                    decode(params)?;
+                let session = self.known(chunk.session_id)?;
+                to_value(self.uploads.append(&self.agent, session, chunk)?)
+            }
             method::METHOD_SESSION_CREATE => self.create_session(params).await,
             method::METHOD_SESSION_PROMPT => self.prompt(params).await,
             method::METHOD_SESSION_STEER => self.steer(params).await,

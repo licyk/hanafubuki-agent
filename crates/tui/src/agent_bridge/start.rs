@@ -5,7 +5,7 @@
 //! own copy: once the turn is accepted, the clipboard images' copies are
 //! removed.
 
-use hanafubuki_agent::{AgentSessionId, AgentTurnRequest};
+use hanafubuki_agent::AgentSessionId;
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
@@ -26,13 +26,7 @@ impl AgentBridge {
         self.agent.runtime().handle().spawn(async move {
             let accepted = match start {
                 Start::Message(message) => {
-                    let request = AgentTurnRequest {
-                        text: message.text.clone(),
-                        images: message.request_images(),
-                        skills: Vec::new(),
-                        host: Default::default(),
-                    };
-                    let accepted = backend.submit_turn(session_id, request, sink).await;
+                    let accepted = backend.submit_turn(session_id, message.clone(), sink).await;
                     if accepted.is_ok() {
                         message.remove_pasted_files();
                     }

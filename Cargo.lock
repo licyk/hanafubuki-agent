@@ -2141,6 +2141,7 @@ dependencies = [
 name = "hanafubuki-agent-app-server-client"
 version = "0.19.3"
 dependencies = [
+ "base64 0.23.1",
  "futures-util",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-foundation",

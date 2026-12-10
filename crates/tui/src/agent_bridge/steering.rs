@@ -39,16 +39,12 @@ impl AgentBridge {
         let sink = self.sink();
         let backend = self.backend.clone();
         self.spawn(move |_agent| async move {
-            // The images a message carries are this machine's files; a peer
-            // takes the text, so only the text is steered to one.
-            let images = message.request_images();
             let accepted = backend
                 .steer_turn(
                     turn.session_id,
                     turn.turn_id,
                     turn.generation,
-                    message.text,
-                    images,
+                    message,
                     sink,
                 )
                 .await;
