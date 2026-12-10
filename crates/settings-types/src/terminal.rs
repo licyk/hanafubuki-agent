@@ -24,6 +24,8 @@ pub struct AgentTuiPreferences {
     pub resume_cwd: Option<AgentResumeCwd>,
     /// The conversation shown as the plain text it was made from.
     pub raw_output: bool,
+    pub group_tool_calls: bool,
+    pub collapse_turn_details: bool,
     /// The syntax highlighting theme: a bundled theme's name, or a custom
     /// `<name>.tmTheme` in the data directory's `themes/`; `None` for the
     /// default.
@@ -118,6 +120,8 @@ impl Default for AgentTuiPreferences {
             agents_grouping: AgentAgentsGrouping::Project,
             resume_cwd: None,
             raw_output: false,
+            group_tool_calls: false,
+            collapse_turn_details: true,
             theme: None,
             welcome_enabled: true,
             welcome_theme: AgentWelcomeTheme::Random,

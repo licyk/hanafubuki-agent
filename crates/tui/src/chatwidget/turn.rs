@@ -10,7 +10,7 @@ use hanafubuki_agent_session_types::{AgentReasoningId, AgentToolCallDisplay};
 use super::input_queue::Ending;
 use super::ChatWidget;
 use crate::agent_bridge::{TurnEnd, TurnUpdate, Warning, WarningSource};
-use crate::history_cell::{self, LiveCell, ThinkingCell, ToolCallCell, ToolGroup};
+use crate::history_cell::{self, LiveCell, ThinkingCell, ToolCallCell};
 use crate::status_indicator_widget::StatusIndicatorWidget;
 
 const WORKING: &str = "Working";
@@ -253,11 +253,13 @@ impl ChatWidget {
             .then(|| self.live_patch_preview.take())
             .flatten();
         self.restore_working_status();
-        let group = ToolGroup::for_name(&name);
-        let mut call = history_cell::new_tool_call(call_id.clone(), name, subject);
+
+        let mut call = history_cell::new_tool_call(call_id.clone(), name, subject)
+            .with_grouping(self.preferences.group_tool_calls);
         if user_shell {
             call = call.typed_by_user();
         }
+        let group = call.group();
         if let Some((_, entry)) = taken {
             let cell = LiveCell::new(call);
             entry.update(|preview| preview.take_over(cell.clone()));

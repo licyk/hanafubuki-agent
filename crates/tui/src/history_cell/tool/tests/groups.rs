@@ -108,3 +108,40 @@ fn an_interrupted_skill_group_stops_animating_and_marks_unfinished_calls() {
     assert!(shown.contains("Enable skill user:rust (failed)"));
     assert_eq!(cell.transcript_animation_tick(), None);
 }
+
+#[test]
+fn compact_groups_keep_commands_readable_and_mutations_independent() {
+    let mut first = crate::history_cell::new_tool_call(
+        "1".into(),
+        "exec_command".into(),
+        Some("echo first".into()),
+    )
+    .with_grouping(true);
+    let second = crate::history_cell::new_tool_call(
+        "2".into(),
+        "exec_command".into(),
+        Some("echo second".into()),
+    )
+    .with_grouping(true);
+    assert_eq!(first.group(), second.group());
+    first.join(second);
+    let summary = first.display_lines(80);
+    assert_eq!(summary.len(), 1);
+    assert!(summary[0].to_string().contains("2"));
+    let full = first
+        .transcript_lines(80)
+        .into_iter()
+        .map(|l| l.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(full.contains("echo first") && full.contains("echo second"));
+    for standalone in [
+        "apply_patch",
+        "delete_path",
+        "enable_skill",
+        "request_user_input",
+        "mcp__custom__run",
+    ] {
+        assert_eq!(ToolGroup::compact_category(standalone), None);
+    }
+}

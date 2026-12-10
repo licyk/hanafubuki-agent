@@ -130,6 +130,9 @@ impl ChatWidget {
         let mut tool_group: Option<ToolCallCell> = None;
         for item in items {
             let group = match &item {
+                ReplayedItem::Tool { name, .. } if self.preferences.group_tool_calls => {
+                    ToolGroup::compact_category(name)
+                }
                 ReplayedItem::Tool { name, .. } => ToolGroup::for_name(name),
                 _ => None,
             };
@@ -185,7 +188,8 @@ impl ChatWidget {
                     is_error,
                     display,
                 } => {
-                    let mut cell = history_cell::new_tool_call(call_id.clone(), name, subject);
+                    let mut cell = history_cell::new_tool_call(call_id.clone(), name, subject)
+                        .with_grouping(self.preferences.group_tool_calls);
                     cell.complete(&call_id, is_error);
                     cell.show(
                         &call_id,

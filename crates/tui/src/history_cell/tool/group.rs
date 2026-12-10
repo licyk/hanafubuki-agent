@@ -14,6 +14,8 @@ use crate::render::line_utils::prefix_lines;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToolGroup {
     Exploration,
+    Commands,
+    Pages,
     Images,
     Skills,
     Mcp,
@@ -58,8 +60,31 @@ impl ToolGroup {
         }
     }
 
+    pub(crate) fn compact_category(name: &str) -> Option<Self> {
+        match name {
+            "exec_command" => Some(Self::Commands),
+            "fetch_web_page" => Some(Self::Pages),
+            "enable_skill"
+            | "disable_skill"
+            | "create_goal"
+            | "update_goal"
+            | "memories__add_ad_hoc_note"
+            | "new_context"
+            | "absorb"
+            | "acp_rule"
+            | "request_user_input"
+            | "request_user_input_async" => None,
+            name if name.starts_with("mcp__") => None,
+            name => Self::for_name(name),
+        }
+    }
+
     fn title(self, running: bool, count: usize) -> &'static str {
         match (self, running) {
+            (Self::Commands, true) => "Running commands",
+            (Self::Commands, false) => "Ran commands",
+            (Self::Pages, true) => "Fetching pages",
+            (Self::Pages, false) => "Fetched pages",
             (Self::Exploration, true) => "Exploring",
             (Self::Exploration, false) => "Explored",
             (Self::Images, true) if count == 1 => "Viewing image",
@@ -90,6 +115,31 @@ impl ToolGroup {
     }
 }
 
+pub(super) fn summary(group: ToolGroup, calls: &[ToolCall]) -> Line<'static> {
+    let running = calls.iter().filter(|c| c.is_running()).count();
+    let errors = calls.iter().filter(|c| failed(c)).count();
+    let mut spans = vec![
+        calls[0].bullet(errors > 0),
+        " ".into(),
+        group.title(running > 0, calls.len()).bold(),
+        format!(" · {}", calls.len()).into(),
+    ];
+    if let Some(subject) = calls
+        .first()
+        .and_then(|c| c.subject.as_deref())
+        .and_then(|s| s.lines().next())
+    {
+        spans.push(format!(" · {subject}").dim());
+    }
+    if running > 0 {
+        spans.push(format!(" · {running} running").dim())
+    }
+    if errors > 0 {
+        spans.push(format!(" · {errors} failed").red())
+    }
+    Line::from(spans)
+}
+
 pub(super) fn lines(
     group: ToolGroup,
     calls: &[ToolCall],
@@ -117,7 +167,7 @@ pub(super) fn lines(
     frame(bullet, title, None, body, width)
 }
 
-fn failed(call: &ToolCall) -> bool {
+pub(super) fn failed(call: &ToolCall) -> bool {
     call.outcome.as_ref().is_some_and(|outcome| {
         outcome.is_error
             || matches!(outcome.display.as_ref(),

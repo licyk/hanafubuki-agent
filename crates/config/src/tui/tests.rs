@@ -27,6 +27,8 @@ fn missing_preferences_are_the_defaults() {
             scrollback_mouse: AgentScrollbackMouse::Tail,
             agents_grouping: AgentAgentsGrouping::Project,
             resume_cwd: None,
+            group_tool_calls: false,
+            collapse_turn_details: true,
             welcome_enabled: true,
             welcome_theme: crate::AgentWelcomeTheme::Random,
             raw_output: false,
@@ -62,7 +64,7 @@ fn missing_preferences_are_the_defaults() {
 fn each_key_decodes_on_its_own_and_unknown_keys_are_ignored() {
     let (root, config) = config_with(
         "[tui]\nfullscreenTranscript = false\nalternateScreen = \"sometimes\"\n\
-         scrollbackMouse = \"off\"\nagentsGrouping = \"model\"\nrawOutput = true\nkeymap = \"later\"\ntheme = \"nord\"\n\
+         groupToolCalls = true\ncollapseTurnDetails = false\nscrollbackMouse = \"off\"\nagentsGrouping = \"model\"\nrawOutput = true\nkeymap = \"later\"\ntheme = \"nord\"\n\
          statusLine = [\"model\", 3]\nstatusLineColors = false\n\
          terminalTitle = [\"app-name\", \"unknown-item\"]\ncheckForUpdates = false\n\
          [tui.rendering]\ntables = false\nlists = \"no\"\nmath = false\nmermaid = false\nunknown = false\n",
@@ -75,6 +77,8 @@ fn each_key_decodes_on_its_own_and_unknown_keys_are_ignored() {
             scrollback_mouse: AgentScrollbackMouse::Off,
             agents_grouping: AgentAgentsGrouping::Model,
             resume_cwd: None,
+            group_tool_calls: true,
+            collapse_turn_details: false,
             welcome_enabled: true,
             welcome_theme: crate::AgentWelcomeTheme::Random,
             raw_output: true,

@@ -68,6 +68,7 @@ const CLOCK_COLUMNS: usize = 14;
 #[derive(Debug)]
 pub(crate) struct ToolCallCell {
     calls: Vec<ToolCall>,
+    compact: bool,
 }
 
 #[derive(Debug)]
@@ -100,6 +101,7 @@ pub(crate) fn new_tool_call(
     subject: Option<String>,
 ) -> ToolCallCell {
     ToolCallCell {
+        compact: false,
         calls: vec![ToolCall {
             call_id,
             name,
@@ -134,10 +136,20 @@ impl ToolCallCell {
         }
     }
 
+    pub(crate) fn with_grouping(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
     pub(crate) fn group(&self) -> Option<ToolGroup> {
-        self.calls
-            .first()
-            .and_then(|call| ToolGroup::for_name(&call.name))
+        let call = self.calls.first()?;
+        if call.by_user {
+            None
+        } else if self.compact {
+            ToolGroup::compact_category(&call.name)
+        } else {
+            ToolGroup::for_name(&call.name)
+        }
     }
 
     /// The entry of a command the person typed (`!command`).
@@ -276,6 +288,17 @@ impl ToolCallCell {
                 plan.compact_lines(width)
             };
         }
+        if self.compact && !extent.expanded {
+            if let Some(group) = self.group() {
+                let line = group::summary(group, &self.calls);
+                return vec![
+                    crate::line_truncation::truncate_line_with_ellipsis_if_overflow(
+                        line,
+                        width as usize,
+                    ),
+                ];
+            }
+        }
         match &self.calls[..] {
             [call] if matches!(self.group(), None | Some(ToolGroup::Exploration)) => {
                 let view = call.view(extent);
@@ -318,6 +341,9 @@ impl HistoryCell for ToolCallCell {
     }
 
     fn activity_disclosure(&self, width: u16) -> Option<ActivityDisclosure> {
+        if self.compact && self.group().is_some() {
+            return Some(ActivityDisclosure::Generic);
+        }
         if let Some(plan) = self.plan() {
             return plan.activity_disclosure(width);
         }

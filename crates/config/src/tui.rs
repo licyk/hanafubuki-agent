@@ -186,6 +186,8 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The directory a resumed session works in; unset, asked when the two differ",
             ),
+            described(SettingSpec::new("tui.groupToolCalls","Group tool calls",SettingKind::Boolean),"Summarize consecutive reads, searches and commands in one row"),
+            described(SettingSpec::new("tui.collapseTurnDetails","Collapse tools at final answer",SettingKind::Boolean),"Fold the turn's completed tools when the final answer is ready"),
             described(
                 SettingSpec::new("tui.rawOutput", "Raw output", SettingKind::Boolean),
                 "The conversation shown as the plain text it was made from",
