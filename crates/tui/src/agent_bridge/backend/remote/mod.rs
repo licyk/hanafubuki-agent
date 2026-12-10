@@ -76,7 +76,7 @@ impl Remote {
             let mut snapshot: AgentSessionRuntimeSnapshot =
                 serde_json::from_value(call(service, peer).await?)
                     .map_err(|error| error.to_string())?;
-            snapshot.id = session.id;
+            self.map_snapshot(&mut snapshot);
             Ok(snapshot)
         })
     }
@@ -120,12 +120,11 @@ impl AgentBackend for Remote {
         };
         Box::pin(async move {
             let peer = self.service.create_session(mode, role.as_deref()).await?;
-            let local = self.local_id(peer);
             // The interface reads the session it made to fill its header, so
             // the peer's summary is read back rather than guessed.
             let snapshot = self.service.snapshot(peer).await?;
             let mut snapshot: AgentSessionRuntimeSnapshot = decode(snapshot)?;
-            snapshot.id = local;
+            self.map_snapshot(&mut snapshot);
             Ok(snapshot)
         })
     }
@@ -173,7 +172,11 @@ impl AgentBackend for Remote {
             let mut request = serde_json::to_value(request).map_err(|error| error.to_string())?;
             request["sessionId"] = serde_json::json!(peer?);
             let page = self.service.transcript_page(request).await?;
-            decode(page)
+            let mut page: hanafubuki_agent::AgentTranscriptPage = decode(page)?;
+            for item in &mut page.items {
+                item.source_session_id = self.local_id(item.source_session_id.value());
+            }
+            Ok(page)
         })
     }
 
@@ -205,7 +208,7 @@ impl AgentBackend for Remote {
             let renamed = self.service.rename_session(request).await?;
             let mut snapshot: hanafubuki_agent::AgentSessionRuntimeSnapshot = decode(renamed)?;
             if peer.is_some() {
-                snapshot.id = local;
+                self.map_snapshot(&mut snapshot);
             }
             Ok(snapshot)
         })
@@ -569,7 +572,7 @@ impl AgentBackend for Remote {
             // resumes one by its own id: the ids are handed out here, so
             // picking one of the peer's sessions is something it can act on.
             for summary in &mut page.sessions {
-                summary.session_id = self.local_id(summary.session_id.value());
+                self.map_summary(summary);
             }
             Ok(page)
         })
@@ -583,7 +586,12 @@ impl AgentBackend for Remote {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
             let after = after.map(|after| after.value());
-            decode(service.events(peer?, after).await?)
+            let mut batch: hanafubuki_agent::AgentEventBatch =
+                decode(service.events(peer?, after).await?)?;
+            for event in &mut batch.events {
+                event.session_id = self.local_id(event.session_id.value());
+            }
+            Ok(batch)
         })
     }
 
@@ -594,7 +602,7 @@ impl AgentBackend for Remote {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
             let mut snapshot: AgentSessionRuntimeSnapshot = decode(service.snapshot(peer?).await?)?;
-            snapshot.id = session_id;
+            self.map_snapshot(&mut snapshot);
             Ok(snapshot)
         })
     }

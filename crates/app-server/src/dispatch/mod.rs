@@ -11,6 +11,7 @@ mod manage;
 mod queries;
 mod session_settings;
 mod sessions;
+mod side;
 mod transcript;
 mod turns;
 
@@ -176,6 +177,7 @@ impl AppServer {
             method::METHOD_BACKGROUND_CONTROL => self.control_task(id.clone(), params),
             method::METHOD_BACKGROUND_STOP_TERMINALS => self.stop_terminals(id.clone(), params),
             method::METHOD_SESSION_SHELL => self.shell(id.clone(), params),
+            method::METHOD_SIDE_CLOSE => self.side_close(id.clone(), params),
             method::METHOD_SESSION_RECAP => self.recap(id.clone(), params),
             method::METHOD_SESSION_EXPORT_FILE => self.export_file(id.clone(), params),
             method::METHOD_SESSION_COMPACT => self.compact(id.clone(), params),
@@ -229,6 +231,9 @@ impl AppServer {
             | method::METHOD_SESSION_COMPRESSION => {
                 self.read_transcript_command(method, params).await
             }
+            method::METHOD_SIDE_CREATE => self.side_create(params),
+            method::METHOD_SIDE_LIST => self.side_list(params),
+            method::METHOD_SIDE_PROMPT => self.side_prompt(params),
             method::METHOD_SESSION_CREATE => self.create_session(params).await,
             method::METHOD_SESSION_PROMPT => self.prompt(params).await,
             method::METHOD_SESSION_STEER => self.steer(params).await,

@@ -61,6 +61,51 @@ impl AgentApplicationService {
         self.driver.children(parent, AgentSessionOrigin::Side)
     }
 
+    /// Most recent input written by this side chat. Inherited parent history stays hidden.
+    pub fn side_prompt(
+        &self,
+        parent: AgentSessionId,
+        side: AgentSessionId,
+    ) -> Result<Option<(String, bool)>, AgentError> {
+        let session = self.snapshot(side)?;
+        if session.origin != Some(AgentSessionOrigin::Side)
+            || session.parent_session_id != Some(parent)
+        {
+            return Err(AgentError::InvalidInput(
+                "the side chat belongs to another conversation".into(),
+            ));
+        }
+        let mut request = crate::AgentTranscriptPageRequest {
+            session_id: side,
+            page_size: 64,
+            cursor: None,
+            direction: crate::AgentHistorySortDirection::Descending,
+            through_revision: None,
+        };
+        loop {
+            let page = self.read_transcript_page(request.clone())?;
+            for item in page.items {
+                if item.source_session_id != side {
+                    return Ok(None);
+                }
+                match item.content {
+                    crate::ConversationItem::UserMessage { text, images }
+                    | crate::ConversationItem::SteeringMessage { text, images, .. }
+                        if !text.trim().is_empty() || !images.is_empty() =>
+                    {
+                        return Ok(Some((text, !images.is_empty())))
+                    }
+                    _ => {}
+                }
+            }
+            let Some(cursor) = page.older_cursor else {
+                return Ok(None);
+            };
+            request.cursor = Some(cursor);
+            request.through_revision = Some(page.through_revision);
+        }
+    }
+
     /// Interrupts the side chat and stops its terminals. A temporary chat is
     /// dropped; a saved chat keeps its history.
     pub async fn close_side_conversation(&self, side: AgentSessionId) -> Result<(), AgentError> {

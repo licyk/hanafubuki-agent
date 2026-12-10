@@ -16,6 +16,8 @@ mod workspace;
 pub use workspace::WorkspaceBackend;
 mod transcript;
 pub use transcript::TranscriptBackend;
+mod side;
+pub use side::SideBackend;
 mod local;
 mod review;
 pub use review::ReviewBackend;
@@ -108,7 +110,8 @@ pub(crate) fn contribution_result(
 
 /// What the interface asks of whichever Agent it drives.
 pub trait AgentBackend:
-    TranscriptBackend
+    SideBackend
+    + TranscriptBackend
     + WorkspaceBackend
     + BackgroundBackend
     + ReviewBackend

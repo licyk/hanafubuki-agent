@@ -38,6 +38,32 @@ impl Remote {
             .ok_or_else(|| format!("session {session_id} is not on the peer"))
     }
 
+    pub(in crate::agent_bridge::backend) fn map_snapshot(
+        &self,
+        snapshot: &mut hanafubuki_agent::AgentSessionRuntimeSnapshot,
+    ) {
+        snapshot.id = self.local_id(snapshot.id.value());
+        snapshot.parent_session_id = snapshot
+            .parent_session_id
+            .map(|id| self.local_id(id.value()));
+        snapshot.forked_from_session_id = snapshot
+            .forked_from_session_id
+            .map(|id| self.local_id(id.value()));
+    }
+
+    pub(in crate::agent_bridge::backend) fn map_summary(
+        &self,
+        summary: &mut hanafubuki_agent::AgentSessionSummary,
+    ) {
+        summary.session_id = self.local_id(summary.session_id.value());
+        summary.parent_session_id = summary
+            .parent_session_id
+            .map(|id| self.local_id(id.value()));
+        summary.forked_from_session_id = summary
+            .forked_from_session_id
+            .map(|id| self.local_id(id.value()));
+    }
+
     /// This interface's id for `peer`, handing one out the first time.
     pub(in crate::agent_bridge::backend) fn local_id(&self, peer: u64) -> AgentSessionId {
         let mut ids = self.ids.lock();

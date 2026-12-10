@@ -641,6 +641,25 @@ pub struct SessionExportFileParams {
     pub path: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideCreateParams {
+    pub session_id: u64,
+    pub saved: bool,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideCloseParams {
+    pub session_id: u64,
+    pub archive: bool,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidePromptParams {
+    pub session_id: u64,
+    pub side_id: u64,
+}
+
 /// `review/start`: the session the review reports into, and what it reviews.
 /// The target is the Agent's own type, carried as it writes itself so a new
 /// kind of target needs no protocol change.

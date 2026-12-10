@@ -91,13 +91,17 @@ impl AgentBridge {
     /// A bridge over the same Agent with no session, whose replies and
     /// events go through `app_event_tx`.
     pub(crate) fn companion(&self, app_event_tx: AppEventSender) -> AgentBridge {
-        AgentBridge::new(
+        let mut companion = AgentBridge::with_backend(
             self.runtime.clone(),
             self.agent.clone(),
             self.model.clone(),
             self.role.clone(),
             app_event_tx,
-        )
+            self.backend.clone(),
+        );
+        companion.peer_approvals = self.peer_approvals.clone();
+        companion.peer_questions = self.peer_questions.clone();
+        companion
     }
 
     /// Opens the session's side conversation (or finds the open one) on a
@@ -108,18 +112,12 @@ impl AgentBridge {
             return Err(SIDE_DURING_REVIEW.to_string());
         }
         let parent = self.session_id.ok_or(SIDE_NEEDS_A_TURN)?;
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        std::thread::spawn(move || {
-            let opened = agent
-                .create_side_conversation(
-                    parent,
-                    if saved {
-                        hanafubuki_agent::AgentSessionPersistence::Durable
-                    } else {
-                        hanafubuki_agent::AgentSessionPersistence::Ephemeral
-                    },
-                )
+        self.spawn(move |_| async move {
+            let opened = backend
+                .open_side(parent, saved)
+                .await
                 .map(|snapshot| OpenedSide {
                     parent,
                     saved,
@@ -135,12 +133,12 @@ impl AgentBridge {
                         older: None,
                         setup_needed: SetupNeeded::default(),
                     },
-                })
-                .map_err(side_error);
+                });
             app_event_tx.send(AppEvent::Workspace(WorkspaceEvent::SideOpened {
                 opened: opened.map(Box::new),
                 message,
             }));
+            Ok(None)
         });
         Ok(())
     }
@@ -149,22 +147,12 @@ impl AgentBridge {
     /// is dropped.
     pub(crate) fn close_side(&self, side: AgentSessionId, archive: bool) {
         let app_event_tx = self.app_event_tx.clone();
-        let agent = self.agent.clone();
-        self.agent.runtime().handle().spawn(async move {
-            let closed = async {
-                agent.close_side_conversation(side).await?;
-                if archive {
-                    tokio::task::spawn_blocking(move || {
-                        let current = agent.snapshot(side)?;
-                        agent.archive_session(side, current.generation, current.revision)
-                    })
-                    .await
-                    .map_err(|error| AgentError::Persistence(error.to_string()))??;
-                }
-                Ok::<_, AgentError>(())
-            }
-            .await
-            .map_err(|error| format!("the side conversation was not closed: {error}"));
+        let backend = self.backend.clone();
+        self.spawn(move |_| async move {
+            let closed = backend
+                .close_side(side, archive)
+                .await
+                .map_err(|e| format!("the side conversation was not closed: {e}"));
             app_event_tx
                 .untagged()
                 .send(AppEvent::Workspace(WorkspaceEvent::SideClosed {
@@ -172,6 +160,7 @@ impl AgentBridge {
                     archive,
                     closed,
                 }));
+            Ok(None)
         });
     }
 
@@ -185,12 +174,13 @@ impl AgentBridge {
         if snapshot.origin == Some(AgentSessionOrigin::Side) {
             return Err("a side conversation is opened with /side".to_string());
         }
-        let parent_title = self
-            .agent
-            .snapshot(parent)
-            .ok()
-            .and_then(|parent| parent.title)
-            .map_or_else(|| parent.to_string(), |title| title.value);
+        let reader = self.backend.clone();
+        let parent_title = super::workspace::block_on_backend(&self.agent, move || async move {
+            reader.read_snapshot(parent).await
+        })
+        .ok()
+        .and_then(|parent| parent.title)
+        .map_or_else(|| parent.to_string(), |title| title.value);
         let clocks = snapshot
             .turn
             .as_ref()
@@ -279,7 +269,7 @@ impl AgentBridge {
     }
 }
 
-fn side_error(error: AgentError) -> String {
+pub(super) fn side_error(error: AgentError) -> String {
     match error {
         AgentError::InvalidInput(message) if message.contains("no turn yet") => {
             SIDE_NEEDS_A_TURN.to_string()

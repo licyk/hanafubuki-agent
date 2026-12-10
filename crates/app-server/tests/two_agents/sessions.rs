@@ -239,3 +239,90 @@ async fn export_and_copy_read_the_server_history_and_publish_files_without_repla
     shutdown_service(server.service).await;
     std::fs::remove_dir_all(workspace.app_data_dir).unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_side_chat_reopens_on_the_server_and_keeps_its_own_prompt() {
+    use hanafubuki_agent::{AgentSessionRuntimeSnapshot, AgentSessionSummary};
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{SessionIdParams, SideCloseParams, SideCreateParams, SidePromptParams},
+    };
+    let server = served("saved-side", &["Parent answer.", "Side answer."]).await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let root = first.create_session(None, None).await.unwrap();
+    drive(&first, root, "Parent task").await;
+    let side: AgentSessionRuntimeSnapshot = first
+        .request(
+            method::METHOD_SIDE_CREATE,
+            &SideCreateParams {
+                session_id: root,
+                saved: true,
+            },
+        )
+        .await
+        .unwrap();
+    let side_id = side.id.value();
+    let params = SidePromptParams {
+        session_id: root,
+        side_id,
+    };
+    assert!(first
+        .request::<_, Option<(String, bool)>>(method::METHOD_SIDE_PROMPT, &params)
+        .await
+        .unwrap()
+        .is_none());
+    drive(&first, side_id, "Side question").await;
+    first.disconnect();
+    let second = client(server.address);
+    second.connect().await.unwrap();
+    second.resume(root).await.unwrap();
+    let rows: Vec<AgentSessionSummary> = second
+        .request(
+            method::METHOD_SIDE_LIST,
+            &SessionIdParams { session_id: root },
+        )
+        .await
+        .unwrap();
+    assert_eq!(rows[0].session_id, side.id);
+    assert_eq!(
+        second
+            .request::<_, Option<(String, bool)>>(method::METHOD_SIDE_PROMPT, &params)
+            .await
+            .unwrap(),
+        Some(("Side question".into(), false))
+    );
+    let other = second.create_session(None, None).await.unwrap();
+    assert!(second
+        .request::<_, Option<(String, bool)>>(
+            method::METHOD_SIDE_PROMPT,
+            &SidePromptParams {
+                session_id: other,
+                side_id
+            }
+        )
+        .await
+        .is_err());
+    second.resume(side_id).await.unwrap();
+    second
+        .request::<_, ()>(
+            method::METHOD_SIDE_CLOSE,
+            &SideCloseParams {
+                session_id: side_id,
+                archive: true,
+            },
+        )
+        .await
+        .unwrap();
+    let rows: Vec<AgentSessionSummary> = second
+        .request(
+            method::METHOD_SIDE_LIST,
+            &SessionIdParams { session_id: root },
+        )
+        .await
+        .unwrap();
+    assert!(rows.is_empty());
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

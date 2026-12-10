@@ -203,7 +203,7 @@ impl App {
         event: AppEvent,
     ) -> bool {
         let event = match event {
-            AppEvent::Peer(source, inner) if self.bridge.drives(&source) => *inner,
+            AppEvent::Peer(source, inner) if self.bridge.drives(&source) => self.peer_event(*inner),
             AppEvent::Peer(..) => return true,
             other => other,
         };

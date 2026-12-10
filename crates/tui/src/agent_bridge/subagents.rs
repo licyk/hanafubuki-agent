@@ -21,8 +21,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent::{
-    AgentEventKind, AgentEventSequence, AgentHandle, AgentSessionId, AgentSubagentState,
-    AgentSubagentStatus, AgentTurnAccepted, AgentTurnId, ModelReasoningEffort,
+    AgentEventKind, AgentEventSequence, AgentSessionId, AgentSubagentState, AgentSubagentStatus,
+    AgentTurnAccepted, AgentTurnId, ModelReasoningEffort,
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
@@ -79,27 +79,20 @@ impl AgentBridge {
     }
 
     pub(crate) fn list_sidebar_sessions(&self, parent: AgentSessionId) {
-        let agent = self.agent.clone();
         let backend = self.backend.clone();
         let sender = self.app_event_tx.untagged();
         self.agent.runtime().handle().spawn(async move {
-            let for_history = agent.clone();
-            let saved =
-                tokio::task::spawn_blocking(move || for_history.saved_side_conversations(parent))
-                    .await
-                    .map_err(|err| err.to_string())
-                    .and_then(|result| result.map_err(|err| err.to_string()))
-                    .map(|chats| {
-                        chats
-                            .into_iter()
-                            .map(|chat| {
-                                (
-                                    chat.session_id,
-                                    chat.title.map_or_else(String::new, |title| title.value),
-                                )
-                            })
-                            .collect()
-                    });
+            let saved = backend.saved_side_chats(parent).await.map(|chats| {
+                chats
+                    .into_iter()
+                    .map(|chat| {
+                        (
+                            chat.session_id,
+                            chat.title.map_or_else(String::new, |title| title.value),
+                        )
+                    })
+                    .collect()
+            });
             let agents = navigation_agents(&*backend, parent)
                 .await
                 .map(|agents| agents.into_iter().skip(1).collect())
@@ -174,9 +167,11 @@ impl AgentBridge {
     ) -> Option<TurnUpdate> {
         let stop = Arc::new(AtomicBool::new(false));
         self.following = Some(Following(stop.clone()));
-        let agent = self.agent.clone();
+        let backend = self.backend.clone();
         let app_event_tx = self.app_event_tx.clone();
-        std::thread::spawn(move || run_follow(&agent, session_id, after, &stop, &app_event_tx));
+        self.agent.runtime().handle().spawn(async move {
+            run_follow(backend.as_ref(), session_id, after, &stop, &app_event_tx).await
+        });
         let turn = running?;
         self.turn = Some(turn);
         self.turn_running = true;
@@ -206,22 +201,22 @@ fn subagents_error(error: String) -> String {
     error
 }
 
-fn run_follow(
-    agent: &AgentHandle,
+async fn run_follow(
+    backend: &dyn super::backend::AgentBackend,
     session_id: AgentSessionId,
     mut after: Option<AgentEventSequence>,
     stop: &AtomicBool,
     app_event_tx: &AppEventSender,
 ) {
     while !stop.load(Ordering::Acquire) {
-        let Ok(batch) = agent.events_since(session_id, after) else {
+        let Ok(batch) = backend.events_since(session_id, after).await else {
             return;
         };
         for event in batch.events {
             after = Some(event.sequence);
             app_event_tx.send(AppEvent::Agent(Box::new(event)));
         }
-        std::thread::sleep(FOLLOW_INTERVAL);
+        tokio::time::sleep(FOLLOW_INTERVAL).await;
     }
 }
 

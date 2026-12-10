@@ -563,19 +563,6 @@ impl AgentBridge {
 }
 
 // Side chats show their own exchange; the model also reads their inherited history.
-pub(super) fn keep_side_history(
-    page: &mut hanafubuki_agent::AgentTranscriptPage,
-    id: AgentSessionId,
-) {
-    if let Some(boundary) = page
-        .items
-        .iter()
-        .position(|item| item.source_session_id != id)
-    {
-        page.items.truncate(boundary);
-        page.older_cursor = None;
-    }
-}
 
 /// No session: its header names the model a new session gets, `-m`'s or
 /// the model policy's (empty when the configuration cannot be read).

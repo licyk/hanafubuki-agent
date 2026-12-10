@@ -24,6 +24,24 @@ pub(in crate::app) enum Route {
 }
 
 impl App {
+    /// The connection multiplexes all side chats through one event subscription.
+    pub(in crate::app) fn peer_event(&self, event: AppEvent) -> AppEvent {
+        let session = match &event {
+            AppEvent::Agent(event) => event.session_id,
+            AppEvent::AgentReply(crate::agent_bridge::AgentReply::ReloadSession(id)) => *id,
+            _ => return event,
+        };
+        let tab = self
+            .workspace
+            .second
+            .iter()
+            .chain(&self.workspace.hidden)
+            .find(|tab| tab.kind.is_chat() && tab.session == session);
+        match tab {
+            Some(tab) => AppEvent::Second(tab.id, Box::new(event)),
+            None => event,
+        }
+    }
     /// Where `event` goes: a conversation's own events to that
     /// conversation, the rest to the app.
     pub(in crate::app) fn route_event(&mut self, event: AppEvent) -> Route {
