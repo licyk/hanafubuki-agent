@@ -90,7 +90,7 @@ impl AgentApplicationService {
         role: Option<String>,
         paths: Vec<String>,
     ) -> Result<hanafubuki_agent_kernel::AgentSessionRuntimeSnapshot, String> {
-        self.create_session_with_options(mode, role, None, Some(paths))
+        self.create_session_with_options(mode, role, None, Some(paths), None)
             .await
     }
 
@@ -156,6 +156,57 @@ impl AgentApplicationService {
 }
 
 impl AgentApplicationService {
+    pub fn set_session_instructions_file(
+        &self,
+        session: hanafubuki_agent_kernel::AgentSessionId,
+        generation: hanafubuki_agent_kernel::AgentGeneration,
+        revision: hanafubuki_agent_kernel::AgentRevision,
+        file: &str,
+    ) -> Result<hanafubuki_agent_kernel::AgentSessionRuntimeSnapshot, String> {
+        let workspace = self
+            .core
+            .session_workspace(session)
+            .map_err(|e| e.to_string())?;
+        let instructions = self.workspace_instructions(Some(&workspace), file)?;
+        self.core
+            .set_session_instructions(session, generation, revision, instructions)
+            .map_err(|e| e.to_string())
+    }
+
+    pub(super) fn workspace_instructions(
+        &self,
+        workspace: Option<&hanafubuki_agent_kernel::AgentSessionWorkspace>,
+        file: &str,
+    ) -> Result<String, String> {
+        let roots = match workspace.and_then(|w| {
+            w.execution_root
+                .as_ref()
+                .map(|root| (root, &w.additional_roots))
+        }) {
+            Some((root, additional)) => std::iter::once(root)
+                .chain(additional)
+                .map(std::path::PathBuf::from)
+                .collect(),
+            None => self.workspace.roots()?.into_vec(),
+        };
+        let policy = WorkspaceFsPolicy::new(roots, self.workspace.protected_roots())
+            .map_err(|e| e.to_string())?;
+        let path = policy
+            .resolve_browser_path(std::path::Path::new(file))
+            .map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(path.system())
+            .map_err(|e| format!("read instructions {}: {e}", path.native_text()))?;
+        if text.trim().is_empty() {
+            return Err(format!("instructions file {} is empty", path.native_text()));
+        }
+        Ok(crate::agent_base_instructions(
+            &crate::AgentHostInstructions {
+                configured: Some(text),
+                ..Default::default()
+            },
+        ))
+    }
+
     pub(super) fn resolve_session_workspace(
         &self,
         session: Option<hanafubuki_agent_kernel::AgentSessionId>,

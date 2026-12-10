@@ -121,6 +121,9 @@ impl AgentBridge {
             peer.session = self.session_id;
             peer.roots = self.launch_roots.clone();
         }
+        if self.active_endpoint != reached {
+            self.launch_instructions = None;
+        }
         let had_it = if let Some(peer) = self.peers.iter().find(|p| p.url == reached) {
             self.launch_roots = peer.roots.clone();
             peer.session

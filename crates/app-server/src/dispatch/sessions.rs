@@ -37,7 +37,13 @@ impl AppServer {
         };
         let snapshot = self
             .agent
-            .create_session_with_options(mode, params.role, params.model, Some(paths))
+            .create_session_with_options(
+                mode,
+                params.role,
+                params.model,
+                Some(paths),
+                params.instructions_file,
+            )
             .await
             .map_err(RpcError::internal)?;
         self.hold(snapshot.id);

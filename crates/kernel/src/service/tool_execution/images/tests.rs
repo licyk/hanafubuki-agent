@@ -15,6 +15,7 @@ fn inline_tool_images_replay_in_place_and_same_sized_images_remain_distinct() {
                 provider_id: "test".into(),
                 provider_protocol: hanafubuki_agent_model_api::ModelApiProtocol::Responses,
                 model: "test".into(),
+                instructions_override: None,
                 instructions: "test".into(),
                 mode: crate::AgentSessionMode::Default,
                 reasoning_effort: None,

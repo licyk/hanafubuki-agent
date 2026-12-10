@@ -151,6 +151,7 @@ fn config(reasoning_effort: Option<&str>) -> AgentSessionConfig {
         provider_id: "provider-1".to_string(),
         provider_protocol: ModelApiProtocol::ChatCompletions,
         model: MODEL.to_string(),
+        instructions_override: None,
         instructions: "test".to_string(),
         mode: crate::AgentSessionMode::Default,
         reasoning_effort: reasoning_effort.map(effort),

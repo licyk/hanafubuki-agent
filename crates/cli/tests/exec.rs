@@ -949,8 +949,15 @@ fn online_exec_and_history_share_the_daemon_and_apply_approval_policy() {
         }
     }
     let _stop = Stop(&home);
+    std::fs::write(
+        home.cwd.join("session-rules.txt"),
+        "Online workspace specific instructions.",
+    )
+    .unwrap();
     let run = home
         .run(&[
+            "--instructions-file",
+            "session-rules.txt",
             "exec",
             "--json",
             "--approve",
@@ -988,4 +995,6 @@ fn online_exec_and_history_share_the_daemon_and_apply_approval_policy() {
         .stdout()
         .contains(&id));
     assert_eq!(model.request_count(), 2);
+    assert!(String::from_utf8_lossy(&model.server.requests()[0].body)
+        .contains("Online workspace specific instructions."));
 }

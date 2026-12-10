@@ -186,9 +186,36 @@ impl AgentService {
         scope: crate::AgentCapabilityScope,
         role_instructions: Option<String>,
     ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        self.change_session_instructions(session_id, None, move |config| {
+            config.scope = scope;
+            config.role_instructions = role_instructions;
+        })
+    }
+
+    pub fn set_session_instructions(
+        &self,
+        session_id: AgentSessionId,
+        generation: AgentGeneration,
+        revision: AgentRevision,
+        instructions: String,
+    ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        self.change_session_instructions(session_id, Some((generation, revision)), move |config| {
+            config.instructions_override = Some(instructions)
+        })
+    }
+
+    fn change_session_instructions(
+        &self,
+        session_id: AgentSessionId,
+        expected: Option<(AgentGeneration, AgentRevision)>,
+        change: impl FnOnce(&mut AgentSessionConfig),
+    ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
         let cell = self.session(session_id)?;
         let mut guard = cell.lock_after_persistence_blocking()?;
         let record = &mut *guard;
+        if let Some((generation, revision)) = expected {
+            validate_session_change(record, generation, revision)?;
+        }
         ensure_no_staged_commit(record)?;
         if record
             .runtime
@@ -201,11 +228,8 @@ impl AgentService {
         if has_active_operation(record) {
             return Err(AgentError::CompactionAlreadyRunning);
         }
-        let mut config = AgentSessionConfig {
-            scope,
-            role_instructions,
-            ..record.settings.config.clone()
-        };
+        let mut config = record.settings.config.clone();
+        change(&mut config);
         normalize_session_config(&mut config);
         validate_session_config(&config, self.inner.limits)?;
         let previous = record.rollback_state();

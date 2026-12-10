@@ -43,6 +43,7 @@ fn runtime(
             provider_id: "provider-1".to_string(),
             provider_protocol: hanafubuki_agent_kernel::ModelApiProtocol::Responses,
             model: "fixture".to_string(),
+            instructions_override: None,
             instructions: "test".to_string(),
             mode: AgentSessionMode::Default,
             reasoning_effort: None,

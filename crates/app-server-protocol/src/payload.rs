@@ -76,6 +76,8 @@ pub struct ServerInfo {
 #[serde(rename_all = "camelCase")]
 pub struct SessionCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions_file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_roots: Option<Vec<String>>,
@@ -93,6 +95,14 @@ pub struct SessionCreateResult {
     pub mode: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInstructionsParams {
+    pub session_id: u64,
+    pub expected: SessionVersion,
+    pub file: String,
 }
 
 /// Read a session for display without claiming its active turn.

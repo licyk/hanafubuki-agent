@@ -182,12 +182,35 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn set_instructions_file(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        file: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        let expected = hanafubuki_agent_app_server_protocol::payload::SessionVersion {
+            generation: session.generation.value(),
+            revision: session.revision.value(),
+        };
+        self.switched(session, move |service, id| async move {
+            service
+                .request(
+                    hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_INSTRUCTIONS,
+                    &hanafubuki_agent_app_server_protocol::payload::SessionInstructionsParams {
+                        session_id: id,
+                        expected,
+                        file,
+                    },
+                )
+                .await
+        })
+    }
     fn create_session(
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
         model: Option<String>,
         roots: Option<Vec<String>>,
+        instructions_file: Option<String>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         let mode = match mode {
             AgentSessionMode::Default => None,
@@ -202,6 +225,7 @@ impl AgentBackend for Remote {
                         role,
                         model,
                         workspace_roots: roots,
+                        instructions_file,
                     },
                 )
                 .await?;

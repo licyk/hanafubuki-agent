@@ -111,6 +111,7 @@ fn config(window: Option<u64>, source: Option<ModelMetadataSource>) -> AgentSess
         provider_id: "provider-1".to_string(),
         provider_protocol: ModelApiProtocol::Responses,
         model: MODEL.to_string(),
+        instructions_override: None,
         instructions: "test".to_string(),
         mode: crate::AgentSessionMode::Default,
         reasoning_effort: None,

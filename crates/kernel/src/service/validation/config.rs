@@ -411,7 +411,7 @@ pub(in crate::service) fn validate_session_config(
     enforce_size(
         "instructions bytes",
         config
-            .instructions
+            .base_instructions()
             .len()
             .saturating_add(config.role_instructions.as_ref().map_or(0, String::len)),
         limits.maximum_history_bytes,

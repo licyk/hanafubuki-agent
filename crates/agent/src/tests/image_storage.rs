@@ -202,6 +202,7 @@ mod fixtures {
             provider_id: "test".into(),
             provider_protocol: ModelApiProtocol::Responses,
             model: "fixture-model".into(),
+            instructions_override: None,
             instructions: "Inspect images.".into(),
             mode: AgentSessionMode::Default,
             reasoning_effort: None,

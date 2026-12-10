@@ -64,6 +64,7 @@ pub(crate) fn local_target(
 ) -> Result<hanafubuki_agent::RemoteConfig, String> {
     let mut launch = global.clone();
     launch.cd = None;
+    launch.instructions_file = None;
     launch.add_dirs.clear();
     launch.permission_mode = None;
     let global = &launch;

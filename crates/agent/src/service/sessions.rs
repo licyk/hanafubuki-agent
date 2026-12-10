@@ -42,7 +42,7 @@ impl AgentApplicationService {
         mode: AgentSessionMode,
         role: Option<String>,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
-        self.create_session_with_options(mode, role, None, None)
+        self.create_session_with_options(mode, role, None, None, None)
             .await
     }
 
@@ -52,6 +52,7 @@ impl AgentApplicationService {
         role: Option<String>,
         model: Option<String>,
         paths: Option<Vec<String>>,
+        instructions_file: Option<String>,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
         if !self.accepting.load(Ordering::Acquire) {
             return Err("Agent service is shutting down".to_string());
@@ -85,7 +86,17 @@ impl AgentApplicationService {
                 let workspace = paths
                     .map(|paths| service.resolve_session_workspace(None, paths))
                     .transpose()?;
-                service.create_session_with_provider(mode, settings, resolved, role, workspace)
+                let instructions = instructions_file
+                    .map(|path| service.workspace_instructions(workspace.as_ref(), &path))
+                    .transpose()?;
+                service.create_session_with_provider(
+                    mode,
+                    settings,
+                    resolved,
+                    role,
+                    workspace,
+                    instructions,
+                )
             },
         )
         .await?
@@ -98,6 +109,7 @@ impl AgentApplicationService {
         resolved: ResolvedAgentProvider,
         role: crate::roles::AgentSessionRole,
         workspace: Option<hanafubuki_agent_kernel::AgentSessionWorkspace>,
+        instructions_override: Option<String>,
     ) -> Result<AgentSessionRuntimeSnapshot, String> {
         let mut policy = resolved.policy;
         if let Some(model) = role.model {
@@ -131,6 +143,7 @@ impl AgentApplicationService {
             provider_id: provider.id.clone(),
             provider_protocol: protocol,
             model: policy.model,
+            instructions_override,
             instructions,
             mode,
             reasoning_effort: if model_configured {

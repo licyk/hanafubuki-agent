@@ -13,6 +13,7 @@ async fn request_retry_exhaustion_reason_survives_durable_runtime_reload() {
             provider_id: "provider-1".to_string(),
             provider_protocol: hanafubuki_agent_model_api::ModelApiProtocol::Responses,
             model: "fixture".to_string(),
+            instructions_override: None,
             instructions: "test".to_string(),
             mode: hanafubuki_agent_kernel::AgentSessionMode::Default,
             reasoning_effort: None,

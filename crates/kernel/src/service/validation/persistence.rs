@@ -52,7 +52,7 @@ pub(in crate::service) fn validate_persisted_history(
                     limits.maximum_history_bytes,
                 )?;
                 let mut hasher = Sha256::new();
-                hasher.update(config.instructions.as_bytes());
+                hasher.update(config.base_instructions().as_bytes());
                 hasher.update(content.as_bytes());
                 if digest != &<[u8; 32]>::from(hasher.finalize()) {
                     return Err(AgentError::Persistence(

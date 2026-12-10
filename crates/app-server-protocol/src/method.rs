@@ -27,6 +27,7 @@ pub const METHOD_SESSION_STEER: &str = "session/steer";
 pub const METHOD_SESSION_CANCEL: &str = "session/cancel";
 pub const METHOD_SESSION_EVENTS: &str = "session/events";
 pub const METHOD_SESSION_SNAPSHOT: &str = "session/snapshot";
+pub const METHOD_SESSION_INSTRUCTIONS: &str = "session/set-instructions-file";
 pub const METHOD_SESSION_SET_MODEL: &str = "session/set-model";
 pub const METHOD_SESSION_SET_MODE: &str = "session/set-mode";
 pub const METHOD_SESSION_SET_ROLE: &str = "session/set-role";

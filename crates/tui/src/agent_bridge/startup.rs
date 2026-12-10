@@ -40,6 +40,7 @@ impl AgentBridge {
             connection_profile: Default::default(),
             active_endpoint: None,
             launch_roots: Vec::new(),
+            launch_instructions: None,
             peers: vec![ReachedPeer {
                 url: None,
                 backend: backend.clone(),

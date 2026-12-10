@@ -28,6 +28,9 @@ struct Args {
     model: Option<String>,
     #[arg(long)]
     role: Option<String>,
+    /// Read session instructions from a file in the server workspace.
+    #[arg(long)]
+    instructions_file: Option<String>,
     #[arg(long)]
     no_alt_screen: bool,
     /// First message.
@@ -60,6 +63,7 @@ fn run(args: Args) -> Result<(), String> {
         prompt: args.prompt,
         model: args.model,
         role: args.role,
+        instructions_file: args.instructions_file,
         directory: args
             .cd
             .as_ref()

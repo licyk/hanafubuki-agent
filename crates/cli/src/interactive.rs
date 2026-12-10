@@ -48,12 +48,9 @@ pub(crate) fn run(
         ));
     }
     if global.connect.is_some()
-        && (global.safe_mode
-            || global.log_level.is_some()
-            || global.instructions_file.is_some()
-            || !global.overrides.is_empty())
+        && (global.safe_mode || global.log_level.is_some() || !global.overrides.is_empty())
     {
-        return Err(Failure::usage("set --safe-mode, --log-level, --instructions-file and -c on the server at startup; --connect uses its running configuration"));
+        return Err(Failure::usage("set --safe-mode, --log-level and -c on the server at startup; --connect uses its running configuration"));
     }
     let events = TuiEvents::new();
     let dirs = crate::agent::dirs(global)?;
@@ -123,6 +120,10 @@ pub(crate) fn run(
         endpoint,
         local_daemon: Some(local),
         workspace_roots: roots,
+        instructions_file: global
+            .instructions_file
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
         permission: global.permission_mode.map(|v| match v {
             crate::cli::PermissionMode::Manual => hanafubuki_agent::AgentPermissionMode::Manual,
             crate::cli::PermissionMode::AutoReview => {

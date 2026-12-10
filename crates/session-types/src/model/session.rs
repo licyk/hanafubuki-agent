@@ -10,6 +10,13 @@ pub struct AgentSessionConfig {
     pub provider_protocol: hanafubuki_agent_model_api::ModelApiProtocol,
     pub model: String,
     pub instructions: String,
+    /// Explicit workspace instructions selected for this conversation across model changes.
+    #[serde(
+        default,
+        deserialize_with = "tolerant_role_instructions",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub instructions_override: Option<String>,
     pub mode: AgentSessionMode,
     pub reasoning_effort: Option<hanafubuki_agent_model_api::ModelReasoningEffort>,
     pub context_window_tokens: Option<u64>,
@@ -139,14 +146,24 @@ pub enum AgentBackgroundCompactionState {
 }
 
 impl AgentSessionConfig {
+    pub fn base_instructions(&self) -> &str {
+        self.instructions_override
+            .as_deref()
+            .unwrap_or(&self.instructions)
+    }
+
     /// The instructions a request carries: the base instructions, then the
     /// role's.
     pub fn effective_instructions(&self) -> String {
         match &self.role_instructions {
-            Some(role) if !self.instructions.is_empty() => {
-                format!("{}\n\n{}\n", self.instructions.trim_end(), role.trim())
+            Some(role) if !self.base_instructions().is_empty() => {
+                format!(
+                    "{}\n\n{}\n",
+                    self.base_instructions().trim_end(),
+                    role.trim()
+                )
             }
-            _ => self.instructions.clone(),
+            _ => self.base_instructions().to_owned(),
         }
     }
 

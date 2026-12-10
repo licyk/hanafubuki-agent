@@ -342,6 +342,7 @@ pub(crate) struct AgentBridge {
     connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
     active_endpoint: Option<String>,
     launch_roots: Vec<PathBuf>,
+    pub(crate) launch_instructions: Option<String>,
     /// The session the interface drives, once there is one.
     session_id: Option<AgentSessionId>,
     /// The model of the sessions the interface creates, in place of the

@@ -125,6 +125,7 @@ pub struct TuiOptions {
     pub endpoint: Option<String>,
     pub local_daemon: Option<TuiLocalDaemon>,
     pub workspace_roots: Vec<std::path::PathBuf>,
+    pub instructions_file: Option<String>,
     pub permission: Option<hanafubuki_agent_foundation::agent_settings::AgentPermissionMode>,
 }
 
@@ -171,6 +172,7 @@ pub fn run(
         options.local_daemon,
         options.workspace_roots,
     );
+    bridge.launch_instructions = options.instructions_file;
     bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();

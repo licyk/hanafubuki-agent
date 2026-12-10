@@ -62,6 +62,10 @@ pub(super) async fn run(
     let id = service
         .create_session_with_options(SessionCreateParams {
             model: global.model.clone(),
+            instructions_file: global
+                .instructions_file
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
             role: global.role.clone(),
             workspace_roots: Some(roots),
             ..Default::default()

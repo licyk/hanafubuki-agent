@@ -77,16 +77,31 @@ impl AgentBackend for Local {
         Box::pin(async move { Ok(()) })
     }
 
+    fn set_instructions_file(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        file: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+        Box::pin(async move {
+            self.agent.set_session_instructions_file(
+                session.id,
+                session.generation,
+                session.revision,
+                &file,
+            )
+        })
+    }
     fn create_session(
         &self,
         mode: AgentSessionMode,
         role: Option<String>,
         model: Option<String>,
         roots: Option<Vec<String>>,
+        instructions_file: Option<String>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         Box::pin(async move {
             self.agent
-                .create_session_with_options(mode, role, model, roots)
+                .create_session_with_options(mode, role, model, roots, instructions_file)
                 .await
                 .map_err(|error| error.to_string())
         })

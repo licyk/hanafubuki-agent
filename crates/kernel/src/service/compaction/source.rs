@@ -255,7 +255,7 @@ fn canonical_initial_context(record: &SessionRecord) -> ConversationItem {
         }
     }
     let mut hasher = Sha256::new();
-    hasher.update(record.settings.config.instructions.as_bytes());
+    hasher.update(record.settings.config.base_instructions().as_bytes());
     hasher.update(content.as_bytes());
     ConversationItem::CanonicalInitialContext {
         digest: hasher.finalize().into(),

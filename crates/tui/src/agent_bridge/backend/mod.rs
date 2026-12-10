@@ -182,6 +182,12 @@ pub trait AgentBackend:
     /// which is what lets the session shown be taken back over.
     fn reconnect(&self) -> BackendFuture<'_, ()>;
 
+    fn set_instructions_file(
+        &self,
+        session: AgentSessionRuntimeSnapshot,
+        file: String,
+    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+
     /// Makes a session, as `mode` and `role` narrow it.
     fn create_session(
         &self,
@@ -189,6 +195,7 @@ pub trait AgentBackend:
         role: Option<String>,
         model: Option<String>,
         roots: Option<Vec<String>>,
+        instructions_file: Option<String>,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
     /// The session's events after `after`, for a transcript the interface

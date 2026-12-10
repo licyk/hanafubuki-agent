@@ -208,6 +208,7 @@ fn text_session_config() -> AgentSessionConfig {
         provider_id: "provider-1".to_string(),
         provider_protocol: hanafubuki_agent_model_api::ModelApiProtocol::Responses,
         model: "text-only".to_string(),
+        instructions_override: None,
         instructions: "test".to_string(),
         mode: hanafubuki_agent_kernel::AgentSessionMode::Default,
         reasoning_effort: None,

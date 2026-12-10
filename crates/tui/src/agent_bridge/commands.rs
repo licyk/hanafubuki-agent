@@ -336,10 +336,17 @@ impl AgentBridge {
             });
         let title = self.pending_title.take();
         let worktree = self.pending_worktree.take();
+        let instructions_file = self.launch_instructions.clone();
         let app_event_tx = self.app_event_tx.clone();
         self.io.handle().spawn(async move {
             let reply = match backend
-                .create_session(AgentSessionMode::Default, role, model, roots)
+                .create_session(
+                    AgentSessionMode::Default,
+                    role,
+                    model,
+                    roots,
+                    instructions_file,
+                )
                 .await
             {
                 Ok(session) => {
@@ -385,7 +392,13 @@ impl AgentBridge {
         session_id: AgentSessionId,
         model: Option<String>,
     ) -> Result<OpenedSession, String> {
-        let (mut opened, snapshot) = self.open_with_snapshot(session_id)?;
+        let (mut opened, mut snapshot) = self.open_with_snapshot(session_id)?;
+        if let Some(file) = self.launch_instructions.clone() {
+            let backend = self.backend.clone();
+            snapshot = super::workspace::block_on_backend(&self.io, move || async move {
+                backend.set_instructions_file(snapshot, file).await
+            })?;
+        }
         if let Some(model) = model {
             let backend = self.backend.clone();
             let changed = super::workspace::block_on_backend(&self.io, move || async move {
