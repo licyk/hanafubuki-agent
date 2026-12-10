@@ -207,9 +207,14 @@ impl AgentApplicationService {
     }
 }
 
-/// Keeps the parent-directory subscription alive across atomic file replacement.
+#[cfg(target_os = "macos")]
+type DocumentWatcher = notify::PollWatcher;
+#[cfg(not(target_os = "macos"))]
+type DocumentWatcher = notify::RecommendedWatcher;
+
+/// Keeps the document subscription alive across atomic file replacement.
 pub struct AgentWorkspaceWatch {
-    _watcher: notify::RecommendedWatcher,
+    _watcher: DocumentWatcher,
 }
 
 impl AgentApplicationService {
@@ -232,22 +237,34 @@ impl AgentApplicationService {
             .ok_or("preview file has no parent directory")?;
         let parent_key = PathKey::of(parent);
         let key = document.key().clone();
-        let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+        let on_event = move |event: notify::Result<Event>| {
             if let Ok(event) = event {
-                if !matches!(event.kind, EventKind::Access(_))
-                    // A directory-only notification can cover an atomic replacement.
-                    && event.paths.iter().any(|p| {
-                        let path = PathKey::of(p);
-                        path == key || path == parent_key
-                    })
+                // A rescan or a directory-only event can cover an atomic replacement.
+                if event.need_rescan()
+                    || (!matches!(event.kind, EventKind::Access(_))
+                        && event.paths.iter().any(|p| {
+                            let path = PathKey::of(p);
+                            path == key || path == parent_key
+                        }))
                 {
                     changed();
                 }
             }
-        })
-        .map_err(|e| e.to_string())?;
+        };
+        // FSEvents can coalesce a write across detach and reattach. Sample only
+        // the open document's metadata so that a fresh watch starts at its current state.
+        #[cfg(target_os = "macos")]
+        let (target, config) = (
+            document.system(),
+            notify::Config::default()
+                .with_poll_interval(std::time::Duration::from_millis(250))
+                .with_follow_symlinks(false),
+        );
+        #[cfg(not(target_os = "macos"))]
+        let (target, config) = (parent, notify::Config::default());
+        let mut watcher = DocumentWatcher::new(on_event, config).map_err(|e| e.to_string())?;
         watcher
-            .watch(parent, RecursiveMode::NonRecursive)
+            .watch(target, RecursiveMode::NonRecursive)
             .map_err(|e| e.to_string())?;
         Ok(AgentWorkspaceWatch { _watcher: watcher })
     }
