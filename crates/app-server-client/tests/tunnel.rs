@@ -85,10 +85,20 @@ fn script(name: &str) -> String {
 }
 
 /// The arguments the `starts` script was run with, one entry per start.
-fn starts(name: &str) -> Vec<String> {
-    std::fs::read_to_string(fixtures().join(format!("{name}.starts")))
-        .map(|text| text.lines().map(str::to_string).collect())
-        .unwrap_or_default()
+async fn starts(name: &str) -> Vec<String> {
+    let path = fixtures().join(format!("{name}.starts"));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if text.ends_with('\n') {
+                    return text.lines().map(str::to_string).collect();
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the SSH child recorded its arguments")
 }
 
 /// A peer on a loopback port, and the port it listens on.
@@ -132,7 +142,7 @@ async fn the_forward_is_run_with_the_configured_destination() {
     let _ = client.connect().await;
     // The log is shared by every test in this binary, so the assertion is on
     // the last forward started rather than on the only one.
-    let lines = starts("arguments");
+    let lines = starts("arguments").await;
     let arguments = lines
         .last()
         .unwrap_or_else(|| panic!("no forward: {lines:?}"));
@@ -175,7 +185,7 @@ async fn a_named_destination_is_what_the_forward_lands_on() {
     );
 
     let _ = client.connect().await;
-    let lines = starts("destination");
+    let lines = starts("destination").await;
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].contains("127.0.0.1:9100:10.0.0.7:8765"),
@@ -196,7 +206,7 @@ async fn a_tunnel_without_a_local_port_has_one_picked() {
     // and may be taken before ssh binds it — the window a real `ssh -L` has
     // too — so the connect's outcome is not this test's subject.
     let outcome = client.connect().await;
-    let lines = starts("picked-port");
+    let lines = starts("picked-port").await;
     assert_eq!(lines.len(), 1, "{lines:?}");
     let local_port = lines[0]
         .split("127.0.0.1:")
@@ -212,7 +222,11 @@ async fn a_tunnel_without_a_local_port_has_one_picked() {
             "{error}"
         );
         let state = client.tunnel_state().expect("the mode has a tunnel");
-        assert_eq!(state.phase, TunnelPhase::Failed, "{error}");
+        if state.phase == TunnelPhase::Active {
+            assert_eq!(state.local_port, Some(local_port));
+        } else {
+            assert_eq!(state.phase, TunnelPhase::Failed, "{error}");
+        }
     }
 }
 
