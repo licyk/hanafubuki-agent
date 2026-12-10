@@ -394,8 +394,9 @@ fn estimate_next_request(
         next.prompt,
         limits.maximum_tool_output_bytes,
     )?;
-    let next_context_tokens = estimate_model_request_tokens(&next_request)?;
     let config = &staged.settings.config;
+    let next_context_tokens =
+        estimate_model_request_tokens_with(&next_request, config.bytes_per_token())?;
     let status = AgentContextTokenStatus::calculate(
         next_context_tokens,
         config.context_window_tokens,

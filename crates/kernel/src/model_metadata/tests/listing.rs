@@ -58,7 +58,7 @@ fn a_listing_keeps_each_entry_whole() {
 }
 
 #[test]
-fn a_new_listing_replaces_what_it_reports_again() {
+fn an_omitted_window_keeps_its_observation_until_expiry() {
     let registry = registry();
     let local = route(PROVIDER, "local-model");
     registry.record_listing(
@@ -68,7 +68,48 @@ fn a_new_listing_replaces_what_it_reports_again() {
     );
     registry.record_listing(&endpoint(PROVIDER), &[entry("local-model", None)], NOW + 1);
 
-    assert_eq!(window(&registry, None, &local, NOW + 1), None);
+    let previous = Some(sourced(32_768, ModelMetadataSource::Reported, NOW));
+    assert_eq!(
+        registry.resolve_listing(
+            &endpoint(PROVIDER),
+            &[entry("local-model", None)],
+            |_| Default::default(),
+            NOW + 1
+        )[0]
+        .context_window,
+        previous
+    );
+    assert_eq!(
+        window(&registry, None, &local, NOW + REPORTED_TTL_MS),
+        Some(32_768)
+    );
+    registry.record_listing(
+        &endpoint(PROVIDER),
+        &[entry("local-model", None)],
+        NOW + REPORTED_TTL_MS,
+    );
+    assert_eq!(
+        window(&registry, None, &local, NOW + REPORTED_TTL_MS + 1),
+        None
+    );
+    assert_eq!(
+        window(
+            &registry,
+            None,
+            &route("https://other.test", "local-model"),
+            NOW + 1
+        ),
+        None
+    );
+    registry.record_listing(
+        &endpoint(PROVIDER),
+        &[entry("local-model", Some(8_192))],
+        NOW + REPORTED_TTL_MS + 2,
+    );
+    assert_eq!(
+        window(&registry, None, &local, NOW + REPORTED_TTL_MS + 2),
+        Some(8_192)
+    );
 }
 
 #[test]
@@ -308,7 +349,7 @@ fn listed(
 }
 
 #[test]
-fn a_listing_resolves_each_entry_as_what_it_reports_not_what_was_recorded() {
+fn a_listing_updates_explicit_windows_and_retains_an_omitted_one() {
     let registry = registry();
     registry.record_listing(
         &endpoint(PROVIDER),
@@ -329,8 +370,8 @@ fn a_listing_resolves_each_entry_as_what_it_reports_not_what_was_recorded() {
         Some(sourced(200_000, ModelMetadataSource::Reported, NOW + 1))
     );
     assert_eq!(
-        resolved[1].context_window, None,
-        "an entry that reports no window has none, whatever was recorded"
+        resolved[1].context_window,
+        Some(sourced(100_000, ModelMetadataSource::Reported, NOW))
     );
 }
 

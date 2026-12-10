@@ -90,6 +90,31 @@ impl ModelPort for ResponsesModelTransport {
         ))
     }
 
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        Box::pin(async move {
+            let mut body = encode::request_body(request).ok()?;
+            body.as_object_mut()?.remove("stream");
+            body.as_object_mut()?.remove("store");
+            crate::input_count::count(
+                &self.client,
+                &self.provider,
+                self.provider
+                    .endpoint()
+                    .join_endpoint("responses/input_tokens", "Responses input tokens")
+                    .ok()?,
+                crate::streaming::Authentication::Bearer,
+                body,
+                "input_tokens",
+                cancellation,
+            )
+            .await
+        })
+    }
+
     fn stream(
         &self,
         request: ModelRequest,

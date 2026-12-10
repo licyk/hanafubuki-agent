@@ -127,13 +127,18 @@ impl ModelEndpoint {
     }
 
     pub(crate) fn generate_content_url(&self, model: &str) -> Result<Url, ModelError> {
+        let mut endpoint = self.gemini_model_method(model, "streamGenerateContent")?;
+        set_query_parameter(&mut endpoint, "alt", "sse");
+        Ok(endpoint)
+    }
+
+    pub(crate) fn gemini_model_method(&self, model: &str, method: &str) -> Result<Url, ModelError> {
         let model = ModelApiProtocol::GeminiGenerateContent.model_id(model);
         let mut endpoint = self.models_url()?;
         endpoint
             .path_segments_mut()
             .map_err(|_| ModelError::InvalidRequest("invalid Gemini model endpoint".into()))?
-            .push(&format!("{model}:streamGenerateContent"));
-        set_query_parameter(&mut endpoint, "alt", "sse");
+            .push(&format!("{model}:{method}"));
         Ok(endpoint)
     }
 
@@ -149,7 +154,7 @@ impl ModelEndpoint {
         self.base_url.as_str()
     }
 
-    fn join_endpoint(&self, path: &str, label: &str) -> Result<Url, ModelError> {
+    pub(crate) fn join_endpoint(&self, path: &str, label: &str) -> Result<Url, ModelError> {
         let query = self.base_url.query().map(str::to_owned);
         let mut base = self.base_url.clone();
         base.set_query(None);

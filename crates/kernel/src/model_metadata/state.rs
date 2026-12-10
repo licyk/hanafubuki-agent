@@ -38,6 +38,12 @@ pub(super) struct RouteFacts {
     #[serde(
         default,
         deserialize_with = "tolerant_or_default",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub(super) window_omitted: bool,
+    #[serde(
+        default,
+        deserialize_with = "tolerant_or_default",
         skip_serializing_if = "is_unknown"
     )]
     pub(super) reported: ModelMetadata,
@@ -186,6 +192,17 @@ impl RegistryState {
                 return true;
             }
         }
+        for (route, mut facts) in reported {
+            let previously_listed = listed(&self.listings, &route);
+            let current = self.routes.entry(route).or_default();
+            if previously_listed && facts.context_window.is_none() {
+                facts.context_window = current.reported.context_window.take();
+                current.window_omitted = facts.context_window.is_some();
+            } else {
+                current.window_omitted = false;
+            }
+            current.reported = facts;
+        }
         self.listings.insert(
             endpoint.clone(),
             ListingState {
@@ -194,9 +211,6 @@ impl RegistryState {
                 held: false,
             },
         );
-        for (route, facts) in reported {
-            self.routes.entry(route).or_default().reported = facts;
-        }
         self.prune(now_ms);
         self.bound(None);
         true
@@ -316,6 +330,10 @@ impl RouteFacts {
     fn expire(&mut self, listed: bool, now_ms: u64) {
         if !listed {
             expire(&mut self.reported, now_ms, REPORTED_TTL_MS);
+        } else if self.window_omitted {
+            self.reported
+                .context_window
+                .take_if(|fact| now_ms.saturating_sub(fact.observed_at_ms) > REPORTED_TTL_MS);
         }
         expire(&mut self.learned, now_ms, LEARNED_TTL_MS);
     }
@@ -336,7 +354,7 @@ impl RouteFacts {
     fn without_withdrawn_reported(self) -> Self {
         Self {
             reported: ModelMetadata::default(),
-            learned: self.learned,
+            ..self
         }
     }
 
@@ -344,6 +362,7 @@ impl RouteFacts {
         Self {
             reported: stamped(self.reported, ModelMetadataSource::Reported, now_ms),
             learned: stamped(self.learned, ModelMetadataSource::Learned, now_ms),
+            window_omitted: self.window_omitted,
         }
     }
 

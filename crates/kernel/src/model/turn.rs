@@ -22,11 +22,7 @@ pub struct AgentModelUsage {
     /// The last response's prompt total, or after a compaction the
     /// estimate of the next request.
     pub context_consumed_tokens: Option<u64>,
-    /// What the Provider counted of the last request it answered; none
-    /// until one answers, and unchanged by a compaction, whose instalment
-    /// is counted rather than answered. This is the model's own measure of
-    /// its context, which [`Self::context_consumed_tokens`] is not once
-    /// something was estimated.
+    /// The last measured prompt on this route, cleared when history is replaced.
     #[serde(
         default,
         deserialize_with = "tolerant",
@@ -41,6 +37,13 @@ pub struct AgentModelUsage {
         skip_serializing_if = "Option::is_none"
     )]
     pub context_estimated_tokens: Option<u64>,
+    /// Identity of the provider, endpoint and model that counted this request.
+    #[serde(
+        default,
+        deserialize_with = "tolerant",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub context_route: Option<[u8; 32]>,
     pub source: AgentUsageSource,
     /// The part of the last response's input read from the provider's
     /// cache; `None` when it reported none.
@@ -61,38 +64,31 @@ pub struct AgentModelUsage {
 }
 
 impl AgentModelUsage {
-    /// What the context holds as `estimated` (this request's count) says,
-    /// measured from what the provider last reported.
-    ///
-    /// The provider's count is what the model saw; the estimate only adds
-    /// what came after it. Without a baseline to add to, the provider's
-    /// count still stands for the history it measured, and the estimate
-    /// covers this request: the larger of the two, since one of them is the
-    /// whole context and both count text that was sent. Taking the estimate
-    /// alone there let a model whose count differs from the Agent's — a
-    /// tokenizer packing more text per token, a model switched mid-session —
-    /// be compacted well below its threshold.
-    pub(crate) fn calibrated_context_tokens(&self, estimated: u64) -> u64 {
-        match (
-            self.source,
-            self.reported_context_tokens(),
-            self.context_estimated_tokens,
-        ) {
-            (AgentUsageSource::ProviderReported, Some(reported), Some(baseline)) => {
-                reported.saturating_add(estimated.saturating_sub(baseline))
-            }
-            (AgentUsageSource::ProviderReported, Some(reported), None) => reported.max(estimated),
-            _ => estimated,
+    /// None when this route has yet to measure the inherited request.
+    pub(crate) fn calibrated_context_tokens(&self, estimated: u64) -> Option<u64> {
+        let consumed = self.context_consumed_tokens?;
+        match self.source {
+            AgentUsageSource::Estimated => Some(estimated),
+            AgentUsageSource::ProviderReported => match self.context_estimated_tokens {
+                Some(baseline) => Some(
+                    self.context_reported_tokens
+                        .unwrap_or(consumed)
+                        .saturating_add(estimated.saturating_sub(baseline)),
+                ),
+                // A summary install records the estimated cost of the replacement.
+                None if self.context_reported_tokens.is_none() && self.context_route.is_some() => {
+                    Some(estimated)
+                }
+                None => None,
+            },
         }
     }
 
-    /// What the Provider counted of the last request it answered, else the
-    /// context's count when that came from one.
-    fn reported_context_tokens(&self) -> Option<u64> {
-        self.context_reported_tokens.or(match self.source {
-            AgentUsageSource::ProviderReported => self.context_consumed_tokens,
-            AgentUsageSource::Estimated => None,
-        })
+    pub(crate) fn clear_context_measurement(&mut self) {
+        self.context_estimated_tokens = None;
+        self.context_reported_tokens = None;
+        self.context_consumed_tokens = None;
+        self.context_route = None;
     }
 
     /// The context's size to show: what the Provider measured of the last

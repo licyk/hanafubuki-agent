@@ -362,14 +362,14 @@ impl AgentService {
         validate_session_config(&record.settings.config, self.inner.limits)?;
         // A changed model counts its next request at its own ratio.
         if model_changed {
+            record.runtime.background_compaction.cancel();
             record.settings.config.bytes_per_token_millis = None;
-            self.refresh_bytes_per_token(record);
         }
         // Recovery refuses usage measured against another window.
         if let Some(usage) = record.runtime.usage.as_mut() {
             usage.context_window_tokens = record.settings.config.context_window_tokens;
             if model_changed {
-                usage.context_estimated_tokens = None;
+                usage.clear_context_measurement();
             }
         }
         record.settings.effective_input_capabilities =
@@ -380,6 +380,9 @@ impl AgentService {
             super::model_facts::configured_facts(&record.settings.config),
         );
         record.settings.model = model;
+        if model_changed {
+            self.refresh_bytes_per_token(record);
+        }
         record.settings.budget_policy = update
             .turn_budget
             .validate()

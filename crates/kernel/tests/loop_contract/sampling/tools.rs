@@ -228,6 +228,7 @@ async fn fake_model_and_tools_complete_a_deterministic_two_sampling_loop() {
             context_window_tokens: None,
             context_reported_tokens: Some(3),
             context_consumed_tokens: Some(3),
+            context_route: snapshot.usage.unwrap().context_route,
             context_estimated_tokens: snapshot.usage.unwrap().context_estimated_tokens,
             source: AgentUsageSource::ProviderReported,
             last_response_cache_read_tokens: None,

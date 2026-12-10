@@ -21,6 +21,25 @@ pub(in crate::service) struct SessionRecord {
 }
 
 impl SessionRecord {
+    pub(in crate::service) fn context_route(&self) -> [u8; 32] {
+        Self::model_context_route(&self.settings.config, self.settings.model.as_ref())
+    }
+
+    pub(in crate::service) fn model_context_route(
+        config: &AgentSessionConfig,
+        model: &dyn ModelPort,
+    ) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let route = model.route_key(&config.model);
+        let identity = (
+            &config.provider_id,
+            config.provider_protocol,
+            &config.model,
+            route,
+        );
+        Sha256::digest(serde_json::to_vec(&identity).expect("serializable route identity")).into()
+    }
+
     pub(in crate::service) fn offers_async_user_input(&self) -> bool {
         self.lineage.parent_session_id.is_none()
             && self.runtime.turn.as_ref().is_none_or(|turn| {

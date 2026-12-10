@@ -269,6 +269,14 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         self.enqueue_append(delta.session_id, PendingHistoryCommit::delta(delta), ack);
     }
 
+    fn usage_before_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> Result<Option<hanafubuki_agent_kernel::AgentModelUsage>, AgentHistoryStoreError> {
+        self.read_turn_opening_usage(session_id, turn_id)
+    }
+
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,

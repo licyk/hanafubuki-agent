@@ -29,10 +29,10 @@ pub(super) fn next_model_usage(
 ) -> Result<Option<AgentModelUsage>, AgentError> {
     let (usage, source) = match reported {
         Some(usage) => (usage, AgentUsageSource::ProviderReported),
-        None if record
-            .runtime
-            .usage
-            .is_some_and(|usage| usage.source == AgentUsageSource::ProviderReported) =>
+        None if record.runtime.usage.is_some_and(|usage| {
+            usage.source == AgentUsageSource::ProviderReported
+                && usage.context_estimated_tokens.is_some()
+        }) =>
         {
             return Ok(None)
         }
@@ -45,7 +45,7 @@ pub(super) fn next_model_usage(
             AgentUsageSource::Estimated,
         ),
     };
-    let previous = record.runtime.usage.filter(|usage| usage.source == source);
+    let previous = record.runtime.usage;
     let add = |field, cumulative: fn(&AgentModelUsage) -> u64, value: u64| {
         previous
             .as_ref()
@@ -55,6 +55,7 @@ pub(super) fn next_model_usage(
     };
     let reports_cache = usage.cache_read_tokens.is_some() || usage.cache_write_tokens.is_some();
     Ok(Some(AgentModelUsage {
+        context_route: Some(record.context_route()),
         last_response_input_tokens: usage.input_tokens,
         last_response_output_tokens: usage.output_tokens,
         cumulative_input_tokens: add(

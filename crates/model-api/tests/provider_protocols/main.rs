@@ -117,6 +117,7 @@ mod anthropic;
 mod chat;
 mod cross_protocol;
 mod gemini;
+mod input_count;
 mod reasoning;
 mod responses;
 mod thinking;

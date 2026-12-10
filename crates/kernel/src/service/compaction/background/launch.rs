@@ -3,20 +3,17 @@ use super::*;
 use crate::service::compaction::source::compaction_source;
 
 impl AgentService {
-    /// Launches a compaction of the completed turns in the background when
-    /// the session's strategy is `background` and its context is in the band
-    /// from the background threshold up to the foreground one. `estimated`
-    /// is the step's estimate when the caller made one; the provider's last
-    /// count is taken with it. Never fails the turn: what cannot launch does
-    /// not, and the turn compacts in line when it must.
+    /// Starts a background summary when the input lies between the background and
+    /// foreground thresholds. Before sampling, admission supplies the pending
+    /// request's count. After sampling the session holds the committed count.
     pub(in crate::service) async fn maybe_launch_background_compaction(
         &self,
         identity: TurnIdentity,
         step: &SamplingStep,
-        estimated: Option<u64>,
+        active_tokens: Option<u64>,
     ) {
         if let Err(error) = self
-            .launch_background_compaction(identity, step, estimated)
+            .launch_background_compaction(identity, step, active_tokens)
             .await
         {
             log::debug!(
@@ -31,14 +28,14 @@ impl AgentService {
         &self,
         identity: TurnIdentity,
         step: &SamplingStep,
-        estimated: Option<u64>,
+        active_tokens: Option<u64>,
     ) -> Result<(), AgentError> {
         let cell = self.session(identity.session_id)?;
         let launchable = |record: &SessionRecord| {
             launch_attempt(
                 record,
                 identity,
-                estimated,
+                active_tokens,
                 self.inner.accepting.load(Ordering::Acquire),
                 self.max_output_tokens(record),
             )
@@ -188,6 +185,11 @@ impl AgentService {
                 .runtime
                 .usage
                 .and_then(|value| value.context_consumed_tokens);
+            usage.context_reported_tokens = record
+                .runtime
+                .usage
+                .and_then(|value| value.context_reported_tokens);
+            usage.context_route = record.runtime.usage.and_then(|value| value.context_route);
             usage.context_estimated_tokens = record
                 .runtime
                 .usage
@@ -208,7 +210,7 @@ impl AgentService {
 fn launch_attempt(
     record: &SessionRecord,
     identity: TurnIdentity,
-    estimated: Option<u64>,
+    active_tokens: Option<u64>,
     accepting: bool,
     max_output_tokens: Option<u64>,
 ) -> Result<Option<BackgroundAttempt>, AgentError> {
@@ -235,18 +237,12 @@ fn launch_attempt(
     else {
         return Ok(None);
     };
-    let active = estimated
-        .map(|estimated| {
-            record.runtime.usage.map_or(estimated, |usage| {
-                usage.calibrated_context_tokens(estimated)
-            })
-        })
-        .or_else(|| {
-            record
-                .runtime
-                .usage
-                .and_then(|usage| usage.context_consumed_tokens)
-        });
+    let active = active_tokens.or_else(|| {
+        record
+            .runtime
+            .usage
+            .and_then(|usage| usage.context_consumed_tokens)
+    });
     let Some(active) = active else {
         return Ok(None);
     };
@@ -283,7 +279,7 @@ fn launch_attempt(
 }
 
 /// At or over the background threshold and under the foreground one.
-fn in_background_band(
+pub(in crate::service::compaction) fn in_background_band(
     active: u64,
     threshold_percent: u8,
     config: &AgentSessionConfig,

@@ -6,7 +6,9 @@ struct AgentHistoryFormatProbe {
     format_version: u32,
 }
 
-fn decode_record(bytes: &[u8]) -> Result<AgentHistoryRecord, AgentHistoryStoreError> {
+pub(in crate::store) fn decode_record(
+    bytes: &[u8],
+) -> Result<AgentHistoryRecord, AgentHistoryStoreError> {
     let probe: AgentHistoryFormatProbe = serde_json::from_slice(bytes).map_err(json_error)?;
     if probe.format_version != AGENT_HISTORY_FORMAT_VERSION {
         return Err(AgentHistoryStoreError::IncompatibleFormat {

@@ -277,6 +277,14 @@ impl ModelSession for LearningModelSession {
         self.session.route_key(model)
     }
 
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        self.session.count_input_tokens(request, cancellation)
+    }
+
     fn stream(
         &self,
         request: ModelRequest,
@@ -348,6 +356,14 @@ impl ModelPort for LearningModelPort {
 
     fn route_key(&self, model: &str) -> Option<ModelRouteKey> {
         self.port.route_key(model)
+    }
+
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        self.port.count_input_tokens(request, cancellation)
     }
 
     fn stream(

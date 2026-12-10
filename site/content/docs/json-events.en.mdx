@@ -189,7 +189,7 @@ An automatic review's `status` is `reviewing`, `approved`, `denied`, `timed_out`
 
 The stream carries no session object and no event when a session's [role](/docs/roles#sessions) changes: a role changes only between turns, so each turn's `turn_started` names the role the whole turn runs in (`role`, `null` for `default`; for `exec`, the one `--role` gave). `sessions list --json` has it as the `role` of a session's summary, which leaves it out for `default`.
 
-`usage.contextEstimatedTokens`, when present, is the raw request estimate paired with `contextConsumedTokens`. Automatic compaction adds only subsequent estimated growth to that reported prompt count. It is absent before calibration and after compaction or a model-route change.
+`usage.contextEstimatedTokens` is the raw request estimate paired with the measured prompt. `usage.contextRoute` is an optional opaque 32-byte route identifier. After a route change, the next session snapshot has a null `contextConsumedTokens` until the new route obtains a measurement or estimate. The cumulative fields continue across the change.
 
 ## Activity [#activity]
 

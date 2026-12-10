@@ -18,6 +18,8 @@ impl AgentService {
         };
         validate_session_mutation(&source, request.source_generation, request.source_revision)?;
         let fork = self.load_fork_material(&source, request.before_turn_id)?;
+        let usage =
+            self.fork_point_usage(&source, fork.source_session_id, request.before_turn_id)?;
         let history_contents = history_contents(&fork.history);
         validate_persisted_history(
             &history_contents,
@@ -84,16 +86,7 @@ impl AgentService {
                     .compression_runtime
                     .forked(compression.as_deref()),
                 compression,
-                // A fork starts from the history the source measured: its
-                // count stands for the context the fork holds, and only what
-                // the fork adds is growth. Without it the fork measured that
-                // history by its bytes and compacted at once.
-                usage: source.runtime.usage.map(|usage| AgentModelUsage {
-                    context_consumed_tokens: Some(usage.last_response_input_tokens),
-                    context_reported_tokens: Some(usage.last_response_input_tokens),
-                    context_estimated_tokens: None,
-                    ..usage
-                }),
+                usage,
                 ..SessionRuntime::idle()
             },
         };
@@ -174,7 +167,7 @@ impl AgentService {
             runtime: SessionRuntime {
                 turn: None,
                 compaction: None,
-                usage: None,
+                usage: source.runtime.usage,
                 context_window: source.runtime.context_window,
                 activities: AgentActivityTracker::default(),
                 task_plan: None,
@@ -214,6 +207,26 @@ impl AgentService {
             source_revision: request.source_revision,
             session: self.snapshot(session_id)?,
         })
+    }
+
+    pub(super) fn fork_point_usage(
+        &self,
+        source: &SessionRecord,
+        turn_source: AgentSessionId,
+        turn: AgentTurnId,
+    ) -> Result<Option<AgentModelUsage>, AgentError> {
+        let usage = self
+            .inner
+            .history_store
+            .usage_before_turn(turn_source, turn)
+            .map_err(history_store_error)?;
+        Ok(usage.map(|mut usage| {
+            if usage.context_route != Some(source.context_route()) {
+                usage.clear_context_measurement();
+            }
+            usage.context_window_tokens = source.settings.config.context_window_tokens;
+            usage
+        }))
     }
 
     pub(super) fn load_fork_material(

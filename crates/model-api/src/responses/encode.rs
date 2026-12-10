@@ -1,6 +1,11 @@
 use super::*;
 
 pub(super) fn encode_responses_request(request: &ModelRequest) -> ModelResult<Vec<u8>> {
+    serde_json::to_vec(&request_body(request)?)
+        .map_err(|_| ModelError::InvalidRequest("model request could not be encoded".into()))
+}
+
+pub(super) fn request_body(request: &ModelRequest) -> ModelResult<Value> {
     if request.model.trim().is_empty() {
         return Err(ModelError::InvalidRequest(
             "model request requires a non-empty model".into(),
@@ -48,8 +53,7 @@ pub(super) fn encode_responses_request(request: &ModelRequest) -> ModelResult<Ve
     if let Some(output_format) = &request.output_format {
         body["text"] = json!({"format": encode_responses_output_format(output_format)?});
     }
-    serde_json::to_vec(&body)
-        .map_err(|_| ModelError::InvalidRequest("model request could not be encoded".into()))
+    Ok(body)
 }
 
 pub(super) fn encode_responses_compact_request(request: &ModelRequest) -> ModelResult<Vec<u8>> {

@@ -157,9 +157,6 @@ pub(in crate::service) fn validate_persisted_usage(
             "Agent cumulative usage is smaller than the last response usage".to_string(),
         ));
     }
-    usage.context_consumed_tokens.ok_or_else(|| {
-        AgentError::Persistence("Agent context consumption is missing".to_string())
-    })?;
     Ok(())
 }
 

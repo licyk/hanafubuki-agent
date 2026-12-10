@@ -324,14 +324,9 @@ impl ModelMetadataRegistry {
             .collect();
         let (learned, models_dev, names) = {
             let state = self.state.lock();
-            let learned: Vec<ModelMetadata> = routes
+            let learned: Vec<RouteFacts> = routes
                 .iter()
-                .map(|route| {
-                    state
-                        .live_facts(route, now_ms)
-                        .map(|facts| facts.learned)
-                        .unwrap_or_default()
-                })
+                .map(|route| state.holding_facts(route, now_ms).unwrap_or_default())
                 .collect();
             (
                 learned,
@@ -342,10 +337,17 @@ impl ModelMetadataRegistry {
         entries
             .iter()
             .zip(learned)
-            .map(|(entry, learned)| {
+            .map(|(entry, previous)| {
+                let mut reported = state::reported_facts(entry, now_ms);
+                reported.context_window = reported.context_window.or_else(|| {
+                    previous.reported.context_window.filter(|window| {
+                        now_ms.saturating_sub(window.observed_at_ms) <= state::REPORTED_TTL_MS
+                    })
+                });
                 let facts = RouteFacts {
-                    reported: state::reported_facts(entry, now_ms),
-                    learned,
+                    reported,
+                    learned: previous.learned,
+                    ..Default::default()
                 };
                 let catalog = models_dev
                     .as_ref()
@@ -407,9 +409,15 @@ impl ModelMetadataRegistry {
             .map(|listing| listing.listed_at_ms)
     }
 
-    /// The model ids of `endpoint`'s latest listing as it is recorded (a
-    /// listing the shrink guard holds leaves the one before); none when no
-    /// listing is.
+    pub(crate) fn lists_route(&self, route: &ModelRouteKey) -> bool {
+        self.state
+            .lock()
+            .listings
+            .get(route.endpoint())
+            .is_some_and(|listing| listing.models.contains(route.model()))
+    }
+
+    /// Model ids in the latest accepted listing for this endpoint.
     pub(crate) fn listed_models(&self, endpoint: &ModelEndpointKey) -> Option<BTreeSet<String>> {
         self.state
             .lock()

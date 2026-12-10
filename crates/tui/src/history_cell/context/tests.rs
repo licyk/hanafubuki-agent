@@ -78,6 +78,7 @@ fn usage(cache: bool) -> AgentModelUsage {
         context_window_tokens: Some(200_000),
         context_consumed_tokens: Some(74_000),
         context_reported_tokens: Some(74_000),
+        context_route: None,
         context_estimated_tokens: None,
         source: AgentUsageSource::ProviderReported,
         last_response_cache_read_tokens: cache.then_some(61_000),

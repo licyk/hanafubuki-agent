@@ -8,6 +8,7 @@ const EPHEMERAL_CLOSE_DEADLINE: Duration = Duration::from_secs(5);
 
 /// The history a child starts from.
 struct ChildHistory {
+    usage: Option<AgentModelUsage>,
     history: Arc<Vec<Arc<AgentHistoryItem>>>,
     history_bytes: usize,
     model_context_boundary: AgentModelContextBoundary,
@@ -178,6 +179,7 @@ impl AgentService {
     ) -> Result<ChildHistory, AgentError> {
         if base == AgentChildSessionBase::Empty {
             return Ok(ChildHistory {
+                usage: None,
                 history: Arc::new(Vec::new()),
                 history_bytes: 0,
                 model_context_boundary: AgentModelContextBoundary::Full,
@@ -197,6 +199,7 @@ impl AgentService {
         let Some(turn_id) = running_turn else {
             ensure_head_fork_idle(parent)?;
             return Ok(ChildHistory {
+                usage: parent.runtime.usage,
                 history: parent.conversation.history.clone(),
                 history_bytes: parent.conversation.history_bytes,
                 model_context_boundary: parent.conversation.model_context_boundary.clone(),
@@ -229,6 +232,7 @@ impl AgentService {
         validate_complete_tool_pairs(&contents)?;
         let history: Arc<Vec<_>> = Arc::new(history.into_iter().map(Arc::new).collect());
         Ok(ChildHistory {
+            usage: self.fork_point_usage(parent, fork.source_session_id, turn_id)?,
             history_bytes: contents.iter().fold(0usize, |total, item| {
                 total.saturating_add(item.retained_bytes())
             }),
@@ -343,19 +347,7 @@ fn child_record(
                 .compression_runtime
                 .forked(base.compression.as_deref()),
             compression: base.compression,
-            // The child starts from the history the parent measured, so the
-            // count the Provider reported of it stands for the context the
-            // child already holds. Without it the child measured that
-            // history by its bytes and compacted at once, at a fraction of
-            // the threshold it was given.
-            usage: parent.runtime.usage.map(|usage| AgentModelUsage {
-                // A new window counts from here: what follows is the child's
-                // own growth past the count the parent's turn reported.
-                context_consumed_tokens: Some(usage.last_response_input_tokens),
-                context_reported_tokens: Some(usage.last_response_input_tokens),
-                context_estimated_tokens: None,
-                ..usage
-            }),
+            usage: base.usage,
             ..SessionRuntime::idle()
         },
     }

@@ -2,9 +2,9 @@ use super::*;
 
 /// What a sampling step needs before it samples.
 enum CompactionNeed {
-    /// Nothing; the estimate of its request when one was made.
+    /// Nothing; the input count when available for background compaction.
     None {
-        estimated: Option<u64>,
+        active_tokens: Option<u64>,
     },
     Required(AgentCompactionReason),
 }
@@ -217,9 +217,9 @@ impl AgentService {
             .await?
         {
             CompactionNeed::Required(reason) => reason,
-            CompactionNeed::None { estimated } => {
-                if phase == AgentCompactionPhase::PreTurn && estimated.is_some() {
-                    self.maybe_launch_background_compaction(turn_identity, step, estimated)
+            CompactionNeed::None { active_tokens } => {
+                if phase == AgentCompactionPhase::PreTurn && active_tokens.is_some() {
+                    self.maybe_launch_background_compaction(turn_identity, step, active_tokens)
                         .await;
                 }
                 return Ok(adopted);
@@ -263,14 +263,18 @@ impl AgentService {
                     )
                 }) == Some(0)
             {
-                return Ok(CompactionNeed::None { estimated: None });
+                return Ok(CompactionNeed::None {
+                    active_tokens: None,
+                });
             }
             if phase == AgentCompactionPhase::MidTurn
                 && record.runtime.context_window.new_context_requested
             {
                 None
             } else if !record.settings.config.auto_compaction_enabled {
-                return Ok(CompactionNeed::None { estimated: None });
+                return Ok(CompactionNeed::None {
+                    active_tokens: None,
+                });
             } else {
                 Some(referenced_images(
                     record.conversation.history.iter().map(|item| &item.content),
@@ -285,45 +289,83 @@ impl AgentService {
         let images = self
             .load_images(turn_identity.session_id, attachments)
             .await;
-        let guard = cell.lock()?;
-        let record = &*guard;
-        let _ = exact_turn_identity(record, turn_identity)?;
-        let (request, compression) = step_model_request_projected(
-            record,
-            &images,
-            &step.tool_plan,
-            &step.prompt,
-            self.inner.limits.maximum_tool_output_bytes,
-        )?;
-        let estimated =
-            estimate_model_request_tokens_with(&request, record.settings.config.bytes_per_token())?;
-        let active = record.runtime.usage.map_or(estimated, |usage| {
-            usage.calibrated_context_tokens(estimated)
-        });
-        let status = AgentContextTokenStatus::calculate(
-            active,
-            record.settings.config.context_window_tokens,
-            self.max_output_tokens(record),
-            record.settings.config.auto_compaction_enabled,
-            record.settings.config.auto_compact_threshold_percent,
-        );
-        // `hierarchical` owns the window: the model folds it, and a standard
-        // compaction runs only once nothing can be folded or clipped any more
-        // (its terminal escape). A turn whose projection failed is
-        // `standard`'s.
-        let limit_reached = if super::super::compression::CompressionMode::of(record)
-            == super::super::compression::CompressionMode::Hierarchical
-            && compression.failed.is_none()
-        {
-            compression.terminal_escape
-        } else {
-            status.token_limit_reached
+        let (request, active, threshold) = {
+            let guard = cell.lock()?;
+            let record = &*guard;
+            let turn = exact_turn_identity(record, turn_identity)?;
+            let (request, compression) = step_model_request_projected(
+                record,
+                &images,
+                &step.tool_plan,
+                &step.prompt,
+                self.inner.limits.maximum_tool_output_bytes,
+            )?;
+            if super::super::compression::CompressionMode::of(record)
+                == super::super::compression::CompressionMode::Hierarchical
+                && compression.failed.is_none()
+            {
+                return Ok(if compression.terminal_escape {
+                    CompactionNeed::Required(AgentCompactionReason::ContextLimit)
+                } else {
+                    CompactionNeed::None {
+                        active_tokens: None,
+                    }
+                });
+            }
+            let config = &record.settings.config;
+            let estimated = estimate_model_request_tokens_with(&request, config.bytes_per_token())?;
+            let active = record
+                .runtime
+                .usage
+                .and_then(|usage| usage.calibrated_context_tokens(estimated));
+            let output = self.max_output_tokens(record);
+            let status = AgentContextTokenStatus::calculate(
+                estimated,
+                config.context_window_tokens,
+                output,
+                true,
+                config.auto_compact_threshold_percent,
+            );
+            let Some(threshold) = status.proactive_compaction_token_limit else {
+                return Ok(CompactionNeed::None {
+                    active_tokens: None,
+                });
+            };
+            if active.is_none() && !status.token_limit_reached {
+                let in_background_band = config.compaction_strategy
+                    == crate::AgentCompactionStrategy::Background
+                    && turn
+                        .extensions
+                        .get::<crate::AgentBackgroundCompactionThreshold>()
+                        .is_some_and(|background| {
+                            super::background::in_background_band(
+                                estimated,
+                                background.percent,
+                                config,
+                                output,
+                            )
+                        });
+                if !in_background_band {
+                    return Ok(CompactionNeed::None {
+                        active_tokens: None,
+                    });
+                }
+            }
+            (request, active, threshold)
         };
-        Ok(if limit_reached {
+        let active = match active {
+            Some(tokens) => Some(tokens),
+            None => {
+                step.model
+                    .count_input_tokens(&request, step.cancellation.clone())
+                    .await
+            }
+        };
+        Ok(if active.is_some_and(|tokens| tokens >= threshold) {
             CompactionNeed::Required(AgentCompactionReason::ContextLimit)
         } else {
             CompactionNeed::None {
-                estimated: Some(estimated),
+                active_tokens: active,
             }
         })
     }

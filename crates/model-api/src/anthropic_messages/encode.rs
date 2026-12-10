@@ -5,6 +5,12 @@ use crate::port::{ModelError, ModelResult};
 use serde_json::{json, Value};
 
 pub(super) fn encode_anthropic_request(request: &ModelRequest) -> ModelResult<Vec<u8>> {
+    serde_json::to_vec(&request_body(request)?).map_err(|_| {
+        ModelError::InvalidRequest("Anthropic Messages request could not be encoded".into())
+    })
+}
+
+pub(super) fn request_body(request: &ModelRequest) -> ModelResult<Value> {
     if request.model.trim().is_empty() {
         return Err(ModelError::InvalidRequest(
             "model request requires a non-empty model".into(),
@@ -192,9 +198,7 @@ pub(super) fn encode_anthropic_request(request: &ModelRequest) -> ModelResult<Ve
             }
         };
     }
-    serde_json::to_vec(&body).map_err(|_| {
-        ModelError::InvalidRequest("Anthropic Messages request could not be encoded".into())
-    })
+    Ok(body)
 }
 
 pub(super) fn required_string(value: &Value, field: &str, label: &str) -> ModelResult<String> {

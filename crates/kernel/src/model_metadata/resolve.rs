@@ -19,7 +19,9 @@ pub(super) fn resolve(
     built_in_window: Option<u64>,
 ) -> ModelMetadata {
     let empty = RouteFacts::default();
-    let RouteFacts { reported, learned } = facts.unwrap_or(&empty);
+    let RouteFacts {
+        reported, learned, ..
+    } = facts.unwrap_or(&empty);
     ModelMetadata {
         context_window: limit(
             configured.context_window,

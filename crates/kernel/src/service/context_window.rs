@@ -64,9 +64,8 @@ impl AgentService {
     /// measured against another window. Called under the session's lock,
     /// in a commit: the one that admits a turn, records a response, takes a
     /// listing, or follows a refusal that taught a window. A configured window wins; a window no longer known
-    /// is kept, unless it was recorded as configured, learned or from
-    /// models.dev (the configuration, the learned fact or the copy of
-    /// models.dev is gone), and then the session's window is unknown.
+    /// is cleared when its configuration, learned fact or catalog disappears,
+    /// or when a listed model's last explicit report expires.
     /// Returns the window the session took (none: unknown), when it
     /// changed.
     pub(super) fn refresh_context_window(
@@ -86,9 +85,6 @@ impl AgentService {
         );
         let window = match resolved {
             Some(window) => Some(changed_window(config, window)?),
-            // Only a window recorded as configured, learned or from
-            // models.dev: one without a source (written before sources were
-            // kept) is kept, and so is a reported one.
             None if matches!(
                 config.context_window_source,
                 Some(
@@ -97,6 +93,11 @@ impl AgentService {
                         | ModelMetadataSource::Catalog
                 )
             ) =>
+            {
+                None
+            }
+            None if config.context_window_source == Some(ModelMetadataSource::Reported)
+                && self.inner.model_metadata.lists_route(&route) =>
             {
                 None
             }

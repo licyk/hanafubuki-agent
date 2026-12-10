@@ -217,6 +217,14 @@ pub(in crate::gemini) fn encode(
     request: &ModelRequest,
     route: &ModelRouteKey,
 ) -> ModelResult<Vec<u8>> {
+    serde_json::to_vec(&request_body(request, route)?)
+        .map_err(|e| ModelError::InvalidRequest(e.to_string()))
+}
+
+pub(in crate::gemini) fn request_body(
+    request: &ModelRequest,
+    route: &ModelRouteKey,
+) -> ModelResult<Value> {
     let mut body = json!({"contents":history(&request.input, route)?});
     if !request.instructions.is_empty() {
         body["systemInstruction"] = json!({"parts":[{"text":request.instructions}]});
@@ -276,7 +284,7 @@ pub(in crate::gemini) fn encode(
         };
         body["generationConfig"]["thinkingConfig"] = thinking;
     }
-    serde_json::to_vec(&body).map_err(|e| ModelError::InvalidRequest(e.to_string()))
+    Ok(body)
 }
 
 fn history(all: &[ModelInputItem], route: &ModelRouteKey) -> ModelResult<Vec<Content>> {

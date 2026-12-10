@@ -104,6 +104,15 @@ impl AgentHistoryStore for SessionStores {
         self.store(delta.session_id).enqueue_delta(delta, ack);
     }
 
+    fn usage_before_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> Result<Option<crate::AgentModelUsage>, AgentHistoryStoreError> {
+        self.store(session_id)
+            .usage_before_turn(session_id, turn_id)
+    }
+
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,

@@ -4,7 +4,7 @@ mod encode;
 mod output;
 
 pub(super) use decode::Decoder;
-pub(super) use encode::encode;
+pub(super) use encode::{encode, request_body};
 
 #[cfg(test)]
 mod tests;

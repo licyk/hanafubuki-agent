@@ -18,6 +18,14 @@ pub trait AgentHistoryStore: Send + Sync {
     fn enqueue_commit(&self, commit: AgentConversationCommit, ack: AgentHistoryAppendAck);
     /// `enqueue_commit` for a delta.
     fn enqueue_delta(&self, delta: AgentConversationDelta, ack: AgentHistoryAppendAck);
+    /// The measurement at admission of a stored turn, before its first request.
+    fn usage_before_turn(
+        &self,
+        _session_id: AgentSessionId,
+        _turn_id: AgentTurnId,
+    ) -> Result<Option<crate::AgentModelUsage>, AgentHistoryStoreError> {
+        Ok(None)
+    }
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,

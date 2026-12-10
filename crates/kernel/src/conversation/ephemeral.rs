@@ -8,6 +8,9 @@ pub struct EphemeralAgentHistoryStore {
     attachments: parking_lot::Mutex<
         std::collections::HashMap<(AgentSessionId, crate::AgentAttachmentId), Vec<u8>>,
     >,
+    turn_usage: parking_lot::Mutex<
+        std::collections::HashMap<(AgentSessionId, AgentTurnId), crate::AgentModelUsage>,
+    >,
     /// Each session's compression chain, folded as its links arrive; a load
     /// puts its state in the runtime.
     compression:
@@ -76,6 +79,17 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
                 session_id: commit.runtime.id,
             });
         }
+        if let Some(usage) = commit.runtime.usage {
+            for mutation in &commit.history_mutations {
+                if let AgentHistoryMutation::AppendItem { item } = mutation {
+                    if let ConversationItem::TurnStart { turn_id } = item.content {
+                        self.turn_usage
+                            .lock()
+                            .insert((commit.runtime.id, turn_id), usage);
+                    }
+                }
+            }
+        }
         self.add_link(&mut commit.runtime);
         let session =
             sessions
@@ -112,6 +126,14 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
         ack.acknowledge(self.append_delta(delta), |commit| {
             self.append_commit(commit)
         });
+    }
+
+    fn usage_before_turn(
+        &self,
+        session_id: AgentSessionId,
+        turn_id: AgentTurnId,
+    ) -> Result<Option<crate::AgentModelUsage>, AgentHistoryStoreError> {
+        Ok(self.turn_usage.lock().get(&(session_id, turn_id)).copied())
     }
 
     fn create_fork(
@@ -411,6 +433,9 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
         session_ids: &[AgentSessionId],
     ) -> Result<(), AgentHistoryStoreError> {
         let mut sessions = self.sessions.lock();
+        self.turn_usage
+            .lock()
+            .retain(|(session_id, _), _| !session_ids.contains(session_id));
         for session_id in session_ids {
             sessions.remove(session_id);
         }

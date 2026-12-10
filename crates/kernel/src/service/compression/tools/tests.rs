@@ -9,6 +9,7 @@ fn usage(cache_read_tokens: Option<u64>) -> AgentModelUsage {
         context_window_tokens: None,
         context_consumed_tokens: Some(2_000),
         context_reported_tokens: Some(2_000),
+        context_route: None,
         context_estimated_tokens: None,
         source: AgentUsageSource::ProviderReported,
         last_response_cache_read_tokens: cache_read_tokens,

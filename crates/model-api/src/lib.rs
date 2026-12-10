@@ -11,6 +11,7 @@ mod context_overflow;
 mod gemini;
 mod http_proxy;
 mod image_input;
+mod input_count;
 pub mod model;
 mod model_catalog;
 mod model_metadata;

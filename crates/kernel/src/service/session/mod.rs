@@ -33,6 +33,7 @@ fn ensure_head_fork_idle(record: &SessionRecord) -> Result<(), AgentError> {
 }
 
 struct ForkMaterial {
+    source_session_id: AgentSessionId,
     history: Vec<AgentHistoryItem>,
     restored_prompt: String,
     restored_images: Vec<crate::AgentImageAttachmentRef>,
@@ -45,7 +46,7 @@ struct ForkScan {
     history: Vec<AgentHistoryItem>,
     history_overflowed: bool,
     maximum_history_items: Option<usize>,
-    target_seen: bool,
+    turn_source: Option<AgentSessionId>,
     restored: Option<(String, Vec<crate::AgentImageAttachmentRef>)>,
 }
 
@@ -70,7 +71,7 @@ impl ForkScan {
             history: Vec::new(),
             history_overflowed: false,
             maximum_history_items,
-            target_seen: false,
+            turn_source: None,
             restored: None,
         }
     }
@@ -80,7 +81,7 @@ impl ForkScan {
             if self.restored.is_some() {
                 break;
             }
-            if self.target_seen {
+            if self.turn_source.is_some() {
                 if let ConversationItem::UserMessage { text, images } = item.content {
                     self.restored = Some((text, images));
                 } else if matches!(item.content, ConversationItem::TurnStart { .. }) {
@@ -92,7 +93,7 @@ impl ForkScan {
                 item.content,
                 ConversationItem::TurnStart { turn_id } if turn_id == self.before_turn_id
             ) {
-                self.target_seen = true;
+                self.turn_source = Some(item.source_session_id);
                 continue;
             }
             if self
@@ -135,6 +136,7 @@ impl ForkScan {
             });
         }
         Ok(Some(ForkMaterial {
+            source_session_id: self.turn_source.expect("found turn opening"),
             history: std::mem::take(&mut self.history),
             restored_prompt,
             restored_images,

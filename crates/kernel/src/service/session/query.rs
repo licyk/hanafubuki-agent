@@ -228,11 +228,20 @@ impl AgentService {
         // below by its own reconciled configuration.
         let compaction = reconciled_compaction_config(record, model.compaction_capability());
         // Recovery has no bound route until its first provider activation.
-        let route_changed = record
+        let bound_route_changed = record
             .settings
             .model
             .route_key(&record.settings.config.model)
             .is_some_and(|route| Some(route) != model.route_key(&record.settings.config.model));
+        let measured_route_changed = record.runtime.usage.is_some_and(|usage| {
+            usage.context_consumed_tokens.is_some()
+                && usage.context_route
+                    != Some(SessionRecord::model_context_route(
+                        &record.settings.config,
+                        model.as_ref(),
+                    ))
+        });
+        let route_changed = bound_route_changed || measured_route_changed;
         // What the person configured for the model now; the session takes
         // it from its next turn (the window at that turn's admission).
         let facts_changed = record.settings.config.configured_facts != configured_facts
@@ -259,8 +268,17 @@ impl AgentService {
             record.settings.config.configured_facts = configured_facts;
         }
         if route_changed {
+            let config = &mut record.settings.config;
+            let window = self.session_context_window(
+                config.configured_facts.context_window_tokens,
+                model.as_ref(),
+                &config.model,
+            );
+            config.set_context_window(window);
+            record.runtime.background_compaction.cancel();
             if let Some(usage) = record.runtime.usage.as_mut() {
-                usage.context_estimated_tokens = None;
+                usage.context_window_tokens = record.settings.config.context_window_tokens;
+                usage.clear_context_measurement();
             }
         }
         record.settings.model = self.learning_model_port(

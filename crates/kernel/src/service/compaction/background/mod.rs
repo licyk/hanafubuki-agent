@@ -12,6 +12,7 @@ use super::*;
 
 mod adopt;
 mod launch;
+pub(super) use launch::in_background_band;
 
 pub(in crate::service) use adopt::{AdoptedCompaction, BackgroundAdoption};
 

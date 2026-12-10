@@ -225,6 +225,7 @@ async fn fork_before_turn_works_on_both_sides_of_a_compaction_checkpoint() {
         )
         .await
         .unwrap();
+    let after_compaction = service.snapshot(session.id).unwrap();
     service
         .start_turn(session.id, "third prompt")
         .await
@@ -247,7 +248,7 @@ async fn fork_before_turn_works_on_both_sides_of_a_compaction_checkpoint() {
     assert_eq!(head.session.model, completed.model);
     assert_eq!(head.session.reasoning_effort, completed.reasoning_effort);
     assert_eq!(head.session.context_window, completed.context_window);
-    assert!(head.session.usage.is_none());
+    assert_eq!(head.session.usage, completed.usage);
     assert!(head.session.turn.is_none());
     assert!(head.session.compaction.is_none());
     assert!(head.session.active_activities.is_empty());
@@ -276,6 +277,7 @@ async fn fork_before_turn_works_on_both_sides_of_a_compaction_checkpoint() {
             before_turn_id: first_turn_id,
         })
         .unwrap();
+    assert_eq!(before_first.session.usage, None);
     assert_eq!(before_first.restored_prompt, "first prompt");
     assert!(service
         .test_model_context(before_first.session.id)
@@ -303,6 +305,7 @@ async fn fork_before_turn_works_on_both_sides_of_a_compaction_checkpoint() {
             before_turn_id: third_turn_id,
         })
         .unwrap();
+    assert_eq!(before_third.session.usage, after_compaction.usage);
     assert_eq!(before_third.restored_prompt, "third prompt");
     let compacted_context = service.test_model_context(before_third.session.id).unwrap();
     assert!(matches!(

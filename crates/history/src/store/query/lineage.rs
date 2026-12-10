@@ -121,6 +121,30 @@ impl FileAgentHistoryStore {
         })
     }
 
+    pub(in crate::store) fn read_turn_opening_usage(
+        &self,
+        session_id: AgentSessionId,
+        turn: AgentTurnId,
+    ) -> Result<Option<hanafubuki_agent_kernel::AgentModelUsage>, AgentHistoryStoreError> {
+        let base = self.lookup_fork_base(session_id, AgentHistoryForkPoint::BeforeTurn(turn))?;
+        let path = self
+            .lookup_rollout_path(base.session_id)?
+            .ok_or(AgentHistoryStoreError::NotFound { session_id })?;
+        ensure_scoped_path(&path, &self.inner.paths.root)?;
+        let mut file = File::open(path).map_err(io_error)?;
+        file.seek(SeekFrom::Start(base.end_byte_offset))
+            .map_err(io_error)?;
+        let mut line = Vec::new();
+        BufReader::new(file)
+            .read_until(b'\n', &mut line)
+            .map_err(io_error)?;
+        let record = crate::store::jsonl::decode_record(&line)?;
+        Ok(record
+            .payload
+            .runtime_checkpoint
+            .and_then(|checkpoint| checkpoint.usage))
+    }
+
     pub(in crate::store) fn lookup_head_base(
         &self,
         source_session_id: AgentSessionId,

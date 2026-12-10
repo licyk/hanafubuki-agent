@@ -57,6 +57,38 @@ impl ModelPort for GeminiModelTransport {
         ))
     }
 
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        Box::pin(async move {
+            if self.protocol != ModelApiProtocol::GeminiGenerateContent {
+                return None;
+            }
+            let route = self.route_key(&request.model)?;
+            let mut body = generate::request_body(request, &route).ok()?;
+            body["model"] = serde_json::Value::String(format!(
+                "models/{}",
+                self.protocol.model_id(&request.model)
+            ));
+            let body = serde_json::json!({"generateContentRequest":body});
+            crate::input_count::count(
+                &self.client,
+                &self.provider,
+                self.provider
+                    .endpoint()
+                    .gemini_model_method(&request.model, "countTokens")
+                    .ok()?,
+                crate::streaming::Authentication::Google,
+                body,
+                "totalTokens",
+                cancellation,
+            )
+            .await
+        })
+    }
+
     fn stream(
         &self,
         request: ModelRequest,

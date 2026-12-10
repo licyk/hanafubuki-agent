@@ -218,6 +218,15 @@ pub trait ModelPort: Send + Sync {
         None
     }
 
+    /// Counts the pending input using the provider's tokenizer, when available.
+    fn count_input_tokens<'a>(
+        &'a self,
+        _request: &'a ModelRequest,
+        _cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        Box::pin(async { None })
+    }
+
     fn stream(
         &self,
         request: ModelRequest,
@@ -268,6 +277,15 @@ pub trait ModelSession: Send + Sync {
         None
     }
 
+    /// Counts the pending input using the provider's tokenizer, when available.
+    fn count_input_tokens<'a>(
+        &'a self,
+        _request: &'a ModelRequest,
+        _cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        Box::pin(async { None })
+    }
+
     fn stream(
         &self,
         request: ModelRequest,
@@ -310,6 +328,14 @@ impl ModelSession for SharedModelSession {
 
     fn route_key(&self, model: &str) -> Option<ModelRouteKey> {
         self.port.route_key(model)
+    }
+
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a ModelRequest,
+        cancellation: CancellationToken,
+    ) -> ModelFuture<'a, Option<u64>> {
+        self.port.count_input_tokens(request, cancellation)
     }
 
     fn stream(
