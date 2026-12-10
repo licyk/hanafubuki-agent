@@ -13,7 +13,7 @@ pub(super) fn prepare_patch_changes(
     patch: &str,
 ) -> Result<PreparedPatch, WorkspaceFsError> {
     let ParsedPatch { environment, hunks } = parse_patch(patch)?;
-    if let Some(id) = environment.filter(|id| id != "local") {
+    if let Some(id) = environment.filter(|id| id != &policy.patch_environment) {
         return Err(WorkspaceFsError::InvalidRequest(format!(
             "unknown patch environment {id}"
         )));

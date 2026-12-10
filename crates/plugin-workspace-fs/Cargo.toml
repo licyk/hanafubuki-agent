@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+hanafubuki-agent-sandbox.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-approval.workspace = true
 hanafubuki-agent-tool-contracts.workspace = true

@@ -10,6 +10,8 @@ pub struct WorkspaceFsPolicy {
     /// the first entry is the base for relative requests.
     workspace_roots: Vec<ResolvedPath>,
     protected_roots: Vec<ResolvedPath>,
+    pub(crate) patch_environment: String,
+    request_base: Option<ResolvedPath>,
 }
 
 impl WorkspaceFsPolicy {
@@ -54,6 +56,8 @@ impl WorkspaceFsPolicy {
         Ok(Self {
             workspace_roots: roots,
             protected_roots: protected,
+            patch_environment: "local".into(),
+            request_base: None,
         })
     }
 
@@ -93,9 +97,18 @@ impl WorkspaceFsPolicy {
                 "path must be nonempty and contain no NUL".into(),
             ));
         }
-        self.workspace_roots[0]
+        self.request_base
+            .as_ref()
+            .unwrap_or(&self.workspace_roots[0])
             .join_request(Path::new(value))
             .map_err(|error| WorkspaceFsError::Resolution(error.to_string()))
+    }
+
+    pub(crate) fn set_request_base(&mut self, value: &str) -> Result<(), WorkspaceFsError> {
+        let base = resolved_directory(&self.requested_path(value)?, "patch working directory")?;
+        self.ensure_unprotected(&base)?;
+        self.request_base = Some(base);
+        Ok(())
     }
 
     /// Whether a resolved path lies inside any workspace root.

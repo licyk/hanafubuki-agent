@@ -15,6 +15,9 @@ Third-party notices
 
 - OpenAI Codex (https://github.com/openai/codex), Apache License 2.0,
   Copyright 2025 OpenAI:
+  - The patch shell recognizer in `crates/kernel/src/service/tool_execution/shell_patch`
+    and the scenarios in `crates/workspace-fs/tests/patch_parity` derive from
+    codex-rs/apply-patch and codex-rs/shell-command at e03a040551.
   - The terminal file matcher now lives in `crates/agent/src/mention_search.rs`, `crates/agent/src/mention_search` and
     `crates/foundation/src/file_match.rs` (rust-v0.93.0). Shared image inspection
     lives in `crates/client-types/src/image_file.rs` (57a808a392).

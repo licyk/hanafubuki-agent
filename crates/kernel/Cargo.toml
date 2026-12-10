@@ -11,6 +11,8 @@ rust-version.workspace = true
 test-support = []
 
 [dependencies]
+tree-sitter = "0.25.10"
+tree-sitter-bash = "0.25.1"
 hanafubuki-agent-session-types.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-approval.workspace = true

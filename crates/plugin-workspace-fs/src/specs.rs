@@ -74,14 +74,22 @@ pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
 }
 
 /// The Lark grammar of `apply_patch` for providers with freeform tools.
-pub(crate) fn apply_patch_freeform() -> Result<FreeformToolSpec, ToolContractError> {
+pub(crate) fn apply_patch_freeform(
+    environments: Option<&str>,
+) -> Result<FreeformToolSpec, ToolContractError> {
+    let grammar = include_str!("apply_patch.lark");
+    let definition = if environments.is_some() {
+        grammar.replacen("start: begin_patch hunk+ end_patch","start: begin_patch environment_id? hunk+ end_patch\nenvironment_id: \"*** Environment ID: \" filename LF",1)
+    } else {
+        grammar.to_owned()
+    };
     Ok(FreeformToolSpec {
         name: ToolName::parse("apply_patch")?,
-        description: "Use this tool to edit files with a Codex patch. Add File and Move to automatically create missing parent directories. This is a FREEFORM tool, so provide the patch directly without JSON.".to_string(),
+        description: "Use this tool to edit files with a Codex patch. Add File and Move to automatically create missing parent directories. This is a FREEFORM tool, so provide the patch directly without JSON.".to_string() + environments.unwrap_or(""),
         format: FreeformToolFormat {
             format_type: "grammar".to_string(),
             syntax: "lark".to_string(),
-            definition: include_str!("apply_patch.lark").to_string(),
+            definition,
         },
     })
 }

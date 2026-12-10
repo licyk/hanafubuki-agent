@@ -177,3 +177,51 @@ fn writes_preserve_hard_links_and_delete_unlinks_the_named_entry() {
     assert!(!a.try_exists().unwrap());
     assert_eq!(fs::read(b).unwrap(), b"new\n");
 }
+
+#[test]
+fn bound_environments_keep_separate_approval_paths_and_sandbox_policy() {
+    let local = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let service = WorkspaceFsService::new(WorkspaceFsPolicy::rooted_at(local.path(), []).unwrap())
+        .with_patch_environments(
+            [(
+                "build".into(),
+                WorkspaceFsPolicy::rooted_at(other.path(), []).unwrap(),
+            )]
+            .into(),
+        )
+        .unwrap()
+        .with_patch_writable_roots(Some(vec![]));
+    let request = |header: &str| {
+        WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+            patch: format!("*** Begin Patch\n{header}*** Add File: out\n+server\n*** End Patch"),
+        })
+    };
+    assert!(service.prepare(&request("")).is_err());
+    assert!(service
+        .prepare(&request("*** Environment ID: unknown\n"))
+        .is_err());
+    let req = request("*** Environment ID: build\n");
+    let action = service.prepare(&req).unwrap().action().clone();
+    assert!(action.sandbox_escalation.is_some());
+    let auth = ApprovalService::new(Arc::new(Clock))
+        .authorize(
+            action,
+            &ApprovalContext::from_canonical_bytes("patch".into(), b"env").unwrap(),
+            Duration::from_secs(30),
+            ApprovalDecisionSource::FullAccess,
+        )
+        .unwrap();
+    assert!(service
+        .execute(
+            &request("*** Environment ID: local\n"),
+            Some(&auth),
+            &Default::default()
+        )
+        .is_err());
+    service
+        .execute(&req, Some(&auth), &Default::default())
+        .unwrap();
+    assert_eq!(fs::read(other.path().join("out")).unwrap(), b"server\n");
+    assert!(!local.path().join("out").exists());
+}

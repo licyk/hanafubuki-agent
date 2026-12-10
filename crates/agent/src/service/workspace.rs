@@ -249,5 +249,14 @@ pub(super) fn open_workspace(
         WorkspaceFsPolicy::new(workspace_roots.into_vec(), workspace.protected_roots())
             .map_err(|error| error.to_string())?,
     );
+    let mut environments = std::collections::BTreeMap::new();
+    for (id, roots) in workspace.patch_environments() {
+        let policy = WorkspaceFsPolicy::new(roots.into_vec(), workspace.protected_roots())
+            .map_err(|e| e.to_string())?;
+        environments.insert(id, policy);
+    }
+    let files = files
+        .with_patch_environments(environments)
+        .map_err(|e| e.to_string())?;
     Ok((primary_root, files))
 }

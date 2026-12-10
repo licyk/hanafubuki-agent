@@ -28,6 +28,8 @@ pub struct WorkspaceFsService {
     policy: Arc<RwLock<Arc<WorkspaceFsPolicy>>>,
     publish_hook: Arc<dyn AtomicPublishHook>,
     follow_patch_links: bool,
+    patch_environments: Arc<std::collections::BTreeMap<String, WorkspaceFsPolicy>>,
+    patch_writable_roots: Option<Vec<ResolvedPath>>,
 }
 
 impl WorkspaceFsService {
@@ -36,6 +38,8 @@ impl WorkspaceFsService {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook: Arc::new(NoopAtomicPublishHook),
             follow_patch_links: true,
+            patch_environments: Default::default(),
+            patch_writable_roots: None,
         }
     }
 
@@ -62,7 +66,7 @@ impl WorkspaceFsService {
         Ok(Self {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook: self.publish_hook.clone(),
-            follow_patch_links: self.follow_patch_links,
+            ..self.clone()
         })
     }
 
@@ -108,6 +112,8 @@ impl WorkspaceFsService {
             policy: Arc::new(RwLock::new(Arc::new(policy))),
             publish_hook,
             follow_patch_links: true,
+            patch_environments: Default::default(),
+            patch_writable_roots: None,
         }
     }
 
@@ -115,7 +121,12 @@ impl WorkspaceFsService {
         &self,
         request: &WorkspaceFsRequest,
     ) -> Result<PreparedWorkspaceOperation, WorkspaceFsError> {
-        prepare_operation(&self.policy(), request)
+        let view = self.bound_request(request)?;
+        let mut prepared = prepare_operation(&view.policy(), request)?;
+        if let Some(roots) = &view.patch_writable_roots {
+            prepared.classify_patch_sandbox(roots);
+        }
+        Ok(prepared)
     }
 
     pub fn execute(
@@ -124,7 +135,8 @@ impl WorkspaceFsService {
         approval: Option<&AuthorizedAction>,
         cancellation: &CancellationToken,
     ) -> Result<WorkspaceFsResult, WorkspaceFsError> {
-        let prepared = self.prepare(request)?;
+        let bound = self.bound_request(request)?;
+        let prepared = bound.prepare(request)?;
         if prepared.action().kind != ApprovalActionKind::FileRead {
             let approved = approval.ok_or(WorkspaceFsError::ApprovalRequired)?;
             if approved.action() != prepared.action() {
@@ -136,6 +148,7 @@ impl WorkspaceFsService {
         if cancellation.is_cancelled() {
             return Err(WorkspaceFsError::Cancelled);
         }
+        let escalated = prepared.action().sandbox_escalation.is_some();
         match prepared.plan {
             WorkspaceOperationPlan::ListDirectory {
                 root,
@@ -177,7 +190,10 @@ impl WorkspaceFsService {
                 cancellation,
             ),
             WorkspaceOperationPlan::ApplyPatch { changes } => {
-                self.apply_patch(changes, cancellation)
+                let follow = bound.follow_patch_links && !escalated;
+                bound
+                    .with_patch_link_following(follow)
+                    .apply_patch(changes, cancellation)
             }
             WorkspaceOperationPlan::MovePath {
                 source,
@@ -193,6 +209,7 @@ impl WorkspaceFsService {
 mod binary;
 mod listing;
 mod mutations;
+mod patch_context;
 mod patch_execute;
 mod platform_move;
 mod read;

@@ -112,6 +112,28 @@ pub struct PreparedWorkspaceOperation {
 }
 
 impl PreparedWorkspaceOperation {
+    pub(crate) fn classify_patch_sandbox(&mut self, writable: &[ResolvedPath]) {
+        let WorkspaceOperationPlan::ApplyPatch { changes } = &self.plan else {
+            return;
+        };
+        let outside = changes
+            .iter()
+            .flat_map(|c| std::iter::once(&c.source).chain(c.destination.as_ref()))
+            .flat_map(|op| op.policy_paths())
+            .any(|path| !writable.iter().any(|root| path.starts_with(root)));
+        if outside {
+            self.action.digest =
+                hanafubuki_agent_approval::ApprovalActionDigest::from_canonical_bytes(
+                    format!("unsandboxed patch {}", self.action.digest).as_bytes(),
+                );
+            self.action.sandbox_escalation = Some(hanafubuki_agent_approval::SandboxEscalation {
+                justification: Some(
+                    "Allow this patch to write outside the sandbox's writable paths?".into(),
+                ),
+            });
+        }
+    }
+
     pub fn action(&self) -> &ApprovalAction {
         &self.action
     }

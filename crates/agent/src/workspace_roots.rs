@@ -28,6 +28,11 @@ pub trait WorkspaceRootsPort: Send + Sync {
     /// root: the host's own data, its credentials among it.
     fn protected_roots(&self) -> Vec<PathBuf>;
 
+    /// Additional server-owned patch environments, each rooted independently of the session.
+    fn patch_environments(&self) -> std::collections::BTreeMap<String, AgentWorkspaceRoots> {
+        Default::default()
+    }
+
     /// The directory what the host submitted with the turn (`host`) selects,
     /// which narrows where workspace instructions are looked up.
     fn selected(&self, host: &TurnExtensions) -> Option<PathBuf>;

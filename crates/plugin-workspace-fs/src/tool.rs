@@ -69,12 +69,49 @@ pub(crate) struct FsTool {
 }
 
 impl FsTool {
+    fn invocation_files(
+        &self,
+        invocation: &ToolInvocation,
+        request: &hanafubuki_agent_workspace_fs::WorkspaceFsRequest,
+    ) -> Result<WorkspaceFsService, hanafubuki_agent_workspace_fs::WorkspaceFsError> {
+        let mut files = match invocation
+            .turn
+            .get::<hanafubuki_agent_contracts::TurnWorkspace>()
+        {
+            Some(workspace) => self.files.with_workspace_roots(workspace.roots.clone())?,
+            None => self.files.clone(),
+        };
+        if let hanafubuki_agent_workspace_fs::WorkspaceFsRequest::ApplyPatch(patch) = request {
+            files = files.select_patch_environment(&patch.patch)?;
+            for key in ["workdir", "cd"] {
+                if let Some(dir) = invocation.arguments.get(key).and_then(|v| v.as_str()) {
+                    files = files.with_patch_workdir(dir)?;
+                }
+            }
+            if let Some(sandbox) = invocation
+                .turn
+                .get::<hanafubuki_agent_sandbox::SandboxSettings>()
+            {
+                use hanafubuki_agent_sandbox::SandboxPolicy;
+                let roots = match sandbox.policy(&files.workspace_roots()) {
+                    SandboxPolicy::ReadOnly => Some(Vec::new()),
+                    SandboxPolicy::WorkspaceWrite { writable_roots, .. }
+                    | SandboxPolicy::Plugin { writable_roots, .. } => Some(writable_roots),
+                    SandboxPolicy::FullAccess => None,
+                };
+                files = files.with_patch_writable_roots(roots);
+            }
+        }
+        Ok(files)
+    }
+
     pub(crate) fn new(
         kind: FsToolKind,
         files: WorkspaceFsService,
         blocking: Arc<BlockingService>,
     ) -> Result<Self, ToolContractError> {
         let spec = spec(kind);
+        let environments = files.patch_environment_hint();
         Ok(Self {
             kind,
             files,
@@ -92,7 +129,7 @@ impl FsTool {
                 timeout: None,
             },
             freeform: match kind {
-                FsToolKind::ApplyPatch => Some(apply_patch_freeform()?),
+                FsToolKind::ApplyPatch => Some(apply_patch_freeform(environments.as_deref())?),
                 _ => None,
             },
         })
@@ -115,9 +152,13 @@ impl AgentToolHandler for FsTool {
         match self.kind {
             FsToolKind::ApplyPatch => {
                 let spec = apply_patch_function();
+                let mut description = spec.description.to_owned();
+                if let Some(hint) = self.files.patch_environment_hint() {
+                    description.push_str(&hint);
+                }
                 Some(ToolSpec::Function(FunctionToolSpec {
                     name: self.descriptor.name.clone(),
-                    description: spec.description.to_string(),
+                    description,
                     input_schema: spec.input_schema,
                     strict: false,
                     deferred: false,
@@ -133,16 +174,9 @@ impl AgentToolHandler for FsTool {
     ) -> ToolFuture<'a, Result<PermissionRequirement<ApprovalAction>, AgentToolError>> {
         Box::pin(async move {
             let (request, _) = parse(self.kind, &invocation.arguments)?;
-            let files = match invocation
-                .turn
-                .get::<hanafubuki_agent_contracts::TurnWorkspace>()
-            {
-                Some(workspace) => self
-                    .files
-                    .with_workspace_roots(workspace.roots.clone())
-                    .map_err(|error| AgentToolError::Failed(error.to_string()))?,
-                None => self.files.clone(),
-            };
+            let files = self
+                .invocation_files(invocation, &request)
+                .map_err(|error| AgentToolError::Failed(error.to_string()))?;
             let prepared = self
                 .blocking
                 .run("agent workspace-fs prepare", move || {
@@ -170,16 +204,9 @@ impl AgentToolHandler for FsTool {
     ) -> ToolFuture<'_, Result<ToolResult, AgentToolError>> {
         Box::pin(async move {
             let (request, notes) = parse(self.kind, &invocation.arguments)?;
-            let files = match invocation
-                .turn
-                .get::<hanafubuki_agent_contracts::TurnWorkspace>()
-            {
-                Some(workspace) => self
-                    .files
-                    .with_workspace_roots(workspace.roots.clone())
-                    .map_err(|error| AgentToolError::Failed(error.to_string()))?,
-                None => self.files.clone(),
-            };
+            let files = self
+                .invocation_files(&invocation, &request)
+                .map_err(|error| AgentToolError::Failed(error.to_string()))?;
             let cancellation = invocation.cancellation.clone();
             let result = self
                 .blocking

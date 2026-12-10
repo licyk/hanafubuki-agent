@@ -68,3 +68,60 @@ fn online_exec_and_history_share_the_daemon_and_apply_approval_policy() {
     assert!(String::from_utf8_lossy(&model.server.requests()[0].body)
         .contains("Online workspace specific instructions."));
 }
+
+#[test]
+fn shell_patch_runs_in_the_servers_workdir_under_patch_approval() {
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let args = serde_json::json!({"cmd":"cd 'inner dir' && applypatch <<'END'\n*** Begin Patch\n*** Add File: result\n+done\n*** End Patch\nEND","workdir":"outer"});
+    let model = Model::start(vec![
+        tool_events("exec_command", &args.to_string()),
+        assistant_events("Denied."),
+        tool_events("exec_command", &args.to_string()),
+        assistant_events("Applied."),
+    ]);
+    let home = Home::new().with_provider(&model.server.base_url);
+    std::fs::create_dir_all(home.cwd.join("outer/inner dir")).unwrap();
+    home.run(&["daemon", "start"]).expect(0);
+    struct Stop<'a>(&'a Home);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            self.0.run(&["daemon", "stop"]);
+        }
+    }
+    let _stop = Stop(&home);
+    let result = home.cwd.join("outer/inner dir/result");
+    let denied = home
+        .run(&[
+            "exec",
+            "--json",
+            "--approve",
+            "allow:exec_command",
+            "Patch the file.",
+        ])
+        .expect(0);
+    assert!(
+        denied.stderr().contains("approval denied: apply_patch"),
+        "{}",
+        format!("{} {}", denied.stderr(), denied.stdout())
+    );
+    assert!(!result.exists());
+    let granted = home
+        .run(&[
+            "exec",
+            "--json",
+            "--approve",
+            "allow:apply_patch",
+            "Patch the file.",
+        ])
+        .expect(0);
+    assert!(
+        granted.stderr().contains("approval allowed: apply_patch"),
+        "{}",
+        format!("{} {}", granted.stderr(), granted.stdout())
+    );
+    assert_eq!(std::fs::read(result).unwrap(), b"done\n");
+    assert!(!home.cwd.join("result").exists());
+}

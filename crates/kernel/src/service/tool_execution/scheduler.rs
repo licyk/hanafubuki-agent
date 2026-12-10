@@ -42,8 +42,9 @@ impl AgentService {
                 false
             });
         let mut pending = Vec::with_capacity(calls.len());
-        for call in calls {
+        for mut call in calls {
             let disposition = CallDisposition::of(runtime.catalog(), &call);
+            let disposition = super::shell_patch::route(runtime.catalog(), &mut call, disposition);
             log::debug!(
                 "agent_diag stage=tool.core.begin session_id={} turn_id={} generation={}",
                 identity.session_id,
@@ -270,6 +271,10 @@ pub(super) fn normalized_call(
     registration: &crate::AgentPlannedTool,
 ) -> ModelToolCall {
     let mut call = call.clone();
+    // The router already constructed these arguments from a literal shell invocation.
+    if call.name == "exec_command" && registration.model_spec.name == "apply_patch" {
+        return call;
+    }
     if call.arguments.is_object() {
         call.arguments = crate::tool_catalog::normalize_tool_arguments(
             &registration.model_spec.input_schema,
