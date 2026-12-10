@@ -2,7 +2,7 @@
 source: crates/tui/src/app/tests/sidebar.rs
 expression: sidebar(&h.screen())
 ---
-                                                               +
+                                                            +  ›
 
  Open in sidebar
 

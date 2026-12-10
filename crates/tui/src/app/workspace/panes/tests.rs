@@ -6,7 +6,7 @@ fn a_resized_sidebar_keeps_its_share_and_restores_the_exact_dragged_column() {
     workspace.set_side_width(211, 87);
     let columns = |total| {
         workspace
-            .split_panes(Rect::new(0, 0, total, 24))
+            .split_panes_at(Rect::new(0, 0, total, 24), 1.0)
             .map(|(_, side, _)| side.width)
     };
 

@@ -34,17 +34,26 @@ fn opening_slides_to_the_full_width_and_stops_there() {
     );
 }
 
-/// A closed pane is gone at once: its conversation, its drafts and its focus
-/// are torn down as it closes, so a slide out would draw an empty pane.
 #[test]
-fn closing_leaves_no_pane_at_all() {
+fn closing_slides_back_and_can_reverse_from_the_painted_width() {
     let start = Instant::now();
     let mut motion = PaneMotion {
         fraction: 1.0,
         target: 1.0,
         ..PaneMotion::default()
     };
-    assert_eq!(motion.advance(false, start, true), (0.0, false));
+    assert_eq!(motion.advance(false, start, true), (1.0, true));
+    let midway = start + SLIDE_DURATION / 2;
+    assert_eq!(motion.advance(false, midway, true), (0.5, true));
+    assert_eq!(
+        motion.clone().advance(false, start + SLIDE_DURATION, true),
+        (0.0, false)
+    );
+    assert_eq!(motion.advance(true, midway, true), (0.5, true));
+    assert_eq!(
+        motion.advance(true, midway + SLIDE_DURATION, true),
+        (1.0, false)
+    );
 }
 
 #[test]

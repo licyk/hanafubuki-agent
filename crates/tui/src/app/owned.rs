@@ -107,15 +107,19 @@ impl App {
         let notice = self.copy_notice.as_ref().map(|(notice, _)| notice.clone());
         let leader = self.chords.leader_pending();
         // The side pane slides to where it should be, a frame at a time.
-        let (fraction, sliding) = self.workspace.motion.advance(
-            self.workspace.side_pane_open(),
-            Instant::now(),
-            size.width >= crate::app::workspace::SPLIT_MIN_WIDTH,
-        );
+        let (fraction, sliding) = self
+            .workspace
+            .advance_pane_motion(size.width, Instant::now());
         if sliding {
             self.schedule_frame(Instant::now() + crate::app::workspace::SLIDE_FRAME);
-        } else if !self.workspace.side_pane_open() {
+        }
+        if self.workspace.side_pane_open() || !sliding {
             self.workspace.closing_pane = None;
+            if !self.using_owned_view() {
+                self.workspace.layout = None;
+                self.leave_alt_screen(tui);
+                return self.draw_scrollback(tui);
+            }
         }
         let layout =
             self.workspace
@@ -138,10 +142,8 @@ impl App {
                 .map(|footer| footer.lines)
                 .or_else(|| browsing.clone().map(|line| vec![line])),
         );
-        // The picture a closed pane showed, drawn while it slides out.
-        let mut closing_pane = self.workspace.closing_pane.take();
         let chat_widget = &mut self.chat_widget;
-        let (sidebar, parked) = self.workspace.sidebar_and_parked();
+        let (sidebar, parked, closing_pane) = self.workspace.sidebar_frame_parts();
         let mut passive = layout.passive.zip(parked);
         let passive_animating = passive.as_mut().is_some_and(|(area, parked)| {
             let view = &mut parked.transcript_view;
@@ -175,10 +177,9 @@ impl App {
                 parked
                     .transcript_view
                     .render(transcript, buf, &parked.transcript_cells);
-                closing_pane = Some(crate::app::workspace::PaneSnapshot::take(area, buf));
             }
             if let Some(area) = layout.closing {
-                if let Some(snapshot) = closing_pane.as_ref() {
+                if let Some(snapshot) = closing_pane {
                     snapshot.paint(area, buf);
                 }
             }
@@ -193,7 +194,6 @@ impl App {
                 frame.set_cursor_position((x, y));
             }
         })?;
-        self.workspace.closing_pane = if sliding { closing_pane } else { None };
         if layout.panel.is_some() {
             self.refresh_visible_side_prompts();
         }

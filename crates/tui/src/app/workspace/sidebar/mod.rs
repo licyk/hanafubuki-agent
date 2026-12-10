@@ -8,6 +8,7 @@ mod help;
 mod input;
 mod prompts;
 mod strip;
+mod visibility;
 
 use hanafubuki_agent::AgentSessionId;
 use ratatui::{
@@ -59,6 +60,7 @@ pub(in crate::app) struct Sidebar {
     owner: Option<AgentSessionId>,
     page: Option<Page>,
     docked: bool,
+    pub(in crate::app) hidden: bool,
     focused: bool,
     tabs: Vec<(Tab, String)>,
     visited: Vec<Tab>,
@@ -90,16 +92,23 @@ struct ConfirmClose {
 }
 
 impl Workspace {
-    pub(in crate::app) fn sidebar_and_parked(&mut self) -> (&mut Sidebar, Option<&mut Parked>) {
+    pub(in crate::app) fn sidebar_frame_parts(
+        &mut self,
+    ) -> (
+        &mut Sidebar,
+        Option<&mut Parked>,
+        Option<&super::PaneSnapshot>,
+    ) {
         (
             &mut self.sidebar,
             self.second.as_mut().map(|second| &mut second.parked),
+            self.closing_pane.as_ref(),
         )
     }
 
-    pub(super) fn sidebar_layout(&self, layout: &mut PaneLayout) {
+    pub(super) fn sidebar_layout(&self, layout: &mut PaneLayout, fraction: f64) {
         let screen = layout.screen;
-        let pane = if let Some((main, pane, divider)) = self.split_panes(screen) {
+        let pane = if let Some((main, pane, divider)) = self.split_panes_at(screen, fraction) {
             layout.focused = main;
             layout.divider = Some(divider);
             pane
@@ -151,7 +160,7 @@ impl Sidebar {
         layout: &PaneLayout,
         buf: &mut Buffer,
     ) -> Option<crate::sidebar_files::ImagePlacement> {
-        self.strip.clear();
+        self.paint_restore(layout.restore, buf);
         let strip = layout.strip?;
         let pane = Rect {
             x: strip.x,
@@ -400,6 +409,7 @@ impl App {
         self.enter_alt_screen(tui, true);
         let owner = self.main_session_id();
         let sidebar = &mut self.workspace.sidebar;
+        sidebar.hidden = false;
         sidebar.owner = owner;
         sidebar.docked = false;
         sidebar.focused = true;
@@ -413,6 +423,7 @@ impl App {
 
     fn enter_dock<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         self.enter_alt_screen(tui, true);
+        self.workspace.sidebar.hidden = false;
         self.workspace.sidebar.page = None;
         self.workspace.sidebar.close = None;
         self.workspace.sidebar.docked = true;
@@ -423,6 +434,7 @@ impl App {
         self.workspace.sidebar.docked = false;
         self.workspace.sidebar.close = None;
         self.workspace.sidebar.strip.clear();
+        self.workspace.layout = None;
         self.workspace.sidebar.page = None;
         if open {
             self.leave_alt_screen(tui);
@@ -435,11 +447,17 @@ impl App {
     ) {
         let parent = self.main_session_id();
         if self.workspace.sidebar.owner != parent && !self.workspace.handling_parked() {
-            self.leave_panel(tui);
+            let closing = self.workspace.closing_pane.take().is_some();
+            let release_screen = closing || self.workspace.sidebar.uses_fullscreen();
+            self.workspace.layout = None;
+            self.workspace.motion = Default::default();
             self.workspace.sidebar = Sidebar {
                 owner: parent,
                 ..Default::default()
             };
+            if release_screen {
+                self.leave_alt_screen(tui);
+            }
         }
     }
 
@@ -476,7 +494,7 @@ impl App {
         match choice {
             Choice::Main => {
                 self.leave_child(tui);
-                self.leave_panel(tui);
+                self.hide_sidebar(tui);
             }
             Choice::New => {
                 self.enter_dock(tui);

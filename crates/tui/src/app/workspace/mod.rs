@@ -23,7 +23,6 @@ mod tasks;
 
 pub(in crate::app) use pane_motion::SLIDE_FRAME;
 pub(in crate::app) use panes::PaneSnapshot;
-pub(in crate::app) use panes::SPLIT_MIN_WIDTH;
 
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -194,7 +193,7 @@ pub(super) struct Workspace {
     /// The divider is being dragged.
     dragging: bool,
     /// The panes as last drawn, for the pointer.
-    layout: Option<PaneLayout>,
+    pub(super) layout: Option<PaneLayout>,
     /// The parked conversation whose event is being handled.
     handling: Option<Focus>,
     agents: Option<AgentsCenter>,
@@ -372,6 +371,7 @@ impl App {
         tui: &mut Tui<B>,
         message: Option<String>,
     ) {
+        self.workspace.sidebar.hidden = false;
         if self.active_sidebar_chat().is_none() {
             if let Some(id) = self
                 .workspace
@@ -415,7 +415,7 @@ impl App {
             self.bridge.close_side(session, false);
             return;
         }
-        let parked = self.workspace.sidebar.showing_panel();
+        let parked = self.workspace.sidebar.showing_panel() || self.workspace.sidebar.hidden;
         let title = message
             .as_ref()
             .map_or_else(String::new, |s| s.lines().next().unwrap_or(s).to_owned());
@@ -524,6 +524,7 @@ impl App {
 
     /// Drops the second conversation, the main one focused.
     fn leave_second<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
+        self.capture_closing_sidebar(tui);
         self.set_focus(tui, Focus::Main);
         self.workspace.second = None;
         self.leave_panel(tui);
@@ -627,8 +628,7 @@ impl App {
             }
             PaneAction::ToggleZoom => self.workspace.zoomed = !self.workspace.zoomed,
             PaneAction::Close if self.workspace.sidebar.uses_fullscreen() => {
-                self.hide_side_chat(tui);
-                self.leave_panel(tui);
+                self.hide_sidebar(tui);
             }
             PaneAction::Close => self.close_second(tui),
         }

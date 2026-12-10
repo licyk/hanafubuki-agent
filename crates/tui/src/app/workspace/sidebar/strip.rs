@@ -35,6 +35,8 @@ pub(crate) enum TabTarget<Id> {
     Close(Id),
     Overflow { tab: Id, glyph: &'static str },
     Add,
+    Hide,
+    Restore,
 }
 
 impl<'a, Id: Copy + Eq> TabStrip<'a, Id> {
@@ -44,8 +46,9 @@ impl<'a, Id: Copy + Eq> TabStrip<'a, Id> {
 
     pub(crate) fn strip_targets(self, area: Rect) -> Vec<(TabTarget<Id>, Rect)> {
         let width = area.width.saturating_sub(1);
-        let plus = width.min(3);
-        let available = width - plus;
+        let hide = width.min(3);
+        let plus = (width - hide).min(3);
+        let available = width - plus - hide;
         let height = area.height.min(1);
         let rect = |offset, width| Rect::new(area.x + offset, area.y, width, height);
         let mut targets = Vec::new();
@@ -92,7 +95,12 @@ impl<'a, Id: Copy + Eq> TabStrip<'a, Id> {
                 ));
             }
         }
-        targets.push((TabTarget::Add, rect(available, plus)));
+        if plus > 0 {
+            targets.push((TabTarget::Add, rect(available, plus)));
+        }
+        if hide > 0 {
+            targets.push((TabTarget::Hide, rect(available + plus, hide)));
+        }
         targets
     }
 
@@ -163,6 +171,9 @@ impl<'a, Id: Copy + Eq> TabStrip<'a, Id> {
                     };
                     Line::from(glyph).style(arrow).render(rect, buf)
                 }
+                TabTarget::Hide | TabTarget::Restore => {
+                    paint_toggle(target == TabTarget::Restore, rect, hovered, buf)
+                }
                 TabTarget::Add => {
                     let add = match (hovered, add_state) {
                         (true, TabState::Active) => style(add_state).underlined(),
@@ -177,6 +188,21 @@ impl<'a, Id: Copy + Eq> TabStrip<'a, Id> {
         }
         targets
     }
+}
+
+pub(super) fn paint_toggle(restore: bool, rect: Rect, hovered: bool, buf: &mut Buffer) {
+    let glyph = if restore { "‹" } else { "›" };
+    let text = if rect.width >= 3 {
+        format!(" {glyph} ")
+    } else {
+        glyph.to_owned()
+    };
+    let style = if hovered {
+        Style::new().underlined()
+    } else {
+        Style::new().dim()
+    };
+    Line::from(text).style(style).render(rect, buf);
 }
 
 /// Identify same-named documents by the shortest distinguishing path suffix.

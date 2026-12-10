@@ -60,15 +60,12 @@ pub(crate) struct PaneLayout {
     pub(crate) titles: Vec<(Rect, Line<'static>)>,
     /// Where a closed pane still sliding out is drawn.
     pub(crate) closing: Option<Rect>,
+    pub(crate) restore: Option<Rect>,
     /// The leader's box.
     pub(crate) hud: Option<Rect>,
 }
 
 impl Workspace {
-    pub(super) fn split_panes(&self, screen: Rect) -> Option<(Rect, Rect, Rect)> {
-        self.split_panes_at(screen, 1.0)
-    }
-
     /// Whether a side pane should be shown: a docked or panel sidebar, or a
     /// second conversation. The slide follows this, so the pane it draws
     /// outlasts the setting turning off until the animation ends.
@@ -76,11 +73,24 @@ impl Workspace {
         self.sidebar.uses_fullscreen() || self.second.is_some()
     }
 
-    /// [`Self::split_panes`] with `fraction` of the side pane's width drawn:
+    pub(in crate::app) fn advance_pane_motion(&mut self, width: u16, now: Instant) -> (f64, bool) {
+        let open = self.side_pane_open();
+        let animate = width >= SPLIT_MIN_WIDTH
+            && !self.zoomed
+            && !self.dragging
+            && (open || self.closing_pane.is_some());
+        self.motion.advance(open, now, animate)
+    }
+
+    /// The split with `fraction` of the side pane's width drawn:
     /// the side pane slides open and shut, so a frame part-way through draws
     /// that share of it, and nothing once it reaches the main pane's edge.
     pub(super) fn split_panes_at(&self, screen: Rect, fraction: f64) -> Option<(Rect, Rect, Rect)> {
-        if self.zoomed || screen.width < SPLIT_MIN_WIDTH || screen.height == 0 || fraction <= 0.0 {
+        if self.zoomed
+            || screen.width < SPLIT_MIN_WIDTH
+            || screen.height == 0
+            || (fraction <= 0.0 && !self.side_pane_open())
+        {
             return None;
         }
         let preferred = match self.side_width {
@@ -122,10 +132,14 @@ impl Workspace {
             strip: None,
             titles: Vec::new(),
             closing: None,
+            restore: None,
             hud: None,
         };
         if self.sidebar.showing_panel() {
-            self.sidebar_layout(&mut layout);
+            self.sidebar_layout(&mut layout, fraction);
+            if layout.strip.is_none() && !self.sidebar.owns_input() {
+                layout.reserve_restore_header();
+            }
             return layout;
         }
         let Some(second) = self.second.as_ref() else {
@@ -139,9 +153,16 @@ impl Workspace {
                 }
             }
             if self.child.is_some() && screen.height > 1 {
-                let (title, body) = split_title(screen);
+                let (title, body) = split_title(layout.focused);
                 layout.titles = vec![(title, self.banner(Focus::Main))];
                 layout.focused = body;
+            }
+            if self.sidebar.hidden {
+                if !layout.titles.is_empty() || layout.closing.is_some() {
+                    layout.restore = Some(split_title(screen).0);
+                } else {
+                    layout.reserve_restore_header();
+                }
             }
             return layout;
         };
@@ -161,6 +182,9 @@ impl Workspace {
             let (strip, body) = split_title(*side);
             layout.strip = Some(strip);
             *side = body;
+        }
+        if layout.strip.is_none() && !self.zoomed {
+            layout.reserve_restore_header();
         }
         if leader {
             let height = u16::try_from(hud_entries().len() + 2).unwrap_or(u16::MAX);
@@ -226,6 +250,16 @@ impl Workspace {
     /// The panes as drawn, for the pointer and the divider's keys.
     pub(crate) fn remember_layout(&mut self, layout: PaneLayout) {
         self.layout = Some(layout);
+    }
+}
+
+impl PaneLayout {
+    fn reserve_restore_header(&mut self) {
+        if self.focused.width >= 4 && self.focused.height >= 2 {
+            let (header, main) = split_title(self.focused);
+            self.restore = Some(header);
+            self.focused = main;
+        }
     }
 }
 

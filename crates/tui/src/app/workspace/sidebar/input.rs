@@ -10,6 +10,8 @@ use ratatui::crossterm::event::{
 #[derive(PartialEq, Eq)]
 pub(super) enum PointerTarget {
     Chooser,
+    Hide,
+    Restore,
     Tab(Tab),
     Close(Tab),
     Row(Choice),
@@ -30,6 +32,8 @@ impl Sidebar {
         }
         if let Some((target, _)) = self.strip.iter().find(|(_, r)| r.contains(pos)) {
             return match (button, target) {
+                (MouseButton::Left, TabTarget::Hide) => Some(T::Hide),
+                (MouseButton::Left, TabTarget::Restore) => Some(T::Restore),
                 (MouseButton::Left, TabTarget::Add) => Some(T::Chooser),
                 (MouseButton::Middle, TabTarget::Tab(i))
                 | (MouseButton::Left | MouseButton::Middle, TabTarget::Close(i)) => {
@@ -59,6 +63,8 @@ impl App {
     ) {
         use PointerTarget as T;
         match action {
+            T::Hide => self.hide_sidebar(tui),
+            T::Restore => self.restore_sidebar(tui),
             T::Chooser => self.open_sidebar(tui),
             T::Tab(tab) => self.choose_tab(tui, tab),
             T::Close(tab) => self.close_tab(tui, tab, false),
@@ -66,7 +72,7 @@ impl App {
             T::Footer(action, _) => {
                 let key = match action {
                     FooterAction::Help => return self.open_overlay(tui, super::help::overlay()),
-                    FooterAction::Hide => return self.leave_panel(tui),
+                    FooterAction::Hide => return self.hide_sidebar(tui),
                     FooterAction::Open => KeyCode::Enter,
                     FooterAction::Archive => KeyCode::Delete,
                     FooterAction::Path => KeyCode::Char('p'),
@@ -246,7 +252,7 @@ impl App {
                 || keymap::matches(Action::ToggleSideConversation, &key))
         {
             if !self.workspace.sidebar.showing_panel() {
-                self.open_sidebar(tui)
+                self.restore_sidebar(tui)
             } else if keymap::matches(Action::ToggleSideConversation, &key) {
                 self.workspace.sidebar.focused = !self.workspace.sidebar.focused
             } else {
@@ -258,7 +264,7 @@ impl App {
             self.workspace.sidebar.focused = false;
         } else if self.workspace.sidebar.showing_panel() && keymap::matches(Action::HidePane, &key)
         {
-            self.leave_panel(tui);
+            self.hide_sidebar(tui);
         } else if self.workspace.sidebar.owns_input() {
             if let Some(action) = super::super::PaneAction::of(&key) {
                 self.pane_action(tui, action);
@@ -336,7 +342,7 @@ impl App {
                         if let Some(recent) = self.workspace.sidebar.visited.last().cloned() {
                             self.choose_tab(tui, recent)
                         } else {
-                            self.leave_panel(tui)
+                            self.hide_sidebar(tui)
                         }
                     }
                     KeyCode::Char('p') => chooser.show_path(),
@@ -379,8 +385,19 @@ impl App {
             _ => 0,
         };
         let sidebar = &mut self.workspace.sidebar;
+        if mouse.kind == MouseEventKind::Moved
+            && sidebar.pointer.is_some_and(|old| {
+                sidebar
+                    .strip
+                    .iter()
+                    .any(|(_, rect)| rect.contains(old) && !rect.contains(pos))
+            })
+        {
+            self.app_event_tx.send(crate::app_event::AppEvent::Redraw);
+        }
         sidebar.pointer = Some(pos);
-        let hit = self.workspace.layout.is_some() && !self.workspace.dragging;
+        let hit = (self.workspace.layout.is_some() || !sidebar.strip.is_empty())
+            && !self.workspace.dragging;
         match mouse.kind {
             MouseEventKind::Down(button) => {
                 sidebar.press = hit
@@ -406,6 +423,14 @@ impl App {
         if sidebar.close.is_some() {
             // The confirmation owns the whole sidebar until a button is activated.
         } else if hit && sidebar.strip.iter().any(|(_, r)| r.contains(pos)) {
+            if wheel != 0
+                && sidebar
+                    .strip
+                    .iter()
+                    .any(|(t, r)| *t == TabTarget::Restore && r.contains(pos))
+            {
+                return false;
+            }
             if wheel != 0 {
                 self.cycle_tab(tui, wheel > 0);
             }

@@ -5,10 +5,7 @@
 //! layout asks for the share each frame and gets a frame scheduled while it
 //! moves.
 //!
-//! Closing does not slide. A second conversation's pane is torn down with
-//! its transcript, its drafts and its focus the moment it closes, so a slide
-//! out would draw an empty pane or hold a conversation that is no longer
-//! there; a sidebar panel likewise leaves the screen the moment it is left.
+//! A reversal starts from the last painted width.
 
 use std::time::{Duration, Instant};
 
@@ -38,7 +35,7 @@ impl PaneMotion {
         animate: bool,
     ) -> (f64, bool) {
         let target = f64::from(u8::from(open));
-        if !animate || target == 0.0 {
+        if !animate {
             self.fraction = target;
             self.target = target;
             self.slide = None;

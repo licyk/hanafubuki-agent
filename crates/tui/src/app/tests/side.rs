@@ -242,6 +242,7 @@ fn in_fullscreen_the_side_conversation_is_a_pane_the_leader_and_pointer_focus() 
     harness.pump_until_screen_shows("Four.");
     harness.pump_until_turn_ends();
     let side = harness.session();
+    harness.settle_sidebar();
     let screen = harness.screen();
     insta::assert_snapshot!("side_pane_beside_the_transcript", harness.snapshot_screen());
     let layout = harness.app.workspace.last_layout().unwrap();

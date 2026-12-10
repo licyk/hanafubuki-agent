@@ -439,7 +439,9 @@ impl App {
     }
 
     fn using_owned_view(&self) -> bool {
-        self.mode.is_owned() || self.workspace.sidebar.uses_fullscreen()
+        self.mode.is_owned()
+            || self.workspace.sidebar.uses_fullscreen()
+            || self.workspace.closing_pane.is_some()
     }
 
     fn alt_screen_open(&self) -> bool {
@@ -448,6 +450,7 @@ impl App {
             || self.workspace.agents_open()
             || self.workspace.settings_open()
             || self.workspace.sidebar.uses_fullscreen()
+            || self.workspace.closing_pane.is_some()
     }
 
     fn open_overlay<B: Backend<Error = io::Error> + Write>(

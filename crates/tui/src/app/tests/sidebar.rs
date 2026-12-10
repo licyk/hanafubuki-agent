@@ -6,6 +6,21 @@ use crate::transcript_mode::TranscriptMode;
 use hanafubuki_agent::test_support::assistant_events;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
+impl Harness {
+    pub(super) fn settle_sidebar(&mut self) {
+        self.pump_until("the sidebar to reach its full width", |h| {
+            h.app.workspace.last_layout().is_some_and(|layout| {
+                layout.strip.is_some()
+                    && layout.divider
+                        == h.app
+                            .workspace
+                            .pane_layout(layout.screen, false, 1.0)
+                            .divider
+            })
+        });
+    }
+}
+
 fn pointer(harness: &mut Harness, column: u16, row: u16, kind: MouseEventKind) {
     harness.send(AppEvent::Mouse(MouseEvent {
         kind,
@@ -58,6 +73,14 @@ fn sidebar_mouse_reads_workspace_files_and_keyboard_returns_to_main_draft() {
         click_text(&mut harness, "Browse ");
         click_text(&mut harness, "reader.txt");
         harness.pump_until_screen_shows("Hello from the file.");
+        harness.settle_sidebar();
+        harness.click_on("›");
+        harness.pump_until("the sidebar to finish hiding", |h| {
+            h.app.workspace.sidebar.hidden && h.app.workspace.closing_pane.is_none()
+        });
+        assert_eq!(harness.app.chat_widget.composer_text(), "main draft");
+        harness.click_on("‹");
+        harness.pump_until_screen_shows("Hello from the file.");
         harness.key(KeyCode::Char('?'));
         harness.pump_until_screen_shows("Sidebar help");
         harness.key(KeyCode::Esc);
@@ -77,6 +100,33 @@ fn sidebar_mouse_reads_workspace_files_and_keyboard_returns_to_main_draft() {
         assert_eq!(harness.app.bridge.session_id(), Some(parent));
         assert_eq!(harness.server.requests().len(), 1);
     }
+}
+
+#[test]
+fn restoring_a_hidden_chat_returns_to_its_session_and_draft() {
+    let mut h = Harness::owned(vec![
+        assistant_events("Ready."),
+        assistant_events("Side answer."),
+    ]);
+    let main = h.answered("Start", "Ready.");
+    assert!(!h.screen().contains('‹'));
+    h.type_and_submit("/side Question");
+    h.pump_until_screen_shows("Side answer.");
+    h.pump_until_turn_ends();
+    let side = h.app.bridge.session_id();
+    h.settle_sidebar();
+    h.send(AppEvent::Paste("side draft".into()));
+    h.pump_until_screen_shows("side draft");
+    h.click_on("›");
+    assert_eq!(h.app.bridge.session_id(), Some(main));
+    let layout = h.app.workspace.last_layout().unwrap();
+    assert!(layout.closing.is_some());
+    assert!(h.screen().contains("side draft"));
+    h.click_on("‹");
+    h.pump_until("the same side draft", |h| {
+        h.app.bridge.session_id() == side && h.app.chat_widget.composer_text() == "side draft"
+    });
+    assert_eq!(h.server.requests().len(), 2);
 }
 
 #[test]
@@ -160,7 +210,9 @@ fn chooser_reflows_the_same_entries_and_their_click_targets_on_resize() {
     h.type_and_submit("/sidebar");
     click_text(&mut h, "Browse ");
     click_text(&mut h, "docs/");
-    let narrow = h.pump_until_screen_shows("guide.md");
+    h.pump_until_screen_shows("guide.md");
+    h.settle_sidebar();
+    let narrow = h.screen();
     let sidebar = |frame: &str| {
         frame
             .lines()

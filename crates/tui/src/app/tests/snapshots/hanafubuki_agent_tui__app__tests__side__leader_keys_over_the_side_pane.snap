@@ -2,7 +2,7 @@
 source: crates/tui/src/app/tests/side.rs
 expression: harness.snapshot_screen()
 ---
-╭──────────────────────────────╮                               │ What is 2…×                     +
+╭──────────────────────────────╮                               │ What is 2…×                  +  ›
 │ >_ hanafubuki-agent (v0.1.0) │                               │┌ ctrl-x ──────────────────────────┐
 │                              │                               ││ left   main conversation         │
 │ model:     fixture-model     │                               ││ right  side pane                 │

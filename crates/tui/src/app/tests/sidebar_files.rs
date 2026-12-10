@@ -33,7 +33,7 @@ fn opening_a_missing_transcript_link_shows_the_file_and_recovery_in_the_reader()
     )]);
     h.answered("Check the file", "Missing record");
     h.click_on("Missing record");
-    let screen = h.pump_until_screen_shows("File not found");
+    let screen = h.pump_until_screen_shows("This file may have moved");
     assert!(screen.contains("log.txt"));
-    assert!(screen.contains("This file may have moved"));
+    assert!(screen.contains("File not found"));
 }

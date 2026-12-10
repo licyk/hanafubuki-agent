@@ -267,7 +267,12 @@ impl App {
         let size = tui.terminal.size()?;
         self.reflow_scrollback_if_due(tui, size)?;
         let chat_height = self.chat_widget.desired_height(size.width);
-        let limit = tail_limit(size.height, chat_height);
+        let restore = self.workspace.sidebar.hidden
+            && size.width >= 4
+            && size.height >= 2
+            && self.tail_mouse.setting == AgentScrollbackMouse::Tail;
+        let header_rows = u16::from(restore);
+        let limit = tail_limit(size.height, chat_height.saturating_add(header_rows));
         let (lines, entries) = self
             .tail
             .take(&mut self.transcript_view, size.width, Some(limit));
@@ -276,7 +281,9 @@ impl App {
         }
         let rows: usize = entries.iter().map(|entry| entry.rows).sum();
         let tail_height = u16::try_from(rows).unwrap_or(u16::MAX).min(limit);
-        let mut height = tail_height.saturating_add(chat_height);
+        let mut height = tail_height
+            .saturating_add(chat_height)
+            .saturating_add(header_rows);
         if self.chat_widget.is_task_running() {
             height = height.max(self.tail.floor.min(size.height.saturating_sub(1)));
             self.tail.floor = height;
@@ -288,13 +295,22 @@ impl App {
         }
         let capture = self.tail_mouse.setting == AgentScrollbackMouse::Tail
             && (!self.chat_widget.no_modal_or_popup_active()
-                || (!self.tail_mouse.released && entries.iter().any(|entry| entry.control)));
+                || (!self.tail_mouse.released
+                    && (restore || entries.iter().any(|entry| entry.control))));
         let _ = tui.set_inline_mouse_capture(capture);
         let cells = self.tail.cells();
         let view = &mut self.transcript_view;
         let chat_widget = &mut self.chat_widget;
         tui.draw(height, |frame| {
-            let area = frame.area();
+            let mut area = frame.area();
+            self.workspace.sidebar.paint_restore(
+                restore.then_some(Rect { height: 1, ..area }),
+                frame.buffer_mut(),
+            );
+            if restore {
+                area.y += 1;
+                area.height = area.height.saturating_sub(1);
+            }
             let chat_height = chat_height.min(area.height);
             let tail_area = Rect {
                 height: area.height - chat_height,
