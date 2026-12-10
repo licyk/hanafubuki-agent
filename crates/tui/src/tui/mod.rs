@@ -261,8 +261,15 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
                 area.y = size.height - area.height;
             }
             if area != terminal.viewport_area {
-                terminal.clear()?;
-                terminal.set_viewport_area(area);
+                // An expanded inline view can cover previously printed scrollback.
+                // Clear from the upper of the two origins before painting it.
+                if area.y < terminal.viewport_area.y {
+                    terminal.set_viewport_area(area);
+                    terminal.clear()?;
+                } else {
+                    terminal.clear()?;
+                    terminal.set_viewport_area(area);
+                }
             }
 
             if !self.pending_history_lines.is_empty() {

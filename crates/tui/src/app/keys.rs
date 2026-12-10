@@ -33,7 +33,7 @@ const MAIN: [Context; 5] = [
     Context::Transcript,
 ];
 const PAGER: [Context; 2] = [Context::Global, Context::Pager];
-const AGENTS: [Context; 1] = [Context::Agents];
+const AGENTS: [Context; 2] = [Context::Agents, Context::Global];
 
 impl App {
     /// Pasted text goes to the composer, or to a transcript search being
@@ -91,6 +91,9 @@ impl App {
         }
         if self.handle_settings_key(tui, key) {
             return true;
+        }
+        if self.mode.is_owned() && self.chat_widget.has_blocking_request() {
+            self.workspace.center_dock.focused = false;
         }
         if let Some(takes_text) = self
             .workspace

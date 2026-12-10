@@ -343,3 +343,23 @@ fn welcome_preferences_use_the_registry_and_tolerate_invalid_stored_fields() {
         .set_user_value("tui.welcomeTheme", "future_pose")
         .is_err());
 }
+
+#[test]
+fn tool_display_switches_round_trip_independently_through_the_registry() {
+    let (_root, config) = config_with("");
+    for group in [false, true] {
+        for collapse in [true, false] {
+            config
+                .set_user_value("tui.groupToolCalls", &group.to_string())
+                .unwrap();
+            config
+                .set_user_value("tui.collapseTurnDetails", &collapse.to_string())
+                .unwrap();
+            let resolved = config.tui_preferences().unwrap();
+            assert_eq!(
+                (resolved.group_tool_calls, resolved.collapse_turn_details),
+                (group, collapse)
+            );
+        }
+    }
+}

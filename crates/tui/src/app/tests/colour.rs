@@ -90,6 +90,7 @@ fn a_models_coloured_command_shows_its_colour_live_and_after_resume() {
         harness.key(KeyCode::Char('y'));
         harness.pump_until_screen_shows("It printed red.");
         harness.pump_until_turn_ends();
+        harness.unfold_tools();
         assert!(harness.shows_red(), "{mode:?}: {}", harness.transcript());
         assert!(harness.screen_shows_red(), "{mode:?}: {}", harness.screen());
         assert_plain(&harness.request_text(1));

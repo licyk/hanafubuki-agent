@@ -33,7 +33,7 @@ fn reply(chat: &mut ChatWidget, reply: SessionReply) {
 fn cells(sent: Vec<Sent>) -> String {
     sent.into_iter()
         .filter_map(|sent| match sent {
-            Sent::Cell(text) => Some(text),
+            Sent::Report(text) => Some(text),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -337,7 +337,7 @@ fn worktree_menu_continues_starts_or_browses() {
     );
     assert_eq!(
         sent(&events),
-        [Sent::Cell(
+        [Sent::Report(
             "■ /worktree: worktrees are unavailable: it is turned off".to_string()
         )]
     );

@@ -25,6 +25,8 @@ mod listing;
 mod live_output;
 mod mutation;
 mod patch;
+mod regroup;
+pub(crate) use regroup::regroup_tools;
 mod search;
 mod styled_output;
 mod text;
@@ -67,7 +69,7 @@ const CLOCK_COLUMNS: usize = 14;
 /// One entry: a call, or a group of consecutive calls of the same kind.
 #[derive(Debug)]
 pub(crate) struct ToolCallCell {
-    calls: Vec<ToolCall>,
+    calls: Vec<std::sync::Arc<parking_lot::RwLock<ToolCall>>>,
     compact: bool,
     pub(crate) turn: Option<std::sync::Arc<super::TurnTools>>,
 }
@@ -77,6 +79,7 @@ struct ToolCall {
     call_id: String,
     name: String,
     subject: Option<String>,
+    revision: u64,
     start_time: Instant,
     outcome: Option<Outcome>,
     /// What its process printed, retained when its result yields a session id.
@@ -104,7 +107,8 @@ pub(crate) fn new_tool_call(
     ToolCallCell {
         compact: false,
         turn: None,
-        calls: vec![ToolCall {
+        calls: vec![std::sync::Arc::new(parking_lot::RwLock::new(ToolCall {
+            revision: 0,
             call_id,
             name,
             subject,
@@ -113,7 +117,7 @@ pub(crate) fn new_tool_call(
             live: None,
             execution: None,
             by_user: false,
-        }],
+        }))],
     }
 }
 
@@ -133,44 +137,23 @@ pub(crate) fn new_user_shell_command(call_id: String, shown: AgentToolCallDispla
 
 impl ToolCallCell {
     pub(crate) fn set_command_script(&mut self, call_id: &str, script: String) {
-        if let Some(call) = self.call_mut(call_id) {
+        if let Some(mut call) = self.call_mut(call_id) {
             call.subject = Some(script);
-        }
-    }
-
-    pub(crate) fn with_grouping(mut self, compact: bool) -> Self {
-        self.compact = compact;
-        self
-    }
-
-    pub(crate) fn group(&self) -> Option<ToolGroup> {
-        let call = self.calls.first()?;
-        if call.by_user {
-            None
-        } else if self.compact {
-            ToolGroup::compact_category(&call.name)
-        } else {
-            ToolGroup::for_name(&call.name)
         }
     }
 
     /// The entry of a command the person typed (`!command`).
     pub(crate) fn typed_by_user(mut self) -> Self {
         for call in &mut self.calls {
-            call.by_user = true;
+            call.write().by_user = true;
         }
         self
-    }
-
-    /// The calls of `other` after this entry's.
-    pub(crate) fn join(&mut self, other: ToolCallCell) {
-        self.calls.extend(other.calls);
     }
 
     /// Output the running call `call_id`'s process printed (see
     /// [`LiveOutput::push`]).
     pub(crate) fn push_output(&mut self, call_id: &str, text: &str, truncated: bool) {
-        if let Some(call) = self.call_mut(call_id) {
+        if let Some(mut call) = self.call_mut(call_id) {
             call.live
                 .get_or_insert_with(LiveOutput::default)
                 .push(text, truncated);
@@ -180,7 +163,10 @@ impl ToolCallCell {
     /// The turn ended before the calls still running finished: they end
     /// as they stood, failed, so no spinner or clock runs on.
     pub(crate) fn end_running(&mut self) {
-        for call in &mut self.calls {
+        for shared in &self.calls {
+            let mut guard = shared.write();
+            let call = &mut *guard;
+            call.revision = call.revision.wrapping_add(1);
             if call.outcome.is_none() {
                 if let Some(execution) = &mut call.execution {
                     execution.interrupt(call.start_time.elapsed());
@@ -195,7 +181,7 @@ impl ToolCallCell {
     }
 
     pub(crate) fn complete(&mut self, call_id: &str, is_error: bool) {
-        if let Some(call) = self.call_mut(call_id) {
+        if let Some(mut call) = self.call_mut(call_id) {
             call.outcome = Some(Outcome {
                 is_error,
                 display: None,
@@ -207,9 +193,10 @@ impl ToolCallCell {
     /// What the call's presenter shows: its subject, when it gives one,
     /// and the finished call's display, `None` when it has none.
     pub(crate) fn show(&mut self, call_id: &str, shown: AgentToolCallDisplay) {
-        let Some(call) = self.call_mut(call_id) else {
+        let Some(mut guard) = self.call_mut(call_id) else {
             return;
         };
+        let call = &mut *guard;
         if shown.subject.is_some() {
             call.subject = shown.subject;
         }
@@ -242,7 +229,7 @@ impl ToolCallCell {
     /// The call `call_id` started `ago`.
     #[cfg(test)]
     pub(crate) fn started_ago(&mut self, call_id: &str, ago: std::time::Duration) {
-        if let Some(call) = self.call_mut(call_id) {
+        if let Some(mut call) = self.call_mut(call_id) {
             call.start_time = Instant::now() - ago;
         }
     }
@@ -260,14 +247,21 @@ impl ToolCallCell {
         );
     }
 
-    fn call_mut(&mut self, call_id: &str) -> Option<&mut ToolCall> {
-        self.calls.iter_mut().find(|call| call.call_id == call_id)
+    fn call_mut(&self, call_id: &str) -> Option<parking_lot::RwLockWriteGuard<'_, ToolCall>> {
+        let mut call = self
+            .calls
+            .iter()
+            .find(|c| c.read().call_id == call_id)?
+            .write();
+        call.revision = call.revision.wrapping_add(1);
+        Some(call)
     }
 
-    fn plan(&self) -> Option<crate::history_cell::PlanUpdateCell> {
+    pub(super) fn plan(&self) -> Option<crate::history_cell::PlanUpdateCell> {
         let [call] = &self.calls[..] else {
             return None;
         };
+        let call = call.read();
         let AgentToolDisplay::TaskPlan { explanation, plan } =
             call.outcome.as_ref()?.display.as_ref()?
         else {
@@ -279,50 +273,15 @@ impl ToolCallCell {
             plan.clone(),
         ))
     }
-
-    fn lines(&self, width: u16, extent: Extent) -> Vec<Line<'static>> {
-        if let Some(plan) = self.plan() {
-            return if extent.raw {
-                plan.raw_lines()
-            } else if extent.expanded {
-                plan.display_lines(width)
-            } else {
-                plan.compact_lines(width)
-            };
-        }
-        if self.compact && !extent.expanded {
-            if let Some(group) = self.group() {
-                let line = group::summary(group, &self.calls);
-                return vec![
-                    crate::line_truncation::truncate_line_with_ellipsis_if_overflow(
-                        line,
-                        width as usize,
-                    ),
-                ];
-            }
-        }
-        match &self.calls[..] {
-            [call] if matches!(self.group(), None | Some(ToolGroup::Exploration)) => {
-                let view = call.view(extent);
-                let body = if extent.expanded {
-                    view.details
-                } else {
-                    view.preview
-                };
-                let bullet = call.bullet(view.failed);
-                frame(bullet, view.title, call.clock(), body, width)
-            }
-            calls => group::lines(
-                self.group().unwrap_or(ToolGroup::Exploration),
-                calls,
-                width,
-                extent,
-            ),
-        }
-    }
 }
 
 impl HistoryCell for ToolCallCell {
+    fn revision(&self) -> u64 {
+        self.calls
+            .iter()
+            .fold(0_u64, |n, c| n.wrapping_add(c.read().revision))
+    }
+
     fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
         self.turn.clone()
     }
@@ -341,18 +300,20 @@ impl HistoryCell for ToolCallCell {
     fn activity_ids(&self) -> Vec<String> {
         self.calls
             .iter()
-            .map(|call| format!("tool:{}", call.call_id))
+            .map(|call| format!("tool:{}", call.read().call_id))
             .collect()
     }
 
     fn activity_disclosure(&self, width: u16) -> Option<ActivityDisclosure> {
         if self.compact && self.group().is_some() {
-            return Some(ActivityDisclosure::Generic);
+            return Some(ActivityDisclosure::Header);
         }
         if let Some(plan) = self.plan() {
             return plan.activity_disclosure(width);
         }
-        match &self.calls[..] {
+        let group = self.group();
+        let calls: Vec<_> = self.calls.iter().map(|c| c.read()).collect();
+        match &calls[..] {
             [call]
                 if call.name == EXEC_COMMAND
                     && (call.is_running()
@@ -360,7 +321,7 @@ impl HistoryCell for ToolCallCell {
             {
                 Some(ActivityDisclosure::Generic)
             }
-            [call] if matches!(self.group(), None | Some(ToolGroup::Exploration)) => {
+            [call] if matches!(group, None | Some(ToolGroup::Exploration)) => {
                 call.view(Extent::new(width, false)).hidden
             }
             // A run's details always show more than its rows: each call's
@@ -371,7 +332,11 @@ impl HistoryCell for ToolCallCell {
 
     /// The spinner blinks while a call runs, and a command's clock counts.
     fn transcript_animation_tick(&self) -> Option<u64> {
-        let call = self.calls.iter().find(|call| call.is_running())?;
+        let call = self
+            .calls
+            .iter()
+            .map(|c| c.read())
+            .find(|call| call.is_running())?;
         let period = if call.name == EXEC_COMMAND {
             CLOCK_TICK_MILLIS
         } else {

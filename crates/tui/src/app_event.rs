@@ -50,6 +50,8 @@ pub(crate) enum AppEvent {
     /// Something for the Agent to do.
     Op(Op),
     InsertHistoryCell(Box<dyn HistoryCell>),
+    ReportReply(&'static str, uuid::Uuid, AgentReply),
+    CommandReport(&'static str, Box<dyn HistoryCell>),
     /// An entry that changes in place, at its start: the transcript shows
     /// it from now on, and Scrollback's tail keeps it until it completes.
     InsertLiveEntry(Arc<dyn HistoryCell>),
@@ -78,10 +80,6 @@ pub(crate) enum AppEvent {
     Maintenance(crate::TuiMaintenanceAction),
     /// Ctrl+V: attach the clipboard's image to the composer's draft.
     PasteImage,
-    /// `/diff`: run `git diff` in the workspace.
-    Diff,
-    /// Its output, for the pager.
-    DiffResult(String),
     /// `/resume`: the sessions to pick from.
     OpenResumePicker,
     /// `/raw`: on, off, or (`None`) toggled.
@@ -216,6 +214,8 @@ pub(crate) enum AgentCommand {
     /// The roles `/role` offers.
     ListRoles,
     SetRole(String),
+    Diff,
+    ReadReport(&'static str, uuid::Uuid, Box<AgentCommand>),
     Status(uuid::Uuid),
     /// What `/context` shows: the session's last request, group by group.
     Context(uuid::Uuid),
@@ -241,6 +241,7 @@ pub(crate) struct AppEventSender {
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
+    report: Option<(&'static str, uuid::Uuid)>,
     peer: Option<std::sync::Weak<dyn crate::TuiBackend>>,
 }
 
@@ -249,6 +250,7 @@ impl AppEventSender {
         Self {
             app_event_tx,
             peer: None,
+            report: None,
             second: None,
         }
     }
@@ -281,10 +283,18 @@ impl AppEventSender {
         }
     }
 
+    pub(crate) fn for_report(&self, name: &'static str, id: uuid::Uuid) -> Self {
+        Self {
+            report: Some((name, id)),
+            ..self.clone()
+        }
+    }
+
     /// The sender of the second conversation numbered `id`.
     pub(crate) fn for_second(&self, id: u64) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            report: self.report,
             peer: self.peer.clone(),
             second: Some(id),
         }
@@ -294,6 +304,7 @@ impl AppEventSender {
     pub(crate) fn untagged(&self) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            report: self.report,
             peer: self.peer.clone(),
             second: None,
         }
@@ -302,6 +313,12 @@ impl AppEventSender {
     /// Sends an event to the app loop; once the loop is gone, nothing
     /// listens and the event is dropped.
     pub(crate) fn send(&self, event: AppEvent) {
+        let event = match (self.report, event) {
+            (Some((name, id)), AppEvent::AgentReply(reply)) => {
+                AppEvent::ReportReply(name, id, reply)
+            }
+            (_, event) => event,
+        };
         let event = match self.second {
             Some(id) => AppEvent::Second(id, Box::new(event)),
             None => event,

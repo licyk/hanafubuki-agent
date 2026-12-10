@@ -735,6 +735,18 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         client.path(),
     );
     first.wait_for("Done.");
+    first.submit("/tui");
+    first.wait_for("Group tool calls");
+    first.send(&"\x1b[B".repeat(5));
+    first.wait_for("› Group tool calls");
+    first.send("\r");
+    first.wait_for("Saved");
+    assert!(std::fs::read_to_string(host.home().join("config.toml"))
+        .unwrap()
+        .contains("groupToolCalls = true"));
+    assert!(!client.path().join("config.toml").exists());
+    first.send("\x1b");
+    first.wait_for("Done.");
     first.submit("/quit");
     assert_eq!(first.exit_code(), 0);
     assert!(first.written().contains("--connect 'ws://"));
@@ -746,15 +758,46 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         client.path(),
     );
     resumed.wait_for("Done.");
+    resumed.submit("/tui");
+    resumed.wait_for("Group tool calls");
+    assert!(
+        resumed
+            .contents()
+            .lines()
+            .any(|line| line.contains("Group tool calls") && line.contains("[x] On")),
+        "{}",
+        resumed.contents()
+    );
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
+    resumed.submit("/status");
+    resumed.wait_for("Overview");
+    resumed.send("\t");
+    resumed.wait_for("Permissions:");
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
+    resumed.submit("/context");
+    resumed.wait_for("Composition");
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
     resumed.submit("/maintenance");
     resumed.wait_for("Run diagnostics (doctor)");
     resumed.send("\x1b[B\x1b[B\r");
-    resumed.wait_for("Press Enter to return");
+    resumed.wait_for("esc close");
+    resumed.send("\x1b[F");
+    resumed.wait_for("Exit code");
     assert!(resumed
         .written()
         .contains(&host.root.path().display().to_string()));
-    assert!(resumed.written().contains("held by the running Agent"));
-    resumed.send("\r");
+    let output = resumed
+        .contents()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(output.contains("held by the running Agent"), "{output}");
+    resumed.send("\x1b");
+    resumed.wait_for("Run diagnostics (doctor)");
+    resumed.send("\x1b");
     resumed.wait_for("Updates and diagnostics");
     resumed.send("\x1b");
     resumed.wait_for("Done.");
@@ -762,8 +805,12 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     std::fs::create_dir(&server_workspace).unwrap();
     resumed.submit("/cd remote-work");
     resumed.wait_for("Working directory changed to");
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
     resumed.submit("/export transcript.md");
     resumed.wait_for("Saved the conversation to");
+    resumed.send("\x1b");
+    resumed.wait_for("Done.");
     let exported = std::fs::read_to_string(server_workspace.join("transcript.md")).unwrap();
     assert!(exported.contains("Done."));
     assert!(!client.path().join("transcript.md").exists());

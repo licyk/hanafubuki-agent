@@ -17,7 +17,7 @@ mod status;
 mod thinking;
 mod tool;
 mod turn_tools;
-pub(crate) use turn_tools::TurnTools;
+pub(crate) use turn_tools::{TurnTools, TurnToolsSummary};
 mod work;
 pub(crate) use work::WorkCell;
 
@@ -50,7 +50,9 @@ pub(crate) use plan::{new_proposed_plan_stream, PlanUpdateCell, ProposedPlanCell
 pub(crate) use reports::{new_mcp_output, new_skills_output};
 pub(crate) use status::{format_tokens_compact, new_status_output, permission_mode_name};
 pub(crate) use thinking::{ThinkingCell, THINKING_ACTIVITY};
-pub(crate) use tool::{new_tool_call, new_user_shell_command, ToolCallCell, ToolGroup};
+pub(crate) use tool::{
+    new_tool_call, new_user_shell_command, regroup_tools, ToolCallCell, ToolGroup,
+};
 
 /// How the transcript view shows the cells: styled, or as the plain text
 /// the cells were made from, for copying.
@@ -63,6 +65,7 @@ pub(crate) enum HistoryRenderMode {
 /// What an activity's details add to its compact presentation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ActivityDisclosure {
+    Header,
     Generic,
     /// The output lines the compact presentation leaves out.
     OutputLines(usize),

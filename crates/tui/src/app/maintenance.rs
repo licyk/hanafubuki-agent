@@ -21,7 +21,7 @@ impl App {
             Err(error) => vec![error.into()],
         };
         self.chat_widget
-            .show_result("maintenance", PlainHistoryCell::new(lines));
+            .open_result("maintenance", Box::new(PlainHistoryCell::new(lines)));
         self.schedule_frame(std::time::Instant::now());
     }
 }

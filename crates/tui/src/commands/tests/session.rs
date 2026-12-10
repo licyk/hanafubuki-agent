@@ -39,6 +39,7 @@ pub(crate) enum Sent {
     Op(Op),
     App(AppCommand),
     Cell(String),
+    Report(String),
     ResumePicker,
 }
 
@@ -50,23 +51,29 @@ pub(crate) fn sent(events: &Receiver<AppEvent>) -> Vec<Sent> {
 
 pub(crate) fn to_sent(event: AppEvent) -> Option<Sent> {
     match event {
+        AppEvent::Op(Op::Command(AgentCommand::ReadReport(_, _, call))) => {
+            Some(Sent::Op(Op::Command(*call)))
+        }
         AppEvent::Op(op) => Some(Sent::Op(op)),
         AppEvent::Command(command) => Some(Sent::App(command)),
         AppEvent::OpenResumePicker => Some(Sent::ResumePicker),
-        AppEvent::InsertHistoryCell(cell) => Some(Sent::Cell(
-            cell.display_lines(80)
-                .iter()
-                .map(|line| {
-                    line.spans
-                        .iter()
-                        .map(|span| span.content.as_ref())
-                        .collect::<String>()
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )),
+        AppEvent::InsertHistoryCell(cell) => Some(Sent::Cell(cell_text(cell.as_ref()))),
+        AppEvent::CommandReport(_, cell) => Some(Sent::Report(cell_text(cell.as_ref()))),
         _ => None,
     }
+}
+
+fn cell_text(cell: &dyn HistoryCell) -> String {
+    cell.display_lines(80)
+        .iter()
+        .map(|line| {
+            line.spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(crate) fn call(call: SessionCall) -> Sent {
@@ -160,13 +167,7 @@ fn reports_ask_the_agent_and_init_submits_the_prompt() {
     ] {
         assert_eq!(run(&mut chat, &events, line), [call(expected)], "/{line}");
     }
-    assert_eq!(
-        run(&mut chat, &events, "recap"),
-        [
-            Sent::Cell("• Writing a recap…".to_string()),
-            call(SessionCall::Recap)
-        ]
-    );
+    assert_eq!(run(&mut chat, &events, "recap"), [call(SessionCall::Recap)]);
     assert_eq!(
         run(&mut chat, &events, "init"),
         [Sent::App(AppCommand::Submit(init::INIT_PROMPT.to_string()))]
@@ -242,7 +243,7 @@ fn the_rename_prompt_takes_the_title_and_tab_takes_the_suggestion() {
     )));
     assert_eq!(
         sent(&events),
-        [Sent::Cell(
+        [Sent::Report(
             "• Session renamed to \"Fix the login timeout\"".to_string()
         )]
     );
@@ -288,7 +289,7 @@ fn copy_offers_the_answer_its_parts_and_in_fullscreen_selection() {
     plain.handle_turn_update(TurnUpdate::Session(SessionReply::LastAnswer(None)));
     assert_eq!(
         sent(&events),
-        [Sent::Cell("• There is no answer to copy yet".to_string())]
+        [Sent::Report("• There is no answer to copy yet".to_string())]
     );
 }
 
@@ -334,7 +335,7 @@ fn a_failed_call_names_its_command() {
     }));
     assert_eq!(
         sent(&events),
-        [Sent::Cell(
+        [Sent::Report(
             "■ /archive: there is no session yet".to_string()
         )]
     );

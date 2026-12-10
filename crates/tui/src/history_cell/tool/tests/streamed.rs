@@ -86,7 +86,7 @@ fn a_finished_command_keeps_its_rows_until_its_display_takes_over() {
         render(&cell, 60),
         "• Ran cargo test\n  └ line 2\n    line 3\n    line 4"
     );
-    assert!(cell.calls[0].live.is_none());
+    assert!(cell.calls[0].read().live.is_none());
 
     // When no display can be read, what it printed stays.
     let mut cell = running("make");
@@ -111,8 +111,8 @@ fn output_for_another_call_changes_nothing() {
 
 #[test]
 fn a_running_command_counts_its_time_in_tenths() {
-    let mut cell = running("sleep 9");
-    cell.calls[0].start_time = Instant::now() - Duration::from_millis(4_250);
+    let cell = running("sleep 9");
+    cell.calls[0].write().start_time = Instant::now() - Duration::from_millis(4_250);
     assert!(
         render(&cell, 60).contains("Running sleep 9 · 4."),
         "{}",

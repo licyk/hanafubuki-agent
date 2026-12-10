@@ -96,7 +96,7 @@ fn no_review_starts_during_a_turn_but_one_running_is_cancelled() {
     chat.handle_turn_update(TurnUpdate::Started);
     assert_eq!(
         run(&mut chat, &events, "review"),
-        [Sent::Cell(
+        [Sent::Report(
             "■ '/review' is disabled while a task is in progress.".to_string()
         )]
     );
@@ -211,7 +211,7 @@ fn a_running_review_shows_in_the_status_line_until_it_ends() {
     assert!(!chat.is_task_running());
     assert_eq!(
         sent(&events),
-        [Sent::Cell("<< Code review cancelled >>".to_string())]
+        [Sent::Report("<< Code review cancelled >>".to_string())]
     );
 
     chat.handle_turn_update(TurnUpdate::Review(ReviewReply::Started(
@@ -223,7 +223,7 @@ fn a_running_review_shows_in_the_status_line_until_it_ends() {
     assert!(!chat.is_task_running());
     let cells = sent(&events);
     assert!(
-        matches!(cells.last(), Some(Sent::Cell(cell)) if cell.contains("<< Code review finished >>")),
+        matches!(cells.last(), Some(Sent::Report(cell)) if cell.contains("<< Code review finished >>")),
         "{cells:?}"
     );
 }
@@ -238,7 +238,7 @@ fn a_failed_call_leaves_a_running_turn_alone() {
     assert!(chat.is_task_running());
     assert_eq!(
         sent(&events),
-        [Sent::Cell("■ /review: No review is running.".to_string())]
+        [Sent::Report("■ /review: No review is running.".to_string())]
     );
 }
 

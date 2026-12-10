@@ -106,6 +106,7 @@ pub(crate) use subagents::{NavigationAgent, SubagentsCall, SubagentsReply};
 /// commands it asked for found.
 #[derive(Debug)]
 pub(crate) enum TurnUpdate {
+    Diff(String),
     QueuedTurnStarted(hanafubuki_agent_client_types::AgentInputReceipt),
     InputProgress(hanafubuki_agent_client_types::AgentInputReceipt),
     ServerInputs(Vec<hanafubuki_agent_client_types::AgentInputReceipt>),
@@ -252,12 +253,7 @@ pub(crate) enum TurnUpdate {
     Subagents(SubagentsReply),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TurnEnd {
-    Completed,
-    Interrupted,
-    Failed(String),
-}
+pub(crate) use events::TurnEnd;
 
 /// The outcome of a call into the Agent that ran as a task.
 pub(crate) enum AgentReply {

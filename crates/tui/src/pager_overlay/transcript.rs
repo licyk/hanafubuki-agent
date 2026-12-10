@@ -54,6 +54,10 @@ impl TranscriptOverlay {
         }
     }
 
+    pub(crate) fn regroup(&mut self, compact: bool) {
+        self.cells = crate::history_cell::regroup_tools(&self.cells, compact);
+    }
+
     pub(crate) fn insert_cell(&mut self, cell: Arc<dyn HistoryCell>) {
         self.cells.push(cell);
     }

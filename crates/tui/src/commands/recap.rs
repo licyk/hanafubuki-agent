@@ -13,7 +13,7 @@ use ratatui::text::Line;
 
 use super::{CommandContext, CommandSpec};
 use crate::agent_bridge::SessionCall;
-use crate::history_cell::{self, HistoryCell};
+use crate::history_cell::HistoryCell;
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
 /// What the recap's lines are indented by, after its first.
@@ -27,11 +27,7 @@ pub(super) static RECAP: CommandSpec = CommandSpec {
     during_task: false,
     needs_session: false,
     dispatch: |context, _args| {
-        context.show_result(history_cell::new_info_event(
-            "Writing a recap…".to_string(),
-            None,
-        ));
-        context.session_call(SessionCall::Recap);
+        context.read_report(crate::app_event::AgentCommand::Session(SessionCall::Recap));
     },
 };
 

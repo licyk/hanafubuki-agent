@@ -19,10 +19,25 @@ fn render_for_cwd(input: &str, cwd: &str) -> Text<'static> {
 #[test]
 fn web_link_labels_use_link_style_and_preserve_inline_formatting() {
     for (label, expected_label) in [
-        ("plain", "plain".cyan().underlined()),
-        ("`code`", "code".cyan().underlined()),
-        ("**bold**", "bold".cyan().bold().underlined()),
-        ("*italic*", "italic".cyan().italic().underlined()),
+        (
+            "plain",
+            "plain".fg(crate::style::accent_color()).underlined(),
+        ),
+        (
+            "`code`",
+            "code".fg(crate::style::accent_color()).underlined(),
+        ),
+        (
+            "**bold**",
+            "bold".fg(crate::style::accent_color()).bold().underlined(),
+        ),
+        (
+            "*italic*",
+            "italic"
+                .fg(crate::style::accent_color())
+                .italic()
+                .underlined(),
+        ),
     ] {
         let text = render_markdown_text(&format!(
             "before [{label}](https://example.com) after `code`"
@@ -31,7 +46,9 @@ fn web_link_labels_use_link_style_and_preserve_inline_formatting() {
             "before ".into(),
             expected_label,
             " (".into(),
-            "https://example.com".cyan().underlined(),
+            "https://example.com"
+                .fg(crate::style::accent_color())
+                .underlined(),
             ")".into(),
             " after ".into(),
             "code".cyan(),
@@ -60,9 +77,9 @@ fn web_link_labels_keep_link_style_in_wrapped_prose_and_tables() {
             assert_eq!(
                 labels,
                 vec![
-                    "plain".cyan().underlined(),
-                    "code".cyan().underlined(),
-                    "<b>".cyan().underlined()
+                    "plain".fg(crate::style::accent_color()).underlined(),
+                    "code".fg(crate::style::accent_color()).underlined(),
+                    "<b>".fg(crate::style::accent_color()).underlined()
                 ],
                 "{markdown} at {width}"
             );
@@ -78,7 +95,9 @@ fn non_web_links_keep_a_plain_label() {
         Text::from(Line::from_iter([
             "mail".into(),
             " (".into(),
-            "mailto:test@example.com".cyan().underlined(),
+            "mailto:test@example.com"
+                .fg(crate::style::accent_color())
+                .underlined(),
             ")".into(),
         ]))
     );

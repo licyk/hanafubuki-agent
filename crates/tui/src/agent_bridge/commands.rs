@@ -49,6 +49,55 @@ pub(crate) struct StatusReport {
 }
 
 impl AgentBridge {
+    fn read_status(&mut self, id: uuid::Uuid) {
+        let session = self.current();
+        let backend = self.backend.clone();
+        self.spawn(async move {
+            let result = async {
+                let session = session?;
+                // Everything `/status` reports is the driven Agent's.
+                let modes = backend.permission_modes(session.id).await?;
+                let permission_mode = match modes.permission.as_deref() {
+                    Some(mode) => {
+                        serde_json::from_value(serde_json::Value::String(mode.to_string()))
+                            .map_err(|error| format!("the permission mode was not read: {error}"))?
+                    }
+                    None => backend.settings_view().await?.permission_mode,
+                };
+                let registry = backend.provider_registry().await?;
+                let roots = backend
+                    .workspace_roots(Some(session.id))
+                    .await?
+                    .into_iter()
+                    .collect::<Vec<_>>();
+                // The session's own mode, else the configured one.
+                let selected = session.selected_model();
+                let metadata = super::effort::selected_model_metadata(&*backend, &session).await?;
+                let provider = registry
+                    .providers
+                    .iter()
+                    .find(|provider| provider.id == selected.provider_id)
+                    .map_or_else(
+                        || selected.provider_id.clone(),
+                        |provider| provider.display_name.clone(),
+                    );
+                let advisor = backend.advisor_status(session.id).await?;
+                Ok(Box::new(StatusReport {
+                    advisor,
+                    session,
+                    provider,
+                    permission_mode,
+                    roots,
+                    metadata,
+                }))
+            }
+            .await;
+            Ok(Some(AgentReply::Update(Box::new(
+                TurnUpdate::StatusReport(id, result),
+            ))))
+        })
+    }
+
     pub(super) fn command(&mut self, command: AgentCommand) -> Option<TurnUpdate> {
         self.run_command(command)
             .unwrap_or_else(|message| Some(TurnUpdate::Error(message)))
@@ -58,6 +107,20 @@ impl AgentBridge {
     /// comes back as a reply.
     fn run_command(&mut self, command: AgentCommand) -> Result<Option<TurnUpdate>, String> {
         match command {
+            AgentCommand::Diff => self.start_diff(),
+            AgentCommand::ReadReport(name, id, command) => {
+                let scoped = self.app_event_tx.for_report(name, id);
+                let original = std::mem::replace(&mut self.app_event_tx, scoped.clone());
+                let result = self.run_command(*command);
+                self.app_event_tx = original;
+                match result {
+                    Ok(Some(update)) => {
+                        scoped.send(AppEvent::AgentReply(AgentReply::Update(Box::new(update))))
+                    }
+                    Err(message) => scoped.send(AppEvent::AgentReply(AgentReply::Failed(message))),
+                    Ok(None) => {}
+                }
+            }
             AgentCommand::NewSession => {
                 self.remember_permissions()?;
                 self.pending_title = None;
@@ -174,57 +237,7 @@ impl AgentBridge {
                 });
                 return Ok(None);
             }
-            AgentCommand::Status(id) => {
-                let session = self.current();
-                let backend = self.backend.clone();
-                self.spawn(async move {
-                    let result = async {
-                        let session = session?;
-                        // Everything `/status` reports is the driven Agent's.
-                        let modes = backend.permission_modes(session.id).await?;
-                        let permission_mode = match modes.permission.as_deref() {
-                            Some(mode) => {
-                                serde_json::from_value(serde_json::Value::String(mode.to_string()))
-                                    .map_err(|error| {
-                                        format!("the permission mode was not read: {error}")
-                                    })?
-                            }
-                            None => backend.settings_view().await?.permission_mode,
-                        };
-                        let registry = backend.provider_registry().await?;
-                        let roots = backend
-                            .workspace_roots(Some(session.id))
-                            .await?
-                            .into_iter()
-                            .collect::<Vec<_>>();
-                        // The session's own mode, else the configured one.
-                        let selected = session.selected_model();
-                        let metadata =
-                            super::effort::selected_model_metadata(&*backend, &session).await?;
-                        let provider = registry
-                            .providers
-                            .iter()
-                            .find(|provider| provider.id == selected.provider_id)
-                            .map_or_else(
-                                || selected.provider_id.clone(),
-                                |provider| provider.display_name.clone(),
-                            );
-                        let advisor = backend.advisor_status(session.id).await?;
-                        Ok(Box::new(StatusReport {
-                            advisor,
-                            session,
-                            provider,
-                            permission_mode,
-                            roots,
-                            metadata,
-                        }))
-                    }
-                    .await;
-                    Ok(Some(AgentReply::Update(Box::new(
-                        TurnUpdate::StatusReport(id, result),
-                    ))))
-                })
-            }
+            AgentCommand::Status(id) => self.read_status(id),
             AgentCommand::Context(id) => {
                 let session = self.current();
                 let backend = self.backend.clone();

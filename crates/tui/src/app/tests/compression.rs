@@ -10,6 +10,7 @@ use hanafubuki_agent::{AgentCompactionSettings, AgentCompactionStrategy, AgentSe
 
 use super::Harness;
 use crate::transcript_mode::TranscriptMode;
+use ratatui::crossterm::event::KeyCode;
 
 const SUMMARY: &str =
     "The user said hello and the assistant answered at length; nothing in it is still open.";
@@ -117,6 +118,8 @@ fn compression_shows_the_panel_the_cache_report_and_the_status_item() {
     harness.pump_until_screen_shows("Usage: /compression [cache]");
 
     harness.type_and_submit("/statusline compression");
+    harness.pump_until_screen_shows("Updated for this session");
+    harness.key(KeyCode::Esc);
     harness.pump_until("the status item", |harness| {
         harness.bottom_rows(3).contains("1 block, ")
     });
@@ -130,11 +133,8 @@ fn a_session_without_hierarchical_compression_says_so() {
     harness.pump_until_screen_shows("not using hierarchical compression");
     harness.exchange("Hello.", "Hi.");
     harness.type_and_submit("/compression");
-    harness.pump_until("a second answer", |harness| {
-        harness
-            .transcript()
-            .matches("not using hierarchical compression")
-            .count()
-            == 2
-    });
+    harness.pump_until_screen_shows("not using hierarchical compression");
+    assert!(!harness
+        .transcript()
+        .contains("not using hierarchical compression"));
 }

@@ -134,8 +134,7 @@ impl App {
         match save {
             Some((changes, message)) => self.write_tui_settings(changes, message),
             None if session_only => self
-                .chat_widget
-                .add_info_message("Updated for this session; it is not saved.".to_string()),
+                .report_to_settings(Ok("Updated for this session; it is not saved.".to_string())),
             None => {}
         }
         self.schedule_frame(Instant::now());
@@ -300,6 +299,15 @@ impl App {
         keymap::install(keymap);
         self.chords.clear();
         self.tail_mouse.setting = preferences.scrollback_mouse;
+        if self.chat_widget.preferences().group_tool_calls != preferences.group_tool_calls {
+            self.tail
+                .regroup(&mut self.transcript_cells, preferences.group_tool_calls);
+            if let Some(crate::pager_overlay::Overlay::Transcript(overlay)) = self.overlay.as_mut()
+            {
+                overlay.regroup(preferences.group_tool_calls);
+            }
+        }
+        self.workspace.apply_tool_preferences(&preferences);
         self.chat_widget.set_preferences(preferences);
         warnings
     }

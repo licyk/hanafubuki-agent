@@ -6,6 +6,7 @@ fn loaded_pages_share_a_summary_and_manual_disclosure_keeps_its_identity() {
     let state = TurnTools::new(enabled.clone());
     let summary = state.finish().unwrap();
     assert!(summary.display_lines(80).is_empty());
+    state.mount();
     state.add(true);
     state.failed();
     let ids = summary.activity_ids();

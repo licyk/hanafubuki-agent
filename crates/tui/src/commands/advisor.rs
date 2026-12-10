@@ -42,6 +42,10 @@ pub(super) static STATS: CommandSpec = CommandSpec {
     name: "advisor-stats",
     description: "show retained Advisor feedback",
     needs_session: false,
-    dispatch: |ctx, _| ctx.session_call(SessionCall::AdvisorStats),
+    dispatch: |ctx, _| {
+        ctx.read_report(crate::app_event::AgentCommand::Session(
+            SessionCall::AdvisorStats,
+        ))
+    },
     ..ADVISOR
 };

@@ -68,14 +68,11 @@ fn a_review_needs_a_conversation_and_reports_its_findings_into_it() {
     harness.type_and_submit("/review");
     harness.pump_until_screen_shows("Select a review preset");
     harness.key(KeyCode::Enter);
-    harness.pump_until("the review's findings", |harness| {
-        harness
-            .transcript()
-            .contains("[P1] Check the length before indexing")
-    });
-    let transcript = harness.transcript();
+    let transcript = harness.pump_until_screen_shows("[P1] Check the length before indexing");
+    assert!(harness
+        .transcript()
+        .contains(">> Code review started: current changes <<"));
     for text in [
-        ">> Code review started: current changes <<",
         "<< Code review finished >>",
         "Verdict: patch is incorrect",
         "/work/src/lib.rs:10-12",
@@ -106,13 +103,8 @@ fn a_message_sent_during_a_review_starts_the_turn_after_it() {
     harness.pump_until_screen_shows("Messages to be submitted at end of turn");
     harness.pump_until_screen_shows("Noted.");
     let transcript = harness.transcript();
-    let finished = transcript
-        .find("<< Code review finished >>")
-        .expect(&transcript);
-    assert!(
-        finished < transcript.find("› What did it find?").expect(&transcript),
-        "{transcript}"
-    );
+    assert!(transcript.contains("› What did it find?"), "{transcript}");
+    assert!(!transcript.contains("<< Code review finished >>"));
     assert_eq!(harness.server.requests().len(), 3);
 }
 
@@ -144,8 +136,9 @@ fn esc_keeps_a_review_holding_messages_and_ctrl_c_cancels_it_into_the_composer()
 
     harness.key_with(KeyCode::Char('c'), KeyModifiers::CONTROL);
     harness.pump_until("the review to be cancelled", |harness| {
-        harness.transcript().contains("<< Code review cancelled >>")
+        harness.screen().contains("<< Code review cancelled >>")
     });
+    harness.key(KeyCode::Esc);
     // The message is back in the composer, unsent.
     let screen = harness.pump_until_screen_shows("› What did it find?");
     assert!(!screen.contains("Messages to be submitted"), "{screen}");
@@ -176,6 +169,7 @@ fn goal_sets_replaces_after_asking_and_pauses_the_sessions_goal() {
     let set = goal(&harness);
     assert_eq!(set.objective, "Ship the release");
     assert_eq!(set.token_budget, Some(50_000));
+    harness.key(KeyCode::Esc);
     harness.pump_until_screen_shows("Pursuing goal");
     harness.pump_until("goal starts without another user message", |harness| {
         harness.server.requests().len() == 1
@@ -206,6 +200,9 @@ fn goal_sets_replaces_after_asking_and_pauses_the_sessions_goal() {
     harness.type_and_submit("/goal resume");
     harness.pump_until_screen_shows("Build fixed.");
     harness.pump_until_turn_ends();
+    if harness.app.chat_widget.report_open() {
+        harness.key(KeyCode::Esc);
+    }
     harness.pump_until_screen_shows("Goal achieved");
     assert_eq!(goal(&harness).status, AgentGoalStatus::Complete);
     assert_eq!(harness.server.requests().len(), 3);

@@ -204,10 +204,29 @@ impl Tail {
         (lines, entries)
     }
 
+    pub(super) fn regroup(&mut self, cells: &mut Vec<Arc<dyn HistoryCell>>, compact: bool) {
+        let at = self.first_unwritten(cells);
+        let mut rows = crate::history_cell::regroup_tools(&cells[..at], compact);
+        let retained = crate::history_cell::regroup_tools(&cells[at..], compact);
+        if self.flush > 0 {
+            self.flush = retained
+                .iter()
+                .rposition(|c| c.as_any().is::<UserHistoryCell>())
+                .unwrap_or(retained.len());
+        }
+        rows.extend(retained.iter().cloned());
+        self.cells = retained;
+        *cells = rows;
+    }
+
     fn is_live(&self, index: usize) -> bool {
         self.cells
             .get(index)
-            .is_some_and(|cell| self.live.iter().any(|live| Arc::ptr_eq(live, cell)))
+            .is_some_and(|cell| self.live.iter().any(|live| {
+            if Arc::ptr_eq(live,cell) { return true }
+            let Some(row)=cell.as_any().downcast_ref::<crate::history_cell::ToolCallCell>() else {return false};
+            live.as_any().downcast_ref::<crate::history_cell::LiveCell<crate::history_cell::ToolCallCell>>().is_some_and(|source|row.shares_members(&source.cell()))
+        }))
     }
 }
 

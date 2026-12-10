@@ -21,6 +21,7 @@ struct Counts {
     failed: usize,
     final_answer: bool,
     published: bool,
+    mounted: bool,
 }
 
 impl TurnTools {
@@ -42,15 +43,21 @@ impl TurnTools {
     pub(crate) fn active(&self) -> bool {
         self.enabled.load(Ordering::Relaxed) && {
             let s = self.state.read();
-            s.final_answer && s.calls != 0
+            s.final_answer && s.mounted && s.calls != 0
         }
+    }
+    pub(crate) fn mount(&self) {
+        self.state.write().mounted = true;
     }
     pub(crate) fn reopen(&self) {
         self.state.write().final_answer = false
     }
     pub(crate) fn finish(self: &Arc<Self>) -> Option<TurnToolsSummary> {
+        self.state.write().final_answer = true;
+        self.marker()
+    }
+    pub(crate) fn marker(self: &Arc<Self>) -> Option<TurnToolsSummary> {
         let mut state = self.state.write();
-        state.final_answer = true;
         if state.published {
             return None;
         }
@@ -89,6 +96,9 @@ impl HistoryCell for TurnToolsSummary {
     }
     fn expanded_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.display_lines(width)
+    }
+    fn activity_disclosure(&self, _width: u16) -> Option<super::ActivityDisclosure> {
+        Some(super::ActivityDisclosure::Header)
     }
     fn activity_ids(&self) -> Vec<String> {
         if self.0.active() {

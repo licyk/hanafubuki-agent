@@ -16,7 +16,7 @@ pub(super) static SKILLS: CommandSpec = CommandSpec {
     needs_session: false,
     dispatch: |context, args| {
         if args.trim() == "verbose" {
-            context.agent_command(AgentCommand::Skills);
+            context.read_report(AgentCommand::Skills);
         } else {
             super::open_settings(context, "skills");
         }

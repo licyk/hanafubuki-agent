@@ -8,13 +8,13 @@ expression: "screen(&mut center, 100, 16)"
       Sessions                                            │ Session details
   Needs input  1                                          │
   › ● Fix the login form                                  │ Fix the login form
-                                                          │ ● Needs input
-  Working  1                                              │
-    ● Port the command center                             │ Model: gpt-test
-                                                          │ Reasoning: default
-  Inactive  1                                             │
-    ○ Explain the codebase                                │ Directory
-                                                          │ /work/app
+      Needs input                                         │ ● Needs input
                                                           │
-                                                          │ Subagents and reviews  1
+  Working  1                                              │ Model: gpt-test
+    ● Port the command center                             │ Reasoning: default
+      Working                                             │
+                                                          │ Directory
+  Inactive  1                                             │ /work/app
+    ○ Explain the codebase                                │
+      Inactive                                            │ Subagents and reviews  1
   ? help · esc back · enter open · tab filter · n new

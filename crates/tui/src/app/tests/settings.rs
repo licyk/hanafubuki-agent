@@ -359,10 +359,12 @@ fn the_reported_window_is_shown_in_the_policy_the_picker_and_status() {
     ]);
     harness.exchange("hello", "First.");
     harness.type_and_submit("/status");
+    harness.pump_until_screen_shows("Overview");
+    harness.key(KeyCode::Left);
     harness.pump_until_screen_shows("Context window:");
     assert!(
         harness
-            .transcript()
+            .screen()
             .contains("unknown (compacts on the Provider's error)"),
         "{}",
         harness.transcript()
@@ -385,13 +387,15 @@ fn the_reported_window_is_shown_in_the_policy_the_picker_and_status() {
 
     harness.exchange("again", "Second.");
     harness.type_and_submit("/status");
+    harness.pump_until_screen_shows("Overview");
+    harness.key(KeyCode::Left);
     harness.pump_until("the reported window in /status", |harness| {
-        harness.transcript().contains("200K, reported)")
+        harness.screen().contains("200K, reported)")
     });
     harness.type_and_submit("/model forget");
     harness.pump_until("the forgetting", |harness| {
         harness
-            .transcript()
+            .screen()
             .contains("Nothing was learned of fixture-model to forget.")
     });
 }
@@ -573,11 +577,11 @@ fn an_mcp_server_is_added_with_a_secret_and_deleted_in_the_center() {
 fn mcp_verbose_writes_the_report_and_a_bad_argument_says_how() {
     let mut harness = Harness::start(Vec::new());
     harness.type_and_submit("/mcp verbose");
-    harness.pump_until_transcript_shows("MCP Servers");
+    harness.pump_until_screen_shows("MCP Servers");
     harness.type_and_submit("/mcp what");
-    harness.pump_until_transcript_shows("Usage: /mcp [verbose | login ID]");
+    harness.pump_until_screen_shows("Usage: /mcp [verbose | login ID]");
     harness.type_and_submit("/mcp login ../x");
-    harness.pump_until_transcript_shows("is not an MCP server id");
+    harness.pump_until_screen_shows("is not an MCP server id");
 }
 
 #[test]

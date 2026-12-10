@@ -54,7 +54,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     let words: Vec<&str> = args.split_whitespace().collect();
     match words.as_slice() {
         [] => super::open_settings(context, "mcp"),
-        ["verbose"] => context.agent_command(AgentCommand::Mcp(McpCall::Report)),
+        ["verbose"] => context.read_report(AgentCommand::Mcp(McpCall::Report)),
         ["login", id] => match McpServerId::parse(*id) {
             Ok(server_id) => context.send(AppEvent::Workspace(WorkspaceEvent::OpenSettings {
                 target: Some(LOGIN_PAGE.id.to_string()),
@@ -72,9 +72,12 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
 /// its end; the rest goes to the open login, and a failure none takes into
 /// the transcript.
 pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: McpReply) {
+    let Some(CommandReply::Mcp(reply)) = context.offer_reply(CommandReply::Mcp(reply)) else {
+        return;
+    };
     match &reply {
         McpReply::Report(snapshot) => {
-            return context.show_result(history_cell::new_mcp_output(snapshot));
+            context.show_result(history_cell::new_mcp_output(snapshot));
         }
         // The address on a line of its own, whole, to copy.
         McpReply::LoginUrl { server_id, url } => context.show_result(PlainHistoryCell::new(vec![
@@ -92,10 +95,8 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: McpReply) {
             format!("{}: logged in", server_id.as_str()),
             None,
         )),
-        McpReply::Failed(_) => {}
-    }
-    let left = context.offer_reply(CommandReply::Mcp(reply));
-    if let Some(CommandReply::Mcp(McpReply::Failed(error))) = left {
-        context.show_result(history_cell::new_error_event(format!("/mcp: {error}")));
+        McpReply::Failed(error) => {
+            context.show_result(history_cell::new_error_event(format!("/mcp: {error}")))
+        }
     }
 }

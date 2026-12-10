@@ -202,7 +202,7 @@ fn export_saves_the_conversation_as_markdown_without_replacing_a_file() {
 
     harness.type_and_submit("/export chat.md");
     harness.pump_until_screen_shows("/export:");
-    assert!(harness.transcript().contains("was not created"));
+    harness.pump_until_screen_shows("was not created");
 
     // The picker's file prompt offers the default name.
     harness.type_and_submit("/export");
@@ -380,6 +380,7 @@ fn plan_tool_renders_once_with_its_steps_live_and_after_resume() {
         assert!(transcript.contains("1/6 complete"), "{transcript}");
         assert!(transcript.contains("Verify the fix"), "{transcript}");
         assert!(!transcript.contains("Called update_plan"), "{transcript}");
+        harness.unfold_tools();
         let screen = harness.screen();
         assert!(screen.contains("Track the work"), "{screen}");
         assert!(screen.contains("Fifth step"), "{screen}");
@@ -415,14 +416,12 @@ fn remote_alone_says_which_agent_is_driven_and_local_keeps_the_session() {
 
     harness.type_and_submit("/remote");
     harness.pump_until_screen_shows("driving local");
-    let said = harness.transcript().matches("driving local").count();
 
     // Already driving this machine's Agent: it says so again, and the
     // session stays instead of being left behind for a switch that did not
     // happen.
     harness.type_and_submit("/remote local");
-    harness.pump_until("a second answer", |harness| {
-        harness.transcript().matches("driving local").count() > said
-    });
+    harness.pump_until_screen_shows("driving local");
+    assert!(!harness.transcript().contains("driving local"));
     assert_eq!(harness.app.bridge.session_id(), Some(session));
 }

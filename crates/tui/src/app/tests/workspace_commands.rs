@@ -132,8 +132,10 @@ fn a_denied_action_is_approved_between_turns_and_refused_during_one() {
     }
     harness.key(KeyCode::Esc);
     harness.type_and_submit("/status");
+    harness.pump_until_screen_shows("Overview");
+    harness.key(KeyCode::Tab);
     harness.pump_until_screen_shows("Permissions:");
-    assert!(harness.transcript().contains("auto-review"));
+    assert!(harness.screen().contains("auto-review"));
 
     harness.exchange("Run the commands.", "Not run.");
     harness.type_and_submit("/approve");
@@ -156,7 +158,7 @@ fn a_denied_action_is_approved_between_turns_and_refused_during_one() {
     let requests = harness.server.requests().len();
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Approved one retry of:");
-    assert!(harness.transcript().contains("first-denied"));
+    assert!(harness.screen().contains("first-denied"));
     assert_eq!(
         harness.server.requests().len(),
         requests,
@@ -192,11 +194,14 @@ fn the_status_line_shows_the_mode_permissions_set() {
     harness.pump_until_screen_shows("Updated for this session; it is not saved.");
     // The session is created and its status read first.
     harness.type_and_submit("/permissions manual");
+    harness.pump_until_screen_shows("Permissions set to Manual");
+    harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show manual", |harness| {
         harness.bottom_rows(2).trim() == "Main agent · manual\n  ← for agents · ? for shortcuts"
     });
     harness.type_and_submit("/permissions full-access");
     harness.pump_until_screen_shows("Permissions set to Full access");
+    harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show the session's mode", |harness| {
         harness.bottom_rows(2).trim()
             == "Main agent · full-access\n  ← for agents · ? for shortcuts"
@@ -215,6 +220,7 @@ fn the_status_line_shows_the_mode_permissions_set() {
         agent.session_sandbox_mode(session),
         Ok(Some(hanafubuki_agent::AgentSandboxMode::ReadOnly))
     );
+    harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show the preset's mode", |harness| {
         harness.bottom_rows(2).trim() == "Main agent · manual\n  ← for agents · ? for shortcuts"
     });
@@ -252,7 +258,10 @@ fn cd_alone_opens_a_picker_that_browses_and_moves_there() {
     let moved = harness.working_directory();
     assert!(moved.ends_with("one"), "{}", moved.display());
     assert!(harness
-        .transcript()
+        .screen()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
         .contains("stays the one read at start until you restart"));
 }
 
@@ -280,7 +289,10 @@ fn cd_moves_the_working_directory_and_refuses_a_missing_one() {
         "the header follows the move:\n{screen}"
     );
     assert!(harness
-        .transcript()
+        .screen()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
         .contains("stays the one read at start until you restart"));
 
     harness.type_and_submit("/cd missing");
@@ -378,6 +390,6 @@ fn worktree_outside_a_git_repository_says_why_there_is_none() {
     harness.type_and_submit("/worktree");
     // The message names the directory, so where the screen wraps it varies.
     harness.pump_until("the reason there is no worktree", |harness| {
-        harness.transcript().contains("is not in a Git repository")
+        harness.screen().contains("is not in a Git repository")
     });
 }

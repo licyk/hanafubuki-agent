@@ -114,6 +114,7 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
                 "{output}"
             );
 
+            harness.unfold_tools();
             harness.assert_compact_patch();
             harness.click_on("+ Show details");
             let screen = harness.pump_until_screen_shows("8 +SEVEN");
@@ -137,6 +138,7 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
             harness.pump_until("the resumed transcript", |harness| {
                 harness.transcript().contains("Patched.")
             });
+            harness.unfold_tools();
             harness.assert_compact_patch();
             harness.open_details(mode);
             let resumed = harness.pump_until_screen_shows("8 +SEVEN");

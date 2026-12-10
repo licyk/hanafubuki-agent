@@ -33,6 +33,9 @@ impl Harness {
     }
 
     fn alt(&mut self, code: KeyCode) {
+        if self.app.chat_widget.report_open() {
+            self.key(KeyCode::Esc);
+        }
         self.key_with(code, KeyModifiers::ALT);
     }
 }
@@ -50,6 +53,7 @@ fn shift_tab_switches_the_mode_in_both_presentations() {
         harness.key(KeyCode::BackTab);
         harness.pump_until_screen_shows("Mode set to plan");
         assert_eq!(harness.session_mode(), AgentSessionMode::Plan);
+        harness.key(KeyCode::Esc);
         harness.key_with(KeyCode::Tab, KeyModifiers::SHIFT);
         harness.pump_until_screen_shows("Mode set to default");
         assert_eq!(harness.session_mode(), AgentSessionMode::Default);

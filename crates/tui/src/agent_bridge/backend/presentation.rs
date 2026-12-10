@@ -1,6 +1,6 @@
 #[cfg(test)]
 use super::Local;
-use super::{BackendFuture, Remote};
+use super::{AgentBackend, BackendFuture, Remote};
 use hanafubuki_agent_app_server_protocol::{method, payload::ToolDisplayParams};
 use hanafubuki_agent_client_types::AgentPresentedPage;
 use hanafubuki_agent_session_types::{
@@ -81,9 +81,23 @@ impl PresentationBackend for Remote {
     ) -> BackendFuture<'_, AgentPresentedPage> {
         Box::pin(async move {
             request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
-            self.service
+            let mut page: AgentPresentedPage = self
+                .service
                 .request(method::METHOD_HISTORY_PRESENTED_PAGE, &request)
-                .await
+                .await?;
+            for entry in &mut page.items {
+                use hanafubuki_agent_client_types::AgentTranscriptEntry;
+                let source = match entry {
+                    AgentTranscriptEntry::Tool {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::FinalAnswer { source, .. } => source,
+                    _ => continue,
+                };
+                *source = self.display_session_id(*source).value();
+            }
+            Ok(page)
         })
     }
     fn tool_display(

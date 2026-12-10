@@ -144,6 +144,8 @@ impl App {
             | AppEvent::AgentReply(_)
             | AppEvent::AgentBackground(_)
             | AppEvent::Op(_)
+            | AppEvent::ReportReply(..)
+            | AppEvent::CommandReport(..)
             | AppEvent::InsertHistoryCell(_)
             | AppEvent::InsertLiveEntry(_)
             | AppEvent::LiveEntryCompleted(_)

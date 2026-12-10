@@ -24,7 +24,11 @@ pub(super) static PS: CommandSpec = CommandSpec {
     inline_args: false,
     during_task: true,
     needs_session: false,
-    dispatch: |context, _args| context.session_call(SessionCall::Terminals),
+    dispatch: |context, _args| {
+        context.read_report(crate::app_event::AgentCommand::Session(
+            SessionCall::Terminals,
+        ))
+    },
 };
 
 pub(super) static STOP: CommandSpec = CommandSpec {

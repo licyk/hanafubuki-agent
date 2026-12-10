@@ -82,7 +82,7 @@ fn effort_lists_or_sets_a_typed_effort_or_the_default() {
         run(&mut chat, &events, "effort none"),
         [
             Sent::Op(Op::EnsureSession),
-            Sent::Cell(
+            Sent::Report(
                 "■ /effort: reasoning effort 'none' is not supported; omit the setting for Provider default"
                     .to_string()
             )
@@ -203,7 +203,7 @@ fn the_effort_changed_is_said() {
         let sent = sent_after_steps(&mut chat, &events);
         assert!(
             sent.iter()
-                .any(|sent| matches!(sent, Sent::Cell(cell) if cell.contains(said))),
+                .any(|sent| matches!(sent, Sent::Report(cell) if cell.contains(said))),
             "{sent:?}"
         );
     }

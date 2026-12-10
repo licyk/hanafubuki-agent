@@ -35,7 +35,9 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
             return;
         }
     };
-    context.session_call(SessionCall::Compression { cache });
+    context.read_report(crate::app_event::AgentCommand::Session(
+        SessionCall::Compression { cache },
+    ));
 }
 
 pub(super) fn on_reply(

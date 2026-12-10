@@ -9,6 +9,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{counted, frame, wrapped, Extent, ToolCall, LIST_DIRECTORY, READ_FILE, SEARCH_TEXT};
+use crate::history_cell::HistoryCell;
 use crate::render::line_utils::prefix_lines;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +116,10 @@ impl ToolGroup {
     }
 }
 
-pub(super) fn summary(group: ToolGroup, calls: &[ToolCall]) -> Line<'static> {
+pub(super) fn summary(
+    group: ToolGroup,
+    calls: &[parking_lot::RwLockReadGuard<'_, ToolCall>],
+) -> Line<'static> {
     let running = calls.iter().filter(|c| c.is_running()).count();
     let errors = calls.iter().filter(|c| failed(c)).count();
     let mut spans = vec![
@@ -124,6 +128,24 @@ pub(super) fn summary(group: ToolGroup, calls: &[ToolCall]) -> Line<'static> {
         group.title(running > 0, calls.len()).bold(),
         format!(" · {}", calls.len()).into(),
     ];
+    if running > 0 {
+        spans.push(format!(" · {running} running").dim())
+    }
+    if errors > 0 {
+        spans.push(format!(" · {errors} failed").red())
+    }
+    if group == ToolGroup::Exploration {
+        for (name, label) in [
+            (READ_FILE, "read"),
+            (LIST_DIRECTORY, "list"),
+            (SEARCH_TEXT, "search"),
+        ] {
+            let count = calls.iter().filter(|call| call.name == name).count();
+            if count > 0 {
+                spans.push(format!(" · {label} {count}").dim());
+            }
+        }
+    }
     if let Some(subject) = calls
         .first()
         .and_then(|c| c.subject.as_deref())
@@ -131,18 +153,12 @@ pub(super) fn summary(group: ToolGroup, calls: &[ToolCall]) -> Line<'static> {
     {
         spans.push(format!(" · {subject}").dim());
     }
-    if running > 0 {
-        spans.push(format!(" · {running} running").dim())
-    }
-    if errors > 0 {
-        spans.push(format!(" · {errors} failed").red())
-    }
     Line::from(spans)
 }
 
 pub(super) fn lines(
     group: ToolGroup,
-    calls: &[ToolCall],
+    calls: &[parking_lot::RwLockReadGuard<'_, ToolCall>],
     width: u16,
     extent: Extent,
 ) -> Vec<Line<'static>> {
@@ -176,7 +192,11 @@ pub(super) fn failed(call: &ToolCall) -> bool {
 }
 
 /// A row per call, consecutive reads that did not fail in one.
-fn rows(group: ToolGroup, calls: &[ToolCall], view_extent: Extent) -> Vec<Line<'static>> {
+fn rows(
+    group: ToolGroup,
+    calls: &[parking_lot::RwLockReadGuard<'_, ToolCall>],
+    view_extent: Extent,
+) -> Vec<Line<'static>> {
     let columns = view_extent.columns;
     let mut rows = Vec::new();
     let mut rest = calls;
@@ -322,4 +342,49 @@ fn expanded_call(call: &ToolCall, extent: Extent) -> Vec<Line<'static>> {
     let mut lines = wrapped(Line::from(view.title), extent.columns, "  ");
     lines.extend(prefix_lines(view.details, "  ".into(), "  ".into()));
     lines
+}
+
+impl super::ToolCallCell {
+    pub(super) fn lines(&self, width: u16, extent: Extent) -> Vec<Line<'static>> {
+        if let Some(plan) = self.plan() {
+            return if extent.raw {
+                plan.raw_lines()
+            } else if extent.expanded {
+                plan.display_lines(width)
+            } else {
+                plan.compact_lines(width)
+            };
+        }
+        let group = self.group();
+        let calls: Vec<_> = self.calls.iter().map(|c| c.read()).collect();
+        if self.compact && !extent.expanded {
+            if let Some(group) = group {
+                let line = summary(group, &calls);
+                return vec![
+                    crate::line_truncation::truncate_line_with_ellipsis_if_overflow(
+                        line,
+                        width as usize,
+                    ),
+                ];
+            }
+        }
+        match &calls[..] {
+            [call] if matches!(group, None | Some(ToolGroup::Exploration)) => {
+                let view = call.view(extent);
+                let body = if extent.expanded {
+                    view.details
+                } else {
+                    view.preview
+                };
+                let bullet = call.bullet(view.failed);
+                frame(bullet, view.title, call.clock(), body, width)
+            }
+            calls => lines(
+                group.unwrap_or(ToolGroup::Exploration),
+                calls,
+                width,
+                extent,
+            ),
+        }
+    }
 }

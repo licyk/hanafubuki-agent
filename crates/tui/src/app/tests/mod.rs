@@ -246,7 +246,16 @@ impl Harness {
         }
     }
 
+    fn unfold_tools(&mut self) {
+        self.pump_until_screen_shows("Tool activity ·");
+        self.click_on("Tool activity ·");
+        self.app.draw(&mut self.tui).unwrap();
+    }
+
     fn type_and_submit(&mut self, text: &str) {
+        while self.app.chat_widget.report_open() && !self.app.workspace.settings_open() {
+            self.key(KeyCode::Esc);
+        }
         for character in text.chars() {
             self.key(KeyCode::Char(character));
         }
@@ -496,6 +505,7 @@ fn an_approved_command_runs_and_the_turn_completes() {
     harness.pump_until_screen_shows("Yes, proceed");
     harness.key(KeyCode::Char('y'));
     harness.pump_until_screen_shows("The command ran.");
+    harness.unfold_tools();
     // What the call shows is read once it finished, off the app loop.
     harness.pump_until("the output", |harness| {
         has_output_row(&harness.screen(), "approved-output")
@@ -507,9 +517,12 @@ fn an_approved_command_runs_and_the_turn_completes() {
 fn status_reports_the_session_through_the_facade() {
     let mut harness = Harness::start(Vec::new());
     harness.type_and_submit("/status");
-    let screen = harness.pump_until_screen_shows("Permissions:");
+    let screen = harness.pump_until_screen_shows("Overview");
     assert!(screen.contains("fixture-model"), "{screen}");
     assert!(screen.contains("Fixture Provider"), "{screen}");
+    harness.key(KeyCode::Tab);
+    let screen = harness.pump_until_screen_shows("Permissions:");
+    assert!(!harness.transcript().contains("Permissions:"));
     assert!(screen.contains("manual"), "{screen}");
     assert!(screen.contains("project"), "{screen}");
 }
@@ -715,13 +728,14 @@ fn in_fullscreen_a_tool_call_is_one_entry_in_every_frame_from_its_start() {
     let started = std::cell::Cell::new(false);
     harness.pump_until("the answer", |harness| {
         let screen = harness.screen();
-        if started.get() {
+        if started.get() && !screen.contains("Tool activity ·") {
             assert!(shows_call(&screen), "a frame lost the call:\n{screen}");
         }
         started.set(shows_call(&screen));
         assert!(calls(harness) <= 1, "{}", harness.transcript());
         screen.contains("The command ran.")
     });
+    harness.unfold_tools();
     harness.pump_until("the output", |harness| {
         has_output_row(&harness.screen(), "in-place-output")
     });

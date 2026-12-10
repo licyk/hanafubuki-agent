@@ -3,7 +3,7 @@
 //! The commands over the workspace's files: `/diff` and `/mention`.
 
 use super::CommandSpec;
-use crate::app_event::AppEvent;
+use crate::app_event::AgentCommand;
 
 pub(super) static DIFF: CommandSpec = CommandSpec {
     name: "diff",
@@ -12,7 +12,7 @@ pub(super) static DIFF: CommandSpec = CommandSpec {
     inline_args: false,
     during_task: true,
     needs_session: false,
-    dispatch: |context, _args| context.send(AppEvent::Diff),
+    dispatch: |context, _args| context.read_report(AgentCommand::Diff),
 };
 
 pub(super) static MENTION: CommandSpec = CommandSpec {

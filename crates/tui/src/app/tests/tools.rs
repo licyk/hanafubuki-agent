@@ -58,6 +58,7 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
         harness.pump_until("the answer", |harness| {
             harness.screen().contains("The command ran.")
         });
+        harness.unfold_tools();
         harness.pump_until("the finished command's output", |harness| {
             let screen = harness.screen();
             screen.contains("Ran echo live-first") && has_output_row(&screen, "live-second")

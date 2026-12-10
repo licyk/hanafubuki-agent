@@ -450,6 +450,20 @@ impl<'a> CommandContext<'a> {
         self.agent_command(call(id));
     }
 
+    pub(crate) fn read_report(&mut self, call: AgentCommand) {
+        let id = uuid::Uuid::new_v4();
+        self.show_view(Box::new(crate::report_view::ReportView::pending(
+            self.command.name,
+            id,
+            self.app_event_tx(),
+        )));
+        self.agent_command(AgentCommand::ReadReport(
+            self.command.name,
+            id,
+            Box::new(call),
+        ));
+    }
+
     pub(crate) fn agent_command(&self, command: AgentCommand) {
         self.send(AppEvent::Op(Op::Command(command)));
     }
@@ -510,14 +524,12 @@ impl<'a> CommandContext<'a> {
     }
 
     pub(crate) fn show_result(&mut self, cell: impl HistoryCell + 'static) {
-        self.bottom_pane.push_report(
-            self.command.name,
-            Box::new(crate::report_view::ReportView::cell(
-                self.command.name,
-                cell,
-                self.app_event_tx(),
-            )),
-        );
+        if let Some(id) = self.bottom_pane.report_request(self.command.name) {
+            let page = crate::report_view::ReportPage::new("", move |w| cell.display_lines(w));
+            self.offer_reply(CommandReply::Report(id, vec![page]));
+        } else {
+            self.send(AppEvent::CommandReport(self.command.name, Box::new(cell)));
+        }
     }
 
     /// Inserts `text` at the composer's cursor.

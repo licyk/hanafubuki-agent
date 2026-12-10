@@ -104,7 +104,10 @@ impl App {
             layout::Position,
         };
         let pos = Position::new(mouse.column, mouse.row);
-        if self.overlay.is_some() || self.workspace.settings_open() {
+        if self.overlay.is_some()
+            || self.workspace.settings_open()
+            || self.chat_widget.has_blocking_request()
+        {
             return false;
         }
         let dock = &mut self.workspace.center_dock;

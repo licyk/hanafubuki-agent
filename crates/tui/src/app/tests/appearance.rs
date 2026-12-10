@@ -15,6 +15,8 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
 
     harness.type_and_submit("/statusline model --no-colors");
     harness.pump_until_screen_shows("Updated for this session; it is not saved.");
+    harness.key(KeyCode::Esc);
+    harness.app.draw(&mut harness.tui).unwrap();
     let bottom = harness.bottom_rows(2);
     // Left opens the command center from the empty composer, which the
     // footer says after the status line.
@@ -40,6 +42,8 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     harness.key(KeyCode::Enter);
     harness.leave_settings();
     harness.pump_until_screen_shows("Status line updated.");
+    harness.key(KeyCode::Esc);
+    harness.app.draw(&mut harness.tui).unwrap();
     let config = harness.config_file();
     assert!(
         config.contains("statusLine = [\"current-dir:left-1\"]"),
@@ -57,6 +61,7 @@ fn the_status_line_follows_the_session() {
     let mut harness = Harness::owned(vec![assistant_events("The answer is 42.")]);
     harness.pump_until_screen_shows("fixture-model");
     harness.type_and_submit("/statusline session-id used-tokens");
+    harness.pump_until_screen_shows("Updated for this session");
     harness.type_and_submit("hello");
     harness.pump_until_turn_ends();
     harness.pump_until("the status line to show the session", |harness| {

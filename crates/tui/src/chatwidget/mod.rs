@@ -87,6 +87,7 @@ pub(crate) struct ChatWidget {
     turn_tools: Option<Arc<history_cell::TurnTools>>,
     replay_turns:
         std::cell::RefCell<std::collections::HashMap<(u64, u64), Arc<history_cell::TurnTools>>>,
+    pending_final: bool,
     assistant_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
     running_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     executing_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
@@ -179,6 +180,7 @@ impl ChatWidget {
             fold_enabled: Arc::new(true.into()),
             turn_tools: None,
             replay_turns: Default::default(),
+            pending_final: false,
             assistant_message: None,
             running_tools: Vec::new(),
             executing_tools: Vec::new(),
@@ -407,6 +409,9 @@ impl ChatWidget {
 
     /// `[tui]` as the configuration resolves it after a change.
     pub(crate) fn set_preferences(&mut self, preferences: AgentTuiPreferences) {
+        if preferences.group_tool_calls != self.preferences.group_tool_calls {
+            self.close_tool_group();
+        }
         self.fold_enabled.store(
             preferences.collapse_turn_details,
             std::sync::atomic::Ordering::Relaxed,

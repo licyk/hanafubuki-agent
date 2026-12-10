@@ -48,6 +48,7 @@ impl ReportPage {
 enum Control {
     Tab(usize),
     Page(bool),
+    Pan(bool),
     Close,
     Copy,
     Row(usize),
@@ -58,6 +59,7 @@ struct Geometry {
     hits: Vec<(Rect, Control)>,
     body: Rect,
     rows: usize,
+    overflow: u16,
     copy: String,
 }
 
@@ -67,6 +69,7 @@ pub(crate) struct ReportView {
     tab: usize,
     selected: Cell<usize>,
     offset: Cell<usize>,
+    horizontal: Cell<u16>,
     geometry: RefCell<Geometry>,
     complete: bool,
     request: Option<uuid::Uuid>,
@@ -81,6 +84,7 @@ impl ReportView {
             tab: 0,
             selected: Cell::default(),
             offset: Cell::default(),
+            horizontal: Cell::default(),
             geometry: RefCell::default(),
             complete: false,
             request: None,
@@ -90,7 +94,15 @@ impl ReportView {
     pub(crate) fn pending(title: &'static str, id: uuid::Uuid, tx: AppEventSender) -> Self {
         let mut view = Self::new(
             title,
-            vec![ReportPage::lines("", vec!["Loading…".into()])],
+            vec![ReportPage::lines(
+                "",
+                vec![if title == "recap" {
+                    "Writing a recap…"
+                } else {
+                    "Loading…"
+                }
+                .into()],
+            )],
             tx,
         );
         view.request = Some(id);
@@ -99,7 +111,7 @@ impl ReportView {
 
     pub(crate) fn cell(
         title: &'static str,
-        cell: impl HistoryCell + 'static,
+        cell: Box<dyn HistoryCell>,
         tx: AppEventSender,
     ) -> Self {
         Self::new(
@@ -127,6 +139,16 @@ impl ReportView {
             Control::Page(down) => {
                 self.move_by(down, usize::from(self.geometry.borrow().body.height.max(1)))
             }
+            Control::Pan(right) => {
+                let geometry = self.geometry.borrow();
+                let step = (geometry.body.width / 2).max(1);
+                let offset = self.horizontal.get();
+                self.horizontal.set(if right {
+                    offset.saturating_add(step).min(geometry.overflow)
+                } else {
+                    offset.saturating_sub(step)
+                });
+            }
             Control::Row(index) => self.selected.set(index),
             Control::Copy => {
                 let text = self.geometry.borrow().copy.clone();
@@ -149,6 +171,13 @@ impl ReportView {
 }
 
 impl BottomPaneView for ReportView {
+    fn report_request(&self) -> Option<uuid::Uuid> {
+        self.request
+    }
+
+    fn is_report(&self) -> bool {
+        true
+    }
     fn take_command_reply(&mut self, reply: CommandReply) -> Option<CommandReply> {
         match reply {
             CommandReply::Report(id, pages) if self.request == Some(id) => {
@@ -169,6 +198,7 @@ impl BottomPaneView for ReportView {
             MouseEventKind::Down(MouseButton::Left) => {
                 geom.hits.iter().find(|(r, _)| r.contains(pos))?.1
             }
+            _ if geom.body.contains(pos) => return Some(KeyCode::Null),
             _ => return None,
         };
         drop(geom);
@@ -202,6 +232,9 @@ impl BottomPaneView for ReportView {
         }
         let n = self.pages.len().max(1);
         match key.code {
+            KeyCode::Left | KeyCode::Right if self.title == "diff" => {
+                self.activate(Control::Pan(key.code == KeyCode::Right))
+            }
             KeyCode::Tab | KeyCode::Right => self.activate(Control::Tab((self.tab + 1) % n)),
             KeyCode::BackTab | KeyCode::Left => self.activate(Control::Tab((self.tab + n - 1) % n)),
             KeyCode::Esc => self.activate(Control::Close),
@@ -229,6 +262,7 @@ impl Renderable for ReportView {
         u16::try_from(count).unwrap_or(u16::MAX).saturating_add(4)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        ratatui::widgets::Clear.render(area, buf);
         buf.set_style(area, crate::style::user_message_style());
         let tabs_visible = self.pages.len() > 1;
         let [header, tabs, body, footer] = Layout::vertical([
@@ -281,19 +315,25 @@ impl Renderable for ReportView {
         for line in logical {
             let index = rows.len();
             let value = line.to_string();
-            rows.extend(
-                word_wrap_lines([line], usize::from(body.width.max(1)))
-                    .into_iter()
-                    .map(|row| (row, index)),
-            );
+            if self.title == "diff" {
+                let overflow = line.width().saturating_sub(usize::from(body.width));
+                geom.overflow = geom
+                    .overflow
+                    .max(u16::try_from(overflow).unwrap_or(u16::MAX));
+                rows.push(line);
+            } else {
+                rows.extend(word_wrap_lines([line], usize::from(body.width.max(1))));
+            }
             if rows.len() == index {
-                rows.push((Line::default(), index))
+                rows.push(Line::default())
             }
             let chosen = self.selected.get();
             if (index..rows.len()).contains(&chosen) {
                 geom.copy = value;
             }
         }
+        self.horizontal
+            .set(self.horizontal.get().min(geom.overflow));
         geom.rows = rows.len();
         let selected = self.selected.get().min(rows.len().saturating_sub(1));
         self.selected.set(selected);
@@ -305,18 +345,25 @@ impl Renderable for ReportView {
             .max(selected.saturating_add(1).saturating_sub(height))
             .min(rows.len().saturating_sub(height));
         self.offset.set(offset);
-        for (i, (line, _)) in rows
+        for (i, line) in rows
             .into_iter()
             .enumerate()
             .skip(offset)
             .take(usize::from(body.height))
         {
             let rect = Rect::new(body.x, body.y + (i - offset) as u16, body.width, 1);
-            if i == selected {
+            let line = if i == selected {
                 buf.set_style(rect, crate::style::selection_style());
-                line.bold().render(rect, buf)
+                line.bold()
             } else {
-                line.render(rect, buf)
+                line
+            };
+            if self.horizontal.get() == 0 {
+                line.render(rect, buf);
+            } else {
+                ratatui::widgets::Paragraph::new(line)
+                    .scroll((0, self.horizontal.get()))
+                    .render(rect, buf);
             }
             geom.hits.push((rect, Control::Row(i)));
         }
@@ -328,6 +375,10 @@ impl Renderable for ReportView {
             if let Some(key) = keymap::hint(action) {
                 hints.push((format!("{} {label}", Span::from(key).content), control));
             }
+        }
+        if geom.overflow > 0 {
+            hints.push(("←".into(), Control::Pan(false)));
+            hints.push(("→".into(), Control::Pan(true)));
         }
         if tabs_visible {
             hints.push((

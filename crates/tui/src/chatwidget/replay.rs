@@ -32,6 +32,10 @@ impl ChatWidget {
         self.reset_async_questions();
         self.user_shell = false;
         self.sync_pending_input();
+        if self.session_open {
+            self.bottom_pane.discard_reports();
+        }
+        self.pending_final = false;
         self.replay_turns.borrow_mut().clear();
         self.turn_tools = None;
         self.running_tools.clear();
@@ -93,8 +97,13 @@ impl ChatWidget {
         for cell in self.replayed_cells(opened.transcript) {
             self.add_boxed_history(cell);
         }
-        if opened.running.is_some() {
+        if let Some(turn) = opened.running {
             self.on_task_started();
+            self.turn_tools = self
+                .replay_turns
+                .borrow()
+                .get(&(turn.session_id.value(), turn.turn_id.value()))
+                .cloned();
         }
         if let Some(work) = opened.work {
             if work.committed {
@@ -155,6 +164,7 @@ impl ChatWidget {
                         .entry((source, turn))
                         .or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()))
                         .clone();
+                    state.mount();
                     if let Some(summary) = state.finish() {
                         cells.push(Box::new(summary));
                     }

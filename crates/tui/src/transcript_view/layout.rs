@@ -33,14 +33,21 @@ pub(super) fn activity_layout(
     if !has_details {
         return layout;
     }
+    if matches!(lines.disclosure, Some(ActivityDisclosure::Header)) {
+        return layout.with_header_disclosure();
+    }
     let label = match (expanded, lines.disclosure) {
         (true, Some(ActivityDisclosure::OutputLines(_))) => "− Show less".to_owned(),
-        (true, Some(ActivityDisclosure::Generic) | None) => "− Hide details".to_owned(),
+        (true, Some(ActivityDisclosure::Generic | ActivityDisclosure::Header) | None) => {
+            "− Hide details".to_owned()
+        }
         (false, Some(ActivityDisclosure::OutputLines(count))) => {
             let noun = if count == 1 { "line" } else { "lines" };
             format!("+ {count} {noun}")
         }
-        (false, Some(ActivityDisclosure::Generic) | None) => "+ Show details".to_owned(),
+        (false, Some(ActivityDisclosure::Generic | ActivityDisclosure::Header) | None) => {
+            "+ Show details".to_owned()
+        }
     };
     layout.with_disclosure_control(label)
 }

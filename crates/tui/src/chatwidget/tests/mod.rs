@@ -53,7 +53,9 @@ fn drain(events: &Receiver<AppEvent>) -> (Vec<String>, Vec<Op>) {
     let mut ops = Vec::new();
     while let Ok(event) = events.try_recv() {
         match event {
-            AppEvent::InsertHistoryCell(cell) => cells.push(cell_text(cell.as_ref())),
+            AppEvent::InsertHistoryCell(cell) | AppEvent::CommandReport(_, cell) => {
+                cells.push(cell_text(cell.as_ref()))
+            }
             AppEvent::LiveEntryCompleted(cell) => cells.push(cell_text(cell.as_ref())),
             // A stream's committed rows; its tail is not complete.
             AppEvent::StreamUpdate(update) => {
@@ -470,7 +472,9 @@ fn a_command_that_panics_is_turned_off_and_the_others_still_run() {
     chat.dispatch_command(&PANICS, String::new());
     assert_eq!(drain(&events), (Vec::new(), Vec::new()));
     chat.dispatch_command(command("skills"), "verbose".into());
-    assert_eq!(drain(&events).1, vec![Op::Command(AgentCommand::Skills)]);
+    assert!(
+        matches!(drain(&events).1.as_slice(), [Op::Command(AgentCommand::ReadReport("skills", _, query))] if **query == AgentCommand::Skills)
+    );
     chat.submit_user_message("Still here".into());
     assert_eq!(drain(&events).1, vec![Op::UserInput("Still here".into())]);
 }
@@ -518,9 +522,8 @@ fn a_command_that_needs_a_session_asks_for_one_first() {
     ));
     assert!(screen(&chat, 60).contains("Loading"));
     chat.dispatch_command(command("mcp"), "verbose".to_string());
-    assert_eq!(
-        drain(&events).1,
-        vec![Op::Command(AgentCommand::Mcp(McpCall::Report))]
+    assert!(
+        matches!(drain(&events).1.as_slice(), [Op::Command(AgentCommand::ReadReport("mcp", _, query))] if **query == AgentCommand::Mcp(McpCall::Report))
     );
 }
 

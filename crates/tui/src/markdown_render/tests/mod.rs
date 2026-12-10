@@ -125,9 +125,11 @@ fn strong_emphasis() {
 fn link() {
     let text = render_markdown_text("[Link](https://example.com)");
     let expected = Text::from(Line::from_iter([
-        "Link".cyan().underlined(),
+        "Link".fg(crate::style::accent_color()).underlined(),
         " (".into(),
-        "https://example.com".cyan().underlined(),
+        "https://example.com"
+            .fg(crate::style::accent_color())
+            .underlined(),
         ")".into(),
     ]));
     assert_eq!(text, expected);

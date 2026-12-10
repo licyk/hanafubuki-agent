@@ -77,6 +77,9 @@ impl TextLayout {
             layout =
                 layout.with_disclosure_control_at(control.label.clone(), control.source_offset);
         }
+        if self.disclosure {
+            layout.disclosure = true;
+        }
         if self.leading_blank_hidden {
             layout = layout.without_leading_blank_row();
         }
@@ -85,6 +88,11 @@ impl TextLayout {
         } else {
             layout
         }
+    }
+
+    pub(super) fn with_header_disclosure(mut self) -> Self {
+        self.disclosure = true;
+        self
     }
 
     /// Appends a control row outside the copied and searched text.

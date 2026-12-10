@@ -23,7 +23,7 @@ pub(crate) struct EnteredWorktree {
 }
 
 impl AgentBridge {
-    pub(crate) fn start_diff(&self, sender: crate::app_event::AppEventSender) {
+    pub(crate) fn start_diff(&self) {
         let backend = self.backend.clone();
         let session = self.session_id;
         self.spawn(async move {
@@ -32,8 +32,7 @@ impl AgentBridge {
                 Ok(None) => "`/diff` — _not inside a git repository_".to_string(),
                 Err(error) => format!("Failed to compute diff: {error}"),
             };
-            sender.send(AppEvent::DiffResult(text));
-            Ok(None)
+            Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Diff(text)))))
         });
     }
 

@@ -63,7 +63,9 @@ fn keymap_rebinds_ctrl_t_with_a_captured_key_and_refuses_a_conflict() {
     harness.pump_until_screen_shows("global.open_transcript: ctrl-q.");
     assert!(harness.app.workspace.settings().is_some());
     harness.leave_settings();
-    harness.pump_until_screen_shows("global.open_transcript: ctrl-q.");
+    assert!(!harness
+        .transcript()
+        .contains("global.open_transcript: ctrl-q."));
     let file = harness.config_file();
     assert!(file.contains("open_transcript = \"ctrl-q\""), "{file}");
 
@@ -77,10 +79,20 @@ fn keymap_rebinds_ctrl_t_with_a_captured_key_and_refuses_a_conflict() {
 
     // `/keymap debug` lists it as configured.
     harness.type_and_submit("/keymap debug");
-    harness.pump_until("the debug listing", |harness| {
-        harness.transcript().contains("(configured)")
-    });
-    let debug = harness.transcript();
+    harness.pump_until_screen_shows("/keymap");
+    let mut debug = String::new();
+    loop {
+        harness.app.draw(&mut harness.tui).unwrap();
+        let page = harness.screen();
+        debug.push_str(&page);
+        debug.push('\n');
+        if page.contains("global.open_transcript") {
+            break;
+        }
+        harness.key(KeyCode::PageDown);
+        harness.app.draw(&mut harness.tui).unwrap();
+        assert_ne!(page, harness.screen(), "binding missing from report");
+    }
     let line = debug
         .lines()
         .find(|line| line.trim_start().starts_with("global.open_transcript"))
@@ -144,7 +156,7 @@ fn presets_are_written_run_edited_and_deleted() {
     // A digit runs it through the slash commands, the center closed.
     harness.open("/presets", "1  Status");
     harness.key(KeyCode::Char('1'));
-    harness.pump_until_screen_shows("Permissions:");
+    harness.pump_until_screen_shows("Overview");
     assert!(harness.app.workspace.settings().is_none());
 
     // `e` edits the selected slot; the label emptied is removed.
@@ -159,7 +171,7 @@ fn presets_are_written_run_edited_and_deleted() {
     // Saved off the loop: the second save said, the preset is taken.
     harness.leave_settings();
     harness.pump_until("the edit saved", |harness| {
-        harness.transcript().matches("Saved preset 1.").count() == 2
+        harness.screen().contains("Saved preset 1.")
     });
     assert_eq!(
         harness.app.bridge.tui_preferences().presets["1"],
@@ -175,7 +187,7 @@ fn presets_are_written_run_edited_and_deleted() {
     harness.pump_until_screen_shows("Delete preset 1?");
     harness.key(KeyCode::Char('y'));
     harness.pump_until("the deletion saved", |harness| {
-        harness.transcript().contains("Deleted preset 1.")
+        harness.screen().contains("Deleted preset 1.")
     });
     assert!(harness.app.bridge.tui_preferences().presets.is_empty());
 }

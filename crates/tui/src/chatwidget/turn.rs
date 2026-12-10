@@ -56,11 +56,17 @@ impl ChatWidget {
             TurnUpdate::MessageDelta(delta) => self.on_message_delta(delta),
             TurnUpdate::AssistantPhase(id,is_final,completed)=>{
                 self.assistant_message=Some(id);
-                if is_final {self.finish_turn_tools();}
+                if !completed {
+                    if let Some(marker) = self.turn_tools.as_ref().and_then(|turn| turn.marker()) {
+                        self.add_to_history(marker);
+                    }
+                }
+                self.pending_final |= is_final;
                 if completed{self.finish_message();}
             }
             TurnUpdate::CompletedAnswer(id)=>{
-                if self.assistant_message==Some(id){self.finish_turn_tools();}
+                self.pending_final |= self.assistant_message == Some(id);
+                if self.pending_final { self.finish_turn_tools(); }
                 self.on_turn_ended(TurnEnd::Completed);
             }
             #[cfg(test)]
@@ -145,6 +151,7 @@ impl ChatWidget {
             }
             // The commands' updates are handled before.
             TurnUpdate::SessionOpened(_)
+            | TurnUpdate::Diff(_)
             | TurnUpdate::ModelList(_)
             | TurnUpdate::ModelChanged(_)
             | TurnUpdate::EffortChoices(_)
@@ -170,16 +177,31 @@ impl ChatWidget {
             | TurnUpdate::Subagents(_) => {}
             TurnUpdate::SessionStatus(_) => {}
         }
+        if self.pending_final {
+            self.finish_turn_tools();
+        }
     }
 
     fn finish_turn_tools(&mut self) {
-        if self.running_tools.is_empty() && self.executing_tools.is_empty() {
+        if self.running_tools.is_empty()
+            && !self.executing_tools.iter().any(|(_, cell)| {
+                cell.cell()
+                    .turn
+                    .as_ref()
+                    .zip(self.turn_tools.as_ref())
+                    .is_some_and(|(t, current)| Arc::ptr_eq(t, current))
+            })
+            && !self.bottom_pane.has_blocking_request()
+            && self.async_questions.summary() == 0
+        {
+            self.pending_final = false;
             if let Some(summary) = self.turn_tools.as_ref().and_then(|turn| turn.finish()) {
                 self.add_to_history(summary);
             }
         }
     }
     pub(super) fn on_task_started(&mut self) {
+        self.pending_final = false;
         self.turn_tools = None;
         self.assistant_message = None;
         self.welcome.dismiss();
@@ -282,6 +304,7 @@ impl ChatWidget {
             let turn = self
                 .turn_tools
                 .get_or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()));
+            self.pending_final = false;
             turn.reopen();
             turn.add(matches!(
                 name.as_str(),
@@ -417,6 +440,7 @@ impl ChatWidget {
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
         if !matches!(end, TurnEnd::Completed) {
+            self.pending_final = false;
             if let Some(turn) = &self.turn_tools {
                 turn.reopen()
             }

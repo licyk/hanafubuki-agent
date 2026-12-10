@@ -16,7 +16,9 @@ pub(super) static PWD: CommandSpec = CommandSpec {
     inline_args: false,
     during_task: true,
     needs_session: false,
-    dispatch: |context, _args| context.session_call(SessionCall::Roots),
+    dispatch: |context, _args| {
+        context.read_report(crate::app_event::AgentCommand::Session(SessionCall::Roots))
+    },
 };
 
 pub(super) fn on_reply(context: &mut CommandContext<'_>, roots: Vec<PathBuf>) {

@@ -42,7 +42,7 @@ impl AgentApplicationService {
             } = &item.content
             {
                 outputs.insert(
-                    (item.turn_id, call_id.as_str()),
+                    (item.source_session_id, item.turn_id, call_id.as_str()),
                     (output, display_metadata, images),
                 );
             }
@@ -52,9 +52,6 @@ impl AgentApplicationService {
             let turn = item
                 .turn_id
                 .map(|turn| (item.source_session_id.value(), turn.value()));
-            if let (Some((source, turn)), Some(_)) = (turn, item.turn_final_answer_message_id) {
-                transcript.push(AgentTranscriptEntry::FinalAnswer { source, turn });
-            }
             match &item.content {
                 ConversationItem::UserMessage { text, images } => {
                     transcript.push(AgentTranscriptEntry::User {
@@ -94,8 +91,14 @@ impl AgentApplicationService {
                 ConversationItem::AssistantMessage {
                     text,
                     proposed_plan,
+                    message_id,
                     ..
                 } => {
+                    if let Some((source, turn)) =
+                        turn.filter(|_| item.turn_final_answer_message_id == Some(*message_id))
+                    {
+                        transcript.push(AgentTranscriptEntry::FinalAnswer { source, turn });
+                    }
                     if !text.trim().is_empty() {
                         transcript.push(AgentTranscriptEntry::Assistant(text.clone()));
                     }
@@ -110,7 +113,8 @@ impl AgentApplicationService {
                     arguments,
                     ..
                 } => {
-                    let committed = outputs.get(&(item.turn_id, call_id.as_str()));
+                    let committed =
+                        outputs.get(&(item.source_session_id, item.turn_id, call_id.as_str()));
                     let (is_error, shown) = match committed {
                         Some((out, metadata, images)) => (
                             out.is_error,

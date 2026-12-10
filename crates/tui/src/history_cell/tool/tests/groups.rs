@@ -145,3 +145,36 @@ fn compact_groups_keep_commands_readable_and_mutations_independent() {
         assert_eq!(ToolGroup::compact_category(standalone), None);
     }
 }
+
+#[test]
+fn changing_grouping_preserves_live_receipts_and_can_restore_separate_commands() {
+    use crate::history_cell::{regroup_tools, LiveCell};
+    use std::sync::Arc;
+
+    let first = LiveCell::new(new_tool_call(
+        "a".into(),
+        "exec_command".into(),
+        Some("echo first".into()),
+    ));
+    let second = LiveCell::new(new_tool_call(
+        "b".into(),
+        "exec_command".into(),
+        Some("echo second".into()),
+    ));
+    let entries: Vec<Arc<dyn HistoryCell>> = vec![first.clone(), second.clone()];
+    let grouped = regroup_tools(&entries, true);
+    assert_eq!(grouped.len(), 1);
+    let before = grouped[0].revision();
+    second.update(|c| {
+        c.push_output("b", "later output\n", false);
+        c.complete("b", true);
+    });
+    assert_ne!(before, grouped[0].revision());
+    assert!(grouped[0].display_lines(80)[0]
+        .to_string()
+        .contains("1 failed"));
+    let separate = regroup_tools(&grouped, false);
+    assert_eq!(separate.len(), 2);
+    assert_eq!(separate[1].activity_ids(), ["tool:b"]);
+    assert!(text(&separate[1].expanded_lines(80)).contains("later output"));
+}

@@ -1,5 +1,6 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
+assertion_line: 544
 expression: "screen(&mut center, 50, 16)"
 ---
   Agent command center  Group: Status  g
@@ -8,13 +9,13 @@ expression: "screen(&mut center, 50, 16)"
       Sessions
   Needs input  1
   › ● Fix the login form
+      Needs input
 
   Working  1
     ● Port the command center
+      Working
 
   Inactive  1
     ○ Explain the codebase
-
-
   ? help · esc back · enter open · tab filter
   n new

@@ -269,6 +269,29 @@ impl Workspace {
         self.handling.is_some()
     }
 
+    pub(super) fn apply_tool_preferences(
+        &mut self,
+        preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,
+    ) {
+        for parked in self
+            .second
+            .iter_mut()
+            .chain(&mut self.hidden)
+            .map(|s| &mut s.parked)
+            .chain(self.child.iter_mut().map(|s| &mut s.parked))
+        {
+            let mut updated = parked.chat_widget.preferences().clone();
+            if updated.group_tool_calls != preferences.group_tool_calls {
+                parked
+                    .tail
+                    .regroup(&mut parked.transcript_cells, preferences.group_tool_calls);
+            }
+            updated.group_tool_calls = preferences.group_tool_calls;
+            updated.collapse_turn_details = preferences.collapse_turn_details;
+            parked.chat_widget.set_preferences(updated);
+        }
+    }
+
     pub(super) fn parked_mut(&mut self) -> Option<&mut Parked> {
         self.second.as_mut().map(|second| &mut second.parked)
     }
@@ -597,7 +620,17 @@ impl App {
             return false;
         }
         if let Some(action) = PaneAction::of(&key) {
-            self.pane_action(tui, action);
+            if matches!(action, PaneAction::FocusMain)
+                && self.workspace.center_dock.open
+                && !self.workspace.second_focused()
+                && self.workspace.child.is_none()
+                && self.chat_widget.no_modal_or_popup_active()
+            {
+                self.workspace.center_dock.focused = true;
+                self.schedule_frame(Instant::now());
+            } else {
+                self.pane_action(tui, action);
+            }
             return true;
         }
         if keymap::matches(Action::OpenAgents, &key) {

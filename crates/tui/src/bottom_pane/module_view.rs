@@ -60,6 +60,14 @@ impl BottomPaneView for ModuleView {
         self.guard.run((), || self.view.handle_key_event(key_event));
     }
 
+    fn report_request(&self) -> Option<uuid::Uuid> {
+        self.view.report_request()
+    }
+
+    fn is_report(&self) -> bool {
+        self.view.is_report()
+    }
+
     fn is_complete(&self) -> bool {
         self.guard.failed.get() || self.guard.run(true, || self.view.is_complete())
     }
@@ -126,5 +134,125 @@ impl Guard {
                 fallback
             }
         }
+    }
+}
+
+impl super::BottomPane {
+    /// Shows a list to pick from over the composer, as `command`'s view.
+    pub(crate) fn show_command_selection_view(
+        &mut self,
+        command: &'static str,
+        params: super::SelectionViewParams,
+    ) {
+        let view = super::ListSelectionView::new(params, self.app_event_tx.clone());
+        self.push_view(Box::new(ModuleView::new(
+            command,
+            Box::new(view),
+            self.view_failures.clone(),
+        )));
+    }
+
+    /// Shows `view` over the composer, as `command`'s, in place of the
+    /// command's view already open.
+    pub(crate) fn show_command_view(
+        &mut self,
+        command: &'static str,
+        view: Box<dyn BottomPaneView>,
+    ) {
+        self.view_stack
+            .retain(|open| open.command() != Some(command));
+        self.push_report(command, view);
+    }
+
+    pub(crate) fn has_blocking_request(&self) -> bool {
+        self.view_stack.iter().any(|view| view.command().is_none())
+    }
+
+    pub(crate) fn discard_reports(&mut self) {
+        self.view_stack.retain(|v| !v.is_report());
+    }
+
+    pub(crate) fn report_request(&self, name: &str) -> Option<uuid::Uuid> {
+        self.view_stack
+            .iter()
+            .rev()
+            .find(|v| v.command() == Some(name))
+            .and_then(|v| v.report_request())
+    }
+
+    pub(crate) fn report_open(&self) -> bool {
+        self.active_view().is_some_and(|v| v.is_report())
+    }
+
+    pub(crate) fn push_report(&mut self, command: &'static str, view: Box<dyn BottomPaneView>) {
+        if view.is_report() {
+            self.view_stack
+                .retain(|old| old.command() != Some(command) || !old.is_report());
+            let at = self
+                .view_stack
+                .iter()
+                .position(|v| v.command().is_none())
+                .unwrap_or(self.view_stack.len());
+            self.view_stack.insert(
+                at,
+                Box::new(ModuleView::new(command, view, self.view_failures.clone())),
+            );
+            self.request_redraw();
+        } else {
+            self.push_view(Box::new(ModuleView::new(
+                command,
+                view,
+                self.view_failures.clone(),
+            )));
+        }
+    }
+
+    /// Whether a view of `command` is open.
+    pub(crate) fn has_command_view(&self, command: &str) -> bool {
+        self.view_stack
+            .iter()
+            .any(|view| view.command() == Some(command))
+    }
+
+    pub(crate) fn close_command_views(&mut self, command: &str) {
+        self.view_stack.retain_mut(|view| {
+            if view.command() != Some(command) {
+                return true;
+            }
+            view.on_ctrl_c();
+            false
+        });
+        if self.view_stack.is_empty() {
+            self.on_active_view_complete();
+        }
+        self.request_redraw();
+    }
+
+    /// `command`'s view, when it is the one open (the settings center
+    /// shows it as its page).
+    pub(crate) fn command_view(&self, command: &str) -> Option<&dyn BottomPaneView> {
+        self.active_view()
+            .filter(|view| view.command() == Some(command))
+    }
+
+    /// Hands `reply` to `command`'s latest view; it comes back when no
+    /// view of the command takes it.
+    pub(crate) fn offer_command_reply(
+        &mut self,
+        command: &'static str,
+        reply: CommandReply,
+    ) -> Option<CommandReply> {
+        let Some(view) = self
+            .view_stack
+            .iter_mut()
+            .rev()
+            .find(|view| view.command() == Some(command))
+        else {
+            return Some(reply);
+        };
+        let left = view.take_command_reply(reply);
+        self.remove_completed_views();
+        self.request_redraw();
+        left
     }
 }

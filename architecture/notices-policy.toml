@@ -2337,3 +2337,35 @@ reason = "Terminal display and editing of server-owned queued inputs."
 [[original]]
 path = "crates/tui/src/agent_bridge/inputs.rs"
 reason = "Admission and recovery of input receipts on the selected server."
+
+[[original]]
+path = "crates/tui/src/app/maintenance.rs"
+reason = "Runs the standalone maintenance API and reports its result in this interface."
+
+[[original]]
+path = "crates/tui/src/app/workspace/center_dock/tests.rs"
+reason = "Exercises this workspace layout and animated divider."
+
+[[original]]
+path = "crates/tui/src/history_cell/turn_tools/tests.rs"
+reason = "Tests the retained turn disclosure and counters."
+
+[[original]]
+path = "crates/tui/src/history_cell/turn_tools.rs"
+reason = "Tracks this Agent’s tool receipts and turn completion marker for reversible display."
+
+[[original]]
+path = "crates/tui/src/report_view/tests.rs"
+reason = "Exercises the report widget through its own key and pointer interface."
+
+[[original]]
+path = "crates/tui/src/report_view.rs"
+reason = "Renders this Agent’s request-scoped command pages in its module view stack."
+
+[[original]]
+path = "crates/tui/src/style/tests.rs"
+reason = "Exercises the local terminal palette fallback."
+
+[[original]]
+path = "crates/tui/src/history_cell/tool/regroup.rs"
+reason = "Reprojects shared Agent tool receipts when the serving endpoint changes its TUI settings."

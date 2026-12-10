@@ -186,7 +186,7 @@ fn a_failure_shows_in_the_open_browser_else_in_the_transcript() {
     )));
     assert_eq!(
         sent(&events),
-        [Sent::Cell(
+        [Sent::Report(
             "■ /hooks: hooks are unavailable: the hooks plugin is off".to_string()
         )]
     );

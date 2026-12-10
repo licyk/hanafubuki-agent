@@ -137,8 +137,10 @@ fn switching_filters_moves_the_reverse_video_highlight() {
         for tab in &picker.filter_tabs {
             let cell = &buffer[(tab.area.x + 1, tab.area.y)];
             if tab.filter == active {
-                assert_eq!(cell.fg, Color::White);
-                assert_eq!(cell.modifier, Modifier::BOLD | Modifier::REVERSED);
+                let selected = crate::style::section_tab_style(true);
+                assert_eq!(cell.fg, selected.fg.unwrap_or(Color::Reset));
+                assert_eq!(cell.bg, selected.bg.unwrap_or(Color::Reset));
+                assert_eq!(cell.modifier, selected.add_modifier);
             } else {
                 assert_eq!(cell.modifier, Modifier::DIM);
             }

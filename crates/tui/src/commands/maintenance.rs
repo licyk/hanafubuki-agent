@@ -35,7 +35,7 @@ pub(super) static PAGE: PageOverride = PageOverride {
         .into_iter()
         .map(|(label, action)| SelectionItem {
             name: label.into(),
-            dismiss_on_select: true,
+            dismiss_on_select: false,
             actions: vec![Box::new(move |tx| tx.send(AppEvent::Maintenance(action)))],
             ..Default::default()
         })

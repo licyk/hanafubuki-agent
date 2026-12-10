@@ -11,7 +11,14 @@ use hanafubuki_agent_session_types::{
     AgentTurnTerminalReason,
 };
 
-use super::{AgentBridge, TurnEnd, TurnUpdate};
+use super::{AgentBridge, TurnUpdate};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TurnEnd {
+    Completed,
+    Interrupted,
+    Failed(String),
+}
 use crate::app_event::{AppEvent, AppEventSender};
 
 impl AgentBridge {
@@ -22,6 +29,24 @@ impl AgentBridge {
         match self.following {
             Some(_) => Arc::new(DiscardSink),
             None => Arc::new(EventSink(self.app_event_tx.clone())),
+        }
+    }
+
+    fn observe_session_event(&mut self, event: &AgentEvent) {
+        self.denials.observe(event.session_id, &event.kind);
+        self.adopt_followed_turn(&event.kind, event.turn_id);
+        if let AgentEventKind::CompactionUpdated { compaction } = &event.kind {
+            if compaction.status.is_terminal() {
+                self.retry_missed_wake();
+            }
+        }
+        // The turn's events can arrive before the reply that accepted it.
+        if let (None, Some(turn_id), true) = (self.turn, event.turn_id, self.turn_running) {
+            self.turn = Some(AgentTurnAccepted {
+                session_id: event.session_id,
+                turn_id,
+                generation: event.generation,
+            });
         }
     }
 
@@ -40,21 +65,7 @@ impl AgentBridge {
         {
             return None;
         }
-        self.denials.observe(event.session_id, &event.kind);
-        self.adopt_followed_turn(&event.kind, event.turn_id);
-        if let AgentEventKind::CompactionUpdated { compaction } = &event.kind {
-            if compaction.status.is_terminal() {
-                self.retry_missed_wake();
-            }
-        }
-        // The turn's events can arrive before the reply that accepted it.
-        if let (None, Some(turn_id), true) = (self.turn, event.turn_id, self.turn_running) {
-            self.turn = Some(AgentTurnAccepted {
-                session_id: event.session_id,
-                turn_id,
-                generation: event.generation,
-            });
-        }
+        self.observe_session_event(&event);
         if let Some(work) = super::WorkSnapshot::from_event(&event.kind) {
             self.send_session_status();
             return Some(TurnUpdate::Work(work));

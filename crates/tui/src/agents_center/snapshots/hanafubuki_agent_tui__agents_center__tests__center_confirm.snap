@@ -1,5 +1,6 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
+assertion_line: 549
 expression: "screen(&mut center, 100, 16)"
 ---
   Agent command center  Group: Status  g
@@ -8,13 +9,13 @@ expression: "screen(&mut center, 100, 16)"
       Sessions    ┌──────────────────────────────────────────────────────────────┐
   Needs input  1  │Permanently delete “Fix the login form”?                      │
   › ● Fix the logi│Its history and its children's are deleted. This cannot be    │
-                  │undone.                                                       │
-  Working  1      │                                                              │
-    ● Port the com│› Cancel                                                      │
-                  │  Delete the session and its children                         │
-  Inactive  1     │                                                              │
-    ○ Explain the └──────────────────────────────────────────────────────────────┘
-                                                          │ /work/app
-                                                          │
-                                                          │ Subagents and reviews  1
+      Needs input │undone.                                                       │
+                  │                                                              │
+  Working  1      │› Cancel                                                      │
+    ● Port the com│  Delete the session and its children                         │
+      Working     │                                                              │
+                  └──────────────────────────────────────────────────────────────┘
+  Inactive  1                                             │ /work/app
+    ○ Explain the codebase                                │
+      Inactive                                            │ Subagents and reviews  1
   enter choose · esc cancel

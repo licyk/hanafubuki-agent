@@ -51,7 +51,6 @@ use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::terminal_title::{TerminalTitle, TitleEncoding};
 use crate::chatwidget::ChatWidget;
 use crate::clipboard::Clipboard;
-use crate::diff_render::git_diff_lines;
 use crate::external_editor::EditorVariables;
 use crate::file_search::FileSearchManager;
 use crate::history_cell::{HistoryCell, HistoryRenderMode};
@@ -280,6 +279,24 @@ impl App {
                     self.show_update(update);
                 }
             }
+            AppEvent::ReportReply(name, id, reply) => {
+                if self.chat_widget.report_request(name) == Some(id) {
+                    match reply {
+                        crate::agent_bridge::AgentReply::Failed(error) => {
+                            self.chat_widget.open_result(
+                                name,
+                                Box::new(crate::history_cell::new_error_event(error)),
+                            )
+                        }
+                        reply => {
+                            if let Some(update) = self.bridge.reply(reply) {
+                                self.show_update(update);
+                            }
+                        }
+                    }
+                }
+            }
+            AppEvent::CommandReport(name, cell) => self.chat_widget.open_result(name, cell),
             AppEvent::InsertHistoryCell(cell) => self.insert_history_cell(cell.into(), false),
             AppEvent::InsertLiveEntry(cell) => self.insert_history_cell(cell, true),
             AppEvent::LiveEntryCompleted(cell) => {
@@ -305,13 +322,6 @@ impl App {
             AppEvent::ExternalEditor => self.edit_in_external_editor(tui),
             AppEvent::Maintenance(action) => self.run_maintenance(action),
             AppEvent::PasteImage => self.paste_image(paste_image::PasteTrigger::Key),
-            AppEvent::Diff => self.start_diff(),
-            AppEvent::DiffResult(text) => {
-                self.open_overlay(
-                    tui,
-                    Overlay::new_static_with_lines(git_diff_lines(&text), "D I F F".to_string()),
-                );
-            }
             AppEvent::OpenResumePicker => self.open_resume_picker(tui, false),
             AppEvent::StartCommitAnimation => self.start_commit_animation(),
             AppEvent::CommitTick => {
@@ -388,10 +398,14 @@ impl App {
             self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
             return;
         }
-        if self.handle_tasks_mouse(tui, mouse)
-            || self.handle_settings_mouse(tui, mouse)
-            || self.handle_agents_mouse(tui, mouse)
-        {
+        if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
+            return;
+        }
+        if self.overlay.is_none() && self.chat_widget.report_open() {
+            self.chat_widget.handle_picker_mouse(mouse);
+            return;
+        }
+        if self.handle_agents_mouse(tui, mouse) {
             return;
         }
         if self.overlay.is_none()
@@ -556,14 +570,15 @@ impl App {
         self.schedule_frame(Instant::now());
     }
 
-    /// Runs `git diff` off the loop; its output opens the diff overlay.
-    fn start_diff(&self) {
-        self.bridge.start_diff(self.bridge.workspace_sender());
-    }
-
     /// Adds `cell` to the transcript, where a `live` one goes on changing;
     /// in terminal mode, to the tail too.
     fn insert_history_cell(&mut self, cell: Arc<dyn HistoryCell>, live: bool) {
+        if let Some(summary) = cell
+            .as_any()
+            .downcast_ref::<crate::history_cell::TurnToolsSummary>()
+        {
+            summary.0.mount();
+        }
         if live {
             self.chat_widget.finish_welcome();
         }

@@ -22,6 +22,14 @@ pub(crate) trait BottomPaneView: Renderable {
     fn handle_key_event(&mut self, _key_event: KeyEvent) {}
 
     /// Return `true` if the view has finished and should be removed.
+    fn report_request(&self) -> Option<uuid::Uuid> {
+        None
+    }
+
+    fn is_report(&self) -> bool {
+        false
+    }
+
     fn is_complete(&self) -> bool {
         false
     }

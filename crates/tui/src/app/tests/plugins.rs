@@ -191,7 +191,7 @@ fn mcp_verbose_lists_a_plugins_server() {
     harness.type_and_submit("/mcp verbose");
     harness.pump_until("the report", |harness| {
         harness
-            .transcript()
+            .screen()
             .contains("records (plugin demo@demo-market)")
     });
 }

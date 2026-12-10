@@ -55,7 +55,7 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 
 use crate::app_event::{AppEvent, AppEventSender, Op};
-use crate::commands::{CommandReply, CommandSpec};
+use crate::commands::CommandSpec;
 use crate::file_search::FileMatch;
 use crate::key_hint;
 use crate::key_hint::KeyBinding;
@@ -76,7 +76,7 @@ pub(crate) use list_selection_view::{ListSelectionView, SelectionItem, Selection
 pub(crate) use loading_line::LoadingLine;
 pub(crate) use menu_view::{MenuKey, MenuModel, MenuView};
 pub(crate) use module_view::ViewFailure;
-use module_view::{ModuleView, ViewFailures};
+use module_view::ViewFailures;
 pub(crate) use multi_select_picker::{MultiSelectItem, MultiSelectPicker};
 use paste_burst::PasteBurst;
 pub(crate) use pending_input_preview::{PendingInput, QueuedInput, QueuedMessage};
@@ -297,89 +297,6 @@ impl BottomPane {
     pub(crate) fn apply_external_edit(&mut self, text: String) {
         self.composer.apply_external_edit(text);
         self.request_redraw();
-    }
-
-    /// Shows a list to pick from over the composer, as `command`'s view.
-    pub(crate) fn show_command_selection_view(
-        &mut self,
-        command: &'static str,
-        params: SelectionViewParams,
-    ) {
-        let view = ListSelectionView::new(params, self.app_event_tx.clone());
-        self.push_view(Box::new(ModuleView::new(
-            command,
-            Box::new(view),
-            self.view_failures.clone(),
-        )));
-    }
-
-    /// Shows `view` over the composer, as `command`'s, in place of the
-    /// command's view already open.
-    pub(crate) fn show_command_view(
-        &mut self,
-        command: &'static str,
-        view: Box<dyn BottomPaneView>,
-    ) {
-        self.view_stack
-            .retain(|open| open.command() != Some(command));
-        self.push_report(command, view);
-    }
-
-    pub(crate) fn push_report(&mut self, command: &'static str, view: Box<dyn BottomPaneView>) {
-        self.push_view(Box::new(ModuleView::new(
-            command,
-            view,
-            self.view_failures.clone(),
-        )));
-    }
-
-    /// Whether a view of `command` is open.
-    pub(crate) fn has_command_view(&self, command: &str) -> bool {
-        self.view_stack
-            .iter()
-            .any(|view| view.command() == Some(command))
-    }
-
-    pub(crate) fn close_command_views(&mut self, command: &str) {
-        self.view_stack.retain_mut(|view| {
-            if view.command() != Some(command) {
-                return true;
-            }
-            view.on_ctrl_c();
-            false
-        });
-        if self.view_stack.is_empty() {
-            self.on_active_view_complete();
-        }
-        self.request_redraw();
-    }
-
-    /// `command`'s view, when it is the one open (the settings center
-    /// shows it as its page).
-    pub(crate) fn command_view(&self, command: &str) -> Option<&dyn BottomPaneView> {
-        self.active_view()
-            .filter(|view| view.command() == Some(command))
-    }
-
-    /// Hands `reply` to `command`'s latest view; it comes back when no
-    /// view of the command takes it.
-    pub(crate) fn offer_command_reply(
-        &mut self,
-        command: &'static str,
-        reply: CommandReply,
-    ) -> Option<CommandReply> {
-        let Some(view) = self
-            .view_stack
-            .iter_mut()
-            .rev()
-            .find(|view| view.command() == Some(command))
-        else {
-            return Some(reply);
-        };
-        let left = view.take_command_reply(reply);
-        self.remove_completed_views();
-        self.request_redraw();
-        left
     }
 
     /// The commands whose views panicked since the last call; their views

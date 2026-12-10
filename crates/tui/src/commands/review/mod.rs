@@ -62,7 +62,9 @@ pub(crate) fn on_reply(context: &mut CommandContext<'_>, reply: ReviewReply) {
         }
         ReviewReply::Started(hint) => {
             context.set_task_status(Some(format!("Reviewing {hint}")));
-            context.show_result(review_banner(format!(">> Code review started: {hint} <<")));
+            context.send(AppEvent::InsertHistoryCell(Box::new(review_banner(
+                format!(">> Code review started: {hint} <<"),
+            ))));
         }
         ReviewReply::Cancelling => {
             context.set_task_status(Some("Cancelling the review".to_string()))

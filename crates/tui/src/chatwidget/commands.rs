@@ -109,6 +109,14 @@ impl ChatWidget {
         self.bottom_pane.command_view(command)
     }
 
+    pub(crate) fn report_request(&self, name: &str) -> Option<uuid::Uuid> {
+        self.bottom_pane.report_request(name)
+    }
+
+    pub(crate) fn report_open(&self) -> bool {
+        self.bottom_pane.report_open()
+    }
+
     /// Whether a view of `command` is open.
     pub(crate) fn has_command_view(&self, command: &str) -> bool {
         self.bottom_pane.has_command_view(command)
@@ -182,10 +190,27 @@ impl ChatWidget {
         }
     }
 
+    pub(crate) fn has_blocking_request(&self) -> bool {
+        self.bottom_pane.has_blocking_request()
+    }
+
     pub(crate) fn show_result(
         &mut self,
         name: &'static str,
         cell: impl history_cell::HistoryCell + 'static,
+    ) {
+        if self.report_request(name).is_some() {
+            self.open_result(name, Box::new(cell));
+        } else {
+            self.app_event_tx
+                .send(AppEvent::CommandReport(name, Box::new(cell)));
+        }
+    }
+
+    pub(crate) fn open_result(
+        &mut self,
+        name: &'static str,
+        cell: Box<dyn history_cell::HistoryCell>,
     ) {
         self.bottom_pane.push_report(
             name,
@@ -218,6 +243,7 @@ impl ChatWidget {
     /// What the commands found; an update of the turn is handed back.
     pub(super) fn handle_command_update(&mut self, update: TurnUpdate) -> Option<TurnUpdate> {
         match update {
+            TurnUpdate::Diff(text) => self.show_result("diff",history_cell::PlainHistoryCell::new(crate::diff_render::git_diff_lines(&text))),
             TurnUpdate::SessionOpened(opened) => self.on_session_opened(opened),
             TurnUpdate::ModelList(update) => self.run_command(&commands::MODEL, |context| {
                 commands::on_model_list(context, update)

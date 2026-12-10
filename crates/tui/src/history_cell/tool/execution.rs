@@ -35,7 +35,7 @@ impl ToolCallCell {
         status: AgentExecutionProgressStatus,
         exit_code: Option<i32>,
     ) {
-        if let Some(call) = self.call_mut(call_id) {
+        if let Some(mut call) = self.call_mut(call_id) {
             call.execution = Some(Execution {
                 status,
                 exit_code,

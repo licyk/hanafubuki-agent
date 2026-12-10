@@ -340,30 +340,26 @@ pub(super) fn settle_turn_working_time(
     let elapsed = u64::try_from(turn.updated_at.saturating_sub(turn.created_at)).map_err(|_| {
         AgentError::Persistence("Agent turn working time exceeds the durable u64 range".to_string())
     })?;
-    let durable = {
-        let Some(durable) = mutable_history(record)
-            .iter_mut()
-            .rev()
-            .find(|item| item.turn_id == Some(identity.turn_id))
-        else {
-            // A mid-turn compaction can replace every item of this turn.
-            // Until another item commits, only its runtime checkpoint can
-            // carry the terminal timing; replacement items are model-only.
-            return Ok(());
-        };
-        let durable = Arc::make_mut(durable);
-        durable.item_revision = durable
-            .item_revision
-            .checked_add(1)
-            .expect("Agent history item revision exhausted");
-        durable.turn_working_millis = Some(elapsed);
-        durable.turn_final_answer_message_id = final_answer;
-        durable.clone()
+    let history = mutable_history(record);
+    let Some(last) = history
+        .iter()
+        .rposition(|item| item.turn_id == Some(identity.turn_id))
+    else {
+        // Compaction may already have replaced all of this turn's durable items.
+        return Ok(());
     };
-    record
-        .conversation
-        .pending_history_mutations
-        .push(AgentHistoryMutation::UpsertItemSnapshot { item: durable });
+    Arc::make_mut(&mut history[last]).turn_working_millis = Some(elapsed);
+    if let Some(id) = final_answer {
+        let answer = history.iter().rposition(|item| item.turn_id == Some(identity.turn_id)
+            && matches!(&item.content, ConversationItem::AssistantMessage { message_id, .. } if *message_id == id));
+        if let Some(answer) = answer {
+            Arc::make_mut(&mut history[answer]).turn_final_answer_message_id = Some(id);
+            if answer != last {
+                persist_history_item_snapshot(record, answer)?;
+            }
+        }
+    }
+    persist_history_item_snapshot(record, last)?;
     Ok(())
 }
 

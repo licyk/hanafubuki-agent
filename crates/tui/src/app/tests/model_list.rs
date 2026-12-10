@@ -156,9 +156,9 @@ fn the_list_shows_at_once_and_each_provider_s_models_as_it_answers() {
         harness.key(KeyCode::Down);
         harness.key(KeyCode::Enter);
         harness.pump_until("the model changed", |harness| {
-            harness.transcript().contains("Model changed to slow-model")
+            harness.screen().contains("Model changed to slow-model")
         });
-        assert!(!harness.app.chat_widget.has_command_view("model"));
+        assert!(harness.app.chat_widget.report_open());
     }
 }
 
@@ -279,7 +279,7 @@ fn a_session_model_can_answer_with_no_global_model() {
     harness.pump_until_screen_shows("Agents-A1");
     harness.key(KeyCode::Enter);
     harness.pump_until("the session model to change", |h| {
-        h.transcript().contains("Model changed to Agents-A1")
+        h.screen().contains("Model changed to Agents-A1")
     });
     // The header under the conversation and the footer name the same model:
     // two places disagreeing is worse than either being stale.

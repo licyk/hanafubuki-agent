@@ -65,16 +65,24 @@ impl App {
             if !(is_copy_key(key) && view.owns_interaction_key(key)) {
                 return false;
             }
-        } else if !view.has_active_interaction() {
-            if is_transcript_key(key) {
+        } else {
+            if is_transcript_key(key)
+                && (!view.has_active_interaction() || view.is_activity_focused())
+            {
+                view.clear_activity_focus();
                 view.set_presentation(!view.is_detailed(), self.render_mode);
                 return true;
             }
-            if view.is_detailed() && key.code == KeyCode::Esc && key.modifiers.is_empty() {
+            if !view.has_active_interaction()
+                && view.is_detailed()
+                && key.code == KeyCode::Esc
+                && key.modifiers.is_empty()
+            {
                 view.set_presentation(false, self.render_mode);
                 return true;
             }
-            if key.code == KeyCode::Enter
+            if !view.has_active_interaction()
+                && key.code == KeyCode::Enter
                 && key.modifiers == KeyModifiers::NONE
                 && self.chat_widget.composer_is_empty()
                 && view.can_return_to_latest()

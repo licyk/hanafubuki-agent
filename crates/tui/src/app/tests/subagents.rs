@@ -59,12 +59,11 @@ fn subagents_lists_them_and_shows_one_beside_its_parent() {
 
     harness.type_and_submit("/subagents");
     harness.pump_until_screen_shows("Enter shows one in place of this conversation");
-    harness.pump_until("the status cell", |harness| {
-        harness
-            .transcript()
-            .contains("• counter  idle · fixture-model · default")
-    });
-    assert!(harness.transcript().contains("Twelve files."));
+    let screen = harness.pump_until_screen_shows("Twelve files.");
+    assert!(
+        screen.contains("counter") && screen.contains("idle") && screen.contains("fixture-model"),
+        "{screen}"
+    );
 
     harness.key(KeyCode::Down);
     harness.key(KeyCode::Enter);
@@ -183,6 +182,7 @@ fn a_running_subagent_shown_follows_its_turn_and_takes_its_approval() {
             .is_some_and(|parent| !harness.subagents_of(parent).is_empty())
     });
     harness.type_and_submit("/subagents");
+    harness.pump_until_screen_shows("Enter shows one in place of this conversation");
     harness.pump_until_screen_shows("running");
     harness.key(KeyCode::Down);
     harness.key(KeyCode::Enter);
