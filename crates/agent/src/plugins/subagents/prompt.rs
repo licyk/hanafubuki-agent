@@ -24,8 +24,7 @@
 //! so it ends its turn rather than waits), the roles they may be given, and
 //! the Providers, models and reasoning efforts they may run (`models.rs`),
 //! shown to a conversation that may spawn them: a
-//! root or depth-one session whose step offers `spawn_agent` (so not in Plan mode,
-//! nor in a role whose scope leaves it out). What it lists is read when
+//! root or depth-one session whose step offers `spawn_agent`. What it lists is read when
 //! each sampling step is prepared, from the cached Provider registry and
 //! the kernel's model metadata, without a request.
 

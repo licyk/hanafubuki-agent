@@ -17,8 +17,7 @@ use crate::{
 
 pub type ToolFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Whether a tool changes anything outside the conversation. Only read-only
-/// tools are available in Plan mode.
+/// Whether a tool changes anything outside the conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolEffect {

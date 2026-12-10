@@ -70,6 +70,19 @@ impl AgentService {
         cancellation: CancellationToken,
         event_sink: &dyn AgentEventSink,
     ) -> Result<AgentToolOutput, AgentError> {
+        if core_tool == crate::AgentCoreTool::UpdatePlan
+            && self
+                .session(identity.session_id)?
+                .lock()?
+                .settings
+                .config
+                .mode
+                == crate::AgentSessionMode::Plan
+        {
+            return Ok(AgentToolOutput::model_visible_error(json!({
+                "error": "update_plan tracks implementation progress. In Plan mode, present the proposal in <proposed_plan> instead."
+            })));
+        }
         let typed_call = match CoreToolCall::parse(core_tool, &call.arguments) {
             Ok(typed_call) => typed_call,
             Err(error) => {
@@ -78,17 +91,6 @@ impl AgentService {
                 ));
             }
         };
-        let session_mode = self
-            .session(identity.session_id)?
-            .lock()?
-            .settings
-            .config
-            .mode;
-        if !core_tool.allowed_in_mode(session_mode) {
-            return Ok(AgentToolOutput::model_visible_error(json!({
-                "error": "tool is unavailable in the current Agent mode"
-            })));
-        }
         match typed_call {
             CoreToolCall::NewContext => self.request_new_context(identity).await,
             CoreToolCall::UpdatePlan(plan) => {

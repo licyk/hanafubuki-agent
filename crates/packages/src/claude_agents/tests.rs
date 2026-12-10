@@ -9,7 +9,7 @@ fn names(names: &[&str]) -> Vec<String> {
 
 /// The deny list of `permissionMode: plan`, with `extra` added.
 fn plan_denied(extra: &[&str]) -> Vec<String> {
-    let mut denied = names(&PLAN_MODE_DENIED_TOOLS);
+    let mut denied = names(&CLAUDE_PLAN_DENIED_TOOLS);
     denied.extend(names(extra));
     denied.sort();
     denied
@@ -387,7 +387,7 @@ fn plan_with_tools_denies_the_write_tools_and_keeps_the_listed_mcp_tools() {
         ]))
     );
     // The allow list admits only the MCP tool it lists; `exec_command` is
-    // denied, as Plan mode removes it.
+    // denied by the imported Claude role.
     assert_eq!(agent.denied_tools, plan_denied(&[]));
     assert!(agent.issues.is_empty(), "{:?}", agent.issues);
 }

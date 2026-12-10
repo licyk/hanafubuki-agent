@@ -207,7 +207,7 @@ async fn a_failing_command_records_its_exit_code() {
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
 
-/// Refused while a turn runs and in Plan mode; once running, it reads no
+/// Refused while a turn runs; once running, it reads no
 /// steering, and interrupting it terminates its process, which is gone
 /// (not left as a background terminal) before the turn's end is told.
 #[tokio::test]
@@ -305,15 +305,8 @@ async fn it_runs_alone_and_an_interrupt_stops_its_process() {
         .create_session(AgentSessionMode::Plan, None)
         .await
         .unwrap();
-    let refused = service
-        .submit_user_shell_command_with_sink(
-            plan.id,
-            "echo planning".to_string(),
-            Arc::new(Recorded::default()),
-        )
-        .await
-        .unwrap_err();
-    assert!(refused.contains("Plan mode"), "{refused}");
+    let (_, _, end) = run(&service, plan.id, "echo planning").await;
+    assert!(matches!(end, AgentEventKind::TurnCompleted { .. }));
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
         []

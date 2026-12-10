@@ -176,16 +176,6 @@ impl AgentToolPlanner {
                 if !scope_allows(&context.scope, registration, handler) {
                     return false;
                 }
-                if context.mode == crate::AgentSessionMode::Plan
-                    && handler.handler().descriptor().effect
-                        != hanafubuki_agent_contracts::ToolEffect::ReadOnly
-                {
-                    return false;
-                }
-            } else if let AgentPlannedToolBinding::Core(tool) = registration.binding {
-                if !tool.allowed_in_mode(context.mode) {
-                    return false;
-                }
             }
             provider_supports_spec(&registration.provider_spec, context.provider_capabilities)
         });

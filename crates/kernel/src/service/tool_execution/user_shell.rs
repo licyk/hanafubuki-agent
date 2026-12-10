@@ -44,11 +44,6 @@ impl AgentService {
             if turn.phase.is_terminal() || turn.cancellation.is_cancelled() {
                 return Err(AgentError::TurnNotRunning);
             }
-            if record.settings.config.mode == crate::AgentSessionMode::Plan {
-                return Err(AgentError::InvalidInput(
-                    "`!` commands do not run in Plan mode, whose tools only read".into(),
-                ));
-            }
             turn.shell_commands
                 .clone()
                 .try_read_owned()

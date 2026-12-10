@@ -21,7 +21,7 @@ pub const MAX_MCP_CATALOG_ISSUE_NAME_BYTES: usize = 256;
 #[serde(rename_all = "camelCase")]
 pub struct McpToolHints {
     /// `readOnlyHint` is true and `destructiveHint` is not: the tool may run
-    /// beside other reads and in Plan mode.
+    /// beside other reads.
     pub read_only: bool,
     /// `destructiveHint`, true unless the server says false; approval reads
     /// only this, so a read-only hint alone never skips a review.

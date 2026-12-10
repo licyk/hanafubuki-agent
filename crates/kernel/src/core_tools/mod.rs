@@ -14,7 +14,7 @@ mod tests;
 use hanafubuki_agent_model_api::ModelToolSpec;
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentActivityAction, AgentSessionMode};
+use crate::AgentActivityAction;
 
 pub(crate) use arguments::{CoreToolCall, RequestUserInputTool, UpdateTaskPlanTool};
 pub(crate) use presenter::CoreToolPresenter;
@@ -119,19 +119,6 @@ impl AgentCoreTool {
         let mut spec = specs::model_spec(self);
         spec.strict = false;
         spec
-    }
-
-    /// Plan mode keeps the question to the user: a plan is not a task
-    /// checklist, and a fresh context would drop the plan being written. The
-    /// compression tools manage the context in either mode.
-    pub const fn allowed_in_mode(self, mode: AgentSessionMode) -> bool {
-        match mode {
-            AgentSessionMode::Default => true,
-            AgentSessionMode::Plan => {
-                matches!(self, Self::RequestUserInput | Self::RequestUserInputAsync)
-                    || self.is_compression()
-            }
-        }
     }
 
     pub(crate) const fn activity_action(self) -> AgentActivityAction {

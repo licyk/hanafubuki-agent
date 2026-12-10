@@ -75,10 +75,10 @@ async fn mode_and_provider_capabilities_filter_sourced_tools_before_search_index
         )
         .await
         .unwrap();
-    assert!(plan_mode.deferred_registrations().next().is_none());
-    assert!(plan_mode.search_deferred("mutation", 10).is_empty());
-    assert!(plan_mode.list_deferred(None, 0, 50).tools.is_empty());
-    assert!(plan_mode.resolve(None, "list_tools").is_err());
+    assert!(plan_mode.deferred_registrations().next().is_some());
+    assert!(!plan_mode.search_deferred("mutation", 10).is_empty());
+    assert!(!plan_mode.list_deferred(None, 0, 50).tools.is_empty());
+    assert!(plan_mode.resolve(None, "list_tools").is_ok());
 
     let mut unsupported_context = plan_context(AgentSessionMode::Default, true);
     unsupported_context.provider_capabilities.function_tools = false;

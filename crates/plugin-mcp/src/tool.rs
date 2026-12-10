@@ -33,7 +33,7 @@ pub(super) fn mcp_tool(
         }
         _ => format!("MCP server {server_id}."),
     });
-    // A read-only hint relaxes scheduling and Plan mode only; approval stays
+    // A read-only hint allows concurrent reads; approval stays
     // with the server's policy and the destructive hint (`permission`), and
     // the output is external content either way, as a web fetch's is.
     let (execution_class, effect) = if binding.hints.read_only {

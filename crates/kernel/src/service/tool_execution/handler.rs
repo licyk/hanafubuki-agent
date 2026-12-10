@@ -1,6 +1,4 @@
-use hanafubuki_agent_contracts::{
-    ExtensionPoint, ToolCallContext, ToolEffect, ToolInvocation, ToolResult,
-};
+use hanafubuki_agent_contracts::{ExtensionPoint, ToolCallContext, ToolInvocation, ToolResult};
 
 use super::*;
 use crate::service::interaction::ApprovalRoute;
@@ -40,13 +38,6 @@ impl AgentService {
                 runtime.origin,
             )
             .await?;
-        if context.mode == crate::AgentSessionMode::Plan
-            && handler.descriptor().effect != ToolEffect::ReadOnly
-        {
-            return Ok(AgentToolOutput::model_visible_error(json!({
-                "error": "tool is unavailable in the current Agent mode"
-            })));
-        }
         // A registered handler validates its own arguments; a sourced tool's
         // schema comes from outside the application, so the kernel checks the
         // arguments against it first.

@@ -517,11 +517,8 @@ async fn a_namespaced_mcp_call_resolves_through_the_wire_names_only() {
     finish(service, paths);
 }
 
-/// MCP annotations decide what Plan mode offers: a tool whose
-/// `readOnlyHint` is true and whose `destructiveHint` is not; a tool without
-/// hints, or one that says it is read-only and destructive, only outside it.
 #[tokio::test]
-async fn plan_mode_offers_only_the_mcp_tools_annotated_read_only() {
+async fn plan_mode_preserves_the_mcp_catalog_across_annotations() {
     use rmcp::model::ToolAnnotations;
     let mcp = ScriptedMcpServers::start(std::collections::BTreeMap::from([(
         "fixture",
@@ -565,7 +562,7 @@ async fn plan_mode_offers_only_the_mcp_tools_annotated_read_only() {
         names.sort();
         names
     };
-    assert_eq!(offered(0), ["hinted", "reader"]);
+    assert_eq!(offered(0), offered(1));
     assert_eq!(offered(1), ["contradictory", "hinted", "reader", "writer"]);
     finish(service, paths);
 }

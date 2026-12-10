@@ -239,7 +239,7 @@ async fn a_registered_tool_runs_and_its_output_reaches_the_next_request() {
 }
 
 #[tokio::test]
-async fn plan_mode_offers_only_read_only_registered_tools() {
+async fn plan_mode_offers_read_and_write_registered_tools() {
     let fixture = fixture().await;
     let model = ScriptedEventModel::new([deterministic_assistant_events("planned")]);
     let service = AgentService::new(
@@ -261,7 +261,7 @@ async fn plan_mode_offers_only_read_only_registered_tools() {
     let requests = model.requests();
     let offered = offered_tools(&requests[0]);
     assert!(offered.contains("\"fake_read\""));
-    assert!(!offered.contains("\"fake_write\""));
+    assert!(offered.contains("\"fake_write\""));
     fixture.root.fiber().dispose().await.unwrap();
 }
 

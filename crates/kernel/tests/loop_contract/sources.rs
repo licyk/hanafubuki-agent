@@ -253,7 +253,7 @@ async fn sourced_arguments_are_checked_before_permission_and_calls_carry_the_pla
 }
 
 #[tokio::test]
-async fn plan_mode_offers_only_read_only_sourced_tools() {
+async fn plan_mode_offers_read_and_write_sourced_tools() {
     let fixture = fixture().await;
     let model = ScriptedEventModel::new([deterministic_assistant_events("planned")]);
     let service = AgentService::new(Arc::new(model.clone()), fixture.registries.clone());
@@ -268,7 +268,7 @@ async fn plan_mode_offers_only_read_only_sourced_tools() {
 
     let offered = format!("{:?}", model.requests()[0].tools);
     assert!(offered.contains("sourced_read"), "{offered}");
-    assert!(!offered.contains("sourced_write"), "{offered}");
+    assert!(offered.contains("sourced_write"), "{offered}");
     fixture.root.fiber().dispose().await.unwrap();
 }
 

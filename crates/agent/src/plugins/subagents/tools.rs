@@ -87,7 +87,7 @@ impl SubagentToolKind {
     }
 
     /// Waiting and listing read; the others start or change another
-    /// conversation's work, so Plan mode leaves them out.
+    /// conversation's work.
     const fn reads(self) -> bool {
         matches!(self, Self::WaitAgent | Self::ListAgents)
     }

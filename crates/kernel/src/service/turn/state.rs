@@ -359,11 +359,6 @@ fn admission_items(
             });
         }
         TurnAdmission::UserShellCommand(command) => {
-            if record.settings.config.mode == crate::AgentSessionMode::Plan {
-                return Err(AgentError::InvalidInput(
-                    "`!` commands do not run in Plan mode, whose tools only read".to_string(),
-                ));
-            }
             let items = vec![
                 ConversationItem::TurnStart { turn_id },
                 unfinished_user_shell_command(turn_id, &command),

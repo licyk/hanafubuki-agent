@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum AgentSessionMode {
     Default,
-    /// Read-only exploration that ends with a proposed plan. Only tools whose
-    /// effect is read-only are available.
+    /// Explore and propose a plan before implementing it.
     Plan,
 }
 

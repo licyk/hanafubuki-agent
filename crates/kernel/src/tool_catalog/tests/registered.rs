@@ -204,18 +204,18 @@ async fn a_freeform_tool_takes_the_function_spec_its_handler_declares() {
 }
 
 #[tokio::test]
-async fn plan_mode_keeps_only_read_only_registered_tools() {
+async fn plan_mode_keeps_registered_tools_of_both_effects() {
     let (root, tools) = registered_tools().await;
     let mut context = plan_context(AgentSessionMode::Plan, false);
     context.input_capabilities.image_input = true;
     let planned = plan(&tools, context).await;
-    assert!(planned.resolve(None, "patch_like").is_err());
+    assert!(planned.resolve(None, "patch_like").is_ok());
     assert!(planned.resolve(None, "image_like").is_ok());
     root.fiber().dispose().await.unwrap();
 }
 
 #[tokio::test]
-async fn a_deferred_mutation_is_searchable_by_default_and_hidden_in_plan_mode() {
+async fn a_deferred_mutation_is_searchable_by_default_and_in_plan_mode() {
     let (root, tools) = registered_tools().await;
     let default_plan = plan(&tools, plan_context(AgentSessionMode::Default, false)).await;
     assert!(default_plan
@@ -229,7 +229,8 @@ async fn a_deferred_mutation_is_searchable_by_default_and_hidden_in_plan_mode() 
     let plan_mode = plan(&tools, plan_context(AgentSessionMode::Plan, false)).await;
     assert!(plan_mode
         .search_deferred("deferred mutation", 10)
-        .is_empty());
+        .iter()
+        .any(|matched| matched.model_name == "deferred_mutation"));
     assert!(plan_mode.resolve(None, "deferred_mutation").is_err());
     root.fiber().dispose().await.unwrap();
 }

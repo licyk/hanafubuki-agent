@@ -99,8 +99,6 @@ async fn plan_mode_rejects_the_default_task_checklist_without_mutating_state() {
     let mut plan_mode = config();
     plan_mode.mode = hanafubuki_agent_kernel::AgentSessionMode::Plan;
     let plan_session = task_service.create_session(plan_mode).unwrap();
-    // Plan mode does not offer the checklist: each call reads back the error
-    // of a tool that does not exist, and the turn goes on.
     task_service
         .start_turn(plan_session.id, "Try the wrong checklist tool")
         .await
@@ -114,7 +112,7 @@ async fn plan_mode_rejects_the_default_task_checklist_without_mutating_state() {
             ModelInputItem::ToolOutput { output, .. }
                 if output.is_error
                     && output.structured_content
-                        == Some(json!({ "error": "no tool named `update_plan` is available in this step" }))
+                        == Some(json!({ "error": "update_plan tracks implementation progress. In Plan mode, present the proposal in <proposed_plan> instead." }))
         ))
         .count();
     assert_eq!(rejected, 2);

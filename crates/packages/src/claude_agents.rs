@@ -24,11 +24,8 @@ use crate::commands::split_frontmatter;
 const MAX_DIRECTORY_DEPTH: usize = 8;
 /// The `model` that keeps the model of the session or the parent role.
 const INHERIT_MODEL: &str = "inherit";
-/// What Plan mode removes from a default session: its built-in tools that
-/// are not read-only (the facade's tests derive them from its plugins). An
-/// agent in `permissionMode: plan` denies them. The kernel's own tools are
-/// never a scope's to remove.
-pub const PLAN_MODE_DENIED_TOOLS: [&str; 15] = [
+/// The plugin tools restricted by an imported Claude role's `permissionMode: plan`.
+pub const CLAUDE_PLAN_DENIED_TOOLS: [&str; 15] = [
     "memories__add_ad_hoc_note",
     "apply_patch",
     "create_goal",
@@ -394,7 +391,7 @@ fn read_permission_mode(fields: &Mapping, agent: &mut ClaudeAgent) {
         "plan" => {
             agent
                 .denied_tools
-                .extend(PLAN_MODE_DENIED_TOOLS.map(str::to_string));
+                .extend(CLAUDE_PLAN_DENIED_TOOLS.map(str::to_string));
             if agent.tools.is_none() {
                 agent.denied_tools.push(MCP_TOOLS.to_string());
             }

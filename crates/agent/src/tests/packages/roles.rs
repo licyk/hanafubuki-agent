@@ -6,13 +6,13 @@
 //! way; a session runs in a plugin's role, and a session that can spawn is
 //! offered it; a
 //! Claude agent's `disallowedTools` and `permissionMode` narrow its
-//! sessions, and `plan`'s deny list is what Plan mode removes.
+//! sessions, and the imported Claude planner retains its tool restrictions.
 
 use std::collections::BTreeSet;
 
 use hanafubuki_agent_contracts::{RegistryService as _, ToolEffect, ToolSourceStep};
 use hanafubuki_agent_kernel::{AgentSessionMode, ToolIdentity};
-use hanafubuki_agent_packages::PLAN_MODE_DENIED_TOOLS;
+use hanafubuki_agent_packages::CLAUDE_PLAN_DENIED_TOOLS;
 use serde_json::Value;
 
 use super::*;
@@ -366,22 +366,20 @@ async fn a_claude_agents_denied_tools_and_permission_mode_narrow_its_sessions() 
     assert_eq!(*guarded_mode, AgentPermissionMode::FullAccess);
     assert!(guarded.contains("read_file") && guarded.contains("delete_path"));
     assert!(!guarded.contains("exec_command") && !guarded.contains("apply_patch"));
-    // The planner is a Plan mode session with the kernel's planning tools,
-    // in manual; neither a write tool nor `tool_search` is left.
     let (planner_mode, planner) = &requests[1];
     assert_eq!(*planner_mode, AgentPermissionMode::Manual);
-    let mut plan_mode = requests[2].1.clone();
-    plan_mode.extend(["new_context".to_string(), "update_plan".to_string()]);
-    assert_eq!(*planner, plan_mode);
+    for name in ["read_file", "new_context", "update_plan"] {
+        assert!(planner.contains(name));
+    }
+    for name in ["exec_command", "apply_patch"] {
+        assert!(!planner.contains(name));
+        assert!(requests[2].1.contains(name));
+    }
     finish(service, paths).await;
 }
 
-/// `PLAN_MODE_DENIED_TOOLS` is what Plan mode removes from a default
-/// session: every tool the Agent's own plugins register or source (memory's
-/// note tool included) that is not read-only. A write tool added without
-/// the list fails here.
 #[tokio::test]
-async fn the_plan_deny_list_is_every_built_in_tool_that_is_not_read_only() {
+async fn the_imported_claude_plan_role_deny_list_is_every_built_in_tool_that_is_not_read_only() {
     let (service, paths, _) = service_with_config("packages-roles-plan-tools", |_, config| {
         enable_memory(config, true);
     });
@@ -416,7 +414,7 @@ async fn the_plan_deny_list_is_every_built_in_tool_that_is_not_read_only() {
         );
     }
 
-    let listed: BTreeSet<String> = PLAN_MODE_DENIED_TOOLS.map(str::to_string).into();
+    let listed: BTreeSet<String> = CLAUDE_PLAN_DENIED_TOOLS.map(str::to_string).into();
     assert_eq!(writing, listed);
     finish(service, paths).await;
 }

@@ -42,7 +42,7 @@ mod store;
 mod version;
 
 pub use claude_agents::{
-    read_claude_agents, ClaudeAgent, ClaudeAgentFiles, PLAN_MODE_DENIED_TOOLS,
+    read_claude_agents, ClaudeAgent, ClaudeAgentFiles, CLAUDE_PLAN_DENIED_TOOLS,
 };
 pub use commands::migrated_command_skills_root;
 pub use error::PackageError;

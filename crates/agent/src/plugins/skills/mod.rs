@@ -24,11 +24,10 @@ use std::sync::Arc;
 
 use hanafubuki_agent_approval::{ApprovalAction, AuthorizedAction, PermissionRequirement};
 use hanafubuki_agent_contracts::{
-    AgentActivityAction, AgentMemoryContextEffect, AgentSessionMode, AgentToolError,
-    AgentToolHandler, ApprovalRuleRegistry, ArgumentSubjects, BlockingService,
-    ContextRendererRegistry, PromptContributorRegistry, Register, ToolDescriptor, ToolEffect,
-    ToolFuture, ToolInvocation, ToolPresenterRegistry, ToolRegistry, ToolResult,
-    TurnAdmissionRegistry,
+    AgentActivityAction, AgentMemoryContextEffect, AgentToolError, AgentToolHandler,
+    ApprovalRuleRegistry, ArgumentSubjects, BlockingService, ContextRendererRegistry,
+    PromptContributorRegistry, Register, ToolDescriptor, ToolEffect, ToolFuture, ToolInvocation,
+    ToolPresenterRegistry, ToolRegistry, ToolResult, TurnAdmissionRegistry,
 };
 use hanafubuki_agent_skills::SkillTurnCatalog;
 use hanafubuki_agent_tool_contracts::{
@@ -135,8 +134,7 @@ impl SkillToolKind {
         }
     }
 
-    /// Changing which Skills are on is found through `search_tools` and is
-    /// unavailable in Plan mode; reading the turn's catalog is neither.
+    /// Skill management tools are discoverable through `search_tools`.
     const fn manages_skills(self) -> bool {
         matches!(self, Self::EnableSkill | Self::DisableSkill)
     }
@@ -194,9 +192,6 @@ impl SkillTool {
         invocation: &ToolInvocation,
     ) -> Result<(SkillCall, Option<ApprovalAction>), String> {
         let call = parse(self.kind, &invocation.arguments).map_err(|error| error.to_string())?;
-        if self.kind.manages_skills() && invocation.context.mode == AgentSessionMode::Plan {
-            return Err("capability management mutation is unavailable in Plan mode".to_string());
-        }
         let action = skill_approval_action(&invocation.context, &call)?;
         Ok((call, action))
     }

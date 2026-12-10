@@ -179,12 +179,6 @@ async fn registers_the_skill_tools_with_their_kernel_descriptors_until_stopped()
             reference["exposure"],
             "{name}"
         );
-        // Plan mode offers exactly the read-only tools.
-        assert_eq!(
-            descriptor.effect == ToolEffect::ReadOnly,
-            reference["allowedInPlanMode"] == json!(true),
-            "{name}"
-        );
         // Reading the frozen catalog runs concurrently; Skill management
         // serializes with the session's other exclusive tools.
         assert_eq!(

@@ -1,7 +1,6 @@
 use serde_json::{json, Value};
 
 use super::{AgentCoreTool, CoreToolCall, UpdateTaskPlanTool};
-use crate::AgentSessionMode;
 
 fn parse(tool: AgentCoreTool, arguments: Value) -> Result<CoreToolCall, String> {
     CoreToolCall::parse(tool, &arguments).map_err(|error| error.to_string())
@@ -91,22 +90,6 @@ fn the_question_schema_states_the_same_limits() {
         spec.input_schema["properties"]["isBlocking"]["type"],
         "boolean"
     );
-}
-
-#[test]
-fn plan_mode_keeps_only_the_question_to_the_user_and_the_context_tools() {
-    for tool in AgentCoreTool::ALL {
-        assert!(tool.allowed_in_mode(AgentSessionMode::Default));
-        assert_eq!(
-            tool.allowed_in_mode(AgentSessionMode::Plan),
-            matches!(
-                tool,
-                AgentCoreTool::RequestUserInput | AgentCoreTool::RequestUserInputAsync
-            ) || tool.is_compression(),
-            "{}",
-            tool.name()
-        );
-    }
 }
 
 #[test]
