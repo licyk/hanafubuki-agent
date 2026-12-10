@@ -453,7 +453,24 @@ pub struct SessionPromptResult {
 #[serde(rename_all = "camelCase")]
 pub struct SessionSteerParams {
     pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnIdentity>,
     pub text: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnIdentity {
+    pub turn_id: String,
+    pub generation: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCancelParams {
+    pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnIdentity>,
 }
 
 /// `session/steer`'s answer: whether the running turn took it.

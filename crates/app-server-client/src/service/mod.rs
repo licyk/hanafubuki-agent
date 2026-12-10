@@ -296,9 +296,19 @@ impl RemoteAgentService {
 
     /// Stops the session's running turn.
     pub async fn cancel(&self, session_id: u64) -> Result<(), String> {
+        self.cancel_turn(session_id, None).await
+    }
+
+    pub async fn cancel_turn(
+        &self,
+        session_id: u64,
+        turn: Option<hanafubuki_agent_app_server_protocol::payload::TurnIdentity>,
+    ) -> Result<(), String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionIdParams { session_id })
-            .map_err(|error| format!("the cancel could not be encoded: {error}"))?;
+        let params = serde_json::to_value(
+            hanafubuki_agent_app_server_protocol::payload::SessionCancelParams { session_id, turn },
+        )
+        .map_err(|error| format!("the cancel could not be encoded: {error}"))?;
         connection::request(
             &shared,
             &writer,
@@ -312,8 +322,24 @@ impl RemoteAgentService {
 
     /// Steers the turn the session is running.
     pub async fn steer(&self, session_id: u64, text: &str) -> Result<(u64, u64), String> {
+        self.steer_turn(session_id, text, None).await
+    }
+
+    pub async fn steer_turn(
+        &self,
+        session_id: u64,
+        text: &str,
+        turn: Option<hanafubuki_agent_app_server_protocol::payload::TurnIdentity>,
+    ) -> Result<(u64, u64), String> {
         let (shared, writer) = self.handle()?;
-        let params = serde_json::json!({ "sessionId": session_id, "text": text });
+        let params = serde_json::to_value(
+            hanafubuki_agent_app_server_protocol::payload::SessionSteerParams {
+                session_id,
+                text: text.into(),
+                turn,
+            },
+        )
+        .map_err(|error| error.to_string())?;
         let result = connection::request(
             &shared,
             &writer,

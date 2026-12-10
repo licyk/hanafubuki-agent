@@ -10,7 +10,7 @@
 //! interface compares ids with the ones it created, and a peer's numbering
 //! has nothing to do with this machine's.
 
-use std::collections::BTreeMap;
+use ids::Ids;
 use std::sync::Arc;
 
 use hanafubuki_agent::{
@@ -24,6 +24,7 @@ use super::{AgentBackend, BackendFuture};
 use std::future::Future;
 
 mod files;
+mod ids;
 mod pump;
 pub(crate) use pump::forward;
 
@@ -53,53 +54,7 @@ pub(crate) struct Remote {
     ids: Mutex<Ids>,
 }
 
-#[derive(Default)]
-struct Ids {
-    /// The peer's session id, by this interface's.
-    by_local: BTreeMap<u64, u64>,
-    /// This interface's id, by the peer's.
-    by_peer: BTreeMap<u64, u64>,
-    /// The next id this interface hands out. It starts above every local
-    /// session's, so the two spaces cannot meet.
-    next: u64,
-}
-
 impl Remote {
-    pub(crate) fn new(service: Arc<RemoteAgentService>) -> Self {
-        Self {
-            service,
-            ids: Mutex::new(Ids {
-                next: REMOTE_ID_BASE,
-                ..Ids::default()
-            }),
-        }
-    }
-
-    /// The peer's id for `local`, once one was handed out.
-    fn peer_id(&self, local: AgentSessionId) -> Option<u64> {
-        self.ids.lock().by_local.get(&local.value()).copied()
-    }
-
-    /// The peer's id for the session the interface shows, which every call
-    /// that names a session needs.
-    fn peer_of(&self, session_id: AgentSessionId) -> Result<u64, String> {
-        self.peer_id(session_id)
-            .ok_or_else(|| format!("session {session_id} is not on the peer"))
-    }
-
-    /// This interface's id for `peer`, handing one out the first time.
-    fn local_id(&self, peer: u64) -> AgentSessionId {
-        let mut ids = self.ids.lock();
-        if let Some(local) = ids.by_peer.get(&peer) {
-            return AgentSessionId::new(*local);
-        }
-        let local = ids.next;
-        ids.next += 1;
-        ids.by_local.insert(local, peer);
-        ids.by_peer.insert(peer, local);
-        AgentSessionId::new(local)
-    }
-
     /// Asks the peer to change the session `session` names, and answers with
     /// the session as the peer now has it, under this interface's id. The
     /// peer numbers its sessions its own way, so the id it answers with is
@@ -194,24 +149,32 @@ impl AgentBackend for Remote {
     fn steer_turn(
         &self,
         session_id: AgentSessionId,
-        _turn_id: AgentTurnId,
-        _generation: AgentGeneration,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
         text: String,
         _images: Vec<hanafubuki_agent::DesktopAgentImageInput>,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, (u64, u64)> {
         let peer = self.peer_of(session_id);
-        Box::pin(async move { self.service.steer(peer?, &text).await })
+        let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
+            turn_id: turn_id.to_string(),
+            generation: generation.value(),
+        };
+        Box::pin(async move { self.service.steer_turn(peer?, &text, Some(turn)).await })
     }
 
     fn cancel_turn(
         &self,
         session_id: AgentSessionId,
-        _turn_id: AgentTurnId,
-        _generation: AgentGeneration,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
     ) -> BackendFuture<'_, ()> {
         let peer = self.peer_of(session_id);
-        Box::pin(async move { self.service.cancel(peer?).await })
+        let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
+            turn_id: turn_id.to_string(),
+            generation: generation.value(),
+        };
+        Box::pin(async move { self.service.cancel_turn(peer?, Some(turn)).await })
     }
 
     fn plugin_status(&self) -> BackendFuture<'_, serde_json::Value> {

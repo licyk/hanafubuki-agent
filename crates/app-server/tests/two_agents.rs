@@ -37,6 +37,10 @@ async fn served(name: &str, answers: &[&str]) -> Served {
         .iter()
         .map(|text| (assistant_events(text), Duration::ZERO))
         .collect();
+    serve_responses(name, responses).await
+}
+
+async fn serve_responses(name: &str, responses: Vec<(Vec<u8>, Duration)>) -> Served {
     let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
     let (service, _paths, _config) = service_with_host(name, test_host, |_, config| {
         configure_test_provider(config, &model.base_url, None);
@@ -123,6 +127,59 @@ async fn a_fresh_client_can_resume_and_prompt_after_the_first_disconnects() {
     assert!(drive(&second, session, "second")
         .await
         .contains("The answer is B."));
+    second.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_controller_can_steer_and_cancel_the_original_running_turn() {
+    let mut held = hanafubuki_agent::test_support::HOLD.as_bytes().to_vec();
+    held.extend(assistant_events("held"));
+    let server = serve_responses("app-server-takeover", vec![(held, Duration::ZERO)]).await;
+    let first = client(server.address);
+    let second = client(server.address);
+    first.connect().await.unwrap();
+    let session = first.create_session(None, None).await.unwrap();
+    let receipt = first.prompt(session, "wait").await.unwrap();
+    second.connect().await.unwrap();
+    let resumed = second.resume(session).await.unwrap();
+    assert_eq!(
+        resumed["snapshot"]["turn"]["id"].to_string(),
+        receipt.turn_id
+    );
+    assert_eq!(
+        resumed["snapshot"]["turn"]["generation"],
+        receipt.generation
+    );
+    assert!(first
+        .cancel(session)
+        .await
+        .unwrap_err()
+        .contains("does not drive"));
+    first.disconnect();
+    let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
+        turn_id: receipt.turn_id,
+        generation: receipt.generation,
+    };
+    let stale = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
+        generation: turn.generation + 1,
+        ..turn.clone()
+    };
+    assert!(second.cancel_turn(session, Some(stale)).await.is_err());
+    second
+        .steer_turn(session, "continue", Some(turn.clone()))
+        .await
+        .unwrap();
+    second.cancel_turn(session, Some(turn)).await.unwrap();
+    assert!(server
+        .service
+        .snapshot(hanafubuki_agent::AgentSessionId::new(session))
+        .unwrap()
+        .turn
+        .unwrap()
+        .phase
+        .is_terminal());
     second.disconnect();
     server.listening.stop();
     shutdown_service(server.service).await;

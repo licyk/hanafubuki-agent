@@ -29,7 +29,6 @@ pub struct EventForwarder {
     /// that reconnects and takes the session over is where the rest of the
     /// turn belongs.
     routes: Arc<super::Routes>,
-    sessions: Arc<super::Sessions>,
     pending: Arc<super::Pending>,
     capabilities: Arc<Mutex<ClientCapabilities>>,
     /// What settles an approval or a question the client will not answer.
@@ -41,14 +40,12 @@ pub struct EventForwarder {
 impl EventForwarder {
     pub fn new(
         routes: Arc<super::Routes>,
-        sessions: Arc<super::Sessions>,
         pending: Arc<super::Pending>,
         capabilities: Arc<Mutex<ClientCapabilities>>,
         agent: Arc<hanafubuki_agent::AgentApplicationService>,
     ) -> Arc<Self> {
         Arc::new(Self {
             routes,
-            sessions,
             pending,
             capabilities,
             agent,
@@ -99,9 +96,6 @@ impl AgentEventSink for EventForwarder {
         // history store keeps the event, and whoever takes the session over is
         // handed it by `session/resume`.
         let Some(outbound) = self.outbound_of(session_id) else {
-            if ended {
-                self.sessions.idle(session_id);
-            }
             return;
         };
         match params.map(|params| Frame::notification(METHOD_SESSION_EVENT, Some(params))) {
@@ -118,7 +112,6 @@ impl AgentEventSink for EventForwarder {
             }
         }
         if ended {
-            self.sessions.idle(session_id);
             let status = SessionStatusParams {
                 session_id,
                 status: SessionStatus::Idle,

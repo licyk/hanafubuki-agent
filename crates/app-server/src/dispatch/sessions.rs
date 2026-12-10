@@ -196,6 +196,7 @@ impl AppServer {
     /// Renames the session, as `/rename` does on this machine.
     pub(super) fn session_rename(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let request: hanafubuki_agent::AgentSessionTitleRenameRequest = decode(params)?;
+        self.known(request.session_id.value())?;
         let summary = self
             .agent
             .rename_session(request, &Discard)
