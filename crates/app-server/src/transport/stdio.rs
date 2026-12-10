@@ -10,6 +10,7 @@ use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::Carrier;
+use hanafubuki_agent_app_server_protocol::method::METHOD_SERVER_SHUTDOWN;
 
 /// A carrier over this process's standard streams.
 pub fn carrier() -> Carrier {
@@ -54,6 +55,9 @@ pub fn carrier() -> Carrier {
                         .flush()
                         .await
                         .map_err(|error| format!("stdout could not be flushed: {error}"))?;
+                        if frame.method_name() == Some(METHOD_SERVER_SHUTDOWN) {
+                            return Ok(());
+                        }
                 }
             }
         }

@@ -478,6 +478,7 @@ async fn anonymous_connections_cannot_administer_the_instance() {
     let anonymous = client(listener.address);
     anonymous.connect().await.unwrap();
     for method in [
+        METHOD_SHUTDOWN,
         METHOD_SETTINGS_ACTION,
         METHOD_SETTINGS_SECRET,
         METHOD_MAINTENANCE,

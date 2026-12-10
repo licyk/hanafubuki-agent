@@ -714,7 +714,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         }
     }
     let stderr = server.stderr.take().unwrap();
-    let server = Server(server);
+    let mut server = Server(server);
     let endpoint = std::io::BufReader::new(stderr)
         .lines()
         .map(Result::unwrap)
@@ -735,15 +735,6 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         client.path(),
     );
     first.wait_for("Done.");
-    let server_workspace = host.root.path().join("project/remote-work");
-    std::fs::create_dir(&server_workspace).unwrap();
-    first.submit("/cd remote-work");
-    first.wait_for("Working directory changed to");
-    first.submit("/export transcript.md");
-    first.wait_for("Saved the conversation to");
-    let exported = std::fs::read_to_string(server_workspace.join("transcript.md")).unwrap();
-    assert!(exported.contains("Done."));
-    assert!(!client.path().join("transcript.md").exists());
     first.submit("/quit");
     assert_eq!(first.exit_code(), 0);
     assert!(first.written().contains("--connect 'ws://"));
@@ -767,10 +758,37 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     resumed.wait_for("Updates and diagnostics");
     resumed.send("\x1b");
     resumed.wait_for("Done.");
+    let server_workspace = host.root.path().join("project/remote-work");
+    std::fs::create_dir(&server_workspace).unwrap();
+    resumed.submit("/cd remote-work");
+    resumed.wait_for("Working directory changed to");
+    resumed.submit("/export transcript.md");
+    resumed.wait_for("Saved the conversation to");
+    let exported = std::fs::read_to_string(server_workspace.join("transcript.md")).unwrap();
+    assert!(exported.contains("Done."));
+    assert!(!client.path().join("transcript.md").exists());
     resumed.submit("/quit");
     assert_eq!(resumed.exit_code(), 0);
     for path in [".lock", "history", "tui-state.json"] {
         assert!(!client.path().join(path).exists(), "{path}");
     }
-    drop(server);
+    host._model_runtime.block_on(async {
+        use hanafubuki_agent_app_server_client::{RemoteAgentService, RemoteConfig};
+        let admin = RemoteAgentService::rejecting(
+            RemoteConfig {
+                url: endpoint,
+                token: Some("peer-test-token".into()),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        admin.connect().await.unwrap();
+        admin.shutdown().await.unwrap();
+    });
+    let deadline = Instant::now() + DEADLINE;
+    while server.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "server did not finish draining");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(server.0.wait().unwrap().success());
 }

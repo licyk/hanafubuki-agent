@@ -172,7 +172,17 @@ impl AppServer {
                 break;
             }
         }
-        carrier_task.abort();
+        if self.stop {
+            if let Some(outbound) = &self.outbound {
+                let _ = outbound.send(Frame::notification(method::METHOD_SERVER_SHUTDOWN, None));
+            }
+            let _ = carrier_task.await;
+            if let Some(signal) = &self.shutdown {
+                signal.notify();
+            }
+        } else {
+            carrier_task.abort();
+        }
         // The connection is over: its sessions have nobody to send to until a
         // reconnecting client takes them back over.
         self.routes.release(self.connection);
@@ -511,12 +521,6 @@ impl AppServer {
 
     fn shutdown(&mut self) -> Result<Value, RpcError> {
         self.stop = true;
-        // A process that serves many connections has to be told as a whole
-        // that it is ending: `stop` alone ends this connection, and the next
-        // one would be served as if nothing happened.
-        if let Some(signal) = self.shutdown.as_ref() {
-            signal.notify();
-        }
         Ok(Value::Object(serde_json::Map::new()))
     }
 
@@ -584,7 +588,8 @@ fn requires_management(name: &str) -> bool {
     use method::*;
     matches!(
         name,
-        METHOD_SETTINGS_SECRET
+        METHOD_SHUTDOWN
+            | METHOD_SETTINGS_SECRET
             | METHOD_MANAGEMENT_APPLY
             | METHOD_MAINTENANCE
             | METHOD_SETTINGS_ACTION

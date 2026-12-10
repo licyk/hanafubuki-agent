@@ -18,6 +18,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::Carrier;
+use hanafubuki_agent_app_server_protocol::method::METHOD_SERVER_SHUTDOWN;
 
 /// The most bytes one frame may hold. A frame larger than this is a peer
 /// this repository cannot serve, and refusing it bounds what one connection
@@ -153,6 +154,9 @@ where
                             return Err("a frame was larger than the server sends".to_string());
                         }
                         if sink.send(Message::Text(line.into())).await.is_err() {
+                            return Ok(());
+                        }
+                        if frame.method_name() == Some(METHOD_SERVER_SHUTDOWN) {
                             return Ok(());
                         }
                     }

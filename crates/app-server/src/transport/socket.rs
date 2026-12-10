@@ -15,6 +15,7 @@ use hanafubuki_agent_local_socket::UnixListener;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::Carrier;
+use hanafubuki_agent_app_server_protocol::method::METHOD_SERVER_SHUTDOWN;
 
 /// A running listener: it accepts connections until the future it returns
 /// with is dropped.
@@ -192,6 +193,9 @@ where
                         sink.flush()
                             .await
                             .map_err(|error| format!("the socket could not be flushed: {error}"))?;
+                        if frame.method_name() == Some(METHOD_SERVER_SHUTDOWN) {
+                            return Ok(());
+                        }
                     }
                     else => return Ok(()),
                 }

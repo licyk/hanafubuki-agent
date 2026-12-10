@@ -23,6 +23,7 @@ pub struct Carrier {
     /// it, and the server stops.
     pub outbound: tokio::sync::mpsc::UnboundedSender<Frame>,
     /// The work the carrier needs done beside the frames: reading the
-    /// socket, and writing what the server hands it.
+    /// socket, and writing what the server hands it. Complete after flushing
+    /// the final server.shutdown notification. In-memory channels are already flushed.
     pub running: Pin<Box<dyn Future<Output = Result<(), String>> + Send>>,
 }

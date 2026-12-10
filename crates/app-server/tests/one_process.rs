@@ -78,7 +78,7 @@ async fn a_client_over_channels_reaches_the_agent_in_this_process() {
             management: true,
             inbound: carrier_inbound,
             outbound: carrier_outbound,
-            running: Box::pin(std::future::pending()),
+            running: Box::pin(std::future::ready(Ok(()))),
         };
         let _ = server.serve(carrier).await;
     });

@@ -109,8 +109,12 @@ async fn websocket(
         max_connections: args.max_connections,
     };
     let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let stopping = hanafubuki_agent_app_server::ShutdownSignal::new();
+    let shutdown = stopping.clone();
+    let draining = service.clone();
     let listing = listen(listening_options, move |carrier| {
         let service = service.clone();
+        let shutdown = shutdown.clone();
         // The routes belong to the process, not to a connection: a turn
         // outlives the connection that started it, so a client that reconnects
         // and takes a session over is where the rest of that turn goes.
@@ -119,16 +123,17 @@ async fn websocket(
         let maintenance = maintenance.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
-            let mut server = AppServer::over(service, options(), routes, connection)
-                .with_maintenance(maintenance)
-                .with_instance_id(instance);
+            let mut server =
+                AppServer::over_process(service, options(), routes, connection, Some(shutdown))
+                    .with_maintenance(maintenance)
+                    .with_instance_id(instance);
             server.serve(carrier).await
         }
     })
     .await?;
     eprintln!("app-server listening on ws://{}", listing.address);
-    // The listener runs until the process stops; a signal ends it there.
-    std::future::pending::<()>().await;
+    drain(&stopping, &draining).await;
+    listing.stop();
     Ok(())
 }
 
@@ -184,9 +189,6 @@ async fn socket(
     .await?;
     eprintln!("app-server listening on {}", listening.path.display());
     let bound = listening.path.clone();
-    // A daemon asked to end itself when nothing is happening waits for both
-    // an empty machine and no connection; anything else — a signal, or a
-    // `shutdown` over the socket — ends it at once.
     let settings = idle_settings(&idle_agent).await?;
     let idle_connections = listening.standing.clone();
     // A `shutdown` over the socket asks the process to end, but a turn that is
@@ -199,16 +201,8 @@ async fn socket(
     // ends the process, and the clock is pinned so `select!` polls it rather
     // than consuming it.
     let mut idle = idle.map(Box::pin);
-    let stop_requested = Box::pin(stopping.wait());
     tokio::select! {
-                _ = stop_requested => {
-                    // Wait for the work, not for a deadline: a long turn is
-                    // normal, and killing it here would make `stop` a thing
-                    // an operator learns to avoid.
-                    while stopping.admitting_work() || draining_agent.has_active_work() {
-                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                    }
-                }
+        _ = drain(&stopping, &draining_agent) => {}
         _ = async {
             match idle.as_mut() {
                 Some(idle) => idle.await,
@@ -223,6 +217,16 @@ async fn socket(
     let _ = std::fs::remove_file(&bound);
     listening.stop();
     Ok(())
+}
+
+async fn drain(
+    signal: &hanafubuki_agent_app_server::ShutdownSignal,
+    agent: &AgentApplicationService,
+) {
+    signal.wait().await;
+    while signal.admitting_work() || agent.has_active_work() {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
 }
 
 /// The `[appServer]` settings, as the Agent's configuration resolved them.

@@ -22,7 +22,7 @@ pub fn carrier() -> MemoryPeer {
     let (to_server_tx, to_server) = tokio::sync::mpsc::unbounded_channel();
     let (from_server, from_server_rx) = tokio::sync::mpsc::unbounded_channel();
     let running: Pin<Box<dyn Future<Output = Result<(), String>> + Send>> =
-        Box::pin(std::future::pending::<Result<(), String>>());
+        Box::pin(std::future::ready(Ok(())));
     MemoryPeer {
         carrier: Carrier {
             management: true,
