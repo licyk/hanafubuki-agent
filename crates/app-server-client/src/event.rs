@@ -72,6 +72,7 @@ pub struct PromptReceipt {
 /// What the peer said it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerInfo {
+    pub instance: Option<hanafubuki_agent_app_server_protocol::payload::ServerInstance>,
     pub name: String,
     pub version: String,
 }

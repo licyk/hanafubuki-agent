@@ -5,7 +5,7 @@
 //! "start, connect, one question, stop" walk that a host does — without the
 //! process management, which `daemon`'s own commands cover.
 
-use hanafubuki_agent_app_server::transport::socket::{default_socket_path, listen};
+use hanafubuki_agent_app_server::transport::socket::{instance_socket_path, listen};
 use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
 use hanafubuki_agent_app_server_protocol::frame::Frame;
 use hanafubuki_agent_app_server_protocol::RequestId;
@@ -137,12 +137,8 @@ async fn a_stale_socket_path_is_rebound() {
 /// The default path is under the runtime directory a session owns.
 #[test]
 fn the_default_path_is_a_named_socket_under_the_runtime_directory() {
-    let path = default_socket_path();
-    assert!(
-        path.ends_with("hanafubuki-agent/app-server.sock"),
-        "{}",
-        path.display()
-    );
+    let path = instance_socket_path("aabbcc").unwrap();
+    assert!(path.ends_with("aabbcc.sock"), "{}", path.display());
 }
 
 /// That default is nested inside a runtime directory a fresh login has not made
@@ -170,4 +166,25 @@ async fn a_nested_socket_directory_is_made_private_with_its_ancestors() {
     }
     listening.stop();
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn another_listener_cannot_replace_the_live_rendezvous() {
+    let dir = std::env::temp_dir().join(format!("hasock{}", std::process::id()));
+    let path = dir.join("agent.sock");
+    let first = listen(path.clone(), serve_initialize).await.unwrap();
+    assert!(listen(path.clone(), serve_initialize).await.is_err());
+    let mut stream = hanafubuki_agent_local_socket::UnixStream::connect(&path)
+        .await
+        .unwrap();
+    stream
+        .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n")
+        .await
+        .unwrap();
+    let mut response = [0u8; 512];
+    let n = stream.read(&mut response).await.unwrap();
+    assert!(String::from_utf8_lossy(&response[..n]).contains("serverInfo"));
+    drop(stream);
+    first.stop();
+    let _ = std::fs::remove_dir_all(dir);
 }

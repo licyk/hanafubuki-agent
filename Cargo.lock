@@ -2192,6 +2192,7 @@ dependencies = [
  "hanafubuki-agent-tui",
  "hanafubuki-agent-update",
  "hanafubuki-agent-websocket-auth",
+ "libc",
  "log",
  "notify",
  "portable-pty",
@@ -2201,6 +2202,7 @@ dependencies = [
  "tokio",
  "toml",
  "vt100",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2225,6 +2227,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "serde",
  "serde_json",
+ "sha2 0.11.2",
  "tempfile",
  "toml",
  "toml_edit",

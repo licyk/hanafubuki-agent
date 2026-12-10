@@ -285,6 +285,7 @@ async fn initialize(
     let initialized: InitializeResult = serde_json::from_value(result)
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
     Ok(ServerInfo {
+        instance: initialized.instance,
         name: initialized.server_info.name,
         version: initialized.server_info.version,
     })

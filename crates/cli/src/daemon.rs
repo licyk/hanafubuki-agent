@@ -28,181 +28,267 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(), Failure> {
+    let dirs = crate::agent::dirs(global)?;
+    let id = dirs.instance_id().map_err(Failure::new)?;
+    let path = socket::instance_socket_path(&id).map_err(Failure::new)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| Failure::new(format!("the runtime: {error}")))?;
+        .map_err(|e| Failure::new(e.to_string()))?;
     runtime
-        .block_on(async move {
+        .block_on(async {
+            let instance = Instance { id, path };
             match args.command {
-                DaemonCommand::Start => start(global).await,
-                DaemonCommand::Stop => stop().await,
-                DaemonCommand::Restart => {
-                    stop().await?;
-                    start(global).await
+                DaemonCommand::Status => instance.status().await,
+                command => {
+                    let _lock = instance.launch_lock().await?;
+                    if matches!(command, DaemonCommand::Stop | DaemonCommand::Restart) {
+                        instance.stop().await?;
+                    }
+                    if matches!(command, DaemonCommand::Start | DaemonCommand::Restart) {
+                        instance.start(global).await?;
+                    }
+                    Ok(())
                 }
-                DaemonCommand::Status => status().await,
             }
         })
         .map_err(Failure::new)
 }
 
-/// The path the daemon listens on.
-pub(crate) fn socket_path() -> PathBuf {
-    socket::default_socket_path()
+struct Instance {
+    id: String,
+    path: PathBuf,
 }
 
-async fn start(global: &crate::cli::GlobalArgs) -> Result<(), String> {
-    if let Some(server) = probe().await {
-        println!(
-            "the daemon is already running at {} ({} {})",
-            socket_path().display(),
-            server.name,
-            server.version
-        );
-        return Ok(());
+impl Instance {
+    async fn launch_lock(&self) -> Result<std::fs::File, String> {
+        #[cfg(unix)]
+        hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory()
+            .map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        {
+            let parent = self.path.parent().ok_or("missing daemon directory")?;
+            hanafubuki_agent_local_socket::prepare_private_socket_directory(parent)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("start.lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        Ok(lock)
     }
-    let path = socket_path();
-    let executable = std::env::current_exe()
-        .map_err(|error| format!("this executable's path could not be read: {error}"))?;
-    let mut child = tokio::process::Command::new(&executable);
-    // A global flag comes before the subcommand, as it does on any command
-    // line; the daemon then serves the same data this command does, since a
-    // different data directory would be a different Agent's sessions.
-    if let Some(data_dir) = &global.data_dir {
-        child.arg("--data-dir").arg(data_dir);
-    }
-    child
-        .arg("app-server")
-        .arg("--transport")
-        .arg("socket")
-        .arg("--socket-path")
-        .arg(&path)
-        // The daemon outlives this command: nothing it writes reaches the
-        // terminal the command was run from.
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(log_path())
-                .map(std::process::Stdio::from)
-                .unwrap_or_else(|_| std::process::Stdio::null()),
-        );
-    let spawned = child
-        .spawn()
-        .map_err(|error| format!("the daemon could not be started: {error}"))?;
-    // Dropping the child hands it to the system: the daemon is not this
-    // command's to wait for or to kill.
-    drop(spawned);
-    let deadline = tokio::time::Instant::now() + START_TIMEOUT;
-    loop {
-        if let Some(server) = probe().await {
+
+    async fn start(&self, global: &crate::cli::GlobalArgs) -> Result<(), String> {
+        #[cfg(windows)]
+        hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
+        if let Some((_, info)) = self.connect().await? {
             println!(
-                "the daemon is listening at {} ({} {})",
-                path.display(),
-                server.name,
-                server.version
+                "the daemon is already running at {} (pid {})",
+                self.path.display(),
+                info.pid
             );
             return Ok(());
         }
-        if tokio::time::Instant::now() >= deadline {
+        let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = tokio::process::Command::new(executable);
+        if let Some(dir) = &global.data_dir {
+            command.arg("--data-dir").arg(dir);
+        }
+        if let Some(profile) = &global.profile {
+            command.arg("--profile").arg(profile);
+        }
+        for setting in &global.overrides {
+            command.arg("--config").arg(setting);
+        }
+        if let Some(level) = global.log_level {
+            command
+                .arg("--log-level")
+                .arg(format!("{level:?}").to_lowercase());
+        }
+        if let Some(mode) = global.permission_mode {
+            use clap::ValueEnum;
+            command
+                .arg("--permission-mode")
+                .arg(mode.to_possible_value().unwrap().get_name());
+        }
+        if let Some(dir) = &global.cd {
+            command.arg("--cd").arg(dir);
+        }
+        for dir in &global.add_dirs {
+            command.arg("--add-dir").arg(dir);
+        }
+        if let Some(file) = &global.instructions_file {
+            command.arg("--instructions-file").arg(file);
+        }
+        if global.safe_mode {
+            command.arg("--safe-mode");
+        }
+        let log_path = self.path.with_extension("log");
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .map_err(|e| format!("daemon log {}: {e}", log_path.display()))?;
+        command
+            .arg("app-server")
+            .arg("--transport")
+            .arg("socket")
+            .arg("--socket-path")
+            .arg(&self.path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(log);
+        detach(&mut command);
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("could not start daemon: {e}"))?;
+        let deadline = tokio::time::Instant::now() + START_TIMEOUT;
+        loop {
+            if let Some((_, info)) = self.connect().await? {
+                println!(
+                    "the daemon is listening at {} (pid {})",
+                    self.path.display(),
+                    info.pid
+                );
+                return Ok(());
+            }
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                return Err(format!(
+                    "daemon exited with {status}; see {}",
+                    log_path.display()
+                ));
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(format!(
+                    "daemon startup timed out at {}; see {}",
+                    self.path.display(),
+                    log_path.display()
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn stop(&self) -> Result<(), String> {
+        let Some((mut stream, _)) = self.connect().await? else {
+            println!("no daemon is running at {}", self.path.display());
+            return Ok(());
+        };
+        let frame = Frame::request(
+            RequestId::Number(2),
+            "shutdown",
+            Some(serde_json::json!({})),
+        );
+        send(&mut stream, frame).await?;
+        // The process may close this connection before its final frame is flushed.
+        drop(stream);
+        // The socket binding is held until drain completes.
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(self.path.with_added_extension("lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        println!("the daemon at {} stopped", self.path.display());
+        Ok(())
+    }
+
+    async fn status(&self) -> Result<(), String> {
+        match self.connect().await? {
+            Some((_, info)) => println!(
+                "the daemon is listening at {} (pid {})",
+                self.path.display(),
+                info.pid
+            ),
+            None => println!("no daemon is running at {}", self.path.display()),
+        }
+        Ok(())
+    }
+
+    async fn connect(
+        &self,
+    ) -> Result<
+        Option<(
+            UnixStream,
+            hanafubuki_agent_app_server_protocol::payload::ServerInstance,
+        )>,
+        String,
+    > {
+        use hanafubuki_agent_app_server_protocol::{
+            error::PROTOCOL_VERSION, payload::InitializeResult,
+        };
+        use std::io::ErrorKind;
+        let mut stream =
+            match tokio::time::timeout(PROBE_TIMEOUT, UnixStream::connect_private(&self.path))
+                .await
+                .map_err(|_| "daemon connection timed out")?
+            {
+                Ok(stream) => stream,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        ErrorKind::NotFound | ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    return Ok(None)
+                }
+                Err(error) => {
+                    return Err(format!("daemon socket {}: {error}", self.path.display()))
+                }
+            };
+        let frame = Frame::request(
+            RequestId::Number(1),
+            "initialize",
+            Some(serde_json::json!({"protocolVersion":PROTOCOL_VERSION})),
+        );
+        send(&mut stream, frame).await?;
+        let answer: InitializeResult =
+            serde_json::from_value(read_one(&mut stream, PROBE_TIMEOUT).await?)
+                .map_err(|e| e.to_string())?;
+        let info = answer
+            .instance
+            .ok_or("the daemon did not identify its instance")?;
+        if answer.protocol_version != PROTOCOL_VERSION || info.id != self.id {
             return Err(format!(
-                "the daemon did not answer at {} within {}s; its log is {}",
-                path.display(),
-                START_TIMEOUT.as_secs(),
-                log_path().display()
+                "unexpected daemon instance or protocol at {}",
+                self.path.display()
             ));
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        Ok(Some((stream, info)))
     }
 }
 
-async fn stop() -> Result<(), String> {
-    let path = socket_path();
-    let Some(mut stream) = connect(&path).await else {
-        println!("no daemon is running at {}", path.display());
-        return Ok(());
-    };
-    // `shutdown` is the peer's own close: it stops serving and lets a turn in
-    // flight finish rather than being killed mid-step.
-    let request = Frame::request(
-        RequestId::Number(1),
-        "shutdown",
-        Some(serde_json::json!({})),
-    );
-    let line = request
-        .to_line()
-        .map_err(|error| format!("the request could not be written: {error}"))?;
-    let _ = stream.write_all(line.as_bytes()).await;
-    let _ = stream.flush().await;
-    let _ = read_one(&mut stream, PROBE_TIMEOUT).await;
-    // The server closes the socket as it goes; waiting for that is what makes
-    // `stop` mean stopped rather than asked.
-    let deadline = tokio::time::Instant::now() + PROBE_TIMEOUT;
-    while tokio::time::Instant::now() < deadline {
-        if connect(&path).await.is_none() {
-            println!("the daemon at {} stopped", path.display());
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    Err(format!(
-        "the daemon at {} did not stop within {}s",
-        path.display(),
-        PROBE_TIMEOUT.as_secs()
-    ))
-}
-
-async fn status() -> Result<(), String> {
-    let path = socket_path();
-    match probe().await {
-        Some(server) => {
-            println!(
-                "the daemon is listening at {} ({} {})",
-                path.display(),
-                server.name,
-                server.version
-            );
-            Ok(())
-        }
-        None => {
-            println!("no daemon is running at {}", path.display());
-            Ok(())
-        }
-    }
-}
-
-/// What the daemon says it is, when one answers.
-struct Server {
-    name: String,
-    version: String,
-}
-
-async fn probe() -> Option<Server> {
-    let mut stream = connect(&socket_path()).await?;
-    let request = Frame::request(
-        RequestId::Number(1),
-        "initialize",
-        Some(serde_json::json!({ "cwd": ".", "protocolVersion": 1 })),
-    );
-    let line = request.to_line().ok()?;
-    stream.write_all(line.as_bytes()).await.ok()?;
-    stream.flush().await.ok()?;
-    let answer = read_one(&mut stream, PROBE_TIMEOUT).await.ok()?;
-    let info = answer.get("serverInfo")?;
-    Some(Server {
-        name: info.get("name")?.as_str()?.to_string(),
-        version: info.get("version")?.as_str()?.to_string(),
-    })
-}
-
-async fn connect(path: &std::path::Path) -> Option<UnixStream> {
-    tokio::time::timeout(PROBE_TIMEOUT, UnixStream::connect(path))
+async fn send(stream: &mut UnixStream, frame: Frame) -> Result<(), String> {
+    let line = frame.to_line().map_err(|e| e.to_string())?;
+    stream
+        .write_all(line.as_bytes())
         .await
-        .ok()?
-        .ok()
+        .map_err(|e| e.to_string())?;
+    stream.flush().await.map_err(|e| e.to_string())
+}
+
+#[cfg(unix)]
+fn detach(command: &mut tokio::process::Command) {
+    // setsid is async-signal-safe and removes the controlling terminal before exec.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        });
+    }
+}
+#[cfg(windows)]
+fn detach(command: &mut tokio::process::Command) {
+    use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
+    command.creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
 }
 
 /// One answer frame's `result`, from the first message that decodes.
@@ -226,9 +312,4 @@ async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_js
             return Err("the daemon did not answer".to_string());
         }
     }
-}
-
-/// Where a daemon's own output goes, beside its socket's data.
-fn log_path() -> PathBuf {
-    socket_path().with_extension("log")
 }

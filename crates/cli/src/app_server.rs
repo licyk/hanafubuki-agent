@@ -27,6 +27,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
         ..Default::default()
     };
     let standalone = Standalone::open(global, host)?;
+    let instance = standalone.dirs.instance_id().map_err(Failure::new)?;
     let result = standalone.start().and_then(|agent| {
         block_on(&agent, |agent| async move {
             let service = agent.service();
@@ -38,12 +39,15 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                         serve(
                             service,
                             routes,
+                            instance,
                             hanafubuki_agent_app_server::transport::stdio::carrier(),
                         )
                         .await
                     }
-                    AppServerTransport::Websocket => websocket(service, routes, args).await,
-                    AppServerTransport::Socket => socket(service, routes, args).await,
+                    AppServerTransport::Websocket => {
+                        websocket(service, routes, instance, args).await
+                    }
+                    AppServerTransport::Socket => socket(service, routes, instance, args).await,
                 }
             };
             tokio::select! {
@@ -60,9 +64,10 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
 async fn serve(
     service: Arc<AgentApplicationService>,
     routes: Arc<Routes>,
+    instance: String,
     carrier: Carrier,
 ) -> Result<(), String> {
-    let mut server = AppServer::over(service, options(), routes, 1);
+    let mut server = AppServer::over(service, options(), routes, 1).with_instance_id(instance);
     server.serve(carrier).await
 }
 
@@ -71,6 +76,7 @@ async fn serve(
 async fn websocket(
     service: Arc<AgentApplicationService>,
     routes: Arc<Routes>,
+    instance: String,
     args: AppServerArgs,
 ) -> Result<(), String> {
     let policy = credential(&args)?;
@@ -96,9 +102,11 @@ async fn websocket(
         // outlives the connection that started it, so a client that reconnects
         // and takes a session over is where the rest of that turn goes.
         let routes = routes.clone();
+        let instance = instance.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
-            let mut server = AppServer::over(service, options(), routes, connection);
+            let mut server =
+                AppServer::over(service, options(), routes, connection).with_instance_id(instance);
             server.serve(carrier).await
         }
     })
@@ -115,15 +123,21 @@ async fn websocket(
 async fn socket(
     service: Arc<AgentApplicationService>,
     routes: Arc<Routes>,
+    instance: String,
     args: AppServerArgs,
 ) -> Result<(), String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
     let idle_agent = service.clone();
-    let path = args
-        .socket_path
-        .clone()
-        .unwrap_or_else(crate::daemon::socket_path);
+    let path = match args.socket_path {
+        Some(path) => path,
+        None => {
+            #[cfg(unix)]
+            hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory()
+                .map_err(|e| e.to_string())?;
+            hanafubuki_agent_app_server::transport::socket::instance_socket_path(&instance)?
+        }
+    };
     let connections = Arc::new(std::sync::atomic::AtomicU64::new(0));
     // A host that asks the daemon to stop ends the process, not only its own
     // connection: the next connection would otherwise be served as if
@@ -136,11 +150,13 @@ async fn socket(
         // that started it, so a host that reconnects and takes a session over
         // is where the rest of that turn goes.
         let routes = routes.clone();
+        let instance = instance.clone();
         let shutdown = shutdown.clone();
         let connection = connections.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         async move {
             let mut server =
-                AppServer::over_process(service, options(), routes, connection, Some(shutdown));
+                AppServer::over_process(service, options(), routes, connection, Some(shutdown))
+                    .with_instance_id(instance);
             server.serve(carrier).await
         }
     })
@@ -181,10 +197,10 @@ async fn socket(
             }
         } => log_idle_exit(),
     }
-    listening.stop();
     // The rendezvous path is a socket, not a record: a daemon that is gone
     // leaves nothing behind for the next one to trip over.
     let _ = std::fs::remove_file(&bound);
+    listening.stop();
     Ok(())
 }
 

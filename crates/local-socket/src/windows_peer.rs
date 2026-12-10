@@ -66,11 +66,9 @@ pub(super) fn ensure_non_elevated_peer(socket: RawSocket) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     let _token = unsafe { OwnedHandle::from_raw_handle(token) };
-    let mut current_token = ptr::null_mut();
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut current_token) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let _current_token = unsafe { OwnedHandle::from_raw_handle(current_token) };
+    use std::os::windows::io::AsRawHandle;
+    let current = current_token()?;
+    let current_token = current.as_raw_handle();
     let current_user = crate::windows_security::token_user(current_token)?;
     let peer_user = crate::windows_security::token_user(token)?;
     let same_user = unsafe {
@@ -79,27 +77,50 @@ pub(super) fn ensure_non_elevated_peer(socket: RawSocket) -> io::Result<()> {
             (*(peer_user.as_ptr().cast::<TOKEN_USER>())).User.Sid,
         ) != 0
     };
-    // Implicit reuse must not change either side's elevation context.
-    for token in [current_token, token] {
-        let mut elevation: TOKEN_ELEVATION = unsafe { std::mem::zeroed() };
-        if unsafe {
-            GetTokenInformation(
-                token,
-                TokenElevation,
-                ptr::addr_of_mut!(elevation).cast(),
-                std::mem::size_of_val(&elevation) as u32,
-                &mut returned,
-            )
-        } == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        if !same_user || elevation.TokenIsElevated != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "implicit daemon connection requires non-elevated current-user tokens",
-            ));
-        }
+    if !same_user {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "daemon socket belongs to another Windows user",
+        ));
+    }
+    check_elevation(current_token)?;
+    check_elevation(token)
+}
+
+fn current_token() -> io::Result<OwnedHandle> {
+    let mut token = ptr::null_mut();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(unsafe { OwnedHandle::from_raw_handle(token) })
+}
+
+/// Checks that a daemon started by this client can pass implicit peer authentication.
+pub fn ensure_daemon_launcher() -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    check_elevation(current_token()?.as_raw_handle())
+}
+
+fn check_elevation(token: windows_sys::Win32::Foundation::HANDLE) -> io::Result<()> {
+    let mut elevation: TOKEN_ELEVATION = unsafe { std::mem::zeroed() };
+    let mut returned = 0;
+    if unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            ptr::addr_of_mut!(elevation).cast(),
+            std::mem::size_of_val(&elevation) as u32,
+            &mut returned,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if elevation.TokenIsElevated != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "implicit daemon connection requires non-elevated current-user tokens",
+        ));
     }
     Ok(())
 }

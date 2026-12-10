@@ -25,6 +25,7 @@ pub struct Listening {
     /// idle asks this, so it has to fall as a connection ends.
     pub standing: Standing,
     accepting: tokio::task::JoinHandle<()>,
+    _binding: std::fs::File,
 }
 
 /// How many connections stand right now, shared between the listener, which
@@ -62,6 +63,20 @@ where
                 )
             })?;
     }
+    // Hold the rendezvous across stale-file cleanup and the full listener lifetime.
+    let binding = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_added_extension("lock"))
+        .map_err(|e| e.to_string())?;
+    binding.try_lock().map_err(|e| {
+        format!(
+            "the socket {} is already reserved or inaccessible: {e}",
+            path.display()
+        )
+    })?;
     if hanafubuki_agent_local_socket::is_stale_socket_path(&path)
         .await
         .unwrap_or(false)
@@ -115,6 +130,7 @@ where
         path,
         standing,
         accepting,
+        _binding: binding,
     })
 }
 
@@ -190,9 +206,12 @@ where
 }
 
 /// Where a running daemon's socket lives when the caller names nowhere.
-pub fn default_socket_path() -> PathBuf {
-    let root = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    root.join("hanafubuki-agent").join("app-server.sock")
+pub fn instance_socket_path(instance: &str) -> Result<PathBuf, String> {
+    let name = format!("{}.sock", instance.chars().take(20).collect::<String>());
+    #[cfg(unix)]
+    let directory = hanafubuki_agent_local_socket::shared_daemon_socket_directory()
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    let directory = std::env::temp_dir().join("hanafubuki-agent");
+    Ok(directory.join(name))
 }

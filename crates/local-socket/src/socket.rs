@@ -67,6 +67,33 @@ impl UnixStream {
         self.inner.ensure_non_elevated_peer()
     }
 
+    /// Connects to an implicitly discovered daemon owned by this user.
+    pub async fn connect_private(path: &Path) -> IoResult<Self> {
+        #[cfg(windows)]
+        {
+            let (path, _guard) = validate_private_socket_path(path)?;
+            let stream = Self::connect(path).await?;
+            stream.ensure_non_elevated_peer()?;
+            Ok(stream)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let parent = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+            let metadata = tokio::fs::symlink_metadata(parent).await?;
+            if !metadata.is_dir()
+                || metadata.mode() & 0o077 != 0
+                || metadata.uid() != unsafe { libc::geteuid() }
+            {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "daemon socket directory is not private to this user",
+                ));
+            }
+            Self::connect(path).await
+        }
+    }
+
     /// Connects to `socket_path`.
     pub async fn connect(socket_path: impl AsRef<Path>) -> IoResult<Self> {
         crate::platform::connect_stream(socket_path.as_ref())

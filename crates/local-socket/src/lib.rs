@@ -38,6 +38,8 @@ mod tests;
 #[cfg(windows)]
 mod windows_peer;
 #[cfg(windows)]
+pub use windows_peer::ensure_daemon_launcher;
+#[cfg(windows)]
 mod windows_security;
 #[cfg(windows)]
 mod windows_socket_validation;

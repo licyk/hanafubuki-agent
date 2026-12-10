@@ -52,6 +52,7 @@ pub struct AppServerOptions {
 pub struct AppServer {
     agent: Arc<AgentApplicationService>,
     options: AppServerOptions,
+    instance_id: Option<String>,
     uploads: images::Uploads,
     capabilities: ClientCapabilities,
     /// The carrier's sender, set when the connection is served: frames must
@@ -104,6 +105,7 @@ impl AppServer {
         Self {
             agent,
             options,
+            instance_id: None,
             uploads: Default::default(),
             capabilities: ClientCapabilities::default(),
             outbound: None,
@@ -113,6 +115,11 @@ impl AppServer {
             routes,
             connection,
         }
+    }
+
+    pub fn with_instance_id(mut self, id: String) -> Self {
+        self.instance_id = Some(id);
+        self
     }
 
     /// Serves one connection until its carrier stops, the client asks the
@@ -345,6 +352,13 @@ impl AppServer {
         }
         self.capabilities = params.capabilities;
         to_value(InitializeResult {
+            instance: self.instance_id.clone().map(|id| {
+                hanafubuki_agent_app_server_protocol::payload::ServerInstance {
+                    id,
+                    pid: std::process::id(),
+                    platform: std::env::consts::OS.into(),
+                }
+            }),
             server_info: self.options.server.clone(),
             protocol_version: PROTOCOL_VERSION,
         })

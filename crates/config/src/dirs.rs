@@ -18,6 +18,23 @@ pub struct AgentDirs {
 }
 
 impl AgentDirs {
+    /// Stable daemon identity for this configuration and data directory pair.
+    pub fn instance_id(&self) -> Result<String, String> {
+        use sha2::{Digest, Sha256};
+        let mut digest = Sha256::new();
+        for path in [&self.config_dir, &self.data_dir] {
+            let key = directory_key(path)?.digest_bytes();
+            digest.update((key.len() as u64).to_be_bytes());
+            digest.update(key);
+        }
+        use std::fmt::Write;
+        let mut id = String::new();
+        for byte in digest.finalize() {
+            write!(id, "{byte:02x}").expect("writing to a String");
+        }
+        Ok(id)
+    }
+
     /// The directories of this process: [`AGENT_HOME_ENV`] when it is set,
     /// the operating system's otherwise.
     pub fn standalone() -> Result<Self, String> {
@@ -55,6 +72,31 @@ impl AgentDirs {
                 .join(APPLICATION_DIRECTORY),
         })
     }
+}
+
+fn directory_key(
+    path: &std::path::Path,
+) -> Result<hanafubuki_agent_foundation::paths::PathKey, String> {
+    use hanafubuki_agent_foundation::paths::{normalize_path, ResolvedPath};
+    let path = normalize_path(path.to_path_buf())?;
+    for ancestor in path.ancestors() {
+        match ResolvedPath::resolve(ancestor) {
+            Ok(mut resolved) => {
+                for name in path
+                    .strip_prefix(ancestor)
+                    .map_err(|e| e.to_string())?
+                    .iter()
+                {
+                    resolved =
+                        ResolvedPath::resolve_child(&resolved, name).map_err(|e| e.to_string())?;
+                }
+                return Ok(resolved.key().clone());
+            }
+            Err(error) if error.is_not_found() => continue,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err(format!("cannot resolve {}", path.display()))
 }
 
 #[cfg(test)]

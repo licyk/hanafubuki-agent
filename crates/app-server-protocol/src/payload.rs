@@ -45,9 +45,19 @@ pub struct ClientCapabilities {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<ServerInstance>,
     pub server_info: ServerInfo,
     /// The version both sides settled on.
     pub protocol_version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInstance {
+    pub id: String,
+    pub pid: u32,
+    pub platform: String,
 }
 
 /// The server's own name and version.

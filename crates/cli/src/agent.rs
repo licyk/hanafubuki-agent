@@ -136,7 +136,7 @@ where
         .map_err(|error| Failure::new(error.to_string()))
 }
 
-fn dirs(global: &GlobalArgs) -> Result<AgentDirs, Failure> {
+pub(crate) fn dirs(global: &GlobalArgs) -> Result<AgentDirs, Failure> {
     let mut dirs = AgentDirs::standalone().map_err(Failure::new)?;
     if let Some(data_dir) = &global.data_dir {
         dirs.data_dir = std::path::absolute(data_dir)

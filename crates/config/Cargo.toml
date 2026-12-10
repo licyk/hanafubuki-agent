@@ -14,6 +14,7 @@ hanafubuki-agent-packages.workspace = true
 # The operating system's configuration and data directories (AgentDirs).
 dirs = "7"
 log.workspace = true
+sha2.workspace = true
 parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
