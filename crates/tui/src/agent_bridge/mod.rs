@@ -1,15 +1,14 @@
 //! The one adapter between the interface and the Agent (it stands where
 //! Codex's TUI has its `ConversationManager` and `CodexConversation`): it
 //! maps the Agent's turn events onto what the chat widget shows
-//! ([`TurnUpdate`]), and the interface's [`Op`]s onto calls of the facade:
+//! ([`TurnUpdate`]), and the interface's [`Op`]s onto backend requests:
 //! the turn's (here), the slash commands' (`commands`, `sessions`,
 //! `permissions`, `workspace`; `/review`, `/goal`, `/hooks` and
 //! `/subagents` in modules of their own, the side conversation in `side`),
 //! the steering of a running turn (`steering`), the reading of a session's
 //! transcript into what the chat replays and of a finished call's display
 //! (`replay`), and the editing of an earlier message (`edit`); the Agent's
-//! events become updates in `events`. What the person sends while the Agent
-//! works is queued by the chat; the bridge only starts and steers turns.
+//! events become updates in `events`. The connected service admits and tracks queued messages and shell input.
 //!
 //! The interface starts with no session: the first message creates it, or
 //! a command that needs one (`Op::EnsureSession`), and `/new` drops back to

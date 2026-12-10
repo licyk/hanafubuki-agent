@@ -96,7 +96,7 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
         TranscriptMode::Terminal,
     );
     harness.type_and_submit("!");
-    harness.pump_until_screen_shows("Prefix a command with ! to run it locally");
+    harness.pump_until_screen_shows("Prefix a command with ! to run it in the session workspace");
 
     harness.type_and_submit("Take your time.");
     harness.pump_until("the turn to run", |harness| {

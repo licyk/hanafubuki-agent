@@ -5,8 +5,8 @@
 //! the conversation on the alternate screen in a transcript view with
 //! scrolling, selection, search and copying. The transcript's mode is
 //! chosen at launch: owned (Fullscreen) by default, or written into the
-//! terminal's own scrollback (Scrollback). It drives the Agent through the
-//! facade alone (`agent_bridge`). Before the Agent starts, the command line
+//! terminal's own scrollback (Scrollback). Its bridge drives the connected server through
+//! the application protocol. Before opening the terminal, the command line
 //! may show the update prompt (`update_prompt`), from text it words itself.
 
 mod agent_bridge;

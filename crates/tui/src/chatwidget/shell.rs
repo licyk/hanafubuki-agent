@@ -8,7 +8,8 @@ use crate::app_event::{AppEvent, Op};
 use crate::history_cell;
 use crate::user_message::UserMessage;
 
-const USER_SHELL_COMMAND_HELP_TITLE: &str = "Prefix a command with ! to run it locally";
+const USER_SHELL_COMMAND_HELP_TITLE: &str =
+    "Prefix a command with ! to run it in the session workspace";
 const USER_SHELL_COMMAND_HELP_HINT: &str = "Example: !ls";
 const NO_IMAGES: &str = "A `!` command takes no images; remove them first.";
 
