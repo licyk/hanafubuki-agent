@@ -418,7 +418,8 @@ async fn transcript_file_references_resolve_in_the_served_session() {
         .flat_map(|item| &item.files)
         .next()
         .unwrap();
-    assert_eq!(file.path, root.join("notes/source.rs"));
+    let served_root = first.working_directory(id).await.unwrap().unwrap();
+    assert_eq!(file.path, Path::new(&served_root).join("notes/source.rs"));
     assert_eq!(file.location.unwrap().column, Some(2));
     let second = client(server.address);
     second.connect().await.unwrap();

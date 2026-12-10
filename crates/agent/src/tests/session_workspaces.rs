@@ -346,7 +346,10 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     let linked = service
         .resolve_document_link(Some(id), &source, std::path::Path::new("main.txt"))
         .unwrap();
-    assert_eq!(PathKey::of(&linked), PathKey::of(&source));
+    assert_eq!(
+        &PathKey::of(&linked),
+        ResolvedPath::resolve(&source).unwrap().key()
+    );
     assert!(service
         .resolve_document_link(Some(id), &source, &secret.join("credential"))
         .is_err());
