@@ -20,6 +20,7 @@ pub mod images;
 pub mod maintenance;
 pub mod method;
 pub mod payload;
+pub mod settings;
 
 pub use error::RpcError;
 pub use frame::{Frame, RequestId};

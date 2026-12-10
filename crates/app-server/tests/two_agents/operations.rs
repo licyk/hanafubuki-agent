@@ -502,3 +502,41 @@ async fn anonymous_connections_cannot_administer_the_instance() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn registry_and_runtime_preferences_expose_only_client_fields() {
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_PROVIDERS_REGISTRY, METHOD_SETTINGS_VIEW,
+    };
+    let server = serve_configured("redacted-provider", vec![], |config| {
+        config
+            .mutate_providers(1, |r| {
+                r.providers[0].api_token = Some("provider-test-credential".into());
+                r.providers[0].request_headers.push(
+                    hanafubuki_agent::AgentProviderHeaderSettings {
+                        name: "X-Custom".into(),
+                        value: "private-header-content".into(),
+                    },
+                );
+                Ok(())
+            })
+            .unwrap();
+    })
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let registry: serde_json::Value = client
+        .request(METHOD_PROVIDERS_REGISTRY, &())
+        .await
+        .unwrap();
+    let row = &registry["providers"][0];
+    assert_eq!(row["tokenConfigured"], true);
+    assert_eq!(row["requestHeaderNames"][0], "X-Custom");
+    assert!(row.get("apiToken").is_none() && row.get("requestHeaders").is_none());
+    assert!(!registry.to_string().contains("private-header-content"));
+    let settings: serde_json::Value = client.request(METHOD_SETTINGS_VIEW, &()).await.unwrap();
+    assert!(settings.get("permissionMode").is_some() && settings.get("settings").is_none());
+    client.stop();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

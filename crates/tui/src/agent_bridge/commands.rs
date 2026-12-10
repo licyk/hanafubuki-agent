@@ -185,7 +185,7 @@ impl AgentBridge {
                                     format!("the permission mode was not read: {error}")
                                 })?
                         }
-                        None => backend.settings_view().await?.settings.permission_mode,
+                        None => backend.settings_view().await?.permission_mode,
                     };
                     let registry = backend.provider_registry().await?;
                     let roots = backend

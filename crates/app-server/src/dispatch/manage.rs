@@ -349,7 +349,26 @@ impl AppServer {
             .provider_registry_snapshot()
             .await
             .map_err(RpcError::internal)?;
-        to_value(registry)
+        use hanafubuki_agent_app_server_protocol::settings::{ProviderRegistryView, ProviderView};
+        to_value(ProviderRegistryView {
+            revision: registry.revision,
+            default_provider_id: registry.default_provider_id,
+            model_policy: registry.model_policy,
+            providers: registry
+                .providers
+                .into_iter()
+                .map(|p| ProviderView {
+                    id: p.id,
+                    display_name: p.display_name,
+                    enabled: p.enabled,
+                    protocol: p.protocol,
+                    base_url: p.base_url,
+                    token_configured: p.api_token.is_some(),
+                    request_header_names: p.request_headers.into_iter().map(|h| h.name).collect(),
+                    models: p.models,
+                })
+                .collect(),
+        })
     }
 
     /// The roles the peer offers, which `/role` picks among.
@@ -566,7 +585,14 @@ impl AppServer {
             .settings_view()
             .await
             .map_err(RpcError::internal)?;
-        to_value(view)
+        let s = view.settings;
+        to_value(
+            hanafubuki_agent_app_server_protocol::settings::ClientSettings {
+                permission_mode: s.permission_mode,
+                memory_enabled: s.memory.enabled,
+                models_dev: s.model_metadata.models_dev,
+            },
+        )
     }
 
     /// Writes settings **on the peer**, which is what the interface's write

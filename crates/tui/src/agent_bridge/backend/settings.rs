@@ -21,7 +21,14 @@ pub trait SettingsBackend {
         patch: AgentTuiPreferencesPatch,
     ) -> BackendFuture<'_, AgentTuiPreferences>;
     fn settings_catalog(&self) -> BackendFuture<'_, hanafubuki_agent::SettingsCatalog>;
-    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView>;
+    fn settings_view(
+        &self,
+    ) -> BackendFuture<
+        '_,
+        hanafubuki_agent_app_server_protocol::settings::ClientSettings<
+            hanafubuki_agent::AgentPermissionMode,
+        >,
+    >;
     /// Writes settings **on the driven Agent**, and runs an action there.
     fn settings_write(
         &self,
@@ -72,8 +79,24 @@ impl SettingsBackend for Local {
         Box::pin(async move { self.agent.settings_catalog().await })
     }
 
-    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
-        Box::pin(async move { self.agent.settings_view().await })
+    fn settings_view(
+        &self,
+    ) -> BackendFuture<
+        '_,
+        hanafubuki_agent_app_server_protocol::settings::ClientSettings<
+            hanafubuki_agent::AgentPermissionMode,
+        >,
+    > {
+        Box::pin(async move {
+            let s = self.agent.settings_view().await?.settings;
+            Ok(
+                hanafubuki_agent_app_server_protocol::settings::ClientSettings {
+                    permission_mode: s.permission_mode,
+                    memory_enabled: s.memory.enabled,
+                    models_dev: s.model_metadata.models_dev,
+                },
+            )
+        })
     }
 
     fn settings_write(
@@ -187,7 +210,14 @@ impl SettingsBackend for Remote {
         })
     }
 
-    fn settings_view(&self) -> BackendFuture<'_, hanafubuki_agent::AgentSettingsView> {
+    fn settings_view(
+        &self,
+    ) -> BackendFuture<
+        '_,
+        hanafubuki_agent_app_server_protocol::settings::ClientSettings<
+            hanafubuki_agent::AgentPermissionMode,
+        >,
+    > {
         Box::pin(async move {
             let view = self.service.settings_view().await?;
             super::remote::decode(view)

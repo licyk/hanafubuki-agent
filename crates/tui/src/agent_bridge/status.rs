@@ -162,7 +162,7 @@ impl AgentBridge {
                 .settings_view()
                 .await
                 .ok()
-                .map(|view| view.settings.permission_mode);
+                .map(|view| view.permission_mode);
             let goal = backend.goal(session_id).await.ok().flatten();
             Ok(Some(AgentReply::StatusLoaded {
                 session_id,

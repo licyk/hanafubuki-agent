@@ -51,7 +51,7 @@ async fn list(agent: &dyn super::backend::AgentBackend, provider_id: String) -> 
     let models_dev = agent
         .settings_view()
         .await
-        .is_ok_and(|view| view.settings.model_metadata.models_dev);
+        .is_ok_and(|view| view.models_dev);
     let result = agent
         .provider_models(Some(vec![provider_id.clone()]))
         .await

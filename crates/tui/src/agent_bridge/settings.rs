@@ -111,7 +111,7 @@ async fn run(
         }
     };
     // The store is the driven Agent's: a peer's memories are its own.
-    let enabled = backend.settings_view().await?.settings.memory.enabled;
+    let enabled = backend.settings_view().await?.memory_enabled;
     let contribution = match session {
         Some(session) => Some(contribution_of(
             backend.memory_contribution(session).await?,

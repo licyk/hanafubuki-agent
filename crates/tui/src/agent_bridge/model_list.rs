@@ -137,7 +137,7 @@ async fn start(
     let models_dev = backend
         .settings_view()
         .await
-        .is_ok_and(|view| view.settings.model_metadata.models_dev);
+        .is_ok_and(|view| view.models_dev);
     let current = match session
         .map(|session| session.selected_model())
         .filter(|session| !session.model.is_empty())
