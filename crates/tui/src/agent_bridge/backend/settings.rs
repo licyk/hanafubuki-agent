@@ -3,6 +3,10 @@ use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch};
 use hanafubuki_agent_app_server_protocol::method;
 
 pub trait SettingsBackend {
+    fn warnings(
+        &self,
+        configuration_only: bool,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentWarning>>;
     fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences>;
     fn write_tui_preferences(
         &self,
@@ -22,6 +26,18 @@ pub trait SettingsBackend {
 }
 
 impl SettingsBackend for Local {
+    fn warnings(
+        &self,
+        configuration_only: bool,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentWarning>> {
+        Box::pin(async move {
+            Ok(if configuration_only {
+                self.agent.config_warnings()
+            } else {
+                self.agent.warnings().await
+            })
+        })
+    }
     fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences> {
         Box::pin(async move { self.agent.tui_preferences().await })
     }
@@ -55,6 +71,21 @@ impl SettingsBackend for Local {
 }
 
 impl SettingsBackend for Remote {
+    fn warnings(
+        &self,
+        configuration_only: bool,
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentWarning>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    method::METHOD_DIAGNOSTICS_WARNINGS,
+                    &hanafubuki_agent_app_server_protocol::payload::WarningsParams {
+                        configuration_only,
+                    },
+                )
+                .await
+        })
+    }
     fn tui_preferences(&self) -> BackendFuture<'_, AgentTuiPreferences> {
         Box::pin(async move {
             self.service

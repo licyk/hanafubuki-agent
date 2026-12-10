@@ -7,69 +7,10 @@
 //! the settings center's. What a call found comes back as a
 //! [`SettingsReply`]; a failure names the command.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use hanafubuki_agent::panic::recorded_panics;
-use hanafubuki_agent::{
-    AgentConfigProblem, AgentConfigRecovery, AgentHandle, AgentMemoryContributionMode,
-    AgentMemoryStatus, AgentPluginState, AgentSessionId, GuestState,
-};
+use hanafubuki_agent::{AgentMemoryContributionMode, AgentMemoryStatus, AgentSessionId};
+pub(crate) use hanafubuki_agent::{AgentWarning as Warning, AgentWarningSource as WarningSource};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
-
-/// Where a warning comes from, as `/warnings` counts them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum WarningSource {
-    Configuration,
-    Roles,
-    Plugins,
-    InstalledPlugins,
-    Mcp,
-    Hooks,
-    Panics,
-    Compaction,
-    Interface,
-}
-
-impl WarningSource {
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Configuration => "configuration",
-            Self::Roles => "roles",
-            Self::Plugins => "plugins",
-            Self::InstalledPlugins => "installed plugins",
-            Self::Mcp => "MCP",
-            Self::Hooks => "hooks",
-            Self::Panics => "panics",
-            Self::Compaction => "compaction",
-            Self::Interface => "interface",
-        }
-    }
-}
-
-/// One warning: where from, what it says, and when (the time it was
-/// found, for a condition that holds now).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Warning {
-    pub(crate) source: WarningSource,
-    pub(crate) text: String,
-    pub(crate) at_unix_ms: u64,
-}
-
-impl Warning {
-    pub(crate) fn new(source: WarningSource, text: String) -> Self {
-        Self {
-            source,
-            text,
-            at_unix_ms: now_unix_ms(),
-        }
-    }
-
-    /// What dismissing it is remembered by.
-    pub(crate) fn key(&self) -> String {
-        format!("{}\n{}", self.source.name(), self.text)
-    }
-}
 
 /// Memory as its page shows it.
 #[derive(Clone, Debug)]
@@ -125,8 +66,8 @@ impl AgentBridge {
         let command = call.command();
         let session = self.session_id;
         let backend = self.backend.clone();
-        self.spawn(move |agent| async move {
-            let reply = run(&agent, &*backend, session, call)
+        self.spawn(move |_| async move {
+            let reply = run(&*backend, session, call)
                 .await
                 .unwrap_or_else(|error| SettingsReply::Failed { command, error });
             Ok(Some(AgentReply::Update(Box::new(TurnUpdate::Settings(
@@ -138,18 +79,23 @@ impl AgentBridge {
     /// What the configuration's reads found, at once: for the count the
     /// interface shows at start.
     pub(crate) fn config_warnings(&self) -> Vec<Warning> {
-        config_warnings(&self.agent)
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.agent, move || async move {
+            backend.warnings(true).await
+        })
+        .unwrap_or_else(|error| vec![Warning::new(WarningSource::Configuration, error)])
     }
 }
 
 async fn run(
-    agent: &AgentHandle,
     backend: &dyn super::backend::AgentBackend,
     session: Option<AgentSessionId>,
     call: SettingsCall,
 ) -> Result<SettingsReply, String> {
     let note = match call {
-        SettingsCall::Warnings => return Ok(SettingsReply::Warnings(agent_warnings(agent).await)),
+        SettingsCall::Warnings => {
+            return Ok(SettingsReply::Warnings(backend.warnings(false).await?))
+        }
         SettingsCall::Memories => None,
         SettingsCall::SetContribution { enabled, revision } => {
             let session = session.ok_or("there is no session yet")?;
@@ -186,157 +132,4 @@ fn contribution_of(
     let mode = serde_json::from_value(serde_json::Value::String(result.mode))
         .map_err(|error| format!("the contribution was not read: {error}"))?;
     Ok((mode, result.revision))
-}
-
-/// Every warning the Agent holds now.
-async fn agent_warnings(agent: &AgentHandle) -> Vec<Warning> {
-    let mut warnings = config_warnings(agent);
-    warnings.extend(agent.roles().issues().iter().map(|issue| {
-        let text = match &issue.role {
-            Some(role) => format!("Role `{role}`: {}", issue.message),
-            None => format!("Roles: {}", issue.message),
-        };
-        Warning::new(WarningSource::Roles, text)
-    }));
-    for plugin in agent.plugin_status() {
-        let failed = (plugin.state == AgentPluginState::Failed).then(|| {
-            plugin
-                .error
-                .clone()
-                .unwrap_or_else(|| "it failed".to_string())
-        });
-        for problem in failed.into_iter().chain(plugin.warning.clone()) {
-            let text = format!("Plugin `{}`: {problem}", plugin.name);
-            warnings.push(Warning::new(WarningSource::Plugins, text));
-        }
-    }
-    match agent.packages().await {
-        Ok(packages) => {
-            for package in packages {
-                let guest = package.guest.as_ref().map(|guest| &guest.status);
-                let failed = guest
-                    .filter(|status| status.state == GuestState::Failed)
-                    .map(|status| {
-                        let error = status.error.as_deref().unwrap_or("it stopped");
-                        format!("its code failed: {error}")
-                    });
-                let guest_issues = guest.into_iter().flat_map(|status| &status.issues);
-                for issue in package
-                    .issues
-                    .iter()
-                    .chain(failed.as_ref())
-                    .chain(guest_issues)
-                {
-                    let text = format!("Installed plugin `{}`: {issue}", package.id);
-                    warnings.push(Warning::new(WarningSource::InstalledPlugins, text));
-                }
-            }
-        }
-        Err(error) => warnings.push(Warning::new(
-            WarningSource::InstalledPlugins,
-            format!("The installed plugins could not be read: {error}"),
-        )),
-    }
-    match agent.mcp_snapshot().await {
-        Ok(snapshot) => {
-            for repair in snapshot.settings_repairs {
-                let text = format!("mcp.toml: {}", repair.detail);
-                warnings.push(Warning::new(WarningSource::Mcp, text));
-            }
-            for summary in snapshot.diagnostics {
-                if let Some(entry) = summary.headline {
-                    let text = format!(
-                        "MCP server `{}`: {} {}",
-                        summary.server_id.as_str(),
-                        entry.message,
-                        entry.next_step
-                    );
-                    warnings.push(Warning {
-                        source: WarningSource::Mcp,
-                        text: text.trim_end().to_string(),
-                        at_unix_ms: entry.timestamp_unix_ms,
-                    });
-                }
-            }
-        }
-        Err(error) => warnings.push(Warning::new(
-            WarningSource::Mcp,
-            format!("The MCP servers' state could not be read: {error}"),
-        )),
-    }
-    match agent.hooks_list().await {
-        Ok(hooks) => warnings.extend(
-            hooks
-                .diagnostics
-                .into_iter()
-                .map(|diagnostic| Warning::new(WarningSource::Hooks, diagnostic)),
-        ),
-        Err(error) => warnings.push(Warning::new(
-            WarningSource::Hooks,
-            format!("The hooks could not be read: {error}"),
-        )),
-    }
-    warnings.extend(recorded_panics().recent.into_iter().map(|fault| Warning {
-        source: WarningSource::Panics,
-        text: format!(
-            "A panic in `{}` at {}: {}",
-            fault.thread, fault.location, fault.message
-        ),
-        at_unix_ms: fault.at_unix_millis,
-    }));
-    warnings
-}
-
-/// The configuration's recoveries and what its layers could not use.
-fn config_warnings(agent: &AgentHandle) -> Vec<Warning> {
-    let mut warnings: Vec<Warning> = agent
-        .config_recoveries()
-        .iter()
-        .flat_map(recovery_warnings)
-        .collect();
-    match agent.config_layer_warnings() {
-        Ok(layers) => warnings.extend(
-            layers
-                .into_iter()
-                .map(|text| Warning::new(WarningSource::Configuration, text)),
-        ),
-        Err(error) => warnings.push(Warning::new(
-            WarningSource::Configuration,
-            format!("The configuration could not be read: {error}"),
-        )),
-    }
-    warnings
-}
-
-fn recovery_warnings(recovery: &AgentConfigRecovery) -> Vec<Warning> {
-    let file = recovery.file.display();
-    let read_only = recovery
-        .read_only
-        .as_ref()
-        .map(|reason| format!(" It is read-only until the Agent restarts: {reason}."))
-        .unwrap_or_default();
-    let texts = match &recovery.problem {
-        AgentConfigProblem::Unusable { reason } => vec![format!(
-            "{file} could not be read ({reason}); the defaults are used, and the file is kept \
-             in .recovery.{read_only}"
-        )],
-        AgentConfigProblem::Repaired { repairs } => repairs
-            .iter()
-            .map(|repair| format!("{file} was repaired: {repair}.{read_only}"))
-            .collect(),
-    };
-    texts
-        .into_iter()
-        .map(|text| Warning {
-            source: WarningSource::Configuration,
-            text,
-            at_unix_ms: recovery.recorded_at_unix_ms,
-        })
-        .collect()
-}
-
-fn now_unix_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }

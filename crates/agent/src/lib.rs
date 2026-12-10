@@ -325,3 +325,7 @@ pub use wake::{
 
 #[cfg(test)]
 mod tests;
+
+pub use hanafubuki_agent_foundation::diagnostic::{
+    Warning as AgentWarning, WarningSource as AgentWarningSource,
+};

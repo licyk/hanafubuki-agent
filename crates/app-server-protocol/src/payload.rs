@@ -788,3 +788,9 @@ pub struct AdvisorActiveParams {
     pub session_id: u64,
     pub active: bool,
 }
+
+#[derive(Default, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WarningsParams {
+    pub configuration_only: bool,
+}

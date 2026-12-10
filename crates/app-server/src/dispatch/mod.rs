@@ -339,6 +339,15 @@ impl AppServer {
                     .map_err(RpcError::internal)?,
             ),
             method::METHOD_SETTINGS_CATALOG => self.settings_catalog().await,
+            method::METHOD_DIAGNOSTICS_WARNINGS => {
+                let p: hanafubuki_agent_app_server_protocol::payload::WarningsParams =
+                    decode(params)?;
+                to_value(if p.configuration_only {
+                    self.agent.config_warnings()
+                } else {
+                    self.agent.warnings().await
+                })
+            }
             method::METHOD_SETTINGS_VIEW => self.settings_view().await,
             method::METHOD_SETTINGS_WRITE => self.settings_write(params).await,
             method::METHOD_SETTINGS_ACTION => self.settings_action(params).await,

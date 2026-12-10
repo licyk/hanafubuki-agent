@@ -9,6 +9,7 @@ pub mod agent_settings;
 pub mod background_worker;
 pub mod blocking;
 pub mod cancellation;
+pub mod diagnostic;
 pub mod environment;
 pub mod environment_policy;
 pub mod file_lock;

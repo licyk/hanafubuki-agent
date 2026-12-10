@@ -15,6 +15,9 @@ Third-party notices
 
 - OpenAI Codex (https://github.com/openai/codex), Apache License 2.0,
   Copyright 2025 OpenAI:
+  - The warning categories and diagnostics formerly collected by the terminal
+    now live in `crates/agent/src/service/warnings.rs`
+    and `crates/foundation/src/diagnostic.rs` (57a808a392).
   - The memory read, extraction and consolidation prompts and local memory
     tools in `crates/memory/src/retrieval`, `crates/agent/src/memory/prompts`
     and `crates/memory/src/prompts` are adapted

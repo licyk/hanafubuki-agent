@@ -129,3 +129,5 @@ pub const NOTIFICATIONS: &[&str] = &[
 
 /// The requests a server makes of its client, each answered once.
 pub const REQUESTS_FROM_SERVER: &[&str] = &[METHOD_APPROVAL_REQUEST, METHOD_QUESTION_ASK];
+
+pub const METHOD_DIAGNOSTICS_WARNINGS: &str = "diagnostics/warnings";
