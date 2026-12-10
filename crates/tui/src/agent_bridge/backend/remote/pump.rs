@@ -52,16 +52,7 @@ pub(crate) fn forward(
                 }
             };
             let RemoteEvent::SessionEvent { session_id, event } = event else {
-                // A dropped connection is not the end of the work: the peer's
-                // turns keep running, and reconnecting takes them back over.
-                // Saying so is the difference between "your work is gone" and
-                // "your view of it is".
                 match event {
-                    // The peer is stopping, or the connection is gone: either
-                    // way no more events come until this side reconnects, and
-                    // the turn it was waiting on is still running there. The
-                    // interface has to be told, or it waits for a request that
-                    // will only time out.
                     RemoteEvent::BackgroundChanged { session_id } => {
                         if let Ok(peer) = session_id.parse() {
                             send(crate::app_event::AppEvent::AgentBackground(
@@ -72,35 +63,12 @@ pub(crate) fn forward(
                         }
                     }
                     RemoteEvent::ServerShutdown { reason } => {
-                        let why = reason.unwrap_or_else(|| "it shut down".to_string());
-                        send(crate::app_event::AppEvent::AgentReply(
-                            crate::agent_bridge::AgentReply::ConnectionLost,
-                        ));
-                        // Said plainly, because the line below stops waiting
-                        // and would otherwise leave the reader wondering where
-                        // the answer went.
-                        send(crate::app_event::AppEvent::AgentReply(
-                            crate::agent_bridge::AgentReply::Update(Box::new(
-                                crate::agent_bridge::TurnUpdate::Notice(format!(
-                                    "the peer's connection closed ({why}): whatever it was \
-                                     running keeps going there, and `/remote` takes it back over"
-                                )),
-                            )),
-                        ));
+                        let reason =
+                            reason.map_or_else(String::new, |reason| format!(" ({reason})"));
+                        disconnected(&send, format!("the server is shutting down{reason}. Reconnect after it restarts to inspect the session."));
                     }
-                    RemoteEvent::ConnectionLost { reason: _ } => {
-                        send(crate::app_event::AppEvent::AgentReply(
-                            crate::agent_bridge::AgentReply::ConnectionLost,
-                        ));
-                        send(crate::app_event::AppEvent::AgentReply(
-                            crate::agent_bridge::AgentReply::Update(Box::new(
-                                crate::agent_bridge::TurnUpdate::Notice(
-                                    "the peer's connection dropped: its turns keep running there, \
-                                     and `/remote` takes them back over"
-                                        .to_string(),
-                                ),
-                            )),
-                        ));
+                    RemoteEvent::ConnectionLost { .. } => {
+                        disconnected(&send, "connection to the server lost. Use /remote with the same endpoint to reconnect and check the session.".into());
                     }
                     _ => {}
                 }
@@ -140,4 +108,11 @@ fn deliver(
     }
     event.session_id = remote.local_id(peer);
     send(AppEvent::Agent(Box::new(event)));
+}
+
+fn disconnected(send: &impl Fn(AppEvent), message: String) {
+    send(AppEvent::AgentReply(AgentReply::ConnectionLost));
+    send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+        crate::agent_bridge::TurnUpdate::Notice(message),
+    ))));
 }

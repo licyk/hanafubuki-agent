@@ -138,6 +138,13 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn stopped_reason(&self) -> Option<String> {
+        self.service
+            .connected()
+            .is_none()
+            .then(|| "the connection to the server is closed".into())
+    }
+
     fn windows_setup(&self) -> bool {
         self.service
             .server()
