@@ -94,3 +94,24 @@ async fn the_peer_lists_its_own_sessions() {
     assert_eq!(page["sessions"], serde_json::json!([]));
     assert!(script.params_of("session/list").is_some());
 }
+
+#[tokio::test]
+async fn replacing_an_instance_at_the_same_address_cannot_take_over_its_sessions() {
+    let (address, script) = support::start_peer().await;
+    *script.instance.lock() = Some("old".into());
+    let client = service(address);
+    client.connect().await.unwrap();
+    client.create_session(None, None).await.unwrap();
+    client.disconnect();
+    *script.instance.lock() = Some("replacement".into());
+    assert!(client
+        .connect()
+        .await
+        .unwrap_err()
+        .contains("different daemon instance"));
+    assert!(client.connected().is_none());
+    assert!(script.params_of("session/resume").is_none());
+    *script.instance.lock() = Some("old".into());
+    client.connect().await.unwrap();
+    assert!(client.resume_driven().await.is_empty());
+}

@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 /// The frames the peer received, in order, and a hook to answer each.
 #[derive(Clone, Default)]
 pub struct Script {
+    pub instance: Arc<Mutex<Option<String>>>,
     received: Arc<Mutex<Vec<Value>>>,
     outbox: Arc<Mutex<Option<broadcast::Sender<Value>>>>,
 }
@@ -138,7 +139,8 @@ async fn converse(stream: tokio::net::TcpStream, script: Script) {
                         continue;
                     };
                     script.received.lock().push(frame.clone());
-                    reply(&mut socket, &frame).await;
+                    let instance=script.instance.lock().clone();
+                    reply(&mut socket, &frame,instance).await;
                 }
             }
             frame = pushed.recv() => {
@@ -151,7 +153,7 @@ async fn converse(stream: tokio::net::TcpStream, script: Script) {
     }
 }
 
-async fn reply<S>(socket: &mut S, frame: &Value)
+async fn reply<S>(socket: &mut S, frame: &Value, instance: Option<String>)
 where
     S: SinkExt<Message> + Unpin,
     <S as futures_util::Sink<Message>>::Error: std::fmt::Debug,
@@ -169,6 +171,7 @@ where
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
+                        "instance":instance.map(|id|json!({"id":id,"pid":1})),
                         "serverInfo": { "name": "hanafubuki-agent", "version": "0.2.3" },
                         "protocolVersion": hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION,
                     },

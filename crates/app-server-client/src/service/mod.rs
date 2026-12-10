@@ -33,6 +33,7 @@ pub struct RemoteAgentService {
     answerer: Arc<dyn QuestionAnswerer>,
     cancellation: CancellationToken,
     live: Arc<Mutex<Option<Live>>>,
+    instance: Arc<Mutex<Option<String>>>,
     tunnel: Arc<Mutex<Option<TunnelHandle>>>,
     /// What every connection of this service hands on to: the peer's
     /// notifications — one channel for the service rather than one per
@@ -51,11 +52,13 @@ impl RemoteAgentService {
         answerer: Arc<dyn QuestionAnswerer>,
         cancellation: CancellationToken,
     ) -> Self {
+        let instance = Arc::new(Mutex::new(config.expected_instance.clone()));
         Self {
             config: Arc::new(config),
             decider,
             answerer,
             cancellation,
+            instance,
             live: Arc::new(Mutex::new(None)),
             tunnel: Arc::new(Mutex::new(None)),
             channels: crate::channel::Channels::new(),
@@ -112,11 +115,7 @@ impl RemoteAgentService {
             self.channels.clone(),
         )
         .await?;
-        if let Some(expected) = &self.config.expected_instance {
-            if live.server.instance.as_ref().map(|info| &info.id) != Some(expected) {
-                return Err("the socket answered for a different daemon instance".into());
-            }
-        }
+        self.verify_instance(&live.server)?;
         let connection = RemoteConnection {
             server: live.server.clone(),
             url: crate::endpoint::label(&url, self.config.mode),
@@ -145,12 +144,26 @@ impl RemoteAgentService {
             self.channels.clone(),
         )
         .await?;
+        self.verify_instance(&live.server)?;
         let connection = RemoteConnection {
             server: live.server.clone(),
             url: crate::endpoint::label(url, self.config.mode),
         };
         *self.live.lock() = Some(live);
         Ok(connection)
+    }
+
+    fn verify_instance(&self, server: &ServerInfo) -> Result<(), String> {
+        let received = server
+            .instance
+            .as_ref()
+            .map(|instance| instance.id.as_str());
+        let mut expected = self.instance.lock();
+        match (expected.as_deref(),received) {
+            (Some(previous), current) if Some(previous)!=current => Err(format!("the endpoint now serves a different daemon instance (expected {previous}); open a new client to select its sessions")),
+            (None,Some(id))=>{*expected=Some(id.to_string());Ok(())},
+            _=>Ok(())
+        }
     }
 
     /// The endpoint to dial, and the tunnel lease it is dialled through. The
