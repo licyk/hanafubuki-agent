@@ -2321,3 +2321,7 @@ notice = "crates/agent/src/mention_search.rs"
 [[original]]
 path = "crates/tui/src/agent_bridge/startup.rs"
 reason = "Initial state and connection-scoped reply routing of the terminal client."
+
+[[original]]
+path = "crates/tui/src/main.rs"
+reason = "Standalone terminal client entry point for an existing server."

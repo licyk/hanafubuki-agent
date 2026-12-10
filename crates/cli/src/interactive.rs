@@ -105,14 +105,7 @@ pub(crate) fn run(
         hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io").map_err(Failure::new)?;
     let client = events.client(target);
     let service = client.service();
-    let connect = service.clone();
-    let ready = io
-        .block_on(async move { connect.connect().await })
-        .map_err(|e| Failure::new(e.to_string()))?;
-    ready.map_err(Failure::new)?;
-    let backend = client
-        .into_backend(&events, io.handle())
-        .map_err(Failure::new)?;
+    let backend = client.connect(&events, &io).map_err(Failure::new)?;
     let roots = invocation_roots(global, endpoint.is_some())?;
     let directory = roots
         .first()

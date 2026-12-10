@@ -42,6 +42,17 @@ impl TuiClient {
     pub fn service(&self) -> Arc<hanafubuki_agent_app_server_client::RemoteAgentService> {
         self.remote.client()
     }
+    pub fn connect(
+        self,
+        events: &TuiEvents,
+        io: &hanafubuki_agent_runtime::ContainedRuntime,
+    ) -> Result<Arc<dyn crate::TuiBackend>, String> {
+        let service = self.service();
+        io.block_on(async move { service.connect().await })
+            .map_err(|e| e.to_string())??;
+        self.into_backend(events, io.handle())
+    }
+
     pub fn into_backend(
         self,
         events: &TuiEvents,
