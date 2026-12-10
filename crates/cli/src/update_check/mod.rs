@@ -9,7 +9,8 @@
 //! release URL (it has no release lookup) and a build from a checkout turn
 //! all of it off.
 
-mod cache;
+use crate::update::cache;
+use crate::update::notices::{notice, now_ms};
 mod check;
 mod prompt;
 
@@ -18,13 +19,13 @@ use std::path::{Path, PathBuf};
 
 use hanafubuki_agent_tui::{TuiUpdateChoice, TuiUpdateNotice, TuiUpdateNotifier, TuiUpdatePrompt};
 use hanafubuki_agent_update::{
-    current_version, is_newer, sweep_outdated, InstallKind, Installation, ManualReason,
-    ReleaseClient, UpdateAction, UpdateError, UpdateProxy, Version,
+    current_version, is_newer, sweep_outdated, InstallKind, Installation, ReleaseClient,
+    UpdateError, UpdateProxy, Version,
 };
 
 use crate::exit::Failure;
 use cache::UpdateCache;
-use check::{now_ms, Check};
+use check::Check;
 
 /// Any non-empty value turns the check and its notice off.
 const NO_UPDATE_CHECK_ENV: &str = "HANAFUBUKI_AGENT_NO_UPDATE_CHECK";
@@ -164,40 +165,6 @@ fn allowed(setting: bool, no_update_check: Option<OsString>, kind: &InstallKind)
     setting
         && no_update_check.is_none_or(|value| value.is_empty())
         && !matches!(kind, InstallKind::Checkout)
-}
-
-/// The notice of `latest`, with the command that installs it here, where
-/// `action` is what can be done.
-fn notice(latest: &Version, action: &UpdateAction) -> TuiUpdateNotice {
-    TuiUpdateNotice {
-        version: latest.to_string(),
-        action: action_text(action).to_string(),
-    }
-}
-
-/// Keeps an explicit check in the same cache the next launch reads.
-pub(crate) fn record(
-    data_dir: Option<&Path>,
-    installation: &Installation,
-    latest: &Version,
-) -> Option<TuiUpdateNotice> {
-    if let Some(data_dir) = data_dir {
-        check::remember(data_dir, latest, now_ms());
-    }
-    is_newer(latest, &current_version()).then(|| notice(latest, &installation.action()))
-}
-
-/// The header's command: the update itself, cargo's for a cargo
-/// installation (named on Windows too, where the updater does not run it),
-/// else `update --check`, which says what to do.
-fn action_text(action: &UpdateAction) -> &'static str {
-    match action {
-        UpdateAction::Replace => "hanafubuki-agent update",
-        UpdateAction::Cargo { .. } | UpdateAction::Manual(ManualReason::CargoOnWindows) => {
-            "cargo install --locked hanafubuki-agent-cli"
-        }
-        UpdateAction::Manual(_) => "hanafubuki-agent update --check",
-    }
 }
 
 #[cfg(test)]

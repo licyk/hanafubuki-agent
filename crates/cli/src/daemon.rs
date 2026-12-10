@@ -58,6 +58,7 @@ struct Instance {
 }
 
 /// Discover and start the local server only when a terminal selects it.
+#[cfg(feature = "tui")]
 pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
 ) -> Result<hanafubuki_agent::RemoteConfig, String> {

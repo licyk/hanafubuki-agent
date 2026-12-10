@@ -12,6 +12,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+#[cfg(any(feature = "tui", test))]
 use std::time::Duration;
 
 use hanafubuki_agent::{quarantine_file, write_atomic, FileAccess};
@@ -20,6 +21,7 @@ use serde_json::{Map, Value};
 
 pub(crate) const UPDATE_CHECK_FILE: &str = "update-check.json";
 /// How long an answer is used before the check asks again.
+#[cfg(any(feature = "tui", test))]
 pub(crate) const CHECK_INTERVAL: Duration = Duration::from_secs(20 * 60 * 60);
 const MAX_CACHE_BYTES: u64 = 64 * 1024;
 
@@ -63,6 +65,7 @@ impl UpdateCache {
     /// Whether the check asks now, at `now_ms`: never answered, answered
     /// [`CHECK_INTERVAL`] ago or more, or dated after now (a clock set
     /// back). Never for a file that cannot be read.
+    #[cfg(any(feature = "tui", test))]
     pub(crate) fn is_due(&self, now_ms: u64) -> bool {
         if self.unreadable {
             return false;

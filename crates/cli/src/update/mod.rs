@@ -5,7 +5,9 @@
 //! directory's lock, so it runs beside a running Agent, which keeps its
 //! version until it restarts.
 
+pub(crate) mod cache;
 mod install;
+pub(crate) mod notices;
 
 use hanafubuki_agent::AgentRuntimeHost;
 use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport;
@@ -86,7 +88,7 @@ pub(crate) fn report(
     data_dir: Option<&std::path::Path>,
 ) -> Result<MaintenanceReport, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
-    let notice = crate::update_check::record(data_dir, installation, &release.version);
+    let notice = notices::record(data_dir, installation, &release.version);
     let action = installation.action();
     let fields = [
         ("Current version", current_version().to_string()),

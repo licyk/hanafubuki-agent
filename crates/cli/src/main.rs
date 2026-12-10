@@ -10,6 +10,7 @@ mod doctor;
 mod exec;
 mod exit;
 
+#[cfg(feature = "tui")]
 mod interactive;
 mod maintenance;
 mod mcp;
@@ -21,6 +22,7 @@ mod roles;
 mod sessions;
 mod skills;
 mod update;
+#[cfg(feature = "tui")]
 mod update_check;
 
 use std::process::ExitCode;
@@ -43,7 +45,13 @@ fn main() -> ExitCode {
         .report();
     }
     let result = match cli.command {
+        #[cfg(not(feature = "tui"))]
+        None | Some(Command::Resume { .. }) => Err(crate::exit::Failure::usage(
+            "this installation is headless; connect a terminal client or run exec PROMPT",
+        )),
+        #[cfg(feature = "tui")]
         None => interactive::run(global, cli.prompt, None),
+        #[cfg(feature = "tui")]
         Some(Command::Resume {
             session,
             prompt,

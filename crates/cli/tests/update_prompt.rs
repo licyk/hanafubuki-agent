@@ -11,7 +11,7 @@
 //! new version (as `tests/update.rs` does), and the pseudo-terminal is
 //! portable-pty's Unix one. Debug builds only: a release build asks GitHub
 //! whatever its environment says.
-#![cfg(all(unix, debug_assertions))]
+#![cfg(all(unix, debug_assertions, feature = "tui"))]
 
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;

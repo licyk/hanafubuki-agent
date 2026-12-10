@@ -4,14 +4,13 @@
 //! (the next launch asks again) and is logged at `debug` as its kind
 //! alone. Nothing waits for the thread; it ends with the process.
 
+use crate::update::notices::{now_ms, remember};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use hanafubuki_agent::panic::catch_panic;
 use hanafubuki_agent_tui::TuiUpdateNotifier;
 use hanafubuki_agent_update::{current_version, is_newer, Installation, ReleaseClient, Version};
 
-use super::cache::UpdateCache;
 use super::notice;
 
 /// What the thread needs.
@@ -63,22 +62,6 @@ pub(super) fn check(
     let latest = release.version;
     remember(data_dir, &latest, now_ms);
     is_newer(&latest, current).then_some(latest)
-}
-
-pub(super) fn remember(data_dir: &Path, latest: &Version, now_ms: u64) {
-    let written = UpdateCache::update(data_dir, |cache| {
-        cache.latest_version = Some(latest.clone());
-        cache.checked_at_ms = Some(now_ms);
-    });
-    if written.is_err() {
-        log::debug!("update check: the cache was not written");
-    }
-}
-
-pub(super) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
 }
 
 #[cfg(test)]
