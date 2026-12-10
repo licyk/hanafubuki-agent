@@ -99,6 +99,7 @@ impl AgentBridge {
                     .await
                     .map_err(|e| e.to_string())?
                     .map(SessionReply::DirectoryChanged)
+                    .map_err(|e| format!("the working directory was not changed: {e}"))
             });
             return;
         }

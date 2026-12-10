@@ -495,7 +495,8 @@ impl AgentBridge {
                             page_size,
                             cursor: None,
                             direction: AgentHistorySortDirection::Descending,
-                            through_revision: Some(runtime.revision),
+                            // History can lag the live revision while a child turn is running.
+                            through_revision: None,
                         },
                         side,
                     )

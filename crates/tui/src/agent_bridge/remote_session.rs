@@ -34,6 +34,12 @@ impl AgentBridge {
         };
         let url = url.trim();
         let target = (url != "local").then(|| url.to_owned());
+        if self.active_endpoint == target && self.backend.stopped_reason().is_none() {
+            return Some(TurnUpdate::Notice(format!(
+                "driving {}",
+                self.backend.label()
+            )));
+        }
         if let Some(peer) = self.peers.iter().find(|p| p.url == target) {
             let backend = peer.backend.clone();
             let app_event_tx = self.app_event_tx.clone();
