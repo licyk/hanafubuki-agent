@@ -15,14 +15,11 @@ fn snapshot(text: Option<&str>, completed_at: Option<u64>) -> WorkSnapshot {
 }
 
 #[test]
-fn compaction_blinks_white_until_it_finishes() {
-    use ratatui::style::Color;
-
+fn compaction_pulses_until_it_finishes() {
     let mut cell = WorkCell::new(snapshot(Some("partial summary"), None));
-    for (millis, text) in [(0, "•"), (599, "•"), (600, " "), (1_200, "•")] {
+    for millis in [0, 599, 600, 1_200] {
         let bullet = cell.bullet(Duration::from_millis(millis));
-        assert_eq!(bullet.content, text);
-        assert_eq!(bullet.style.fg, Some(Color::White));
+        assert_eq!(bullet, pulsing_bullet(Duration::from_millis(millis)));
     }
     assert!(cell.transcript_animation_tick().is_some());
     cell.update(snapshot(None, Some(1_700)));
@@ -128,7 +125,7 @@ fn approved_review_collapses_to_one_line_and_reveals_the_action_and_rationale() 
 }
 
 #[test]
-fn review_blinks_white_and_finishes_with_a_steady_outcome_color() {
+fn review_pulses_and_finishes_with_a_steady_outcome_color() {
     use hanafubuki_agent::PermissionReviewStatus;
     use ratatui::style::Color;
 
@@ -141,10 +138,9 @@ fn review_blinks_white_and_finishes_with_a_steady_outcome_color() {
         None,
     );
     let cell = WorkCell::new(reviewing.clone());
-    for (millis, text) in [(0, "•"), (599, "•"), (600, " "), (1_200, "•")] {
+    for millis in [0, 599, 600, 1_200] {
         let bullet = cell.bullet(Duration::from_millis(millis));
-        assert_eq!(bullet.content, text);
-        assert_eq!(bullet.style.fg, Some(Color::White));
+        assert_eq!(bullet, pulsing_bullet(Duration::from_millis(millis)));
     }
     assert!(cell.transcript_animation_tick().is_some());
 

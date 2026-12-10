@@ -12,14 +12,11 @@ use ratatui::text::{Line, Span};
 
 use super::{plain_lines, raw_lines_from_source, ActivityDisclosure, HistoryCell};
 use crate::render::line_utils::prefix_lines;
-use crate::shimmer::{blinking_white_bullet, shimmer_spans};
+use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 
 /// What a thinking's activity id starts with, so Ctrl-O finds them all.
 pub(crate) const THINKING_ACTIVITY: &str = "thinking:";
-
-/// The live header's clock ticks in tenths of a second.
-const THINKING_TICK_MILLIS: u128 = 100;
 
 #[derive(Debug)]
 pub(crate) struct ThinkingCell {
@@ -98,8 +95,8 @@ impl ThinkingCell {
         match self.state {
             ThinkingState::Live { started } => {
                 let elapsed = started.elapsed();
-                spans.extend([blinking_white_bullet(elapsed), " ".into()]);
-                spans.extend(shimmer_spans("Thinking"));
+                spans.extend([pulsing_bullet(elapsed), " ".into()]);
+                spans.extend(shimmer_spans("Thinking", elapsed, usize::MAX));
                 spans.push(format!(" {}", fmt_elapsed_tenths(elapsed)).dim());
             }
             ThinkingState::Completed {
@@ -176,11 +173,10 @@ impl HistoryCell for ThinkingCell {
         self.has_text().then_some(ActivityDisclosure::Generic)
     }
 
-    /// The clock moves every tenth of a second while the cell is live.
     fn transcript_animation_tick(&self) -> Option<u64> {
         match self.state {
             ThinkingState::Live { started } => Some(
-                u64::try_from(started.elapsed().as_millis() / THINKING_TICK_MILLIS)
+                u64::try_from(started.elapsed().as_millis() / FRAME_INTERVAL.as_millis())
                     .unwrap_or(u64::MAX),
             ),
             ThinkingState::Completed { .. } => None,

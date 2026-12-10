@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use super::{raw_lines_from_source, ActivityDisclosure, HistoryCell};
 use crate::agent_bridge::WorkSnapshot;
 use crate::render::line_utils::prefix_lines;
-use crate::shimmer::{blinking_white_bullet, shimmer_spans};
+use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
@@ -68,7 +68,7 @@ impl WorkCell {
         Duration::from_millis(end.saturating_sub(self.snapshot.started_at))
     }
 
-    fn header(&self) -> Line<'static> {
+    fn header(&self, columns: usize) -> Line<'static> {
         let elapsed = self.elapsed();
         let duration = if self.timed {
             format!(" · {}", fmt_elapsed_tenths(elapsed))
@@ -79,7 +79,11 @@ impl WorkCell {
         if self.finished() {
             spans.push(self.snapshot.title.clone().dim());
         } else {
-            spans.extend(shimmer_spans(&self.snapshot.title));
+            spans.extend(shimmer_spans(
+                &self.snapshot.title,
+                elapsed,
+                columns.saturating_sub(2),
+            ));
         }
         spans.push(duration.dim());
         Line::from(spans)
@@ -87,7 +91,7 @@ impl WorkCell {
 
     fn bullet(&self, elapsed: Duration) -> Span<'static> {
         match self.snapshot.review_status {
-            Some(PermissionReviewStatus::Reviewing) => blinking_white_bullet(elapsed),
+            Some(PermissionReviewStatus::Reviewing) => pulsing_bullet(elapsed),
             Some(PermissionReviewStatus::Approved) => "•".green().bold(),
             Some(
                 PermissionReviewStatus::Denied
@@ -95,7 +99,7 @@ impl WorkCell {
                 | PermissionReviewStatus::Failed
                 | PermissionReviewStatus::Aborted,
             ) => "•".red().bold(),
-            None if !self.finished() => blinking_white_bullet(elapsed),
+            None if !self.finished() => pulsing_bullet(elapsed),
             None => "•".dim(),
         }
     }
@@ -107,7 +111,7 @@ impl WorkCell {
 
 impl HistoryCell for WorkCell {
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
-        let mut lines = vec![self.header()];
+        let mut lines = vec![self.header(usize::from(width))];
         if self.snapshot.review_status == Some(PermissionReviewStatus::Approved) {
             return lines;
         }
@@ -144,7 +148,7 @@ impl HistoryCell for WorkCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
-        let mut lines = vec![self.header()];
+        let mut lines = vec![self.header(usize::MAX)];
         if let Some(subject) = &self.snapshot.subject {
             lines.extend(prefix_lines(
                 raw_lines_from_source(subject),
@@ -176,7 +180,7 @@ impl HistoryCell for WorkCell {
     }
 
     fn transcript_animation_tick(&self) -> Option<u64> {
-        (!self.finished()).then(|| (self.elapsed().as_millis() / 100) as u64)
+        (!self.finished()).then(|| (self.elapsed().as_millis() / FRAME_INTERVAL.as_millis()) as u64)
     }
 }
 

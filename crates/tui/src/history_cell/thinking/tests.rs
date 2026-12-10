@@ -32,17 +32,14 @@ fn replayed(text: &str, duration_millis: u64, truncated: bool) -> ThinkingCell {
 }
 
 #[test]
-fn thinking_blinks_white_until_completed_and_replay_stays_still() {
-    use ratatui::style::Color;
-
+fn thinking_pulses_until_completed_and_replay_stays_still() {
     let mut cell = live(THOUGHT);
-    for (millis, text) in [(100, "•"), (700, " "), (1_300, "•")] {
+    for millis in [100, 700, 1_300] {
         cell.state = ThinkingState::Live {
             started: Instant::now() - Duration::from_millis(millis),
         };
         let header = cell.header();
-        assert_eq!(header.spans[0].content, text);
-        assert_eq!(header.spans[0].style.fg, Some(Color::White));
+        assert_eq!(header.spans[0].content, "•");
         assert!(cell.transcript_animation_tick().is_some());
     }
     cell.complete(Some(700));
@@ -140,12 +137,12 @@ fn a_live_cell_completes_with_its_duration_or_the_time_so_far() {
 }
 
 #[test]
-fn the_live_clock_ticks_every_tenth_of_a_second() {
+fn the_live_heading_refreshes_between_clock_ticks() {
     let mut cell = live("");
     let started = Instant::now() - Duration::from_millis(1_250);
     cell.state = ThinkingState::Live { started };
     let tick = cell.transcript_animation_tick().unwrap();
-    assert!((12..15).contains(&tick), "{tick}");
+    assert!(tick >= 1250 / FRAME_INTERVAL.as_millis() as u64, "{tick}");
     cell.complete(Some(1_000));
     assert_eq!(cell.transcript_animation_tick(), None);
 }

@@ -15,6 +15,7 @@ hanafubuki-agent.workspace = true
 hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-plugin-remote.workspace = true
 ignore.workspace = true
+icu_properties = "2"
 # A clipboard image encoded to PNG, and a pasted image's format and size
 # read from its header: the formats the Agent sends.
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }

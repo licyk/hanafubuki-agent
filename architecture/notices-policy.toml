@@ -17,6 +17,7 @@ markers = [
     "Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).",
     "Modified from OpenAI Codex 57a808a392 (Apache-2.0).",
     "Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).",
+    "Modified from OpenAI Codex e03a040551 (Apache-2.0).",
 ]
 notice = "crates/tui"
 

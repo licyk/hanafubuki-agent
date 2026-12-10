@@ -22,7 +22,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::app_event::{AppEvent, AppEventSender, Op};
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
-use crate::shimmer::{shimmer_spans, spinner};
+use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
 use crate::text_formatting::capitalize_first;
 use crate::tui::FrameRequester;
 use crate::wrapping::word_wrap_lines;
@@ -64,6 +64,7 @@ const DETAILS_PREFIX: &str = "  └ ";
 pub(crate) struct StatusIndicatorWidget {
     /// Animated header text (defaults to "Working").
     header: String,
+    header_started: Instant,
     details: Option<String>,
     show_interrupt_hint: bool,
 
@@ -144,6 +145,7 @@ impl StatusIndicatorWidget {
     ) -> Self {
         Self {
             header: String::from("Working"),
+            header_started: Instant::now(),
             details: None,
             show_interrupt_hint: true,
             elapsed_running: Duration::ZERO,
@@ -173,7 +175,10 @@ impl StatusIndicatorWidget {
 
     /// Update the animated header label (left of the brackets).
     pub(crate) fn update_header(&mut self, header: String) {
-        self.header = header;
+        if self.header != header {
+            self.header = header;
+            self.header_started = Instant::now();
+        }
     }
 
     /// Update the details text shown below the header.
@@ -282,26 +287,40 @@ impl Renderable for StatusIndicatorWidget {
             return;
         }
 
-        // Schedule next animation frame.
-        self.frame_requester
-            .schedule_frame_in(Duration::from_millis(32));
+        self.frame_requester.schedule_frame_in(FRAME_INTERVAL);
         let now = Instant::now();
         let elapsed_duration = self.elapsed_duration_at(now);
         let pretty_elapsed = fmt_elapsed_compact(elapsed_duration.as_secs());
 
         let mut spans = Vec::with_capacity(8);
-        spans.push(spinner(Some(self.last_resume_at), self.animations_enabled));
+        spans.push(if self.animations_enabled {
+            pulsing_bullet(elapsed_duration)
+        } else {
+            "•".dim()
+        });
         spans.push(" ".into());
         if self.animations_enabled {
-            spans.extend(shimmer_spans(&self.header));
+            spans.extend(shimmer_spans(
+                &self.header,
+                now.duration_since(self.header_started),
+                usize::from(area.width.saturating_sub(2)),
+            ));
         } else if !self.header.is_empty() {
             spans.push(self.header.clone().into());
         }
         spans.push(format!(" {pretty_elapsed}").dim());
         if let Some(thinking) = self.thinking.total_at(now) {
             spans.push(" (".dim());
-            if self.animations_enabled && self.thinking.active_since.is_some() {
-                spans.extend(shimmer_spans("Thinking"));
+            if let Some(since) = self
+                .thinking
+                .active_since
+                .filter(|_| self.animations_enabled)
+            {
+                spans.extend(shimmer_spans(
+                    "Thinking",
+                    now.duration_since(since),
+                    usize::from(area.width),
+                ));
             } else {
                 spans.push("Thinking".dim());
             }
