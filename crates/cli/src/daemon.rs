@@ -433,10 +433,11 @@ pub(crate) fn startup_options(
             _ => None,
         });
     let identity = project.map(|path| {
-        format!(
-            "{:x}",
-            Sha256::digest(hanafubuki_agent::PathKey::of(&path).digest_bytes())
-        )
+        hanafubuki_agent::PathKey::of(&path)
+            .digest_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     });
     record(
         "trusted project configuration",
