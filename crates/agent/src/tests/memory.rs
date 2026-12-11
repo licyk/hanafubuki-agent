@@ -875,18 +875,12 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
     use hanafubuki_agent_foundation::memory_version::MemoryVersion;
 
     let mut responses = vec![(assistant_events("recorded"), Duration::ZERO)];
-    for (version, extraction) in [
-        (
-            "V1",
-            serde_json::json!({"raw_memory":"run cargo test","rollout_summary":"build commands","rollout_slug":"commands"}),
-        ),
-        (
-            "V2",
-            serde_json::json!({"rollout_summary":"build commands","rollout_slug":"commands"}),
-        ),
-    ] {
+    // Each repository discovers eligible history independently. Either one may
+    // consume the first model response when history becomes visible mid-scan.
+    let extraction = serde_json::json!({"raw_memory":"run cargo test","rollout_summary":"build commands","rollout_slug":"commands"});
+    for label in ["first", "second"] {
         responses.push((assistant_events(&extraction.to_string()), Duration::ZERO));
-        let arguments = serde_json::json!({"path":"memory_summary.md","content":format!("v1\n{version} build commands")});
+        let arguments = serde_json::json!({"path":"memory_summary.md","content":format!("v1\n{label} build commands")});
         responses.push((
             crate::test_support::tool_events("memory_write_file", &arguments.to_string()),
             Duration::ZERO,
@@ -920,25 +914,30 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
         .await
         .unwrap();
     let deadline = Instant::now() + TEST_WAIT;
-    for (version, label) in [(MemoryVersion::V1, "V1"), (MemoryVersion::V2, "V2")] {
+    let mut summaries = Vec::new();
+    for version in [MemoryVersion::V1, MemoryVersion::V2] {
         let repo = service.test_memory().repository_for(version).unwrap();
         loop {
-            if repo
-                .load_context()
-                .unwrap()
-                .is_some_and(|c| c.summary == format!("v1\n{label} build commands"))
-            {
-                break;
+            if let Some(context) = repo.load_context().unwrap() {
+                if context.summary.contains("build commands") {
+                    summaries.push(context.summary);
+                    break;
+                }
             }
             assert!(
                 Instant::now() < deadline,
-                "{label}: {:?}",
+                "{version:?}: {:?}",
                 repo.status(true)
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert_eq!(repo.status(true).unwrap().phase_one_count, 1);
     }
+    summaries.sort();
+    assert_eq!(
+        summaries,
+        ["v1\nfirst build commands", "v1\nsecond build commands"]
+    );
     crate::test_support::shutdown_service(service).await;
     std::fs::remove_dir_all(paths.app_data_dir).unwrap();
 }
