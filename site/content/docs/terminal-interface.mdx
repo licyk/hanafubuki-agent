@@ -51,7 +51,7 @@ Fullscreen 下，对话占满底部区域上方的屏幕。Scrollback 下，界�
 
 审批、提问以及 `/model` 和 `/mode` 的选择列表打开时，会暂时替换状态行和输入框。回合结束时，选择列表保持打开；`/model` 的列表在任何 Provider 回答之前就打开，随每个 Provider 的回答填入（[模型列表](#model-list)）。各项设置（包括 `/providers` 和 `/mcp`）都在全屏的[设置中心](#config)中。
 
-对话记录中，你的消息以 `›` 开头；工具调用在开始的位置显示为 `• Running 工具名: 对象`（命令显示为 `• Running 命令`；对象是它作用的东西：命令行、路径、查询），并在原处就地变为它做了什么，默认折叠：`• Ran cargo test` 加输出的最后几行、`• Edited src/lib.rs (+12 -3)`、`• Read src/lib.rs (lines 1–120)`、`• Called 工具名` 加它返回内容的前几行（[工具调用](#tools)）；思考显示为 `• Thinking 3.4s`，之后变为 `• Thought · 20.7s`（[思考过程](#thinking)）；任务计划显示为 `• Updated Plan · 1/5 complete` 和它的步骤；错误以红色的 `■` 开头。调用过工具或更新过任务计划的回合成功完成时，会在回答之后显示一次 `─ Worked for 1m 05s ─` 分隔线，回合思考过时为 `─ Worked for 1m 05s · thought for 20.7s ─`。中途的进度消息照常流式显示，不插入这条分隔线；中断或失败的回合、纯文本回合以及 `!` shell 命令也不添加它。
+对话记录中，你的消息以 `›` 开头；工具调用在开始的位置显示为 `• Running 工具名: 对象`（命令显示为 `• Running 命令`；对象是它作用的东西：命令行、路径、查询），并在原处就地变为它做了什么，默认折叠：`• Ran cargo test` 加输出的最后几行、`• Edited src/lib.rs (+12 -3)`、`• Read src/lib.rs (lines 1–120)`、`• Called 工具名` 加它返回内容的前几行（[工具调用](#tools)）；思考显示为 `• Thinking 3.4s`，之后变为 `• Thought · 20.7s`（[思考过程](#thinking)）；任务计划显示为 `• Updated Plan · 1/5 complete` 和它的步骤；错误以红色的 `■` 开头。启用自动折叠时，工作过程收在最终回答上方的耗时摘要中。关闭折叠后，调用过工具或更新过计划的回合仍在回答后显示耗时分隔线。
 
 ## 按键 [#keys]
 
@@ -370,7 +370,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 `/review` 打开评审目标的选择器：**Review uncommitted changes**（未提交的改动：已暂存、未暂存和未跟踪的文件）、**Review against a base branch**（相对基础分支：仓库的本地分支，当前分支标为 `(current)`，可搜索）、**Review a commit**（一个提交：最近 100 个提交，可按标题或哈希搜索）和 **Custom review instructions**（自定义要求：一行输入框）。在列表中按 Esc 回到预设。不在 Git 仓库中时，基础分支和提交两项不可用，并显示原因。`/review 要求` 直接按你的要求评审。评审如何运行见[会话](/docs/sessions#reviews)。
 
-- 评审依赖已有对话，结果在命令报告中打开：发送第一条消息之前，`/review` 会提示 `Send a message first; a review reports back into a conversation.`。回合进行中或另一个评审运行时，不会开始评审。
+- 评审依赖已有对话，通过选择器选定目标后，结果写入发起评审的对话。直接提供评审指令时，结果在报告中打开。发送第一条消息之前，`/review` 会提示 `Send a message first; a review reports back into a conversation.`。回合进行中或另一个评审运行时，不会开始评审。
 - 评审运行时，对话中显示 `>> Code review started: … <<`，状态行显示 `Reviewing …`。按 Esc、Ctrl-C 或输入 `/review cancel` 取消它（`<< Code review cancelled >>`）。这期间你发送的消息显示在输入框上方的 `Messages to be submitted at end of turn` 之下，评审结束后再发送，这样它开始的回合能读到评审的发现。有这样的消息等待时，Esc 不会取消评审（会给出提示）：Ctrl-C 会取消，并把消息放回输入框。
 - 评审结束后，`<< Code review finished >>` 之后依次是结论及其置信度、说明，以及每条发现：优先级和标题、文件和行，以及正文。
 - `review` 插件关闭时，`/review` 会说明评审不可用及原因。
@@ -412,7 +412,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 `/side`（或 `/btw`）打开会话的[旁路对话](/docs/sessions#side)：在会话旁边临时开的一段对话，用来快速问一个问题，而不打扰会话正在做的事。`/side 问题` 打开它并把问题发到那里。会话必须已经开始过一个回合，无论是已经答完还是仍在运行：只有在你发送第一条消息之前，`/side` 才会提示 `'/side' is unavailable until the current conversation has started.`。[评审](#review)运行期间，或会话的上下文正在压缩时，也会拒绝打开。
 
-- **Fullscreen**：旁路对话是停靠在对话右侧的窗格，有自己的对话、输入框和状态栏；标签栏位于侧栏内容上方，两个窗格之间有分隔线。分屏时，选择器、文件和对话窗格展开或收起各用 180 毫秒。收起时输入焦点立即回到主对话。窗格打开时获得焦点。它的消息发给旁路会话，主对话的消息发给主会话，两边都保持运行：一边的回合在你于另一边输入时继续进行。屏幕窄于 100 列或放大（`leader z`）时，获得焦点的窗格占满屏幕。用鼠标拖动分隔线，或用 `leader <` 和 `leader >`，调整窗格宽度；`leader =` 让两个窗格等宽；在另一个窗格中单击会让它获得焦点。
+- **Fullscreen**：旁路对话是停靠在对话右侧的窗格，有自己的对话、输入框和状态栏；标签栏位于侧栏内容上方，两个窗格之间有分隔线。选择器、文件和对话窗格从右边缘滑入或滑出，各用 180 毫秒。窄于 100 列时，动画延伸到获得焦点的窗格占满可用宽度。收起时输入焦点立即回到主对话。窗格打开时获得焦点。它的消息发给旁路会话，主对话的消息发给主会话，两边都保持运行：一边的回合在你于另一边输入时继续进行。屏幕窄于 100 列或放大（`leader z`）时，获得焦点的窗格占满屏幕。用鼠标拖动分隔线，或用 `leader <` 和 `leader >`，调整窗格宽度；`leader =` 让两个窗格等宽；在另一个窗格中单击会让它获得焦点。
 - **Scrollback**。打开选择器会临时切换到可接收鼠标输入的全屏界面。从中选择的旁路对话或子代理会带着标签栏显示；按 `leader x` 隐藏侧边栏并回到终端滚动历史。启用回滚区鼠标控件时，实时区域的右上角会显示 **‹**。直接通过 `/side` 打开的临时对话仍使用原生回滚区。
 - **返回主对话**。按 `leader left` 切换到主窗格。在停靠对话的输入框空闲且没有草稿时按 Esc，可返回选择器。使用选择器在多条旁路对话间切换。通过 `/side` 创建的临时对话会保留到关闭或切换主会话；已保存的旁路对话可在重启后从原主会话恢复。
 - 旁路对话支持以下查看**命令**：`/copy`、`/agents`、`/tasks`、`/export`、`/raw`、`/diff`、`/mention`、`/status`、`/warnings`、`/pwd`、`/close`、`/sidebar` 和 `/subagents`。弹出列表只列出这些；其他命令会提示 `'/x' is unavailable here; Esc returns to the main conversation.`。旁路对话中之前的消息不能编辑。
@@ -599,9 +599,9 @@ Scrollback 下，对话由终端保存：用终端滚动、选择和复制。最
 
 ## 命令报告 [#command-reports]
 
-`/status` 的 Overview、Configuration、Session 分别显示模型和 Provider、工作区和权限、会话用量和上下文窗口。`/context` 的 Request、Composition、Cache 分别显示请求占用、上下文组成和缓存。点击标签或用 Tab、Shift-Tab、左右键切页。上下键选择行，Page Up、Page Down 和滚轮整页翻阅，Home 和 End 跳到两端。在 diff 报告中，左右键可横向浏览长行。页脚提示可用操作。按 `y` 复制选中的行，Esc 关闭并返回草稿。
+`/status` 的 Overview、Configuration、Session 分别显示模型和 Provider、工作区和权限、会话用量和上下文窗口。`/context` 的 Request、Composition、Cache 分别显示请求占用、上下文组成和缓存。点击标签或用 Tab、Shift-Tab、左右键切页。上下键选择行，Page Up、Page Down 和滚轮整页翻阅，Home 和 End 跳到两端。在 diff 报告中，左右键可横向浏览长行。页脚高亮当前绑定的快捷键，点击可见快捷键即可执行对应操作。按 `y` 复制选中的行，Esc 关闭并返回草稿。
 
-`/pwd`、`/ps`、`/mcp verbose`、`/skills verbose`、评审结果和彩色 `/diff` 等信息在报告中显示。查询不会为会话历史和导出添加消息。
+直接查询信息的命令，如 `/pwd`、`/ps`、`/mcp verbose`、`/skills verbose` 和 `/diff`，在报告中显示结果。在 `/model` 选定模型后，选择器关闭，发起操作的对话中出现一条确认消息。选择评审目标或确认 `/stop` 后，结果也回到发起操作的对话。
 
 ## 上下文 [#context]
 
@@ -683,7 +683,7 @@ Enter 在会话的副本中编辑：会话在这条消息所在回合之前分�
 
 Provider 没有发送文本时只有这一行，没有控件。如果回合在思考结束前就结束了（出错或被中断），这一行以已经过去的时间结束。Scrollback 下，思考离开尾部时按显示的样子写入滚动历史，之后无法再更改；对话记录（Ctrl-T）仍可展开它，再按一次 Ctrl-T 显示每一次思考的全文，与 Fullscreen 下 Ctrl-T 的详细对话一样。恢复会话时，每一段思考以同样的方式重放，默认折叠；文本在 Agent 的上限处被截断的思考显示为 `• Thought · 20.7s (truncated)`。
 
-[状态行](#layout)会加上整个回合的思考时间 `(Thinking 20.7s)`，回合完成后的分隔线也会写明 `thought for 20.7s`；两者都在思考结束处停止，回答流出时不会继续计时。
+[状态行](#layout)显示回合累计思考时间。回合结束时，摘要会列出已记录的思考耗时，回答正文的流式输出时间不计入思考。
 
 能看到什么取决于 Provider 发送了什么：有的只发送思考摘要，有的发送原始思考文本，有的什么也不发送。见 [Provider 与模型](/docs/providers-models#reasoning)。
 
@@ -691,8 +691,8 @@ Provider 没有发送文本时只有这一行，没有控件。如果回合在�
 
 在 `/config` 的 Interface 分类（也可用 `/tui` 打开）中有两个独立选项，保存在当前连接的 Agent 上。
 
-- **Group tool calls**（`tui.groupToolCalls`，默认关闭）将相邻的文件探索、命令或其他可识别的同类活动汇总为一行。点击行标题，或用 F4 定位后按 Enter，可查看各次调用。文件编辑、用户输入的 shell 命令和未知工具单独显示。
-- **Collapse tools at final answer**（`tui.collapseTurnDetails`，默认开启）将本回合已完成的工具收进 **Tool activity** 行，并标出编辑和失败数。点击该行，或用 F4 定位后按 Enter，可重新展开。模型明确标注最终回答阶段时，可在正文流式输出期间收起。模型未标注阶段时，界面等待回合成功结束并确认最终回答。Scrollback 会更新仍受界面管理的尾部，先前的输出可以用 Ctrl-T 打开完整记录查看。
+- **Group tool calls**（`tui.groupToolCalls`，默认关闭）将相邻的文件探索、命令或其他可识别的同类活动汇总为一行，使用缩进和弱化颜色，展开时箭头由 ▸ 变为 ▾。点击行标题，或用 F4 定位后按 Enter，可查看各次调用。文件编辑、用户输入的 shell 命令和未知工具单独显示。
+- **Collapse tools at final answer**（`tui.collapseTurnDetails`，默认开启）将工具、中途的助手消息和思考收在最终回答之前的一行。点击箭头，或用 F4 定位后按 Enter 展开。例如 `▸ Worked for 2h 19m 5s • Thought for 5s • Dec 10 at 22:49`，展开后箭头变为 ▾。时间按本地时区显示，缺失的字段省略，没有计时时显示条目数。模型明确标注最终回答阶段时可在流式输出期间收起，否则在回合成功结束并确认最终回答后收起。原生 Scrollback 尾部以外的内容可通过 Ctrl-T 查看。
 
 无论是哪个工具，一次工具调用都是一个条目，起初是折叠的。标题行说明它做了什么，圆点为绿色，失败时为红色，运行时是旋转指示；下方 `└` 之后最多只有几行。它的控件（剩下的是输出行时为 `+ 12 lines`，否则为 `+ Show details`）在原处展开它，与[阅读对话](#reading)相同；[对话记录](#transcript)的详细视图和 `/raw` 中每个调用都是展开的。折叠时已显示全部内容的调用没有控件。
 
@@ -888,8 +888,8 @@ flowchart TD
 - 在列表中移动时，高亮的主题立即生效，并显示在一段示例差异上：终端较宽时在列表旁边，否则在列表下方。输入文字可以筛选列表。
 - Enter 保留这个主题，并保存为 `tui.theme`。Esc 和 Ctrl-C 恢复打开列表时使用的主题。
 - 自定义主题是[数据目录](/docs/data-directory#contents)下 `themes/` 目录中的 `.tmTheme` 文件，名字是去掉 `.tmTheme` 的文件名。无法作为主题读取的文件不会列出；与内置主题同名的自定义主题以内置主题为准。
-- 没有设置 `tui.theme` 时使用 `ansi` 主题，它用终端自己的调色板着色，因此在浅色和深色背景下都清晰。`tui.theme` 指定的主题不存在，或者自定义主题无法读取时，会产生一条[警告](#warnings)，并使用默认主题。
-- 对话中已经显示的内容保持绘制时的颜色。
+- 未设置主题时，浅色背景提示选用 Catppuccin Latte，深色或未知背景选用 Mocha，16 色终端选用 `ansi`。行内代码采用主题的 Markdown 代码颜色，在 Latte 和 Mocha 中呈柔和绿色。文件预览和围栏代码共用语法配色。主题不可用时会产生[警告](#warnings)并恢复默认主题。
+- 切换主题会重绘保留的对话和文件预览。已写入终端原生滚动历史的行保留原色。默认彩色会话标题采用桃色，可在 `tui.statusLinePalette` 中覆盖 `session-title`。
 
 ## 状态栏和终端标题 [#status-line]
 
