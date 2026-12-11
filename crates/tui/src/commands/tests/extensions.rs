@@ -16,12 +16,27 @@ async fn retiring_a_ui_plugin_invalidates_its_previous_selection() {
         description: "Workspace guide".into(),
         inline_args: false,
         settings_pages: vec!["guide".into()],
-        execute: Arc::new(|_| Ok(Intent::Builtin("pwd".into()))),
+        execute: Arc::new(|context| {
+            if let Some(value) = context.selection.or(context.page) {
+                return Ok(Intent::Report(hanafubuki_agent_ui_host::ExtensionReport {
+                    title: value,
+                    pages: vec![],
+                }));
+            }
+            Ok(Intent::Select {
+                title: "Choose a project".into(),
+                items: vec![hanafubuki_agent_ui_host::Selection {
+                    label: "My project".into(),
+                    value: "project-1".into(),
+                }],
+            })
+        }),
     };
     let host = Arc::new(
         UiHost::start(
             directory::builtin_plugin(),
             vec![ui_plugin("docs", vec![command])],
+            false,
         )
         .await
         .unwrap(),
@@ -32,7 +47,45 @@ async fn retiring_a_ui_plugin_invalidates_its_previous_selection() {
         parse_input("/docs:help"),
         ParsedInput::Command(_, _)
     ));
-    assert_eq!(directory::components(), vec![old.clone()]);
+    assert_eq!(directory::components()[0].name, "docs:guide/guide");
+    directory::replace_peer(ActionCatalog {
+        revision: 1,
+        actions: vec![ActionDescriptor {
+            id: ActionId {
+                owner: "docs".into(),
+                local_id: "help".into(),
+            },
+            title: "Remote help".into(),
+            input: Default::default(),
+            placements: vec![ActionPlacement::Slash],
+            status_pages: vec![],
+            status_field: None,
+        }],
+    });
+    assert!(directory::lookup("docs:help").is_none());
+    assert!(directory::conflicts()[0].contains("docs:help"));
+    let directory::Target::Native(handle, _) = &old.target else {
+        panic!("expected a native UI command");
+    };
+    let invoke = |selection, page| {
+        handle.run(hanafubuki_agent_ui_host::UiContext {
+            session_id: None,
+            arguments: String::new(),
+            selection,
+            page,
+        })
+    };
+    let Intent::Select { items, .. } = invoke(None, None).unwrap() else {
+        panic!("expected a selector");
+    };
+    let Intent::Report(report) = invoke(Some(items[0].value.clone()), None).unwrap() else {
+        panic!("expected a report");
+    };
+    assert_eq!(report.title, "project-1");
+    let Intent::Report(report) = invoke(None, Some("guide".into())).unwrap() else {
+        panic!("expected a settings page");
+    };
+    assert_eq!(report.title, "guide");
     let mut changes = host.subscribe();
     host.set_enabled("docs", false).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -48,15 +101,9 @@ async fn retiring_a_ui_plugin_invalidates_its_previous_selection() {
     .unwrap();
     directory::refresh();
     assert!(directory::lookup("docs:guide").is_none());
-    let directory::Target::Native(handle) = &old.target else {
-        panic!("expected a native UI command");
-    };
-    assert!(handle
-        .run(hanafubuki_agent_ui_host::UiContext {
-            session_id: None,
-            arguments: String::new()
-        })
-        .is_err());
+    assert!(directory::lookup("docs:help").is_some());
+    assert!(directory::conflicts().is_empty());
+    assert!(invoke(Some("project-1".into()), None).is_err());
     host.shutdown(Instant::now() + Duration::from_secs(5))
         .await
         .unwrap();
@@ -81,6 +128,19 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
     };
     directory::replace_peer(catalog.clone());
     let id = "pkg@local:guide";
+    let held = directory::lookup(id).unwrap();
+    let (appearance, warnings) = crate::appearance::Appearance::new(
+        &hanafubuki_agent_settings_types::AgentTuiPreferences {
+            status_line: vec![format!("{id}:right-2")],
+            ..Default::default()
+        },
+        "/work/project".into(),
+    );
+    assert!(warnings.is_empty());
+    let rows = appearance.further_rows();
+    assert!(rows[0].1.as_ref().unwrap().to_string().contains("project"));
+    directory::replace_peer(catalog.clone());
+    assert!(held.is_current());
     directory::replace_peer(ActionCatalog {
         revision: 0,
         actions: vec![],
@@ -90,6 +150,9 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
     assert_eq!(directory::status_field(id), Some(StatusField::CurrentDir));
     directory::set_hidden(&[id.into()]);
     assert!(directory::lookup(id).is_none());
+    assert!(appearance.further_rows().is_empty());
+    assert_eq!(appearance.status_line_items(), &[id]);
+    assert_eq!(appearance.place_label(id).as_deref(), Some("right-2"));
     directory::replace_peer(ActionCatalog {
         revision: 2,
         actions: vec![],
@@ -103,4 +166,20 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
         revision: 2,
         actions: vec![],
     });
+}
+
+#[tokio::test]
+async fn safe_mode_mounts_the_builtin_terminal_commands_only() {
+    let host = UiHost::start(
+        directory::builtin_plugin(),
+        vec![ui_plugin("docs", vec![])],
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(host.commands().iter().any(|c| c.spec().name == "config"));
+    assert!(host.set_enabled("docs", true).await.is_err());
+    host.shutdown(Instant::now() + Duration::from_secs(5))
+        .await
+        .unwrap();
 }

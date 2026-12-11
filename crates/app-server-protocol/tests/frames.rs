@@ -112,3 +112,21 @@ fn the_payloads_carry_what_the_methods_need() {
         INVALID_PARAMS
     );
 }
+
+#[test]
+fn a_future_action_input_does_not_hide_other_server_commands() {
+    use hanafubuki_agent_app_server_protocol::extensions::{ActionCatalog, ActionPlacement};
+    let catalog: ActionCatalog = serde_json::from_value(serde_json::json!({
+        "revision": 9,
+        "actions": [
+            {"id":{"owner":"demo","localId":"edit"},"title":"Edit","input":"form","placements":["slash"]},
+            {"id":{"owner":"demo","localId":"show"},"title":"Show","input":"none","placements":["slash","futurePanel"]}
+        ]
+    })).unwrap();
+    assert_eq!(catalog.actions.len(), 1);
+    assert_eq!(catalog.actions[0].id.local_id, "show");
+    assert_eq!(
+        catalog.actions[0].placements,
+        [ActionPlacement::Slash, ActionPlacement::Unknown]
+    );
+}

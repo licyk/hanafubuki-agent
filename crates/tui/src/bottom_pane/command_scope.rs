@@ -3,17 +3,28 @@
 //! Command availability and the views opened by disabled commands.
 use super::BottomPane;
 impl BottomPane {
+    pub(crate) fn extension_picker(&mut self, name: &str, mut view: super::ListSelectionView) {
+        self.close_command_views(name);
+        view.extension = Some(name.into());
+        self.push_view(Box::new(view));
+    }
+
     pub(crate) fn extension_view(&mut self, name: &str, mut view: crate::report_view::ReportView) {
         self.close_command_views(name);
         view.extension = Some(name.into());
         self.push_view(Box::new(view));
     }
     pub(crate) fn refresh_extension_views(&mut self) {
+        let before = self.view_stack.len();
         self.view_stack.retain(|view| {
             view.command().is_none_or(|name| {
                 !name.contains(':') || crate::commands::directory::lookup(name).is_some()
             })
         });
+        if self.view_stack.len() != before && self.view_stack.is_empty() {
+            self.on_active_view_complete();
+        }
+        self.composer.sync_popups();
         self.request_redraw();
     }
 

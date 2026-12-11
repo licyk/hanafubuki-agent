@@ -96,7 +96,8 @@ pub(super) fn group_rows(catalog: &SettingsCatalog, group: SettingsGroup) -> Vec
     if group == SettingsGroup::Interface {
         rows.extend(
             crate::commands::directory::components()
-                .into_iter()
+                .iter()
+                .cloned()
                 .map(MainRow::Extension),
         );
     }

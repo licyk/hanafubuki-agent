@@ -15,10 +15,19 @@ pub(crate) struct Choice {
 
 pub(crate) enum Target {
     Builtin,
-    Native(CommandHandle),
+    Native(CommandHandle, Option<String>),
     Server(ActionDescriptor, u64),
 }
 impl Choice {
+    pub fn is_current(&self) -> bool {
+        lookup(&self.name).is_some_and(|c| match (&c.target, &self.target) {
+            (Target::Native(a, _), Target::Native(b, _)) => a.same_registration(b),
+            (Target::Server(_, a), Target::Server(_, b)) => {
+                a == b && std::ptr::eq(c.as_ref(), self)
+            }
+            _ => false,
+        })
+    }
     pub fn names(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.name.as_str()).chain(self.aliases.iter().map(String::as_str))
     }
@@ -59,8 +68,11 @@ struct Directory {
     native: Vec<Arc<Choice>>,
     peer: Vec<Arc<Choice>>,
     peer_revision: Option<u64>,
+    by_name: std::collections::BTreeMap<String, Arc<Choice>>,
+    conflicts: Vec<String>,
     commands: Arc<Vec<Arc<Choice>>>,
     sidebar: Arc<Vec<Arc<Choice>>>,
+    components: Arc<Vec<Arc<Choice>>>,
     status: std::collections::BTreeMap<
         String,
         (
@@ -74,19 +86,25 @@ struct Directory {
 }
 
 impl Directory {
-    fn new() -> Self {
-        let mut dir = Self {
+    fn empty() -> Self {
+        Self {
             host: None,
             native: Vec::new(),
             peer: Vec::new(),
             peer_revision: Some(0),
+            by_name: Default::default(),
+            conflicts: Vec::new(),
             commands: Arc::default(),
             sidebar: Arc::default(),
+            components: Arc::default(),
             status: Default::default(),
             status_pages: vec![],
             hidden: Vec::new(),
             pages: Vec::new(),
-        };
+        }
+    }
+    fn new() -> Self {
+        let mut dir = Self::empty();
         // Widgets can be driven on their own, before a terminal host starts.
         for &(spec, pages) in BUILTINS {
             dir.native.push(Arc::new(Choice {
@@ -105,13 +123,48 @@ impl Directory {
         let visible = |choice: &&Arc<Choice>| {
             matches!(choice.target, Target::Builtin) || !self.hidden.contains(&choice.name)
         };
-        let entries = self.native.iter().chain(&self.peer).filter(visible);
+        let local_names: std::collections::HashSet<_> = self
+            .native
+            .iter()
+            .flat_map(|choice| choice.names())
+            .collect();
+        self.conflicts = self.peer.iter().filter(|choice| local_names.contains(choice.name.as_str()))
+            .map(|choice| format!("Server action /{} conflicts with a local UI command and is hidden in this client.", choice.name)).collect();
+        let entries = self
+            .native
+            .iter()
+            .chain(
+                self.peer
+                    .iter()
+                    .filter(|choice| !local_names.contains(choice.name.as_str())),
+            )
+            .filter(visible);
+        self.by_name = entries
+            .clone()
+            .map(|choice| (choice.name.clone(), choice.clone()))
+            .collect();
         self.commands = Arc::new(
             entries
                 .clone()
                 .filter(|c| match &c.target {
+                    Target::Native(_, Some(_)) => false,
                     Target::Server(a, _) => a.placements.contains(&ActionPlacement::Slash),
                     _ => true,
+                })
+                .cloned()
+                .collect(),
+        );
+        self.components = Arc::new(
+            entries
+                .clone()
+                .filter(|c| match &c.target {
+                    Target::Builtin => false,
+                    Target::Native(_, _) => true,
+                    Target::Server(action, _) => {
+                        !action.placements.is_empty()
+                            || action.status_field.is_some()
+                            || !action.status_pages.is_empty()
+                    }
                 })
                 .cloned()
                 .collect(),
@@ -152,6 +205,17 @@ impl Directory {
                         .filter(|page| spec.settings_pages.iter().any(|id| id == page.id)),
                 );
             }
+            if !builtin {
+                for page in &spec.settings_pages {
+                    self.native.push(Arc::new(Choice {
+                        name: format!("{}/{}", spec.name, page),
+                        aliases: Vec::new(),
+                        description: format!("{} · {page}", spec.description),
+                        inline_args: false,
+                        target: Target::Native(handle.clone(), Some(page.clone())),
+                    }));
+                }
+            }
             self.native.push(Arc::new(Choice {
                 name: spec.name.clone(),
                 aliases: spec.aliases.clone(),
@@ -160,7 +224,7 @@ impl Directory {
                 target: if builtin {
                     Target::Builtin
                 } else {
-                    Target::Native(handle)
+                    Target::Native(handle, None)
                 },
             }));
         }
@@ -181,7 +245,7 @@ impl Drop for Installed {
     }
 }
 pub(crate) fn install(host: Arc<UiHost>) -> Installed {
-    let mut dir = Directory::new();
+    let mut dir = Directory::empty();
     dir.host = Some(host);
     dir.refresh();
     Installed(Some(DIRECTORY.with(|d| d.replace(dir))))
@@ -196,10 +260,10 @@ pub(crate) fn reset_peer(connected: bool) {
         d.merge();
     });
 }
-pub(crate) fn replace_peer(catalog: ActionCatalog) {
+pub(crate) fn replace_peer(catalog: ActionCatalog) -> bool {
     DIRECTORY.with_borrow_mut(|d| {
-        if d.peer_revision.is_none_or(|rev| rev > catalog.revision) {
-            return;
+        if d.peer_revision.is_none_or(|rev| rev >= catalog.revision) {
+            return false;
         }
         d.peer_revision = Some(catalog.revision);
         d.peer = catalog
@@ -216,7 +280,8 @@ pub(crate) fn replace_peer(catalog: ActionCatalog) {
             })
             .collect();
         d.merge();
-    });
+        true
+    })
 }
 pub(crate) fn set_hidden(hidden: &[String]) -> bool {
     DIRECTORY.with_borrow_mut(|d| {
@@ -231,32 +296,14 @@ pub(crate) fn set_hidden(hidden: &[String]) -> bool {
 pub(crate) fn sidebar() -> Arc<Vec<Arc<Choice>>> {
     DIRECTORY.with_borrow(|d| d.sidebar.clone())
 }
-pub(crate) fn components() -> Vec<Arc<Choice>> {
-    DIRECTORY.with_borrow(|d| {
-        d.native
-            .iter()
-            .chain(&d.peer)
-            .filter(|c| match &c.target {
-                Target::Builtin => false,
-                Target::Native(handle) => !handle.spec().settings_pages.is_empty(),
-                Target::Server(action, _) => {
-                    !action.placements.is_empty() || action.status_field.is_some()
-                }
-            })
-            .filter(|c| !d.hidden.contains(&c.name))
-            .cloned()
-            .collect()
-    })
+pub(crate) fn components() -> Arc<Vec<Arc<Choice>>> {
+    DIRECTORY.with_borrow(|d| d.components.clone())
 }
 pub(crate) fn lookup(name: &str) -> Option<Arc<Choice>> {
-    DIRECTORY.with_borrow(|d| {
-        d.native
-            .iter()
-            .chain(&d.peer)
-            .filter(|c| matches!(c.target, Target::Builtin) || !d.hidden.contains(&c.name))
-            .find(|c| c.name == name)
-            .cloned()
-    })
+    DIRECTORY.with_borrow(|d| d.by_name.get(name).cloned())
+}
+pub(crate) fn conflicts() -> Vec<String> {
+    DIRECTORY.with_borrow(|d| d.conflicts.clone())
 }
 pub(crate) fn status_fields() -> Vec<(String, String)> {
     DIRECTORY.with_borrow(|d| {

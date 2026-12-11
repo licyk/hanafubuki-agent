@@ -105,6 +105,8 @@ impl TuiEvents {
 /// nothing a reader could use.
 #[derive(Clone, Default)]
 pub struct TuiOptions {
+    /// Mount only the core terminal plugin.
+    pub safe_mode: bool,
     /// Submitted as the first message.
     pub prompt: Option<String>,
     /// The model of the sessions the interface creates, and of the one it
@@ -173,6 +175,7 @@ pub fn run_with_plugins(
         io.block_on(hanafubuki_agent_ui_host::UiHost::start(
             crate::commands::directory::builtin_plugin(),
             plugins,
+            options.safe_mode,
         ))
         .map_err(|e| e.to_string())??,
     );

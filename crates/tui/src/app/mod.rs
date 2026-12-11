@@ -237,8 +237,12 @@ impl App {
                 self.refresh_extension_views();
             }
             AppEvent::ExtensionCatalog(catalog) => {
-                crate::commands::directory::replace_peer(catalog);
-                self.refresh_extension_views();
+                if crate::commands::directory::replace_peer(catalog) {
+                    self.refresh_extension_views();
+                }
+            }
+            AppEvent::ExtensionSelection(choice, args, selection) => {
+                self.extension_step(choice, args, Some(selection))
             }
             AppEvent::UiCommand(choice, args) => self.run_extension(choice, args),
             AppEvent::ExtensionResult(command, id, result) => {

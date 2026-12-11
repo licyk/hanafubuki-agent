@@ -46,7 +46,8 @@ use unicode_width::UnicodeWidthStr;
 pub(crate) struct FooterSides {
     pub(crate) counts: Vec<SideCount>,
     /// The status line's rows after the first, on the left, in order.
-    pub(crate) further_rows: Vec<Line<'static>>,
+    pub(crate) further_rows: Vec<(Line<'static>, Option<Line<'static>>)>,
+    pub(crate) right_status: Option<Line<'static>>,
     pub(crate) overflow: Overflow,
 }
 
@@ -91,7 +92,8 @@ pub(crate) struct FooterProps<'a> {
     /// The counts on the second row's right: terminals, agents, warnings.
     pub(crate) counts: &'a [SideCount],
     /// The status line's rows after the first, on the left, in order.
-    pub(crate) further_rows: &'a [Line<'static>],
+    pub(crate) further_rows: &'a [(Line<'static>, Option<Line<'static>>)],
+    pub(crate) right_status: Option<&'a Line<'static>>,
     /// Where each count was drawn, for a click: the composer's own, shared
     /// with the render that fills it.
     pub(crate) hits: &'a std::cell::RefCell<Vec<(Rect, SideItem)>>,
@@ -153,7 +155,7 @@ pub(crate) fn footer_height(props: FooterProps<'_>, width: u16) -> u16 {
     let rows = match props.mode {
         FooterMode::ShortcutOverlay => {
             shortcut_overlay::lines(&props, width.saturating_sub(FOOTER_INDENT_COLS as u16)).len()
-                + usize::from(props.status_line.is_some())
+                + status_rows(props, width.saturating_sub(FOOTER_INDENT_COLS as u16)).len()
         }
         _ => wrapped_footer(props, width).len(),
     };
@@ -172,8 +174,11 @@ pub(crate) fn render_footer(area: Rect, buf: &mut Buffer, props: FooterProps<'_>
             width: area.width - indent,
             ..area
         };
-        if let Some(status) = props.status_line {
-            paint_line(buf, area.x, area.y, status, area.width);
+        for status in status_rows(props, area.width)
+            .into_iter()
+            .take(usize::from(area.height))
+        {
+            paint_line(buf, area.x, area.y, &status, area.width);
             area.y = area.y.saturating_add(1);
             area.height = area.height.saturating_sub(1);
         }
@@ -246,10 +251,8 @@ fn wrapped_footer(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
 /// The footer's left side, a row each, and its right side: the counts and
 /// the goal, `None` when there is neither.
 fn footer_sides(props: FooterProps<'_>, width: u16) -> (Vec<Line<'static>>, Option<Line<'static>>) {
-    let mut lines = footer_lines(props);
-    // The status line's later rows are rows of their own, under the hints,
-    // in the order the places name.
-    lines.extend(props.further_rows.iter().cloned());
+    let mut lines = status_rows(props, width);
+    lines.extend(footer_lines(props));
     let mut right = Line::default();
     for (index, count) in props.counts.iter().enumerate() {
         if index > 0 {
@@ -265,6 +268,24 @@ fn footer_sides(props: FooterProps<'_>, width: u16) -> (Vec<Line<'static>>, Opti
     }
     let right = (!right.spans.is_empty() && right.width() <= usize::from(width)).then_some(right);
     (lines, right)
+}
+
+fn status_rows(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if props.status_line.is_some() || props.right_status.is_some() {
+        lines.push(props.status_line.cloned().unwrap_or_default());
+        place_right(
+            &mut lines,
+            width,
+            props.overflow,
+            props.right_status.cloned(),
+        );
+    }
+    for (left, right) in props.further_rows {
+        lines.push(left.clone());
+        place_right(&mut lines, width, props.overflow, right.clone());
+    }
+    lines
 }
 
 /// Puts `right` at the row's right edge, keeping the left row where the
@@ -399,7 +420,7 @@ pub(crate) fn render_footer_line(area: Rect, buf: &mut Buffer, line: Line<'stati
 
 /// The canonical FooterMode-to-text mapping.
 fn footer_lines(props: FooterProps<'_>) -> Vec<Line<'static>> {
-    let mut lines: Vec<_> = props.status_line.cloned().into_iter().collect();
+    let mut lines = Vec::new();
     if let Some(navigation) = props.navigation.filter(|_| {
         !matches!(
             props.mode,

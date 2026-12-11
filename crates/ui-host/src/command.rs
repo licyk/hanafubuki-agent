@@ -9,12 +9,25 @@ use std::sync::Arc;
 pub struct UiContext {
     pub session_id: Option<u64>,
     pub arguments: String,
+    pub selection: Option<String>,
+    pub page: Option<String>,
 }
 
+pub struct Selection {
+    pub label: String,
+    pub value: String,
+}
 pub enum Intent {
+    Select {
+        title: String,
+        items: Vec<Selection>,
+    },
     Builtin(String),
     Report(ExtensionReport),
-    Invoke { id: ActionId, text: Option<String> },
+    Invoke {
+        id: ActionId,
+        text: Option<String>,
+    },
 }
 
 #[derive(Clone)]
@@ -31,6 +44,9 @@ pub struct Command {
 pub struct CommandHandle(pub(crate) Arc<RegistryEntry<Command>>);
 
 impl CommandHandle {
+    pub fn same_registration(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
     pub fn owner(&self) -> &str {
         self.0.owner()
     }
@@ -62,6 +78,26 @@ impl RegistryService for CommandRegistry {
     type Item = Command;
     fn registry(&self) -> &Registry<Command> {
         &self.0
+    }
+    fn check_owner(owner: &str, item: &Command) -> Result<(), RegistrationError> {
+        if owner == BUILTIN_OWNER {
+            return Ok(());
+        }
+        let prefix = format!("{owner}:");
+        if std::iter::once(&item.name).chain(&item.aliases).all(|id| {
+            id.strip_prefix(&prefix).is_some_and(|local| {
+                !local.is_empty()
+                    && !local.contains([':', '/'])
+                    && !local.chars().any(char::is_whitespace)
+            })
+        }) {
+            Ok(())
+        } else {
+            Err(RegistrationError::Rejected {
+                registry: Self::NAME,
+                reason: format!("command names must belong to {owner}"),
+            })
+        }
     }
     fn admit(existing: &[&Command], item: &Command) -> Result<(), RegistrationError> {
         for name in std::iter::once(&item.name).chain(&item.aliases) {

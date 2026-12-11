@@ -158,12 +158,14 @@ impl Appearance {
         for entry in &preferences.status_line {
             match entry.rsplit_once(':') {
                 Some((id, place)) => match AgentStatusLinePlace::parse(place) {
-                    Some(place) => {
+                    Some(place) if id.contains(':') || StatusLineItem::parse(id).is_some() => {
                         ids.push(id.to_string());
                         places.push((id.to_string(), place));
                     }
-                    None if StatusLineItem::parse(id).is_none() => ids.push(entry.clone()),
-                    None => bad_places.push(entry.clone()),
+                    _ if StatusLineItem::parse(id).is_none() && !id.contains(':') => {
+                        ids.push(entry.clone())
+                    }
+                    _ => bad_places.push(entry.clone()),
                 },
                 None => ids.push(entry.clone()),
             }
@@ -348,26 +350,32 @@ impl Appearance {
         self.overflow
     }
 
-    /// The rows after the first, on the left, in order; empty with no item
-    /// on any of them.
-    pub(crate) fn further_rows(&self) -> Vec<Line<'static>> {
+    pub(crate) fn right_status(&self) -> Option<Line<'static>> {
+        self.status_at(1, true)
+    }
+
+    pub(crate) fn further_rows(&self) -> Vec<(Line<'static>, Option<Line<'static>>)> {
         (2..=self.rows())
             .filter_map(|row| {
-                let placed = self.placed(AgentStatusLinePlace { row, right: false });
-                status_line(&placed, self.status_line_colors, &self.palette, |item| {
-                    self.values.status_value(item)
-                })
+                let left = self.status_at(row, false);
+                let right = self.status_at(row, true);
+                (left.is_some() || right.is_some()).then(|| (left.unwrap_or_default(), right))
             })
             .collect()
     }
 
+    fn status_at(&self, row: u8, right: bool) -> Option<Line<'static>> {
+        status_line(
+            &self.placed(AgentStatusLinePlace { row, right }),
+            self.status_line_colors,
+            &self.palette,
+            |item| self.values.status_value(item),
+        )
+    }
+
     /// The status line under the composer; `None` with no item to show.
     pub(crate) fn status_line(&self) -> Option<Line<'static>> {
-        let placed = self.placed(AgentStatusLinePlace::default());
-        let mut line = status_line(&placed, self.status_line_colors, &self.palette, |item| {
-            self.values.status_value(item)
-        })
-        .unwrap_or_default();
+        let mut line = self.status_at(1, false).unwrap_or_default();
         if let Some(status) = &self.values.status {
             let mut spans = vec![ratatui::text::Span::raw(
                 crate::text_formatting::strip_terminal_controls(&status.agent_label),

@@ -287,7 +287,7 @@ fn clash(first: Action, one: &Expanded, second: Action, other: &Expanded) -> Opt
     }
 }
 
-fn spec(expanded: &Expanded) -> String {
+pub(super) fn spec(expanded: &Expanded) -> String {
     match expanded {
         Expanded::Key(key) => key.spec(),
         Expanded::Chord(first, second) => format!("{} {}", first.spec(), second.spec()),

@@ -18,18 +18,61 @@ impl App {
     }
 
     pub(super) fn run_extension(&mut self, choice: Arc<Choice>, args: String) {
-        if !crate::commands::directory::lookup(&choice.name)
-            .is_some_and(|current| Arc::ptr_eq(&current, &choice))
-        {
+        self.extension_step(choice, args, None)
+    }
+
+    pub(super) fn extension_step(
+        &mut self,
+        choice: Arc<Choice>,
+        args: String,
+        selection: Option<String>,
+    ) {
+        if !choice.is_current() {
             return;
         }
         let context = UiContext {
             session_id: self.bridge.session_id().map(|id| id.value()),
             arguments: args.clone(),
+            selection,
+            page: match &choice.target {
+                Target::Native(_, page) => page.clone(),
+                _ => None,
+            },
         };
         let (action, revision, text) = match &choice.target {
             Target::Builtin => return,
-            Target::Native(handle) => match handle.run(context) {
+            Target::Native(handle, _) => match handle.run(context) {
+                Ok(Intent::Select { title, items }) => {
+                    let rows = items
+                        .into_iter()
+                        .map(|item| {
+                            let choice = choice.clone();
+                            let args = args.clone();
+                            crate::bottom_pane::SelectionItem {
+                                name: render_plain_text(item.label.as_bytes()),
+                                dismiss_on_select: true,
+                                actions: vec![Box::new(move |tx| {
+                                    tx.send(crate::app_event::AppEvent::ExtensionSelection(
+                                        choice.clone(),
+                                        args.clone(),
+                                        item.value.clone(),
+                                    ))
+                                })],
+                                ..Default::default()
+                            }
+                        })
+                        .collect();
+                    self.chat_widget.extension_picker(
+                        &choice.name,
+                        crate::bottom_pane::SelectionViewParams {
+                            title: Some(render_plain_text(title.as_bytes())),
+                            items: rows,
+                            is_searchable: true,
+                            ..Default::default()
+                        },
+                    );
+                    return;
+                }
                 Ok(Intent::Builtin(name)) => {
                     if let Some(command) = crate::commands::find(&name) {
                         self.chat_widget.dispatch_command(command, args);

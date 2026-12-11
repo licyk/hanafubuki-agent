@@ -29,27 +29,57 @@ pub(super) enum Capture {
 
 pub(super) struct KeymapCapture {
     buttons: crate::bottom_pane::ActionButtons,
-    action: Action,
+    title: String,
+    current: String,
+    apply: Box<dyn Fn(Binding) -> Result<(), String>>,
     capture: Capture,
     /// The new binding is added to the action's keys, not put in their
     /// place.
     add: bool,
     first: Option<KeyStroke>,
     error: Option<String>,
-    app_event_tx: AppEventSender,
     complete: bool,
 }
 
 impl KeymapCapture {
     pub(super) fn new(action: Action, capture: Capture, add: bool, tx: AppEventSender) -> Self {
+        let keymap = keymap::current();
+        Self::with_callback(
+            action.path(),
+            keymap.label(action),
+            capture,
+            add,
+            move |binding| {
+                let mut bindings = if add {
+                    keymap::current().bindings(action).to_vec()
+                } else {
+                    Vec::new()
+                };
+                if !bindings.contains(&binding) {
+                    bindings.push(binding);
+                }
+                parse_keys(action, &[binding.spec()])
+                    .and_then(|_| save(&tx, action, Some(bindings)))
+            },
+        )
+    }
+    pub(super) fn with_callback(
+        title: String,
+        current: String,
+        capture: Capture,
+        add: bool,
+        apply: impl Fn(Binding) -> Result<(), String> + 'static,
+    ) -> Self {
         Self {
-            action,
+            title,
+            current,
+            apply: Box::new(apply),
             buttons: Default::default(),
             capture,
             add,
             first: None,
             error: None,
-            app_event_tx: tx,
+
             complete: false,
         }
     }
@@ -81,11 +111,11 @@ impl KeymapCapture {
                     } else {
                         "New key for"
                     },
-                    self.action.path()
+                    self.title
                 )
                 .bold(),
             ),
-            Line::from(vec!["Now: ".dim(), keymap.label(self.action).cyan()]),
+            Line::from(vec!["Now: ".dim(), self.current.clone().cyan()]),
             Line::from(instructions.dim()),
         ];
         lines.extend(self.error.clone().map(|error| Line::from(error.red())));
@@ -94,17 +124,7 @@ impl KeymapCapture {
 
     /// The binding pressed: the action's keys with it saved, or why not.
     fn captured(&mut self, binding: Binding) {
-        let keymap = keymap::current();
-        let mut bindings = if self.add {
-            keymap.bindings(self.action).to_vec()
-        } else {
-            Vec::new()
-        };
-        if !bindings.contains(&binding) {
-            bindings.push(binding);
-        }
-        let result = parse_keys(self.action, &[binding.spec()])
-            .and_then(|_| save(&self.app_event_tx, self.action, Some(bindings)));
+        let result = (self.apply)(binding);
         match result {
             Ok(()) => self.complete = true,
             Err(error) => self.error = Some(error),

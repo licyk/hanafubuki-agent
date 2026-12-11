@@ -34,6 +34,7 @@ pub(crate) enum AppEvent {
     UiCommandsChanged,
     ExtensionsOffline,
     ExtensionCatalog(hanafubuki_agent_app_server_protocol::extensions::ActionCatalog),
+    ExtensionSelection(Arc<crate::commands::Choice>, String, String),
     UiCommand(Arc<crate::commands::Choice>, String),
     ExtensionResult(
         String,

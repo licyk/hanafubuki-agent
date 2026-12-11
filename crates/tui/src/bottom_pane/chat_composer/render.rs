@@ -118,6 +118,7 @@ impl ChatComposer {
             shell_command: self.textarea.text().starts_with('!'),
             wsl: self.wsl,
             counts: &self.sides.counts,
+            right_status: self.sides.right_status.as_ref(),
             further_rows: &self.sides.further_rows,
             hits: &self.footer_hits,
             overflow: self.sides.overflow,

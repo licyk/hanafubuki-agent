@@ -57,6 +57,11 @@ impl ChatWidget {
     /// latest), newest first.
     fn visible_warnings(&self, agent: Vec<Warning>) -> Vec<Warning> {
         let mut all: Vec<Warning> = self.warnings.iter().cloned().chain(agent).collect();
+        all.extend(
+            crate::commands::directory::conflicts()
+                .into_iter()
+                .map(|text| Warning::new(WarningSource::Interface, text)),
+        );
         all.sort_by_key(|warning| std::cmp::Reverse(warning.at_unix_ms));
         let mut seen = std::collections::HashSet::new();
         all.retain(|warning| {

@@ -28,7 +28,19 @@ impl ChatWidget {
 
     pub(crate) fn refresh_extension_views(&mut self) {
         self.bottom_pane.refresh_extension_views();
+        self.sync_warning_count();
     }
+    pub(crate) fn extension_picker(
+        &mut self,
+        name: &str,
+        params: crate::bottom_pane::SelectionViewParams,
+    ) {
+        self.bottom_pane.extension_picker(
+            name,
+            crate::bottom_pane::ListSelectionView::new(params, self.app_event_tx.clone()),
+        );
+    }
+
     pub(crate) fn extension_view(&mut self, name: &str, view: crate::report_view::ReportView) {
         self.bottom_pane.extension_view(name, view);
     }

@@ -82,7 +82,7 @@ impl ChatComposer {
         .then_some((range, query))
     }
 
-    pub(super) fn sync_popups(&mut self) {
+    pub(in crate::bottom_pane) fn sync_popups(&mut self) {
         if self.history_search_active()
             || self
                 .history

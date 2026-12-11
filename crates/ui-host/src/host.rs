@@ -48,7 +48,11 @@ pub struct UiHost {
     commands: Arc<CommandRegistry>,
 }
 impl UiHost {
-    pub async fn start(builtin: PluginDef, plugins: Vec<PluginDef>) -> Result<Self, String> {
+    pub async fn start(
+        builtin: PluginDef,
+        plugins: Vec<PluginDef>,
+        safe_mode: bool,
+    ) -> Result<Self, String> {
         let faults = Arc::new(PluginFaults::default());
         let commands = Arc::new(CommandRegistry::new(faults.clone()));
         let disabled = Arc::default();
@@ -67,7 +71,10 @@ impl UiHost {
             profile,
             faults,
             rows,
-            ModuleHostOptions::default(),
+            ModuleHostOptions {
+                safe_mode,
+                ..Default::default()
+            },
         )?);
         host.ensure_started().await;
         Ok(Self {

@@ -496,10 +496,9 @@ fn an_items_place_moves_it_between_the_rows_and_their_sides() {
     // second row's right, which the footer draws.
     let first = appearance.status_line().unwrap();
     assert_eq!(plain(&first), "gpt-5");
-    assert!(
-        appearance.further_rows().is_empty(),
-        "nothing on the later rows' left"
-    );
+    let rows = appearance.further_rows();
+    assert!(rows[0].0.spans.is_empty());
+    assert!(plain(rows[0].1.as_ref().unwrap()).contains("project"));
 }
 
 #[test]

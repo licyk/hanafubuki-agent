@@ -1,14 +1,23 @@
 """Build with python -m pykardia.guest.export process plugin.py Plugin package/summary.pyz."""
+from dataclasses import dataclass
+
 from pykardia.guest import Error, Guest, Host, JsonValue, Meta, Request
 
 
-class Plugin(Guest):
+@dataclass
+class Settings:
+    pass
+
+
+class Plugin(Guest[Settings]):
+    Config = Settings
+
     @staticmethod
     def meta() -> Meta:
         return Meta.plugin("workspace-summary").provide("plugin")
 
     @classmethod
-    def apply(cls, host: Host, config: dict, imports: dict):
+    def apply(cls, host: Host, config: Settings, imports: dict):
         host.provide("plugin", {})
         return cls()
 

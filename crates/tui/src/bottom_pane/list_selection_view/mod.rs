@@ -85,6 +85,7 @@ impl Default for SelectionViewParams {
 }
 
 pub(crate) struct ListSelectionView {
+    pub(super) extension: Option<String>,
     footer_note: Option<Line<'static>>,
     footer_hint: Option<Line<'static>>,
     items: Vec<SelectionItem>,
@@ -123,6 +124,7 @@ impl ListSelectionView {
             ]));
         }
         let mut s = Self {
+            extension: None,
             footer_note: params.footer_note,
             footer_hint: params.footer_hint,
             items: params.items,
@@ -384,6 +386,9 @@ impl ListSelectionView {
 }
 
 impl BottomPaneView for ListSelectionView {
+    fn command(&self) -> Option<&str> {
+        self.extension.as_deref()
+    }
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

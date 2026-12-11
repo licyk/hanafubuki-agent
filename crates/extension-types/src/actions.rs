@@ -11,7 +11,27 @@ pub struct ActionId {
 #[serde(rename_all = "camelCase")]
 pub struct ActionCatalog {
     pub revision: u64,
+    #[serde(deserialize_with = "read_actions")]
     pub actions: Vec<ActionDescriptor>,
+}
+
+// Newer servers may offer input or report types that this client cannot drive.
+fn read_actions<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Vec<ActionDescriptor>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Entry {
+        Known(ActionDescriptor),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(Vec::<Entry>::deserialize(de)?
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Known(action) => Some(action),
+            Entry::Other(_) => None,
+        })
+        .collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

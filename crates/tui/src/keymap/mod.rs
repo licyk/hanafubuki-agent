@@ -169,6 +169,12 @@ impl Keymap {
         &self.bindings[action as usize]
     }
 
+    pub(crate) fn extension_bindings(&self) -> impl Iterator<Item = (&str, String)> {
+        self.extensions
+            .iter()
+            .map(|(name, key)| (name.as_str(), resolve::spec(key)))
+    }
+
     pub(crate) fn is_configured(&self, action: Action) -> bool {
         self.configured[action as usize]
     }

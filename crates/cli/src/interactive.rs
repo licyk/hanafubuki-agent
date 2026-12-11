@@ -103,6 +103,7 @@ pub(crate) fn run(
         .unwrap_or_default();
     let options = TuiOptions {
         prompt,
+        safe_mode: global.safe_mode,
         model: global.model.clone(),
         role: global.role.clone(),
         directory,

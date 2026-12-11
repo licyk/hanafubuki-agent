@@ -67,6 +67,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         shell_command: false,
         wsl: false,
         counts: &[],
+        right_status: None,
         further_rows: &[],
         hits: Box::leak(Box::new(std::cell::RefCell::new(Vec::new()))),
         overflow: Overflow::default(),
@@ -172,6 +173,22 @@ fn counts() -> Vec<crate::appearance::SideCount> {
         SideCount::new(SideItem::Agents, 2, "agent", "agents"),
         SideCount::new(SideItem::Warnings, 3, "warning", "warnings"),
     ]
+}
+
+#[test]
+fn configured_status_values_reach_the_right_edge_of_their_own_rows() {
+    let first = Line::from("branch");
+    let further = vec![(Line::from("model"), Some(Line::from("remote project")))];
+    let props = FooterProps {
+        right_status: Some(&first),
+        further_rows: &further,
+        ..props(FooterMode::ComposerEmpty)
+    };
+    let lines = wrapped_footer(props, 70);
+    assert!(lines[0].to_string().ends_with("branch"));
+    assert!(lines[1].to_string().starts_with("model"));
+    assert!(lines[1].to_string().ends_with("remote project"));
+    assert_eq!(lines[0].width(), lines[1].width());
 }
 
 #[test]

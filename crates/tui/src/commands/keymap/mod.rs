@@ -60,7 +60,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
 /// Every action, to pick one.
 fn open_picker(context: &mut CommandContext<'_>) {
     let keymap = keymap::current();
-    let items = ACTIONS
+    let mut items: Vec<SelectionItem> = ACTIONS
         .iter()
         .map(|spec| {
             let action = spec.action;
@@ -77,6 +77,29 @@ fn open_picker(context: &mut CommandContext<'_>) {
             }
         })
         .collect();
+    for command in crate::commands::choices()
+        .iter()
+        .filter(|c| !matches!(c.target, crate::commands::directory::Target::Builtin))
+    {
+        let name = command.name.clone();
+        let bound = context
+            .preferences()
+            .keymap
+            .get("composer")
+            .and_then(|keys| keys.get(&name))
+            .map(|v| v.join(", "))
+            .unwrap_or_else(|| "unbound".into());
+        items.push(SelectionItem {
+            name: format!("composer.{name}"),
+            description: Some(format!("{bound} — {}", command.description)),
+            actions: vec![Box::new(move |tx| {
+                let name = name.clone();
+                send_step(tx, &KEYMAP, move |context| extension_menu(context, &name));
+            })],
+            dismiss_on_select: true,
+            ..Default::default()
+        });
+    }
     context.show_selection_view(SelectionViewParams {
         title: Some("Keymap".to_string()),
         subtitle: Some("Pick an action to change its keys.".to_string()),
@@ -152,6 +175,84 @@ fn open_menu(context: &mut CommandContext<'_>, action: Action) {
     });
 }
 
+fn extension_menu(context: &mut CommandContext<'_>, name: &str) {
+    let mut items = Vec::new();
+    for (capture, label) in [
+        (Capture::Key, "Set a key"),
+        (Capture::Chord, "Set a chord"),
+        (Capture::Leader, "Set a leader chord"),
+    ] {
+        let name = name.to_string();
+        items.push(SelectionItem {
+            name: label.into(),
+            actions: vec![Box::new(move |tx| {
+                let name = name.clone();
+                send_step(tx, &KEYMAP, move |context| {
+                    let config = context.preferences().keymap.clone();
+                    let current = config
+                        .get("composer")
+                        .and_then(|actions| actions.get(&name))
+                        .map(|keys| keys.join(", "))
+                        .unwrap_or_else(|| "unbound".into());
+                    let sender = context.app_event_tx();
+                    let name = name.clone();
+                    let view = KeymapCapture::with_callback(
+                        format!("composer.{name}"),
+                        current,
+                        capture,
+                        false,
+                        move |binding| {
+                            let keys = vec![binding.spec()];
+                            let mut candidate = config.clone();
+                            candidate
+                                .entry("composer".into())
+                                .or_default()
+                                .insert(name.clone(), keys.clone());
+                            let (_, warnings) = crate::keymap::Keymap::resolve(&candidate);
+                            if let Some(error) = warnings
+                                .into_iter()
+                                .find(|s| s.starts_with(&format!("tui.keymap.composer.{name} (")))
+                            {
+                                return Err(error);
+                            }
+                            save_extension(&sender, &name, Some(keys));
+                            Ok(())
+                        },
+                    );
+                    context.show_view(Box::new(view));
+                });
+            })],
+            dismiss_on_select: true,
+            ..Default::default()
+        });
+    }
+    let clear = name.to_string();
+    items.push(SelectionItem {
+        name: "Clear binding".into(),
+        actions: vec![Box::new(move |tx| save_extension(tx, &clear, None))],
+        dismiss_on_select: true,
+        ..Default::default()
+    });
+    context.show_selection_view(SelectionViewParams {
+        title: Some(format!("composer.{name}")),
+        items,
+        ..Default::default()
+    });
+}
+fn save_extension(tx: &AppEventSender, name: &str, keys: Option<Vec<String>>) {
+    let patch = AgentTuiPreferencesPatch {
+        keymap: BTreeMap::from([(
+            "composer".into(),
+            BTreeMap::from([(name.to_string(), keys)]),
+        )]),
+        ..Default::default()
+    };
+    tx.send(AppEvent::Command(AppCommand::SavePreferences(
+        patch,
+        format!("Updated the shortcut for {name}."),
+    )));
+}
+
 /// A menu item that saves `bindings` (`None`: the defaults) for `action`.
 fn change_item(name: String, action: Action, bindings: Option<Vec<Binding>>) -> SelectionItem {
     SelectionItem {
@@ -225,6 +326,13 @@ fn debug_lines() -> Vec<Line<'static>> {
             format!("  {:<34}", spec.action.path()).into(),
             keymap.label(spec.action).cyan(),
             format!("  ({origin})").dim(),
+        ]));
+    }
+    for (name, key) in keymap.extension_bindings() {
+        lines.push(Line::from(vec![
+            format!("  composer.{name}  ").into(),
+            key.cyan(),
+            "  (configured)".dim(),
         ]));
     }
     lines.push(Line::from(
