@@ -33,6 +33,8 @@ pub struct ClientInfo {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientCapabilities {
+    #[serde(default)]
+    pub extensions: bool,
     /// It answers `approval/request`.
     #[serde(default)]
     pub approval_requests: bool,
@@ -45,6 +47,8 @@ pub struct ClientCapabilities {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
+    #[serde(default)]
+    pub extensions: bool,
     #[serde(default)]
     pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

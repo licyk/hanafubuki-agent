@@ -127,6 +127,9 @@ pub const METHOD_SESSION_EVENT: &str = "session.event";
 pub const METHOD_SESSION_STATUS: &str = "session.status";
 pub const METHOD_SERVER_SHUTDOWN: &str = "server.shutdown";
 pub const METHOD_MENTION_SEARCH: &str = "fs/mentionSearch";
+pub const METHOD_EXTENSIONS_LIST: &str = "extensions/list";
+pub const METHOD_EXTENSIONS_INVOKE: &str = "extensions/invoke";
+pub const METHOD_EXTENSIONS_CHANGED: &str = "extensions/changed";
 pub const METHOD_MENTION_MATCHES: &str = "fs.mentionMatches";
 pub const METHOD_FS_CHANGED: &str = "fs.changed";
 
@@ -143,6 +146,7 @@ pub const NOTIFICATIONS: &[&str] = &[
     METHOD_SERVER_SHUTDOWN,
     METHOD_FS_CHANGED,
     METHOD_MENTION_MATCHES,
+    METHOD_EXTENSIONS_CHANGED,
     METHOD_BACKGROUND_CHANGED,
     METHOD_INPUT_CHANGED,
 ];

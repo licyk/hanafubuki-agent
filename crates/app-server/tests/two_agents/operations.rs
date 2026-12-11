@@ -482,6 +482,8 @@ async fn anonymous_connections_cannot_administer_the_instance() {
         METHOD_SETTINGS_ACTION,
         METHOD_SETTINGS_SECRET,
         METHOD_MAINTENANCE,
+        METHOD_EXTENSIONS_INVOKE,
+        METHOD_EXTENSIONS_LIST,
         METHOD_SETTINGS_VIEW,
         METHOD_PROVIDERS_REGISTRY,
         METHOD_PACKAGES_GRANT_PERMISSIONS,

@@ -65,6 +65,12 @@ describe.skipIf(!available())("a session and a turn", () => {
     );
   });
 
+  test("lists user actions and rejects an unknown action", async () => {
+    const catalog = await agent.listExtensions();
+    expect(Array.isArray(catalog.actions)).toBe(true);
+    await expect(agent.invokeExtension(catalog.revision, {owner: "missing", localId: "missing"})).rejects.toThrow("unknown action");
+  });
+
   afterAll(() => {
     agent?.close();
     rmSync(directory, { recursive: true, force: true });

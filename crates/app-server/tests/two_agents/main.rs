@@ -51,6 +51,15 @@ async fn serve_configured(
     responses: Vec<(Vec<u8>, Duration)>,
     configure: impl FnOnce(&hanafubuki_agent::AgentConfig),
 ) -> Served {
+    serve_with_host(name, responses, configure, test_host).await
+}
+
+async fn serve_with_host(
+    name: &str,
+    responses: Vec<(Vec<u8>, Duration)>,
+    configure: impl FnOnce(&hanafubuki_agent::AgentConfig),
+    host: impl FnOnce(&hanafubuki_agent::test_support::TestPaths) -> hanafubuki_agent::AgentHostPorts,
+) -> Served {
     let model = hanafubuki_agent::test_support::FakeServer::start(responses).await;
     let mut paths = test_paths(name);
     let workspace = tempfile::tempdir().unwrap();
@@ -60,7 +69,7 @@ async fn serve_configured(
     configure(&config);
     config.set_plugin_disabled("titles", true).unwrap();
     config.set_plugin_disabled("remote", true).unwrap();
-    let service = reopen_service(config, test_host(&paths), &paths);
+    let service = reopen_service(config, host(&paths), &paths);
     service.start_plugins().await;
     let serving = Arc::new(service.clone());
     let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
@@ -495,3 +504,5 @@ mod input;
 mod operations;
 mod sessions;
 mod workspace;
+
+mod extensions;

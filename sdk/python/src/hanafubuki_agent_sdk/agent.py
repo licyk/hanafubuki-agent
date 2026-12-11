@@ -13,7 +13,7 @@ import subprocess
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
-from hanafubuki_agent_sdk.protocol import ServerInfo
+from hanafubuki_agent_sdk.protocol import ActionCatalog, ActionId, ExtensionReport, ServerInfo
 from hanafubuki_agent_sdk.session import Session
 
 
@@ -34,6 +34,7 @@ class Agent:
         self._pending: Dict[int, Dict[str, Any]] = {}
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._next_id = 1
+        self._extensions = False
         self._server: Optional[ServerInfo] = None
         self._lock = threading.Lock()
         connection.on_line(self._receive)
@@ -111,6 +112,20 @@ class Agent:
         )
         return Session(self, session_id)
 
+    def list_extensions(self) -> ActionCatalog:
+        if not self._extensions:
+            return {"revision": 0, "actions": []}
+        return self.call("extensions/list", {})
+
+    def invoke_extension(
+        self, revision: int, action: ActionId, *, text: Optional[str] = None,
+        session_id: Optional[int] = None,
+    ) -> ExtensionReport:
+        return self.call("extensions/invoke", {
+            "owner": action["owner"], "localId": action["localId"], "revision": revision,
+            "argument": "none" if text is None else {"text": text}, "sessionId": session_id,
+        })
+
     def list_sessions(self, page_size: int = 50) -> List[Dict[str, Any]]:
         """The sessions this Agent has, newest first."""
         result = self.call("session/list", {"pageSize": page_size})
@@ -179,7 +194,7 @@ class Agent:
             "initialize",
             {
                 "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {"approvalRequests": False, "userQuestions": False},
+                "capabilities": {"approvalRequests": False, "userQuestions": False, "extensions": True},
                 "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.20.0"},
             },
         )
@@ -189,6 +204,7 @@ class Agent:
         info = result.get("serverInfo")
         if not info:
             raise AgentError("the Agent answered initialize without naming itself")
+        self._extensions = result.get("extensions") is True
         self._server = ServerInfo(name=info.get("name", ""), version=info.get("version", ""))
 
     def _receive(self, line: str) -> None:

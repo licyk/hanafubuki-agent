@@ -9,7 +9,7 @@
 
 import { connectTo, type Connection, type ConnectionTarget } from "#connection";
 import { Session } from "#session";
-import type { Frame } from "#protocol";
+import type { Frame, ActionCatalog, ActionId, ExtensionReport } from "#protocol";
 
 export interface AgentOptions {
   /** The working directory the Agent's sessions run in. */
@@ -33,6 +33,7 @@ export class Agent {
     { resolve: (value: unknown) => void; reject: (error: Error) => void }
   >();
   private readonly listeners = new Set<(event: Frame) => void>();
+  private extensions = false;
   private nextId = 1;
   private server: ServerInfo | undefined;
   private readonly timeoutMs: number;
@@ -72,9 +73,9 @@ export class Agent {
   private async initialize(): Promise<void> {
     const result = (await this.request("initialize", {
       protocolVersion: PROTOCOL_VERSION,
-      capabilities: { approvalRequests: false, userQuestions: false },
+      capabilities: { approvalRequests: false, userQuestions: false, extensions: true },
       clientInfo: { name: "@hanafubuki/agent-sdk", version: "0.20.0" },
-    })) as { serverInfo?: ServerInfo; protocolVersion?: number };
+    })) as { serverInfo?: ServerInfo; protocolVersion?: number; extensions?: boolean };
     if (result.protocolVersion !== PROTOCOL_VERSION) {
       throw new Error(`unsupported server protocol ${result.protocolVersion}, expected ${PROTOCOL_VERSION}`);
     }
@@ -82,6 +83,19 @@ export class Agent {
       throw new Error("the Agent answered initialize without naming itself");
     }
     this.server = result.serverInfo;
+    this.extensions = result.extensions === true;
+  }
+
+  async listExtensions(): Promise<ActionCatalog> {
+    if (!this.extensions) return { revision: 0, actions: [] };
+    return (await this.request("extensions/list", {})) as ActionCatalog;
+  }
+
+  async invokeExtension(revision: number, action: ActionId, options: { text?: string; sessionId?: number } = {}): Promise<ExtensionReport> {
+    return (await this.request("extensions/invoke", {
+      owner: action.owner, localId: action.localId, revision, sessionId: options.sessionId,
+      argument: options.text === undefined ? "none" : { text: options.text },
+    })) as ExtensionReport;
   }
 
   /** Makes a session and returns it. */

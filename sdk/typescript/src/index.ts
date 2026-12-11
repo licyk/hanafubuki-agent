@@ -20,6 +20,7 @@ export type { CommandTarget, ConnectionTarget } from "#connection";
 export type {
   AgentEvent,
   AgentEventKind,
+  ActionCatalog, ActionId, ExtensionReport,
   Frame,
   ResumeResult,
   SessionSnapshot,

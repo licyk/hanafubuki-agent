@@ -1,5 +1,6 @@
 //! A client connection to the Agent application protocol.
 
+mod extensions;
 mod images;
 mod manage;
 mod session;

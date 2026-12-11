@@ -285,3 +285,15 @@ path = "crates/app-server-protocol/src/plan.rs"
 type = "ImplementPlanParams"
 category = "ipc-request"
 reason = "An explicit request to implement the identified final plan."
+
+[[types]]
+path = "crates/app-server-protocol/src/extensions.rs"
+type = "ListExtensions"
+category = "ipc-request"
+reason = "Lists human-facing extensions visible to the management connection."
+
+[[types]]
+path = "crates/app-server-protocol/src/extensions.rs"
+type = "InvokeExtension"
+category = "ipc-request"
+reason = "Invokes a specific registered user action over app-server."

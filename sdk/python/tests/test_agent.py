@@ -61,6 +61,12 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.agent.info().name, "hanafubuki-agent")
         self.assertTrue(self.agent.info().version)
 
+    def test_extension_catalog_and_unknown_action(self) -> None:
+        catalog = self.agent.list_extensions()
+        self.assertIsInstance(catalog["actions"], list)
+        with self.assertRaisesRegex(RuntimeError, "unknown action"):
+            self.agent.invoke_extension(catalog["revision"], {"owner": "missing", "localId": "missing"})
+
     def test_a_session_is_made_listed_and_resumed(self) -> None:
         initial = self.agent.start_session()
         roots = self.agent.call("fs/roots", {"sessionId": initial.id})
@@ -129,6 +135,12 @@ class TheAgentAtASocket(unittest.TestCase):
         self.server.terminate()
         self.server.wait(timeout=10)
         shutil.rmtree(self.directory, ignore_errors=True)
+
+    def test_extension_catalog_and_unknown_action(self) -> None:
+        catalog = self.agent.list_extensions()
+        self.assertIsInstance(catalog["actions"], list)
+        with self.assertRaisesRegex(RuntimeError, "unknown action"):
+            self.agent.invoke_extension(catalog["revision"], {"owner": "missing", "localId": "missing"})
 
     def test_a_session_is_made_over_a_socket(self) -> None:
         self.assertEqual(self.agent.info().name, "hanafubuki-agent")

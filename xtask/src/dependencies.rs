@@ -29,7 +29,10 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
     ("hanafubuki-agent-extension-types", &[]),
-    ("hanafubuki-agent-app-server-protocol", &[]),
+    (
+        "hanafubuki-agent-app-server-protocol",
+        &["hanafubuki-agent-extension-types"],
+    ),
     (
         "hanafubuki-agent-app-server-client",
         &[

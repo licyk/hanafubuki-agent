@@ -2165,6 +2165,7 @@ dependencies = [
 name = "hanafubuki-agent-app-server-protocol"
 version = "0.20.0"
 dependencies = [
+ "hanafubuki-agent-extension-types",
  "insta",
  "serde",
  "serde_json",

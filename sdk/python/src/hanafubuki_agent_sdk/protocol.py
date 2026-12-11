@@ -9,7 +9,7 @@ caller of the SDK touches; anything else is reachable through
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, TypedDict
 
 
 @dataclass
@@ -57,3 +57,38 @@ class Turn:
     final_response: str
     events: List[AgentEvent] = field(default_factory=list)
     usage: Optional[Dict[str, Any]] = None
+
+
+class ActionId(TypedDict):
+    owner: str
+    localId: str
+
+
+class ActionDescriptor(TypedDict):
+    id: ActionId
+    title: str
+    input: str
+    placements: List[str]
+
+
+class ActionCatalog(TypedDict):
+    revision: int
+    actions: List[ActionDescriptor]
+
+
+class _ReportText(TypedDict):
+    text: str
+
+
+class ReportRow(_ReportText, total=False):
+    label: str
+
+
+class ReportPage(TypedDict):
+    title: str
+    rows: List[ReportRow]
+
+
+class ExtensionReport(TypedDict):
+    title: str
+    pages: List[ReportPage]

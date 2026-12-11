@@ -7,7 +7,9 @@ mod mcp_server;
 mod model_server;
 mod plugins;
 mod service;
+mod user_actions;
 mod wake;
+pub use user_actions::summary_row;
 
 pub use gemini::{gemini_content_events, gemini_interaction_events};
 pub use mcp_server::{annotated_tool, scripted_tool, McpCallHold, ScriptedMcpServers};

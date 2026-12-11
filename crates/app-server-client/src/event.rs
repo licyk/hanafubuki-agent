@@ -13,6 +13,7 @@ pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 /// A notification from the server.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteEvent {
+    ExtensionsChanged,
     /// `session.event`: the Agent reported something in `session_id`. Every
     /// event of every session this connection drives is reported, so a
     /// subscriber that follows one filters by [`Self::session_id`].
@@ -63,7 +64,8 @@ impl RemoteEvent {
             | Self::InputChanged { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
-            Self::MentionMatches(_)
+            Self::ExtensionsChanged
+            | Self::MentionMatches(_)
             | Self::ServerShutdown { .. }
             | Self::FsChanged { .. }
             | Self::ConnectionLost { .. } => None,
@@ -84,6 +86,7 @@ pub struct PromptReceipt {
 /// What the peer said it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerInfo {
+    pub extensions: bool,
     pub platform: String,
     pub instance: Option<hanafubuki_agent_app_server_protocol::payload::ServerInstance>,
     pub name: String,
@@ -188,6 +191,7 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
                 .and_then(Value::as_str)
                 .map(str::to_string),
         }),
+        protocol::method::METHOD_EXTENSIONS_CHANGED => Some(RemoteEvent::ExtensionsChanged),
         protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(
             serde_json::from_value(params).ok()?,
         )),

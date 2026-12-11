@@ -69,3 +69,16 @@ export interface ResumeResult {
   events: AgentEvent[];
   nextSequence: number;
 }
+
+export interface ActionId {
+  owner: string;
+  localId: string;
+}
+export interface ActionCatalog {
+  revision: number;
+  actions: Array<{ id: ActionId; title: string; input: "none" | "text"; placements: string[] }>;
+}
+export interface ExtensionReport {
+  title: string;
+  pages: Array<{ title: string; rows: Array<{ label?: string; text: string }> }>;
+}

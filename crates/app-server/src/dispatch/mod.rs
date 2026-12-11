@@ -6,6 +6,7 @@
 //! waits rather than after it.
 
 mod background;
+mod extensions;
 mod images;
 mod inputs;
 mod manage;
@@ -60,6 +61,7 @@ pub struct AppServer {
     instance_id: Option<String>,
     startup_options: std::collections::BTreeMap<String, String>,
     uploads: images::Uploads,
+    extension_calls: hanafubuki_agent::AgentCancellationToken,
     mention_searches: std::collections::BTreeMap<
         u64,
         (
@@ -123,6 +125,7 @@ impl AppServer {
             instance_id: None,
             startup_options: Default::default(),
             uploads: Default::default(),
+            extension_calls: Default::default(),
             mention_searches: Default::default(),
             capabilities: ClientCapabilities::default(),
             outbound: None,
@@ -166,12 +169,24 @@ impl AppServer {
         // reads the ones it hands over; it runs beside the loop for as long
         // as the connection lasts.
         let carrier_task = tokio::spawn(running);
-        while let Some(frame) = inbound.recv().await {
-            self.handle(frame).await;
+        let mut extensions = self.agent.subscribe_extensions();
+        loop {
+            tokio::select! {
+                frame = inbound.recv() => {
+                    let Some(frame) = frame else { break };
+                    self.handle(frame).await;
+                }
+                Ok(()) = extensions.changed(), if self.management && self.capabilities.extensions => {
+                    if let Some(outbound) = &self.outbound {
+                        let _ = outbound.send(Frame::notification(method::METHOD_EXTENSIONS_CHANGED,Some(serde_json::json!({}))));
+                    }
+                }
+            }
             if self.stop {
                 break;
             }
         }
+        self.extension_calls.cancel();
         if self.stop {
             if let Some(outbound) = &self.outbound {
                 let _ = outbound.send(Frame::notification(method::METHOD_SERVER_SHUTDOWN, None));
@@ -234,6 +249,7 @@ impl AppServer {
             | method::METHOD_SESSION_TITLE_SUGGEST => {
                 self.session_feature(id.clone(), &method, params)
             }
+            method::METHOD_EXTENSIONS_INVOKE => self.invoke_extension(id.clone(), params),
             method::METHOD_MANAGEMENT_APPLY => self.apply_management(id.clone(), params),
             method::METHOD_MAINTENANCE => self.maintenance(id.clone(), params),
             method::METHOD_REVIEW_START => self.review_start(id.clone(), params),
@@ -289,6 +305,11 @@ impl AppServer {
         };
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
+            method::METHOD_EXTENSIONS_LIST => {
+                let _: hanafubuki_agent_app_server_protocol::extensions::ListExtensions =
+                    decode(params)?;
+                to_value(self.agent.extension_catalog().await)
+            }
             method::METHOD_SESSION_IMAGE_CHUNK => self.image_chunk(params),
             method::METHOD_SESSION_EXPORT
             | method::METHOD_SESSION_EXPORT_PATH
@@ -479,6 +500,7 @@ impl AppServer {
         }
         self.capabilities = params.capabilities;
         to_value(InitializeResult {
+            extensions: self.management && self.capabilities.extensions,
             platform: std::env::consts::OS.into(),
             instance: self.instance_id.clone().map(|id| {
                 hanafubuki_agent_app_server_protocol::payload::ServerInstance {
@@ -586,6 +608,8 @@ fn requires_management(name: &str) -> bool {
     matches!(
         name,
         METHOD_SHUTDOWN
+            | METHOD_EXTENSIONS_INVOKE
+            | METHOD_EXTENSIONS_LIST
             | METHOD_SETTINGS_SECRET
             | METHOD_MANAGEMENT_APPLY
             | METHOD_MAINTENANCE

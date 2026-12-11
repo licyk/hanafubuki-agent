@@ -1,8 +1,8 @@
 use crate::extensions::*;
+use crate::test_support::summary_row;
 use crate::test_support::{service_with_host, test_host};
-use crate::{AgentPluginDescriptor, AgentPluginGroup, AgentPluginRow};
-use hanafubuki_agent_contracts::{CancellationToken, Register};
-use kardia_core::{Context, Inject, PluginDef, Service};
+use hanafubuki_agent_contracts::CancellationToken;
+
 use std::sync::Arc;
 
 #[tokio::test]
@@ -15,42 +15,18 @@ async fn embedded_action_is_revoked_during_a_call_and_returns_after_remount() {
             let mut host = test_host(paths);
             let started = started.clone();
             let finish = finish.clone();
-            let plugin = PluginDef::new(move |ctx: Context, _| {
+            host.plugins.push(summary_row(move |_| {
                 let started = started.clone();
                 let finish = finish.clone();
-                async move {
-                    ctx.get::<UserActionRegistry>()?.register(UserAction {
-                        descriptor: ActionDescriptor {
-                            id: ActionId {
-                                owner: "reports".into(),
-                                local_id: "summary".into(),
-                            },
-                            title: "Summary".into(),
-                            input: ActionInput::None,
-                            placements: vec![ActionPlacement::Slash],
-                        },
-                        invoke: Arc::new(move |_| {
-                            let started = started.clone();
-                            let finish = finish.clone();
-                            Box::pin(async move {
-                                started.notify_one();
-                                finish.notified().await;
-                                Ok(ExtensionReport {
-                                    title: "Finished".into(),
-                                    pages: vec![],
-                                })
-                            })
-                        }),
-                    })?;
-                    Ok(())
-                }
-            })
-            .name("reports")
-            .inject(Inject::new().with(UserActionRegistry::NAME));
-            host.plugins.push((
-                AgentPluginRow::unconfigured(AgentPluginGroup::Capability, plugin),
-                AgentPluginDescriptor::new("reports", "Test reports"),
-            ));
+                Box::pin(async move {
+                    started.notify_one();
+                    finish.notified().await;
+                    Ok(ExtensionReport {
+                        title: "Finished".into(),
+                        pages: vec![],
+                    })
+                })
+            }));
             host
         },
         |_, _| {},

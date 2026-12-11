@@ -256,6 +256,7 @@ fn capabilities(
     answerer: &Arc<dyn QuestionAnswerer>,
 ) -> ClientCapabilities {
     ClientCapabilities {
+        extensions: true,
         approval_requests: decider.answers(),
         user_questions: answerer.answers(),
     }
@@ -295,6 +296,7 @@ async fn initialize(
         ));
     }
     Ok(ServerInfo {
+        extensions: initialized.extensions,
         instance: initialized.instance,
         platform: initialized.platform,
         name: initialized.server_info.name,
