@@ -324,6 +324,38 @@ impl AgentConfig {
             KeyTarget::Setting(setting) => keys::lookup(&self.resolved_document()?, setting)
                 .cloned()
                 .ok_or_else(|| format!("`{key}` is not a setting of config.toml"))?,
+            KeyTarget::Profile { key: field, .. } if matches!(field, [section, _] if section == "network") =>
+            {
+                let user = self.user_document()?;
+                let Some(mut profile) = keys::lookup(&user, &path[..2])
+                    .and_then(Value::as_object)
+                    .cloned()
+                else {
+                    return Ok(None);
+                };
+                crate::network::normalize_layer(&mut profile);
+                if field[1] == "proxy"
+                    && profile
+                        .get("network")
+                        .is_some_and(|n| n.get("proxyMode").is_some())
+                {
+                    let below = crate::standalone::decode_standalone(
+                        &user,
+                        &Default::default(),
+                        &mut Default::default(),
+                    );
+                    let local = crate::standalone::decode_standalone(
+                        &profile,
+                        &below,
+                        &mut Default::default(),
+                    );
+                    Value::String(local.network.proxy().into())
+                } else {
+                    keys::lookup(&profile, field)
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                }
+            }
             KeyTarget::Profile { .. } | KeyTarget::ProjectTrust => {
                 let document = self.load_user_settings()?.document;
                 keys::lookup(&document, &path)

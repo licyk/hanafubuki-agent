@@ -246,13 +246,15 @@ pub(crate) fn decode_standalone(
             .transpose()
             .map(drop)
     });
-    let proxy_mode = read.read("network.proxyMode", &defaults.network.proxy_mode, |mode| {
-        if *mode == ProxyMode::Manual && proxy_url.is_none() {
-            Err("manual proxy requires an address".into())
-        } else {
-            Ok(())
-        }
-    });
+    let mut proxy_mode = read.read("network.proxyMode", &defaults.network.proxy_mode, no_rule);
+    if proxy_mode == ProxyMode::Manual && proxy_url.is_none() {
+        read.fields().invalid(
+            "network.proxyMode",
+            Some("manual mode needs network.proxyUrl"),
+        );
+        read.unmark("network.proxyMode");
+        proxy_mode = defaults.network.proxy_mode;
+    }
     let network = AgentNetworkSettings {
         proxy_mode,
         proxy_url,

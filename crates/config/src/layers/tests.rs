@@ -309,3 +309,40 @@ fn proxy_mode_can_use_the_address_from_the_layer_below() {
         AgentProxy::Explicit("http://profile.test:81".into())
     );
 }
+
+#[test]
+fn editing_a_legacy_proxy_keeps_the_address_until_explicitly_cleared() {
+    let fixture = setup("[network]\nproxy = \"http://original.test\"\n[profiles.work.network]\nproxy = \"http://profile.test\"\n", None);
+    let config = fixture.layered(None, &[]);
+    assert_eq!(
+        config.value("profiles.work.network.proxyUrl").unwrap(),
+        Some(Value::from("http://profile.test"))
+    );
+    config
+        .set_user_value("profiles.work.network.proxy", "disabled")
+        .unwrap();
+    assert_eq!(
+        config.value("profiles.work.network.proxy").unwrap(),
+        Some(Value::from("disabled"))
+    );
+    assert_eq!(
+        config.value("profiles.work.network.proxyUrl").unwrap(),
+        Some(Value::from("http://profile.test"))
+    );
+    let clear = crate::SettingsWrite {
+        changes: vec![crate::SettingChange {
+            key: "network.proxyUrl".into(),
+            op: crate::SettingWriteOp::Reset,
+        }],
+    };
+    assert!(config
+        .write_values(&clear)
+        .unwrap_err()
+        .contains("manual mode needs network.proxyUrl"));
+    config
+        .set_user_value("network.proxyMode", "system")
+        .unwrap();
+    config.write_values(&clear).unwrap();
+    assert_eq!(config.value("network.proxyUrl").unwrap(), None);
+    assert!(!fixture.user_file().contains("original.test"));
+}
