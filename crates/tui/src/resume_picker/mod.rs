@@ -34,7 +34,7 @@ use ratatui::widgets::{Clear, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use crate::text_formatting::truncate_text;
-pub(crate) use lookup::find_session;
+pub(crate) use lookup::find_session_by_title;
 
 const PAGE_SIZE: usize = 25;
 const LOAD_NEAR_THRESHOLD: usize = 5;

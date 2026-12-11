@@ -14,7 +14,7 @@ use ratatui::backend::Backend;
 use super::{new_view, App};
 use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
 use crate::history_cell;
-use crate::resume_picker::{find_session, ResumePicker};
+use crate::resume_picker::{find_session_by_title, ResumePicker};
 use crate::transcript_view::TranscriptHistoryState;
 use crate::tui::Tui;
 use crate::user_message::UserMessage;
@@ -108,7 +108,11 @@ impl App {
         tui: &mut Tui<B>,
         text: String,
     ) {
-        match find_session(&text, |request| self.bridge.list_sessions(request)) {
+        let found = match text.trim().parse::<u64>() {
+            Ok(number) => Ok(Some(self.bridge.display_session_id(number))),
+            Err(_) => find_session_by_title(&text, |request| self.bridge.list_sessions(request)),
+        };
+        match found {
             Ok(Some(session_id)) => self
                 .app_event_tx
                 .send(AppEvent::Op(Op::Command(AgentCommand::Resume(session_id)))),

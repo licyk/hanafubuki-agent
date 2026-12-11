@@ -2,7 +2,7 @@
 
 //! `/resume [id|title]`: the resume picker; with an argument, the session
 //! with that id, else the one session with that title, else the picker
-//! searching for it (`resume_picker::find_session`).
+//! searching for it (`resume_picker::find_session_by_title`).
 
 use super::{CommandContext, CommandSpec};
 use crate::app_event::{AppCommand, AppEvent};
