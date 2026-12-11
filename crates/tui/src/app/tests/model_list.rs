@@ -158,7 +158,14 @@ fn the_list_shows_at_once_and_each_provider_s_models_as_it_answers() {
         harness.pump_until("the model changed", |harness| {
             harness.screen().contains("Model changed to slow-model")
         });
-        assert!(harness.app.chat_widget.report_open());
+        assert!(!harness.app.chat_widget.report_open());
+        assert_eq!(
+            harness
+                .transcript()
+                .matches("Model changed to slow-model")
+                .count(),
+            1
+        );
     }
 }
 

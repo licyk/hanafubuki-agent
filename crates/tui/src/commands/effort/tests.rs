@@ -23,6 +23,10 @@ fn set(effort: Option<&str>) -> Sent {
 fn sent_after_steps(chat: &mut ChatWidget, events: &Receiver<AppEvent>) -> Vec<Sent> {
     let mut sent = Vec::new();
     while let Ok(event) = events.try_recv() {
+        let event = match event {
+            AppEvent::SelectionAction(inner) => *inner,
+            event => event,
+        };
         match event {
             AppEvent::CommandStep(step) => chat.run_command_step(step),
             event => sent.extend(to_sent(event)),

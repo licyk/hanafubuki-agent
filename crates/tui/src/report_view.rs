@@ -391,7 +391,14 @@ impl Renderable for ReportView {
             hints.push((shortcut("y", "copy"), Control::Copy));
         }
         let (labels, actions): (Vec<_>, Vec<_>) = hints.into_iter().unzip();
-        let hints = HintLine::new(labels, footer.width);
+        let hints = if footer.width < (labels[0].width() + 2) as u16 {
+            HintLine::new(
+                [Line::from(crate::key_hint::key_label_spans("esc"))],
+                footer.width,
+            )
+        } else {
+            HintLine::new(labels, footer.width)
+        };
         hints.line.render(footer, buf);
         for (columns, action) in hints.items.into_iter().zip(actions) {
             let rect = Rect::new(
