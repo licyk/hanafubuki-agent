@@ -1,4 +1,6 @@
+use crate::network::{AgentProxy, EmbeddedNetwork, NetworkSettingsPort};
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent_foundation::background_worker::WorkerShutdownDiagnostic;
@@ -18,6 +20,7 @@ use crate::skill_watcher::SkillCatalogWatcher;
 /// are its own: its Executor, built at the start, is not the host's.
 #[derive(Clone)]
 pub struct DesktopAgent {
+    network: Arc<EmbeddedNetwork>,
     slot: AgentSlot,
     marker: AgentStartMarker,
     child_environment: ChildProcessEnvironment,
@@ -35,10 +38,28 @@ impl DesktopAgent {
         let child_environment =
             ChildProcessEnvironment::with_inherited_overlay(inherited_environment);
         Self {
+            network: Arc::default(),
             slot,
             marker,
             child_environment,
         }
+    }
+
+    /// Install this port in `AgentHostPorts.network` to use this instance's setter.
+    pub fn network_port(&self) -> Arc<dyn NetworkSettingsPort> {
+        self.network.clone()
+    }
+
+    /// Accept a proxy before start or for subsequent requests and children.
+    /// Running services apply the change asynchronously. The host owns persistence.
+    pub fn set_proxy(&self, proxy: AgentProxy) -> Result<(), String> {
+        let proxy = match proxy {
+            AgentProxy::Explicit(address) => AgentProxy::manual(address)?,
+            other => other,
+        };
+        *self.network.0.write() = proxy;
+        self.slot.apply_saved_settings();
+        Ok(())
     }
 
     /// Replaces the overlay applied last to every process the Agent starts

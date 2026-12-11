@@ -21,6 +21,15 @@ use hanafubuki_agent_process::{executor::ExecutorManager, system_proxy::SystemPr
 use parking_lot::{Mutex, RwLock};
 use std::sync::Arc;
 
+#[derive(Default)]
+pub(crate) struct EmbeddedNetwork(pub(crate) RwLock<AgentProxy>);
+
+impl NetworkSettingsPort for EmbeddedNetwork {
+    fn proxy(&self) -> Result<AgentProxy, String> {
+        Ok(self.0.read().clone())
+    }
+}
+
 pub(crate) struct AppliedNetwork {
     source: Arc<dyn NetworkSettingsPort>,
     executor: ExecutorManager,

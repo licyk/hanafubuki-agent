@@ -6,8 +6,7 @@ use hanafubuki_agent_foundation::url_policy::{UrlPolicy, MAX_URL_BYTES};
 use serde::{Deserialize, Serialize};
 
 /// The proxy the Agent's web tools, MCP servers and OAuth reach the network
-/// through. In the configuration it is one string: `"system"`, `"disabled"`
-/// or the proxy's URL.
+/// through. The standalone settings store the mode and address separately.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum AgentProxy {
@@ -40,6 +39,14 @@ impl std::fmt::Debug for AgentProxy {
     }
 }
 
+impl AgentProxy {
+    /// A supported proxy URL, including optional credentials.
+    pub fn manual(address: String) -> Result<Self, String> {
+        validate_url(&address)?;
+        Ok(Self::Explicit(address))
+    }
+}
+
 impl TryFrom<String> for AgentProxy {
     type Error = String;
 
@@ -47,10 +54,7 @@ impl TryFrom<String> for AgentProxy {
         match value.trim() {
             "system" => Ok(Self::System),
             "disabled" => Ok(Self::Disabled),
-            url => {
-                validate_url(url)?;
-                Ok(Self::Explicit(url.to_string()))
-            }
+            url => Self::manual(url.to_string()),
         }
     }
 }

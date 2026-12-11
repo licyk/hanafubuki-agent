@@ -780,20 +780,24 @@ fn a_plugin_that_never_stops_does_not_hold_shutdown_past_its_budget() {
 
 #[test]
 fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order() {
-    /// The host's proxy, which the test changes as a settings save would.
-    struct SavedProxy(Mutex<AgentProxy>);
-
-    impl NetworkSettingsPort for SavedProxy {
-        fn proxy(&self) -> Result<AgentProxy, String> {
-            Ok(self.0.lock().unwrap().clone())
-        }
-    }
-
     let paths = test_paths("startup-settings-follow");
     let config = AgentConfig::new(&paths.config_dir);
-    let network = Arc::new(SavedProxy(Mutex::new(AgentProxy::System)));
+
     let slot = AgentSlot::new(None, Arc::new(NoopAgentStatusEventSink));
     let marker = marker(&paths);
+    let desktop = DesktopAgent::new(slot.clone(), marker.clone(), Default::default());
+    let network = desktop.network_port();
+    desktop.set_proxy(AgentProxy::Disabled).unwrap();
+    assert!(desktop
+        .set_proxy(AgentProxy::Explicit("invalid".into()))
+        .is_err());
+    assert_eq!(network.proxy().unwrap(), AgentProxy::Disabled);
+    let other = DesktopAgent::new(
+        AgentSlot::new(None, Arc::new(NoopAgentStatusEventSink)),
+        marker.clone(),
+        Default::default(),
+    );
+    assert_eq!(other.network_port().proxy().unwrap(), AgentProxy::System);
     let construct: AgentConstructor = {
         let (paths, network) = (paths.clone(), network.clone());
         Arc::new(move |_runtime, instance| {
@@ -808,17 +812,18 @@ fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order()
             )
         })
     };
-    let agent = start(&slot, &marker, construct).expect("the Agent runs");
+    let agent = start(&slot, &marker, construct.clone()).expect("the Agent runs");
     let initial = agent.test_mcp_proxy_policy();
+    assert_eq!(initial, hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled);
 
     // An MCP reconnect is under way and does not end.
     let gate = agent.test_mcp_configuration_gate();
     let reconnecting = gate.blocking_lock();
     let started = Instant::now();
-    *network.0.lock().unwrap() = AgentProxy::Disabled;
-    slot.apply_saved_settings();
-    *network.0.lock().unwrap() = AgentProxy::Explicit("http://127.0.0.1:9".to_string());
-    slot.apply_saved_settings();
+    desktop.set_proxy(AgentProxy::System).unwrap();
+    desktop
+        .set_proxy(AgentProxy::Explicit("http://127.0.0.1:9".into()))
+        .unwrap();
     assert!(started.elapsed() < Duration::from_secs(1));
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(agent.test_mcp_proxy_policy(), initial);
@@ -833,6 +838,14 @@ fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order()
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(agent.test_mcp_proxy_policy(), latest);
     drop(agent);
+    assert_eq!(shutdown_agent(&slot, &marker, AGENT_SHUTDOWN_BUDGET), []);
+    desktop.set_proxy(AgentProxy::Disabled).unwrap();
+    let restarted = start(&slot, &marker, construct).expect("the Agent restarts");
+    assert_eq!(
+        restarted.test_mcp_proxy_policy(),
+        hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled
+    );
+    drop(restarted);
     assert_eq!(shutdown_agent(&slot, &marker, AGENT_SHUTDOWN_BUDGET), []);
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
