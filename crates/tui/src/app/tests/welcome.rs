@@ -8,7 +8,7 @@ fn has_mascot(harness: &Harness) -> bool {
     harness
         .screen()
         .chars()
-        .any(|c| ('\u{2801}'..='\u{28ff}').contains(&c))
+        .any(|c| ('\u{2801}'..='\u{28ff}').contains(&c) && (u32::from(c) - 0x2800).count_ones() > 1)
 }
 
 #[test]
@@ -125,4 +125,50 @@ fn global_settings_save_and_apply_the_welcome_toggle_and_pose() {
     });
     harness.leave_settings();
     harness.pump_until("welcome restored by setting", has_mascot);
+}
+
+#[test]
+fn empty_composer_stars_follow_the_draft_and_the_live_global_setting() {
+    let mut harness = Harness::owned(vec![assistant_events("All done.")]);
+    let supports_stars = crate::style::user_message_style().bg.is_some();
+    let has_stars = |h: &Harness| {
+        let screen = h.screen();
+        let lines = screen.lines().collect::<Vec<_>>();
+        lines
+            .windows(3)
+            .rfind(|rows| rows[1].starts_with('›'))
+            .is_some_and(|rows| {
+                rows.iter()
+                    .any(|row| row.chars().any(|c| "⠁⠂⠄⠈⠐⠠⡀⢀".contains(c)))
+            })
+    };
+    harness.pump_until_screen_shows("directory:");
+    harness.pump_until("initial empty composer", |h| has_stars(h) == supports_stars);
+    harness.key(KeyCode::Char(' '));
+    harness.pump_until("the first space enters the draft", |h| {
+        !h.app.chat_widget.composer_is_empty() && !has_stars(h)
+    });
+    harness.key(KeyCode::Backspace);
+    harness.pump_until("cleared composer", |h| has_stars(h) == supports_stars);
+    harness.exchange("Hello", "All done.");
+    harness.pump_until("empty composer after a turn", |h| {
+        has_stars(h) == supports_stars
+    });
+
+    for enabled in [false, true] {
+        harness.type_and_submit("/tui");
+        harness.pump_until_screen_shows("Terminal interface");
+        harness.select_setting("Composer stars");
+        harness.key(KeyCode::Enter);
+        harness.pump_until("apply composer setting", |h| {
+            h.app.chat_widget.preferences().composer_stars == enabled
+        });
+        assert!(harness
+            .config_file()
+            .contains(&format!("composerStars = {enabled}")));
+        harness.leave_settings();
+        harness.pump_until("redraw composer with saved setting", |h| {
+            has_stars(h) == (enabled && supports_stars)
+        });
+    }
 }

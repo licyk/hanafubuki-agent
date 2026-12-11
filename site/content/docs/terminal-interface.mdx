@@ -17,6 +17,8 @@ hanafubuki-agent "找出这个项目里没有测试覆盖的模块"
 
 在 `/config interface` 或 `/tui` 中，通过 **Welcome mascot**（`tui.welcomeEnabled`，默认开启）和 **Welcome mascot theme**（`tui.welcomeTheme`）控制开屏点阵图。默认 `random` 在每次新空会话中随机选择一次；固定选项为 `center`、`left_peek`、`right_sleep`、`right_read`、`lower_left`，分别是加宽后的居中姿态、左侧边缘探头、右侧睡觉、右侧读书和左下角半露头。每种姿态有自己的位置和最小显示尺寸，较小的姿态所需空行更少。设置即时生效并遵循配置层优先级，不会让已开始对话的形象重新出现；关闭后停止动画刷新。`/theme` 与同一全局设置页的 **Syntax theme** 共用注册的 `tui.theme` 设置及预览选择器。
 
+在真彩色和 256 色终端中，输入框为空时会显示零星闪烁的光点。输入一个空格也会让光点消失，清空或提交草稿后会再次出现。在 `/tui` 中切换 **Composer stars** 即时生效。
+
 终端界面需要标准输入和标准输出都是终端；在管道或重定向中运行时，它会提示改用 [exec](/docs/exec) 并以退出码 2 退出。`-m`、`-C`、`--add-dir`、`--permission-mode` 等[全局选项](/docs/cli-reference#global-flags)同样适用。
 
 ## Fullscreen 与 Scrollback [#modes]

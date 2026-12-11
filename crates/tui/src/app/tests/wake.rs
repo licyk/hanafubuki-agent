@@ -145,7 +145,8 @@ fn a_session_waits_for_its_agent_and_resumes_by_itself_on_the_alternate_screen()
 #[test]
 fn the_waiting_line_takes_the_status_indicators_place() {
     let children = Children::start(vec![held(assistant_events("Twelve files."))]);
-    let harness = delegated(TranscriptMode::Owned, &children, Vec::new());
+    let mut harness = delegated(TranscriptMode::Owned, &children, Vec::new());
+    harness.disable_composer_stars_for_snapshot();
     insta::assert_snapshot!(harness.bottom_rows(7));
 }
 

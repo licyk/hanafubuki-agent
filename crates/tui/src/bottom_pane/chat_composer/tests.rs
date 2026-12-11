@@ -81,6 +81,7 @@ fn snapshot_composer_state_with_width<F>(
         enhanced_keys_supported,
         "Ask Codex to do anything".to_string(),
     );
+    composer.composer_stars = false;
     setup(&mut composer);
     let footer_props = composer.footer_props();
     let footer_lines = footer_height(footer_props, width);
@@ -634,6 +635,7 @@ fn ui_snapshots() {
             "Ask Codex to do anything".to_string(),
         );
 
+        composer.composer_stars = false;
         if let Some(text) = input {
             composer.handle_paste(text);
         } else if name == "multiple_pastes" {

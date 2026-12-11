@@ -419,6 +419,7 @@ impl ChatWidget {
             preferences.collapse_turn_details,
             std::sync::atomic::Ordering::Relaxed,
         );
+        self.bottom_pane.composer.composer_stars = preferences.composer_stars;
         self.welcome.configure(&preferences);
         self.preferences = preferences;
     }

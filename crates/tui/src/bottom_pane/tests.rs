@@ -69,13 +69,14 @@ fn render_snapshot(pane: &BottomPane, area: Rect) -> String {
 
 fn pane() -> (BottomPane, Receiver<AppEvent>) {
     let (tx_raw, rx) = channel::<AppEvent>();
-    let pane = BottomPane::new(BottomPaneParams {
+    let mut pane = BottomPane::new(BottomPaneParams {
         app_event_tx: AppEventSender::new(tx_raw),
         frame_requester: FrameRequester::test_dummy(),
         has_input_focus: true,
         enhanced_keys_supported: false,
         placeholder_text: "Ask Codex to do anything".to_string(),
     });
+    pane.composer.composer_stars = false;
     (pane, rx)
 }
 

@@ -30,6 +30,8 @@ pub struct AgentTuiPreferences {
     /// `<name>.tmTheme` in the data directory's `themes/`; `None` for the
     /// default.
     pub theme: Option<String>,
+    /// Animate sparse stars in an empty composer.
+    pub composer_stars: bool,
     /// Show the empty-conversation mascot.
     pub welcome_enabled: bool,
     /// Random chooses once per fresh conversation.
@@ -123,6 +125,7 @@ impl Default for AgentTuiPreferences {
             group_tool_calls: false,
             collapse_turn_details: true,
             theme: None,
+            composer_stars: true,
             welcome_enabled: true,
             welcome_theme: AgentWelcomeTheme::Random,
             status_line: DEFAULT_STATUS_LINE.map(String::from).to_vec(),

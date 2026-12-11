@@ -228,6 +228,8 @@ impl Renderable for ChatComposer {
         if self.textarea.text().is_empty() && !textarea_rect.is_empty() {
             let placeholder = Span::from(self.placeholder_text.clone()).dim();
             Line::from(vec![placeholder]).render(textarea_rect, buf);
+            let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);
+            self.render_stars(composer_rect, textarea_rect, cursor, buf);
         }
     }
 }

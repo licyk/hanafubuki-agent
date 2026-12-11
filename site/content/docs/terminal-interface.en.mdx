@@ -17,6 +17,8 @@ An empty new conversation shows Hana, the catgirl mascot, as a colored dot anima
 
 Welcome artwork is controlled by **Welcome mascot** (`tui.welcomeEnabled`, on by default) and **Welcome mascot theme** (`tui.welcomeTheme`) in `/config interface` or `/tui`. The default `random` picks once per new conversation; fixed choices are `center`, `left_peek`, `right_sleep`, `right_read`, and `lower_left`. The additional poses peek from the left edge, sleep or read on the right, or reveal half a head at the lower left. Each has its own size threshold and placement; smaller poses need fewer free rows. Switching settings applies immediately, respects configuration layers and never revives a mascot dismissed by a conversation. Turning it off stops animation refreshes. `/theme` and the **Syntax theme** row in the same global settings page share the registered `tui.theme` setting and the same preview picker.
 
+On true-color and 256-color terminals, stars twinkle in the empty input box. Entering even a space hides them, and clearing or submitting the draft brings them back. Toggle **Composer stars** in `/tui` to change this immediately.
+
 The interface needs a terminal on both standard input and standard output; in a pipe or a redirection it points you to [exec](/docs/exec) and exits with code 2. `-m`, `-C`, `--add-dir`, `--permission-mode` and the other [global flags](/docs/cli-reference#global-flags) apply as usual.
 
 ## Fullscreen and Scrollback [#modes]

@@ -269,7 +269,7 @@ impl Workspace {
         self.handling.is_some()
     }
 
-    pub(super) fn apply_tool_preferences(
+    pub(super) fn apply_display_preferences(
         &mut self,
         preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,
     ) {
@@ -286,6 +286,7 @@ impl Workspace {
                     .tail
                     .regroup(&mut parked.transcript_cells, preferences.group_tool_calls);
             }
+            updated.composer_stars = preferences.composer_stars;
             updated.group_tool_calls = preferences.group_tool_calls;
             updated.collapse_turn_details = preferences.collapse_turn_details;
             parked.chat_widget.set_preferences(updated);

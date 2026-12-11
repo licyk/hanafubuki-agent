@@ -755,6 +755,13 @@ fn cell_text(cell: &dyn crate::history_cell::HistoryCell) -> String {
 }
 
 impl Harness {
+    fn disable_composer_stars_for_snapshot(&mut self) {
+        let mut preferences = self.app.chat_widget.preferences().clone();
+        preferences.composer_stars = false;
+        self.app.apply_preferences(preferences);
+        self.app.draw(&mut self.tui).unwrap();
+    }
+
     /// The last `rows` rows of the screen.
     fn bottom_rows(&self, rows: usize) -> String {
         let screen = self.screen();
@@ -801,7 +808,7 @@ fn a_scrolled_owned_transcript_offers_the_way_back_to_the_latest() {
     }
     harness.pump_until_screen_shows("note 59");
     harness.key(KeyCode::PageUp);
-    harness.app.draw(&mut harness.tui).unwrap();
+    harness.disable_composer_stars_for_snapshot();
     let scrolled = harness.screen();
     assert!(!scrolled.contains("note 59"), "{scrolled}");
     let rows: Vec<_> = scrolled.lines().collect();

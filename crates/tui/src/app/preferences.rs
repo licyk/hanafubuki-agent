@@ -314,7 +314,7 @@ impl App {
                 overlay.regroup(preferences.group_tool_calls);
             }
         }
-        self.workspace.apply_tool_preferences(&preferences);
+        self.workspace.apply_display_preferences(&preferences);
         self.chat_widget.set_preferences(preferences);
         warnings
     }

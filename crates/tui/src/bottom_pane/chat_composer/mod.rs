@@ -57,6 +57,7 @@ mod mention_syntax;
 mod mentions;
 mod popups;
 mod render;
+mod stars;
 
 use super::chat_composer_history::ChatComposerHistory;
 use super::command_popup::CommandPopup;
@@ -104,6 +105,7 @@ pub(crate) struct ChatComposer {
     images: Vec<MessageImage>,
     large_paste_counters: HashMap<usize, usize>,
     has_focus: bool,
+    pub(crate) composer_stars: bool,
     placeholder_text: String,
     is_task_running: bool,
     /// A compaction runs with no turn: what is typed queues, and Esc has
@@ -185,6 +187,7 @@ impl ChatComposer {
             images: Vec::new(),
             large_paste_counters: HashMap::new(),
             has_focus: has_input_focus,
+            composer_stars: true,
             placeholder_text,
             is_task_running: false,
             is_compacting: false,

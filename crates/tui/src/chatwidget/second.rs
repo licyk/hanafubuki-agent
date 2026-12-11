@@ -55,7 +55,7 @@ impl ChatWidget {
             model_override: self.model_override,
             appearance: self.appearance.clone(),
         });
-        chat.preferences = self.preferences.clone();
+        chat.set_preferences(self.preferences.clone());
         // The first chat looked for the hooks to review already.
         chat.hooks_checked = true;
         chat.bottom_pane
