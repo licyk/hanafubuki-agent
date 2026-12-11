@@ -153,12 +153,16 @@ fn a_denied_action_is_approved_between_turns_and_refused_during_one() {
     for character in "first".chars() {
         harness.key(KeyCode::Char(character));
     }
-    // The summaries name the directory, so where they wrap varies.
-    harness.pump_until_screen_shows("first-denied");
     let requests = harness.server.requests().len();
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Approved one retry of:");
-    assert!(harness.screen().contains("first-denied"));
+    let transcript = harness.transcript();
+    assert!(
+        transcript.lines().any(|line| {
+            line.contains("Approved one retry of:") && line.contains("echo first-denied")
+        }),
+        "{transcript}"
+    );
     assert_eq!(
         harness.server.requests().len(),
         requests,
@@ -179,7 +183,6 @@ fn a_denied_action_is_approved_between_turns_and_refused_during_one() {
     for _ in 0.."first".len() {
         harness.key(KeyCode::Backspace);
     }
-    harness.pump_until_screen_shows("second-denied");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("/approve: the action was not approved");
     harness.server.hold.notify_one();
