@@ -286,18 +286,13 @@ pub(crate) fn proxy_environment(proxy: &AgentProxy) -> HashMap<String, Option<St
         .collect()
 }
 
-/// The proxy of the configuration's `[network]` section. Each read also
-/// puts it in the environment of the processes the Agent starts from then
-/// on, as a host keeps its own overlay current: the Agent reads it at start
-/// and at each settings change, before it restarts what the proxy reaches.
+/// The configured mode and saved address supplied by the standalone host.
 struct ConfiguredNetwork {
     config: AgentConfig,
 }
 
 impl NetworkSettingsPort for ConfiguredNetwork {
     fn proxy(&self) -> Result<AgentProxy, String> {
-        let proxy = self.config.standalone_settings()?.network.proxy();
-
-        Ok(proxy)
+        Ok(self.config.standalone_settings()?.network.proxy())
     }
 }

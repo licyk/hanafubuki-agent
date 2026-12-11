@@ -40,18 +40,23 @@ pub struct AgentStandaloneSettingsPatch {
 }
 
 impl AgentStandaloneSettingsPatch {
-    pub(crate) fn document(&self) -> Map<String, Value> {
-        let mut table = Map::new();
-        if let Some(network) = &self.network {
-            table.insert(
-                "network".into(),
-                serde_json::json!({ "proxy": null, "proxyMode": network.proxy_mode, "proxyUrl": network.proxy_url }),
-            );
+    pub(crate) fn into_write(self) -> crate::SettingsWrite {
+        use crate::{SettingChange, SettingWriteOp};
+        let mut changes = Vec::new();
+        let mut set = |key: &str, value: Value| {
+            changes.push(SettingChange {
+                key: key.into(),
+                op: SettingWriteOp::Set(value),
+            })
+        };
+        if let Some(network) = self.network {
+            set("network.proxyMode", serde_json::json!(network.proxy_mode));
+            set("network.proxyUrl", serde_json::json!(network.proxy_url));
         }
         if let Some(level) = self.log_level {
-            table.insert("logLevel".into(), Value::String(level.as_str().to_string()));
+            set("logLevel", Value::from(level.as_str()));
         }
-        table
+        crate::SettingsWrite { changes }
     }
 }
 

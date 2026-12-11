@@ -67,3 +67,31 @@ fn child_process_environment_keeps_inherited_and_final_overlays_separate() {
         )])
     );
 }
+
+#[test]
+fn desktop_routes_fill_holes_and_manual_overlays_leave_other_host_values_intact() {
+    let environment = ChildProcessEnvironment::with_inherited_overlay(HashMap::from([(
+        "all_proxy".into(),
+        Some("http://inherited".into()),
+    )]));
+    environment.replace(HashMap::from([("APP_FLAG".into(), Some("keep".into()))]));
+    environment.set_proxy_environment(
+        HashMap::from([("HTTP_PROXY".into(), Some("http://desktop".into()))]),
+        HashMap::new(),
+    );
+    let mut inherited = HashMap::new();
+    environment.apply_proxy_defaults(&mut inherited, true);
+    assert!(inherited.is_empty());
+    let mut clear = HashMap::new();
+    environment.apply_proxy_defaults(&mut clear, false);
+    assert_eq!(clear["HTTP_PROXY"].as_deref(), Some("http://desktop"));
+    for value in [Some("http://manual".to_owned()), None] {
+        environment.set_proxy_environment(
+            HashMap::new(),
+            HashMap::from([("HTTP_PROXY".into(), value.clone())]),
+        );
+        let snapshot = environment.snapshot();
+        assert_eq!(snapshot["APP_FLAG"].as_deref(), Some("keep"));
+        assert_eq!(snapshot["HTTP_PROXY"], value);
+    }
+}

@@ -7,7 +7,7 @@ pub(super) fn detect() -> ProxyRoutes {
     else {
         return ProxyRoutes::default();
     };
-    if key.get_u32("ProxyEnable") != Ok(1) {
+    if key.get_u32("ProxyEnable").ok() != Some(1) {
         return ProxyRoutes::default();
     }
     parse(
@@ -18,7 +18,7 @@ pub(super) fn detect() -> ProxyRoutes {
 
 pub(super) fn parse(servers: &str, exceptions: &str) -> ProxyRoutes {
     let mut routes = ProxyRoutes::default();
-    for entry in servers.split(';').map(str::trim) {
+    for entry in servers.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         match entry.split_once('=') {
             None => routes.all = endpoint(entry, "http"),
             Some((key, value)) => match key.trim().to_ascii_lowercase().as_str() {

@@ -110,3 +110,64 @@ fn an_unusable_proxy_is_refused_without_naming_it() {
         "Explicit(<redacted>)"
     );
 }
+
+#[tokio::test]
+async fn detected_routes_apply_auth_bypass_and_https_connect_to_the_selected_proxy() {
+    use hanafubuki_agent_foundation::proxy::ProxyRoutes;
+    let direct = FakeHttpServer::start(vec![PlannedResponse::status(200, "direct")]).await;
+    let http = FakeHttpServer::start(vec![PlannedResponse::status(200, "proxy")]).await;
+    let https = FakeHttpServer::start(vec![PlannedResponse::status(403, "")]).await;
+    let routes = ProxyRoutes {
+        http: Some(
+            http.base_url()
+                .trim_end_matches("/v1")
+                .replace("://", "://test:pass@"),
+        ),
+        https: Some(https.base_url().trim_end_matches("/v1").into()),
+        bypass: "127.0.0.0/8".into(),
+        exclude_simple: true,
+        ..Default::default()
+    };
+    let client = ModelHttpProxy::Detected(routes)
+        .configure(reqwest::Client::builder(), None)
+        .unwrap()
+        .build()
+        .unwrap();
+    assert_eq!(
+        client
+            .get(direct.base_url())
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+        "direct"
+    );
+    assert_eq!(
+        client
+            .get(PROVIDER)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+        "proxy"
+    );
+    assert!(client
+        .get("https://provider.invalid/path")
+        .send()
+        .await
+        .is_err());
+    assert_eq!(direct.requests()[0].path, "/v1");
+    assert!(!direct.requests()[0]
+        .headers
+        .contains_key("proxy-authorization"));
+    assert_eq!(
+        http.requests()[0].headers["proxy-authorization"],
+        "Basic dGVzdDpwYXNz"
+    );
+    assert_eq!(https.requests()[0].method, "CONNECT");
+    assert_eq!(https.requests()[0].path, "provider.invalid:443");
+}

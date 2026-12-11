@@ -5,7 +5,16 @@ pub(super) fn parse(text: &str) -> ProxyRoutes {
     let mut fields = HashMap::new();
     let mut exceptions = Vec::new();
     let mut in_list = false;
+    let mut nested = 0usize;
     for line in text.lines().map(str::trim) {
+        if nested > 0 {
+            if line.ends_with('{') {
+                nested += 1;
+            } else if line == "}" {
+                nested -= 1;
+            }
+            continue;
+        }
         if line == "}" {
             in_list = false;
             continue;
@@ -13,6 +22,8 @@ pub(super) fn parse(text: &str) -> ProxyRoutes {
         if let Some((key, value)) = line.split_once(" : ") {
             if key == "ExceptionsList" {
                 in_list = true;
+            } else if value.ends_with('{') {
+                nested = 1;
             } else if in_list {
                 exceptions.push(value);
             } else {

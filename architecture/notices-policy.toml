@@ -2403,3 +2403,7 @@ reason = "Projects the terminal Kardia host and current server catalog into menu
 [[original]]
 path = "crates/tui/src/commands/tests/extensions.rs"
 reason = "Exercises unload and user visibility against the terminal extension registries."
+
+[[original]]
+path = "crates/tui/src/settings_center/tests/proxy.rs"
+reason = "Exercises this Agent's two-field manual proxy write and cancellation."

@@ -73,7 +73,10 @@ impl ExecutorManager {
         &self.child_process_environment
     }
     pub fn environment_overlay(&self) -> std::collections::HashMap<String, Option<String>> {
-        self.child_process_environment.snapshot()
+        let mut snapshot = self.child_process_environment.snapshot();
+        self.child_process_environment
+            .apply_proxy_defaults(&mut snapshot, false);
+        snapshot
     }
 
     pub fn new(child_process_environment: ChildProcessEnvironment) -> Self {

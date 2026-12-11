@@ -10,7 +10,7 @@
 //! `-c key=value` overrides: the last layer of the standalone configuration.
 //!
 //! The key is a dotted path into `config.toml` (`memory.enabled`,
-//! `network.proxy`), the value TOML (`true`, `"full_access"`, `[1, 2]`). A
+//! `network.proxyMode`), the value TOML (`true`, `"full_access"`, `[1, 2]`). A
 //! value that does not parse as TOML is taken as a string, so
 //! `-c logLevel=debug` needs no quotes.
 

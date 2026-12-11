@@ -45,7 +45,11 @@ pub(super) fn gnome(text: &str) -> Option<ProxyRoutes> {
     };
     let http = pair("org.gnome.system.proxy.http", "http");
     let socks = pair("org.gnome.system.proxy.socks", "socks5h");
-    let https = pair("org.gnome.system.proxy.https", "http").or_else(|| http.clone());
+    let https = if fields.get(&(root, "use-same-proxy")) == Some(&"true") {
+        http.clone()
+    } else {
+        pair("org.gnome.system.proxy.https", "http")
+    };
     let bypass = bypass(
         fields
             .get(&(root, "ignore-hosts"))

@@ -62,10 +62,21 @@ impl ChildProcessEnvironment {
         *self.proxy.write() = ProxyEnvironment { defaults, enforced };
     }
 
-    pub fn apply_proxy_defaults(&self, env: &mut HashMap<String, Option<String>>) {
+    pub fn apply_proxy_defaults(&self, env: &mut HashMap<String, Option<String>>, inherit: bool) {
         let defaults = self.proxy.read();
+        let host = self.entries.read();
+        let configured = |name: &str, values: &HashMap<String, Option<String>>| {
+            values.keys().any(|key| key.eq_ignore_ascii_case(name))
+        };
+        let present = |name: &str, env: &HashMap<String, Option<String>>| {
+            configured(name, env)
+                || configured(name, &host)
+                || (inherit && configured(name, &self.inherited))
+        };
+        let has_all = present("ALL_PROXY", env);
         for (name, value) in &defaults.defaults {
-            if !env.keys().any(|key| key.eq_ignore_ascii_case(name)) {
+            let covered = has_all && matches!(name.as_str(), "HTTP_PROXY" | "HTTPS_PROXY");
+            if !covered && !present(name, env) {
                 env.insert(name.clone(), value.clone());
                 if !cfg!(windows) {
                     env.insert(name.to_ascii_lowercase(), value.clone());

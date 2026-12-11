@@ -43,7 +43,9 @@ pub use hanafubuki_agent_packages::{
 };
 pub use layers::{ConfigLayerSource, ConfigLayers, SettingSource, PROJECT_CONFIG_DIR};
 pub use mcp::McpSettingsStore;
-pub use network::{AgentNetworkSettings, AgentProxy, ProxyMode};
+pub use network::{
+    normalize_layer as normalize_proxy_settings, AgentNetworkSettings, AgentProxy, ProxyMode,
+};
 pub use overrides::{parse_config_value, ConfigOverrides};
 pub use plugin_options::{PackageSettingKey, PluginOptionKey, PluginOptionsSettings};
 pub use providers::{

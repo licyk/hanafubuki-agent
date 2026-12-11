@@ -123,7 +123,8 @@ pub(crate) fn legacy_fields(
     let (mode, url) = match value.as_str().map(str::trim) {
         Some("system") => ("system", None),
         Some("disabled") => ("disabled", None),
-        _ => ("manual", Some(value.clone())),
+        Some(url) if validate_url(url).is_ok() => ("manual", Some(serde_json::json!(url))),
+        _ => return Map::from_iter([("proxyUrl".into(), value.clone())]),
     };
     let mut fields = Map::from_iter([("proxyMode".into(), json!(mode))]);
     if let Some(url) = url {
@@ -132,7 +133,7 @@ pub(crate) fn legacy_fields(
     fields
 }
 
-pub(crate) fn normalize_layer(table: &mut serde_json::Map<String, serde_json::Value>) {
+pub fn normalize_layer(table: &mut serde_json::Map<String, serde_json::Value>) {
     let Some(network) = table.get_mut("network").and_then(|v| v.as_object_mut()) else {
         return;
     };

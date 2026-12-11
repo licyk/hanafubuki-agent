@@ -265,9 +265,10 @@ pub(super) fn apply_child_process_environment(
     manager: &ExecutorManager,
     request: &mut ExecutorStartRequest,
 ) {
-    manager
-        .child_process_environment
-        .apply_proxy_defaults(&mut request.env);
+    manager.child_process_environment.apply_proxy_defaults(
+        &mut request.env,
+        request.environment_inheritance == crate::executor::EnvironmentInheritance::Inherit,
+    );
     let overlay = manager.child_process_environment.snapshot();
     if cfg!(windows) {
         // HashMap keys are case-sensitive, but Windows environment names are

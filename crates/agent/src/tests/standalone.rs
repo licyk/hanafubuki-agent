@@ -365,7 +365,7 @@ fn the_standalone_settings_are_read_and_written_through_the_running_agent() {
     );
     assert_eq!(written.settings.log_level, AgentLogLevel::Debug);
     let file = std::fs::read_to_string(fixture.home.join("config.toml")).unwrap();
-    assert!(file.contains("proxy = \"disabled\""), "{file}");
+    assert!(file.contains("proxyMode = \"disabled\""), "{file}");
     assert!(file.contains("logLevel = \"debug\""), "{file}");
     assert!(file.contains("[profiles.ci]"), "{file}");
     runtime.shutdown(AGENT_SHUTDOWN_BUDGET);

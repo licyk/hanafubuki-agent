@@ -704,8 +704,42 @@ fn killing_the_terminal_leaves_the_same_daemon_and_session_available() {
 fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     use std::io::BufRead;
     let host = Installed::new();
+    let providers = host.home().join("providers.toml");
+    let provider = "http://provider.invalid/v1";
+    let text = std::fs::read_to_string(&providers).unwrap();
+    assert!(text.contains(&host.model.base_url));
+    std::fs::write(providers, text.replace(&host.model.base_url, provider)).unwrap();
+    let system_proxy = host.model.base_url.trim_end_matches("/v1");
+    let manual = host._model_runtime.block_on(FakeServer::start(vec![(
+        assistant_events("Manual route confirmed."),
+        Duration::ZERO,
+    )]));
     let client = tempfile::tempdir().unwrap();
-    let mut server = std::process::Command::new(BINARY)
+    let desktop = host.root.path().join("server-desktop");
+    std::fs::create_dir_all(&desktop).unwrap();
+    let mut command = std::process::Command::new(BINARY);
+    for key in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "REQUEST_METHOD",
+    ] {
+        command.env_remove(key).env_remove(key.to_ascii_lowercase());
+    }
+    if cfg!(target_os = "linux") {
+        std::fs::write(
+            desktop.join("kioslaverc"),
+            format!("[Proxy Settings]\nProxyType=1\nhttpProxy={system_proxy}\n"),
+        )
+        .unwrap();
+        command
+            .env("XDG_CONFIG_HOME", &desktop)
+            .env("GSETTINGS_BACKEND", "memory");
+    } else {
+        command.env("HTTP_PROXY", system_proxy);
+    }
+    let mut server = command
         .env(AGENT_HOME_ENV, host.home())
         .env("TEST_TUI_TOKEN", "peer-test-token")
         .args([
@@ -741,6 +775,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     let client_home = client.path().to_str().unwrap();
     let env = [
         (AGENT_HOME_ENV, client_home),
+        ("HTTP_PROXY", "http://127.0.0.1:9"),
         ("HANAFUBUKI_REMOTE_TOKEN", "peer-test-token"),
     ];
     let mut first = host.launch_at(
@@ -750,6 +785,41 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         client.path(),
     );
     first.wait_for("Done.");
+    assert!(host.model.requests()[0].path.starts_with(provider));
+    first.submit("/config network");
+    first.wait_for("Proxy mode");
+    first.send("\r");
+    first.wait_for("2. Manual proxy");
+    let row = first
+        .contents()
+        .lines()
+        .position(|line| line.contains("2. Manual proxy"))
+        .unwrap()
+        + 1;
+    for _ in 0..2 {
+        first.send(&format!("\x1b[<0;12;{row}M\x1b[<0;12;{row}m"));
+    }
+    first.wait_for("enter save");
+    first.send("\x1b");
+    first.wait_for("› Manual proxy address");
+    assert!(!std::fs::read_to_string(host.home().join("config.toml"))
+        .unwrap()
+        .contains("proxyMode"));
+    first.send("\x1b[A\r");
+    first.wait_for("2. Manual proxy");
+    first.send("2");
+    first.wait_for("enter save");
+    first.submit(manual.base_url.trim_end_matches("/v1"));
+    first.wait_for("Saved");
+    let saved = std::fs::read_to_string(host.home().join("config.toml")).unwrap();
+    assert!(
+        saved.contains("proxyMode = \"manual\"")
+            && saved.contains(manual.base_url.trim_end_matches("/v1"))
+    );
+    first.close_to_composer("Manual proxy address");
+    first.submit("Confirm the route");
+    first.wait_for("Manual route confirmed.");
+    assert!(manual.requests()[0].path.starts_with(provider));
     first.submit("/tui");
     first.wait_for("Group tool calls");
     first.send(&"\x1b[B".repeat(5));

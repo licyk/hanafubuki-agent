@@ -52,6 +52,18 @@ impl DesktopAgent {
 
     /// Accept a proxy before start or for subsequent requests and children.
     /// Running services apply the change asynchronously. The host owns persistence.
+    ///
+    /// ```
+    /// use hanafubuki_agent::{AgentHostPorts, AgentProxy, DesktopAgent};
+    ///
+    /// fn configure(agent: &DesktopAgent, ports: &mut AgentHostPorts) -> Result<(), String> {
+    ///     ports.network = agent.network_port();
+    ///     agent.set_proxy(AgentProxy::Explicit("http://localhost:7890".into()))?;
+    ///     // The same setter also applies changes after start.
+    ///     agent.set_proxy(AgentProxy::Disabled)?;
+    ///     agent.set_proxy(AgentProxy::System)
+    /// }
+    /// ```
     pub fn set_proxy(&self, proxy: AgentProxy) -> Result<(), String> {
         let proxy = match proxy {
             AgentProxy::Explicit(address) => AgentProxy::manual(address)?,

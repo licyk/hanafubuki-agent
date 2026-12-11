@@ -60,9 +60,12 @@ pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCol
         Err(error) => return collection.unavailable(error),
     };
     let records = profiles
-        .iter()
-        .map(|(name, profile)| {
-            let mut record = record_of(name, name, profile, &fields);
+        .into_iter()
+        .map(|(name, mut profile)| {
+            if let Some(layer) = profile.as_object_mut() {
+                hanafubuki_agent_config::normalize_proxy_settings(layer);
+            }
+            let mut record = record_of(&name, &name, &profile, &fields);
             record.summary = format!("{} settings", record.values.len());
             record
         })

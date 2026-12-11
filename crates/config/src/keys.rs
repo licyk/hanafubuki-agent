@@ -116,7 +116,7 @@ pub(crate) fn check_setting(
         path: path.to_vec(),
         value: Some(value.clone()),
     };
-    check_changes(document, &[change], below)
+    check_changes(document, &[change], below, &Default::default())
 }
 
 /// Checks that `document` with `changes` made holds no value the Agent
@@ -126,8 +126,9 @@ pub(crate) fn check_changes(
     document: &Map<String, Value>,
     changes: &[KeyChange],
     below: &AgentSettings,
+    standalone: &AgentStandaloneSettings,
 ) -> Result<(), String> {
-    let before = repairs(document, below);
+    let before = repairs(document, below, standalone);
     let mut changed = document.clone();
     if changes.iter().any(|c| is_proxy_key(&c.key)) {
         crate::network::normalize_layer(&mut changed);
@@ -138,9 +139,17 @@ pub(crate) fn check_changes(
             None => remove(&mut changed, &change.path),
         }
     }
-    let Some(repair) = repairs(&changed, below)
+    let Some(repair) = repairs(&changed, below, standalone)
         .into_iter()
-        .find(|repair| !before.contains(repair))
+        .find(|repair| {
+            !before.contains(repair)
+                || changes.iter().any(|change| {
+                    is_proxy_key(&change.key)
+                        && repair
+                            .split_once(':')
+                            .is_some_and(|(key, _)| key == change.key)
+                })
+        })
     else {
         return Ok(());
     };
@@ -246,10 +255,14 @@ fn decoded(document: &Map<String, Value>, below: &AgentSettings) -> AgentSetting
     decode_settings(document, below, "", &mut LayerRead::default())
 }
 
-fn repairs(document: &Map<String, Value>, below: &AgentSettings) -> Vec<String> {
+fn repairs(
+    document: &Map<String, Value>,
+    below: &AgentSettings,
+    standalone: &AgentStandaloneSettings,
+) -> Vec<String> {
     let mut read = LayerRead::default();
     decode_settings(document, below, "", &mut read);
-    decode_standalone(document, &AgentStandaloneSettings::default(), &mut read);
+    decode_standalone(document, standalone, &mut read);
     read.repairs
 }
 

@@ -276,3 +276,36 @@ fn a_hosts_configuration_has_no_layers_and_the_standalone_defaults() {
         AgentStandaloneSettings::default()
     );
 }
+
+#[test]
+fn proxy_mode_can_use_the_address_from_the_layer_below() {
+    let fixture = setup(TRUSTED_USER, None);
+    let config = fixture.layered(Some("work"), &[]);
+    config
+        .set_user_value("network.proxyUrl", "http://user.test:80")
+        .unwrap();
+    config
+        .set_user_value("profiles.work.network.proxyMode", "manual")
+        .unwrap();
+    assert_eq!(
+        config.standalone_settings().unwrap().network.proxy(),
+        AgentProxy::Explicit("http://user.test:80".into())
+    );
+    config
+        .set_user_value("profiles.work.network.proxyUrl", "http://profile.test:81")
+        .unwrap();
+    config
+        .set_user_value("profiles.work.network.proxyMode", "system")
+        .unwrap();
+    config
+        .write_layer_fields(
+            &crate::SettingsLayer::Project,
+            &serde_json::Map::from_iter([("network.proxyMode".into(), Value::from("manual"))]),
+            crate::sections::specs(),
+        )
+        .unwrap();
+    assert_eq!(
+        config.standalone_settings().unwrap().network.proxy(),
+        AgentProxy::Explicit("http://profile.test:81".into())
+    );
+}

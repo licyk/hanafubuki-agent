@@ -51,7 +51,8 @@ pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCol
         );
         if trusted {
             match service.config.layer_document(&layer) {
-                Ok((_, document)) => {
+                Ok((_, mut document)) => {
+                    hanafubuki_agent_config::normalize_proxy_settings(&mut document);
                     let values = record_of(id, label, &document, &collection.record);
                     record.issue = values.issue;
                     record.values = values.values;

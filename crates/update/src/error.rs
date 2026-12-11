@@ -344,7 +344,7 @@ impl fmt::Display for UpdateError {
                 };
                 write!(
                     formatter,
-                    "could not reach {host} ({why}); check the network and network.proxy. \
+                    "could not reach {host} ({why}); check the network and network.proxyMode. \
                      Nothing was changed."
                 )
             }
@@ -379,7 +379,7 @@ impl fmt::Display for UpdateError {
                 "GITHUB_TOKEN is not a valid HTTP header value; unset it or use a valid token.",
             ),
             Self::Proxy => formatter
-                .write_str("the proxy in network.proxy is not usable; nothing was changed."),
+                .write_str("the proxy in network.proxyUrl is not usable; nothing was changed."),
             Self::Client => formatter.write_str(
                 "could not set up the HTTP client for the release lookup; nothing was changed.",
             ),

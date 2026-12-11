@@ -122,7 +122,12 @@ impl AgentConfig {
             .unzip();
         let mut cached = self.inner.settings.lock();
         let user = self.load_user_settings()?;
-        keys::check_changes(&user.document, &changes, &AgentSettings::default())?;
+        keys::check_changes(
+            &user.document,
+            &changes,
+            &AgentSettings::default(),
+            &Default::default(),
+        )?;
         let document = keys::layer_patch(&user.document, &changes);
         self.inner.settings_file.write(&document)?;
         *cached = None;
@@ -157,7 +162,12 @@ impl AgentConfig {
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        keys::check_changes(&profile, &changes, &user.value)?;
+        let standalone = crate::standalone::decode_standalone(
+            &user.document,
+            &Default::default(),
+            &mut Default::default(),
+        );
+        keys::check_changes(&profile, &changes, &user.value, &standalone)?;
         let mut document = Map::new();
         keys::insert(
             &mut document,

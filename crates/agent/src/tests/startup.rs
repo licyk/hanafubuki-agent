@@ -812,7 +812,7 @@ fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order()
             )
         })
     };
-    let agent = start(&slot, &marker, construct.clone()).expect("the Agent runs");
+    let agent = start(&slot, &marker, construct).expect("the Agent runs");
     let initial = agent.test_mcp_proxy_policy();
     assert_eq!(initial, hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled);
 
@@ -838,9 +838,13 @@ fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order()
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(agent.test_mcp_proxy_policy(), latest);
     drop(agent);
-    assert_eq!(shutdown_agent(&slot, &marker, AGENT_SHUTDOWN_BUDGET), []);
+    slot.turn_off(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .unwrap();
     desktop.set_proxy(AgentProxy::Disabled).unwrap();
-    let restarted = start(&slot, &marker, construct).expect("the Agent restarts");
+    slot.enable().unwrap();
+    let restarted = slot
+        .wait_until_started(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .unwrap();
     assert_eq!(
         restarted.test_mcp_proxy_policy(),
         hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled

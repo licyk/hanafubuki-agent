@@ -1,6 +1,6 @@
 //! The release lookup: one `GET` of GitHub's latest release, with the
 //! binary's User-Agent, a token only when the caller gives one, the proxy
-//! of `network.proxy`, and its own time and size bounds.
+//! of `network.proxyMode`, and its own time and size bounds.
 
 #[cfg(debug_assertions)]
 use std::ffi::OsStr;

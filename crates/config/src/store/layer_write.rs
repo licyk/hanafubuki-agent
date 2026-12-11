@@ -114,17 +114,27 @@ impl AgentConfig {
             })
             .collect::<Result<Vec<_>, String>>()?;
         let (path, before) = self.layer_document(layer)?;
-        let below = self.load_user_settings()?.value;
-        let defaults = AgentSettings::default();
-        keys::check_changes(
-            &before,
-            &changes,
-            if *layer == SettingsLayer::User {
-                &defaults
-            } else {
-                &below
-            },
-        )?;
+        let (below, standalone) = match layer {
+            SettingsLayer::User => (AgentSettings::default(), Default::default()),
+            SettingsLayer::Profile(_) | SettingsLayer::Project => {
+                let user = self.load_user_settings()?;
+                let layers = crate::ConfigLayers {
+                    profile: if *layer == SettingsLayer::Project {
+                        self.inner
+                            .layers
+                            .as_ref()
+                            .and_then(|layers| layers.profile.clone())
+                    } else {
+                        None
+                    },
+                    ..Default::default()
+                };
+                let resolved =
+                    layers.resolve(self.inner.settings_file.path(), user.value, &user.document)?;
+                (resolved.settings, resolved.standalone)
+            }
+        };
+        keys::check_changes(&before, &changes, &below, &standalone)?;
         let mut patch = Map::new();
         let fields = keys::layer_patch(&before, &changes);
         if let SettingsLayer::Profile(name) = layer {

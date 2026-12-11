@@ -151,12 +151,7 @@ impl AgentConfig {
         &self,
         patch: AgentStandaloneSettingsPatch,
     ) -> Result<AgentStandaloneSettings, String> {
-        {
-            let mut cached = self.inner.settings.lock();
-            self.load_user_settings()?;
-            self.inner.settings_file.write(&patch.document())?;
-            *cached = None;
-        }
+        self.write_values(&patch.into_write())?;
         self.standalone_settings()
     }
 
