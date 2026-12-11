@@ -252,7 +252,7 @@ fn a_lookup_that_does_not_end_in_time_times_out() {
     assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(
         error.to_string(),
-        "could not reach 127.0.0.1 (timed out); check the network and network.proxy. \
+        "could not reach 127.0.0.1 (timed out); check the network and network.proxyMode. \
          Nothing was changed."
     );
     server.answer_latest(FakeResponse::ok(V0_2_0).paused_after(100, Duration::from_secs(20)));
@@ -282,7 +282,7 @@ fn a_refused_connection_or_a_cut_answer_cannot_reach_the_api() {
     assert_eq!(
         error.to_string(),
         "could not reach 127.0.0.1 (the connection failed); check the network and \
-         network.proxy. Nothing was changed."
+         network.proxyMode. Nothing was changed."
     );
 }
 
