@@ -12,6 +12,7 @@ default = []
 test-support = []
 
 [dependencies]
+url.workspace = true
 encoding_rs = "0.8"
 hanafubuki-agent-foundation.workspace = true
 log.workspace = true
@@ -21,6 +22,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
 windows-sys = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Globalization",

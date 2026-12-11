@@ -9,6 +9,7 @@ pub mod da_filter;
 pub mod executor;
 pub mod ownership;
 pub mod process_groups;
+pub mod system_proxy;
 pub mod terminal_size;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

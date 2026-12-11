@@ -2313,6 +2313,7 @@ dependencies = [
  "http",
  "log",
  "parking_lot 0.12.5",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",
@@ -2659,7 +2660,9 @@ dependencies = [
  "serde",
  "serde_json",
  "shared_library",
+ "url",
  "winapi",
+ "windows-registry",
  "windows-sys 0.61.2",
 ]
 

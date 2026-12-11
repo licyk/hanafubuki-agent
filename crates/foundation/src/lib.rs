@@ -25,6 +25,7 @@ pub mod panic;
 pub mod patch_display;
 pub mod paths;
 pub mod persistence;
+pub mod proxy;
 pub mod secrets;
 pub mod settings;
 pub mod terminal_text;

@@ -8,9 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 
 [features]
+http-proxy = ["dep:reqwest"]
 oauth-callback = ["dep:tokio"]
 
 [dependencies]
+reqwest = { workspace = true, optional = true, features = ["socks", "system-proxy"] }
 tokio = { workspace = true, optional = true, features = ["io-util", "time", "macros", "net"] }
 # The header rule the Agent config and the model transport share; see agent_settings.
 http.workspace = true
