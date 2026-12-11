@@ -271,7 +271,11 @@ impl App {
                 Ok(text) => crate::history_cell::new_info_event(text, None),
                 Err(text) => crate::history_cell::new_error_event(text),
             };
-            self.chat_widget.show_result("config", cell);
+            self.chat_widget
+                .app_event_tx
+                .send(crate::app_event::AppEvent::InsertHistoryCell(Box::new(
+                    cell,
+                )));
         }
     }
 

@@ -51,6 +51,7 @@ pub(crate) fn sent(events: &Receiver<AppEvent>) -> Vec<Sent> {
 
 pub(crate) fn to_sent(event: AppEvent) -> Option<Sent> {
     match event {
+        AppEvent::SelectionAction(event) => to_sent(*event),
         AppEvent::Op(Op::Command(AgentCommand::ReadReport(_, _, call))) => {
             Some(Sent::Op(Op::Command(*call)))
         }

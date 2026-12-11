@@ -362,7 +362,7 @@ pub(crate) struct AgentBridge {
     /// While a session is being created: what was asked meanwhile, in
     /// order, carried out once it exists.
     creating: Option<Vec<Op>>,
-    app_event_tx: AppEventSender,
+    pub(crate) app_event_tx: AppEventSender,
     input_read: u64,
     followed_inputs: std::collections::BTreeMap<
         hanafubuki_agent_session_types::AgentTurnId,

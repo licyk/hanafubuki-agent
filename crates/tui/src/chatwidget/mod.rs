@@ -78,7 +78,7 @@ pub(crate) struct ChatWidgetInit {
 }
 
 pub(crate) struct ChatWidget {
-    app_event_tx: AppEventSender,
+    pub(crate) app_event_tx: AppEventSender,
     frame_requester: FrameRequester,
     bottom_pane: BottomPane,
     /// The tool calls that run, in the order they started, by call id with

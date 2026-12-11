@@ -50,6 +50,7 @@ pub(crate) enum AppEvent {
     /// Something for the Agent to do.
     Op(Op),
     InsertHistoryCell(Box<dyn HistoryCell>),
+    SelectionAction(Box<AppEvent>),
     ReportReply(&'static str, uuid::Uuid, AgentReply),
     CommandReport(&'static str, Box<dyn HistoryCell>),
     /// An entry that changes in place, at its start: the transcript shows
@@ -247,6 +248,7 @@ pub(crate) struct AppEventSender {
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
+    pub(crate) from_selection: bool,
     report: Option<(&'static str, uuid::Uuid)>,
     peer: Option<std::sync::Weak<dyn crate::TuiBackend>>,
 }
@@ -256,6 +258,7 @@ impl AppEventSender {
         Self {
             app_event_tx,
             peer: None,
+            from_selection: false,
             report: None,
             second: None,
         }
@@ -289,6 +292,13 @@ impl AppEventSender {
         }
     }
 
+    pub(crate) fn for_selection(&self) -> Self {
+        Self {
+            from_selection: true,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn for_report(&self, name: &'static str, id: uuid::Uuid) -> Self {
         Self {
             report: Some((name, id)),
@@ -300,6 +310,7 @@ impl AppEventSender {
     pub(crate) fn for_second(&self, id: u64) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            from_selection: self.from_selection,
             report: self.report,
             peer: self.peer.clone(),
             second: Some(id),
@@ -310,6 +321,7 @@ impl AppEventSender {
     pub(crate) fn untagged(&self) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            from_selection: self.from_selection,
             report: self.report,
             peer: self.peer.clone(),
             second: None,
@@ -323,6 +335,15 @@ impl AppEventSender {
             (Some((name, id)), AppEvent::AgentReply(reply)) => {
                 AppEvent::ReportReply(name, id, reply)
             }
+            (_, AppEvent::CommandReport(_, cell)) if self.from_selection => {
+                AppEvent::InsertHistoryCell(cell)
+            }
+            (
+                _,
+                event @ (AppEvent::Op(Op::Command(_))
+                | AppEvent::AgentReply(_)
+                | AppEvent::CommandStep(_)),
+            ) if self.from_selection => AppEvent::SelectionAction(Box::new(event)),
             (_, event) => event,
         };
         let event = match self.second {

@@ -278,6 +278,16 @@ impl App {
                     self.show_update(update);
                 }
             }
+            AppEvent::SelectionAction(event) => {
+                let bridge_scope =
+                    std::mem::replace(&mut self.bridge.app_event_tx.from_selection, true);
+                let chat_scope =
+                    std::mem::replace(&mut self.chat_widget.app_event_tx.from_selection, true);
+                let result = self.handle_here(tui, *event);
+                self.chat_widget.app_event_tx.from_selection = chat_scope;
+                self.bridge.app_event_tx.from_selection = bridge_scope;
+                return result;
+            }
             AppEvent::ReportReply(name, id, reply) => {
                 if self.chat_widget.report_request(name) == Some(id) {
                     match reply {

@@ -144,7 +144,7 @@ impl super::BottomPane {
         command: &'static str,
         params: super::SelectionViewParams,
     ) {
-        let view = super::ListSelectionView::new(params, self.app_event_tx.clone());
+        let view = super::ListSelectionView::new(params, self.app_event_tx.for_selection());
         self.push_view(Box::new(ModuleView::new(
             command,
             Box::new(view),

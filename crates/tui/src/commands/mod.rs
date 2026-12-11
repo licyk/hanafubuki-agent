@@ -508,7 +508,7 @@ impl<'a> CommandContext<'a> {
 
     /// A sender for the views this command shows.
     pub(crate) fn app_event_tx(&self) -> AppEventSender {
-        self.app_event_tx.clone()
+        self.app_event_tx.for_selection()
     }
 
     /// Shows `view` over the composer as this command's, in place of the
@@ -525,6 +525,10 @@ impl<'a> CommandContext<'a> {
     }
 
     pub(crate) fn show_result(&mut self, cell: impl HistoryCell + 'static) {
+        if self.app_event_tx.from_selection {
+            self.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+            return;
+        }
         if let Some(id) = self.bottom_pane.report_request(self.command.name) {
             let page = crate::report_view::ReportPage::new("", move |w| cell.display_lines(w));
             self.offer_reply(CommandReply::Report(id, vec![page]));

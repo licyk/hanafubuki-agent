@@ -199,7 +199,9 @@ impl ChatWidget {
         name: &'static str,
         cell: impl history_cell::HistoryCell + 'static,
     ) {
-        if self.report_request(name).is_some() {
+        if self.app_event_tx.from_selection {
+            self.add_to_history(cell);
+        } else if self.report_request(name).is_some() {
             self.open_result(name, Box::new(cell));
         } else {
             self.app_event_tx
