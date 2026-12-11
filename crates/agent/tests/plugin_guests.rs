@@ -280,6 +280,14 @@ async fn a_code_plugin_contributes_to_a_turn_and_its_crash_stays_its_own() {
         .grant_package_permissions(ID, granted)
         .await
         .unwrap();
+    // DemoGuest declines in-place reconfiguration. Each successful settings
+    // write must start a new guest before its contributions are inspected.
+    let granted_pid = running(&service, None)
+        .await
+        .guest
+        .unwrap()
+        .status
+        .process_id;
     let refused = service
         .set_package_settings(ID, json!({ "board": 7 }))
         .await
@@ -292,11 +300,17 @@ async fn a_code_plugin_contributes_to_a_turn_and_its_crash_stays_its_own() {
         )
         .await
         .unwrap();
+    let configured_pid = running(&service, granted_pid)
+        .await
+        .guest
+        .unwrap()
+        .status
+        .process_id;
     service
         .save_package_settings(ID, json!({ "board": "B-7" }), true)
         .await
         .unwrap();
-    let first = running(&service, None).await;
+    let first = running(&service, configured_pid).await;
     let guest = first.guest.as_ref().unwrap();
     assert_eq!(
         guest.settings,
