@@ -764,3 +764,53 @@ fn a_session_persisting_more_activities_than_are_retained_still_recovers() {
             <= 64
     );
 }
+
+#[tokio::test]
+async fn a_model_turn_without_its_final_reference_still_fails_recovery() {
+    let store = Arc::new(EphemeralAgentHistoryStore::default());
+    let service = AgentService::with_history_store(
+        Arc::new(ScriptedPersistenceModel {
+            responses: Mutex::new(VecDeque::from([final_answer_events("Done.").into()])),
+            requests: AtomicUsize::new(0),
+        }),
+        AgentKernelRegistries::default(),
+        store.clone(),
+    );
+    let session = service.create_session(text_session_config()).unwrap();
+    service.start_turn(session.id, "hello").await.unwrap();
+    drop(service);
+    let mut runtime = store.load_runtime_state(session.id).unwrap();
+    let turn = runtime.turn.as_mut().unwrap();
+    assert!(turn.final_answer_message_id.take().is_some());
+    let mut auxiliary = store
+        .load_latest_model_context(session.id)
+        .unwrap()
+        .pop()
+        .unwrap();
+    auxiliary.item_id =
+        hanafubuki_agent_kernel::AgentHistoryItemId::new(runtime.next_history_item_id);
+    runtime.next_history_item_id += 1;
+    auxiliary.content = serde_json::from_value(json!({
+        "type":"user_shell_command", "callId":"user-shell-auxiliary", "command":"echo ok"
+    }))
+    .unwrap();
+    store
+        .append_commit(AgentConversationCommit {
+            runtime,
+            history_mutations: vec![AgentHistoryMutation::AppendItem { item: auxiliary }],
+        })
+        .unwrap();
+    let before = store.load_runtime_state(session.id).unwrap();
+    let restarted = AgentService::without_default_model_with_history_store(
+        AgentKernelRegistries::default(),
+        store.clone(),
+    );
+    let error = restarted.activate_session(session.id).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("without a final answer message id"),
+        "{error}"
+    );
+    assert_eq!(store.load_runtime_state(session.id).unwrap(), before);
+}

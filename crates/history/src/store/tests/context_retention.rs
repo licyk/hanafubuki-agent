@@ -64,11 +64,36 @@ fn compaction_boundary_changes_model_context_without_removing_display_history() 
                     item: item(3, 0, "summary"),
                 },
                 AgentHistoryMutation::SetModelContextBoundary {
-                    boundary: compacted.model_context_boundary,
+                    boundary: compacted.model_context_boundary.clone(),
                 },
             ],
         })
         .unwrap();
+    let base = store
+        .lookup_head_base(session_id, compacted.revision)
+        .unwrap();
+    let child = store.allocate_session_id().unwrap();
+    assert_eq!(
+        store
+            .fork_checkpoint_revision(child, base, &compacted.model_context_boundary)
+            .unwrap(),
+        Some(compacted.revision)
+    );
+    let mut changed = compacted.model_context_boundary.clone();
+    if let AgentModelContextBoundary::Compacted { checkpoint } = &mut changed {
+        checkpoint.initial_context_digest = [0x42; 32];
+    }
+    assert!(store
+        .fork_checkpoint_revision(child, base, &changed)
+        .unwrap()
+        .is_none());
+    let wrong_offset = super::super::AgentHistoryBase {
+        end_byte_offset: base.end_byte_offset - 1,
+        ..base
+    };
+    assert!(store
+        .fork_checkpoint_revision(child, wrong_offset, &compacted.model_context_boundary)
+        .is_err());
     let display = store
         .list_items_page(AgentTranscriptPageRequest {
             session_id,
