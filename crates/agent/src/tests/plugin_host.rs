@@ -722,7 +722,15 @@ async fn the_status_lists_what_each_manifest_plugin_contributes_and_its_group() 
         ["workspace_instructions", "workspace_roots", "environment"]
     );
     let kernel = status_of(&statuses, "agent-kernel");
-    assert_eq!(kernel.contributions, Default::default());
+    assert_eq!(
+        kernel.contributions.context_renderers,
+        ["tool_catalog_omissions"]
+    );
+    assert!(kernel
+        .contributions
+        .tool_presenters
+        .iter()
+        .any(|name| name == "update_plan"));
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
 

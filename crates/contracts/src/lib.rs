@@ -16,6 +16,7 @@ pub mod admission;
 pub mod approval;
 pub mod context;
 pub mod continuation;
+pub mod extensions;
 pub mod fault;
 pub mod host;
 pub mod ids;

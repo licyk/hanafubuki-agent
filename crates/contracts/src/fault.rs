@@ -29,6 +29,7 @@ pub enum ExtensionPoint {
     ToolLifecycleHook,
     ToolPresenter,
     Observer,
+    UserAction,
 }
 
 impl From<ExtensionPoint> for FaultPoint {
@@ -47,6 +48,7 @@ impl From<ExtensionPoint> for FaultPoint {
             ExtensionPoint::ToolLifecycleHook => "tool lifecycle hook",
             ExtensionPoint::ToolPresenter => "tool presenter",
             ExtensionPoint::Observer => "observer",
+            ExtensionPoint::UserAction => "user action",
         })
     }
 }

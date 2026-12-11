@@ -11,6 +11,7 @@ rust-version.workspace = true
 test-support = ["hanafubuki-agent-host/test-support"]
 
 [dependencies]
+hanafubuki-agent-extension-types.workspace = true
 hanafubuki-agent-approval.workspace = true
 hanafubuki-agent-foundation.workspace = true
 hanafubuki-agent-host.workspace = true

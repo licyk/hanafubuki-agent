@@ -337,3 +337,5 @@ pub use hanafubuki_agent_foundation::diagnostic::{
 
 pub use hanafubuki_agent_client_types::image_file;
 pub mod mention_search;
+
+pub use hanafubuki_agent_contracts::extensions;

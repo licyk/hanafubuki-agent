@@ -225,7 +225,14 @@ impl ModuleGroup for AgentPluginGroup {
 /// registration order. Empty while it is not running.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(default)]
 pub struct AgentPluginContributions {
+    pub context_renderers: Vec<String>,
+    pub continuation_hooks: Vec<String>,
+    pub tool_lifecycle_hooks: Vec<String>,
+    pub tool_presenters: Vec<String>,
+    pub actions: Vec<String>,
+
     /// Registered tool names (`ToolRegistry`).
     pub tools: Vec<String>,
     /// Tool source ids (`ToolSourceRegistry`); their tools vary per step.

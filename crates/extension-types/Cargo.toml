@@ -1,0 +1,11 @@
+[package]
+name = "hanafubuki-agent-extension-types"
+description = "Serializable user actions and reports shared by Agent plugins and their clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }

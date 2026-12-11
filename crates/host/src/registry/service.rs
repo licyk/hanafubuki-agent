@@ -10,6 +10,10 @@ pub trait RegistryService: Service {
 
     fn registry(&self) -> &Registry<Self::Item>;
 
+    fn check_owner(_owner: &str, _item: &Self::Item) -> Result<(), RegistrationError> {
+        Ok(())
+    }
+
     /// Decides whether `candidate` may join `existing`. Single-provider slots
     /// reject a second entry; keyed registries reject duplicate identities.
     fn admit(existing: &[&Self::Item], candidate: &Self::Item) -> Result<(), RegistrationError> {
@@ -32,6 +36,7 @@ impl<S: RegistryService> Register<S> for Svc<S> {
         let service: Arc<S> = self.arc().clone();
         let caller = self.caller();
         let owner = caller.fiber().name();
+        S::check_owner(&owner, &item).map_err(kardia_core::Error::new)?;
         caller.effect_sync(format!("{}.register()", S::NAME), move |scope| {
             let entry = service
                 .registry()

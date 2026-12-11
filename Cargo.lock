@@ -2266,6 +2266,7 @@ name = "hanafubuki-agent-contracts"
 version = "0.20.0"
 dependencies = [
  "hanafubuki-agent-approval",
+ "hanafubuki-agent-extension-types",
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-host",
  "hanafubuki-agent-tool-contracts",
@@ -2295,6 +2296,13 @@ dependencies = [
  "sha2 0.11.2",
  "tempfile",
  "vt100",
+]
+
+[[package]]
+name = "hanafubuki-agent-extension-types"
+version = "0.20.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

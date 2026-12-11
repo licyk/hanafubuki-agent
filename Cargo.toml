@@ -26,6 +26,7 @@ hanafubuki-agent-compression = { path = "crates/compression", version = "0.20.0"
 hanafubuki-agent-config = { path = "crates/config", version = "0.20.0" }
 hanafubuki-agent-contracts = { path = "crates/contracts", version = "0.20.0" }
 hanafubuki-agent-execution = { path = "crates/execution", version = "0.20.0" }
+hanafubuki-agent-extension-types = { path = "crates/extension-types", version = "0.20.0" }
 hanafubuki-agent-foundation = { path = "crates/foundation", version = "0.20.0" }
 hanafubuki-agent-history = { path = "crates/history", version = "0.20.0" }
 hanafubuki-agent-hooks = { path = "crates/hooks", version = "0.20.0" }

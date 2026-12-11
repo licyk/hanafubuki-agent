@@ -28,6 +28,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     // Neutral mechanisms.
     ("hanafubuki-agent-foundation", &[]),
     ("hanafubuki-agent-tool-contracts", &[]),
+    ("hanafubuki-agent-extension-types", &[]),
     ("hanafubuki-agent-app-server-protocol", &[]),
     (
         "hanafubuki-agent-app-server-client",
@@ -81,7 +82,16 @@ const LAYERS: &[(&str, &[&str])] = &[
         &[FOUNDATION, MODEL_API, TOOL_CONTRACTS],
     ),
     // The plugin API.
-    (CONTRACTS, &[APPROVAL, FOUNDATION, HOST, TOOL_CONTRACTS]),
+    (
+        CONTRACTS,
+        &[
+            APPROVAL,
+            FOUNDATION,
+            HOST,
+            TOOL_CONTRACTS,
+            "hanafubuki-agent-extension-types",
+        ],
+    ),
     ("hanafubuki-agent-settings-types", &[FOUNDATION]),
     (
         "hanafubuki-agent-client-types",

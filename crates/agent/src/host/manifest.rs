@@ -88,6 +88,241 @@ pub(crate) struct AgentPluginManifest {
     pub(crate) host_descriptors: Vec<AgentPluginDescriptor>,
 }
 
+/// Each manifest entry has an offline descriptor and a runtime constructor.
+/// The projection expands only the half its caller needs.
+macro_rules! builtin_rows {
+    ($project:ident, $inputs:ident) => {{
+        let primary = vec![
+            $project!(
+                AgentPluginDescriptor::new(
+                    "agent-wake",
+                    "Resumes a conversation when its background work reports",
+                ),
+                AgentPluginRow::unconfigured(
+                    Core,
+                    wake_plugin($inputs.driver.clone(), $inputs.wakes.clone()),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "web",
+                    "Multi-engine search, research and page fetching for the model",
+                )
+                .with_options({
+                    PluginOptionSchema {
+                        options: hanafubuki_agent_plugin_web::web_option_schema(),
+                    }
+                }),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    web_plugin(
+                        Some($inputs.executor),
+                        Some($inputs.user_instructions_dir.join("web-search"))
+                    ),
+                    |settings| {
+                        let config = web_config(settings)?;
+                        serde_json::to_value(config).map_err(|error| error.to_string())
+                    },
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "workspace-fs",
+                    "Listing, searching, reading and editing the workspace's files",
+                )
+                .with_options(PluginOptionSchema {
+                    options: vec![SettingSpec {
+                        default: Some(SettingValue::Boolean(false)),
+                        ..SettingSpec::new(
+                            "applyPatchStreamingEvents",
+                            "Preview patches while the model writes them",
+                            SettingKind::Boolean,
+                        )
+                    }],
+                }),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    workspace_fs_plugin($inputs.files.clone()),
+                    |settings| settings.options_value("workspace-fs"),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "view-image",
+                    "Showing the model an image from the workspace",
+                ),
+                AgentPluginRow::unconfigured(Capability, view_image_plugin($inputs.files.clone()))
+            ),
+            $project!(
+                AgentPluginDescriptor::new("execution", "Running commands in the sandbox")
+                    .with_options(execution_option_schema()),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    execution_plugin($inputs.executions),
+                    |settings| settings.options_value("execution"),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("mcp", "The tools and resources of the MCP servers"),
+                AgentPluginRow::unconfigured(Capability, mcp_plugin($inputs.mcp))
+            ),
+            $project!(
+                AgentPluginDescriptor::new("memory", "What the Agent remembers across sessions"),
+                AgentPluginRow::unconfigured(Capability, memory_plugin($inputs.memory))
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "skills",
+                    "The Skills catalog and the tools that read Skills",
+                ),
+                AgentPluginRow::unconfigured(
+                    Capability,
+                    skills_plugin($inputs.skills, $inputs.mcp_application),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("titles", "Titles for sessions"),
+                AgentPluginRow::unconfigured(Capability, titles_plugin($inputs.titles))
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "threads",
+                    "Reading conversations referenced by task mentions",
+                ),
+                AgentPluginRow::unconfigured(
+                    Capability,
+                    threads_plugin($inputs.conversations.clone())
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "advisor",
+                    "A second opinion from a model selected by the user",
+                )
+                .with_options(crate::plugins::advisor_schema()),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    crate::plugins::advisor_plugin(
+                        $inputs.conversations.clone(),
+                        $inputs.git.clone(),
+                        $inputs.files,
+                        $inputs.working_directory.clone(),
+                        $inputs.user_instructions_dir.clone(),
+                    ),
+                    |settings| settings.options_value("advisor"),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("recap", "Catch-ups on a session"),
+                AgentPluginRow::unconfigured(Capability, recap_plugin($inputs.conversations))
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "goal",
+                    "A session's goal, which continues the turn until it is met",
+                ),
+                AgentPluginRow::unconfigured(Capability, goal_plugin($inputs.goals))
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "subagents",
+                    "Sub-agents a conversation spawns and waits for",
+                )
+                .with_options(subagents_option_schema()),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    subagents_plugin($inputs.driver.clone(), $inputs.roles, $inputs.wakes),
+                    |settings| settings.options_value(SUBAGENTS_PLUGIN),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("review", "Code reviews in a read-only session"),
+                AgentPluginRow::unconfigured(
+                    Capability,
+                    review_plugin($inputs.driver, $inputs.git)
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("worktree", "Git worktrees under the data directory"),
+                AgentPluginRow::unconfigured(Capability, worktree_plugin($inputs.worktrees))
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "remote",
+                    "Driving a deepseek-harness agent over WebSocket JSON-RPC",
+                )
+                .with_options(remote_option_schema()),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    hanafubuki_agent_plugin_remote::remote_plugin_rejecting(),
+                    |settings| settings
+                        .options_value(hanafubuki_agent_plugin_remote::REMOTE_PLUGIN),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("hooks", "The user's and the plugins' hooks"),
+                AgentPluginRow::unconfigured(
+                    Capability,
+                    hooks_plugin($inputs.hooks, $inputs.working_directory),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new("plugins", "The installed plugins and their code"),
+                AgentPluginRow::unconfigured(Capability, packages_plugin($inputs.packages))
+            ),
+        ];
+        let context = vec![
+            $project!(
+                AgentPluginDescriptor::new(
+                    "workspace-context",
+                    "The workspace's instructions, roots and environment",
+                ),
+                AgentPluginRow::unconfigured(
+                    Context,
+                    workspace_context_plugin(
+                        $inputs.user_instructions_dir,
+                        $inputs.application,
+                        $inputs.workspace,
+                    ),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "permission-mode",
+                    "The permission mode and the sandbox, as the model reads them",
+                ),
+                AgentPluginRow::unconfigured(Context, permission_mode_plugin())
+            ),
+        ];
+        (primary, context)
+    }};
+}
+
+pub(super) fn builtin_descriptors() -> Vec<AgentPluginDescriptor> {
+    use super::descriptors::{execution_option_schema, remote_option_schema};
+    use crate::plugins::subagents_option_schema;
+    use hanafubuki_agent_config::{PluginOptionSchema, SettingKind, SettingSpec, SettingValue};
+    macro_rules! describe {
+        ($descriptor:expr, $row:expr) => {
+            $descriptor
+        };
+    }
+    let (primary, context) = builtin_rows!(describe, inputs);
+    let mut rows = vec![
+        AgentPluginDescriptor::new(
+            "agent-host-services",
+            "The services the Agent's plugins share",
+        ),
+        AgentPluginDescriptor::new(
+            "agent-kernel",
+            "The kernel's registries every plugin contributes to",
+        ),
+    ];
+    rows.extend(primary);
+    rows.extend(context);
+    rows
+}
+
 /// The manifest rows in mount order. Each declares its group, which the
 /// plugin manager groups them by.
 ///
@@ -99,71 +334,12 @@ pub(crate) fn agent_plugin_manifest(
     host: Vec<(AgentPluginRow, AgentPluginDescriptor)>,
 ) -> AgentPluginManifest {
     use AgentPluginGroup::{Capability, Context, Core};
-    let web_state_directory = inputs.user_instructions_dir.join("web-search");
-    let mut rows = vec![
-        // The last core row: wakes cannot be turned off but by the option.
-        AgentPluginRow::unconfigured(
-            Core,
-            wake_plugin(inputs.driver.clone(), inputs.wakes.clone()),
-        ),
-        AgentPluginRow::from_settings(
-            Capability,
-            web_plugin(Some(inputs.executor), Some(web_state_directory)),
-            |settings| {
-                let config = web_config(settings)?;
-                serde_json::to_value(config).map_err(|error| error.to_string())
-            },
-        ),
-        AgentPluginRow::from_settings(
-            Capability,
-            workspace_fs_plugin(inputs.files.clone()),
-            |settings| settings.options_value("workspace-fs"),
-        ),
-        AgentPluginRow::unconfigured(Capability, view_image_plugin(inputs.files.clone())),
-        AgentPluginRow::from_settings(
-            Capability,
-            execution_plugin(inputs.executions),
-            |settings| settings.options_value("execution"),
-        ),
-        AgentPluginRow::unconfigured(Capability, mcp_plugin(inputs.mcp)),
-        AgentPluginRow::unconfigured(Capability, memory_plugin(inputs.memory)),
-        AgentPluginRow::unconfigured(
-            Capability,
-            skills_plugin(inputs.skills, inputs.mcp_application),
-        ),
-        AgentPluginRow::unconfigured(Capability, titles_plugin(inputs.titles)),
-        AgentPluginRow::unconfigured(Capability, threads_plugin(inputs.conversations.clone())),
-        AgentPluginRow::from_settings(
-            Capability,
-            crate::plugins::advisor_plugin(
-                inputs.conversations.clone(),
-                inputs.git.clone(),
-                inputs.files,
-                inputs.working_directory.clone(),
-                inputs.user_instructions_dir.clone(),
-            ),
-            |settings| settings.options_value("advisor"),
-        ),
-        AgentPluginRow::unconfigured(Capability, recap_plugin(inputs.conversations)),
-        AgentPluginRow::unconfigured(Capability, goal_plugin(inputs.goals)),
-        AgentPluginRow::from_settings(
-            Capability,
-            subagents_plugin(inputs.driver.clone(), inputs.roles, inputs.wakes),
-            |settings| settings.options_value(SUBAGENTS_PLUGIN),
-        ),
-        AgentPluginRow::unconfigured(Capability, review_plugin(inputs.driver, inputs.git)),
-        AgentPluginRow::unconfigured(Capability, worktree_plugin(inputs.worktrees)),
-        AgentPluginRow::from_settings(
-            Capability,
-            hanafubuki_agent_plugin_remote::remote_plugin_rejecting(),
-            |settings| settings.options_value(hanafubuki_agent_plugin_remote::REMOTE_PLUGIN),
-        ),
-        AgentPluginRow::unconfigured(
-            Capability,
-            hooks_plugin(inputs.hooks, inputs.working_directory),
-        ),
-        AgentPluginRow::unconfigured(Capability, packages_plugin(inputs.packages)),
-    ];
+    macro_rules! construct {
+        ($descriptor:expr, $row:expr) => {
+            $row
+        };
+    }
+    let (mut rows, context) = builtin_rows!(construct, inputs);
     let (host_rows, host_descriptors) = host.into_iter().unzip::<_, _, Vec<_>, Vec<_>>();
     // A host row replaces the built-in row of a replaceable name rather than
     // mounting beside it: two rows of one name are looked up and enabled as
@@ -179,17 +355,7 @@ pub(crate) fn agent_plugin_manifest(
             .is_none_or(|name| !replaced.iter().any(|it| it == name))
     });
     rows.extend(host_rows);
-    rows.extend([
-        AgentPluginRow::unconfigured(
-            Context,
-            workspace_context_plugin(
-                inputs.user_instructions_dir,
-                inputs.application,
-                inputs.workspace,
-            ),
-        ),
-        AgentPluginRow::unconfigured(Context, permission_mode_plugin()),
-    ]);
+    rows.extend(context);
     AgentPluginManifest {
         rows,
         host_descriptors,

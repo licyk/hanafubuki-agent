@@ -27,6 +27,7 @@ use lease::EntryState;
 
 pub struct Registry<T> {
     state: Mutex<RegistryState<T>>,
+    changes: tokio::sync::watch::Sender<u64>,
     /// Where a panic in an entry's plugin code is reported; every entry
     /// holds it.
     faults: Arc<PluginFaults>,
@@ -48,6 +49,7 @@ impl<T> Default for Registry<T> {
 impl<T> Registry<T> {
     pub fn with_faults(faults: Arc<PluginFaults>) -> Self {
         Self {
+            changes: tokio::sync::watch::channel(0).0,
             state: Mutex::new(RegistryState {
                 entries: IdTable::new(),
                 revision: 0,
@@ -58,6 +60,10 @@ impl<T> Registry<T> {
 }
 
 impl<T: Send + Sync + 'static> Registry<T> {
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
     /// The live entries in registration order.
     pub fn snapshot(&self) -> RegistrySnapshot<T> {
         let state = self.state.lock();
@@ -101,6 +107,7 @@ impl<T: Send + Sync + 'static> Registry<T> {
         });
         state.entries.insert(entry.clone());
         state.revision += 1;
+        self.changes.send_replace(state.revision);
         Ok(entry)
     }
 
@@ -116,6 +123,7 @@ impl<T: Send + Sync + 'static> Registry<T> {
             if let Some(id) = id {
                 state.entries.remove(id);
                 state.revision += 1;
+                self.changes.send_replace(state.revision);
             }
         }
         entry.state.retire_and_drain(&entry.owner).await;

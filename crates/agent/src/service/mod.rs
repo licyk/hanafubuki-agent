@@ -39,6 +39,7 @@ mod background_terminals;
 mod children;
 mod compression;
 mod export;
+mod extensions;
 mod features;
 mod goal;
 mod history;

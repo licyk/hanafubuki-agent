@@ -28,6 +28,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use hanafubuki_agent_config::{AgentConfig, AgentSettings, ResolvedPluginOptions};
+use hanafubuki_agent_contracts::extensions::UserActionRegistry;
 use hanafubuki_agent_contracts::{BlockingService, PluginFaults};
 use hanafubuki_agent_foundation::background_worker::WorkerShutdownDiagnostic;
 use hanafubuki_agent_foundation::blocking::BlockingOperationPort;
@@ -99,6 +100,7 @@ impl AgentPluginSettings {
 
 /// The Agent's profile of the generic host.
 pub struct AgentPlugins {
+    actions: Arc<UserActionRegistry>,
     config: AgentConfig,
     descriptors: Arc<AgentPluginDescriptors>,
     network: Arc<dyn crate::NetworkSettingsPort>,
@@ -113,6 +115,10 @@ impl HostProfile for AgentPlugins {
     const NOUN: &'static str = "Agent plugin";
     const HOST: &'static str = "the Agent";
     const SHUTDOWN_WORKER: &'static str = "agent-plugins";
+
+    fn provide_root(&self, root: &hanafubuki_agent_host::RootServices<'_>) -> Result<(), String> {
+        root.provide(self.actions.clone())
+    }
 
     fn settings(&self) -> Option<AgentPluginSettings> {
         let agent = self.config.settings_snapshot()?;
@@ -138,6 +144,7 @@ impl HostProfile for AgentPlugins {
 }
 
 pub(crate) struct AgentHost {
+    pub(crate) actions: Arc<UserActionRegistry>,
     registries: AgentKernelRegistries,
     host: Arc<ModuleHost<AgentPlugins>>,
     config: AgentConfig,
@@ -169,8 +176,10 @@ impl AgentHost {
             ),
             AgentPluginRow::unconfigured(AgentPluginGroup::Core, kernel_plugin(registries.clone())),
         ];
+        let actions = Arc::new(UserActionRegistry::with_faults(registries.faults.clone()));
         let host = ModuleHost::new(
             AgentPlugins {
+                actions: actions.clone(),
                 config: config.clone(),
                 descriptors: descriptors.clone(),
                 network,
@@ -191,6 +200,7 @@ impl AgentHost {
         )?;
         descriptors.check_rows(host.status().iter().map(|status| status.name.as_str()))?;
         Ok(Self {
+            actions,
             registries,
             host: Arc::new(host),
             config,
@@ -219,7 +229,8 @@ impl AgentHost {
     pub(crate) fn status(&self) -> Vec<AgentPluginStatus> {
         // Read the registries before the plugin lock: the two are never held
         // together.
-        let mut contributions = contributions::contributions_by_plugin(&self.registries);
+        let mut contributions =
+            contributions::contributions_by_plugin(&self.registries, &self.actions);
         let settings = self.config.settings_snapshot().unwrap_or_default();
         self.host
             .status()

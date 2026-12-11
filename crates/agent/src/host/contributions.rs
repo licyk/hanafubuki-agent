@@ -15,6 +15,7 @@ use super::status::{AgentPluginContextContribution, AgentPluginContributions};
 /// The contributions of every plugin that has an entry, by plugin name.
 pub(super) fn contributions_by_plugin(
     registries: &AgentKernelRegistries,
+    actions: &hanafubuki_agent_contracts::extensions::UserActionRegistry,
 ) -> HashMap<String, AgentPluginContributions> {
     let mut by_plugin = HashMap::<String, AgentPluginContributions>::new();
     collect(
@@ -60,6 +61,34 @@ pub(super) fn contributions_by_plugin(
         &mut by_plugin,
         registries.observers.registry().snapshot(),
         |into, observer| into.observers.push(observer.id().to_string()),
+    );
+    collect(
+        &mut by_plugin,
+        registries.context_renderers.registry().snapshot(),
+        |into, item| into.context_renderers.push(item.kind.as_str().into()),
+    );
+    collect(
+        &mut by_plugin,
+        registries.continuation_hooks.registry().snapshot(),
+        |into, item| into.continuation_hooks.push(item.hook_id.as_str().into()),
+    );
+    collect(
+        &mut by_plugin,
+        registries.tool_lifecycle_hooks.registry().snapshot(),
+        |into, item| into.tool_lifecycle_hooks.push(item.hook_id.as_str().into()),
+    );
+    collect(
+        &mut by_plugin,
+        registries.tool_presenters.registry().snapshot(),
+        |into, item| {
+            into.tool_presenters
+                .extend(item.tools().iter().map(|name| name.to_string()))
+        },
+    );
+    collect(
+        &mut by_plugin,
+        actions.registry().snapshot(),
+        |into, item| into.actions.push(item.descriptor.id.local_id.clone()),
     );
     by_plugin
 }

@@ -14,8 +14,6 @@ use hanafubuki_agent_plugin_execution::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::plugins::subagents_option_schema;
-
 /// One row's descriptor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,98 +46,13 @@ impl AgentPluginDescriptor {
 /// The descriptors of the Agent's own rows, the core ones first, in mount
 /// order: what `config get` and `config set` check a plugin option against.
 pub fn agent_plugin_descriptors() -> Vec<AgentPluginDescriptor> {
-    let row = AgentPluginDescriptor::new;
-    vec![
-        row(
-            "agent-host-services",
-            "The services the Agent's plugins share",
-        ),
-        row(
-            "agent-kernel",
-            "The kernel's registries every plugin contributes to",
-        ),
-        row(
-            "agent-wake",
-            "Resumes a conversation when its background work reports",
-        ),
-        row(
-            "web",
-            "Multi-engine search, research and page fetching for the model",
-        )
-        .with_options({
-            PluginOptionSchema {
-                options: hanafubuki_agent_plugin_web::web_option_schema(),
-            }
-        }),
-        row(
-            "workspace-fs",
-            "Listing, searching, reading and editing the workspace's files",
-        )
-        .with_options(PluginOptionSchema {
-            options: vec![SettingSpec {
-                default: Some(SettingValue::Boolean(false)),
-                ..SettingSpec::new(
-                    "applyPatchStreamingEvents",
-                    "Preview patches while the model writes them",
-                    SettingKind::Boolean,
-                )
-            }],
-        }),
-        row(
-            "view-image",
-            "Showing the model an image from the workspace",
-        ),
-        row("execution", "Running commands in the sandbox").with_options(execution_option_schema()),
-        row("mcp", "The tools and resources of the MCP servers"),
-        row("memory", "What the Agent remembers across sessions"),
-        row(
-            "skills",
-            "The Skills catalog and the tools that read Skills",
-        ),
-        row("titles", "Titles for sessions"),
-        row(
-            "threads",
-            "Reading conversations referenced by task mentions",
-        ),
-        row(
-            "advisor",
-            "A second opinion from a model selected by the user",
-        )
-        .with_options(crate::plugins::advisor_schema()),
-        row("recap", "Catch-ups on a session"),
-        row(
-            "goal",
-            "A session's goal, which continues the turn until it is met",
-        ),
-        row(
-            "subagents",
-            "Sub-agents a conversation spawns and waits for",
-        )
-        .with_options(subagents_option_schema()),
-        row("review", "Code reviews in a read-only session"),
-        row("worktree", "Git worktrees under the data directory"),
-        row(
-            "remote",
-            "Driving a deepseek-harness agent over WebSocket JSON-RPC",
-        )
-        .with_options(remote_option_schema()),
-        row("hooks", "The user's and the plugins' hooks"),
-        row("plugins", "The installed plugins and their code"),
-        row(
-            "workspace-context",
-            "The workspace's instructions, roots and environment",
-        ),
-        row(
-            "permission-mode",
-            "The permission mode and the sandbox, as the model reads them",
-        ),
-    ]
+    super::manifest::builtin_descriptors()
 }
 
 /// The `execution` row's options. Built here, since the plugin's crate
 /// may not depend on the one that defines the schema, from the bounds and
 /// default the plugin decodes with.
-fn execution_option_schema() -> PluginOptionSchema {
+pub(super) fn execution_option_schema() -> PluginOptionSchema {
     let (minimum, maximum) = COMMAND_TIMEOUT_MINUTES_LIMITS;
     PluginOptionSchema {
         options: vec![SettingSpec {
@@ -164,7 +77,7 @@ fn execution_option_schema() -> PluginOptionSchema {
 
 /// The `remote` row's options: where the peer is, who it serves, and what
 /// this client lets it ask.
-fn remote_option_schema() -> PluginOptionSchema {
+pub(super) fn remote_option_schema() -> PluginOptionSchema {
     let mut options = vec![
         SettingSpec {
             summary: "The peer's WebSocket endpoint".to_string(),
