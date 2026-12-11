@@ -784,8 +784,12 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         &env,
         client.path(),
     );
-    first.wait_for("Done.");
-    assert!(host.model.requests()[0].path.starts_with(provider));
+    first.wait_for_screen("the first answer and an idle composer", |screen| {
+        screen.contains("Done.") && !screen.contains("esc to interrupt")
+    });
+    assert!(host.model.requests().iter().any(|request| {
+        request.method == "POST" && request.path == format!("{provider}/responses")
+    }));
     first.submit("/config network");
     first.wait_for("› Proxy mode");
     first.send("\r");
@@ -821,7 +825,11 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     first.close_to_composer("Manual proxy address");
     first.submit("Confirm the route");
     first.wait_for("Manual route confirmed.");
-    assert!(manual.requests()[0].path.starts_with(provider));
+    assert!(manual.requests().iter().any(|request| {
+        request.method == "POST"
+            && request.path == format!("{provider}/responses")
+            && String::from_utf8_lossy(&request.body).contains("Confirm the route")
+    }));
     first.submit("/tui");
     first.wait_for("Group tool calls");
     first.send(&"\x1b[B".repeat(5));
@@ -843,7 +851,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         &env,
         client.path(),
     );
-    resumed.wait_for("Done.");
+    resumed.wait_for("Manual route confirmed.");
     resumed.submit("/tui");
     resumed.wait_for("Group tool calls");
     assert!(

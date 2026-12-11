@@ -403,35 +403,56 @@ fn running(pid: &str) -> bool {
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()
         .unwrap();
+    assert!(
+        listed.status.success(),
+        "tasklist for PID {pid}: {}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
     String::from_utf8_lossy(&listed.stdout).contains(&format!("\"{pid}\""))
 }
 
 /// A command interrupted with Ctrl+C, then stopped, leaves neither its
 /// shell nor the program it started running.
 fn a_stop_leaves_no_process(flavour: Flavour, tty: bool) {
-    let mut request = request(
-        flavour,
-        "sleep 60 & echo \"pids=$(cat /proc/$$/winpid) $(cat /proc/$!/winpid)\"; wait",
-        false,
-        tty,
-    );
+    // An MSYS fork keeps its POSIX PID across exec, but its Windows PID
+    // can change. Capture the PID of sleep once it has replaced the fork.
+    let script = r#"sleep 60 & child=$!
+while [[ $(<"/proc/$child/exename") != */sleep ]]; do
+    kill -0 "$child" || exit 1
+    sleep 0.05
+done
+printf 'pids=%s %s ready\n' "$(<"/proc/$$/winpid")" "$(<"/proc/$child/winpid")"
+wait "$child""#;
+    let mut request = request(flavour, script, false, tty);
     request.yield_time_ms = 5_000;
     let started = Instant::now();
     let (service, mut result) = start(flavour, request);
     let mut output = std::mem::take(&mut result.output);
-    while !output.contains("pids=") && started.elapsed() < DEADLINE {
-        result = poll(&service, result.session_id.expect("still running"), "");
+    let pids = loop {
+        if let Some(pids) = output.lines().find_map(|line| {
+            line.trim_end()
+                .strip_prefix("pids=")?
+                .strip_suffix(" ready")
+        }) {
+            break pids.split_whitespace().collect::<Vec<_>>();
+        }
+        assert!(
+            started.elapsed() < DEADLINE,
+            "{flavour:?} tty={tty}: {output:?}"
+        );
+        let id = result
+            .session_id
+            .unwrap_or_else(|| panic!("no PIDs: {output:?}"));
+        result = poll(&service, id, "");
         output.push_str(&result.output);
-    }
-    let pids = output
-        .lines()
-        .find_map(|line| line.trim_end().strip_prefix("pids="))
-        .unwrap_or_else(|| panic!("{output:?}"))
-        .split(' ')
-        .map(str::to_string)
-        .collect::<Vec<_>>();
+    };
     assert_eq!(pids.len(), 2, "{output:?}");
-    assert!(pids.iter().all(|pid| running(pid)), "{pids:?}");
+    for pid in &pids {
+        assert!(
+            running(pid),
+            "{flavour:?} tty={tty}: PID {pid} was not running"
+        );
+    }
 
     let id = result.session_id.expect("sleeping");
     let interrupted = poll(&service, id, "\u{3}");
