@@ -38,12 +38,7 @@ impl App {
         &mut self,
         tui: &Tui<B>,
     ) {
-        let Some(layout) = self
-            .workspace
-            .layout
-            .as_ref()
-            .filter(|layout| layout.divider.is_some())
-        else {
+        let Some(layout) = self.workspace.layout.as_ref() else {
             return;
         };
         let Some(strip) = layout.strip else { return };

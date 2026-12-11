@@ -113,7 +113,7 @@ impl Workspace {
         let screen = layout.screen;
         let pane = if let Some((main, pane, divider)) = self.split_panes_at(screen, fraction) {
             layout.focused = main;
-            layout.divider = Some(divider);
+            layout.divider = (!divider.is_empty()).then_some(divider);
             pane
         } else if self.sidebar.owns_input() {
             layout.focused = Rect::default();
@@ -121,6 +121,9 @@ impl Workspace {
         } else {
             return;
         };
+        if pane.is_empty() {
+            return;
+        }
         let (strip, body) = split_title(pane);
         layout.strip = Some(strip);
         layout.panel = Some(body);

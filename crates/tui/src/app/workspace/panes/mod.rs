@@ -74,11 +74,14 @@ impl Workspace {
     }
 
     pub(in crate::app) fn advance_pane_motion(&mut self, width: u16, now: Instant) -> (f64, bool) {
-        let open = self.side_pane_open();
-        let animate = width >= SPLIT_MIN_WIDTH
-            && !self.zoomed
+        let open = if width < SPLIT_MIN_WIDTH {
+            self.sidebar.owns_input() || self.second_focused()
+        } else {
+            self.side_pane_open()
+        };
+        let animate = !self.zoomed
             && !self.dragging
-            && (open || self.closing_pane.is_some());
+            && (self.side_pane_open() || self.closing_pane.is_some());
         self.motion.advance(open, now, animate)
     }
 
@@ -86,6 +89,18 @@ impl Workspace {
     /// the side pane slides open and shut, so a frame part-way through draws
     /// that share of it, and nothing once it reaches the main pane's edge.
     pub(super) fn split_panes_at(&self, screen: Rect, fraction: f64) -> Option<(Rect, Rect, Rect)> {
+        if screen.width < SPLIT_MIN_WIDTH && !self.zoomed && screen.height > 0 {
+            if !(self.side_pane_open() || self.closing_pane.is_some()) {
+                return None;
+            }
+            let width = (f64::from(screen.width) * fraction).round() as u16;
+            let side = Rect::new(screen.right() - width, screen.y, width, screen.height);
+            let main = Rect {
+                width: screen.width - width,
+                ..screen
+            };
+            return Some((main, side, Rect::default()));
+        }
         if self.zoomed
             || screen.width < SPLIT_MIN_WIDTH
             || screen.height == 0
@@ -148,7 +163,7 @@ impl Workspace {
             if self.closing_pane.is_some() {
                 if let Some((main, side, divider)) = self.split_panes_at(screen, fraction) {
                     layout.focused = main;
-                    layout.divider = Some(divider);
+                    layout.divider = (!divider.is_empty()).then_some(divider);
                     layout.closing = Some(side);
                 }
             }
@@ -167,11 +182,11 @@ impl Workspace {
             return layout;
         };
         if let Some((main, side, divider)) = self.split_panes_at(screen, fraction) {
-            layout.divider = Some(divider);
+            layout.divider = (!divider.is_empty()).then_some(divider);
             (layout.focused, layout.passive) = if second.focus == Focus::Main {
-                (main, Some(side))
+                (main, (!side.is_empty()).then_some(side))
             } else {
-                (side, Some(main))
+                (side, (!main.is_empty()).then_some(main))
             };
         }
         if let Some(side) = if second.focus == Focus::Second {
