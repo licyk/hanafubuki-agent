@@ -142,6 +142,11 @@ impl TranscriptView {
         let Some(snapshot) = self.snapshot_mut() else {
             return inserted;
         };
+        let moved = cells[inserted.clone()]
+            .iter()
+            .filter(|cell| cell.as_any().is::<crate::history_cell::TurnToolsSummary>())
+            .map(EntryKey::cell)
+            .collect::<HashSet<_>>();
         let existing = snapshot
             .cells
             .iter()
@@ -149,15 +154,18 @@ impl TranscriptView {
             .collect::<HashSet<_>>();
         let older = cells[inserted.clone()]
             .iter()
-            .filter(|cell| !existing.contains(&EntryKey::cell(cell)))
+            .filter(|cell| {
+                !existing.contains(&EntryKey::cell(cell)) || moved.contains(&EntryKey::cell(cell))
+            })
             .cloned()
             .collect::<Vec<_>>();
         if older.is_empty() {
             return 0..0;
         }
+        let mut extended = snapshot.cells.to_vec();
+        extended.retain(|cell| !moved.contains(&EntryKey::cell(cell)));
         let preceding = &cells[..inserted.start];
-        let index = snapshot
-            .cells
+        let index = extended
             .iter()
             .rposition(|retained| {
                 retained.as_any().is::<SessionHeaderHistoryCell>()
@@ -165,7 +173,6 @@ impl TranscriptView {
             })
             .map_or(0, |index| index + 1);
         let retained = index..index + older.len();
-        let mut extended = snapshot.cells.to_vec();
         extended.splice(index..index, older);
         snapshot.cells = extended.into();
         retained

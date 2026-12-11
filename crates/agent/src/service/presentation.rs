@@ -52,8 +52,7 @@ impl AgentApplicationService {
             let turn = item
                 .turn_id
                 .map(|turn| (item.source_session_id.value(), turn.value()));
-            if let Some((source, turn)) = turn.filter(|_| item.timing.turn_working_millis.is_some())
-            {
+            if let Some((source, turn)) = turn.filter(|_| item.timing != Default::default()) {
                 transcript.push(AgentTranscriptEntry::TurnTiming {
                     source,
                     turn,
@@ -97,33 +96,8 @@ impl AgentApplicationService {
                     duration_millis: *duration_millis,
                     truncated: *truncated,
                 }),
-                ConversationItem::AssistantMessage {
-                    text,
-                    proposed_plan,
-                    phase,
-                    message_id,
-                    ..
-                } => {
-                    if let Some((source, turn)) =
-                        turn.filter(|_| item.turn_final_answer_message_id == Some(*message_id))
-                    {
-                        transcript.push(AgentTranscriptEntry::FinalAnswer {
-                            source,
-                            turn,
-                            message_id: *message_id,
-                        });
-                    }
-                    if !text.trim().is_empty() {
-                        transcript.push(AgentTranscriptEntry::Assistant {
-                            text: text.clone(),
-                            turn,
-                            message_id: *message_id,
-                            phase: *phase,
-                        });
-                    }
-                    if let Some(plan) = proposed_plan {
-                        transcript.push(AgentTranscriptEntry::Plan(plan.text.clone()));
-                    }
+                ConversationItem::AssistantMessage { .. } => {
+                    present_assistant(&mut transcript, item, turn)
                 }
                 ConversationItem::ToolCall {
                     call_id,
@@ -242,5 +216,41 @@ impl AgentApplicationService {
     ) -> Result<Option<(bool, AgentToolCallDisplay)>, AgentError> {
         self.core
             .tool_display_at(session_id, None, turn_id, call_id, through_revision)
+    }
+}
+
+fn present_assistant(
+    transcript: &mut Vec<AgentTranscriptEntry>,
+    item: &hanafubuki_agent_kernel::AgentHistoryItem,
+    turn: Option<(u64, u64)>,
+) {
+    if let ConversationItem::AssistantMessage {
+        text,
+        proposed_plan,
+        phase,
+        message_id,
+        ..
+    } = &item.content
+    {
+        if let Some((source, turn)) =
+            turn.filter(|_| item.turn_final_answer_message_id == Some(*message_id))
+        {
+            transcript.push(AgentTranscriptEntry::FinalAnswer {
+                source,
+                turn,
+                message_id: *message_id,
+            });
+        }
+        if !text.trim().is_empty() {
+            transcript.push(AgentTranscriptEntry::Assistant {
+                text: text.clone(),
+                turn,
+                message_id: *message_id,
+                phase: *phase,
+            });
+        }
+        if let Some(plan) = proposed_plan {
+            transcript.push(AgentTranscriptEntry::Plan(plan.text.clone()));
+        }
     }
 }

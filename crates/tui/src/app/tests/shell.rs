@@ -156,6 +156,7 @@ fn a_message_waits_for_the_command_and_esc_stops_one() {
     });
     harness.key(KeyCode::Esc);
     harness.pump_until_turn_ends();
+    harness.pump_until_transcript_shows("You ran sleep 120");
     let transcript = harness.transcript();
     assert!(transcript.contains("You ran sleep 120"), "{transcript}");
     assert!(

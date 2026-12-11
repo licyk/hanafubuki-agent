@@ -31,6 +31,7 @@ fn thought(mode: TranscriptMode) -> Harness {
 fn a_click_on_a_thoughts_control_shows_and_hides_its_text() {
     for mode in MODES {
         let mut harness = thought(mode);
+        harness.unfold_tools();
         let screen = harness.screen();
         assert!(screen.contains("• Thought · "), "{mode:?}:\n{screen}");
         assert!(!screen.contains("Weighing the question."), "{screen}");
@@ -49,6 +50,7 @@ fn a_click_on_a_thoughts_control_shows_and_hides_its_text() {
 fn a_click_on_a_thoughts_header_shows_and_hides_its_text() {
     for mode in MODES {
         let mut harness = thought(mode);
+        harness.unfold_tools();
         harness.click_on("• Thought · ");
         harness.pump_until_screen_shows("Weighing the question.");
         harness.click_on("• Thought · ");
@@ -141,14 +143,14 @@ fn the_thought_ends_when_the_answer_starts_before_its_late_completion() {
         harness.server.hold.notify_one();
 
         let screen = harness.pump_until_screen_shows("The answer is 42.");
-        assert!(screen.contains("• Thought · "), "{mode:?}:\n{screen}");
+        assert!(
+            screen.contains("▸ Worked for") || screen.contains("• Thought · "),
+            "{mode:?}:\n{screen}"
+        );
         assert!(!screen.contains("• Thinking"), "{mode:?}:\n{screen}");
         let thought = thinking_total(&screen);
         let transcript = harness.transcript();
-        assert!(
-            !transcript.contains("Worked for"),
-            "{mode:?}:\n{transcript}"
-        );
+        assert!(!transcript.contains(" at "), "{mode:?}:\n{transcript}");
         std::thread::sleep(Duration::from_millis(300));
         harness.app.draw(&mut harness.tui).unwrap();
         assert_eq!(thinking_total(&harness.screen()), thought, "{mode:?}");
@@ -157,7 +159,7 @@ fn the_thought_ends_when_the_answer_starts_before_its_late_completion() {
         harness.pump_until_turn_ends();
         let transcript = harness.transcript();
         assert!(
-            transcript.contains(&format!("· thought for {thought} ─")),
+            transcript.contains(" • Thought for "),
             "{mode:?}: {thought}\n{transcript}"
         );
         assert_eq!(

@@ -454,6 +454,11 @@ impl TranscriptView {
                 .retain(|id| !id.starts_with(THINKING_ACTIVITY));
         } else {
             self.disclosure.expanded.extend(ids);
+            for cell in cells.iter().filter(|cell| !thinking(cell).is_empty()) {
+                if let Some(turn) = cell.tool_turn().filter(|turn| turn.active()) {
+                    self.disclosure.expanded.insert(turn.id.clone());
+                }
+            }
         }
         if !self.is_following() {
             self.position = Position::Reading(anchor);

@@ -39,6 +39,7 @@ impl ChatWidget {
         self.pending_final = false;
         self.replay_turns.borrow_mut().clear();
         self.turn_tools = None;
+        self.assistant_message = None;
         self.running_tools.clear();
         self.executing_tools.clear();
         for (call_id, cell) in std::mem::take(&mut self.awaiting_display) {
@@ -165,6 +166,20 @@ impl ChatWidget {
                     cells.push(Box::new(history_cell::LiveCell::from_cell(cell)));
                 }
             }
+            let owner = match &item {
+                ReplayedItem::Tool { turn, .. }
+                | ReplayedItem::Assistant { turn, .. }
+                | ReplayedItem::Reasoning { turn, .. } => *turn,
+                ReplayedItem::FinalAnswer { source, turn, .. } => Some((*source, *turn)),
+                _ => None,
+            };
+            if let Some(marker) = owner.and_then(|key| self.replayed_turn(key).marker()) {
+                if let Some(group) = tool_group.take() {
+                    cells.push(Box::new(history_cell::LiveCell::from_cell(group)));
+                }
+                marker.0.mount();
+                cells.push(Box::new(marker));
+            }
             match item {
                 ReplayedItem::TurnTiming {
                     source,
@@ -180,10 +195,7 @@ impl ChatWidget {
                 } => {
                     let state = self.replayed_turn((source, turn));
                     state.answer(message_id);
-                    state.mount();
-                    if let Some(summary) = state.finish() {
-                        cells.push(Box::new(summary));
-                    }
+                    state.finish();
                 }
                 ReplayedItem::User {
                     text,

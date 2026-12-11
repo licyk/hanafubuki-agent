@@ -67,9 +67,9 @@ use std::sync::Arc;
 use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
 use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, ModelReasoningEffort};
 use hanafubuki_agent_session_types::{
-    AgentGoal, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext, AgentSessionId,
-    AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted, AgentUserInputRequest,
-    AgentUserInputRequestId, AgentWakeTurnAccepted,
+    AgentGoal, AgentMessageId, AgentMessagePhase, AgentReasoningId, AgentReasoningSnapshot,
+    AgentSessionContext, AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted,
+    AgentTurnTiming, AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
 };
 use hanafubuki_agent_skills::SkillCatalogSnapshot;
 use tokio::sync::oneshot;
@@ -137,17 +137,10 @@ pub(crate) enum TurnUpdate {
     MessageDelta(String),
     #[cfg(test)]
     MessageCompleted,
-    AssistantPhase(
-        hanafubuki_agent_session_types::AgentMessageId,
-        Option<hanafubuki_agent_session_types::AgentMessagePhase>,
-        bool,
-    ),
-    CompletedAnswer(
-        hanafubuki_agent_session_types::AgentMessageId,
-        hanafubuki_agent_session_types::AgentTurnTiming,
-    ),
+    AssistantPhase(AgentMessageId, Option<AgentMessagePhase>, bool),
+    CompletedAnswer(AgentMessageId, AgentTurnTiming),
     PlanDelta(String),
-    PlanCompleted(hanafubuki_agent_session_types::AgentMessageId),
+    PlanCompleted(AgentMessageId),
     PlanEntered(UserMessage, Result<(), String>),
     PlanOffer(
         hanafubuki_agent_session_types::AgentPlanImplementationRequest,

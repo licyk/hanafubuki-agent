@@ -21,6 +21,7 @@ mod async_questions;
 mod entries;
 mod footer;
 mod images;
+mod turn_details;
 mod work;
 
 /// The chat in Scrollback.
@@ -52,7 +53,13 @@ fn drain(events: &Receiver<AppEvent>) -> (Vec<String>, Vec<Op>) {
     let mut cells = Vec::new();
     let mut ops = Vec::new();
     while let Ok(event) = events.try_recv() {
+        let event = match event {
+            AppEvent::SelectionAction(inner) => *inner,
+            event => event,
+        };
         match event {
+            AppEvent::InsertHistoryCell(cell)
+                if cell.as_any().is::<crate::history_cell::TurnToolsSummary>() => {}
             AppEvent::InsertHistoryCell(cell) | AppEvent::CommandReport(_, cell) => {
                 cells.push(cell_text(cell.as_ref()))
             }
@@ -100,22 +107,8 @@ fn command(name: &str) -> &'static CommandSpec {
     commands::find(name).unwrap()
 }
 
-fn reasoning_id(id: u64) -> hanafubuki_agent::AgentReasoningId {
-    hanafubuki_agent::AgentReasoningId::new(id)
-}
-
-fn think(chat: &mut ChatWidget, id: u64, text: &str, duration_millis: u64) {
-    let reasoning_id = reasoning_id(id);
-    chat.handle_turn_update(TurnUpdate::ReasoningStarted(reasoning_id));
-    chat.handle_turn_update(TurnUpdate::ReasoningDelta {
-        reasoning_id,
-        delta: text.to_string(),
-    });
-    chat.handle_turn_update(TurnUpdate::ReasoningCompleted {
-        reasoning_id,
-        duration_millis,
-    });
-}
+use fixtures::{reasoning_id, replayed_assistant, think};
+mod fixtures;
 
 #[test]
 fn a_streamed_message_is_written_when_it_completes() {
@@ -197,12 +190,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
                     text: "two files".to_string(),
                 }),
             },
-            ReplayedItem::Assistant {
-                text: "Two files **changed**.".to_string(),
-                turn: None,
-                message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
-                phase: None,
-            },
+            replayed_assistant("Two files **changed**."),
         ],
         older: Some(OlderTranscript {
             side: false,

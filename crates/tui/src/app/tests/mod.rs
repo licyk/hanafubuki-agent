@@ -247,8 +247,8 @@ impl Harness {
     }
 
     fn unfold_tools(&mut self) {
-        self.pump_until_screen_shows("Tool activity ·");
-        self.click_on("Tool activity ·");
+        self.pump_until_screen_shows("▸ Worked for");
+        self.click_on("▸ Worked for");
         self.app.draw(&mut self.tui).unwrap();
     }
 
@@ -611,19 +611,15 @@ fn a_thinking_turn_writes_its_thought_before_the_answer_and_the_pager_shows_the_
         "The answer is 42.",
     )]);
     harness.type_and_submit("What is the answer?");
-    let screen = harness.pump_until_screen_shows("The answer is 42.");
-    let thought = screen.find("• Thought ·").expect(&screen);
-    assert!(
-        thought < screen.find("The answer is 42.").unwrap(),
-        "{screen}"
-    );
-    assert!(!screen.contains("Weighing the question."), "{screen}");
+    harness.pump_until_screen_shows("The answer is 42.");
     harness.pump_until_turn_ends();
-
+    let screen = harness.pump_until_screen_shows("▸ Worked for");
+    assert!(screen.find("▸ Worked for").unwrap() < screen.find("The answer is 42.").unwrap());
+    assert!(!screen.contains("Weighing the question."), "{screen}");
     // The transcript opens compact; a second Ctrl-T shows the details.
     harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);
     let pager = harness.pump_until_screen_shows("T R A N S C R I P T");
-    assert!(pager.contains("• Thought ·"), "{pager}");
+    assert!(pager.contains("▸ Worked for"), "{pager}");
     assert!(!pager.contains("Weighing the question."), "{pager}");
     harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);
     harness.pump_until_screen_shows("Weighing the question.");
@@ -728,7 +724,7 @@ fn in_fullscreen_a_tool_call_is_one_entry_in_every_frame_from_its_start() {
     let started = std::cell::Cell::new(false);
     harness.pump_until("the answer", |harness| {
         let screen = harness.screen();
-        if started.get() && !screen.contains("Tool activity ·") {
+        if started.get() && !screen.contains("▸ Worked for") {
             assert!(shows_call(&screen), "a frame lost the call:\n{screen}");
         }
         started.set(shows_call(&screen));
@@ -836,9 +832,10 @@ fn ctrl_t_shows_the_owned_transcript_in_detail_in_place() {
         "The answer is 42.",
     )]);
     harness.type_and_submit("What is the answer?");
-    let compact = harness.pump_until_screen_shows("The answer is 42.");
+    harness.pump_until_screen_shows("The answer is 42.");
     harness.pump_until_turn_ends();
-    assert!(compact.contains("• Thought ·"), "{compact}");
+    let compact = harness.pump_until_screen_shows("▸ Worked for");
+    assert!(!compact.contains("• Thought ·"), "{compact}");
     assert!(!compact.contains("Weighing the question."), "{compact}");
 
     harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);

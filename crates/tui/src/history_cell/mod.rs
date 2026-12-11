@@ -459,13 +459,19 @@ pub(crate) fn new_warning_event(message: String) -> PlainHistoryCell {
 /// The completed turn's elapsed and thinking time, after its last message.
 #[derive(Debug)]
 pub(crate) struct TurnCompletionSummary {
+    turn: Option<Arc<TurnTools>>,
     elapsed_seconds: Option<u64>,
     thought: Option<Duration>,
 }
 
 impl TurnCompletionSummary {
-    pub(crate) fn new(elapsed_seconds: Option<u64>, thought: Option<Duration>) -> Self {
+    pub(crate) fn new(
+        elapsed_seconds: Option<u64>,
+        thought: Option<Duration>,
+        turn: Option<Arc<TurnTools>>,
+    ) -> Self {
         Self {
+            turn,
             elapsed_seconds,
             thought,
         }
@@ -485,7 +491,14 @@ impl TurnCompletionSummary {
 }
 
 impl HistoryCell for TurnCompletionSummary {
+    fn revision(&self) -> u64 {
+        u64::from(self.turn.as_ref().is_some_and(|turn| turn.has_summary()))
+    }
+
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        if self.turn.as_ref().is_some_and(|turn| turn.has_summary()) {
+            return Vec::new();
+        }
         match self.label() {
             Some(label) => {
                 let worked_for = format!("─ {label} ─");

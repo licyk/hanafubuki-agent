@@ -131,14 +131,14 @@ fn session_header_wraps_the_update_and_keeps_it_in_raw_output() {
 
 #[test]
 fn the_separator_says_how_long_the_turn_worked() {
-    let lines = render_lines(&TurnCompletionSummary::new(Some(75), None).display_lines(24));
+    let lines = render_lines(&TurnCompletionSummary::new(Some(75), None, None).display_lines(24));
     assert_eq!(lines, vec!["─ Worked for 1m 15s ────"]);
 }
 
 #[test]
 fn the_separator_says_how_long_the_turn_thought_when_it_did() {
     let thought = Some(std::time::Duration::from_millis(20_790));
-    let separator = TurnCompletionSummary::new(Some(25), thought);
+    let separator = TurnCompletionSummary::new(Some(25), thought, None);
     let lines = render_lines(&separator.display_lines(44));
     assert_eq!(lines, vec!["─ Worked for 25s · thought for 20.7s ───────"]);
     assert_eq!(

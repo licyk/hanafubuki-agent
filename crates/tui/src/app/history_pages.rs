@@ -56,6 +56,19 @@ impl App {
                 .map(Arc::from)
                 .collect();
             let at = header + 1;
+            // The next page may have started halfway through this turn.
+            // Keep its existing disclosure identity above the older work.
+            if let Some(summary) = self.transcript_cells.get(at).and_then(|cell| {
+                cell.as_any()
+                    .downcast_ref::<crate::history_cell::TurnToolsSummary>()
+            }) {
+                if let Some(first) = cells.iter().position(|cell| {
+                    cell.tool_turn()
+                        .is_some_and(|parent| Arc::ptr_eq(&parent, &summary.0))
+                }) {
+                    cells.insert(first, self.transcript_cells.remove(at));
+                }
+            }
             crate::history_cell::ToolCallCell::join_page_boundary(
                 &mut cells,
                 self.transcript_cells.get(at),
