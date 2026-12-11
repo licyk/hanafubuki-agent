@@ -91,6 +91,8 @@ pub enum AgentTranscriptEntry {
         turn: Option<(u64, u64)>,
         call_id: String,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
         subject: Option<String>,
         is_error: bool,
         /// What its output shows; `None` without an output.

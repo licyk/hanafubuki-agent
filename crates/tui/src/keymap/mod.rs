@@ -45,6 +45,7 @@ pub(crate) struct Keymap {
     /// The keys each action matches: its keys, and its chords' tokens.
     strokes: Vec<Vec<KeyStroke>>,
     chords: Vec<Chord>,
+    extensions: Vec<(String, resolve::Expanded)>,
 }
 
 /// A chord, with the action it triggers and its token.
@@ -97,8 +98,14 @@ impl Keymap {
     pub(crate) fn resolve(
         config: &BTreeMap<String, BTreeMap<String, Vec<String>>>,
     ) -> (Self, Vec<String>) {
-        let (bindings, configured, warnings) = resolve::resolve(config);
-        (Self::from_bindings(bindings, configured), warnings)
+        let (bindings, configured, mut warnings) = resolve::resolve(config);
+        let extensions = config
+            .get("composer")
+            .map(|saved| resolve::extension_keys(saved, &bindings, &mut warnings))
+            .unwrap_or_default();
+        let mut keymap = Self::from_bindings(bindings, configured);
+        keymap.extensions = extensions;
+        (keymap, warnings)
     }
 
     fn from_bindings(bindings: Vec<Vec<Binding>>, configured: Vec<bool>) -> Self {
@@ -147,6 +154,7 @@ impl Keymap {
             configured,
             strokes,
             chords,
+            extensions: Vec::new(),
         }
     }
 

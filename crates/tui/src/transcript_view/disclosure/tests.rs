@@ -95,6 +95,7 @@ fn a_command_expands_before_its_first_output_and_keeps_streaming_in_details() {
         cell.show(
             "call-1",
             hanafubuki_agent::AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(hanafubuki_agent::AgentToolDisplay::Text {
                     text: "first\nsecond\nthird\nfourth\nfifth".into(),

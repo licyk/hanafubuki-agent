@@ -93,12 +93,7 @@ pub(crate) fn forward(
                         Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
                     },
                     RemoteEvent::ConnectionLost { .. } => {
-                        send(AppEvent::ExtensionCatalog(
-                            hanafubuki_agent_app_server_protocol::extensions::ActionCatalog {
-                                revision: 0,
-                                actions: vec![],
-                            },
-                        ));
+                        send(AppEvent::ExtensionsOffline);
                         disconnected(&send, "connection to the server lost. Use /remote with the same endpoint to reconnect and check the session.".into());
                     }
                     _ => {}

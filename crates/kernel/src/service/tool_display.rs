@@ -114,6 +114,7 @@ impl AgentService {
         let arguments = self.presented_arguments(&tool, arguments);
         let presenters = &self.inner.registries.tool_presenters;
         AgentToolCallDisplay {
+            group: presenters.group(&tool),
             subject: presenters.subject(&tool, &arguments),
             display: output
                 .map(|(output, metadata)| presenters.display(&tool, &arguments, output, metadata)),

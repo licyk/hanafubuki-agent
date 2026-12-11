@@ -89,6 +89,7 @@ impl CallDisposition {
                 let arguments = super::scheduler::normalized_call(call, registration).arguments;
                 let subject = presenters.subject(&registration.model_spec.name, &arguments);
                 AgentToolPresentation {
+                    group: presenters.group(&registration.model_spec.name),
                     action: registration.presentation.action.clone(),
                     subject: subject.or_else(|| registration.presentation.subject.clone()),
                 }
@@ -96,6 +97,7 @@ impl CallDisposition {
             Self::Reject {
                 registration: None, ..
             } => AgentToolPresentation {
+                group: None,
                 action: AgentActivityAction::USE_TOOL,
                 subject: None,
             },

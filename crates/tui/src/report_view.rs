@@ -424,3 +424,23 @@ impl Renderable for ReportView {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn extension_page(
+    page: hanafubuki_agent_app_server_protocol::extensions::ReportPage,
+) -> ReportPage {
+    let clean =
+        |text: &str| hanafubuki_agent_foundation::terminal_text::render_plain_text(text.as_bytes());
+    let mut lines = Vec::new();
+    for row in page.rows {
+        let text = match row.label {
+            Some(label) => format!("{label}  {}", row.text),
+            None => row.text,
+        };
+        lines.extend(
+            clean(&text)
+                .split('\n')
+                .map(|line| Line::from(line.to_owned())),
+        );
+    }
+    ReportPage::lines(clean(&page.title), lines)
+}

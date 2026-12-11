@@ -71,6 +71,7 @@ fn categorized_calls_keep_their_header_and_disclosure_through_completion() {
         cell.show(
             "call",
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(AgentToolDisplay::Text {
                     text: "Full result kept in details".into(),
@@ -101,6 +102,7 @@ fn failed_and_interrupted_categories_keep_errors_and_stop_animating() {
         cell.show(
             "first",
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(AgentToolDisplay::Text {
                     text: "Access denied".into(),

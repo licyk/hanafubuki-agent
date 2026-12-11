@@ -70,6 +70,7 @@ fn command(command: &str, output: &str, exit_code: Option<i32>) -> AgentToolDisp
 /// What the presenter shows of a call without a display.
 fn no_display() -> AgentToolCallDisplay {
     AgentToolCallDisplay {
+        group: None,
         subject: None,
         display: None,
     }
@@ -183,6 +184,7 @@ fn a_compress_call_folds_its_summaries_and_receipt() {
     // The kernel's presenter: the ranges in the subject, the receipt then
     // each range's summary in the text.
     cell.show("fold-1", AgentToolCallDisplay {
+        group: None,
         subject: Some("m00002–m00004 Setup, m00006–m00007".to_string()),
         display: Some(AgentToolDisplay::Text {
             text: "[Compressed m00002–m00004 → 1 block(s), ~8000 tokens saved.]\n · b1 full summary 120ch · head \"The setup\" … tail \"done.\"\nFingerprints show head/tail only.\nm00002–m00004 Setup\nThe setup ran.\nEverything passed.\nm00006–m00007\nRead the logs."
@@ -224,6 +226,7 @@ fn a_display_without_a_subject_keeps_the_one_the_call_started_with() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(AgentToolDisplay::Text {
                 text: "ok".to_string(),
@@ -238,6 +241,7 @@ fn a_display_without_a_subject_keeps_the_one_the_call_started_with() {
     cell.show(
         "call-2",
         AgentToolCallDisplay {
+            group: None,
             subject: Some("other".to_string()),
             display: None,
         },
@@ -319,6 +323,7 @@ fn a_failed_call_with_a_display_has_a_red_bullet() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(AgentToolDisplay::Listing {
                 path: "src".to_string(),

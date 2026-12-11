@@ -70,8 +70,20 @@ impl<'de> Deserialize<'de> for AgentActivityAction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentActivityPresentation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<crate::extensions::ToolGroupHint>,
     pub action: AgentActivityAction,
     pub subject: Option<String>,
+}
+
+impl AgentActivityPresentation {
+    pub fn new(action: AgentActivityAction, subject: Option<String>) -> Self {
+        Self {
+            action,
+            subject,
+            group: None,
+        }
+    }
 }
 
 pub type AgentToolPresentation = AgentActivityPresentation;

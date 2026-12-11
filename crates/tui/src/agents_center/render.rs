@@ -64,6 +64,11 @@ impl AgentsCenter {
         ])
         .areas(area);
         self.title_line().render(title, buf);
+        if !crate::commands::directory::sidebar().is_empty() {
+            let width = title.width.min(16);
+            self.layout.extensions = Rect::new(title.right() - width, title.y, width, title.height);
+            Line::from(" e  Extensions ".bold()).render(self.layout.extensions, buf);
+        }
         self.render_tabs(tabs, buf);
         Line::from("─".repeat(usize::from(rule.width)).dim()).render(rule, buf);
         self.edit_line().render(edit, buf);

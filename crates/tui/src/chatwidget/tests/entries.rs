@@ -96,6 +96,7 @@ fn texts(entries: &[Arc<dyn HistoryCell>]) -> Vec<String> {
 
 fn tool_started(chat: &mut ChatWidget, call_id: &str, name: &str, subject: Option<&str>) {
     chat.handle_turn_update(TurnUpdate::ToolStarted {
+        group: None,
         user_shell: false,
         call_id: call_id.to_string(),
         name: name.to_string(),
@@ -116,6 +117,7 @@ fn tool_displayed(chat: &mut ChatWidget, call_id: &str, subject: Option<&str>, o
     chat.handle_turn_update(TurnUpdate::ToolDisplayed {
         call_id: call_id.to_string(),
         display: Some(AgentToolCallDisplay {
+            group: None,
             subject: subject.map(str::to_string),
             display: Some(AgentToolDisplay::Text {
                 text: output.to_string(),
@@ -581,6 +583,7 @@ fn skill_and_mcp_runs_are_separate_and_replay_as_they_did_live() {
             tool_completed(&mut chat, id, "result");
             transcript(&events, &mut entries);
             replay.push(ReplayedItem::Tool {
+                group: None,
                 turn: None,
                 call_id: id.into(),
                 name: name.into(),
@@ -658,6 +661,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
             tool_completed(&mut chat, id, "full result");
             transcript(&events, &mut entries);
             replay.push(ReplayedItem::Tool {
+                group: None,
                 turn: None,
                 call_id: id.into(),
                 name: name.into(),
@@ -712,6 +716,7 @@ fn categorized_tool_runs_match_replay_in_fullscreen_and_scrollback() {
 fn a_retired_tool_replays_with_its_recorded_name_and_output() {
     let (chat, _) = chat();
     let cells = chat.replayed_cells(vec![ReplayedItem::Tool {
+        group: None,
         turn: None,
         call_id: "old-list".into(),
         name: "list_tool".into(),
@@ -732,6 +737,7 @@ fn a_replayed_run_of_exploring_calls_is_one_entry_as_it_was_live() {
     let (mut chat, events) = chat();
     drain(&events);
     let tool = |call_id: &str, name: &str, subject: &str| ReplayedItem::Tool {
+        group: None,
         turn: None,
         call_id: call_id.to_string(),
         name: name.to_string(),

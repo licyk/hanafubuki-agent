@@ -47,6 +47,7 @@ impl ChatWidget {
                 cell.show(
                     &call_id,
                     AgentToolCallDisplay {
+                        group: None,
                         subject: None,
                         display: None,
                     },
@@ -151,8 +152,8 @@ impl ChatWidget {
         let mut tool_group: Option<ToolCallCell> = None;
         for item in items {
             let group = match &item {
-                ReplayedItem::Tool { name, .. } if self.preferences.group_tool_calls => {
-                    ToolGroup::compact_category(name)
+                ReplayedItem::Tool { name, group, .. } if self.preferences.group_tool_calls => {
+                    ToolGroup::for_hint(name, *group)
                 }
                 ReplayedItem::Tool { name, .. } => ToolGroup::for_name(name),
                 _ => None,
@@ -249,11 +250,13 @@ impl ChatWidget {
                     turn,
                     call_id,
                     name,
+                    group: hint,
                     subject,
                     is_error,
                     display,
                 } => {
                     let mut cell = history_cell::new_tool_call(call_id.clone(), name, subject)
+                        .with_group_hint(hint)
                         .with_grouping(self.preferences.group_tool_calls);
                     if let Some(key) = turn {
                         let state = self.replayed_turn(key);
@@ -274,6 +277,7 @@ impl ChatWidget {
                     cell.show(
                         &call_id,
                         AgentToolCallDisplay {
+                            group: None,
                             subject: None,
                             display,
                         },

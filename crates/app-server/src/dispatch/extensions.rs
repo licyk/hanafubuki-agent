@@ -4,6 +4,11 @@ use hanafubuki_agent_app_server_protocol::{extensions::InvokeExtension, RequestI
 use super::{decode, to_value, AppServer, RpcError, Value};
 
 impl AppServer {
+    pub(super) async fn list_extensions(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let _: hanafubuki_agent_app_server_protocol::extensions::ListExtensions = decode(params)?;
+        to_value(self.agent.extension_catalog().await)
+    }
+
     pub(super) fn invoke_extension(
         &self,
         id: RequestId,

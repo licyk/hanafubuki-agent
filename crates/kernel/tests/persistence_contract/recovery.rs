@@ -717,6 +717,7 @@ fn a_session_persisting_more_activities_than_are_retained_still_recovers() {
                 kind: hanafubuki_agent_kernel::AgentActivityKind::Execution,
                 phase: hanafubuki_agent_kernel::AgentActivityPhase::Running,
                 presentation: hanafubuki_agent_kernel::AgentActivityPresentation {
+                    group: None,
                     action: hanafubuki_agent_kernel::AgentActivityAction::fixed("exec_command"),
                     subject: Some(format!("command {execution_id}")),
                 },

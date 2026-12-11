@@ -55,6 +55,7 @@ pub(crate) enum CenterAction {
     Open(Box<AgentSessionSummary>),
     New,
     Resume,
+    Extensions,
     /// A new session in a new worktree, as `/worktree` starts one.
     NewWorktree,
     Fork(AgentSessionId),
@@ -115,6 +116,7 @@ struct Confirm {
 /// Where the last frame drew what the mouse reaches.
 #[derive(Clone, Debug, Default)]
 struct ScreenLayout {
+    extensions: Rect,
     tabs: Vec<(Rect, Filter)>,
     /// The session rows.
     rows: Vec<(Rect, AgentSessionId)>,

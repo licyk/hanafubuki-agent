@@ -1,5 +1,5 @@
 use super::App;
-use crate::commands::{choices, directory::Target, Choice};
+use crate::commands::{directory::Target, Choice};
 use crate::report_view::{ReportPage, ReportView};
 use hanafubuki_agent_app_server_protocol::extensions::{
     ActionArgument, ActionInput, InvokeExtension,
@@ -11,14 +11,15 @@ use std::sync::Arc;
 
 impl App {
     pub(super) fn refresh_extension_views(&mut self) {
+        self.workspace.sidebar.chooser_dirty = true;
+        self.workspace.refresh_extension_views();
         self.chat_widget.refresh_extension_views();
         self.schedule_frame(std::time::Instant::now());
     }
 
     pub(super) fn run_extension(&mut self, choice: Arc<Choice>, args: String) {
-        if !choices()
-            .iter()
-            .any(|current| Arc::ptr_eq(current, &choice))
+        if !crate::commands::directory::lookup(&choice.name)
+            .is_some_and(|current| Arc::ptr_eq(&current, &choice))
         {
             return;
         }
@@ -40,14 +41,16 @@ impl App {
                     return;
                 }
                 Ok(Intent::Invoke { id, text }) => {
-                    let Some((action, revision)) =
-                        choices().iter().find_map(|entry| match &entry.target {
-                            Target::Server(action, revision) if action.id == id => {
-                                Some((action.clone(), *revision))
-                            }
-                            _ => None,
-                        })
-                    else {
+                    let Some((action, revision)) = crate::commands::directory::lookup(&format!(
+                        "{}:{}",
+                        id.owner, id.local_id
+                    ))
+                    .and_then(|entry| match &entry.target {
+                        Target::Server(action, revision) if action.id == id => {
+                            Some((action.clone(), *revision))
+                        }
+                        _ => None,
+                    }) else {
                         self.show_extension_report(
                             &choice.name,
                             Err("the server action is unavailable".into()),
@@ -102,18 +105,7 @@ impl App {
                 report
                     .pages
                     .into_iter()
-                    .map(|page| {
-                        let mut lines = Vec::new();
-                        for row in page.rows {
-                            let text = match row.label {
-                                Some(label) => format!("{label}  {}", row.text),
-                                None => row.text,
-                            };
-                            lines
-                                .extend(clean(&text).split('\n').map(|s| Line::from(s.to_owned())));
-                        }
-                        ReportPage::lines(clean(&page.title), lines)
-                    })
+                    .map(crate::report_view::extension_page)
                     .collect::<Vec<_>>(),
             ),
             Err(error) => (

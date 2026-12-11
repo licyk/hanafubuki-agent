@@ -76,7 +76,7 @@ export interface ActionId {
 }
 export interface ActionCatalog {
   revision: number;
-  actions: Array<{ id: ActionId; title: string; input: "none" | "text"; placements: string[] }>;
+  actions: Array<{ id: ActionId; title: string; input: "none" | "text"; placements: string[]; statusField?: string; statusPages?: ExtensionReport["pages"] }>;
 }
 export interface ExtensionReport {
   title: string;

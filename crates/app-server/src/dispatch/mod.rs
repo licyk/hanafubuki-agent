@@ -5,6 +5,7 @@
 //! the loop keeps reading, so the client's answer arrives while the turn
 //! waits rather than after it.
 
+mod authorization;
 mod background;
 mod extensions;
 mod images;
@@ -223,7 +224,7 @@ impl AppServer {
             }
             Frame::Response { .. } => return,
         };
-        if !self.management && requires_management(&method) {
+        if !self.management && authorization::requires_management(&method) {
             self.respond(
                 id,
                 Err(RpcError::new(
@@ -305,11 +306,7 @@ impl AppServer {
         };
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
-            method::METHOD_EXTENSIONS_LIST => {
-                let _: hanafubuki_agent_app_server_protocol::extensions::ListExtensions =
-                    decode(params)?;
-                to_value(self.agent.extension_catalog().await)
-            }
+            method::METHOD_EXTENSIONS_LIST => self.list_extensions(params).await,
             method::METHOD_SESSION_IMAGE_CHUNK => self.image_chunk(params),
             method::METHOD_SESSION_EXPORT
             | method::METHOD_SESSION_EXPORT_PATH
@@ -601,38 +598,6 @@ impl AppServer {
             ));
         }
     }
-}
-
-fn requires_management(name: &str) -> bool {
-    use method::*;
-    matches!(
-        name,
-        METHOD_SHUTDOWN
-            | METHOD_EXTENSIONS_INVOKE
-            | METHOD_EXTENSIONS_LIST
-            | METHOD_SETTINGS_SECRET
-            | METHOD_MANAGEMENT_APPLY
-            | METHOD_MAINTENANCE
-            | METHOD_SETTINGS_ACTION
-            | METHOD_SETTINGS_WRITE
-            | METHOD_SETTINGS_VIEW
-            | METHOD_SETTINGS_CATALOG
-            | METHOD_PROVIDERS_REGISTRY
-            | METHOD_MCP_SNAPSHOT
-            | METHOD_MCP_OAUTH_START
-            | METHOD_MCP_OAUTH_COMPLETE
-            | METHOD_MCP_OAUTH_CANCEL
-            | METHOD_PACKAGES_GRANT_PERMISSIONS
-            | METHOD_PACKAGES_SET_SETTINGS
-            | METHOD_PERMISSIONS_APPROVE
-            | METHOD_MODEL_FORGET
-            | METHOD_MEMORY_RESET
-            | METHOD_TUI_PATCH
-            | METHOD_INTERFACE_PATCH
-            | METHOD_PACKAGES_STATUS
-            | METHOD_SESSION_SET_SANDBOX_MODE
-            | METHOD_SESSION_SET_PERMISSION_MODE
-    )
 }
 
 fn decode<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcError> {

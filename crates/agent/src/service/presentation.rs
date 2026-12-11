@@ -151,6 +151,7 @@ impl AgentApplicationService {
                         call_id: call_id.clone(),
                         name: crate::flattened_tool_call_name(namespace.as_deref(), name)
                             .into_owned(),
+                        group: shown.group,
                         subject: shown.subject,
                         display: shown.display,
                         is_error,

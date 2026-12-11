@@ -12,6 +12,7 @@ fn tool_event(call_id: &str, action: AgentActivityAction) -> AgentEventKind {
         call_id: call_id.to_string(),
         name: "not-presented".to_string(),
         presentation: AgentToolPresentation {
+            group: None,
             action,
             subject: None,
         },
@@ -590,6 +591,7 @@ fn a_restore_keeping_the_newest_activities_never_reuses_an_id() {
             kind: AgentActivityKind::Execution,
             phase: AgentActivityPhase::Running,
             presentation: AgentActivityPresentation {
+                group: None,
                 action: AgentActivityAction::fixed("exec_command"),
                 subject: None,
             },

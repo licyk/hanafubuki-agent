@@ -258,7 +258,7 @@ fn unknown_and_repeated_ids_are_left_out_with_a_warning() {
         &preferences(&["model", "no-such", "model"], &["activity", "rate-limit"]),
         "/work".to_string(),
     );
-    assert_eq!(appearance.status_line_items(), [StatusLineItem::Model]);
+    assert_eq!(appearance.status_line_items(), ["model"]);
     assert_eq!(
         appearance.terminal_title_items(),
         [TerminalTitleItem::Activity]
@@ -331,7 +331,7 @@ fn the_status_line_setup_saves_the_items_in_their_order_and_the_colours() {
     assert_eq!(
         appearance_events(&receiver),
         [AppearanceEvent::StatusLine {
-            items: Some(vec![StatusLineItem::GitBranch, StatusLineItem::CurrentDir]),
+            items: Some(vec!["git-branch".into(), "current-dir".into()]),
             colors: Some(true),
             positions: Some(
                 [

@@ -138,6 +138,12 @@ impl App {
             .chords
             .feed(&keymap::current(), &key, contexts, Instant::now())
         {
+            ChordStep::Extension(name) => {
+                if let Some(choice) = crate::commands::directory::lookup(&name) {
+                    self.run_extension(choice, String::new());
+                }
+                None
+            }
             ChordStep::Pass => Some(key),
             ChordStep::Complete(token) => Some(token),
             ChordStep::Wait | ChordStep::Cancelled => {

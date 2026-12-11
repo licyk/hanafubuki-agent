@@ -117,6 +117,7 @@ fn assert_presented(
             Some((&unknown, &Default::default()))
         ),
         crate::AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(crate::AgentToolDisplay::Text {
                 text: json!({"status":"ok", "items":[1,2]}).to_string()

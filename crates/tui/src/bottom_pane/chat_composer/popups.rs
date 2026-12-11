@@ -42,7 +42,10 @@ impl ChatComposer {
 
     /// Whether `/name` runs here: it is not turned off, and the scope has it.
     pub(crate) fn command_allowed(&self, name: &str) -> bool {
-        !self.command_disabled(name) && self.command_scope.is_none_or(|scope| scope.contains(&name))
+        !self.command_disabled(name)
+            && self
+                .command_scope
+                .is_none_or(|scope| scope.contains(&name) || name.contains(':'))
     }
 
     /// Limits the commands to `scope` (`None`: every command): the popup
@@ -67,7 +70,7 @@ impl ChatComposer {
                 commands::choices()
                     .iter()
                     .map(|command| command.name.clone())
-                    .filter(|name| !scope.contains(&name.as_str())),
+                    .filter(|name| !scope.contains(&name.as_str()) && !name.contains(':')),
             );
         }
         hidden
@@ -177,10 +180,9 @@ impl ChatComposer {
         let ParsedInput::Command(command, args) = parse_input(&text) else {
             return None;
         };
-        let refusal = if self
-            .command_scope
-            .is_some_and(|scope| !scope.contains(&command.name.as_str()))
-        {
+        let refusal = if self.command_scope.is_some_and(|scope| {
+            !scope.contains(&command.name.as_str()) && !command.name.contains(':')
+        }) {
             Some(format!(
                 "'/{name}' is unavailable here; Esc returns to the main conversation.",
                 name = command.name

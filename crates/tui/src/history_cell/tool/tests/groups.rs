@@ -82,6 +82,7 @@ fn mcp_groups_keep_namespaces_errors_and_results_when_expanded() {
     cell.show(
         "two",
         hanafubuki_agent::AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(AgentToolDisplay::Text {
                 text: "Access denied".into(),

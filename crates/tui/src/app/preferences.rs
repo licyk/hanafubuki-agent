@@ -17,7 +17,7 @@ use ratatui::backend::Backend;
 use serde_json::{json, Value};
 
 use super::App;
-use crate::appearance::items::{ids, SurfaceItem};
+use crate::appearance::items::ids;
 use crate::appearance::{AppearanceEvent, SPINNER_INTERVAL};
 use crate::history_cell::HistoryRenderMode;
 use crate::keymap::{self, Keymap};
@@ -77,12 +77,10 @@ impl App {
                 let items = items.as_deref().map(|items| {
                     let entries: Vec<String> = items
                         .iter()
-                        .map(
-                            |item| match positions.as_ref().and_then(|p| p.get(item.id())) {
-                                Some(place) => format!("{}:{}", item.id(), place.value()),
-                                None => item.id().to_string(),
-                            },
-                        )
+                        .map(|item| match positions.as_ref().and_then(|p| p.get(item)) {
+                            Some(place) => format!("{}:{}", item, place.value()),
+                            None => item.clone(),
+                        })
                         .collect();
                     ("tui.statusLine".to_string(), json!(entries))
                 });
@@ -302,6 +300,9 @@ impl App {
     /// the presets and the rest the commands read. Returns what of the
     /// keymap could not be used.
     pub(crate) fn apply_preferences(&mut self, preferences: AgentTuiPreferences) -> Vec<String> {
+        if crate::commands::directory::set_hidden(&preferences.hidden_components) {
+            self.refresh_extension_views();
+        }
         let (keymap, warnings) = Keymap::resolve(&preferences.keymap);
         keymap::install(keymap);
         self.chords.clear();

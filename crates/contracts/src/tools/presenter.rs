@@ -24,6 +24,10 @@ pub trait AgentToolPresenter: Send + Sync + 'static {
     /// The flattened names of the tools this presenter presents.
     fn tools(&self) -> &[&'static str];
 
+    fn group(&self, _tool: &str) -> Option<crate::extensions::ToolGroupHint> {
+        None
+    }
+
     fn streams_input(&self, _tool: &str) -> bool {
         false
     }
@@ -127,6 +131,13 @@ impl ToolPresenterRegistry {
             })
             .unwrap_or_else(|| AgentToolDisplay::fallback(output))
             .with_metadata(metadata)
+    }
+
+    pub fn group(&self, tool: &str) -> Option<crate::extensions::ToolGroupHint> {
+        self.presenter(tool)?
+            .guard(ExtensionPoint::ToolPresenter, |p| p.group(tool))
+            .ok()
+            .flatten()
     }
 
     pub fn streams_input(&self, tool: &str) -> bool {

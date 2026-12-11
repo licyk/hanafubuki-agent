@@ -1,3 +1,4 @@
+mod extensions;
 use super::*;
 
 #[test]

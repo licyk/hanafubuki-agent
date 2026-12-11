@@ -198,6 +198,7 @@ impl AgentPlannedTool {
             ToolExposure::Direct
         };
         let presentation = AgentToolPresentation {
+            group: None,
             action: core_tool.activity_action(),
             subject: None,
         };
@@ -280,6 +281,7 @@ impl AgentPlannedTool {
             hanafubuki_agent_contracts::ToolAvailability::Omitted => provider_spec,
         };
         let presentation = AgentToolPresentation {
+            group: None,
             action: descriptor.action.clone(),
             subject: None,
         };
@@ -365,6 +367,7 @@ impl AgentPlannedTool {
             binding: AgentPlannedToolBinding::Handler,
             execution_class: descriptor.execution_class,
             presentation: AgentToolPresentation {
+                group: None,
                 action: descriptor.action.clone(),
                 subject: tool.subject,
             },
@@ -419,6 +422,7 @@ impl AgentPlannedTool {
             binding,
             execution_class,
             presentation: AgentToolPresentation {
+                group: None,
                 action: AgentActivityAction::USE_TOOL,
                 subject: Some("tool discovery".to_string()),
             },

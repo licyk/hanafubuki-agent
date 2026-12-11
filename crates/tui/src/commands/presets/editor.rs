@@ -88,7 +88,7 @@ pub(super) fn open_from_settings(
     } else {
         Ok(format!("/title {}", title.join(" ")))
     };
-    let status = ids(appearance.status_line_items());
+    let status = appearance.status_line_items();
     let status = if status.is_empty() {
         Err("Choose status-line items with /statusline first.".to_string())
     } else {

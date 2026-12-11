@@ -77,6 +77,7 @@ fn a_finished_command_keeps_its_rows_until_its_display_takes_over() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(command("cargo test", &numbered(4), Some(0))),
         },
@@ -95,6 +96,7 @@ fn a_finished_command_keeps_its_rows_until_its_display_takes_over() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: None,
         },
@@ -140,6 +142,7 @@ fn a_yielded_command_keeps_its_stream_and_terminal_status_after_a_late_display()
         cell.show(
             "call-1",
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(command("build", "first\n", None)),
             },
@@ -155,6 +158,7 @@ fn a_yielded_command_keeps_its_stream_and_terminal_status_after_a_late_display()
         cell.show(
             "call-1",
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(command("build", "first\n", None)),
             },

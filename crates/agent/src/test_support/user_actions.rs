@@ -12,6 +12,8 @@ pub fn summary_row(
         async move {
             ctx.get::<UserActionRegistry>()?.register(UserAction {
                 descriptor: ActionDescriptor {
+                    status_field: None,
+                    status_pages: vec![],
                     id: ActionId {
                         owner: "reports".into(),
                         local_id: "summary".into(),

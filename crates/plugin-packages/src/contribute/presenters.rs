@@ -41,6 +41,7 @@ pub(super) fn register(ctx: &Context, package: &GuestPackage, issues: &mut Vec<S
         presenters.push(Arc::new(FieldsPresenter {
             name,
             fields: declared.fields.clone(),
+            group: declared.group,
         }) as Arc<dyn AgentToolPresenter>);
     }
     if presenters.is_empty() {
@@ -53,6 +54,7 @@ pub(super) fn register(ctx: &Context, package: &GuestPackage, issues: &mut Vec<S
 
 /// One tool's output as its declared fields.
 struct FieldsPresenter {
+    group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     /// The tool's name as the model knows it, which the registry keys on.
     name: &'static str,
     fields: Vec<hanafubuki_agent_packages::ContributedField>,
@@ -61,6 +63,10 @@ struct FieldsPresenter {
 impl AgentToolPresenter for FieldsPresenter {
     fn tools(&self) -> &[&'static str] {
         std::slice::from_ref(&self.name)
+    }
+
+    fn group(&self, _tool: &str) -> Option<hanafubuki_agent_contracts::extensions::ToolGroupHint> {
+        self.group
     }
 
     fn display(

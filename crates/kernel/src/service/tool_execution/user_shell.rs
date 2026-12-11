@@ -340,6 +340,7 @@ pub(in crate::service) fn user_shell_command_display(
         ..Default::default()
     };
     Some(crate::AgentToolCallDisplay {
+        group: None,
         subject: Some(command.clone()),
         display: Some(display.with_metadata(&metadata)),
     })

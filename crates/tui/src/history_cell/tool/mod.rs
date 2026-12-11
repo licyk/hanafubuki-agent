@@ -76,6 +76,7 @@ pub(crate) struct ToolCallCell {
 
 #[derive(Debug)]
 struct ToolCall {
+    group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     call_id: String,
     name: String,
     subject: Option<String>,
@@ -108,6 +109,7 @@ pub(crate) fn new_tool_call(
         compact: false,
         turn: None,
         calls: vec![std::sync::Arc::new(parking_lot::RwLock::new(ToolCall {
+            group: None,
             revision: 0,
             call_id,
             name,
@@ -241,6 +243,7 @@ impl ToolCallCell {
         self.show(
             call_id,
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(display),
             },

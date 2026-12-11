@@ -48,6 +48,7 @@ fn contributing(fixture: &Fixture, mode: &str) -> GuestPackage {
     };
     package.contributes = PackageContributes {
         user_actions: vec![hanafubuki_agent_packages::PackageUserAction {
+            status_field: None,
             id: "report".into(),
             title: "Report".into(),
             placements: vec![],
@@ -59,6 +60,7 @@ fn contributing(fixture: &Fixture, mode: &str) -> GuestPackage {
             .map(tool)
             .collect(),
         tool_presenters: vec![ContributedToolPresenter {
+            group: Some(hanafubuki_agent_contracts::extensions::ToolGroupHint::Exploration),
             tool: "echo".to_string(),
             fields: vec![
                 ContributedField {
@@ -277,6 +279,12 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     );
     // The presenter its manifest declares shows the call's structured output
     // as the fields it named, in that order.
+    assert_eq!(
+        fixture
+            .registry::<hanafubuki_agent_contracts::ToolPresenterRegistry>()
+            .group("demo__echo"),
+        Some(hanafubuki_agent_contracts::extensions::ToolGroupHint::Exploration)
+    );
     let display = fixture
         .registry::<hanafubuki_agent_contracts::ToolPresenterRegistry>()
         .display(

@@ -250,6 +250,10 @@ impl App {
                 }
             }
             CenterRequest::Call(id, call) => self.bridge.catalog_call(id, call),
+            CenterRequest::Extension(choice) => {
+                self.workspace.settings = None;
+                self.run_extension(choice, String::new());
+            }
             CenterRequest::OpenPage(page, record) => {
                 self.chat_widget.open_settings_page(page, record);
                 self.queue_settings_page_check();

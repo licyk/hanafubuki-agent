@@ -508,6 +508,12 @@ impl App {
             }
             Choice::Chat(id) => self.choose_tab(tui, Tab::Chat(id)),
             Choice::Agent(id) => self.choose_tab(tui, Tab::Agent(id)),
+            Choice::Extension(id) => {
+                if let Some(choice) = crate::commands::directory::lookup(&id) {
+                    self.hide_sidebar(tui);
+                    self.run_extension(choice, String::new());
+                }
+            }
             Choice::File(target) => self.choose_file(tui, target),
         }
     }

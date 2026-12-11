@@ -107,6 +107,16 @@ pub(crate) fn regroup_tools(
 }
 
 impl ToolCallCell {
+    pub(crate) fn with_group_hint(
+        self,
+        group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
+    ) -> Self {
+        if let Some(call) = self.calls.first() {
+            call.write().group = group;
+        }
+        self
+    }
+
     pub(crate) fn with_grouping(mut self, compact: bool) -> Self {
         self.compact = compact;
         self
@@ -117,7 +127,7 @@ impl ToolCallCell {
         if call.by_user {
             None
         } else if self.compact {
-            ToolGroup::compact_category(&call.name)
+            ToolGroup::for_hint(&call.name, call.group)
         } else {
             ToolGroup::for_name(&call.name)
         }

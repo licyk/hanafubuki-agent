@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 pub use hanafubuki_agent_extension_types::{
     ActionArgument, ActionCatalog, ActionDescriptor, ActionId, ActionInput, ActionPlacement,
-    ExtensionReport, ReportPage, ReportRow,
+    ExtensionReport, ReportPage, ReportRow, StatusField,
 };
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

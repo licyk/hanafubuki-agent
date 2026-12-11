@@ -155,6 +155,7 @@ pub(crate) enum TurnUpdate {
         user_shell: bool,
         call_id: String,
         name: String,
+        group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
         subject: Option<String>,
     },
     /// The call finished; what it shows follows as `ToolDisplayed`.

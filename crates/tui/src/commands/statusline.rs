@@ -7,7 +7,7 @@
 
 use super::{CommandContext, CommandSpec};
 use crate::app_event::AppEvent;
-use crate::appearance::items::{StatusLineItem, SurfaceItem};
+use crate::appearance::items::StatusLineItem;
 use crate::appearance::setup::status_line_setup;
 use crate::appearance::{known_ids, AppearanceEvent};
 use crate::history_cell;
@@ -61,8 +61,8 @@ pub(super) fn parse(args: &str) -> Result<AppearanceEvent, String> {
         match token {
             "--colors" => colors = Some(true),
             "--no-colors" => colors = Some(false),
-            id => match StatusLineItem::parse(id) {
-                Some(item) if !items.contains(&item) => items.push(item),
+            id => match crate::appearance::status_source(id) {
+                Some(_) if !items.iter().any(|item| item == id) => items.push(id.to_string()),
                 Some(_) => {}
                 None => {
                     return Err(format!(

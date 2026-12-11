@@ -51,6 +51,7 @@ fn a_replayed_user_shell_command_is_the_persons() {
     let cell = new_user_shell_command(
         "user-shell-7".to_string(),
         AgentToolCallDisplay {
+            group: None,
             subject: Some("git status".to_string()),
             display: Some(command("git status", "nothing to commit\n", Some(0))),
         },

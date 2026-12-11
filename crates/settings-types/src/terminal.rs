@@ -32,6 +32,7 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    pub hidden_components: Vec<String>,
     /// Show the empty-conversation mascot.
     pub welcome_enabled: bool,
     /// Random chooses once per fresh conversation.
@@ -126,6 +127,7 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            hidden_components: Vec::new(),
             welcome_enabled: true,
             welcome_theme: AgentWelcomeTheme::Random,
             status_line: DEFAULT_STATUS_LINE.map(String::from).to_vec(),

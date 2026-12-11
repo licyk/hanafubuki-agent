@@ -61,6 +61,23 @@ impl ToolGroup {
         }
     }
 
+    pub(crate) fn for_hint(
+        name: &str,
+        group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
+    ) -> Option<Self> {
+        use hanafubuki_agent_contracts::extensions::ToolGroupHint as Hint;
+        if name == "apply_patch" {
+            return None;
+        }
+        match group {
+            Some(Hint::Exploration) => Some(Self::Exploration),
+            Some(Hint::Commands) => Some(Self::Commands),
+            Some(Hint::Pages) => Some(Self::Pages),
+            Some(Hint::Web) => Some(Self::Web),
+            _ => Self::compact_category(name),
+        }
+    }
+
     pub(crate) fn compact_category(name: &str) -> Option<Self> {
         match name {
             "exec_command" => Some(Self::Commands),

@@ -103,6 +103,7 @@ fn overrides(
                 Some(action) => named.push((action, keys.clone(), path)),
                 None if context == Context::Global
                     && ACTIONS.iter().any(|spec| spec.name == name) => {}
+                None if context == Context::Composer && name.contains(':') => {}
                 None => warnings.push(format!("{path}: no such action; it is ignored")),
             }
         }
@@ -233,8 +234,8 @@ pub(crate) fn conflicts(bindings: &Bindings) -> Vec<Conflict> {
 
 /// A binding as the keys it is pressed with: a leader chord once for each
 /// leader key.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Expanded {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Expanded {
     Key(KeyStroke),
     Chord(KeyStroke, KeyStroke),
 }
@@ -302,4 +303,73 @@ fn push(found: &mut Vec<Conflict>, first: Option<Action>, second: Option<Action>
     if !found.contains(&conflict) {
         found.push(conflict);
     }
+}
+
+pub(super) fn extension_keys(
+    config: &BTreeMap<String, Vec<String>>,
+    bindings: &Bindings,
+    warnings: &mut Vec<String>,
+) -> Vec<(String, Expanded)> {
+    let leaders = bindings[Action::Leader as usize]
+        .iter()
+        .filter_map(prefix)
+        .collect::<Vec<_>>();
+    let mut taken = Vec::new();
+    for spec in ACTIONS.iter().filter(|spec| {
+        PATHS
+            .iter()
+            .any(|p| p.contains(&Context::Composer) && p.contains(&spec.context))
+    }) {
+        for key in &bindings[spec.action as usize] {
+            taken.extend(
+                expand(key, &leaders)
+                    .into_iter()
+                    .map(|key| (spec.action.path(), key, spec.action == Action::Leader)),
+            );
+        }
+    }
+    let mut out = Vec::new();
+    for (name, keys) in config.iter().filter(|(id, _)| id.contains(':')) {
+        for value in keys {
+            let parsed = Binding::parse(value).and_then(|binding| {
+                if prefix(&binding).is_some_and(|k| k.is_text()) {
+                    return Err("the shortcut would consume typed text".into());
+                }
+                if RESERVED.iter().any(|(key, _, contexts)| {
+                    contexts.contains(&Context::Composer)
+                        && KeyStroke::parse(key).ok() == prefix(&binding)
+                        && prefix(&binding).is_some()
+                }) {
+                    return Err("the shortcut uses a reserved key".into());
+                }
+                let keys = expand(&binding, &leaders);
+                for key in &keys {
+                    for (owner, other, leader) in &taken {
+                        if *key == *other
+                            || match (key, other) {
+                                (Expanded::Key(a), Expanded::Chord(b, _)) => a == b,
+                                (Expanded::Chord(a, _), Expanded::Key(b)) => a == b && !leader,
+                                _ => false,
+                            }
+                        {
+                            return Err(format!("the shortcut conflicts with {owner}"));
+                        }
+                    }
+                }
+                Ok(keys)
+            });
+            match parsed {
+                Ok(keys) => {
+                    for key in keys {
+                        taken.push((name.clone(), key, false));
+                        out.push((name.clone(), key));
+                    }
+                }
+                Err(error) => {
+                    warnings.push(format!("tui.keymap.composer.{name} ({value}): {error}"))
+                }
+            }
+        }
+    }
+    out
 }

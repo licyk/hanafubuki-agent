@@ -69,6 +69,9 @@ impl AgentsCenter {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => return Some(CenterAction::Close),
             _ if ctrl_c(&key) => return Some(CenterAction::Close),
+            KeyCode::Char('e') if plain && !crate::commands::directory::sidebar().is_empty() => {
+                return Some(CenterAction::Extensions)
+            }
             KeyCode::Char('?') if plain => {
                 self.help_scroll = 0;
                 self.mode = Mode::Help;

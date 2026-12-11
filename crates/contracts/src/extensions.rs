@@ -4,7 +4,7 @@ use crate::{
 };
 pub use hanafubuki_agent_extension_types::{
     ActionArgument, ActionCatalog, ActionDescriptor, ActionId, ActionInput, ActionPlacement,
-    ExtensionReport, ReportPage, ReportRow,
+    ExtensionReport, ReportPage, ReportRow, StatusField, ToolGroupHint,
 };
 use kardia_macros::Service;
 use std::{future::Future, pin::Pin, sync::Arc};

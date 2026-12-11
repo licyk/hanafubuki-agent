@@ -24,6 +24,7 @@ pub(super) enum Choice {
     Chat(AgentSessionId),
     Agent(AgentSessionId),
     File(FileTarget),
+    Extension(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -97,6 +98,16 @@ impl Chooser {
             "Files"
         };
         Entry::group(&mut entries, start, group);
+        let start = entries.len();
+        entries.extend(crate::commands::directory::sidebar().iter().map(|action| {
+            Entry::new(
+                Choice::Extension(action.name.clone()),
+                "›",
+                &action.description,
+                Some(&action.name),
+            )
+        }));
+        Entry::group(&mut entries, start, "Extensions");
         self.entries = entries;
         self.selected = selected
             .and_then(|choice| self.entries.iter().position(|e| e.choice == choice))

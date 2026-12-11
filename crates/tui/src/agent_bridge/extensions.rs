@@ -23,7 +23,7 @@ impl AgentBridge {
     }
     pub(crate) fn refresh_extensions(&self) {
         let backend = self.backend.clone();
-        let sender = self.app_event_tx.clone();
+        let sender = self.app_event_tx.untagged().for_backend(&backend);
         self.io.handle().spawn(async move {
             match backend.extension_catalog().await {
                 Ok(catalog) => sender.send(AppEvent::ExtensionCatalog(catalog)),

@@ -18,6 +18,7 @@ fn a_display_reply_is_sent_when_dropped_with_or_without_a_display() {
     drop(reply("never-read"));
     let mut read = reply("read");
     read.shows(Some(AgentToolCallDisplay {
+        group: None,
         subject: Some("notes.txt".to_string()),
         display: None,
     }));

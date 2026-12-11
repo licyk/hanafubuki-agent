@@ -81,6 +81,7 @@ fn call(name: &str, subject: &str) -> Arc<LiveCell<ToolCallCell>> {
 
 fn displayed(display: AgentToolDisplay) -> AgentToolCallDisplay {
     AgentToolCallDisplay {
+        group: None,
         subject: None,
         display: Some(display),
     }

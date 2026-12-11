@@ -225,10 +225,7 @@ impl AgentActivityTracker {
             ActivitySource::Sampling,
             AgentActivityKind::Sampling,
             AgentActivityPhase::Running,
-            AgentActivityPresentation {
-                action: AgentActivityAction::GENERATING_RESPONSE,
-                subject: None,
-            },
+            AgentActivityPresentation::new(AgentActivityAction::GENERATING_RESPONSE, None),
             now,
         )
     }
@@ -253,10 +250,10 @@ impl AgentActivityTracker {
             ActivitySource::Approval(request.request_id),
             AgentActivityKind::Approval,
             AgentActivityPhase::WaitingForApproval,
-            AgentActivityPresentation {
-                action: AgentActivityAction::WAITING_FOR_APPROVAL,
-                subject: Some(request.action.summary.clone()),
-            },
+            AgentActivityPresentation::new(
+                AgentActivityAction::WAITING_FOR_APPROVAL,
+                Some(request.action.summary.clone()),
+            ),
             now,
         )
     }
@@ -274,10 +271,7 @@ impl AgentActivityTracker {
             },
             AgentActivityKind::ContinuationHook,
             AgentActivityPhase::Running,
-            AgentActivityPresentation {
-                action: AgentActivityAction::CHECKING_CONTINUATION,
-                subject: None,
-            },
+            AgentActivityPresentation::new(AgentActivityAction::CHECKING_CONTINUATION, None),
             now,
         )
     }
@@ -529,6 +523,7 @@ impl AgentActivityTracker {
             kind: AgentActivityKind::Execution,
             phase: AgentActivityPhase::Running,
             presentation: AgentActivityPresentation {
+                group: None,
                 action,
                 subject: None,
             },

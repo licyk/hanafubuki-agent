@@ -39,13 +39,14 @@ pub(super) struct Search {
 }
 
 /// What a row of a tab is.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum MainRow {
     Heading(usize),
     Setting { section: usize, index: usize },
     Collection(usize),
     Record { collection: usize, record: usize },
     Page(&'static PageOverride),
+    Extension(std::sync::Arc<crate::commands::Choice>),
 }
 
 /// The tabs that have rows, in their order.
@@ -92,6 +93,13 @@ pub(super) fn group_rows(catalog: &SettingsCatalog, group: SettingsGroup) -> Vec
             .map(|(index, _)| MainRow::Collection(index)),
     );
     rows.extend(registry::row_pages(group).map(MainRow::Page));
+    if group == SettingsGroup::Interface {
+        rows.extend(
+            crate::commands::directory::components()
+                .into_iter()
+                .map(MainRow::Extension),
+        );
+    }
     rows
 }
 
@@ -211,7 +219,7 @@ impl MainPage {
 
     /// Enter on the selected row.
     pub(super) fn activate(&mut self, catalog: &SettingsCatalog, rows: &[MainRow]) -> Effect {
-        match rows.get(self.list.selected).copied() {
+        match rows.get(self.list.selected).cloned() {
             Some(MainRow::Setting { section, index }) => {
                 let section = &catalog.sections[section];
                 let spec = &section.settings[index];
@@ -274,6 +282,7 @@ impl MainPage {
                     &collection.records[record],
                 ))))
             }
+            Some(MainRow::Extension(choice)) => Effect::Extension(choice),
             Some(MainRow::Page(page)) => Effect::Open(page, None),
             Some(MainRow::Heading(_)) | None => Effect::None,
         }
@@ -337,6 +346,7 @@ impl MainPage {
                     MainRow::Collection(index) => {
                         catalog.collections[*index].id.to_lowercase() == target
                     }
+                    MainRow::Extension(choice) => choice.name == target,
                     MainRow::Page(page) => page.id == target,
                     MainRow::Record { .. } => false,
                 })
@@ -370,7 +380,9 @@ impl MainPage {
             .unwrap_or(position);
         self.list = ListState::at(position);
         Some(match rows[position] {
-            MainRow::Collection(_) | MainRow::Page(_) => self.activate(catalog, &rows),
+            MainRow::Collection(_) | MainRow::Page(_) | MainRow::Extension(_) => {
+                self.activate(catalog, &rows)
+            }
             _ => Effect::None,
         })
     }
@@ -445,6 +457,7 @@ fn search_rows(catalog: &SettingsCatalog, needle: &str) -> Vec<MainRow> {
                     matches(&texts)
                 }
                 MainRow::Collection(index) => matches(&[&catalog.collections[*index].title]),
+                MainRow::Extension(choice) => matches(&[&choice.name, &choice.description]),
                 MainRow::Page(page) => match page.attach {
                     Attach::Row { label, summary, .. } => matches(&[label, summary, page.id]),
                     Attach::Add { .. }
@@ -454,7 +467,7 @@ fn search_rows(catalog: &SettingsCatalog, needle: &str) -> Vec<MainRow> {
                 },
             };
             if found {
-                rows.push(row);
+                rows.push(row.clone());
             }
             if let MainRow::Collection(collection) = row {
                 let records = &catalog.collections[collection].records;
@@ -519,6 +532,7 @@ fn view_row<'a>(
             let row = collection::record_row(&collection.records[record]);
             searched(row, true, collection.group, &collection.title)
         }
+        MainRow::Extension(ref choice) => Row::open(&choice.description, "Open ›", &choice.name),
         MainRow::Page(page) => {
             let Attach::Row {
                 group,

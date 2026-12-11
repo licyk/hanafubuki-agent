@@ -38,40 +38,6 @@ pub(crate) const SPINNER_INTERVAL: std::time::Duration = std::time::Duration::fr
 /// The longest goal objective the status line shows.
 const GOAL_CHARS: usize = 40;
 
-/// The colour `value` names: one of the sixteen ANSI names, or `#rrggbb`;
-/// `None` for anything else, which the caller warns of and leaves to the
-/// theme.
-fn parse_color(value: &str) -> Option<ratatui::style::Color> {
-    use ratatui::style::Color;
-    let named = match value.to_ascii_lowercase().as_str() {
-        "black" => Color::Black,
-        "red" => Color::Red,
-        "green" => Color::Green,
-        "yellow" => Color::Yellow,
-        "blue" => Color::Blue,
-        "magenta" => Color::Magenta,
-        "cyan" => Color::Cyan,
-        "gray" | "grey" => Color::Gray,
-        "darkgray" | "darkgrey" => Color::DarkGray,
-        "lightred" => Color::LightRed,
-        "lightgreen" => Color::LightGreen,
-        "lightyellow" => Color::LightYellow,
-        "lightblue" => Color::LightBlue,
-        "lightmagenta" => Color::LightMagenta,
-        "lightcyan" => Color::LightCyan,
-        "white" => Color::White,
-        hex => {
-            let digits = hex.strip_prefix('#')?;
-            if digits.len() != 6 || !digits.chars().all(|digit| digit.is_ascii_hexdigit()) {
-                return None;
-            }
-            let byte = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
-            return Some(Color::Rgb(byte(0)?, byte(2)?, byte(4)?));
-        }
-    };
-    Some(named)
-}
-
 /// What a command or a setup view changed, for the app to apply and, when
 /// `save` says so, to write into `[tui]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +45,7 @@ pub(crate) enum AppearanceEvent {
     /// `/theme` chose a theme, which is already the one in use.
     ThemeSaved(String),
     StatusLine {
-        items: Option<Vec<StatusLineItem>>,
+        items: Option<Vec<String>>,
         colors: Option<bool>,
         /// `tui.statusLinePosition.<item>` as the setup view set them.
         positions: Option<std::collections::BTreeMap<String, AgentStatusLinePlace>>,
@@ -152,7 +118,7 @@ impl SideCount {
 pub(crate) struct Appearance {
     /// `tui.theme` as saved, which `/theme` marks.
     theme: Option<String>,
-    status_line: Vec<StatusLineItem>,
+    status_line: Vec<String>,
     /// Where each item sits; an item without an entry is on the left of the
     /// first row.
     positions: std::collections::BTreeMap<String, AgentStatusLinePlace>,
@@ -190,18 +156,29 @@ impl Appearance {
         let mut places = Vec::new();
         let mut bad_places = Vec::new();
         for entry in &preferences.status_line {
-            match entry.split_once(':') {
+            match entry.rsplit_once(':') {
                 Some((id, place)) => match AgentStatusLinePlace::parse(place) {
                     Some(place) => {
                         ids.push(id.to_string());
                         places.push((id.to_string(), place));
                     }
+                    None if StatusLineItem::parse(id).is_none() => ids.push(entry.clone()),
                     None => bad_places.push(entry.clone()),
                 },
                 None => ids.push(entry.clone()),
             }
         }
-        let (status_line, unknown_status) = parse_items(&ids);
+        let mut status_line = Vec::new();
+        let mut unknown_status = Vec::new();
+        for id in ids {
+            if StatusLineItem::parse(&id).is_some() || id.contains(':') {
+                if !status_line.contains(&id) {
+                    status_line.push(id);
+                }
+            } else {
+                unknown_status.push(id);
+            }
+        }
         let (terminal_title, unknown_title) = parse_items(&preferences.terminal_title);
         let mut warnings = Vec::new();
         if !bad_places.is_empty() {
@@ -265,7 +242,7 @@ impl Appearance {
         self.theme.as_deref()
     }
 
-    pub(crate) fn status_line_items(&self) -> &[StatusLineItem] {
+    pub(crate) fn status_line_items(&self) -> &[String] {
         &self.status_line
     }
 
@@ -326,18 +303,18 @@ impl Appearance {
     }
 
     /// The items placed at `place`, in the order `tui.statusLine` holds.
-    fn placed(&self, place: AgentStatusLinePlace) -> Vec<StatusLineItem> {
+    fn placed(&self, place: AgentStatusLinePlace) -> Vec<&str> {
         self.status_line
             .iter()
-            .copied()
-            .filter(|item| self.place_of(*item) == place)
+            .map(String::as_str)
+            .filter(|item| self.place_of(item) == place)
             .collect()
     }
 
     /// Where `item` sits: the place its `tui.statusLine` entry names, or the
     /// left of the first row.
-    fn place_of(&self, item: StatusLineItem) -> AgentStatusLinePlace {
-        self.positions.get(item.id()).copied().unwrap_or_default()
+    fn place_of(&self, item: &str) -> AgentStatusLinePlace {
+        self.positions.get(item).copied().unwrap_or_default()
     }
 
     /// How many rows the status line needs: the highest row an item sits on,
@@ -345,7 +322,7 @@ impl Appearance {
     pub(crate) fn rows(&self) -> u8 {
         self.status_line
             .iter()
-            .map(|item| self.place_of(*item).row)
+            .map(|item| self.place_of(item).row)
             .max()
             .unwrap_or(1)
             .min(hanafubuki_agent_settings_types::STATUS_LINE_ROWS)
@@ -363,7 +340,7 @@ impl Appearance {
     /// Where the item with `id` sits, `left-1` and the like; `None` for the
     /// items that are not the status line's.
     pub(crate) fn place_label(&self, id: &str) -> Option<String> {
-        StatusLineItem::parse(id).map(|item| self.place_of(item).value())
+        (StatusLineItem::parse(id).is_some() || id.contains(':')).then(|| self.place_of(id).value())
     }
 
     /// The overflow rule as its setting writes it.
@@ -617,15 +594,27 @@ impl SurfaceValues {
 
 /// The items with a value, joined; in the colours `palette` gives them, else
 /// the theme's, or dimmed without `colors`.
+pub(crate) fn status_source(id: &str) -> Option<StatusLineItem> {
+    use hanafubuki_agent_app_server_protocol::extensions::StatusField;
+    StatusLineItem::parse(id).or_else(|| match crate::commands::directory::status_field(id)? {
+        StatusField::Model => Some(StatusLineItem::Model),
+        StatusField::CurrentDir => Some(StatusLineItem::CurrentDir),
+        StatusField::Unknown => None,
+    })
+}
+
 pub(crate) fn status_line(
-    items: &[StatusLineItem],
+    items: &[&str],
     colors: bool,
     palette: &std::collections::BTreeMap<String, ratatui::style::Color>,
     value: impl Fn(StatusLineItem) -> Option<String>,
 ) -> Option<Line<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
-    for item in items {
-        let Some(text) = value(*item) else {
+    for &id in items {
+        let Some(item) = status_source(id) else {
+            continue;
+        };
+        let Some(text) = value(item) else {
             continue;
         };
         if !spans.is_empty() {
@@ -634,7 +623,7 @@ pub(crate) fn status_line(
         let style = if colors {
             let (scopes, fallback) = item.accent();
             let color = palette
-                .get(item.id())
+                .get(id)
                 .copied()
                 .or_else(|| foreground_for_scopes(scopes))
                 .unwrap_or(fallback);

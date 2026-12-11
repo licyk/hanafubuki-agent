@@ -58,7 +58,18 @@ struct Directory {
     host: Option<Arc<UiHost>>,
     native: Vec<Arc<Choice>>,
     peer: Vec<Arc<Choice>>,
+    peer_revision: Option<u64>,
     commands: Arc<Vec<Arc<Choice>>>,
+    sidebar: Arc<Vec<Arc<Choice>>>,
+    status: std::collections::BTreeMap<
+        String,
+        (
+            String,
+            hanafubuki_agent_app_server_protocol::extensions::StatusField,
+        ),
+    >,
+    status_pages: Vec<hanafubuki_agent_app_server_protocol::extensions::ReportPage>,
+    hidden: Vec<String>,
     pages: Vec<&'static PageOverride>,
 }
 
@@ -68,7 +79,12 @@ impl Directory {
             host: None,
             native: Vec::new(),
             peer: Vec::new(),
+            peer_revision: Some(0),
             commands: Arc::default(),
+            sidebar: Arc::default(),
+            status: Default::default(),
+            status_pages: vec![],
+            hidden: Vec::new(),
             pages: Vec::new(),
         };
         // Widgets can be driven on their own, before a terminal host starts.
@@ -86,7 +102,32 @@ impl Directory {
         dir
     }
     fn merge(&mut self) {
-        self.commands = Arc::new(self.native.iter().chain(&self.peer).cloned().collect());
+        let visible = |choice: &&Arc<Choice>| {
+            matches!(choice.target, Target::Builtin) || !self.hidden.contains(&choice.name)
+        };
+        let entries = self.native.iter().chain(&self.peer).filter(visible);
+        self.commands = Arc::new(
+            entries
+                .clone()
+                .filter(|c| match &c.target {
+                    Target::Server(a, _) => a.placements.contains(&ActionPlacement::Slash),
+                    _ => true,
+                })
+                .cloned()
+                .collect(),
+        );
+        self.status.clear();
+        self.status_pages.clear();
+        for entry in entries.clone() {
+            if let Target::Server(action, _) = &entry.target {
+                if let Some(field) = action.status_field {
+                    self.status
+                        .insert(entry.name.clone(), (action.title.clone(), field));
+                }
+                self.status_pages.extend_from_slice(&action.status_pages);
+            }
+        }
+        self.sidebar = Arc::new(entries.filter(|c| matches!(&c.target, Target::Server(a, _) if a.placements.contains(&ActionPlacement::Sidebar))).cloned().collect());
     }
     fn refresh(&mut self) {
         let Some(host) = &self.host else { return };
@@ -148,15 +189,22 @@ pub(crate) fn install(host: Arc<UiHost>) -> Installed {
 pub(crate) fn refresh() {
     DIRECTORY.with_borrow_mut(Directory::refresh);
 }
+pub(crate) fn reset_peer(connected: bool) {
+    DIRECTORY.with_borrow_mut(|d| {
+        d.peer_revision = connected.then_some(0);
+        d.peer.clear();
+        d.merge();
+    });
+}
 pub(crate) fn replace_peer(catalog: ActionCatalog) {
     DIRECTORY.with_borrow_mut(|d| {
+        if d.peer_revision.is_none_or(|rev| rev > catalog.revision) {
+            return;
+        }
+        d.peer_revision = Some(catalog.revision);
         d.peer = catalog
             .actions
             .into_iter()
-            .filter(|action| {
-                action.placements.contains(&ActionPlacement::Slash)
-                    || action.placements.contains(&ActionPlacement::Sidebar)
-            })
             .map(|action| {
                 Arc::new(Choice {
                     name: format!("{}:{}", action.id.owner, action.id.local_id),
@@ -169,6 +217,62 @@ pub(crate) fn replace_peer(catalog: ActionCatalog) {
             .collect();
         d.merge();
     });
+}
+pub(crate) fn set_hidden(hidden: &[String]) -> bool {
+    DIRECTORY.with_borrow_mut(|d| {
+        if d.hidden == hidden {
+            return false;
+        }
+        d.hidden = hidden.to_vec();
+        d.merge();
+        true
+    })
+}
+pub(crate) fn sidebar() -> Arc<Vec<Arc<Choice>>> {
+    DIRECTORY.with_borrow(|d| d.sidebar.clone())
+}
+pub(crate) fn components() -> Vec<Arc<Choice>> {
+    DIRECTORY.with_borrow(|d| {
+        d.native
+            .iter()
+            .chain(&d.peer)
+            .filter(|c| match &c.target {
+                Target::Builtin => false,
+                Target::Native(handle) => !handle.spec().settings_pages.is_empty(),
+                Target::Server(action, _) => {
+                    !action.placements.is_empty() || action.status_field.is_some()
+                }
+            })
+            .filter(|c| !d.hidden.contains(&c.name))
+            .cloned()
+            .collect()
+    })
+}
+pub(crate) fn lookup(name: &str) -> Option<Arc<Choice>> {
+    DIRECTORY.with_borrow(|d| {
+        d.native
+            .iter()
+            .chain(&d.peer)
+            .filter(|c| matches!(c.target, Target::Builtin) || !d.hidden.contains(&c.name))
+            .find(|c| c.name == name)
+            .cloned()
+    })
+}
+pub(crate) fn status_fields() -> Vec<(String, String)> {
+    DIRECTORY.with_borrow(|d| {
+        d.status
+            .iter()
+            .map(|(id, (title, _))| (id.clone(), title.clone()))
+            .collect()
+    })
+}
+pub(crate) fn status_field(
+    id: &str,
+) -> Option<hanafubuki_agent_app_server_protocol::extensions::StatusField> {
+    DIRECTORY.with_borrow(|d| d.status.get(id).map(|(_, field)| *field))
+}
+pub(crate) fn status_pages() -> Vec<hanafubuki_agent_app_server_protocol::extensions::ReportPage> {
+    DIRECTORY.with_borrow(|d| d.status_pages.clone())
 }
 pub(crate) fn choices() -> Arc<Vec<Arc<Choice>>> {
     DIRECTORY.with_borrow(|d| d.commands.clone())

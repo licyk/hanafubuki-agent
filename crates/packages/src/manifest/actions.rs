@@ -10,6 +10,7 @@ pub struct PackageUserAction {
     pub id: String,
     pub title: String,
     pub input: ActionInput,
+    pub status_field: Option<hanafubuki_agent_extension_types::StatusField>,
     pub placements: Vec<ActionPlacement>,
     pub handler: PackageActionHandler,
 }
@@ -31,6 +32,8 @@ struct Action {
 struct Command {
     id: String,
     title: String,
+    #[serde(rename = "statusField")]
+    status_field: Option<hanafubuki_agent_extension_types::StatusField>,
     placements: Vec<ActionPlacement>,
     action: Option<String>,
     report: Option<ExtensionReport>,
@@ -92,6 +95,7 @@ pub(super) fn read(fields: &mut Fields<'_>, has_runtime: bool) -> Vec<PackageUse
             title: cmd.title,
             input,
             placements: cmd.placements,
+            status_field: cmd.status_field,
             handler,
         });
     }
@@ -102,6 +106,7 @@ pub(super) fn read(fields: &mut Fields<'_>, has_runtime: bool) -> Vec<PackageUse
                 title: id.clone(),
                 input,
                 placements: vec![],
+                status_field: None,
                 handler: PackageActionHandler::Guest(id),
             });
         }

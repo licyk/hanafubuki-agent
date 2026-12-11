@@ -27,7 +27,12 @@ pub(super) struct Entry {
 }
 
 impl Entry {
-    fn new(choice: Choice, symbol: &'static str, title: &str, detail: Option<&str>) -> Self {
+    pub(super) fn new(
+        choice: Choice,
+        symbol: &'static str,
+        title: &str,
+        detail: Option<&str>,
+    ) -> Self {
         Self {
             choice,
             symbol,

@@ -85,3 +85,30 @@ impl Remote {
         AgentSessionId::new(local)
     }
 }
+
+impl Remote {
+    /// Asks the peer to change the session `session` names, and answers with
+    /// the session as the peer now has it, under this interface's id. The
+    /// peer numbers its sessions its own way, so the id it answers with is
+    /// replaced by the one the interface knows.
+    pub(super) fn switched<F, Fut>(
+        &self,
+        session: hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot,
+        call: F,
+    ) -> super::BackendFuture<'_, hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot>
+    where
+        F: FnOnce(Arc<RemoteAgentService>, u64) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        let peer = self.peer_id(session.id);
+        let service = self.service.clone();
+        Box::pin(async move {
+            let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
+            let mut snapshot: hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot =
+                serde_json::from_value(call(service, peer).await?)
+                    .map_err(|error| error.to_string())?;
+            self.map_snapshot(&mut snapshot);
+            Ok(snapshot)
+        })
+    }
+}

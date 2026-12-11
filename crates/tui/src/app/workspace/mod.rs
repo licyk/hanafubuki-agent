@@ -213,6 +213,15 @@ pub(super) struct Workspace {
 }
 
 impl Workspace {
+    pub(super) fn refresh_extension_views(&mut self) {
+        for tab in self.second.iter_mut().chain(self.hidden.iter_mut()) {
+            tab.parked.chat_widget.refresh_extension_views();
+        }
+        if let Some(child) = &mut self.child {
+            child.parked.chat_widget.refresh_extension_views();
+        }
+    }
+
     pub(in crate::app) fn finish_center_slide(&mut self) {
         self.agents = None;
         self.agents_reads = None;

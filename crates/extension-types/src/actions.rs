@@ -21,6 +21,10 @@ pub struct ActionDescriptor {
     pub title: String,
     pub input: ActionInput,
     pub placements: Vec<ActionPlacement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_field: Option<StatusField>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub status_pages: Vec<ReportPage>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +37,17 @@ pub enum ActionInput {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum StatusField {
+    Model,
+    CurrentDir,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ActionPlacement {
+    Status,
     Slash,
     Sidebar,
     #[serde(other)]

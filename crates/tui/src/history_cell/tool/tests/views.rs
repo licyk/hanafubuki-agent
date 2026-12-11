@@ -82,6 +82,7 @@ fn a_patch_of_several_files_snapshot() {
     cell.show(
         "call-1",
         hanafubuki_agent::AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(patch(serde_json::json!([
                 {"operation": "add", "path": "notes.txt", "movedTo": null,
@@ -116,6 +117,7 @@ fn a_failed_patch_shows_why_it_did_not_apply() {
     cell.show(
         "call-1",
         hanafubuki_agent::AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(AgentToolDisplay::fallback(&output)),
         },

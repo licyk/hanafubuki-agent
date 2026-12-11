@@ -25,6 +25,15 @@ pub(super) fn register(
                     title: declaration.title.clone(),
                     input: declaration.input,
                     placements: declaration.placements.clone(),
+                    status_field: declaration.status_field,
+                    status_pages: match &declaration.handler {
+                        PackageActionHandler::Report(report)
+                            if declaration.placements.contains(&ActionPlacement::Status) =>
+                        {
+                            report.pages.clone()
+                        }
+                        _ => Vec::new(),
+                    },
                 },
                 invoke: Arc::new(move |context| {
                     let guest = guest.clone();

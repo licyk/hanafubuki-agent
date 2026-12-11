@@ -9,10 +9,10 @@ impl BottomPane {
         self.push_view(Box::new(view));
     }
     pub(crate) fn refresh_extension_views(&mut self) {
-        let choices = crate::commands::choices();
         self.view_stack.retain(|view| {
-            view.command()
-                .is_none_or(|name| !name.contains(':') || choices.iter().any(|c| c.name == name))
+            view.command().is_none_or(|name| {
+                !name.contains(':') || crate::commands::directory::lookup(name).is_some()
+            })
         });
         self.request_redraw();
     }

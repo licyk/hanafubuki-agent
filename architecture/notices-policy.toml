@@ -2387,3 +2387,19 @@ reason = "Fixtures construct the Agent's own reasoning events and paged replay i
 [[original]]
 path = "crates/tui/src/chatwidget/tests/turn_details.rs"
 reason = "Tests the Agent's own source-session identity and timing across replay pages."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/extensions.rs"
+reason = "Requests the current server action catalog and invokes typed session actions."
+
+[[original]]
+path = "crates/tui/src/app/extensions.rs"
+reason = "Routes native and remote report actions to the issuing terminal view."
+
+[[original]]
+path = "crates/tui/src/commands/directory.rs"
+reason = "Projects the terminal Kardia host and current server catalog into menus."
+
+[[original]]
+path = "crates/tui/src/commands/tests/extensions.rs"
+reason = "Exercises unload and user visibility against the terminal extension registries."

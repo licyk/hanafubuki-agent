@@ -128,6 +128,7 @@ pub struct ContributedSection {
 /// `contributes.toolPresenters[]`: a tool's output shown as its fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContributedToolPresenter {
+    pub group: Option<hanafubuki_agent_extension_types::ToolGroupHint>,
     /// The tool's name, as `contributes.tools[]` declares it.
     pub tool: String,
     /// The fields of its structured output, labelled, in this order; an
@@ -423,6 +424,9 @@ fn presenter(
         }
     }
     Some(ContributedToolPresenter {
+        group: object
+            .get("group")
+            .and_then(|value| serde_json::from_value(value.clone()).ok()),
         tool,
         fields: keys
             .into_iter()

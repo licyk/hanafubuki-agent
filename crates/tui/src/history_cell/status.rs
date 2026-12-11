@@ -221,7 +221,13 @@ impl StatusHistoryCell {
             lines.push(formatter.line("Compaction", vec![Span::from(state)]));
         }
 
-        vec![overview, configuration, ReportPage::lines("Session", lines)]
+        let mut pages = vec![overview, configuration, ReportPage::lines("Session", lines)];
+        pages.extend(
+            crate::commands::directory::status_pages()
+                .into_iter()
+                .map(crate::report_view::extension_page),
+        );
+        pages
     }
 }
 

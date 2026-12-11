@@ -232,6 +232,10 @@ impl App {
                 crate::commands::directory::refresh();
                 self.refresh_extension_views();
             }
+            AppEvent::ExtensionsOffline => {
+                crate::commands::directory::reset_peer(false);
+                self.refresh_extension_views();
+            }
             AppEvent::ExtensionCatalog(catalog) => {
                 crate::commands::directory::replace_peer(catalog);
                 self.refresh_extension_views();
@@ -264,12 +268,7 @@ impl App {
                     self.show_update(update);
                 }
                 if connected {
-                    crate::commands::directory::replace_peer(
-                        hanafubuki_agent_app_server_protocol::extensions::ActionCatalog {
-                            revision: 0,
-                            actions: vec![],
-                        },
-                    );
+                    crate::commands::directory::reset_peer(true);
                     self.bridge.refresh_extensions();
                     self.reload_server_preferences();
                 }

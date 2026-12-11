@@ -186,6 +186,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The directory a resumed session works in; unset, asked when the two differ",
             ),
+            described(SettingSpec::new("tui.hiddenComponents","Hidden extension components",items()),"Owner-qualified extension IDs to hide from menus and command completion"),
             described(SettingSpec::new("tui.groupToolCalls","Group tool calls",SettingKind::Boolean),"Summarize consecutive reads, searches and commands in one row"),
             described(SettingSpec::new("tui.collapseTurnDetails","Collapse tools at final answer",SettingKind::Boolean),"Fold tools, intermediate messages and thinking when the final answer is ready"),
             described(

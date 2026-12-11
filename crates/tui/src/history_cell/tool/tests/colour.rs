@@ -120,6 +120,7 @@ fn command_syntax_colours_are_present_from_start_through_completion() {
             cell.show(
                 "call-1",
                 AgentToolCallDisplay {
+                    group: None,
                     subject: None,
                     display: Some(command(script, "working\n", None)),
                 },
@@ -131,6 +132,7 @@ fn command_syntax_colours_are_present_from_start_through_completion() {
         cell.show(
             "call-1",
             AgentToolCallDisplay {
+                group: None,
                 subject: None,
                 display: Some(command(script, "done\n", Some(0))),
             },
@@ -153,6 +155,7 @@ fn a_multiline_command_is_highlighted_in_details_before_any_output() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(command(script, "", Some(0))),
         },
@@ -174,6 +177,7 @@ fn live_and_finished_output_show_the_same_colours_collapsed_and_expanded() {
     cell.show(
         "call-1",
         AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: Some(styled_command()),
         },
@@ -242,6 +246,7 @@ fn a_command_the_person_typed_shows_its_colours() {
     let cell = new_user_shell_command(
         "user-shell-1".to_string(),
         AgentToolCallDisplay {
+            group: None,
             subject: Some("cargo build".to_string()),
             display: Some(styled_command()),
         },

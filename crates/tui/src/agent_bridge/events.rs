@@ -141,6 +141,7 @@ impl AgentBridge {
                     user_shell: presentation.action.as_str() == "user_shell_command",
                     call_id,
                     name,
+                    group: presentation.group,
                     subject: presentation.subject,
                 }
             }

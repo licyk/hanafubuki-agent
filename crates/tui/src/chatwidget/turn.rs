@@ -102,8 +102,8 @@ impl ChatWidget {
                 user_shell,
                 call_id,
                 name,
-                subject,
-            } => self.on_tool_started(call_id, name, subject, user_shell),
+                subject, group,
+            } => self.on_tool_started(call_id, name, subject, user_shell, group),
             TurnUpdate::ToolCompleted { call_id, is_error } => {
                 self.on_tool_completed(call_id, is_error)
             }
@@ -358,6 +358,7 @@ impl ChatWidget {
         name: String,
         subject: Option<String>,
         user_shell: bool,
+        group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     ) {
         self.had_work_activity = true;
         // The call a preview was of takes the preview's entry over: one
@@ -369,6 +370,7 @@ impl ChatWidget {
         self.restore_working_status();
 
         let mut call = history_cell::new_tool_call(call_id.clone(), name.clone(), subject)
+            .with_group_hint(group)
             .with_grouping(self.preferences.group_tool_calls);
         if user_shell {
             call = call.typed_by_user();
@@ -475,6 +477,7 @@ impl ChatWidget {
         };
         let (_, cell) = self.awaiting_display.remove(index);
         let display = display.unwrap_or(AgentToolCallDisplay {
+            group: None,
             subject: None,
             display: None,
         });

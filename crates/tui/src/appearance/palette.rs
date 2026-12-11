@@ -55,14 +55,16 @@ pub(crate) fn parse(
     let mut palette = std::collections::BTreeMap::new();
     let mut bad = Vec::new();
     for entry in entries {
-        let parsed = entry.split_once(':').and_then(|(id, color)| {
-            let item = StatusLineItem::parse(id)?;
-            let color = super::parse_color(color)?;
-            Some((item, color))
+        let parsed = entry.rsplit_once(':').and_then(|(id, color)| {
+            if StatusLineItem::parse(id).is_none() && !id.contains(':') {
+                return None;
+            }
+            let color = parse_color(color)?;
+            Some((id, color))
         });
         match parsed {
             Some((item, color)) => {
-                palette.insert(item.id().to_string(), color);
+                palette.insert(item.to_string(), color);
             }
             None => bad.push(entry.clone()),
         }
@@ -106,7 +108,7 @@ impl PaletteView {
     }
 
     fn save(&mut self, item: String, color: String) {
-        if super::parse_color(&color).is_none() {
+        if parse_color(&color).is_none() {
             if let Stage::ColorText { form, .. } = &mut self.stage {
                 form.set_error(COLOR, "A colour is one of the listed names, or `#rrggbb`.");
             }
@@ -313,4 +315,38 @@ impl Renderable for PaletteView {
             Stage::ItemText(form) | Stage::ColorText { form, .. } => form.desired_height(width),
         }
     }
+}
+
+/// The colour `value` names: one of the sixteen ANSI names, or `#rrggbb`;
+/// `None` for anything else, which the caller warns of and leaves to the
+/// theme.
+pub(super) fn parse_color(value: &str) -> Option<ratatui::style::Color> {
+    use ratatui::style::Color;
+    let named = match value.to_ascii_lowercase().as_str() {
+        "black" => Color::Black,
+        "red" => Color::Red,
+        "green" => Color::Green,
+        "yellow" => Color::Yellow,
+        "blue" => Color::Blue,
+        "magenta" => Color::Magenta,
+        "cyan" => Color::Cyan,
+        "gray" | "grey" => Color::Gray,
+        "darkgray" | "darkgrey" => Color::DarkGray,
+        "lightred" => Color::LightRed,
+        "lightgreen" => Color::LightGreen,
+        "lightyellow" => Color::LightYellow,
+        "lightblue" => Color::LightBlue,
+        "lightmagenta" => Color::LightMagenta,
+        "lightcyan" => Color::LightCyan,
+        "white" => Color::White,
+        hex => {
+            let digits = hex.strip_prefix('#')?;
+            if digits.len() != 6 || !digits.chars().all(|digit| digit.is_ascii_hexdigit()) {
+                return None;
+            }
+            let byte = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+            return Some(Color::Rgb(byte(0)?, byte(2)?, byte(4)?));
+        }
+    };
+    Some(named)
 }

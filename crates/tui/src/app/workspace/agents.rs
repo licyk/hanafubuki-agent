@@ -248,6 +248,11 @@ impl App {
                 self.close_agents_center(tui);
                 return;
             }
+            CenterAction::Extensions => {
+                self.close_agents_center(tui);
+                self.open_sidebar(tui);
+                return;
+            }
             CenterAction::Resume => {
                 self.open_resume_picker(tui, false);
                 return;

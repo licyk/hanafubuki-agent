@@ -37,6 +37,7 @@ pub(crate) enum ChordStep {
     Wait,
     /// The chord's token, to hand on in place of the keys.
     Complete(KeyEvent),
+    Extension(String),
     /// The second key completed no chord; both are dropped.
     Cancelled,
 }
@@ -50,6 +51,13 @@ impl ChordState {
         contexts: &[Context],
         now: Instant,
     ) -> ChordStep {
+        use super::resolve::Expanded;
+        let extensions = || {
+            keymap.extensions.iter().filter(|(name, _)| {
+                contexts.contains(&Context::Composer)
+                    && crate::commands::directory::lookup(name).is_some()
+            })
+        };
         if let Some(pending) = self.pending.take() {
             let expired = !pending.leader && now.duration_since(pending.at) > CHORD_TIMEOUT;
             if !expired {
@@ -59,6 +67,9 @@ impl ChordState {
                 }
                 if event.code == KeyCode::Esc {
                     return ChordStep::Cancelled;
+                }
+                if let Some((name,_)) = extensions().find(|(_, key)| matches!(key,Expanded::Chord(first,second) if *first == pending.first && second.matches(event))) {
+                    return ChordStep::Extension(name.clone());
                 }
                 return keymap
                     .chords_in(contexts)
@@ -74,7 +85,14 @@ impl ChordState {
         let Some(first) = KeyStroke::of(event) else {
             return ChordStep::Pass;
         };
-        if !keymap.chords_in(contexts).any(|chord| chord.first == first) {
+        if let Some((name, _)) = extensions().find(|(_, binding)| *binding == Expanded::Key(first))
+        {
+            return ChordStep::Extension(name.clone());
+        }
+        if !keymap.chords_in(contexts).any(|chord| chord.first == first)
+            && !extensions()
+                .any(|(_, key)| matches!(key,Expanded::Chord(prefix,_) if *prefix == first))
+        {
             return ChordStep::Pass;
         }
         let leader = keymap

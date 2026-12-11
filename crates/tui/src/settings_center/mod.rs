@@ -49,6 +49,7 @@ const WHEEL_ROWS: usize = 3;
 /// What the app does for the center.
 #[derive(Debug)]
 pub(crate) enum CenterRequest {
+    Extension(std::sync::Arc<crate::commands::Choice>),
     Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     /// Runs the call off the loop; its reply comes back to
     /// [`SettingsCenter::on_reply`].
@@ -113,6 +114,7 @@ impl Page {
 
 /// What a page asks for after a key.
 enum Effect {
+    Extension(std::sync::Arc<crate::commands::Choice>),
     Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     None,
     Push(Box<Page>),
@@ -415,6 +417,7 @@ impl SettingsCenter {
                 }
             }
             Effect::Close => self.requests.push(CenterRequest::Close),
+            Effect::Extension(choice) => self.requests.push(CenterRequest::Extension(choice)),
             Effect::Open(page, record) => self.open_page(page, record),
             Effect::OpenModel { provider, setting } => {
                 self.pages.push(Page::Hosted {

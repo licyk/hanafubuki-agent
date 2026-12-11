@@ -4,6 +4,8 @@ use hanafubuki_agent_contracts::AgentToolDisplay;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentToolCallDisplay {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     /// From the tool's presenter; `None` without one.
     pub subject: Option<String>,
     /// `None` while the call has no committed output.

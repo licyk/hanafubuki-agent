@@ -69,6 +69,9 @@ impl AgentsCenter {
     fn click(&mut self, column: u16, row: u16) -> Option<CenterAction> {
         let at = Position::new(column, row);
         let layout = &self.layout;
+        if layout.extensions.contains(at) {
+            return Some(CenterAction::Extensions);
+        }
         if let Some((_, filter)) = layout.tabs.iter().find(|(cell, _)| cell.contains(at)) {
             let filter = *filter;
             self.set_filter(filter);

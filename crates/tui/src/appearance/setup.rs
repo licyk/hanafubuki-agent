@@ -21,7 +21,36 @@ use hanafubuki_agent_settings_types::{AgentStatusLineOverflow, AgentStatusLinePl
 const COLORS_ID: &str = "use-theme-colors";
 
 pub(crate) fn status_line_setup(appearance: &Appearance, tx: AppEventSender) -> MultiSelectPicker {
-    let mut items = select_items(appearance.status_line_items());
+    let selected = appearance.status_line_items();
+    let fields = crate::commands::directory::status_fields();
+    let mut items = select_items::<StatusLineItem>(&[]);
+    items.extend(fields.into_iter().map(|(id, name)| MultiSelectItem {
+        id,
+        name,
+        description: None,
+        enabled: false,
+        note: None,
+    }));
+    for id in selected {
+        if !items.iter().any(|item| &item.id == id) {
+            items.push(MultiSelectItem {
+                id: id.clone(),
+                name: id.clone(),
+                description: Some("Extension unavailable".into()),
+                enabled: false,
+                note: None,
+            });
+        }
+    }
+    for item in &mut items {
+        item.enabled = selected.contains(&item.id);
+    }
+    items.sort_by_key(|item| {
+        selected
+            .iter()
+            .position(|id| id == &item.id)
+            .unwrap_or(usize::MAX)
+    });
     items.push(MultiSelectItem {
         id: COLORS_ID.to_string(),
         name: "Use theme colors".to_string(),
@@ -60,11 +89,11 @@ pub(crate) fn status_line_setup(appearance: &Appearance, tx: AppEventSender) -> 
                 .unwrap_or_default()
         };
         let at = |row: u8, right: bool| {
-            let here: Vec<StatusLineItem> = selected
+            let here: Vec<&str> = selected
                 .iter()
-                .copied()
+                .map(String::as_str)
                 .filter(|item| {
-                    let place = place_of(item.id());
+                    let place = place_of(item);
                     place.row == row && place.right == right
                 })
                 .collect();
@@ -79,7 +108,7 @@ pub(crate) fn status_line_setup(appearance: &Appearance, tx: AppEventSender) -> 
         // effect shows.
         let rows = selected
             .iter()
-            .map(|item| place_of(item.id()).row)
+            .map(|item| place_of(item).row)
             .max()
             .unwrap_or(1)
             .min(hanafubuki_agent_settings_types::STATUS_LINE_ROWS);
@@ -272,8 +301,12 @@ fn enabled_ids(items: &[MultiSelectItem]) -> Vec<String> {
         .collect()
 }
 
-fn status_line_selection(ids: &[String]) -> (Vec<StatusLineItem>, bool) {
-    let (items, _) = parse_items(ids);
+fn status_line_selection(ids: &[String]) -> (Vec<String>, bool) {
+    let items = ids
+        .iter()
+        .filter(|id| id.as_str() != COLORS_ID)
+        .cloned()
+        .collect();
     (items, ids.iter().any(|id| id == COLORS_ID))
 }
 

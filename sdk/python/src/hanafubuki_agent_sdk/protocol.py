@@ -64,11 +64,16 @@ class ActionId(TypedDict):
     localId: str
 
 
-class ActionDescriptor(TypedDict):
+class _ActionDescriptor(TypedDict):
     id: ActionId
     title: str
     input: str
     placements: List[str]
+
+
+class ActionDescriptor(_ActionDescriptor, total=False):
+    statusField: str
+    statusPages: List[ReportPage]
 
 
 class ActionCatalog(TypedDict):
