@@ -20,6 +20,12 @@ pub(super) struct Execution {
 }
 
 impl Execution {
+    pub(super) fn failed(&self) -> bool {
+        self.status.is_terminal()
+            && (self.status != AgentExecutionProgressStatus::Exited
+                || self.exit_code.is_some_and(|code| code != 0))
+    }
+
     pub(super) fn interrupt(&mut self, elapsed: Duration) {
         if !self.status.is_terminal() {
             self.status = AgentExecutionProgressStatus::Cancelled;
@@ -29,13 +35,27 @@ impl Execution {
 }
 
 impl ToolCallCell {
+    pub(crate) fn call_running(&self, call_id: &str) -> bool {
+        self.calls.iter().any(|shared| {
+            let call = shared.read();
+            call.call_id == call_id && call.is_running()
+        })
+    }
+
     pub(crate) fn execution_status(
         &mut self,
         call_id: &str,
         status: AgentExecutionProgressStatus,
         exit_code: Option<i32>,
     ) {
-        if let Some(mut call) = self.call_mut(call_id) {
+        let Some(mut call) = self.call_mut(call_id) else {
+            return;
+        };
+        if !call
+            .execution
+            .as_ref()
+            .is_some_and(|execution| execution.status.is_terminal())
+        {
             call.execution = Some(Execution {
                 status,
                 exit_code,
@@ -46,37 +66,31 @@ impl ToolCallCell {
 }
 
 impl ToolCall {
+    pub(super) fn command_exit_code(&self) -> Option<i32> {
+        match self.outcome.as_ref()?.display.as_ref()? {
+            AgentToolDisplay::Command { exit_code, .. } => *exit_code,
+            _ => None,
+        }
+    }
+
     pub(super) fn is_running(&self) -> bool {
-        self.execution
-            .as_ref()
-            .map_or(self.outcome.is_none(), |execution| {
-                !execution.status.is_terminal()
-            })
+        self.command_exit_code().is_none()
+            && self
+                .execution
+                .as_ref()
+                .map_or(self.outcome.is_none(), |execution| {
+                    !execution.status.is_terminal()
+                })
     }
 
     pub(super) fn execution_view(&self, extent: Extent) -> Option<View> {
         let execution = self.execution.as_ref()?;
         // A foreground command has a final result and a known exit code.
         // A yielded result is only a slice; keep the monitor's stream instead.
-        if self
-            .outcome
-            .as_ref()
-            .and_then(|outcome| outcome.display.as_ref())
-            .is_some_and(|display| {
-                matches!(
-                    display,
-                    AgentToolDisplay::Command {
-                        exit_code: Some(_),
-                        ..
-                    }
-                )
-            })
-        {
+        if self.command_exit_code().is_some() {
             return None;
         }
-        let failed = execution.status.is_terminal()
-            && (execution.status != AgentExecutionProgressStatus::Exited
-                || execution.exit_code.is_some_and(|code| code != 0));
+        let failed = execution.failed();
         let header = if self.is_running() {
             text::running(self)
         } else {

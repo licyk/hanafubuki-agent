@@ -104,7 +104,7 @@ impl App {
             let width = tui.terminal.last_known_screen_size.width;
             let lines = self
                 .tail
-                .take(&mut self.transcript_view, width, Some(u16::MAX))
+                .take(&mut self.transcript_view, width, Some(u16::MAX), None)
                 .0;
             if self.alt_screen_open() {
                 self.deferred_history_lines.extend(lines);

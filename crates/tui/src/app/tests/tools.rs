@@ -226,3 +226,80 @@ fn assert_numbered(harness: &Harness) {
         .unwrap_or_else(|| panic!("{expanded:#?}"));
     assert_eq!(expanded[at + 1].trim(), "2 second line");
 }
+
+#[test]
+fn many_finished_commands_fold_during_the_final_answer_and_the_arrow_toggles() {
+    use crate::agent_bridge::TurnUpdate;
+    use hanafubuki_agent::{
+        AgentExecutionProgressStatus, AgentMessageId, AgentMessagePhase, AgentToolCallDisplay,
+        AgentToolDisplay,
+    };
+
+    for mode in [TranscriptMode::Owned, TranscriptMode::Terminal] {
+        let mut h = Harness::streaming(mode);
+        h.turn_update(TurnUpdate::Started);
+        // Draw every completed call before the next one. The output exceeds the
+        // scrollback tail before any final-answer phase is known.
+        for n in 1..=12 {
+            let id = format!("call-{n}");
+            let command = format!("echo item-{n}");
+            for update in [
+                TurnUpdate::ToolStarted {
+                    call_id: id.clone(),
+                    name: "exec_command".into(),
+                    subject: Some(command.clone()),
+                    user_shell: false,
+                    group: None,
+                },
+                TurnUpdate::ToolExecution {
+                    call_id: id.clone(),
+                    status: AgentExecutionProgressStatus::Running,
+                    exit_code: None,
+                },
+                TurnUpdate::ToolCompleted {
+                    call_id: id.clone(),
+                    is_error: false,
+                },
+                TurnUpdate::ToolDisplayed {
+                    call_id: id,
+                    display: Some(AgentToolCallDisplay {
+                        group: None,
+                        subject: None,
+                        display: Some(AgentToolDisplay::Command {
+                            command,
+                            cwd: None,
+                            output: format!("item-{n}"),
+                            exit_code: Some(0),
+                            duration_millis: Some(100),
+                            truncated: false,
+                            styled: None,
+                        }),
+                    }),
+                },
+            ] {
+                h.app.chat_widget.handle_turn_update(update);
+            }
+            h.pump_until_screen_shows(&format!("Ran echo item-{n}"));
+        }
+        let answer = AgentMessageId::new(13);
+        h.app
+            .chat_widget
+            .handle_turn_update(TurnUpdate::AssistantPhase(
+                answer,
+                Some(AgentMessagePhase::FinalAnswer),
+                false,
+            ));
+        h.app
+            .chat_widget
+            .handle_turn_update(TurnUpdate::MessageDelta(answer, "Final result.".into()));
+        let folded = h.pump_until_screen_shows("▸ Worked for");
+        assert!(!folded.contains("Ran echo"), "{folded}");
+        h.click_on("▸ Worked for");
+        h.pump_until_screen_shows("Ran echo");
+        // In fullscreen the header can scroll above the viewport when expanded.
+        if mode == TranscriptMode::Terminal {
+            h.click_on("▾ Worked for");
+            assert!(h.screen().contains("▸ Worked for"));
+        }
+    }
+}

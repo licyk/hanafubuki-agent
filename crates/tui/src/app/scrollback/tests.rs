@@ -80,7 +80,7 @@ impl Fixture {
     }
 
     fn take(&mut self, limit: Option<u16>) -> (Vec<String>, Vec<TailEntry>) {
-        let (lines, entries) = self.tail.take(&mut self.view, WIDTH, limit);
+        let (lines, entries) = self.tail.take(&mut self.view, WIDTH, limit, None);
         (text(&lines), entries)
     }
 

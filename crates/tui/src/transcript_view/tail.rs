@@ -27,6 +27,10 @@ pub(crate) struct TailEntry {
 }
 
 impl TranscriptView {
+    pub(crate) fn turn_expanded(&self, turn: &crate::history_cell::TurnTools) -> bool {
+        turn.active() && self.disclosure.expanded.contains(&turn.id)
+    }
+
     /// Lays the tail's entries out at `width`, the first `separated` from
     /// the lines written above it. Called once a frame, before the tail is
     /// written from or painted.
@@ -86,17 +90,38 @@ impl TranscriptView {
         Clear.render(area, buf);
         self.area = area;
         self.visible.clear();
-        let mut rows = Vec::new();
-        for index in 0..cells.len() {
+        let height = usize::from(area.height);
+        let mut rows = Vec::with_capacity(height);
+        for index in (0..cells.len()).rev() {
             let count = self
                 .current_layout(cells, index)
                 .map_or(0, |layout| layout.row_count());
-            rows.extend((0..count).map(|row| (index, row)));
+            rows.extend(
+                (0..count)
+                    .rev()
+                    .take(height - rows.len())
+                    .map(|row| (index, row)),
+            );
+            if rows.len() == height {
+                break;
+            }
         }
-        let height = usize::from(area.height);
-        if rows.len() > height {
-            rows.drain(..rows.len() - height);
-            if let Some((index, row)) = rows.first_mut() {
+        rows.reverse();
+        if let Some((index, row)) = rows.first_mut() {
+            // A manually expanded turn can fill the tail. Keep its disclosure
+            // on the first visible row so it can be collapsed again.
+            if *index > 0
+                && cells[0]
+                    .as_any()
+                    .downcast_ref::<crate::history_cell::TurnToolsSummary>()
+                    .is_some_and(|marker| self.turn_expanded(&marker.0))
+            {
+                *index = 0;
+                *row = self
+                    .current_layout(cells, 0)
+                    .and_then(|layout| layout.header_row())
+                    .unwrap_or(0);
+            } else if *row > 0 {
                 let header = self
                     .current_layout(cells, *index)
                     .and_then(|layout| layout.header_row())

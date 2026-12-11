@@ -177,7 +177,7 @@ pub(super) fn lines(
     width: u16,
     extent: Extent,
 ) -> Vec<Line<'static>> {
-    let running = calls.iter().find(|call| call.outcome.is_none());
+    let running = calls.iter().find(|call| call.is_running());
     let failed = calls.iter().filter(|call| failed(call)).count();
     let mut title = vec![group.title(running.is_some(), calls.len()).bold()];
     if failed > 0 {
@@ -199,11 +199,16 @@ pub(super) fn lines(
 }
 
 pub(super) fn failed(call: &ToolCall) -> bool {
-    call.outcome.as_ref().is_some_and(|outcome| {
-        outcome.is_error
-            || matches!(outcome.display.as_ref(),
-            Some(AgentToolDisplay::Command { exit_code: Some(code), .. }) if *code != 0)
-    })
+    call.outcome
+        .as_ref()
+        .is_some_and(|outcome| outcome.is_error)
+        || match call.command_exit_code() {
+            Some(code) => code != 0,
+            None => call
+                .execution
+                .as_ref()
+                .is_some_and(super::execution::Execution::failed),
+        }
 }
 
 /// A row per call, consecutive reads that did not fail in one.

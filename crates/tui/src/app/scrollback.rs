@@ -171,6 +171,7 @@ impl Tail {
         view: &mut TranscriptView,
         width: u16,
         limit: Option<u16>,
+        collecting: Option<&Arc<crate::history_cell::TurnTools>>,
     ) -> (Vec<HyperlinkLine>, Vec<TailEntry>) {
         let mut entries = view.measure_tail(&self.cells, width, self.written);
         let mut rows: usize = entries.iter().map(|entry| entry.rows).sum();
@@ -179,6 +180,18 @@ impl Tail {
             let flushing = limit.is_none() || self.flush > 0;
             let excess = limit.map_or(0, |limit| rows.saturating_sub(usize::from(limit)));
             if (!flushing && excess == 0) || (limit.is_some() && self.is_live(0)) {
+                break;
+            }
+            // A native scrollback row cannot be folded after it is written.
+            if !flushing
+                && self.cells[0]
+                    .as_any()
+                    .downcast_ref::<crate::history_cell::TurnToolsSummary>()
+                    .is_some_and(|marker| {
+                        collecting.is_some_and(|turn| Arc::ptr_eq(turn, &marker.0))
+                            || view.turn_expanded(&marker.0)
+                    })
+            {
                 break;
             }
             let mut written = view.tail_lines(&self.cells, 0, self.written);
@@ -301,9 +314,12 @@ impl App {
             && self.tail_mouse.setting == AgentScrollbackMouse::Tail;
         let header_rows = u16::from(restore);
         let limit = tail_limit(size.height, chat_height.saturating_add(header_rows));
-        let (lines, entries) = self
-            .tail
-            .take(&mut self.transcript_view, size.width, Some(limit));
+        let (lines, entries) = self.tail.take(
+            &mut self.transcript_view,
+            size.width,
+            Some(limit),
+            self.chat_widget.collecting_turn_details(),
+        );
         if !lines.is_empty() {
             tui.insert_history_lines(lines);
         }
@@ -406,7 +422,7 @@ impl App {
         self.chat_widget.finish_welcome();
         self.draw_scrollback(tui)?;
         let width = tui.terminal.size()?.width;
-        let (lines, _) = self.tail.take(&mut self.transcript_view, width, None);
+        let (lines, _) = self.tail.take(&mut self.transcript_view, width, None, None);
         if lines.is_empty() {
             return Ok(());
         }

@@ -249,6 +249,14 @@ impl ChatWidget {
         turn
     }
 
+    pub(crate) fn collecting_turn_details(&self) -> Option<&Arc<history_cell::TurnTools>> {
+        self.turn_tools.as_ref().filter(|turn| {
+            self.preferences.collapse_turn_details
+                && (self.is_task_running() || self.pending_final)
+                && !turn.active()
+        })
+    }
+
     fn finish_turn_tools(&mut self) {
         if self.running_tools.is_empty()
             && !self.executing_tools.iter().any(|(_, cell)| {
@@ -436,12 +444,7 @@ impl ChatWidget {
             .map(|(_, cell)| cell.clone());
         let Some(cell) = cell else { return };
         cell.update(|cell| cell.execution_status(call_id, status, exit_code));
-        if status.is_terminal() {
-            self.executing_tools.retain(|(id, _)| id != call_id);
-            self.complete_settled_tool(cell);
-        } else if !self.executing_tools.iter().any(|(id, _)| id == call_id) {
-            self.executing_tools.push((call_id.to_string(), cell));
-        }
+        self.track_execution(call_id, cell);
         self.request_redraw();
     }
 
@@ -482,7 +485,16 @@ impl ChatWidget {
             display: None,
         });
         cell.update(|cell| cell.show(call_id, display));
-        self.complete_settled_tool(cell);
+        self.track_execution(call_id, cell);
+    }
+
+    fn track_execution(&mut self, call_id: &str, cell: Arc<LiveCell<ToolCallCell>>) {
+        if !cell.cell().call_running(call_id) {
+            self.executing_tools.retain(|(id, _)| id != call_id);
+            self.complete_settled_tool(cell);
+        } else if !self.executing_tools.iter().any(|(id, _)| id == call_id) {
+            self.executing_tools.push((call_id.to_string(), cell));
+        }
     }
 
     /// No further call joins this group.

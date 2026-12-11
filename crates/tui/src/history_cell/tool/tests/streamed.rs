@@ -173,3 +173,21 @@ fn a_yielded_command_keeps_its_stream_and_terminal_status_after_a_late_display()
         assert_eq!(cell.transcript_animation_tick(), None);
     }
 }
+
+#[test]
+fn a_foreground_result_settles_the_clock_and_bullet_even_without_a_terminal_notification() {
+    use ratatui::style::Color;
+    for (code, colour) in [(0, Color::Green), (7, Color::Red)] {
+        let mut cell = running("build");
+        cell.execution_status("call-1", AgentExecutionProgressStatus::Running, None);
+        cell.finish("call-1", command("build", "result", Some(code)));
+        let finished = cell.transcript_lines(80);
+        cell.started_ago("call-1", Duration::from_secs(12));
+        cell.execution_status("call-1", AgentExecutionProgressStatus::Running, None);
+        assert_eq!(cell.transcript_animation_tick(), None);
+        assert_eq!(cell.transcript_lines(80), finished);
+        let header = &cell.display_lines(80)[0];
+        assert_eq!(header.to_string(), "• Ran build");
+        assert_eq!(header.spans[0].style.fg, Some(colour));
+    }
+}
