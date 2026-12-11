@@ -18,7 +18,7 @@ Hosts can use the shared Rust client directly. The remote plugin additionally ex
 | `model`    | The model it serves; chosen from that provider's models                      |
 | `mode`     | `direct`, `socket`, `tunnel` or `relay`                                      |
 
-Every option is written under `[pluginOptions.remote]` and listed in the configuration reference (`/docs/config-reference#plugin-options`). The row reconnects after a drop until it stops; a prompt already queued is not replayed, since the receipt is not the turn's outcome.
+Every option is written under `[pluginOptions.remote]` and listed in the configuration reference (`/docs/config-reference#plugin-options`). An unset or blank `url` leaves the remote service available to the host without starting a reconnect worker. With a configured endpoint, the row reconnects after a drop until it stops; a prompt already queued is not replayed, since the receipt is not the turn's outcome.
 
 ## Access modes [#access-modes]
 

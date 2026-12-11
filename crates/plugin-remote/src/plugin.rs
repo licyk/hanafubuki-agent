@@ -36,7 +36,6 @@ pub fn remote_plugin(
         let decider = decider.clone();
         let answerer = answerer.clone();
         async move {
-            let delay = Duration::from_secs(options.reconnect_delay_seconds.max(1));
             let service = RemoteAgentService::new(
                 (*options).clone(),
                 decider,
@@ -56,38 +55,13 @@ pub fn remote_plugin(
                     crate::tool::RemoteAgentTool::new(provided).map_err(kardia_core::Error::new)?,
                 ))?;
             }
-            // The connection outlives a single request: the worker opens it,
-            // reconnects after a drop, and is cancelled when the row stops.
-            let connection = service.clone();
-            spawn_scoped_worker(&ctx, "remote-connection", move |cancellation| async move {
-                loop {
-                    // A connection that fails is logged once per attempt: a
-                    // silent retry loop looks exactly like a peer that never
-                    // answers, and the reason it failed is the only thing
-                    // that tells the two apart.
-                    match connection.connect().await {
-                        Ok(_) => {
-                            for (session, error) in connection.resume_driven().await {
-                                log::warn!("could not resume remote session {session}: {error}");
-                            }
-                        }
-                        Err(error) => log::warn!("the remote row could not connect: {error}"),
-                    }
-                    // The read loop owns the socket from here; this worker
-                    // only retries until a connection stands and again after
-                    // one is lost.
-                    while connection.connected().is_some() {
-                        if cancellation.is_cancelled() {
-                            return;
-                        }
-                        tokio::time::sleep(delay).await;
-                    }
-                    if cancellation.is_cancelled() {
-                        return;
-                    }
-                    tokio::time::sleep(delay).await;
-                }
-            })?;
+            if options.has_endpoint() {
+                let connection = service.clone();
+                let delay = Duration::from_secs(options.reconnect_delay_seconds.max(1));
+                spawn_scoped_worker(&ctx, "remote-connection", move |cancellation| {
+                    keep_connected(connection, delay, cancellation)
+                })?;
+            }
             let _ = ctx.defer("remote connection", Disposer::new(move || service.stop()));
             Ok(())
         }
@@ -101,6 +75,34 @@ pub fn remote_plugin(
             // that does not expose one simply never asks for it.
             .with(ToolRegistry::NAME),
     )
+}
+
+async fn keep_connected(
+    connection: RemoteAgentService,
+    delay: Duration,
+    cancellation: CancellationToken,
+) {
+    loop {
+        match connection.connect().await {
+            Ok(_) => {
+                for (session, error) in connection.resume_driven().await {
+                    log::warn!("could not resume remote session {session}: {error}");
+                }
+            }
+            Err(error) => log::warn!("the remote row could not connect: {error}"),
+        }
+        // The read loop owns the socket. Retry after it drops.
+        while connection.connected().is_some() {
+            if cancellation.is_cancelled() {
+                return;
+            }
+            tokio::time::sleep(delay).await;
+        }
+        if cancellation.is_cancelled() {
+            return;
+        }
+        tokio::time::sleep(delay).await;
+    }
 }
 
 /// The `remote` row that grants no approval and dismisses every question.

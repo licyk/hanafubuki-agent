@@ -18,7 +18,7 @@ icon: Radio
 | `model`    | 它使用的模型；从该提供商的模型里选                           |
 | `mode`     | `direct`、`socket`、`tunnel` 或 `relay`                      |
 
-每个选项都写在 `[pluginOptions.remote]` 下，并记录在配置参考里（[插件选项](/docs/config-reference#plugin-options)）。这一行在断开后重连，直到它停止；已经排队的提示不会重放，因为回执不是回合的结果。
+每个选项都写在 `[pluginOptions.remote]` 下，并记录在配置参考里（[插件选项](/docs/config-reference#plugin-options)）。`url` 未设置或仅含空白字符时，宿主仍可访问远程服务，插件不会启动后台重连任务。配置端点后，插件在断开后重连，直到它停止；已经排队的提示不会重放，因为回执不是回合的结果。
 
 ## 可达方式 [#access-modes]
 

@@ -169,7 +169,7 @@ impl RemoteAgentService {
     /// The endpoint to dial, and the tunnel lease it is dialled through. The
     /// three modes differ only here: everything after this is one connection.
     async fn endpoint(&self) -> Result<(String, Option<TunnelLease>), String> {
-        if self.config.url.trim().is_empty() {
+        if !self.config.has_endpoint() {
             return Err("the remote url is not configured".to_string());
         }
         if self.config.mode != RemoteMode::Tunnel {

@@ -190,6 +190,11 @@ impl Default for RemoteConfig {
 }
 
 impl RemoteConfig {
+    /// Whether the configuration names a peer to connect to.
+    pub fn has_endpoint(&self) -> bool {
+        !self.url.trim().is_empty()
+    }
+
     /// Reuse credentials and SSH settings only for the endpoint the user configured.
     /// An explicit launch with no saved endpoint may use the environment bearer token.
     pub fn for_endpoint(&self, url: &str, launch: bool) -> Self {
