@@ -190,6 +190,10 @@ impl AgentsCenter {
         self.marks = marks;
     }
 
+    pub(crate) fn set_grouping(&mut self, grouping: AgentAgentsGrouping) {
+        self.grouping = grouping;
+    }
+
     /// Whether a key types text here (a search or a rename), so that no
     /// chord waits on it.
     pub(crate) fn takes_text(&self) -> bool {

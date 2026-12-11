@@ -106,6 +106,19 @@ fn left_on_an_empty_composer_opens_the_command_center_in_both_presentations() {
 }
 
 #[test]
+fn an_open_command_center_adopts_the_grouping_returned_by_a_save() {
+    let mut harness = Harness::start(Vec::new());
+    harness.open_agents();
+    harness.pump_until_screen_shows("Group: Project");
+    let mut preferences = harness.app.chat_widget.preferences().clone();
+    preferences.agents_grouping = hanafubuki_agent_settings_types::AgentAgentsGrouping::Directory;
+    harness
+        .app
+        .tui_settings_written(String::new(), Ok(preferences), false);
+    harness.pump_until_screen_shows("Group: Directory");
+}
+
+#[test]
 fn the_command_center_lists_root_sessions_and_acts_on_them() {
     let mut harness = Harness::start(vec![
         assistant_events("Hi."),

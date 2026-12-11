@@ -282,6 +282,9 @@ impl Workspace {
         &mut self,
         preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,
     ) {
+        if let Some(center) = &mut self.agents {
+            center.set_grouping(preferences.agents_grouping);
+        }
         for parked in self
             .second
             .iter_mut()
@@ -295,6 +298,7 @@ impl Workspace {
                     .tail
                     .regroup(&mut parked.transcript_cells, preferences.group_tool_calls);
             }
+            updated.agents_grouping = preferences.agents_grouping;
             updated.composer_stars = preferences.composer_stars;
             updated.group_tool_calls = preferences.group_tool_calls;
             updated.collapse_turn_details = preferences.collapse_turn_details;

@@ -787,7 +787,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     first.wait_for("Done.");
     assert!(host.model.requests()[0].path.starts_with(provider));
     first.submit("/config network");
-    first.wait_for("Proxy mode");
+    first.wait_for("› Proxy mode");
     first.send("\r");
     first.wait_for("2. Manual proxy");
     let row = first
@@ -801,11 +801,13 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     }
     first.wait_for("enter save");
     first.send("\x1b");
-    first.wait_for("› Manual proxy address");
+    first.wait_for("esc close");
     assert!(!std::fs::read_to_string(host.home().join("config.toml"))
         .unwrap()
         .contains("proxyMode"));
-    first.send("\x1b[A\r");
+    first.send("\x1b[A");
+    first.wait_for("› Proxy mode");
+    first.send("\r");
     first.wait_for("2. Manual proxy");
     first.send("2");
     first.wait_for("enter save");
