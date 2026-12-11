@@ -282,9 +282,6 @@ impl Workspace {
         &mut self,
         preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,
     ) {
-        if let Some(center) = &mut self.agents {
-            center.set_grouping(preferences.agents_grouping);
-        }
         for parked in self
             .second
             .iter_mut()

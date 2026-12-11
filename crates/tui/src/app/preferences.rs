@@ -318,6 +318,9 @@ impl App {
                 overlay.regroup(preferences.group_tool_calls);
             }
         }
+        if let Some(center) = self.workspace.agents_mut() {
+            center.set_grouping(preferences.agents_grouping);
+        }
         self.workspace.apply_display_preferences(&preferences);
         self.chat_widget.set_preferences(preferences);
         warnings
