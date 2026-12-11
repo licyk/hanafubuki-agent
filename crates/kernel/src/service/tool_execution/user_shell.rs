@@ -221,7 +221,7 @@ impl AgentService {
 }
 
 /// The kernel's call id of the command of turn `turn_id`.
-fn user_shell_call_id(turn_id: AgentTurnId) -> String {
+pub(in crate::service) fn user_shell_call_id(turn_id: AgentTurnId) -> String {
     format!("{USER_SHELL_CALL_PREFIX}{turn_id}")
 }
 

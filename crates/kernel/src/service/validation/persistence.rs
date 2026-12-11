@@ -235,7 +235,7 @@ pub(in crate::service) fn validate_permission_review_state(
 
 pub(in crate::service) fn validate_persisted_message_state(
     runtime: &PersistedAgentRuntimeState,
-    history: &[ConversationItem],
+    history: &[AgentHistoryItem],
     store: &dyn crate::AgentHistoryStore,
 ) -> Result<(), AgentError> {
     let session_id = runtime.id;
@@ -243,7 +243,7 @@ pub(in crate::service) fn validate_persisted_message_state(
     let mut message_ids = HashSet::new();
     let mut maximum_message_id = 0u64;
     for item in history {
-        if let ConversationItem::AssistantMessage { message_id, .. } = item {
+        if let ConversationItem::AssistantMessage { message_id, .. } = &item.content {
             if !message_ids.insert(*message_id) {
                 return Err(AgentError::Persistence(format!(
                     "Agent session {} contains duplicate assistant message id {}",
@@ -290,70 +290,71 @@ pub(in crate::service) fn validate_persisted_message_state(
             session_id
         )));
     }
-    match (turn.phase, turn.final_answer_message_id) {
-        (AgentTurnPhase::Completed, Some(final_id)) => {
-            let is_final = |item: &ConversationItem| {
-                matches!(item,
-                    ConversationItem::AssistantMessage {
-                        message_id, phase: None | Some(AgentMessagePhase::FinalAnswer), ..
-                    } if *message_id == final_id
-                )
-            };
-            let start = history.iter().rposition(|item| {
-                matches!(item,
-                ConversationItem::TurnStart { turn_id } if *turn_id == turn.id)
-            });
-            if start.is_some_and(|i| history[i..].iter().any(is_final)) {
+    if turn.phase != AgentTurnPhase::Completed {
+        return if turn.final_answer_message_id.is_some() {
+            Err(AgentError::Persistence(format!(
+                "Agent session {session_id} has a final answer reference on a non-completed turn"
+            )))
+        } else {
+            Ok(())
+        };
+    }
+    let shell_call = turn
+        .final_answer_message_id
+        .is_none()
+        .then(|| crate::service::tool_execution::user_shell_call_id(turn.id));
+    let completes_turn = |item: &AgentHistoryItem| {
+        if item.source_session_id != session_id || item.turn_id != Some(turn.id) {
+            return false;
+        }
+        match &item.content {
+            ConversationItem::AssistantMessage {
+                message_id,
+                phase: None | Some(AgentMessagePhase::FinalAnswer),
+                ..
+            } => turn.final_answer_message_id == Some(*message_id),
+            ConversationItem::UserShellCommand { call_id, .. } => {
+                turn.sampling_step == 0 && shell_call.as_ref() == Some(call_id)
+            }
+            _ => false,
+        }
+    };
+    if history.iter().any(completes_turn) {
+        return Ok(());
+    }
+    // Compaction may remove the shell command or final answer from the model window.
+    if matches!(
+        runtime.model_context_boundary,
+        crate::AgentModelContextBoundary::Compacted { .. }
+    ) && turn
+        .final_answer_message_id
+        .is_none_or(|id| id.value() < next_message_id)
+    {
+        let mut cursor = None;
+        loop {
+            let page = store
+                .list_turn_items_page(crate::AgentTurnPageRequest {
+                    session_id,
+                    turn_id: turn.id,
+                    page_size: crate::AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
+                    direction: crate::AgentHistorySortDirection::Descending,
+                    through_revision: Some(runtime.revision),
+                    cursor,
+                })
+                .map_err(history_store_error)?;
+            if page.items.iter().any(completes_turn) {
                 return Ok(());
             }
-            // Compaction may have replaced the turn boundary or the answer in model context.
-            // The canonical transcript still owns the original turn and message IDs.
-            if matches!(
-                runtime.model_context_boundary,
-                crate::AgentModelContextBoundary::Compacted { .. }
-            ) && final_id.value() < next_message_id
-            {
-                let mut cursor = None;
-                loop {
-                    let page = store
-                        .list_turn_items_page(crate::AgentTurnPageRequest {
-                            session_id,
-                            turn_id: turn.id,
-                            page_size: crate::AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
-                            direction: crate::AgentHistorySortDirection::Descending,
-                            through_revision: Some(runtime.revision),
-                            cursor,
-                        })
-                        .map_err(history_store_error)?;
-                    if page.items.iter().any(|item| is_final(&item.content)) {
-                        return Ok(());
-                    }
-                    cursor = page.older_cursor;
-                    if cursor.is_none() {
-                        break;
-                    }
-                }
+            cursor = page.older_cursor;
+            if cursor.is_none() {
+                break;
             }
-            return Err(AgentError::Persistence(format!(
-                "Agent session {} has a dangling final answer message id {}",
-                session_id, final_id
-            )));
         }
-        (AgentTurnPhase::Completed, None) => {
-            return Err(AgentError::Persistence(format!(
-                "Agent session {} completed without a final answer message id",
-                session_id
-            )));
-        }
-        (_, Some(_)) => {
-            return Err(AgentError::Persistence(format!(
-                "Agent session {} has a final answer reference on a non-completed turn",
-                session_id
-            )));
-        }
-        (_, None) => {}
     }
-    Ok(())
+    Err(AgentError::Persistence(match turn.final_answer_message_id {
+        Some(id) => format!("Agent session {session_id} has a dangling final answer message id {id}"),
+        None => format!("Agent session {session_id} completed without a final answer message id or standalone shell command"),
+    }))
 }
 
 pub(super) fn validate_turn_boundaries(history: &[ConversationItem]) -> Result<(), AgentError> {
