@@ -396,7 +396,14 @@ impl App {
             self.app_event_tx.send(crate::app_event::AppEvent::Redraw);
         }
         sidebar.pointer = Some(pos);
-        let hit = (self.workspace.layout.is_some() || !sidebar.strip.is_empty())
+        let hit = (sidebar.close.is_some()
+            || sidebar.strip.iter().any(|(_, area)| area.contains(pos))
+            || self
+                .workspace
+                .layout
+                .as_ref()
+                .and_then(|l| l.panel)
+                .is_some_and(|area| area.contains(pos)))
             && !self.workspace.dragging;
         match mouse.kind {
             MouseEventKind::Down(button) => {

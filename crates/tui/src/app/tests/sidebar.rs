@@ -11,11 +11,7 @@ impl Harness {
         self.pump_until("the sidebar to reach its full width", |h| {
             h.app.workspace.last_layout().is_some_and(|layout| {
                 layout.strip.is_some()
-                    && layout.divider
-                        == h.app
-                            .workspace
-                            .pane_layout(layout.screen, false, 1.0)
-                            .divider
+                    && layout.strip == h.app.workspace.pane_layout(layout.screen, false, 1.0).strip
             })
         });
     }
@@ -302,4 +298,30 @@ fn chooser_shows_the_last_own_prompt_of_a_live_and_then_closed_saved_chat() {
         "{chooser}"
     );
     assert!(!chooser.contains("Parent-only prompt"), "{chooser}");
+}
+
+#[test]
+fn a_narrow_sidebar_slides_to_full_width_and_preserves_its_closing_frame() {
+    let mut h = Harness::owned(Vec::new());
+    for width in [80, 99, 100] {
+        h.tui.terminal.backend_mut().resize(width, 24);
+        h.type_and_submit("/sidebar");
+        h.settle_sidebar();
+        let layout = h.app.workspace.last_layout().unwrap();
+        let strip = layout.strip.unwrap();
+        assert_eq!(strip.right(), width);
+        if width < 100 {
+            assert_eq!(strip.width, width);
+            let halfway = h.app.workspace.pane_layout(layout.screen, false, 0.5);
+            assert_eq!(halfway.strip.unwrap().x, width / 2);
+            assert!(halfway.divider.is_none());
+        } else {
+            assert!(layout.divider.is_some());
+        }
+        h.key(KeyCode::Esc);
+        assert!(h.app.workspace.closing_pane.is_some());
+        h.pump_until("the last closing frame", |h| {
+            h.app.workspace.closing_pane.is_none()
+        });
+    }
 }
