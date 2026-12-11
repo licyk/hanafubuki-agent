@@ -209,15 +209,15 @@ WITH RECURSIVE ids(value) AS (
 )
 INSERT INTO agent_sessions(
     session_id, rollout_path, created_at, updated_at, lifecycle, generation, revision,
-    model, mode, title, recovery_needed, runtime_json, summary_json
+    checkpoint_revision, model, mode, title, recovery_needed, runtime_json, summary_json
 )
 SELECT value, printf('/tmp/scale-%d.jsonl', value), '1', printf('%020d', value),
-       'available', 0, 0, 'fixture', '"default"', 'fixture', 0,
+       'available', 0, 0, 0, 'fixture', '"default"', 'fixture', 0,
        (SELECT runtime_json FROM agent_sessions WHERE session_id = 1),
        (SELECT summary_json FROM agent_sessions WHERE session_id = 1)
 FROM ids;
 WITH RECURSIVE items(value) AS (
-    SELECT 2 UNION ALL SELECT value + 1 FROM items WHERE value <= 1000000
+    SELECT 2 UNION ALL SELECT value + 1 FROM items WHERE value < 1000000
 )
 INSERT INTO agent_history_items(
     session_id, item_id, first_record_ordinal, first_item_order, item_revision,
