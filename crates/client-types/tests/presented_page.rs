@@ -22,7 +22,22 @@ fn released_and_future_entries_keep_the_page_readable() {
     assert!(
         matches!(&page.items[4], AgentTranscriptEntry::Assistant { text, turn: Some((7,4)), .. } if text == "new reply")
     );
-    assert!(!format!("{:?}", page.items[2]).contains("unrecognized body"));
+    assert!(matches!(
+        page.items[1],
+        AgentTranscriptEntry::FinalAnswer {
+            message_id: None,
+            ..
+        }
+    ));
+    assert!(
+        matches!(&page.items[2], AgentTranscriptEntry::Unavailable {position:3,kind} if kind=="unknown")
+    );
+    assert!(
+        matches!(&page.items[3], AgentTranscriptEntry::Unavailable {position:4,kind} if kind=="reasoning")
+    );
+    assert!(!serde_json::to_string(&page)
+        .unwrap()
+        .contains("unrecognized body"));
 }
 
 #[test]

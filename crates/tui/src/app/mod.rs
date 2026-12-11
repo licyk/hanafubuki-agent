@@ -382,6 +382,7 @@ impl App {
             self.file_search.clear();
         }
         if let TurnUpdate::SessionOpened(opened) = &update {
+            self.deferred_history_lines.clear();
             self.file_search.clear();
             self.transcript_cells.clear();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());

@@ -81,10 +81,13 @@ impl PresentationBackend for Remote {
     ) -> BackendFuture<'_, AgentPresentedPage> {
         Box::pin(async move {
             request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
-            let mut page: AgentPresentedPage = self
+            let wire: serde_json::Value = self
                 .service
                 .request(method::METHOD_HISTORY_PRESENTED_PAGE, &request)
                 .await?;
+            let mut page: AgentPresentedPage = serde_json::from_value(wire).map_err(|_| {
+                "invalid history/presented-page result: expected items, olderCursor and throughRevision".to_owned()
+            })?;
             for entry in &mut page.items {
                 use hanafubuki_agent_client_types::AgentTranscriptEntry;
                 let source = match entry {

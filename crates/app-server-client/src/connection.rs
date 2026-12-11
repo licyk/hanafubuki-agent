@@ -297,6 +297,7 @@ async fn initialize(
         ));
     }
     Ok(ServerInfo {
+        rich_history: initialized.rich_history,
         extensions: initialized.extensions,
         instance: initialized.instance,
         platform: initialized.platform,

@@ -88,7 +88,7 @@ pub enum AgentTranscriptEntry {
         turn: u64,
     },
     /// Local placeholder for an unsupported or malformed presentation entry.
-    #[serde(skip)]
+    #[serde(skip_deserializing)]
     Unavailable {
         position: usize,
         kind: String,
@@ -152,29 +152,40 @@ fn read_entries<'de, D: serde::Deserializer<'de>>(
         .into_iter()
         .enumerate()
         .map(|(index, mut entry)| {
-            let kind = match entry.get("type").and_then(Value::as_str) {
-                Some("assistant") if entry["value"].is_string() => {
-                    if let Value::String(text) = entry["value"].take() {
-                        return AgentTranscriptEntry::Assistant {
-                            text,
-                            turn: None,
-                            message_id: None,
-                            phase: None,
-                        };
-                    }
-                    "assistant"
+            if entry["type"] == "assistant" {
+                if let Some(Value::String(text)) = entry
+                    .get_mut("value")
+                    .filter(|value| value.is_string())
+                    .map(Value::take)
+                {
+                    return AgentTranscriptEntry::Assistant {
+                        text,
+                        turn: None,
+                        message_id: None,
+                        phase: None,
+                    };
                 }
-                Some(
-                    kind @ ("assistant" | "finalAnswer" | "user" | "reasoning" | "turnTiming"
-                    | "plan" | "tool" | "userShellCommand" | "backgroundUpdates"
-                    | "permissionReview" | "compacted"),
-                ) => kind,
-                _ => "unknown",
             }
-            .to_owned();
+            // Report only a known tag. Unknown tag strings and serde errors can contain private text.
+            let kind = [
+                "assistant",
+                "finalAnswer",
+                "user",
+                "reasoning",
+                "turnTiming",
+                "plan",
+                "tool",
+                "userShellCommand",
+                "backgroundUpdates",
+                "permissionReview",
+                "compacted",
+            ]
+            .into_iter()
+            .find(|tag| Some(*tag) == entry["type"].as_str())
+            .unwrap_or("unknown");
             serde_json::from_value(entry).unwrap_or_else(|_| AgentTranscriptEntry::Unavailable {
                 position: index + 1,
-                kind,
+                kind: kind.to_owned(),
             })
         })
         .collect())

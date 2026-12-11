@@ -147,8 +147,12 @@ async fn resume_inherited_checkpoint_after_parent_advances() {
         .compact_session(root, before.generation, before.revision)
         .await
         .unwrap();
+    let before = service.snapshot(root).unwrap();
+    service
+        .archive_session(root, before.generation, before.revision)
+        .unwrap();
     shutdown_service(service).await;
-    let restarted = reopen_service(config, test_host(&paths), &paths);
+    let restarted = reopen_service(config.clone(), test_host(&paths), &paths);
     for id in [child.id, grandchild.id] {
         assert!(restarted.resume_session(id).unwrap());
         assert_eq!(
@@ -156,6 +160,23 @@ async fn resume_inherited_checkpoint_after_parent_advances() {
             child.context_window
         );
     }
+    let before = restarted.snapshot(child.id).unwrap();
+    restarted
+        .restore_session(child.id, before.generation, before.revision)
+        .unwrap();
+    let before = restarted.snapshot(child.id).unwrap();
+    restarted
+        .compact_session(child.id, before.generation, before.revision)
+        .await
+        .unwrap();
+    let new_window = restarted.snapshot(child.id).unwrap().context_window;
+    shutdown_service(restarted).await;
+    let restarted = reopen_service(config, test_host(&paths), &paths);
+    assert!(restarted.resume_session(child.id).unwrap());
+    assert_eq!(
+        restarted.snapshot(child.id).unwrap().context_window,
+        new_window
+    );
     shutdown_service(restarted).await;
     let _ = std::fs::remove_dir_all(&paths.app_data_dir);
 }

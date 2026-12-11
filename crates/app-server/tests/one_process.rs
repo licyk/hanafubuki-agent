@@ -413,6 +413,22 @@ async fn a_restarted_server_resumes_the_sessions_of_the_process_before_it() {
     );
     assert_eq!(resumed["snapshot"]["model"], "fixture-model", "{resumed}");
 
+    let classic = client
+        .call(
+            method::METHOD_HISTORY_PRESENTED_PAGE,
+            serde_json::json!({
+                "sessionId": created.session_id, "direction":"descending", "pageSize":200
+            }),
+        )
+        .await
+        .unwrap();
+    let entries = classic["items"].as_array().unwrap();
+    assert!(entries
+        .iter()
+        .any(|item| item["type"] == "assistant" && item["value"] == "Before the restart."));
+    assert!(entries.iter().all(|item| item["type"] != "turnTiming"
+        && (item["type"] != "finalAnswer" || item["value"].get("messageId").is_none())));
+
     // And it continues to work: a turn on the resumed session runs here.
     client
         .call(

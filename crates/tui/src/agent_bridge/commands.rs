@@ -133,15 +133,15 @@ impl AgentBridge {
                 })
             }
             AgentCommand::Resume(session_id) => {
-                self.pending_title = None;
                 // The session's tools work where it worked: the working
                 // directory follows the session, as Codex's resume does,
                 // unless the person said otherwise. Inside a run the
                 // prompt cannot take the screen: an unset setting keeps the
                 // current directory, and `/cd` moves.
                 let move_to = self.resume_cwd() == Some(AgentResumeCwd::Session);
-                self.enter_session_workspace(session_id, move_to)?;
                 let opened = self.open(session_id)?;
+                self.enter_session_workspace(session_id, move_to)?;
+                self.pending_title = None;
                 return Ok(self.reply(AgentReply::SessionOpened(opened)));
             }
             AgentCommand::Compact => {
