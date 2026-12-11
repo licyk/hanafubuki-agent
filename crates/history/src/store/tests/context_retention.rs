@@ -73,6 +73,15 @@ fn compaction_boundary_changes_model_context_without_removing_display_history() 
         .lookup_head_base(session_id, compacted.revision)
         .unwrap();
     let child = store.allocate_session_id().unwrap();
+    let mut after_failed_compaction = compacted.clone();
+    after_failed_compaction.id = child;
+    after_failed_compaction.history_base = Some(base);
+    after_failed_compaction.revision = AgentRevision::new(12);
+    after_failed_compaction.compaction.as_mut().unwrap().status = AgentCompactionStatus::Failed;
+    assert_eq!(
+        after_failed_compaction.inherited_checkpoint_base(),
+        Some(base)
+    );
     assert_eq!(
         store
             .fork_checkpoint_revision(child, base, &compacted.model_context_boundary)

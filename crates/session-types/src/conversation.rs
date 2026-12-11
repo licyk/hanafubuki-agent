@@ -245,6 +245,24 @@ pub struct PersistedAgentRuntimeState {
     pub updated_at: u128,
 }
 
+impl PersistedAgentRuntimeState {
+    /// The first replacement item is allocated by the session installing the
+    /// window. A later unsuccessful compaction leaves that window in place.
+    pub fn inherited_checkpoint_base(&self) -> Option<AgentHistoryBase> {
+        let base = self.history_base?;
+        let AgentModelContextBoundary::Compacted { checkpoint } = &self.model_context_boundary
+        else {
+            return None;
+        };
+        (self.compaction.is_none()
+            || checkpoint
+                .replacement_history
+                .first()
+                .is_some_and(|item| item.source_session_id != self.id))
+        .then_some(base)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHistoryBase {

@@ -14,14 +14,9 @@ impl FileAgentHistoryStore {
             if &parent.model_context_boundary != boundary {
                 return Ok(None);
             }
-            if let Some(ancestor) = parent.history_base {
-                if parent.compaction.is_none()
-                    || matches!(boundary, AgentModelContextBoundary::Compacted { checkpoint }
-                    if checkpoint.snapshot.source_revision.value() > parent.revision.value())
-                {
-                    base = ancestor;
-                    continue;
-                }
+            if let Some(ancestor) = parent.inherited_checkpoint_base() {
+                base = ancestor;
+                continue;
             }
             return Ok(Some(parent.revision));
         }

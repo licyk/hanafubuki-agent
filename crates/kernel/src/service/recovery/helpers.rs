@@ -23,26 +23,19 @@ impl AgentService {
         validate_persisted_message_state(runtime, model_context, &self.inner.history_store)?;
         validate_persisted_usage(runtime.usage, &runtime.config)?;
         validate_persisted_compaction(runtime.compaction.as_ref(), runtime.revision)?;
-        let mut revision = runtime.revision;
-        if let (Some(base), AgentModelContextBoundary::Compacted { checkpoint }) =
-            (runtime.history_base, &runtime.model_context_boundary)
-        {
-            if runtime.compaction.is_none()
-                || checkpoint.snapshot.source_revision.value() > revision.value()
-            {
-                revision = self
-                    .inner
-                    .history_store
-                    .fork_checkpoint_revision(runtime.id, base, &runtime.model_context_boundary)
-                    .map_err(history_store_error)?
-                    .ok_or_else(|| {
-                        AgentError::Persistence(
-                            "the inherited compaction checkpoint does not match its fork base"
-                                .into(),
-                        )
-                    })?;
-            }
-        }
+        let revision = match runtime.inherited_checkpoint_base() {
+            Some(base) => self
+                .inner
+                .history_store
+                .fork_checkpoint_revision(runtime.id, base, &runtime.model_context_boundary)
+                .map_err(history_store_error)?
+                .ok_or_else(|| {
+                    AgentError::Persistence(
+                        "the inherited compaction checkpoint does not match its fork base".into(),
+                    )
+                })?,
+            None => runtime.revision,
+        };
         validate_context_window_checkpoint(
             runtime.context_window,
             runtime.compaction.as_ref(),
