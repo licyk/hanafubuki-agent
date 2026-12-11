@@ -2,6 +2,11 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
 use ratatui::style::Color;
+
+fn quote_color() -> Option<Color> {
+    crate::render::highlight::foreground_for_scopes(&["markup.quote.markdown"])
+        .or(Some(Color::Green))
+}
 use ratatui::text::Line;
 
 use super::MarkdownStreamCollector;
@@ -67,20 +72,20 @@ fn finalize_commits_partial_line() {
 }
 
 #[test]
-fn e2e_stream_blockquote_simple_is_green() {
+fn e2e_stream_blockquote_simple_uses_the_quote_color() {
     let out = simulate_stream_markdown_for_tests(&["> Hello\n"], true);
     assert_eq!(out.len(), 1);
     let l = &out[0];
     assert_eq!(
         l.style.fg,
-        Some(Color::Green),
-        "expected blockquote line fg green, got {:?}",
+        quote_color(),
+        "expected blockquote the quote foreground, got {:?}",
         l.style.fg
     );
 }
 
 #[test]
-fn e2e_stream_blockquote_nested_is_green() {
+fn e2e_stream_blockquote_nested_uses_the_quote_color() {
     let out = simulate_stream_markdown_for_tests(&["> Level 1\n>> Level 2\n"], true);
     // Filter out any blank lines that may be inserted at paragraph starts.
     let non_blank: Vec<_> = out
@@ -98,16 +103,16 @@ fn e2e_stream_blockquote_nested_is_green() {
         })
         .collect();
     assert_eq!(non_blank.len(), 2);
-    assert_eq!(non_blank[0].style.fg, Some(Color::Green));
-    assert_eq!(non_blank[1].style.fg, Some(Color::Green));
+    assert_eq!(non_blank[0].style.fg, quote_color());
+    assert_eq!(non_blank[1].style.fg, quote_color());
 }
 
 #[test]
-fn e2e_stream_blockquote_with_list_items_is_green() {
+fn e2e_stream_blockquote_with_list_items_uses_the_quote_color() {
     let out = simulate_stream_markdown_for_tests(&["> - item 1\n> - item 2\n"], true);
     assert_eq!(out.len(), 2);
-    assert_eq!(out[0].style.fg, Some(Color::Green));
-    assert_eq!(out[1].style.fg, Some(Color::Green));
+    assert_eq!(out[0].style.fg, quote_color());
+    assert_eq!(out[1].style.fg, quote_color());
 }
 
 #[test]
@@ -142,7 +147,7 @@ fn e2e_stream_nested_mixed_lists_ordered_marker_is_light_blue() {
 }
 
 #[test]
-fn e2e_stream_blockquote_wrap_preserves_green_style() {
+fn e2e_stream_blockquote_wrap_preserves_quote_style() {
     let long = "> This is a very long quoted line that should wrap across multiple columns to verify style preservation.";
     let out = simulate_stream_markdown_for_tests(&[long, "\n"], true);
     // Wrap to a narrow width to force multiple output lines.
@@ -167,8 +172,8 @@ fn e2e_stream_blockquote_wrap_preserves_green_style() {
     for (i, l) in non_blank.iter().enumerate() {
         assert_eq!(
             l.spans[0].style.fg,
-            Some(Color::Green),
-            "wrapped line {} should preserve green style, got {:?}",
+            quote_color(),
+            "wrapped line {} should preserve quote style, got {:?}",
             i,
             l.spans[0].style.fg
         );

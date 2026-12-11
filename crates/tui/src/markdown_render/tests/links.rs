@@ -3,8 +3,9 @@
 //! Web links keep their destination after a link-styled label; local file
 //! links show their target, relative to the session's directory.
 
+use super::super::MarkdownStyles;
 use insta::assert_snapshot;
-use ratatui::style::Stylize;
+use ratatui::style::{Styled, Stylize};
 use ratatui::text::{Line, Text};
 
 use super::plain_lines;
@@ -21,20 +22,27 @@ fn web_link_labels_use_link_style_and_preserve_inline_formatting() {
     for (label, expected_label) in [
         (
             "plain",
-            "plain".fg(crate::style::accent_color()).underlined(),
+            "plain"
+                .set_style(MarkdownStyles::default().link)
+                .underlined(),
         ),
         (
             "`code`",
-            "code".fg(crate::style::accent_color()).underlined(),
+            "code"
+                .set_style(MarkdownStyles::default().link)
+                .underlined(),
         ),
         (
             "**bold**",
-            "bold".fg(crate::style::accent_color()).bold().underlined(),
+            "bold"
+                .set_style(MarkdownStyles::default().link)
+                .bold()
+                .underlined(),
         ),
         (
             "*italic*",
             "italic"
-                .fg(crate::style::accent_color())
+                .set_style(MarkdownStyles::default().link)
                 .italic()
                 .underlined(),
         ),
@@ -47,11 +55,11 @@ fn web_link_labels_use_link_style_and_preserve_inline_formatting() {
             expected_label,
             " (".into(),
             "https://example.com"
-                .fg(crate::style::accent_color())
+                .set_style(MarkdownStyles::default().link)
                 .underlined(),
             ")".into(),
             " after ".into(),
-            "code".cyan(),
+            "code".set_style(MarkdownStyles::default().code),
         ]));
         assert_eq!(text, expected, "label: {label}");
     }
@@ -77,9 +85,13 @@ fn web_link_labels_keep_link_style_in_wrapped_prose_and_tables() {
             assert_eq!(
                 labels,
                 vec![
-                    "plain".fg(crate::style::accent_color()).underlined(),
-                    "code".fg(crate::style::accent_color()).underlined(),
-                    "<b>".fg(crate::style::accent_color()).underlined()
+                    "plain"
+                        .set_style(MarkdownStyles::default().link)
+                        .underlined(),
+                    "code"
+                        .set_style(MarkdownStyles::default().link)
+                        .underlined(),
+                    "<b>".set_style(MarkdownStyles::default().link).underlined()
                 ],
                 "{markdown} at {width}"
             );
@@ -96,7 +108,7 @@ fn non_web_links_keep_a_plain_label() {
             "mail".into(),
             " (".into(),
             "mailto:test@example.com"
-                .fg(crate::style::accent_color())
+                .set_style(MarkdownStyles::default().link)
                 .underlined(),
             ")".into(),
         ]))
@@ -112,7 +124,7 @@ fn file_link_preserves_label_and_decodes_fallback_destination() {
     let expected = Text::from(Line::from_iter([
         "/Users/example/code/codex/codex-rs/tui/src/My%20File.rs".into(),
         " (".into(),
-        "codex-rs/tui/src/My File.rs".cyan(),
+        "codex-rs/tui/src/My File.rs".set_style(MarkdownStyles::default().code),
         ")".into(),
     ]));
     assert_eq!(text, expected);
@@ -126,11 +138,11 @@ fn file_link_keeps_descriptive_label_and_target() {
     );
     let expected = Text::from(Line::from_iter([
         "Your ".into(),
-        "codex".cyan(),
+        "codex".set_style(MarkdownStyles::default().code),
         " launcher ".into(),
         "automatically adds those overrides".into(),
         " (".into(),
-        "project/dotslash-gen/bin/codex:1105".cyan(),
+        "project/dotslash-gen/bin/codex:1105".set_style(MarkdownStyles::default().code),
         ")".into(),
         ", even though you did not specify any.".into(),
     ]));
@@ -195,7 +207,7 @@ fn file_link_decodes_percent_encoded_bare_path_destination() {
     let expected = Text::from(Line::from_iter([
         "open Example Folder/Résumé/report.md".into(),
         " (".into(),
-        "Example Folder/Résumé/report.md".cyan(),
+        "Example Folder/Résumé/report.md".set_style(MarkdownStyles::default().code),
         ")".into(),
     ]));
     assert_eq!(text, expected);
@@ -222,7 +234,7 @@ fn file_link_keeps_unrelated_relative_label_with_matching_suffix() {
     let expected = Text::from(Line::from_iter([
         "other/src/lib.rs".into(),
         " (".into(),
-        "src/lib.rs".cyan(),
+        "src/lib.rs".set_style(MarkdownStyles::default().code),
         ")".into(),
     ]));
     assert_eq!(text, expected);
@@ -287,13 +299,13 @@ fn multiline_file_link_label_after_styled_prefix_does_not_panic() {
         "/Users/example/code/codex",
     );
     let expected = Text::from(Line::from_iter([
-        "bold".bold(),
+        "bold".set_style(MarkdownStyles::default().strong),
         " plain ".into(),
         "foo".into(),
         " ".into(),
         "bar".into(),
         " (".into(),
-        "codex-rs/tui/src/markdown_render.rs:74:3".cyan(),
+        "codex-rs/tui/src/markdown_render.rs:74:3".set_style(MarkdownStyles::default().code),
         ")".into(),
     ]));
     assert_eq!(text, expected);

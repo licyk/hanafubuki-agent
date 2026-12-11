@@ -1,7 +1,8 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-use ratatui::style::Stylize;
+use super::super::MarkdownStyles;
+use ratatui::style::{Styled, Stylize};
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::text::Text;
@@ -11,7 +12,9 @@ use crate::markdown_render::render_markdown_text;
 #[test]
 fn blockquote_single() {
     let text = render_markdown_text("> Blockquote");
-    let expected = Text::from(Line::from_iter(["> ", "Blockquote"]).green());
+    let expected = Text::from(
+        Line::from_iter(["> ", "Blockquote"]).set_style(MarkdownStyles::default().blockquote),
+    );
     assert_eq!(text, expected);
 }
 
@@ -42,9 +45,9 @@ fn blockquote_soft_break() {
 fn blockquote_multiple_with_break() {
     let text = render_markdown_text("> Blockquote 1\n\n> Blockquote 2\n");
     let expected = Text::from_iter([
-        Line::from_iter(["> ", "Blockquote 1"]).green(),
+        Line::from_iter(["> ", "Blockquote 1"]).set_style(MarkdownStyles::default().blockquote),
         Line::default(),
-        Line::from_iter(["> ", "Blockquote 2"]).green(),
+        Line::from_iter(["> ", "Blockquote 2"]).set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -54,11 +57,11 @@ fn blockquote_three_paragraphs_short_lines() {
     let md = "> one\n>\n> two\n>\n> three\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["> ", "one"]).green(),
-        Line::from_iter(["> "]).green(),
-        Line::from_iter(["> ", "two"]).green(),
-        Line::from_iter(["> "]).green(),
-        Line::from_iter(["> ", "three"]).green(),
+        Line::from_iter(["> ", "one"]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> "]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> ", "two"]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> "]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> ", "three"]).set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -68,9 +71,9 @@ fn blockquote_nested_two_levels() {
     let md = "> Level 1\n>> Level 2\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["> ", "Level 1"]).green(),
-        Line::from_iter(["> "]).green(),
-        Line::from_iter(["> ", "> ", "Level 2"]).green(),
+        Line::from_iter(["> ", "Level 1"]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> "]).set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> ", "> ", "Level 2"]).set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -80,8 +83,18 @@ fn blockquote_with_list_items() {
     let md = "> - item 1\n> - item 2\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["> ", "• ", "item 1"]).green(),
-        Line::from_iter(["> ", "• ", "item 2"]).green(),
+        Line::from_iter([
+            "> ".into(),
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "item 1".into(),
+        ])
+        .set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter([
+            "> ".into(),
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "item 2".into(),
+        ])
+        .set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -96,13 +109,13 @@ fn blockquote_with_ordered_list() {
             "1. ".light_blue(),
             Span::from("first"),
         ])
-        .green(),
+        .set_style(MarkdownStyles::default().blockquote),
         Line::from_iter(vec![
             Span::from("> "),
             "2. ".light_blue(),
             Span::from("second"),
         ])
-        .green(),
+        .set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -112,8 +125,14 @@ fn blockquote_list_then_nested_blockquote() {
     let md = "> - parent\n>   > child\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["> ", "• ", "parent"]).green(),
-        Line::from_iter(["> ", "  ", "> ", "child"]).green(),
+        Line::from_iter([
+            "> ".into(),
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "parent".into(),
+        ])
+        .set_style(MarkdownStyles::default().blockquote),
+        Line::from_iter(["> ", "  ", "> ", "child"])
+            .set_style(MarkdownStyles::default().blockquote),
     ]);
     assert_eq!(text, expected);
 }
@@ -320,12 +339,13 @@ fn blockquote_heading_inherits_heading_style() {
         [
             Line::from_iter([
                 "> ".into(),
-                "# ".bold().underlined(),
-                "test header".bold().underlined(),
+                "# ".set_style(MarkdownStyles::default().h1),
+                "test header".set_style(MarkdownStyles::default().h1),
             ])
-            .green(),
-            Line::from_iter(["> "]).green(),
-            Line::from_iter(["> ", "in blockquote"]).green(),
+            .set_style(MarkdownStyles::default().blockquote),
+            Line::from_iter(["> "]).set_style(MarkdownStyles::default().blockquote),
+            Line::from_iter(["> ", "in blockquote"])
+                .set_style(MarkdownStyles::default().blockquote),
         ]
     );
 }

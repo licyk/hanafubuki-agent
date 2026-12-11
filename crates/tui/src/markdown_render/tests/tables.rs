@@ -2,6 +2,7 @@
 
 //! Pipe tables: Codex's grid, its key/value fallback, and their widths.
 
+use super::super::MarkdownStyles;
 use insta::assert_snapshot;
 use ratatui::style::Modifier;
 use ratatui::text::Text;
@@ -307,7 +308,7 @@ fn cells_keep_their_inline_styles() {
     let text: Text = render_markdown_text(md);
     let spans: Vec<_> = text.lines[2].spans.iter().collect();
     let code = spans.iter().find(|span| span.content == "x = 1").unwrap();
-    assert_eq!(code.style.fg, Some(ratatui::style::Color::Cyan));
+    assert_eq!(code.style.fg, MarkdownStyles::default().code.fg);
     let bold = spans.iter().find(|span| span.content == "bold").unwrap();
     assert!(bold.style.add_modifier.contains(Modifier::BOLD));
     let italic = spans.iter().find(|span| span.content == "it").unwrap();

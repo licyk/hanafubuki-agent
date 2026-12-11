@@ -1,7 +1,8 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-use ratatui::style::Stylize;
+use super::MarkdownStyles;
+use ratatui::style::{Styled, Stylize};
 use ratatui::text::Line;
 use ratatui::text::Text;
 
@@ -65,17 +66,35 @@ fn headings() {
     let md = "# Heading 1\n## Heading 2\n### Heading 3\n#### Heading 4\n##### Heading 5\n###### Heading 6\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["# ".bold().underlined(), "Heading 1".bold().underlined()]),
+        Line::from_iter([
+            "# ".set_style(MarkdownStyles::default().h1),
+            "Heading 1".set_style(MarkdownStyles::default().h1),
+        ]),
         Line::default(),
-        Line::from_iter(["## ".bold(), "Heading 2".bold()]),
+        Line::from_iter([
+            "## ".set_style(MarkdownStyles::default().h2),
+            "Heading 2".set_style(MarkdownStyles::default().h2),
+        ]),
         Line::default(),
-        Line::from_iter(["### ".bold().italic(), "Heading 3".bold().italic()]),
+        Line::from_iter([
+            "### ".set_style(MarkdownStyles::default().h3),
+            "Heading 3".set_style(MarkdownStyles::default().h3),
+        ]),
         Line::default(),
-        Line::from_iter(["#### ".italic(), "Heading 4".italic()]),
+        Line::from_iter([
+            "#### ".set_style(MarkdownStyles::default().h4),
+            "Heading 4".set_style(MarkdownStyles::default().h4),
+        ]),
         Line::default(),
-        Line::from_iter(["##### ".italic(), "Heading 5".italic()]),
+        Line::from_iter([
+            "##### ".set_style(MarkdownStyles::default().h5),
+            "Heading 5".set_style(MarkdownStyles::default().h5),
+        ]),
         Line::default(),
-        Line::from_iter(["###### ".italic(), "Heading 6".italic()]),
+        Line::from_iter([
+            "###### ".set_style(MarkdownStyles::default().h6),
+            "Heading 6".set_style(MarkdownStyles::default().h6),
+        ]),
     ]);
     assert_eq!(text, expected);
 }
@@ -83,15 +102,36 @@ fn headings() {
 #[test]
 fn inline_code() {
     let text = render_markdown_text("Example of `Inline code`");
-    let expected = Line::from_iter(["Example of ".into(), "Inline code".cyan()]).into();
+    let expected = Line::from_iter([
+        "Example of ".into(),
+        "Inline code".set_style(MarkdownStyles::default().code),
+    ])
+    .into();
     assert_eq!(text, expected);
+}
+
+#[test]
+fn inline_code_tracks_dark_and_light_theme_changes() {
+    use ratatui::style::Color;
+    for (name, green) in [
+        ("catppuccin-mocha", Color::Rgb(166, 227, 161)),
+        ("catppuccin-latte", Color::Rgb(64, 160, 43)),
+    ] {
+        set_syntax_theme(resolve_theme_by_name(name, None).unwrap());
+        assert_eq!(
+            render_markdown_text("`sample`").lines[0].spans[0].style.fg,
+            Some(green)
+        );
+    }
 }
 
 #[test]
 fn strong() {
     assert_eq!(
         render_markdown_text("**Strong**"),
-        Text::from(Line::from("Strong".bold()))
+        Text::from(Line::from(
+            "Strong".set_style(MarkdownStyles::default().strong)
+        ))
     );
 }
 
@@ -99,7 +139,9 @@ fn strong() {
 fn emphasis() {
     assert_eq!(
         render_markdown_text("*Emphasis*"),
-        Text::from(Line::from("Emphasis".italic()))
+        Text::from(Line::from(
+            "Emphasis".set_style(MarkdownStyles::default().emphasis)
+        ))
     );
 }
 
@@ -115,8 +157,10 @@ fn strikethrough() {
 fn strong_emphasis() {
     let text = render_markdown_text("**Strong *emphasis***");
     let expected = Text::from(Line::from_iter([
-        "Strong ".bold(),
-        "emphasis".bold().italic(),
+        "Strong ".set_style(MarkdownStyles::default().strong),
+        "emphasis"
+            .set_style(MarkdownStyles::default().strong)
+            .italic(),
     ]));
     assert_eq!(text, expected);
 }
@@ -125,10 +169,12 @@ fn strong_emphasis() {
 fn link() {
     let text = render_markdown_text("[Link](https://example.com)");
     let expected = Text::from(Line::from_iter([
-        "Link".fg(crate::style::accent_color()).underlined(),
+        "Link"
+            .set_style(MarkdownStyles::default().link)
+            .underlined(),
         " (".into(),
         "https://example.com"
-            .fg(crate::style::accent_color())
+            .set_style(MarkdownStyles::default().link)
             .underlined(),
         ")".into(),
     ]));
@@ -362,7 +408,10 @@ fn html_continuation_paragraph_in_unordered_item_indented() {
     let md = "- Item\n\n  <em>continued</em>\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["• ", "Item"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Item".into(),
+        ]),
         Line::default(),
         Line::from_iter(["  ", "<em>", "continued", "</em>"]),
     ]);

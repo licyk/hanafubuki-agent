@@ -1,7 +1,8 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-use ratatui::style::Stylize;
+use super::super::MarkdownStyles;
+use ratatui::style::{Styled, Stylize};
 use ratatui::text::Line;
 use ratatui::text::Text;
 
@@ -10,7 +11,10 @@ use crate::markdown_render::render_markdown_text;
 #[test]
 fn list_unordered_single() {
     let text = render_markdown_text("- List item 1\n");
-    let expected = Text::from_iter([Line::from_iter(["• ", "List item 1"])]);
+    let expected = Text::from_iter([Line::from_iter([
+        "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+        "List item 1".into(),
+    ])]);
     assert_eq!(text, expected);
 }
 
@@ -18,8 +22,14 @@ fn list_unordered_single() {
 fn list_unordered_multiple() {
     let text = render_markdown_text("- List item 1\n- List item 2\n");
     let expected = Text::from_iter([
-        Line::from_iter(["• ", "List item 1"]),
-        Line::from_iter(["• ", "List item 2"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "List item 1".into(),
+        ]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "List item 2".into(),
+        ]),
     ]);
     assert_eq!(text, expected);
 }
@@ -38,8 +48,14 @@ fn list_ordered() {
 fn list_nested() {
     let text = render_markdown_text("- List item 1\n  - Nested list item 1\n");
     let expected = Text::from_iter([
-        Line::from_iter(["• ", "List item 1"]),
-        Line::from_iter(["    • ", "Nested list item 1"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "List item 1".into(),
+        ]),
+        Line::from_iter([
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Nested list item 1".into(),
+        ]),
     ]);
     assert_eq!(text, expected);
 }
@@ -60,8 +76,14 @@ fn nested_unordered_in_ordered() {
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
         Line::from_iter(["1. ".light_blue(), "Outer".into()]),
-        Line::from_iter(["    • ", "Inner A"]),
-        Line::from_iter(["    • ", "Inner B"]),
+        Line::from_iter([
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Inner A".into(),
+        ]),
+        Line::from_iter([
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Inner B".into(),
+        ]),
         Line::default(),
         Line::from_iter(["2. ".light_blue(), "Next".into()]),
     ]);
@@ -73,11 +95,17 @@ fn nested_ordered_in_unordered() {
     let md = "- Outer\n    1. One\n    2. Two\n- Last\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["• ", "Outer"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Outer".into(),
+        ]),
         Line::from_iter(["    1. ".light_blue(), "One".into()]),
         Line::from_iter(["    2. ".light_blue(), "Two".into()]),
         Line::default(),
-        Line::from_iter(["• ", "Last"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Last".into(),
+        ]),
     ]);
     assert_eq!(text, expected);
 }
@@ -101,7 +129,10 @@ fn tight_item_with_soft_break() {
     let md = "- item line1\n  item line2\n";
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
-        Line::from_iter(["• ", "item line1"]),
+        Line::from_iter([
+            "• ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "item line1".into(),
+        ]),
         Line::from_iter(["  ", "item line2"]),
     ]);
     assert_eq!(text, expected);
@@ -113,7 +144,10 @@ fn deeply_nested_mixed_three_levels() {
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
         Line::from_iter(["1. ".light_blue(), "A".into()]),
-        Line::from_iter(["    • ", "B"]),
+        Line::from_iter([
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "B".into(),
+        ]),
         Line::from_iter(["        1. ".light_blue(), "C".into()]),
         Line::default(),
         Line::from_iter(["2. ".light_blue(), "D".into()]),
@@ -237,12 +271,18 @@ fn nested_five_levels_mixed_lists() {
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
         Line::from_iter(["1. ".light_blue(), "First".into()]),
-        Line::from_iter(["    • ", "Second level"]),
-        Line::from_iter(["        1. ".light_blue(), "Third level (ordered)".into()]),
-        Line::from_iter(["            • ", "Fourth level (bullet)"]),
         Line::from_iter([
-            "                • ",
-            "Fifth level to test indent consistency",
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Second level".into(),
+        ]),
+        Line::from_iter(["        1. ".light_blue(), "Third level (ordered)".into()]),
+        Line::from_iter([
+            "            • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Fourth level (bullet)".into(),
+        ]),
+        Line::from_iter([
+            "                • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "Fifth level to test indent consistency".into(),
         ]),
     ]);
     assert_eq!(text, expected);
@@ -291,7 +331,10 @@ fn nested_item_continuation_paragraph_is_indented() {
     let text = render_markdown_text(md);
     let expected = Text::from_iter([
         Line::from_iter(["1. ".light_blue(), "A".into()]),
-        Line::from_iter(["    • ", "B"]),
+        Line::from_iter([
+            "    • ".set_style(MarkdownStyles::default().unordered_list_marker),
+            "B".into(),
+        ]),
         Line::default(),
         Line::from_iter(["      ", "Continuation for B"]),
         Line::default(),

@@ -72,13 +72,16 @@ pub(crate) fn best_color_for_level(target: (u8, u8, u8), color_level: StdoutColo
 /// The fixed xterm colour (16–255) perceptually closest to `target`. The
 /// first 16 are the terminal's theme and not known.
 pub(crate) fn nearest_xterm_color(target: (u8, u8, u8)) -> Color {
-    let index = (16..=255u8)
+    indexed_color(nearest_xterm_index(target))
+}
+
+pub(crate) fn nearest_xterm_index(target: (u8, u8, u8)) -> u8 {
+    (16..=255u8)
         .min_by(|a, b| {
             perceptual_distance(xterm_color(*a), target)
                 .total_cmp(&perceptual_distance(xterm_color(*b), target))
         })
-        .unwrap_or(16);
-    indexed_color(index)
+        .unwrap_or(16)
 }
 
 /// The colour of a fixed xterm index (16–255): the 6×6×6 cube, then the

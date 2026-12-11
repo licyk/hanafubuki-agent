@@ -69,18 +69,29 @@ fn syntax_set() -> &'static SyntaxSet {
 fn theme_lock() -> impl std::ops::Deref<Target = RwLock<Theme>> {
     #[cfg(not(test))]
     {
-        THEME.get_or_init(|| RwLock::new(themes::default_theme()))
+        THEME.get_or_init(|| {
+            RwLock::new(themes::for_terminal(
+                themes::default_theme(),
+                crate::terminal_palette::ui_color_context().0,
+            ))
+        })
     }
     #[cfg(test)]
     TEST_THEME.with(|theme| {
         theme
-            .get_or_init(|| std::sync::Arc::new(RwLock::new(themes::default_theme())))
+            .get_or_init(|| {
+                std::sync::Arc::new(RwLock::new(themes::for_terminal(
+                    themes::default_theme(),
+                    crate::terminal_palette::ui_color_context().0,
+                )))
+            })
             .clone()
     })
 }
 
 /// Makes `theme` the one everything is highlighted with from now on.
 pub(crate) fn set_syntax_theme(theme: Theme) {
+    let theme = themes::for_terminal(theme, crate::terminal_palette::ui_color_context().0);
     *theme_lock().write() = theme;
     #[cfg(not(test))]
     THEME_REVISION.fetch_add(1, Ordering::Release);

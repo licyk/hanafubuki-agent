@@ -71,6 +71,36 @@ pub(super) fn default_theme() -> Theme {
     resolve_theme_by_name(default_theme_name(), None).unwrap_or_default()
 }
 
+/// Resolve rich foregrounds once per palette change, before highlighting any spans.
+pub(super) fn for_terminal(
+    mut theme: Theme,
+    level: crate::terminal_palette::StdoutColorLevel,
+) -> Theme {
+    if level == crate::terminal_palette::StdoutColorLevel::Ansi256 {
+        let mut palette = BTreeMap::new();
+        for fg in theme.settings.foreground.iter_mut().chain(
+            theme
+                .scopes
+                .iter_mut()
+                .filter_map(|scope| scope.style.foreground.as_mut()),
+        ) {
+            if fg.a == 255 {
+                let rgb = (fg.r, fg.g, fg.b);
+                let index = palette
+                    .entry(rgb)
+                    .or_insert_with(|| crate::terminal_palette::nearest_xterm_index(rgb));
+                *fg = syntect::highlighting::Color {
+                    r: *index,
+                    g: 0,
+                    b: 0,
+                    a: super::ANSI_ALPHA_INDEX,
+                };
+            }
+        }
+    }
+    theme
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ThemeEntry {
     pub(crate) name: String,

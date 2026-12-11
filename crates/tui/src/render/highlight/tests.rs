@@ -116,11 +116,32 @@ fn a_missing_or_unreadable_theme_falls_back_with_a_warning() {
 }
 
 #[test]
-fn the_default_theme_is_the_terminals_palette() {
+fn the_default_highlighter_uses_the_selected_terminal_theme() {
     assert_eq!(
         themes::default_theme().name,
-        resolve_theme_by_name("ansi", None).unwrap().name
+        resolve_theme_by_name(default_theme_name(), None)
+            .unwrap()
+            .name
     );
+}
+
+#[test]
+fn a_256_color_terminal_maps_markdown_and_file_foregrounds_to_its_palette() {
+    let theme = themes::for_terminal(
+        resolve_theme_by_name("catppuccin-mocha", None).unwrap(),
+        crate::terminal_palette::StdoutColorLevel::Ansi256,
+    );
+    assert_eq!(
+        foreground_for_scopes_with_theme(&theme, &["markup.inline.raw.string.markdown"]),
+        Some(crate::terminal_palette::nearest_xterm_color((
+            166, 227, 161
+        )))
+    );
+    assert!(theme
+        .scopes
+        .iter()
+        .filter_map(|scope| scope.style.foreground)
+        .all(|color| color.a != 255));
 }
 
 fn entry(name: &str, is_custom: bool) -> themes::ThemeEntry {
