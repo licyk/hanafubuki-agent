@@ -1,6 +1,6 @@
 {
   "name": "@hanafubuki/agent-sdk",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "description": "Drive the hanafubuki-agent from another application: a session, a turn, and the events it reports",
   "type": "module",
   "main": "./dist/index.js",
