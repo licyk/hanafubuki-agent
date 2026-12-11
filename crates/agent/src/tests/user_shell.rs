@@ -618,3 +618,37 @@ async fn the_persons_recent_messages_include_commands_newest_first() {
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resume_standalone_shell_turns_with_either_exit_status() {
+    let server = FakeServer::start(vec![(assistant_events("Continued."), Duration::ZERO); 2]).await;
+    let (service, paths, config) =
+        super::tools::service_with_config("resume-shell", |_, config| {
+            crate::test_support::configure_test_provider(config, &server.base_url, None);
+        });
+    let mut sessions = Vec::new();
+    for command in ["echo recovered", "exit 3"] {
+        let session = service
+            .create_session(AgentSessionMode::Default, None)
+            .await
+            .unwrap();
+        run(&service, session.id, command).await;
+        sessions.push((session.id, transcript(&service, session.id)));
+    }
+    shutdown_service(service).await;
+    let restarted = crate::test_support::reopen_service(config, test_host(&paths), &paths);
+    for (id, original) in sessions {
+        assert!(restarted.resume_session(id).unwrap());
+        assert_eq!(transcript(&restarted, id), original);
+        assert_eq!(
+            restarted
+                .start_turn(id, "Continue".into())
+                .await
+                .unwrap()
+                .final_answer,
+            "Continued."
+        );
+    }
+    shutdown_service(restarted).await;
+    let _ = std::fs::remove_dir_all(&paths.app_data_dir);
+}

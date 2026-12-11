@@ -113,3 +113,49 @@ async fn a_session_with_no_provider_to_serve_it_still_opens_and_says_so() {
     shutdown_service(restarted).await;
     let _ = std::fs::remove_dir_all(&paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resume_inherited_checkpoint_after_parent_advances() {
+    let server = FakeServer::start(vec![
+        (assistant_events("Done."), std::time::Duration::ZERO);
+        5
+    ])
+    .await;
+    let (service, paths, config) = service_with_config("resume-checkpoint", |_, config| {
+        configure_test_provider(config, &server.base_url, None);
+    });
+    let root = session_on(&service, "provider-1", "fixture-model").await;
+    service.start_turn(root, "First".into()).await.unwrap();
+    let before = service.snapshot(root).unwrap();
+    service
+        .compact_session(root, before.generation, before.revision)
+        .await
+        .unwrap();
+    let child = service
+        .create_side_conversation(root, AgentSessionPersistence::Durable)
+        .unwrap();
+    let grandchild = service
+        .fork_session_at_head(AgentSessionHeadForkRequest {
+            source_session_id: child.id,
+            source_revision: child.revision,
+            source_generation: child.generation,
+        })
+        .unwrap()
+        .session;
+    let before = service.snapshot(root).unwrap();
+    service
+        .compact_session(root, before.generation, before.revision)
+        .await
+        .unwrap();
+    shutdown_service(service).await;
+    let restarted = reopen_service(config, test_host(&paths), &paths);
+    for id in [child.id, grandchild.id] {
+        assert!(restarted.resume_session(id).unwrap());
+        assert_eq!(
+            restarted.snapshot(id).unwrap().context_window,
+            child.context_window
+        );
+    }
+    shutdown_service(restarted).await;
+    let _ = std::fs::remove_dir_all(&paths.app_data_dir);
+}
