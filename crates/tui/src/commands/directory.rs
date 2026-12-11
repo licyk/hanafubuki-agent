@@ -5,6 +5,7 @@ use hanafubuki_agent_app_server_protocol::extensions::{
 use hanafubuki_agent_ui_host::{Command, CommandHandle, Intent, PluginDef, UiHost};
 use std::{cell::RefCell, fmt, sync::Arc};
 
+#[derive(Clone)]
 pub(crate) struct Choice {
     pub name: String,
     pub aliases: Vec<String>,
@@ -13,18 +14,17 @@ pub(crate) struct Choice {
     pub target: Target,
 }
 
+#[derive(Clone)]
 pub(crate) enum Target {
     Builtin,
     Native(CommandHandle, Option<String>),
-    Server(ActionDescriptor, u64),
+    Server(Arc<ActionDescriptor>, u64),
 }
 impl Choice {
     pub fn is_current(&self) -> bool {
         lookup(&self.name).is_some_and(|c| match (&c.target, &self.target) {
             (Target::Native(a, _), Target::Native(b, _)) => a.same_registration(b),
-            (Target::Server(_, a), Target::Server(_, b)) => {
-                a == b && std::ptr::eq(c.as_ref(), self)
-            }
+            (Target::Server(a, _), Target::Server(b, _)) => Arc::ptr_eq(a, b),
             _ => false,
         })
     }
@@ -82,6 +82,7 @@ struct Directory {
     >,
     status_pages: Vec<hanafubuki_agent_app_server_protocol::extensions::ReportPage>,
     hidden: Vec<String>,
+    aliases: Vec<String>,
     pages: Vec<&'static PageOverride>,
 }
 
@@ -100,6 +101,7 @@ impl Directory {
             status: Default::default(),
             status_pages: vec![],
             hidden: Vec::new(),
+            aliases: Vec::new(),
             pages: Vec::new(),
         }
     }
@@ -181,7 +183,45 @@ impl Directory {
             }
         }
         self.sidebar = Arc::new(entries.filter(|c| matches!(&c.target, Target::Server(a, _) if a.placements.contains(&ActionPlacement::Sidebar))).cloned().collect());
+        self.apply_aliases();
     }
+
+    fn apply_aliases(&mut self) {
+        if self.aliases.is_empty() {
+            return;
+        }
+        let commands = Arc::make_mut(&mut self.commands);
+        let mut names: std::collections::HashSet<String> = commands
+            .iter()
+            .flat_map(|command| command.names().map(str::to_owned))
+            .collect();
+        for entry in &self.aliases {
+            let Some((alias, target)) = entry.split_once('=') else {
+                self.conflicts.push(format!(
+                    "Invalid tui.commandAliases entry {entry}; expected short=owner:command."
+                ));
+                continue;
+            };
+            let (alias, target) = (alias.trim(), target.trim());
+            if alias.is_empty()
+                || alias.contains(['/', ':'])
+                || alias.chars().any(char::is_whitespace)
+                || !target.contains(':')
+            {
+                self.conflicts.push(format!("Invalid tui.commandAliases entry {entry}; expected a short name and a qualified command."));
+                continue;
+            }
+            let Some(choice) = commands.iter_mut().find(|choice| choice.name == target) else {
+                continue;
+            };
+            if !names.insert(alias.into()) {
+                self.conflicts.push(format!("The extension alias /{alias} is already in use; /{target} keeps its qualified name."));
+                continue;
+            }
+            Arc::make_mut(choice).aliases.push(alias.into());
+        }
+    }
+
     fn refresh(&mut self) {
         let Some(host) = &self.host else { return };
         self.native.clear();
@@ -275,7 +315,7 @@ pub(crate) fn replace_peer(catalog: ActionCatalog) -> bool {
                     aliases: vec![],
                     inline_args: action.input == ActionInput::Text,
                     description: action.title.clone(),
-                    target: Target::Server(action, catalog.revision),
+                    target: Target::Server(Arc::new(action), catalog.revision),
                 })
             })
             .collect();
@@ -283,12 +323,13 @@ pub(crate) fn replace_peer(catalog: ActionCatalog) -> bool {
         true
     })
 }
-pub(crate) fn set_hidden(hidden: &[String]) -> bool {
+pub(crate) fn set_preferences(hidden: &[String], aliases: &[String]) -> bool {
     DIRECTORY.with_borrow_mut(|d| {
-        if d.hidden == hidden {
+        if d.hidden == hidden && d.aliases == aliases {
             return false;
         }
         d.hidden = hidden.to_vec();
+        d.aliases = aliases.to_vec();
         d.merge();
         true
     })

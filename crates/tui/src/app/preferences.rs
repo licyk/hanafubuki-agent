@@ -300,7 +300,10 @@ impl App {
     /// the presets and the rest the commands read. Returns what of the
     /// keymap could not be used.
     pub(crate) fn apply_preferences(&mut self, preferences: AgentTuiPreferences) -> Vec<String> {
-        if crate::commands::directory::set_hidden(&preferences.hidden_components) {
+        if crate::commands::directory::set_preferences(
+            &preferences.hidden_components,
+            &preferences.command_aliases,
+        ) {
             self.refresh_extension_views();
         }
         let (keymap, warnings) = Keymap::resolve(&preferences.keymap);

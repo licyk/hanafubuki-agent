@@ -379,7 +379,7 @@ fn a_browsed_worktree_resumes_its_session_copies_its_path_or_is_removed() {
     key(&mut chat, KeyCode::Enter);
     assert_eq!(
         sent(&events),
-        [Sent::App(AppCommand::Copy(
+        [Sent::app(AppCommand::Copy(
             "/data/worktrees/project-0123abcd".to_string()
         ))]
     );

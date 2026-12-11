@@ -90,7 +90,7 @@ impl App {
                     ))
                     .and_then(|entry| match &entry.target {
                         Target::Server(action, revision) if action.id == id => {
-                            Some((action.clone(), *revision))
+                            Some((Arc::clone(action), *revision))
                         }
                         _ => None,
                     }) else {
@@ -108,7 +108,7 @@ impl App {
                 }
             },
             Target::Server(action, revision) => (
-                action.clone(),
+                Arc::clone(action),
                 *revision,
                 (action.input == ActionInput::Text).then_some(args),
             ),
@@ -120,8 +120,8 @@ impl App {
             choice.name.clone(),
             ticket,
             InvokeExtension {
-                owner: action.id.owner,
-                local_id: action.id.local_id,
+                owner: action.id.owner.clone(),
+                local_id: action.id.local_id.clone(),
                 revision,
                 session_id: None,
                 argument: text.map_or(ActionArgument::None, ActionArgument::Text),

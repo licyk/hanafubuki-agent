@@ -287,6 +287,10 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "At launch, asks GitHub at most once a day whether a newer release exists",
             )),
+            described(
+                SettingSpec::new("tui.commandAliases", "Extension command aliases", items()),
+                "Short names for slash commands, written as short=owner:command",
+            ),
             described(SettingSpec::new("tui.hiddenComponents","Hidden extension components",items()),"Owner-qualified extension IDs to hide from menus and command completion"),
         ],
     )

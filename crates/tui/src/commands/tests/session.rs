@@ -37,10 +37,16 @@ pub(crate) fn chat(owned_transcript: bool) -> (ChatWidget, Receiver<AppEvent>) {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Sent {
     Op(Op),
-    App(AppCommand),
+    App(Box<AppCommand>),
     Cell(String),
     Report(String),
     ResumePicker,
+}
+
+impl Sent {
+    pub(crate) fn app(command: AppCommand) -> Self {
+        Self::App(Box::new(command))
+    }
 }
 
 pub(crate) fn sent(events: &Receiver<AppEvent>) -> Vec<Sent> {
@@ -56,7 +62,7 @@ pub(crate) fn to_sent(event: AppEvent) -> Option<Sent> {
             Some(Sent::Op(Op::Command(*call)))
         }
         AppEvent::Op(op) => Some(Sent::Op(op)),
-        AppEvent::Command(command) => Some(Sent::App(command)),
+        AppEvent::Command(command) => Some(Sent::app(command)),
         AppEvent::OpenResumePicker => Some(Sent::ResumePicker),
         AppEvent::InsertHistoryCell(cell) => Some(Sent::Cell(cell_text(cell.as_ref()))),
         AppEvent::CommandReport(_, cell) => Some(Sent::Report(cell_text(cell.as_ref()))),
@@ -127,7 +133,7 @@ fn commands_with_an_argument_act_on_it_at_once() {
     assert_eq!(
         run(&mut chat, &events, "clear next task"),
         [
-            Sent::App(AppCommand::ClearScreen),
+            Sent::app(AppCommand::ClearScreen),
             call(SessionCall::Clear(Some("next task".to_string())))
         ]
     );
@@ -139,7 +145,7 @@ fn commands_with_an_argument_act_on_it_at_once() {
     );
     assert_eq!(
         run(&mut chat, &events, "resume 12"),
-        [Sent::App(AppCommand::ResumeNamed("12".to_string()))]
+        [Sent::app(AppCommand::ResumeNamed("12".to_string()))]
     );
     assert_eq!(run(&mut chat, &events, "resume"), [Sent::ResumePicker]);
 }
@@ -171,7 +177,7 @@ fn reports_ask_the_agent_and_init_submits_the_prompt() {
     assert_eq!(run(&mut chat, &events, "recap"), [call(SessionCall::Recap)]);
     assert_eq!(
         run(&mut chat, &events, "init"),
-        [Sent::App(AppCommand::Submit(init::INIT_PROMPT.to_string()))]
+        [Sent::app(AppCommand::Submit(init::INIT_PROMPT.to_string()))]
     );
     assert!(init::INIT_PROMPT.contains("do not overwrite or modify it"));
 }
@@ -282,7 +288,7 @@ fn copy_offers_the_answer_its_parts_and_in_fullscreen_selection() {
     key(&mut owned, KeyCode::Enter);
     assert_eq!(
         sent(&events),
-        [Sent::App(AppCommand::Copy("make\n".to_string()))]
+        [Sent::app(AppCommand::Copy("make\n".to_string()))]
     );
 
     let (mut plain, events) = chat(false);
@@ -308,7 +314,7 @@ fn export_offers_the_clipboard_or_a_file_at_the_default_path() {
     )));
     assert_eq!(
         sent(&events),
-        [Sent::App(AppCommand::Copy("# Conversation".to_string()))]
+        [Sent::app(AppCommand::Copy("# Conversation".to_string()))]
     );
 
     run(&mut chat, &events, "export");

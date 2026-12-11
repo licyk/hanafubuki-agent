@@ -86,6 +86,16 @@ async fn retiring_a_ui_plugin_invalidates_its_previous_selection() {
         panic!("expected a settings page");
     };
     assert_eq!(report.title, "guide");
+    let aliases = ["guide=docs:guide".into(), "pwd=docs:guide".into()];
+    directory::set_preferences(&[], &aliases);
+    let ParsedInput::Command(short, _) = parse_input("/guide") else {
+        panic!("expected the user alias")
+    };
+    assert!(short.is_current());
+    assert!(matches!(parse_input("/pwd"), ParsedInput::Command(c, _) if c.name == "pwd"));
+    assert!(directory::conflicts()
+        .iter()
+        .any(|issue| issue.contains("/pwd")));
     let mut changes = host.subscribe();
     host.set_enabled("docs", false).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -148,7 +158,7 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
     assert_eq!(directory::sidebar()[0].name, id);
     assert!(!choices().iter().any(|c| c.name == id));
     assert_eq!(directory::status_field(id), Some(StatusField::CurrentDir));
-    directory::set_hidden(&[id.into()]);
+    directory::set_preferences(&[id.into()], &[]);
     assert!(directory::lookup(id).is_none());
     assert!(appearance.further_rows().is_empty());
     assert_eq!(appearance.status_line_items(), &[id]);
@@ -160,7 +170,7 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
     directory::reset_peer(true);
     directory::replace_peer(catalog);
     assert!(directory::sidebar().is_empty());
-    directory::set_hidden(&[]);
+    directory::set_preferences(&[], &[]);
     assert_eq!(directory::sidebar()[0].name, id);
     directory::replace_peer(ActionCatalog {
         revision: 2,
