@@ -875,8 +875,6 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
     use hanafubuki_agent_foundation::memory_version::MemoryVersion;
 
     let mut responses = vec![(assistant_events("recorded"), Duration::ZERO)];
-    // Each repository discovers eligible history independently. Either one may
-    // consume the first model response when history becomes visible mid-scan.
     let extraction = serde_json::json!({"raw_memory":"run cargo test","rollout_summary":"build commands","rollout_slug":"commands"});
     for label in ["first", "second"] {
         responses.push((assistant_events(&extraction.to_string()), Duration::ZERO));
@@ -888,7 +886,9 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
         responses.push((assistant_events("done"), Duration::ZERO));
     }
     let server = FakeServer::start(responses).await;
-    let (service, paths) = configured_service("dual-write-session", &server.base_url);
+    let (service, paths, config) = service_with_config("dual-write-session", |_, config| {
+        configure_test_provider(config, &server.base_url, None);
+    });
     let session = service
         .create_session(hanafubuki_agent_kernel::AgentSessionMode::Default, None)
         .await
@@ -900,7 +900,10 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
         .start_turn(session.id, "Our build uses cargo test".into())
         .await
         .unwrap();
-    service
+    // Drain the turn's own scan (which excludes its session) and flush its history
+    // before starting extraction with the two repositories and scripted responses.
+    shutdown_service(service).await;
+    config
         .write_settings(AgentSettingsPatch {
             memory: Some(AgentMemorySettings {
                 enabled: true,
@@ -911,8 +914,8 @@ async fn dual_write_extracts_one_finished_session_into_both_versions() {
             }),
             ..Default::default()
         })
-        .await
         .unwrap();
+    let service = reopen_service(config, test_host(&paths), &paths);
     let deadline = Instant::now() + TEST_WAIT;
     let mut summaries = Vec::new();
     for version in [MemoryVersion::V1, MemoryVersion::V2] {
