@@ -295,10 +295,10 @@ fn run_terminal(
         app.enter_owned_screen(&mut tui)
             .map_err(|error| format!("the terminal's alternate screen: {error}"))?;
     }
+    warnings.extend(app.apply_preferences(preferences));
     if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
         app.show_update(update);
     }
-    warnings.extend(app.apply_preferences(preferences));
     if let Some(notice) = options.update_notice {
         app.apply_appearance(AppearanceEvent::UpdateNotice(notice));
     }

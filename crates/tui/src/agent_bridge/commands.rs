@@ -545,7 +545,7 @@ impl AgentBridge {
         &self,
         session_id: AgentSessionId,
     ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
-        let (runtime, page, has_model) = {
+        let (runtime, mut page, has_model) = {
             let backend = self.backend.clone();
             let page_size = self.page_size;
             super::workspace::block_on_backend(&self.io, move || async move {
@@ -577,6 +577,7 @@ impl AgentBridge {
                 },
             )
         });
+        super::replay::restore_latest_completion(&mut page.items, &runtime);
         let session = OpenedSession {
             running: runtime
                 .turn

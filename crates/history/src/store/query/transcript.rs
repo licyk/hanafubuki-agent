@@ -178,6 +178,12 @@ impl FileAgentHistoryStore {
                 let item_order = from_i64(raw_order, "item order")?;
                 let mut item: AgentHistoryItem =
                     serde_json::from_str(&encoded).map_err(json_error)?;
+                self.restore_turn_completion(
+                    &connection,
+                    segment,
+                    (segment.session_id == session_id).then_some(through_revision),
+                    &mut item,
+                )?;
                 item.source_session_id = segment.session_id;
                 item.logical_segment = u32::try_from(index).map_err(|_| {
                     AgentHistoryStoreError::CorruptHistory(

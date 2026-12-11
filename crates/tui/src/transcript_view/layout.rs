@@ -85,11 +85,6 @@ fn cell_content_layout(
     }
 }
 
-/// A user prompt brings its own blank rows, so it needs no separator.
-fn is_rich_user_prompt(cell: &dyn HistoryCell, mode: HistoryRenderMode) -> bool {
-    mode == HistoryRenderMode::Rich && cell.as_any().is::<crate::history_cell::UserHistoryCell>()
-}
-
 #[derive(Default)]
 pub(super) struct LayoutCache {
     entries: Vec<CachedLayout>,
@@ -197,9 +192,19 @@ impl TranscriptView {
             return Some(Arc::new(TextLayout::new(Vec::new(), width)));
         }
         let mut presentation = self.content_presentation(cell.as_ref(), full_content, mode);
+        let after_header = index.checked_sub(1).is_some_and(|i| {
+            cells[i]
+                .as_any()
+                .is::<crate::history_cell::SessionHeaderHistoryCell>()
+        });
+        let prompt_padding = mode == HistoryRenderMode::Rich
+            && cell
+                .as_any()
+                .downcast_ref::<crate::history_cell::UserHistoryCell>()
+                .is_some_and(|prompt| !prompt.starts_turn() || after_header);
         presentation.separated = (index > 0 || self.leading_separator)
             && !cell.is_stream_continuation()
-            && !is_rich_user_prompt(cell.as_ref(), mode);
+            && !prompt_padding;
         Some(self.cache.get(cell, width, presentation, || {
             cell_content_layout(cell.as_ref(), width, mode, presentation)
         }))

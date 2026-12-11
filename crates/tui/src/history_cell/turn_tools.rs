@@ -52,7 +52,19 @@ impl TurnTools {
     }
     pub(crate) fn set_timing(&self, timing: AgentTurnTiming) {
         let mut state = self.state.write();
-        state.timing = timing;
+        // An older page or peer can supply only the duration.
+        let previous = state.timing;
+        state.timing = AgentTurnTiming {
+            turn_working_millis: timing.turn_working_millis.or(previous.turn_working_millis),
+            turn_completed_at_millis: timing
+                .turn_completed_at_millis
+                .or(previous.turn_completed_at_millis),
+            turn_thought_millis: if timing.turn_completed_at_millis.is_some() {
+                timing.turn_thought_millis
+            } else {
+                timing.turn_thought_millis.or(previous.turn_thought_millis)
+            },
+        };
         state.revision += 1;
     }
     pub(crate) fn active(&self) -> bool {

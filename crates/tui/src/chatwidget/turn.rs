@@ -60,7 +60,7 @@ impl ChatWidget {
             TurnUpdate::CompletedAnswer(id, timing) => {
                 if let Some(turn) = &self.turn_tools {
                     turn.answer(id);
-                    turn.set_timing(timing);
+                    turn.set_timing(self.live_turn_timing(timing));
                     self.pending_final = true;
                     self.finish_turn_tools();
                 }
@@ -218,15 +218,7 @@ impl ChatWidget {
         let turn = self.turn_details();
         if is_final {
             turn.answer(id);
-            if let Some(status) = self.bottom_pane.status_widget() {
-                turn.set_timing(hanafubuki_agent_session_types::AgentTurnTiming {
-                    turn_working_millis: Some(status.elapsed_seconds() * 1000),
-                    turn_thought_millis: status
-                        .thinking_duration()
-                        .and_then(|d| d.as_millis().try_into().ok()),
-                    ..Default::default()
-                });
-            }
+            turn.set_timing(self.live_turn_timing(Default::default()));
         }
         if !completed && !is_final {
             self.pending_final = false;
@@ -236,6 +228,27 @@ impl ChatWidget {
         if completed && self.assistant_message == Some(id) {
             self.finish_message();
         }
+    }
+
+    fn live_turn_timing(
+        &self,
+        mut timing: hanafubuki_agent_session_types::AgentTurnTiming,
+    ) -> hanafubuki_agent_session_types::AgentTurnTiming {
+        if let Some(status) = self.bottom_pane.status_widget() {
+            timing
+                .turn_working_millis
+                .get_or_insert_with(|| status.elapsed_seconds() * 1000);
+            // A server timestamp identifies a complete measurement, including zero thinking time.
+            if timing.turn_completed_at_millis.is_none() && timing.turn_thought_millis.is_none() {
+                timing.turn_thought_millis = status
+                    .thinking_duration()
+                    .and_then(|d| d.as_millis().try_into().ok());
+            }
+        }
+        timing
+            .turn_completed_at_millis
+            .get_or_insert_with(|| chrono::Local::now().timestamp_millis() as u64);
+        timing
     }
 
     pub(super) fn turn_details(&mut self) -> Arc<history_cell::TurnTools> {

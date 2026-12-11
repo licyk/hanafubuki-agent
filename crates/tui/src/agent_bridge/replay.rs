@@ -42,6 +42,57 @@ pub(crate) struct OlderTranscript {
 
 pub(crate) use hanafubuki_agent_client_types::AgentTranscriptEntry as ReplayedItem;
 
+/// Older peers expose full timing for their latest turn only through its snapshot.
+pub(super) fn restore_latest_completion(
+    entries: &mut Vec<ReplayedItem>,
+    snapshot: &hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot,
+) {
+    use hanafubuki_agent_session_types::{AgentTurnPhase, AgentTurnTiming};
+    let Some(turn) = snapshot
+        .turn
+        .as_ref()
+        .filter(|turn| turn.phase == AgentTurnPhase::Completed)
+    else {
+        return;
+    };
+    let Some(id) = turn.final_answer_message_id else {
+        return;
+    };
+    let key = (snapshot.id.value(), turn.id.value());
+    let mut contains_answer = false;
+    for entry in entries.iter() {
+        match entry {
+            ReplayedItem::TurnTiming {
+                source,
+                turn,
+                timing,
+            } if (*source, *turn) == key && timing.turn_completed_at_millis.is_some() => return,
+            ReplayedItem::Assistant {
+                turn: Some(owner),
+                message_id: Some(message),
+                ..
+            } if *owner == key && *message == id => contains_answer = true,
+            _ => {}
+        }
+    }
+    if contains_answer {
+        entries.push(ReplayedItem::FinalAnswer {
+            source: key.0,
+            turn: key.1,
+            message_id: Some(id),
+        });
+        entries.push(ReplayedItem::TurnTiming {
+            source: key.0,
+            turn: key.1,
+            timing: AgentTurnTiming::completed(
+                turn.created_at,
+                turn.updated_at,
+                turn.reasoning.turn_completed_millis,
+            ),
+        });
+    }
+}
+
 impl AgentBridge {
     /// Read the original command for an abbreviated start, or the finished display.
     /// Project the matching history items just as replay does, including on a peer.

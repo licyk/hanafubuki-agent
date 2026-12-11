@@ -268,13 +268,14 @@ impl App {
                     reply,
                     crate::agent_bridge::AgentReply::RemoteConnected { .. }
                 );
-                if let Some(update) = self.bridge.reply(reply) {
-                    self.show_update(update);
-                }
+                let update = self.bridge.reply(reply);
                 if connected {
                     crate::commands::directory::reset_peer(true);
                     self.bridge.refresh_extensions();
                     self.reload_server_preferences();
+                }
+                if let Some(update) = update {
+                    self.show_update(update);
                 }
                 self.queue_settings_page_check();
             }

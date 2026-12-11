@@ -83,6 +83,36 @@ fn runtime(
     }
 }
 
+fn terminal_runtime(
+    session_id: AgentSessionId,
+    revision: u64,
+    next_history_item_id: u64,
+) -> PersistedAgentRuntimeState {
+    let mut state = runtime(session_id, revision, next_history_item_id);
+    state.updated_at = 1_800_000_000_000;
+    state.turn = Some(hanafubuki_agent_kernel::PersistedAgentTurn {
+        id: AgentTurnId::new(1),
+        generation: AgentGeneration::new(0),
+        phase: hanafubuki_agent_kernel::AgentTurnPhase::Completed,
+        sampling_step: 1,
+        reasoning: Default::default(),
+        final_answer_message_id: None,
+        last_error: None,
+        terminal_reason: None,
+        created_at: state.updated_at - 10,
+        updated_at: state.updated_at,
+        recovery: None,
+        budget_ledger: Default::default(),
+        no_progress: Default::default(),
+        pending_steering: Vec::new(),
+        next_steering_sequence: 0,
+        last_consumed_steering_sequence: None,
+        model_session_generation: hanafubuki_agent_kernel::AgentModelSessionGeneration::new(0),
+        permission_mode: Default::default(),
+    });
+    state
+}
+
 fn item(id: u64, revision: u64, text: &str) -> AgentHistoryItem {
     AgentHistoryItem {
         source_session_id: AgentSessionId::new(1),

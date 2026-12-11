@@ -600,3 +600,65 @@ fn a_corrupt_rollout_does_not_block_rebuilding_other_sessions() {
         .shutdown(Instant::now() + Duration::from_secs(2))
         .is_empty());
 }
+
+#[test]
+fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
+    use hanafubuki_agent_kernel::AgentMessageId;
+    let (_tmp, _paths, _workers, store) = open_store();
+    let session = store.allocate_session_id().unwrap();
+    let id = AgentMessageId::new(4);
+    let mut answer = item(2, 0, "");
+    answer.turn_id = Some(AgentTurnId::new(1));
+    answer.content = ConversationItem::AssistantMessage {
+        message_id: id,
+        text: "Done".into(),
+        model_text: None,
+        phase: None,
+        proposed_plan: None,
+        sampling_step: 1,
+        memory_citations: Vec::new(),
+    };
+    store
+        .create_session(AgentConversationCommit {
+            runtime: runtime(session, 0, 3),
+            history_mutations: vec![turn_start(1, 1), answer]
+                .into_iter()
+                .map(|item| AgentHistoryMutation::AppendItem { item })
+                .collect(),
+        })
+        .unwrap();
+    let mut done = terminal_runtime(session, 1, 3);
+    let turn = done.turn.as_mut().unwrap();
+    turn.final_answer_message_id = Some(id);
+    let expected = turn.completion_timing();
+    store
+        .append_commit(AgentConversationCommit {
+            runtime: done,
+            history_mutations: Vec::new(),
+        })
+        .unwrap();
+    for revision in [0, 1] {
+        let page = store
+            .list_items_page(AgentTranscriptPageRequest {
+                session_id: session,
+                page_size: 1,
+                cursor: None,
+                direction: AgentHistorySortDirection::Descending,
+                through_revision: Some(AgentRevision::new(revision)),
+            })
+            .unwrap();
+        let shown = &page.items[0];
+        assert_eq!(
+            shown.turn_final_answer_message_id,
+            (revision == 1).then_some(id)
+        );
+        assert_eq!(
+            shown.timing,
+            if revision == 1 {
+                expected
+            } else {
+                Default::default()
+            }
+        );
+    }
+}

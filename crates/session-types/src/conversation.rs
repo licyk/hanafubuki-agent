@@ -59,6 +59,16 @@ pub struct PersistedAgentTurn {
     pub permission_mode: hanafubuki_agent_approval::AgentPermissionMode,
 }
 
+impl PersistedAgentTurn {
+    pub fn completion_timing(&self) -> AgentTurnTiming {
+        AgentTurnTiming::completed(
+            self.created_at,
+            self.updated_at,
+            self.reasoning.snapshot().turn_completed_millis,
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AgentHistoryItemId(u64);

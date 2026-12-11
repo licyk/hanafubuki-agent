@@ -130,15 +130,7 @@ impl FileAgentHistoryStore {
         let path = self
             .lookup_rollout_path(base.session_id)?
             .ok_or(AgentHistoryStoreError::NotFound { session_id })?;
-        ensure_scoped_path(&path, &self.inner.paths.root)?;
-        let mut file = File::open(path).map_err(io_error)?;
-        file.seek(SeekFrom::Start(base.end_byte_offset))
-            .map_err(io_error)?;
-        let mut line = Vec::new();
-        BufReader::new(file)
-            .read_until(b'\n', &mut line)
-            .map_err(io_error)?;
-        let record = crate::store::jsonl::decode_record(&line)?;
+        let record = self.read_indexed_record(&path, base.end_byte_offset)?;
         Ok(record
             .payload
             .runtime_checkpoint

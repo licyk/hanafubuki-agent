@@ -370,11 +370,12 @@ fn the_detailed_presentation_shows_thinking_the_compact_one_collapses() {
 }
 
 #[test]
-fn a_user_prompt_brings_its_own_spacing() {
+fn a_new_turn_has_a_blank_row_outside_the_prompt_background() {
     let cells = vec![cell("answer"), prompt("question")];
     let mut view = TranscriptView::default();
-    insta::assert_snapshot!(text(&render(&mut view, &cells, 20, 4)), @r"
+    insta::assert_snapshot!(text(&render(&mut view, &cells, 20, 6)), @r"
     answer
+
 
     › question
     ");
