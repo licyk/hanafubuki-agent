@@ -68,7 +68,7 @@ A host on this machine should not start the Agent: it should connect to one that
 
 ```sh
 hanafubuki-agent daemon start     # idempotent: says so when one is already up
-hanafubuki-agent daemon status    # running PID, software version and protocol from the socket handshake
+hanafubuki-agent daemon status    # one initialize over the socket
 hanafubuki-agent daemon stop      # asks the process to end; a running turn is not interrupted
 hanafubuki-agent daemon restart
 ```

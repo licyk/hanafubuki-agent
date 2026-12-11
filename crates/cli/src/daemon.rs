@@ -119,6 +119,12 @@ pub(crate) async fn running_target(
     let Some((_, info)) = instance.connect().await.map_err(Failure::new)? else {
         return Ok(None);
     };
+    if info.protocol != PROTOCOL_VERSION {
+        return Err(Failure::usage(format!(
+            "Local daemon {} uses protocol {}; CLI {} requires protocol {PROTOCOL_VERSION}. Open the TUI to review the daemon restart.",
+            info.version, info.protocol, env!("CARGO_PKG_VERSION")
+        )));
+    }
     let mut server_options = global.clone();
     server_options.add_dirs.clear();
     server_options.permission_mode = None;
@@ -310,11 +316,9 @@ impl Instance {
     async fn status(&self) -> Result<(), String> {
         match self.connect().await? {
             Some((_, info)) => println!(
-                "the daemon is listening at {} (pid {}) · version {} · protocol {}",
+                "the daemon is listening at {} (pid {})",
                 self.path.display(),
-                info.instance.pid,
-                info.version,
-                info.protocol
+                info.instance.pid
             ),
             None => println!("no daemon is running at {}", self.path.display()),
         }
