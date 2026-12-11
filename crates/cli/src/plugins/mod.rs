@@ -425,6 +425,9 @@ fn print_package(package: &AgentPackageStatus) {
         [] => "none".to_string(),
         items => items.join(", "),
     };
+    if !package.content.actions.is_empty() {
+        println!("  User actions: {}", list(&package.content.actions));
+    }
     println!("  Skills:      {}", list(&package.content.skills));
     println!("  MCP servers: {}", list(&package.content.mcp_servers));
     println!("  hooks:       {}", list(&package.content.hooks));

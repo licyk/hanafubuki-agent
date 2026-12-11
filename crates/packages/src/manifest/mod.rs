@@ -14,8 +14,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+mod actions;
 mod agent_plugins;
 mod code;
+pub use actions::{PackageActionHandler, PackageUserAction};
 mod fields;
 mod legacy;
 mod probe;

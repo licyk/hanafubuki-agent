@@ -76,6 +76,9 @@ pub(super) fn guest_package(
 ) -> Option<GuestPackage> {
     let manifest = package.manifest.as_ref()?;
     let code = manifest.manifest.code.as_ref()?;
+    if code.runtime.is_none() && code.contributes.user_actions.is_empty() {
+        return None;
+    }
     let record = package.record.as_ref();
     Some(GuestPackage {
         id: package.id.clone(),
@@ -83,7 +86,7 @@ pub(super) fn guest_package(
         root: package.root.clone(),
         data_root: package.data_root.clone(),
         name: manifest.manifest.name.clone(),
-        runtime: code.runtime.clone()?,
+        runtime: code.runtime.clone(),
         permissions: code.permissions.clone(),
         granted: record.and_then(|record| record.granted_permissions.clone()),
         content_hash: record.and_then(|record| record.content_hash.clone()),

@@ -50,6 +50,7 @@ impl GuestHost {
         .name(GUESTS_PLUGIN)
         .inject(
             Inject::new()
+                .with(hanafubuki_agent_contracts::extensions::UserActionRegistry::NAME)
                 .with(ToolSourceRegistry::NAME)
                 .with(ToolPresenterRegistry::NAME)
                 .with(ContextRegistry::NAME)

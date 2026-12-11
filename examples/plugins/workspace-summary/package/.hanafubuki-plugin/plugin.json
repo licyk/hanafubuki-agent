@@ -1,0 +1,11 @@
+{
+  "name": "workspace-summary",
+  "version": "0.1.0",
+  "description": "Inspect the top level of the server workspace.",
+  "runtime": { "type": "process", "command": ["python3", "./summary.pyz"], "interpreter": true },
+  "permissions": { "workspace": "read" },
+  "contributes": {
+    "actions": [{ "id": "summary", "input": "none", "result": "report" }],
+    "uiCommands": [{ "id": "summary", "title": "Workspace summary", "action": "summary", "placements": ["slash", "sidebar"] }]
+  }
+}

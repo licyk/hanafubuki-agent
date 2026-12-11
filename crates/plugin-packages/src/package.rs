@@ -33,7 +33,7 @@ pub struct GuestPackage {
     pub data_root: PathBuf,
     /// The manifest's name, which the guest declares as its plugin's.
     pub name: String,
-    pub runtime: PackageRuntime,
+    pub runtime: Option<PackageRuntime>,
     /// What its manifest asks for.
     pub permissions: PackagePermissions,
     /// What the user granted, from the install record.
@@ -88,7 +88,9 @@ impl GuestPackage {
     /// for: a process guest's. A WASM guest reaches nothing outside its
     /// module.
     pub(crate) fn needs_grant(&self) -> bool {
-        self.runtime.kind() == RuntimeKind::Process
+        self.runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.kind() == RuntimeKind::Process)
     }
 
     /// Whether its guest runs: it is on and may start.
@@ -106,10 +108,15 @@ impl GuestPackage {
     /// install or grant, or a linked package's next `revision` starts them
     /// anew; the settings are their configuration, so a change restarts
     /// both.
-    pub(crate) fn entries(&self, revision: u64) -> [Value; 2] {
+    pub(crate) fn entries(&self, revision: u64) -> Vec<Value> {
+        if self.runtime.is_none() {
+            return vec![
+                json!({"id":self.id.key(),"name":self.entry_name(revision),"disabled":!self.enabled}),
+            ];
+        }
         let label = format!("guest:{}", self.id.key());
         let config = Value::Object(self.settings.clone());
-        [
+        vec![
             json!({
                 "id": self.host_entry_id(),
                 "name": self.host_entry_name(revision),

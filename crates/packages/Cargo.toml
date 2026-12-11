@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+hanafubuki-agent-extension-types.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 flate2 = "1"
 hanafubuki-agent-foundation.workspace = true

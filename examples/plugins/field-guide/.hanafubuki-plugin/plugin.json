@@ -1,0 +1,14 @@
+{
+  "name": "field-guide",
+  "version": "0.1.0",
+  "description": "A static guide for workspace contributors.",
+  "contributes": {
+    "uiCommands": [{
+      "id": "guide", "title": "Workspace guide", "placements": ["slash", "sidebar"],
+      "report": { "title": "Workspace guide", "pages": [
+        { "title": "Layout", "rows": [{ "label": "Crates", "text": "Use crates/ for workspace members." }] },
+        { "title": "Tests", "rows": [{ "text": "Run cargo test from the workspace root." }] }
+      ] }
+    }]
+  }
+}

@@ -52,8 +52,19 @@ impl AgentApplicationService {
     /// Every installed package, on or off, with the content it contributes,
     /// its hooks' trust and its issues, as last loaded.
     pub async fn packages(&self) -> Result<Vec<AgentPackageStatus>, String> {
-        self.with_packages("agent plugin packages status", |packages, _| {
-            Ok(packages.status())
+        let mut actions = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for action in self.host.actions.catalog().actions {
+            actions
+                .entry(action.id.owner)
+                .or_default()
+                .push(action.id.local_id);
+        }
+        self.with_packages("agent plugin packages status", move |packages, _| {
+            let mut statuses = packages.status();
+            for package in &mut statuses {
+                package.content.actions = actions.remove(&package.id).unwrap_or_default();
+            }
+            Ok(statuses)
         })
         .await
     }

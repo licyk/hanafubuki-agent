@@ -96,6 +96,7 @@ const MAXIMUM_WASM_TIMEOUT_MS: u64 = 3_600_000;
 /// What the guest contributes, declared up front.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PackageContributes {
+    pub user_actions: Vec<super::PackageUserAction>,
     pub tools: Vec<ContributedTool>,
     /// What each tool's finished call shows, when the fallback shows too
     /// little: the fields of its structured output, in this order.
@@ -167,6 +168,8 @@ pub enum WorkspaceAccess {
 type EntryReader<T> = fn(&Map<String, Value>, &str, &mut Vec<String>) -> Option<T>;
 
 const CONTRIBUTES: &[&str] = &[
+    "actions",
+    "uiCommands",
     "tools",
     "toolPresenters",
     "contextSections",
@@ -190,7 +193,7 @@ pub(super) fn parse(object: &Map<String, Value>, issues: &mut Vec<String>) -> Op
         .and_then(|runtime| self::runtime(runtime, fields.issues()));
     let contributes = fields
         .object("contributes")
-        .map(|contributes| self::contributes(contributes, fields.issues()))
+        .map(|contributes| self::contributes(contributes, runtime.is_some(), fields.issues()))
         .unwrap_or_default();
     let mut permissions = fields
         .object("permissions")
@@ -302,7 +305,11 @@ fn wasm_limits(fields: &mut Fields<'_>) -> WasmRuntimeLimits {
     }
 }
 
-fn contributes(object: &Map<String, Value>, issues: &mut Vec<String>) -> PackageContributes {
+fn contributes(
+    object: &Map<String, Value>,
+    has_runtime: bool,
+    issues: &mut Vec<String>,
+) -> PackageContributes {
     let mut fields = Fields::new(object, "contributes.", issues);
     for key in object
         .keys()
@@ -317,6 +324,7 @@ fn contributes(object: &Map<String, Value>, issues: &mut Vec<String>) -> Package
         Fields::new(prompt, "contributes.prompt.", fields.issues()).string("slot")
     });
     PackageContributes {
+        user_actions: super::actions::read(&mut fields, has_runtime),
         tools,
         tool_presenters,
         context_sections,
@@ -329,7 +337,7 @@ fn contributes(object: &Map<String, Value>, issues: &mut Vec<String>) -> Package
 
 /// The objects of the list at `key`, each read by `read`; an entry that
 /// cannot be one is dropped alone.
-fn list<T>(fields: &mut Fields<'_>, key: &str, read: EntryReader<T>) -> Vec<T> {
+pub(super) fn list<T>(fields: &mut Fields<'_>, key: &str, read: EntryReader<T>) -> Vec<T> {
     let Some(raw) = fields.raw(key) else {
         return Vec::new();
     };

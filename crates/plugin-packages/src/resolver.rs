@@ -83,10 +83,13 @@ impl GuestResolver {
 
     fn guest_plugin(&self, package: &GuestPackage, context: &Arc<SpawnContext>) -> Resolved {
         match &package.runtime {
-            PackageRuntime::Process(runtime) => {
+            None => {
+                Resolved::Plugin(PluginDef::new(|_, _| async { Ok(()) }).name(guest_name(package)))
+            }
+            Some(PackageRuntime::Process(runtime)) => {
                 Resolved::Plugin(process_plugin(package, runtime, context))
             }
-            PackageRuntime::Wasm(runtime) => Resolved::Wasm(Arc::new(WasmLoad {
+            Some(PackageRuntime::Wasm(runtime)) => Resolved::Wasm(Arc::new(WasmLoad {
                 package: package.clone(),
                 runtime: runtime.clone(),
                 call_timeout: context.call_timeout,

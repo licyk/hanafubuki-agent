@@ -50,8 +50,10 @@ impl WasmEngines {
     ) {
         let needed: HashSet<Limits> = packages
             .filter_map(|package| match &package.runtime {
-                PackageRuntime::Wasm(runtime) => Some(Limits::of(package, runtime, call_timeout)),
-                PackageRuntime::Process(_) => None,
+                Some(PackageRuntime::Wasm(runtime)) => {
+                    Some(Limits::of(package, runtime, call_timeout))
+                }
+                _ => None,
             })
             .collect();
         self.0.lock().retain(|limits, _| needed.contains(limits));

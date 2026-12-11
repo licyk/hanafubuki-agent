@@ -21,6 +21,7 @@ const PROTOCOL: &str = "kardia-guest/2";
 pub fn check_package(id: &PluginId, root: &Path, code: &PackageCode) -> Vec<String> {
     let mut issues = Vec::new();
     match &code.runtime {
+        None if !code.contributes.user_actions.is_empty() => {}
         None => issues.push(
             "it declares code (contributes, permissions or configSchema) but no usable runtime, \
              so nothing runs"

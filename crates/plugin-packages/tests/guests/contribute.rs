@@ -47,6 +47,13 @@ fn contributing(fixture: &Fixture, mode: &str) -> GuestPackage {
         renderer: None,
     };
     package.contributes = PackageContributes {
+        user_actions: vec![hanafubuki_agent_packages::PackageUserAction {
+            id: "report".into(),
+            title: "Report".into(),
+            placements: vec![],
+            input: Default::default(),
+            handler: hanafubuki_agent_packages::PackageActionHandler::Guest("report".into()),
+        }],
         tools: ["echo", "text", "fail", "exit", "bad name!"]
             .into_iter()
             .map(tool)
@@ -221,6 +228,25 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     assert!(issues.contains("`turn_completed`"), "{issues}");
     assert_eq!(status.issues.len(), 3, "{issues}");
     let guest = format!("guest:{id}");
+
+    let actions = fixture.registry::<hanafubuki_agent_contracts::extensions::UserActionRegistry>();
+    let catalog = actions.catalog();
+    assert_eq!(catalog.actions.len(), 1);
+    let action = &catalog.actions[0].id;
+    assert_eq!(action.owner, id);
+    let report = actions
+        .invoke(
+            catalog.revision,
+            action,
+            hanafubuki_agent_contracts::extensions::ActionContext {
+                session: None,
+                argument: Default::default(),
+                cancellation: Default::default(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.title, "Guest report");
 
     // Tools: planned under the plugin's name space, approved, then run.
     assert_eq!(owners::<ToolSourceRegistry>(&fixture), vec![guest.clone()]);

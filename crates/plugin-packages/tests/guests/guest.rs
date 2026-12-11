@@ -119,6 +119,7 @@ impl Guest for TestGuest {
 fn contribution(method: &str, args: &Value) -> Result<Value> {
     let hanging = mode() == "hang-contributions";
     match method {
+        "userAction" if args["id"] == "report" => Ok(json!({"title":"Guest report","pages":[]})),
         "tool" => match args["name"].as_str().unwrap_or_default() {
             "echo" => Ok(json!({ "echoed": args["arguments"], "call": args["call"] })),
             "text" => Ok(json!("plain text")),

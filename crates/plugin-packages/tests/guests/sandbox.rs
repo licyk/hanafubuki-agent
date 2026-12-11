@@ -91,7 +91,7 @@ fn installed_binary(mut package: GuestPackage) -> GuestPackage {
     if fs::hard_link(std::env::current_exe().unwrap(), &guest).is_err() {
         fs::copy(std::env::current_exe().unwrap(), &guest).unwrap();
     }
-    package.runtime = PackageRuntime::Process(ProcessRuntime {
+    package.runtime = Some(PackageRuntime::Process(ProcessRuntime {
         command: vec![
             "./bin/guest".to_string(),
             GUEST_ARG.to_string(),
@@ -100,7 +100,7 @@ fn installed_binary(mut package: GuestPackage) -> GuestPackage {
         ],
         interpreter: false,
         protocol: None,
-    });
+    }));
     package.content_hash = Some(content_hash(&package.root).unwrap());
     package
 }

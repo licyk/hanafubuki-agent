@@ -250,7 +250,10 @@ impl GuestHost {
             Ok(answer) => return Ok(answer),
             Err(error) => error,
         };
-        let runtime = self.0.package(&id).map(|package| package.runtime.kind());
+        let runtime = self
+            .0
+            .package(&id)
+            .and_then(|package| package.runtime.map(|r| r.kind()));
         if let Some(failure) =
             GuestFailure::of(&error).filter(|failure| fails_guest(failure, runtime))
         {

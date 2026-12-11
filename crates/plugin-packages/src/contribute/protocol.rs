@@ -9,6 +9,7 @@ use serde_json::Value;
 pub(crate) enum GuestMethod {
     /// Runs a declared tool: `{ name, arguments, call }`.
     Tool,
+    UserAction,
     /// One declared context section: `{ kind, sessionId, mode, userMessage }`
     /// → a string, or `null` for none.
     Context,
@@ -33,6 +34,7 @@ pub(crate) enum GuestMethod {
 impl GuestMethod {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Self::UserAction => "userAction",
             Self::Tool => "tool",
             Self::Context => "context",
             Self::Prompt => "prompt",

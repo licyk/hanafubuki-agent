@@ -69,7 +69,10 @@ const LAYERS: &[(&str, &[&str])] = &[
     (MODEL_API, &[FOUNDATION, TOOL_CONTRACTS]),
     ("hanafubuki-agent-workspace-fs", &[APPROVAL, FOUNDATION]),
     (WORKTREE, &[FOUNDATION, PROCESS]),
-    (PACKAGES, &[FOUNDATION, PROCESS]),
+    (
+        PACKAGES,
+        &[FOUNDATION, PROCESS, "hanafubuki-agent-extension-types"],
+    ),
     (HOOKS, &[FOUNDATION, PACKAGES, PROCESS]),
     (SANDBOX, &[FOUNDATION]),
     (

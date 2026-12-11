@@ -25,6 +25,7 @@ pub(super) fn package_status(
         .filter(|hook| matches!(&hook.source, HookSource::Plugin { id: owner, .. } if *owner == id))
         .collect::<Vec<_>>();
     let content = AgentPackageContent {
+        actions: Vec::new(),
         skills: skills
             .iter()
             .filter(|skill| skill.id.plugin() == Some(id.as_str()))

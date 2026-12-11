@@ -2479,6 +2479,7 @@ version = "0.20.0"
 dependencies = [
  "chrono",
  "flate2",
+ "hanafubuki-agent-extension-types",
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-process",
  "hex",

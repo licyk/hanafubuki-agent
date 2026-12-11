@@ -16,6 +16,7 @@
 //! are keyed by type, so one contributor of the guest host asks every guest
 //! that declares a prompt ([`prompt`]).
 
+mod actions;
 mod check;
 mod context;
 mod hooks;
@@ -141,12 +142,18 @@ impl Shared {
         let entry = package.entry_name(self.revision(id));
         let ctx = fiber.context();
         let mut issues = Vec::new();
-        tools::register(ctx, &guest, &package, &entry, &mut issues);
-        presenters::register(ctx, &package, &mut issues);
-        context::register(ctx, &guest, &package, &mut issues);
-        let prompt = prompt::register(ctx, &package, &mut issues);
-        hooks::register(ctx, &guest, &package, &entry, &mut issues);
-        observers::register(ctx, &guest, &package, &mut issues);
+        actions::register(ctx, &guest, &package, &mut issues);
+        let prompt = if package.runtime.is_some() {
+            tools::register(ctx, &guest, &package, &entry, &mut issues);
+            presenters::register(ctx, &package, &mut issues);
+            context::register(ctx, &guest, &package, &mut issues);
+            let prompt = prompt::register(ctx, &package, &mut issues);
+            hooks::register(ctx, &guest, &package, &entry, &mut issues);
+            observers::register(ctx, &guest, &package, &mut issues);
+            prompt
+        } else {
+            None
+        };
         for issue in &issues {
             log::warn!("plugin {id}: {issue}");
         }

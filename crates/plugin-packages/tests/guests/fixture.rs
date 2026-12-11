@@ -136,6 +136,7 @@ impl Fixture {
         // What the kernel provides: the faults and the registries guests
         // contribute to.
         let services = PluginDef::new(|ctx: Context, _| async move {
+            ctx.provide(hanafubuki_agent_contracts::extensions::UserActionRegistry::default())?;
             ctx.provide(PluginFaults::default())?;
             ctx.provide(ToolSourceRegistry::default())?;
             ctx.provide(ToolPresenterRegistry::default())?;
@@ -148,6 +149,7 @@ impl Fixture {
             Ok(())
         })
         .provides([
+            hanafubuki_agent_contracts::extensions::UserActionRegistry::NAME,
             PluginFaults::NAME,
             ToolSourceRegistry::NAME,
             ToolPresenterRegistry::NAME,
@@ -210,7 +212,7 @@ impl Fixture {
             data_root: self.directory.path().join("data").join(name),
             root,
             name: name.to_string(),
-            runtime: PackageRuntime::Process(ProcessRuntime {
+            runtime: Some(PackageRuntime::Process(ProcessRuntime {
                 command: vec![
                     program.to_str().unwrap().to_string(),
                     GUEST_ARG.to_string(),
@@ -219,7 +221,7 @@ impl Fixture {
                 ],
                 interpreter: true,
                 protocol: Some("kardia-guest/2".to_string()),
-            }),
+            })),
             granted: Some(permissions.clone()),
             permissions,
             contributes: PackageContributes::default(),
@@ -249,10 +251,10 @@ impl Fixture {
             data_root: self.directory.path().join("data").join(name),
             root,
             name: name.to_string(),
-            runtime: PackageRuntime::Wasm(WasmRuntime {
+            runtime: Some(PackageRuntime::Wasm(WasmRuntime {
                 module: "./guest.wasm".to_string(),
                 limits,
-            }),
+            })),
             granted: None,
             permissions: PackagePermissions {
                 network: false,

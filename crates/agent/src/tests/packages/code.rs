@@ -213,3 +213,67 @@ async fn a_guest_receives_its_settings_checked_against_its_config_schema() {
     );
     finish(service, paths).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn declarative_reports_follow_package_lifetime_without_a_guest() {
+    use crate::extensions::ActionContext;
+    let (service, paths, _) = service_with_config("static-package-actions", |_, _| {});
+    service.start_plugins().await;
+    let source =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/field-guide");
+    let mut changes = service.subscribe_extensions();
+    service
+        .install_package(AgentPackageSource::Directory {
+            path: source,
+            marketplace: None,
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), changes.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    let catalog = service.extension_catalog().await;
+    let action = &catalog.actions[0].id;
+    assert_eq!(action.owner, "field-guide@local");
+    let report = service
+        .invoke_extension(
+            catalog.revision,
+            action,
+            ActionContext {
+                session: None,
+                argument: Default::default(),
+                cancellation: Default::default(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.pages.len(), 2);
+    let status = service.package(&action.owner).await.unwrap().unwrap();
+    assert!(status.guest.is_none());
+    assert_eq!(status.content.actions, ["guide"]);
+    for enabled in [false, true] {
+        service
+            .set_package_enabled(&action.owner, enabled)
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(10), changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            service.extension_catalog().await.actions.len(),
+            usize::from(enabled)
+        );
+    }
+    service
+        .uninstall_package(&action.owner, false)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), changes.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(service.extension_catalog().await.actions.is_empty());
+    finish(service, paths).await;
+}

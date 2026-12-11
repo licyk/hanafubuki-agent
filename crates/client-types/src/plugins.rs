@@ -93,6 +93,8 @@ pub struct AgentPackageStatus {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPackageContent {
+    #[serde(default)]
+    pub actions: Vec<String>,
     /// The ids of its Skills (`plugin:<id>:<path>`).
     pub skills: Vec<String>,
     /// The names of its MCP servers that run.

@@ -340,6 +340,9 @@ pub(super) fn package_page(package: &AgentPackageStatus) -> PageView {
         info("Hooks", &hooks_text(package)),
         info("Roles", &list(&package.content.roles, "No plugin roles")),
     ]);
+    if !package.content.actions.is_empty() {
+        rows.push(info("User actions", &package.content.actions.join(", ")));
+    }
     rows.extend(package.issues.iter().map(|issue| info("Issue", issue)));
     page(header, "enter select · esc back", rows)
 }
