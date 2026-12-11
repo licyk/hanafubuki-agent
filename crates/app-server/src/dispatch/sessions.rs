@@ -384,12 +384,19 @@ impl AppServer {
         //
         // The answer to `has_model` is what the client reports as needing a
         // model, so it is part of the answer rather than a separate question.
-        let has_model = self.agent.resume_session(session_id).map_err(|error| {
-            RpcError::invalid_params(
-                "sessionId",
-                format!("no session {} to resume: {error}", params.session_id),
-            )
-        })?;
+        let has_model = self
+            .agent
+            .resume_session(session_id)
+            .map_err(|error| match error {
+                hanafubuki_agent::AgentError::SessionNotFound => RpcError::invalid_params(
+                    "sessionId",
+                    format!("session {session_id} was not found"),
+                ),
+                cause => RpcError::new(
+                    hanafubuki_agent_app_server_protocol::error::SESSION_RECOVERY_FAILED,
+                    format!("could not activate saved session {session_id}: {cause}"),
+                ),
+            })?;
         self.hold(session_id);
         let snapshot = self
             .agent

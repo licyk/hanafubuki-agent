@@ -189,7 +189,12 @@ impl AgentService {
             .inner
             .history_store
             .load_runtime_state(session_id)
-            .map_err(history_store_error)?;
+            .map_err(|error| match error {
+                AgentHistoryStoreError::NotFound {
+                    session_id: missing,
+                } if missing == session_id => AgentError::SessionNotFound,
+                other => history_store_error(other),
+            })?;
         Ok(persisted.config)
     }
 

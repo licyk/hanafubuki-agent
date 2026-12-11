@@ -62,12 +62,9 @@ impl AgentApplicationService {
     }
 
     /// Opening a live session preserves the transport selected for its current work.
-    pub fn resume_session(&self, session_id: AgentSessionId) -> Result<bool, String> {
+    pub fn resume_session(&self, session_id: AgentSessionId) -> Result<bool, AgentError> {
         if self.core.is_session_loaded(session_id) {
-            let snapshot = self
-                .core
-                .snapshot(session_id)
-                .map_err(|error| error.to_string())?;
+            let snapshot = self.core.snapshot(session_id)?;
             return Ok(self
                 .config
                 .providers()
@@ -95,13 +92,13 @@ impl AgentApplicationService {
     /// loop or a protocol handler that cannot await, and the work it does is
     /// the blocking kind (a history read, and the kernel's own blocking
     /// phases).
-    pub fn activate_recovered_session(&self, session_id: AgentSessionId) -> Result<bool, String> {
-        let config = self
-            .recovered_session_config(session_id)
-            .map_err(|error| error.to_string())?;
+    pub fn activate_recovered_session(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<bool, AgentError> {
+        let config = self.recovered_session_config(session_id)?;
         let Some((resolved, provider_id)) = self.recovered_session_provider(&config) else {
-            self.activate_session(session_id)
-                .map_err(|error| error.to_string())?;
+            self.activate_session(session_id)?;
             return Ok(false);
         };
         let protocol = model_api_protocol(resolved.definition.protocol);
@@ -110,18 +107,16 @@ impl AgentApplicationService {
             resolved.policy.context_window_tokens,
             &config.model,
         );
-        self.core
-            .activate_model_session(
-                protocol,
-                &resolved.definition.base_url,
-                resolved.credential,
-                resolved.headers,
-                hanafubuki_agent_kernel::ModelRetryPolicy::default(),
-                resolved.policy.compaction_capability,
-                configured_facts,
-                session_id,
-            )
-            .map_err(|error| error.to_string())?;
+        self.core.activate_model_session(
+            protocol,
+            &resolved.definition.base_url,
+            resolved.credential,
+            resolved.headers,
+            hanafubuki_agent_kernel::ModelRetryPolicy::default(),
+            resolved.policy.compaction_capability,
+            configured_facts,
+            session_id,
+        )?;
         log::info!(
             "Agent session {session_id} recovered on Provider {provider_id} for its next turn"
         );
