@@ -303,3 +303,130 @@ fn many_finished_commands_fold_during_the_final_answer_and_the_arrow_toggles() {
         }
     }
 }
+
+#[test]
+fn collecting_a_terminal_settles_the_command_that_started_it() {
+    use crate::agent_bridge::TurnUpdate;
+    use hanafubuki_agent::{
+        AgentExecutionProgressStatus, AgentMessageId, AgentToolCallDisplay, AgentToolDisplay,
+    };
+
+    for (mode, code) in [(TranscriptMode::Owned, 0), (TranscriptMode::Terminal, 7)] {
+        let mut h = Harness::start_with(vec![assistant_events("Ready.")], true, mode);
+        h.type_and_submit("Start the session.");
+        h.pump_until_screen_shows("Ready.");
+        h.pump_until_turn_ends();
+        let session = h.app.bridge.session_id().unwrap();
+        let mut preferences = h.app.chat_widget.preferences().clone();
+        preferences.group_tool_calls = true;
+        h.app.apply_preferences(preferences);
+        h.turn_update(TurnUpdate::Started);
+        let display = |command: &str, exit_code: Option<i32>| {
+            Some(AgentToolCallDisplay {
+                group: None,
+                subject: None,
+                display: Some(AgentToolDisplay::Command {
+                    command: command.into(),
+                    cwd: None,
+                    output: String::new(),
+                    exit_code,
+                    duration_millis: Some(100),
+                    truncated: false,
+                    styled: None,
+                }),
+            })
+        };
+        h.turn_update(TurnUpdate::ToolStarted {
+            call_id: "original".into(),
+            name: "exec_command".into(),
+            subject: Some("run-tests".into()),
+            user_shell: false,
+            group: None,
+        });
+        h.turn_update(TurnUpdate::ToolExecution {
+            call_id: "original".into(),
+            status: AgentExecutionProgressStatus::Running,
+            exit_code: None,
+        });
+        h.turn_update(TurnUpdate::ToolCompleted {
+            call_id: "original".into(),
+            is_error: false,
+        });
+        h.turn_update(TurnUpdate::ToolDisplayed {
+            call_id: "original".into(),
+            display: display("run-tests", None),
+        });
+        // An unrelated terminal finishes first, then two polls yield and the last one collects session 38.
+        for (i, (id, exit)) in [(12, Some(0)), (38, None), (38, None), (38, Some(code))]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(h.transcript().contains("Running commands · 1 · 1 running"));
+            let call_id = format!("poll-{i}");
+            h.turn_update(TurnUpdate::ToolStarted {
+                call_id: call_id.clone(),
+                name: "write_stdin".into(),
+                subject: Some(format!("session {id}")),
+                user_shell: false,
+                group: None,
+            });
+            h.turn_update(TurnUpdate::ToolCompleted {
+                call_id: call_id.clone(),
+                is_error: false,
+            });
+            h.turn_update(TurnUpdate::ToolDisplayed {
+                call_id: call_id.clone(),
+                display: display("", exit),
+            });
+            if let Some(code) = exit {
+                let origin = if id == 38 { "original" } else { "unrelated" };
+                let event = serde_json::from_value(serde_json::json!({
+                    "sessionId": session, "generation": 1, "sequence": i + 1,
+                    "kind": {
+                        "type": "execution_progress",
+                        "callId": call_id,
+                        "update": {"type": "execution_disposed", "executionId": id, "generation": 1},
+                    },
+                    "activity": {
+                        "id": id, "revision": 3, "kind": "execution",
+                        "phase": if code == 0 { "succeeded" } else { "failed" },
+                        "presentation": {"action": "exec_command"},
+                        "startedAt": 0, "updatedAt": 1,
+                        "execution": {
+                            "executionId": id, "generation": 1, "initiatingCallId": origin,
+                            "status": "exited", "exitCode": code,
+                        },
+                    },
+                })).unwrap();
+                let update = h.app.bridge.event(event).unwrap();
+                h.turn_update(update);
+            }
+        }
+        let transcript = h.transcript();
+        assert!(transcript.contains("Ran commands · 1"), "{transcript}");
+        assert!(!transcript.contains("Running commands"), "{transcript}");
+        let original = h
+            .app
+            .transcript_cells
+            .iter()
+            .find(|cell| cell.activity_ids().iter().any(|id| id == "tool:original"))
+            .unwrap();
+        assert!(original.transcript_animation_tick().is_none());
+        if code != 0 {
+            assert!(
+                transcript.contains("Ran commands · 1 · 1 failed"),
+                "{transcript}"
+            );
+        }
+        let answer = AgentMessageId::new(1);
+        h.turn_update(TurnUpdate::MessageDelta(answer, "Finished polling.".into()));
+        h.turn_update(TurnUpdate::CompletedAnswer(answer, Default::default()));
+        h.unfold_tools();
+        h.click_on("Ran commands");
+        let screen = h.pump_until_screen_shows("run-tests");
+        assert!(
+            screen.contains(if code == 0 { "✓" } else { "exit 7" }),
+            "{screen}"
+        );
+    }
+}

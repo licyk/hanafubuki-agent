@@ -7,8 +7,8 @@ use std::sync::Arc;
 #[cfg(test)]
 use hanafubuki_agent::AgentStatusEventSink;
 use hanafubuki_agent_session_types::{
-    AgentEvent, AgentEventKind, AgentEventSink, AgentToolProgressUpdate, AgentTurnAccepted,
-    AgentTurnTerminalReason,
+    AgentEvent, AgentEventKind, AgentEventSink, AgentExecutionActivityRef, AgentToolProgressUpdate,
+    AgentTurnAccepted, AgentTurnTerminalReason,
 };
 
 use super::{AgentBridge, TurnUpdate};
@@ -149,42 +149,12 @@ impl AgentBridge {
                 self.read_tool_display(event.session_id, event.turn_id, call_id.clone(), false);
                 TurnUpdate::ToolCompleted { call_id, is_error }
             }
-            // Only output names its call; a process the Agent reports itself
-            // has none.
-            AgentEventKind::ExecutionProgress {
-                call_id: Some(call_id),
-                update:
-                    AgentToolProgressUpdate::ExecutionOutput {
-                        text, truncated, ..
-                    },
-            } => TurnUpdate::ToolOutput {
-                call_id,
-                text,
-                truncated,
-            },
-            AgentEventKind::ExecutionProgress {
-                call_id: Some(call_id),
-                update: AgentToolProgressUpdate::ExecutionStarted { status, .. },
-            } => TurnUpdate::ToolExecution {
-                call_id,
-                status,
-                exit_code: None,
-            },
-            AgentEventKind::ExecutionProgress {
-                call_id: Some(call_id),
-                update:
-                    AgentToolProgressUpdate::ExecutionStatus {
-                        status, exit_code, ..
-                    },
-            } => {
-                if status.is_terminal() && !self.turn_running {
-                    self.send_session_status();
-                }
-                TurnUpdate::ToolExecution {
+            AgentEventKind::ExecutionProgress { call_id, update } => {
+                return self.execution_progress(
                     call_id,
-                    status,
-                    exit_code,
-                }
+                    update,
+                    event.activity.and_then(|a| a.execution),
+                );
             }
             AgentEventKind::ApprovalRequested { request } => TurnUpdate::ApprovalRequested(request),
             AgentEventKind::ApprovalResolved { request_id, .. } => {
@@ -244,15 +214,57 @@ impl AgentBridge {
                 "the turn was cancelled ({reason:?})"
             ))),
             AgentEventKind::TurnFailed { message, .. } => self.ended(TurnEnd::Failed(message)),
-            // A background terminal's end changes what a waiting session
-            // waits on.
-            AgentEventKind::ExecutionProgress {
-                update: AgentToolProgressUpdate::ExecutionStatus { status, .. },
-                ..
-            } if status.is_terminal() && !self.turn_running => return self.session_status(),
             _ => return None,
         };
         Some(update)
+    }
+
+    fn execution_progress(
+        &self,
+        call_id: Option<String>,
+        update: AgentToolProgressUpdate,
+        execution: Option<AgentExecutionActivityRef>,
+    ) -> Option<TurnUpdate> {
+        let (call_id, status, exit_code) = match update {
+            AgentToolProgressUpdate::ExecutionOutput {
+                text, truncated, ..
+            } => {
+                return Some(TurnUpdate::ToolOutput {
+                    call_id: call_id?,
+                    text,
+                    truncated,
+                });
+            }
+            AgentToolProgressUpdate::ExecutionStarted { status, .. } => (call_id?, status, None),
+            AgentToolProgressUpdate::ExecutionStatus {
+                status, exit_code, ..
+            } => {
+                let origin = execution.and_then(|e| e.initiating_call_id).or(call_id);
+                if status.is_terminal() && !self.turn_running {
+                    if origin.is_none() {
+                        return self.session_status();
+                    }
+                    self.send_session_status();
+                }
+                (origin?, status, exit_code)
+            }
+            AgentToolProgressUpdate::ExecutionDisposed { .. } => {
+                // A stdin poll reports disposal under its own call ID. The
+                // execution snapshot names the command and its actual result.
+                let execution = execution.filter(|e| e.status.is_terminal())?;
+                (
+                    execution.initiating_call_id?,
+                    execution.status,
+                    execution.exit_code,
+                )
+            }
+            AgentToolProgressUpdate::ExecutionCleanupFailed { .. } => return None,
+        };
+        Some(TurnUpdate::ToolExecution {
+            call_id,
+            status,
+            exit_code,
+        })
     }
 }
 

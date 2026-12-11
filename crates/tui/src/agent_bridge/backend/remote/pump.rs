@@ -8,7 +8,7 @@ use crate::app_event::AppEvent;
 use std::{collections::BTreeMap, sync::Arc};
 
 use hanafubuki_agent_app_server_client::RemoteEvent;
-use hanafubuki_agent_session_types::AgentEvent;
+use hanafubuki_agent_session_types::{AgentEvent, AgentEventBatch};
 
 use super::Remote;
 
@@ -30,28 +30,7 @@ pub(crate) fn forward(
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     for peer in ids.service.driven_session_ids() {
-                        let after = consumed.get(&peer).copied();
-                        let batch = ids.service.events(peer, after).await.and_then(|reply| {
-                            serde_json::from_value::<
-                                    hanafubuki_agent_session_types::AgentEventBatch,
-                                >(reply)
-                                .map_err(|e| e.to_string())
-                        });
-                        match batch {
-                            Ok(batch) if batch.truncated => {
-                                send(AppEvent::AgentReply(AgentReply::ReloadSession(
-                                    ids.local_id(peer),
-                                )));
-                                consumed
-                                    .insert(peer, batch.next_sequence.value().saturating_sub(1));
-                            }
-                            Ok(batch) => {
-                                for event in batch.events {
-                                    deliver(&ids, &mut consumed, event, &send);
-                                }
-                            }
-                            Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
-                        }
+                        catch_up(&ids, peer, &mut consumed, &send).await;
                     }
                     continue;
                 }
@@ -107,10 +86,44 @@ pub(crate) fn forward(
                 continue;
             };
             if event.session_id.value() == peer {
+                // Monitor and turn workers can publish in a different order
+                // from their commits. Read the gap before advancing the cursor.
+                if consumed
+                    .get(&peer)
+                    .is_some_and(|last| event.sequence.value() > last.saturating_add(1))
+                {
+                    catch_up(&ids, peer, &mut consumed, &send).await;
+                }
                 deliver(&ids, &mut consumed, event, &send);
             }
         }
     });
+}
+
+async fn catch_up(
+    remote: &Remote,
+    peer: u64,
+    consumed: &mut BTreeMap<u64, u64>,
+    send: &impl Fn(AppEvent),
+) {
+    let after = consumed.get(&peer).copied();
+    let batch = remote.service.events(peer, after).await.and_then(|reply| {
+        serde_json::from_value::<AgentEventBatch>(reply).map_err(|error| error.to_string())
+    });
+    match batch {
+        Ok(batch) if batch.truncated => {
+            send(AppEvent::AgentReply(AgentReply::ReloadSession(
+                remote.local_id(peer),
+            )));
+            consumed.insert(peer, batch.next_sequence.value().saturating_sub(1));
+        }
+        Ok(batch) => {
+            for event in batch.events {
+                deliver(remote, consumed, event, send);
+            }
+        }
+        Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
+    }
 }
 
 fn deliver(
@@ -142,3 +155,6 @@ fn disconnected(send: &impl Fn(AppEvent), message: String) {
         crate::agent_bridge::TurnUpdate::Notice(message),
     ))));
 }
+
+#[cfg(test)]
+mod tests;

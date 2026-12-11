@@ -583,6 +583,10 @@ path = "crates/tui/src/agent_bridge/backend/remote/pump.rs"
 reason = "The peer's events into the interface's loop, with its session ids rewritten into this interface's space. Codex drives only its own in-process Agent, so it has no peer's events to rewrite."
 
 [[original]]
+path = "crates/tui/src/agent_bridge/backend/remote/pump/tests.rs"
+reason = "Exercises ordered delivery from the Agent's session journal over its in-process client carrier."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/remote/files.rs"
 reason = "The peer's file system as the interface reads it: its roots, one document, one directory. Codex's `fs/*` methods serve the same, from a server in its own process."
 
