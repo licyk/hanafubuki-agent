@@ -23,7 +23,7 @@ use crate::history_cell::HistoryRenderMode;
 use crate::keymap::{self, Keymap};
 use crate::pager_overlay::Overlay;
 use crate::render::highlight::{
-    custom_themes, resolve_theme_by_name, set_syntax_theme, DEFAULT_THEME,
+    custom_themes, default_theme_name, resolve_theme_by_name, set_syntax_theme,
 };
 use crate::tui::Tui;
 
@@ -287,7 +287,10 @@ impl App {
             self.show_raw_output(preferences.raw_output);
         }
         crate::markdown_render::preferences::set(preferences.rendering);
-        let theme = preferences.theme.as_deref().unwrap_or(DEFAULT_THEME);
+        let theme = preferences
+            .theme
+            .as_deref()
+            .unwrap_or_else(|| default_theme_name());
         if let Some(resolved) = resolve_theme_by_name(theme, Some(&custom_themes())) {
             set_syntax_theme(resolved);
         }

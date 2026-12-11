@@ -195,9 +195,8 @@ impl StatusLineItem {
             }
             Self::CacheMissTokens => (&["markup.deleted", "constant.numeric"], Color::Yellow),
             Self::SessionId => (&["comment", "constant.other"], Color::Cyan),
-            Self::SessionTitle | Self::Goal => {
-                (&["markup.heading", "entity.name.section"], Color::Magenta)
-            }
+            Self::SessionTitle => (&[], crate::style::session_title_color()),
+            Self::Goal => (&["markup.heading", "entity.name.section"], Color::Magenta),
             Self::TaskProgress | Self::BackgroundTasks => {
                 (&["markup.inserted", "constant.numeric"], Color::Green)
             }

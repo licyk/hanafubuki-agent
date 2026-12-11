@@ -9,6 +9,7 @@ const BLUE_200: (u8, u8, u8) = (99, 168, 248);
 
 struct Palette {
     accent: Color,
+    session_title: Color,
     selection: Style,
     surface: Style,
     plan: Style,
@@ -29,6 +30,11 @@ impl Palette {
                 } else {
                     Color::Reset
                 },
+                session_title: if level == StdoutColorLevel::Ansi16 {
+                    Color::Yellow
+                } else {
+                    Color::Reset
+                },
                 selection: Style::default().add_modifier(Modifier::REVERSED),
                 surface: Style::default(),
                 plan: Style::default(),
@@ -44,6 +50,11 @@ impl Palette {
                 .bg(color(if light { (245, 247, 250) } else { (44, 48, 54) }));
         Self {
             accent,
+            session_title: color(if light {
+                (150, 68, 28)
+            } else {
+                (250, 179, 135)
+            }),
             selection: Style::default()
                 .bg(color(if light { BLUE_100 } else { BLUE_200 }))
                 .fg(color((16, 30, 49))),
@@ -83,3 +94,7 @@ pub(crate) fn table_separator_style() -> Style {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn session_title_color() -> Color {
+    UI.session_title
+}

@@ -35,7 +35,8 @@ use syntect::util::LinesWithEndings;
 
 pub(crate) use streaming::StreamingCodeHighlighter;
 pub(crate) use themes::{
-    configure_theme, custom_themes, list_available_themes, resolve_theme_by_name, DEFAULT_THEME,
+    configure_theme, custom_themes, default_theme_name, list_available_themes,
+    resolve_theme_by_name,
 };
 
 static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();

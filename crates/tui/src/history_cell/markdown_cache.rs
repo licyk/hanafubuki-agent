@@ -15,6 +15,7 @@ pub(super) struct MarkdownRenderCache {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct MarkdownRenderKey {
+    theme_revision: u64,
     width: u16,
     list_spacing: ListSpacing,
 }
@@ -28,6 +29,7 @@ impl MarkdownRenderCache {
         render: impl FnOnce() -> Vec<HyperlinkLine>,
     ) -> Vec<HyperlinkLine> {
         let key = MarkdownRenderKey {
+            theme_revision: crate::render::highlight::syntax_theme_revision(),
             width,
             list_spacing,
         };

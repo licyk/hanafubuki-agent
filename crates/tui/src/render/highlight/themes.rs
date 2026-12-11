@@ -10,7 +10,16 @@ use std::sync::{Arc, LazyLock};
 use syntect::highlighting::{Theme, ThemeSet};
 use two_face::theme::EmbeddedThemeName;
 
-pub(crate) const DEFAULT_THEME: &str = "ansi";
+pub(crate) fn default_theme_name() -> &'static str {
+    let (level, light) = crate::terminal_palette::ui_color_context();
+    if level == crate::terminal_palette::StdoutColorLevel::Ansi16 {
+        "ansi"
+    } else if light {
+        "catppuccin-latte"
+    } else {
+        "catppuccin-mocha"
+    }
+}
 pub(crate) type ThemeCatalog = BTreeMap<String, Option<Theme>>;
 static CUSTOM: LazyLock<RwLock<Arc<ThemeCatalog>>> = LazyLock::new(Default::default);
 pub(crate) fn custom_themes() -> Arc<ThemeCatalog> {
@@ -59,7 +68,7 @@ pub(crate) fn resolve_theme_by_name(name: &str, custom: Option<&ThemeCatalog>) -
 }
 
 pub(super) fn default_theme() -> Theme {
-    resolve_theme_by_name(DEFAULT_THEME, None).unwrap_or_default()
+    resolve_theme_by_name(default_theme_name(), None).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

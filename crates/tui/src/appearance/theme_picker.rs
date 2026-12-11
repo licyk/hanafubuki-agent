@@ -22,8 +22,8 @@ use crate::diff_render::{
     current_diff_render_style_context, highlight_lines, push_wrapped_diff_line, DiffLineType,
 };
 use crate::render::highlight::{
-    current_syntax_theme, custom_themes, list_available_themes, resolve_theme_by_name,
-    set_syntax_theme, DEFAULT_THEME,
+    current_syntax_theme, custom_themes, default_theme_name, list_available_themes,
+    resolve_theme_by_name, set_syntax_theme,
 };
 use crate::render::renderable::Renderable;
 
@@ -55,7 +55,7 @@ impl ThemePicker {
         let entries = list_available_themes(&custom_themes());
         let current = current
             .filter(|name| entries.iter().any(|entry| entry.name == *name))
-            .unwrap_or(DEFAULT_THEME);
+            .unwrap_or_else(|| default_theme_name());
         let initial = entries.iter().position(|entry| entry.name == current);
         let items = entries
             .iter()

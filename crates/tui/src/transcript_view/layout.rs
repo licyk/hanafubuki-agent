@@ -97,6 +97,7 @@ pub(super) struct LayoutCache {
 }
 
 struct CachedLayout {
+    theme_revision: u64,
     source: Weak<dyn HistoryCell>,
     revision: u64,
     width: u16,
@@ -219,10 +220,12 @@ impl LayoutCache {
     ) -> Arc<TextLayout> {
         let source = Arc::downgrade(cell);
         let revision = cell.revision();
+        let theme_revision = crate::render::highlight::syntax_theme_revision();
         let animation_tick = cell.transcript_animation_tick();
         let frame = self.frame;
         let cached = self.entries.iter().position(|entry| {
-            entry.width == width
+            entry.theme_revision == theme_revision
+                && entry.width == width
                 && entry.presentation == presentation
                 && entry.source.ptr_eq(&source)
                 && entry.revision == revision
@@ -244,6 +247,7 @@ impl LayoutCache {
         });
         self.entries.retain(|entry| !entry.source.ptr_eq(&source));
         self.entries.push(CachedLayout {
+            theme_revision,
             source,
             revision,
             width,

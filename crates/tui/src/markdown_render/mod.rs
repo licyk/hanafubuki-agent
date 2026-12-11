@@ -53,6 +53,7 @@ use links::LinkState;
 use list_spacing::UniformList;
 use tables::TableState;
 
+#[derive(Clone, Copy)]
 struct MarkdownStyles {
     h1: Style,
     h2: Style,
@@ -72,21 +73,56 @@ struct MarkdownStyles {
 
 impl Default for MarkdownStyles {
     fn default() -> Self {
+        thread_local! {
+            static CACHE: std::cell::Cell<Option<(u64, MarkdownStyles)>> = const { std::cell::Cell::new(None) };
+        }
+        let revision = crate::render::highlight::syntax_theme_revision();
+        CACHE.with(|cache| {
+            if let Some((old, styles)) = cache.get() {
+                if old == revision {
+                    return styles;
+                }
+            }
+            let styles = Self::from_theme();
+            cache.set(Some((revision, styles)));
+            styles
+        })
+    }
+}
+
+impl MarkdownStyles {
+    fn from_theme() -> Self {
+        let fg = |scopes: &[&str]| Style {
+            fg: crate::render::highlight::foreground_for_scopes(scopes),
+            ..Style::default()
+        };
+        let heading = fg(&["markup.heading.markdown", "markup.heading"]);
         Self {
-            h1: Style::new().bold().underlined(),
-            h2: Style::new().bold(),
-            h3: Style::new().bold().italic(),
-            h4: Style::new().italic(),
-            h5: Style::new().italic(),
-            h6: Style::new().italic(),
-            code: Style::new().cyan(),
-            emphasis: Style::new().italic(),
-            strong: Style::new().bold(),
+            h1: heading.bold().underlined(),
+            h2: heading.bold(),
+            h3: heading.bold().italic(),
+            h4: heading.italic(),
+            h5: heading.italic(),
+            h6: heading.italic(),
+            code: Style::new().green().patch(fg(&[
+                "markup.inline.raw.string.markdown",
+                "markup.raw.inline.markdown",
+            ])),
+            emphasis: fg(&["markup.italic.markdown"]).italic(),
+            strong: fg(&["markup.bold.markdown"]).bold(),
             strikethrough: Style::new().crossed_out(),
-            ordered_list_marker: Style::new().light_blue(),
-            unordered_list_marker: Style::new(),
-            link: Style::new().fg(crate::style::accent_color()).underlined(),
-            blockquote: Style::new().green(),
+            ordered_list_marker: Style::new()
+                .light_blue()
+                .patch(fg(&["markup.list.numbered.markdown"])),
+            unordered_list_marker: fg(&[
+                "markup.list.unnumbered.markdown",
+                "markup.list.bullet.markdown",
+            ]),
+            link: Style::new()
+                .fg(crate::style::accent_color())
+                .patch(fg(&["markup.underline.link.markdown"]))
+                .underlined(),
+            blockquote: Style::new().green().patch(fg(&["markup.quote.markdown"])),
         }
     }
 }
