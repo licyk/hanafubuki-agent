@@ -354,3 +354,37 @@ hanafubuki-agent plugins grant my-plugin@my-marketplace
 ```
 
 A plugin with a compiled program publishes that program inside its package, built for each platform it supports (a WebAssembly module is one file for all); nothing is signed, so users trust a marketplace as they trust its source. `plugins update` installs a new version, and `plugins marketplace upgrade` fetches a git marketplace's changes first. The commands are in [Command-line reference](/docs/cli-reference#plugins), the configuration in [Configuration reference](/docs/config-reference#plugins).
+
+## Reports and terminal entries [#terminal-reports]
+
+An enabled native-format package can publish a report through `contributes.uiCommands`. Give each command a package-local `id` and a `title`. Choose `slash` for a command, `sidebar` for the sidebar and Command Center, or both. A static entry uses `report`. Its text is available as soon as the package is mounted, including in a package with no runtime.
+
+```json
+{
+  "id": "guide",
+  "title": "Workspace guide",
+  "placements": ["slash", "sidebar", "status"],
+  "statusField": "currentDir",
+  "report": {
+    "title": "Workspace guide",
+    "pages": [{ "title": "Tests", "rows": [{ "text": "Run cargo test." }] }]
+  }
+}
+```
+
+The `status` placement adds a static report's pages to `/status`. The optional `statusField` exposes `currentDir` or `model` from the active terminal session for the status-line picker. A report row has `text` and an optional `label`.
+
+For live data, declare `{"id":"summary","input":"none","result":"report"}` in `contributes.actions` and set `"action":"summary"` on the UI command. The guest receives `userAction` with `id`, `argument` and a nullable `sessionId`. The argument is `"none"` or `{"text":"…"}`. Return the same report shape. Workspace reads use the existing guest host service and the package’s grant. The package runs where the Agent server runs.
+
+Build and try the two examples from the repository root. The Python export command needs the guest SDK used by the other Python examples.
+
+```sh
+hanafubuki-agent plugins link examples/plugins/field-guide
+python -m pykardia.guest.export process examples/plugins/workspace-summary/plugin.py Plugin examples/plugins/workspace-summary/package/summary.pyz
+hanafubuki-agent plugins link examples/plugins/workspace-summary/package
+hanafubuki-agent plugins grant workspace-summary@local
+```
+
+Open `/field-guide@local:guide` or `/workspace-summary@local:summary` on a connected terminal. Disabling or removing the package retires its entries on connected clients. `plugins info` lists the package's actions and reports guest startup errors.
+
+For a package tool, set `group` in its existing `contributes.toolPresenters` entry. Supported values are `exploration`, `commands`, `pages`, and `web`. The tool must belong to the same package. With grouped calls enabled, consecutive calls in the same category share a disclosure. The presenter can also specify the existing `fields` list for expanded output.

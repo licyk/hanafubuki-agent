@@ -378,3 +378,11 @@ async fn registers_app_info_until_stopped() {
 - **只对真正危险的地方严格。** `provision_instance` 的动作会创建和删除实例，所以它拒绝不属于所选动作的非空参数（`reject_other_action_arguments`）；其余工具忽略未知键。
 - **界面上下文从不拒绝消息。** 这个版本用不了的界面上下文（另一个 schema 版本、无效的实例 ID）带着警告被丢弃；超过 4 KiB 的在 UTF-8 边界上截断。
 - **steering 用同一种类型。** 宿主的 `HostContextPort`（`UiSteeringContext`）把 steering 携带的界面上下文渲染为同一个 `application_ui_context` 类型，由 `ui-context` 的渲染器显示；关闭这个插件时，它留在历史里但不再显示。
+
+## 用户动作、终端插件与 Web 搜索来源 [#application-extensions]
+
+原生 Agent 插件行可注入 `hanafubuki_agent::extensions` 中的 `UserActionRegistry`，调用 `register(UserAction { descriptor, invoke })`。将 `descriptor.id.owner` 设为插件行名称。回调收到选中的会话 ID、类型化参数和取消令牌，返回 `ExtensionReport` 或错误。调用持有注册项租约，宿主把故障归到提供动作的插件。嵌入应用可以直接使用[外观接口](/docs/embedding#extension-catalog)。
+
+搜索来源通过 `hanafubuki_agent::web_sources::WebSourceRegistry` 注册。一个 `WebSource` 包含 ID、描述和 `SearchSource` 的实现。Rust 示例位于 `crates/agent/examples/handbook_search.rs`。每个模型步骤规划时取得来源快照，工具描述和执行器共用该快照。可以按 ID 显式选源，或将 ID 加入配置的引擎池和回退顺序。搜索服务处理路由、取消、域名过滤和结果合并。来源退出后，旧引用也无法发起新调用。
+
+可信终端插件可将 `PluginDef` 传给 `hanafubuki_agent_tui::run_with_plugins`，通过 `hanafubuki_agent_ui_host::ui_plugin` 以 UI 插件行名称限定命令及别名。处理器收到 `UiContext`，其中有当前会话 ID、参数、可选设置页和可选的用户选择。返回 `Intent::Report` 展示报告，返回 `Intent::Select` 打开选择器，或返回 `Intent::Invoke` 调用已发布的服务器动作。用户选择后，同一注册处理器会收到该行的选中值。`Command.settings_pages` 中的页面 ID 可以从设置中心 Interface 标签进入该处理器。每个终端各自持有 UI 插件宿主。安全模式只加载内置终端行。服务器动作与本机命令或别名的完整名称冲突时，终端保留本机绑定，并在 `/warnings` 中显示冲突。

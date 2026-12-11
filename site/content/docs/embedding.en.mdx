@@ -765,3 +765,7 @@ result?;
 ```
 
 For an in-memory carrier, connect the same service with `connect_over(from_server, to_server, "embedded")` and then call `client.into_backend(&events, io.handle())`. Constructing the client through `events.client` wires approval and question handlers before the handshake.
+
+## Using the extension catalog [#extension-catalog]
+
+Use `AgentApplicationService::extension_catalog().await` to obtain descriptors and a revision. Pass the revision, selected `ActionId`, and an `ActionContext` to `invoke_extension`. Subscribe with `subscribe_extensions()` to refresh after plugin changes. A stale revision is reported to the caller. Refresh the selection before issuing another action. The facade exposes this path to an embedded host without starting a terminal or an app-server transport.

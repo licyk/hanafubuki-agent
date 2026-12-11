@@ -290,3 +290,9 @@ Python 和 TypeScript SDK 在 stdio 与私有 socket 上均使用 v2。创建会
 ## 模型看到什么 [#model]
 
 什么都看不到。app-server 不注册工具、不贡献上下文段：它是宿主 API 的传输封装，客户端驱动的是 Agent 本身，而不是向它询问自己。把对端的 Agent 作为工具暴露给模型是某个插件的选择，不是这条命令的。
+
+## 服务器扩展动作 [#extension-actions]
+
+初始化时请求可选的 `extensions` 能力。支持该能力且已获管理授权的连接，可以用 `{}` 调用 `extensions/list`，获得版本和服务器动作描述符。`extensions/changed` 通知表示目录已失效。重连后要重新读取，并在新连接的目录中查找动作。
+
+调用 `extensions/invoke` 时发送 `owner`、`localId`、`revision`、可选的 `sessionId` 和 `argument`。会话必须对该连接可见。应答包含报告标题与标签页。连接断开会取消该连接尚未结束的扩展调用。两个方法均要求管理权限。TypeScript SDK 提供 `listExtensions` 和 `invokeExtension`，Python 提供 `list_extensions` 和 `invoke_extension`。旧服务没有声明该能力时，SDK 的目录查询返回空目录。

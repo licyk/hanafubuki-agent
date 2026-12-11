@@ -738,3 +738,7 @@ result?;
 ```
 
 使用内存通道时，先在同一个客户端服务上调用 `connect_over(from_server, to_server, "embedded")`，再调用 `client.into_backend(&events, io.handle())`。通过 `events.client` 创建客户端，审批与提问的处理器会在握手之前接好。
+
+## 读取扩展目录 [#extension-catalog]
+
+使用 `AgentApplicationService::extension_catalog().await` 获得描述符和目录版本。将版本、选中的 `ActionId` 及 `ActionContext` 传入 `invoke_extension`。通过 `subscribe_extensions()` 监听插件变更并刷新；目录版本过期时调用方会收到错误，重新取得目录后可让用户再次选择。嵌入宿主可直接使用这些接口，无须启动终端或 app-server 传输。

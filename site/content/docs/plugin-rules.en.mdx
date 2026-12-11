@@ -444,3 +444,7 @@ remain host-global; a conversation binding does not reconfigure a running guest.
 The `advisor` capability registers a session-aware tool source. The plugin must be running, the primary provider and model configured, and activation explicitly enabled before the source advertises `ask_advisor`. The guidance contributor checks the actual step's tools. The optional outcome tool records adoption and validation.
 
 The repeated-tool hook compares consecutive tool names and arguments within one session. Polling can legitimately repeat them. Its threshold is unset by default. When enabled, a separate Advisor request returns a verdict: proceed allows the call, revise denies the call, and blocked or a malformed response uses the configured failure policy. Simple mode suppresses workflow guidance and automatic review.
+
+## Application contributions [#application-contributions]
+
+Model tools, user actions, native search sources and terminal commands have separate registries. Use a user action for an explicit human request, a tool presenter for transcript metadata, and a search source for a new Web engine. A command’s visible name includes its owner. Keep its local ID stable across label changes and attach registrations to the calling Kardia fiber. Run workspace and session operations through the server host services. See [Host plugins](/docs/host-plugins#application-extensions) and [Writing plugins](/docs/writing-plugins#terminal-reports).

@@ -1183,3 +1183,11 @@ yank = []
 输入 `/status` 可查看当前会话的激活状态和咨询次数。在 `/statusline` 中添加 `advisor`，可在底栏持续显示次数和可选上限。手动回复会显示提供商返回的 token 用量；提供商未报告的用量或价格按未知处理。
 
 执行模型咨询时，对话中显示 **Consulting Advisor**，完成后变为 **Consulted Advisor**。预览展示实际回答的模型、问题和建议；展开 **Show details** 可查看完整问答和追问引用。反馈记录会显示采纳情况和验证结果。
+
+## 扩展组件 [#extension-components]
+
+已安装包的入口来自当前连接的服务器。可以直接输入完整命令，例如 `/workspace-summary@local:summary`。包声明了侧栏入口时，也可以打开侧栏，或点 Command Center 中的 **Extensions**。在 `/tui` 的 Interface 标签也可查看这些入口。报告沿用标签切换、滚动和键盘操作。移除包会关闭它已打开的报告。
+
+`/statusline` 在内置项旁列出扩展发布的模型或目录字段。包暂时不可用时，已经保存的完整 ID 会保留。`/keymap` 可以为命令绑定按键或组合键；对应配置路径为 `tui.keymap.composer."owner:command"`。在 `tui.hiddenComponents` 中填入完整 ID 可以隐藏组件，默认列表为空。这些偏好来自当前服务器。
+
+设置 `tui.commandAliases = ["guide=field-guide@local:guide"]` 后即可输入 `/guide`。补全会列出这个短名，停用、重新启用包时短名也随之消失和恢复。已有命令名优先，冲突原因见 `/warnings`。

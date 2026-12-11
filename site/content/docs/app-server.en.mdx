@@ -290,3 +290,9 @@ The terms are this protocol's: a **session** is a conversation, a **turn** is on
 ## What the model sees [#model]
 
 Nothing. The app-server registers no tool and contributes no context section: it is a carrier for the host API, and a client drives the Agent rather than asking it about itself. Exposing a peer's Agent to the model as tools is a plugin's decision, not this command's.
+
+## Server extension actions [#extension-actions]
+
+Request the optional `extensions` capability during initialize. When supported on a management-authorized connection, `extensions/list` with `{}` returns a revision and the server’s action descriptors. `extensions/changed` invalidates the catalog. Refresh it on reconnect and resolve actions against the new connection.
+
+Send `extensions/invoke` with `owner`, `localId`, `revision`, optional `sessionId`, and `argument`. A session ID must be visible to that connection. The response contains the report title and its pages. Disconnecting cancels outstanding extension calls made by that connection. Both methods require management access. The TypeScript SDK exposes `listExtensions` and `invokeExtension`, and Python exposes `list_extensions` and `invoke_extension`. Listing on a peer without the capability returns an empty catalog.

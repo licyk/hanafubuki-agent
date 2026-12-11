@@ -1185,3 +1185,11 @@ When outcome recording is enabled, `/advisor-stats` reports adoption and validat
 Use `/status` for the current session's activation and consultation count. Add the `advisor` item in `/statusline` to keep the count and optional limit in the footer. The manual reply displays token usage when the provider reports it. Providers that omit usage or pricing leave those figures unknown.
 
 Executor consultations appear as **Consulting Advisor** while running and **Consulted Advisor** when finished. The preview shows the answering model, question and advice. Expand **Show details** for the full exchange and follow-up reference. Recorded outcomes show adoption and validation status.
+
+## Extension components [#extension-components]
+
+Installed packages appear in the connected server’s command catalog. Type a qualified command such as `/workspace-summary@local:summary`. Open the sidebar for entries placed there, or use **Extensions** in the Command Center. The same entries appear under Interface in `/tui`. Reports use the regular tab, scroll and keyboard controls. Removing a package dismisses its report.
+
+`/statusline` lists published model and directory fields alongside the built-in items. A saved qualified ID survives a temporarily unavailable package. Use `/keymap` to bind a shortcut or chord to a command. In configuration its path is `tui.keymap.composer."owner:command"`. To hide a component, put its qualified ID in `tui.hiddenComponents` (initially empty). These preferences come from the connected server.
+
+Set `tui.commandAliases = ["guide=field-guide@local:guide"]` to use `/guide`. The short name appears in completion and follows the package when disabled and re-enabled. Existing command names stay reserved. Open `/warnings` to inspect conflicts.
