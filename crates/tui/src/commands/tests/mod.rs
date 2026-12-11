@@ -267,7 +267,11 @@ fn command_spellings_and_settings_pages_keep_their_dispatch_owner() {
             } else {
                 "main"
             },
-            pages.join(", ")
+            if pages.is_empty() {
+                "-".into()
+            } else {
+                pages.join(", ")
+            }
         ));
     }
     insta::assert_snapshot!("command_owners", inventory.join("\n"));

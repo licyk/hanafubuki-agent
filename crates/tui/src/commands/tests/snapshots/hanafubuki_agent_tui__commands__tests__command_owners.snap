@@ -2,64 +2,64 @@
 source: crates/tui/src/commands/tests/mod.rs
 expression: "inventory.join(\"\\n\")"
 ---
-advisor |  | main | 
-advisor-off |  | main | 
-advisor-manual |  | main | 
-advisor-settings | advisor-models | main | 
-advisor-stats |  | main | 
+advisor |  | main | -
+advisor-off |  | main | -
+advisor-manual |  | main | -
+advisor-settings | advisor-models | main | -
+advisor-stats |  | main | -
 model |  | main | provider-model-overrides
-effort |  | main | 
+effort |  | main | -
 providers |  | main | provider-model, default-model
-mode |  | main | 
-plan |  | main | 
-role |  | main | 
-permissions |  | main | 
-approve |  | main | 
-setup-default-sandbox |  | main | 
-skills |  | main | 
-rename |  | main | 
-new |  | main | 
-archive |  | main | 
-delete |  | main | 
-resume |  | main | 
-fork |  | main | 
-worktree |  | main | 
-init |  | main | 
-compact |  | main | 
-compression |  | main | 
-recap |  | main | 
-review |  | main | 
-side | btw | main | 
-sidebar |  | main + side | 
-close |  | main + side | 
+mode |  | main | -
+plan |  | main | -
+role |  | main | -
+permissions |  | main | -
+approve |  | main | -
+setup-default-sandbox |  | main | -
+skills |  | main | -
+rename |  | main | -
+new |  | main | -
+archive |  | main | -
+delete |  | main | -
+resume |  | main | -
+fork |  | main | -
+worktree |  | main | -
+init |  | main | -
+compact |  | main | -
+compression |  | main | -
+recap |  | main | -
+review |  | main | -
+side | btw | main | -
+sidebar |  | main + side | -
+close |  | main + side | -
 maintenance |  | main | maintenance
-subagents |  | main + side | 
-tasks |  | main + side | 
-agents |  | main + side | 
-goal |  | main | 
-copy |  | main + side | 
-export |  | main + side | 
-diff |  | main + side | 
-mention |  | main + side | 
-status |  | main + side | 
-context |  | main | 
-pwd | cwd | main + side | 
-cd |  | main | 
+subagents |  | main + side | -
+tasks |  | main + side | -
+agents |  | main + side | -
+goal |  | main | -
+copy |  | main + side | -
+export |  | main + side | -
+diff |  | main + side | -
+mention |  | main + side | -
+status |  | main + side | -
+context |  | main | -
+pwd | cwd | main + side | -
+cd |  | main | -
 plugins |  | main | plugin-browser
-remote |  | main | 
+remote |  | main | -
 mcp |  | main | mcp-login
 hooks |  | main | hook-review
-raw |  | main + side | 
+raw |  | main + side | -
 theme |  | main | theme
 statusline |  | main | statusline
 title |  | main | title
-tui |  | main | 
-config |  | main | 
+tui |  | main | -
+config |  | main | -
 keymap |  | main | keymap
 presets |  | main | presets
 memories |  | main | memory-store
-warnings |  | main + side | 
-ps |  | main | 
-stop | clean | main | 
-clear |  | main | 
-exit | quit | main |
+warnings |  | main + side | -
+ps |  | main | -
+stop | clean | main | -
+clear |  | main | -
+exit | quit | main | -
