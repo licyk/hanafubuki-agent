@@ -171,7 +171,11 @@ impl ChatWidget {
                 ReplayedItem::Tool { turn, .. }
                 | ReplayedItem::Assistant { turn, .. }
                 | ReplayedItem::Reasoning { turn, .. } => *turn,
-                ReplayedItem::FinalAnswer { source, turn, .. } => Some((*source, *turn)),
+                ReplayedItem::FinalAnswer {
+                    source,
+                    turn,
+                    message_id: Some(_),
+                } => Some((*source, *turn)),
                 _ => None,
             };
             if let Some(marker) = owner.and_then(|key| self.replayed_turn(key).marker()) {
@@ -192,11 +196,20 @@ impl ChatWidget {
                 ReplayedItem::FinalAnswer {
                     source,
                     turn,
-                    message_id,
+                    message_id: Some(message_id),
                 } => {
                     let state = self.replayed_turn((source, turn));
                     state.answer(message_id);
                     state.finish();
+                }
+                ReplayedItem::FinalAnswer {
+                    message_id: None, ..
+                } => {}
+                ReplayedItem::Unavailable { position, kind } => {
+                    cells.push(Box::new(history_cell::new_info_event(
+                        format!("History entry {position} ({kind}) could not be displayed."),
+                        None,
+                    )))
                 }
                 ReplayedItem::User {
                     text,
@@ -239,7 +252,9 @@ impl ChatWidget {
                     if !text.trim().is_empty() {
                         let mut cell =
                             history_cell::AgentMarkdownCell::new(text, self.directory.clone());
-                        cell.work = turn.map(|key| self.replayed_turn(key).message(message_id));
+                        cell.work = turn
+                            .zip(message_id)
+                            .map(|(key, id)| self.replayed_turn(key).message(id));
                         cells.push(Box::new(cell));
                     }
                 }

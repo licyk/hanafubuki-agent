@@ -5,7 +5,7 @@ fn message(source: u64, id: u64, phase: Option<AgentMessagePhase>) -> ReplayedIt
     ReplayedItem::Assistant {
         text: format!("message {id}"),
         turn: Some((source, 1)),
-        message_id: AgentMessageId::new(id),
+        message_id: Some(AgentMessageId::new(id)),
         phase,
     }
 }
@@ -18,7 +18,7 @@ fn replay_links_earlier_findings_to_their_own_final_answer_across_pages() {
         ReplayedItem::FinalAnswer {
             source: 1,
             turn: 1,
-            message_id: answer,
+            message_id: Some(answer),
         },
         message(1, 3, None),
         ReplayedItem::TurnTiming {

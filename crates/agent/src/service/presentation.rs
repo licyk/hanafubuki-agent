@@ -239,14 +239,14 @@ fn present_assistant(
             transcript.push(AgentTranscriptEntry::FinalAnswer {
                 source,
                 turn,
-                message_id: *message_id,
+                message_id: Some(*message_id),
             });
         }
         if !text.trim().is_empty() {
             transcript.push(AgentTranscriptEntry::Assistant {
                 text: text.clone(),
                 turn,
-                message_id: *message_id,
+                message_id: Some(*message_id),
                 phase: *phase,
             });
         }

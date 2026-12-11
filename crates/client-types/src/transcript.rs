@@ -36,8 +36,11 @@ pub struct AgentFileReference {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPresentedPage {
+    #[serde(deserialize_with = "read_entries")]
     pub items: Vec<AgentTranscriptEntry>,
+    #[serde(deserialize_with = "read_cursor")]
     pub older_cursor: Option<String>,
+    #[serde(deserialize_with = "read_revision")]
     pub through_revision: AgentRevision,
 }
 
@@ -70,7 +73,7 @@ pub enum AgentTranscriptEntry {
     Assistant {
         text: String,
         turn: Option<(u64, u64)>,
-        message_id: hanafubuki_agent_session_types::AgentMessageId,
+        message_id: Option<hanafubuki_agent_session_types::AgentMessageId>,
         phase: Option<hanafubuki_agent_session_types::AgentMessagePhase>,
     },
     TurnTiming {
@@ -80,9 +83,15 @@ pub enum AgentTranscriptEntry {
     },
     /// A committed final answer, for the tool disclosure spanning this turn.
     FinalAnswer {
-        message_id: hanafubuki_agent_session_types::AgentMessageId,
+        message_id: Option<hanafubuki_agent_session_types::AgentMessageId>,
         source: u64,
         turn: u64,
+    },
+    /// Local placeholder for an unsupported or malformed presentation entry.
+    #[serde(skip)]
+    Unavailable {
+        position: usize,
+        kind: String,
     },
     /// A proposed plan's markdown.
     Plan(String),
@@ -121,4 +130,52 @@ pub struct AgentTranscriptReview {
     pub rationale: Option<String>,
     pub started_at: u64,
     pub completed_at: u64,
+}
+
+fn read_cursor<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    Option::deserialize(input)
+        .map_err(|_| serde::de::Error::custom("invalid presented page cursor"))
+}
+
+fn read_revision<'de, D: serde::Deserializer<'de>>(input: D) -> Result<AgentRevision, D::Error> {
+    AgentRevision::deserialize(input)
+        .map_err(|_| serde::de::Error::custom("invalid presented page revision"))
+}
+
+fn read_entries<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<AgentTranscriptEntry>, D::Error> {
+    use serde_json::Value;
+    let entries = Vec::<Value>::deserialize(input)
+        .map_err(|_| serde::de::Error::custom("expected presented page items"))?;
+    Ok(entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut entry)| {
+            let kind = match entry.get("type").and_then(Value::as_str) {
+                Some("assistant") if entry["value"].is_string() => {
+                    if let Value::String(text) = entry["value"].take() {
+                        return AgentTranscriptEntry::Assistant {
+                            text,
+                            turn: None,
+                            message_id: None,
+                            phase: None,
+                        };
+                    }
+                    "assistant"
+                }
+                Some(
+                    kind @ ("assistant" | "finalAnswer" | "user" | "reasoning" | "turnTiming"
+                    | "plan" | "tool" | "userShellCommand" | "backgroundUpdates"
+                    | "permissionReview" | "compacted"),
+                ) => kind,
+                _ => "unknown",
+            }
+            .to_owned();
+            serde_json::from_value(entry).unwrap_or_else(|_| AgentTranscriptEntry::Unavailable {
+                position: index + 1,
+                kind,
+            })
+        })
+        .collect())
 }

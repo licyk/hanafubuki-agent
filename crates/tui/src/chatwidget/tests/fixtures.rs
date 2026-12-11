@@ -5,7 +5,7 @@ pub(super) fn replayed_assistant(text: &str) -> ReplayedItem {
     ReplayedItem::Assistant {
         text: text.into(),
         turn: None,
-        message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+        message_id: Some(hanafubuki_agent_session_types::AgentMessageId::new(1)),
         phase: None,
     }
 }
