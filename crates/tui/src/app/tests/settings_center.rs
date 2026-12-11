@@ -127,6 +127,25 @@ fn a_toggle_saves_at_once_in_both_presentations() {
 }
 
 #[test]
+fn log_level_is_saved_from_general_and_network_contains_the_proxy_controls() {
+    let mut harness = Harness::owned(Vec::new());
+    harness.type_and_submit("/config network");
+    let network = harness.pump_until_screen_shows("Manual proxy address");
+    assert!(
+        network.contains("Network proxy") && !network.contains("Log level"),
+        "{network}"
+    );
+    let (row, col) = harness.find("General");
+    harness.press_at(col, row);
+    harness.select_setting("Log level");
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Debug");
+    harness.key(KeyCode::Char('5'));
+    harness.pump_until_screen_shows("applies at next launch");
+    assert!(harness.config_file().contains("logLevel = \"debug\""));
+}
+
+#[test]
 fn a_search_finds_a_setting_of_another_tab_and_an_edit_says_why_it_is_refused() {
     let mut harness = Harness::start(Vec::new());
     harness.type_and_submit("/config");

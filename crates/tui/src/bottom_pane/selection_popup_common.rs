@@ -177,7 +177,7 @@ pub(crate) fn column_header(
     headers: &[String; 3],
 ) -> Option<Line<'static>> {
     let visible_items = max_results.min(rows_all.len());
-    let start_idx = start_index(rows_all, state, visible_items);
+    let start_idx = start_index(rows_all.len(), state, visible_items);
     let Columns::Tabular { name, .. } = columns(rows_all, start_idx, visible_items, width) else {
         return None;
     };
@@ -196,8 +196,8 @@ pub(crate) fn column_header(
 
 /// The first visible row: the scroll position, moved so the selected row
 /// is among the `visible_items`.
-fn start_index(rows_all: &[GenericDisplayRow], state: &ScrollState, visible_items: usize) -> usize {
-    let mut start_idx = state.scroll_top.min(rows_all.len().saturating_sub(1));
+pub(super) fn start_index(count: usize, state: &ScrollState, visible_items: usize) -> usize {
+    let mut start_idx = state.scroll_top.min(count.saturating_sub(1));
     if let Some(sel) = state.selected_idx {
         if sel < start_idx {
             start_idx = sel;
@@ -449,7 +449,7 @@ pub(crate) fn render_rows(
         .min(rows_all.len())
         .min(area.height.max(1) as usize);
 
-    let start_idx = start_index(rows_all, state, visible_items);
+    let start_idx = start_index(rows_all.len(), state, visible_items);
     let columns = columns(rows_all, start_idx, visible_items, area.width);
 
     // Render items, wrapping descriptions and aligning wrapped lines under the
@@ -523,7 +523,7 @@ pub(crate) fn measure_rows_height(
     let content_width = width.saturating_sub(1).max(1);
 
     let visible_items = max_results.min(rows_all.len());
-    let start_idx = start_index(rows_all, state, visible_items);
+    let start_idx = start_index(rows_all.len(), state, visible_items);
     let columns = columns(rows_all, start_idx, visible_items, content_width);
 
     let mut total: u16 = 0;

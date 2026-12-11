@@ -159,7 +159,7 @@ pub(crate) fn instructions_section() -> SettingsSection {
 pub(crate) fn network_section() -> SettingsSection {
     SettingsSection::new(
         "network",
-        "Network and logging",
+        "Network proxy",
         SettingsGroup::Network,
         10,
         vec![
@@ -192,31 +192,40 @@ pub(crate) fn network_section() -> SettingsSection {
                 ),
                 "The proxy URL used in manual mode",
             ),
-            SettingSpec {
-                apply: SettingApply::NextLaunch,
-                keywords: vec!["log".into()],
-                ..described(
-                    SettingSpec::new(
-                        "logLevel",
-                        "Log level",
-                        SettingKind::Choice {
-                            values: [
-                                ("off", "Off"),
-                                ("error", "Error"),
-                                ("warn", "Warn"),
-                                ("info", "Info"),
-                                ("debug", "Debug"),
-                                ("trace", "Trace"),
-                            ]
-                            .into_iter()
-                            .map(|(value, label)| SettingChoice::new(value, label))
-                            .collect(),
-                        },
-                    ),
-                    "The log file's level; only trace records model and tool content",
-                )
-            },
         ],
+    )
+}
+
+pub(crate) fn logging_section() -> SettingsSection {
+    SettingsSection::new(
+        "logging",
+        "Logging",
+        SettingsGroup::General,
+        25,
+        vec![SettingSpec {
+            apply: SettingApply::NextLaunch,
+            keywords: vec!["log".into()],
+            ..described(
+                SettingSpec::new(
+                    "logLevel",
+                    "Log level",
+                    SettingKind::Choice {
+                        values: [
+                            ("off", "Off"),
+                            ("error", "Error"),
+                            ("warn", "Warn"),
+                            ("info", "Info"),
+                            ("debug", "Debug"),
+                            ("trace", "Trace"),
+                        ]
+                        .into_iter()
+                        .map(|(value, label)| SettingChoice::new(value, label))
+                        .collect(),
+                    },
+                ),
+                "The log file's level; only trace records model and tool content",
+            )
+        }],
     )
 }
 

@@ -9,9 +9,11 @@
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
+use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Widget};
+use ratatui::widgets::{Paragraph, Widget, Wrap};
 use syntect::highlighting::Theme;
+use unicode_width::UnicodeWidthStr;
 
 use super::AppearanceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
@@ -37,11 +39,14 @@ const PREVIEW_ROWS: [(DiffLineType, &str); 4] = [
     ),
     (DiffLineType::Context, "}"),
 ];
-/// The sample beside the list from this width on.
-const SIDE_BY_SIDE_MIN_WIDTH: u16 = 96;
+const TITLE: &str = "Select Syntax Theme";
+const THEME_LOCATION: &str = "Custom .tmTheme files go in the server data directory under themes/.";
+const FILTER: &str = "Type to filter themes...";
+const GAP: u16 = 2;
 
 pub(crate) struct ThemePicker {
     list: ListSelectionView,
+    list_width: u16,
     /// The theme of each item.
     names: Vec<String>,
     /// The theme in use when the picker opened.
@@ -57,7 +62,7 @@ impl ThemePicker {
             .filter(|name| entries.iter().any(|entry| entry.name == *name))
             .unwrap_or_else(|| default_theme_name());
         let initial = entries.iter().position(|entry| entry.name == current);
-        let items = entries
+        let items: Vec<_> = entries
             .iter()
             .map(|entry| {
                 let name = entry.name.clone();
@@ -79,15 +84,20 @@ impl ThemePicker {
                 }
             })
             .collect();
-        let subtitle =
-            "Custom .tmTheme files go in the server data directory under themes/.".to_string();
-        let list = ListSelectionView::new(
+        let list_width = items
+            .iter()
+            .map(|item| {
+                let marker = if item.is_current { " (current)" } else { "" };
+                2 + item.name.width() + marker.len()
+            })
+            .max()
+            .unwrap_or_default()
+            .max(FILTER.len());
+        let list = ListSelectionView::new_page(
             SelectionViewParams {
-                title: Some("Select Syntax Theme".to_string()),
-                subtitle: Some(subtitle),
                 items,
                 is_searchable: true,
-                search_placeholder: Some("Type to filter themes...".to_string()),
+                search_placeholder: Some(FILTER.to_string()),
                 initial_selected_idx: initial,
                 ..Default::default()
             },
@@ -96,10 +106,26 @@ impl ThemePicker {
         let previewed = list.selected_index();
         Self {
             list,
+            list_width: u16::try_from(list_width).unwrap_or(u16::MAX),
             names: entries.into_iter().map(|entry| entry.name).collect(),
             original: current_syntax_theme(),
             previewed,
         }
+    }
+
+    /// Leave room for the whole diff line when the filter and sample fit side by side.
+    fn columns(&self, width: u16) -> Option<(u16, u16)> {
+        let sample = PREVIEW_ROWS
+            .iter()
+            .map(|(_, line)| line.len() as u16 + 1)
+            .max()
+            .unwrap_or_default();
+        let available = width.saturating_sub(sample + GAP);
+        if available < FILTER.len() as u16 {
+            return None;
+        }
+        let list = self.list_width.min(available);
+        Some((list, width - list - GAP))
     }
 
     /// After a key: the highlighted theme is the one in use; a picker
@@ -155,58 +181,88 @@ impl BottomPaneView for ThemePicker {
 
 impl Renderable for ThemePicker {
     fn desired_height(&self, width: u16) -> u16 {
-        if width >= SIDE_BY_SIDE_MIN_WIDTH {
-            let half = width / 2;
+        let help = Paragraph::new(THEME_LOCATION)
+            .wrap(Wrap { trim: true })
+            .line_count(width.max(1)) as u16;
+        let body = if let Some((list, _)) = self.columns(width) {
             self.list
-                .desired_height(half)
-                .max(PREVIEW_ROWS.len() as u16 + 2)
+                .desired_height(list)
+                .max(PREVIEW_ROWS.len() as u16)
         } else {
-            self.list.desired_height(width) + PREVIEW_ROWS.len() as u16 + 1
-        }
+            self.list
+                .desired_height(width)
+                .saturating_add(1 + preview_height(width))
+        };
+        body.saturating_add(1 + help)
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        if width_allows_side_by_side(area.width) {
-            let list_width = area.width / 2;
-            self.list.render(
+        if area.is_empty() {
+            return;
+        }
+        let mut body = area;
+        // On short screens the list takes priority over the title and help.
+        if body.height > 2 {
+            Widget::render(Line::from(TITLE.bold()), Rect { height: 1, ..body }, buf);
+            body.y += 1;
+            body.height -= 1;
+        }
+        let help = Paragraph::new(THEME_LOCATION.dim()).wrap(Wrap { trim: true });
+        let help_height = help.line_count(body.width) as u16;
+        if help_height.saturating_add(3) <= body.height {
+            help.render(
                 Rect {
-                    width: list_width,
-                    ..area
+                    height: help_height,
+                    ..body
                 },
                 buf,
             );
-            let side = Rect {
-                x: area.x + list_width + 2,
-                y: area.y + 1,
-                width: area.width.saturating_sub(list_width + 2),
-                height: area.height.saturating_sub(1),
-            };
-            Paragraph::new(preview_lines(side.width)).render(side, buf);
+            body.y += help_height;
+            body.height -= help_height;
+        }
+
+        let (list, preview) = if let Some((list, sample)) = self.columns(body.width) {
+            (
+                Rect {
+                    width: list,
+                    ..body
+                },
+                Rect::new(body.x + list + GAP, body.y, sample, body.height),
+            )
         } else {
-            let list_height = self.list.desired_height(area.width).min(area.height);
-            self.list.render(
+            let room_after_list = body
+                .height
+                .saturating_sub(self.list.desired_height(body.width).saturating_add(1));
+            let sample = preview_height(body.width)
+                .min((body.height / 2).max(room_after_list))
+                .min(body.height.saturating_sub(3));
+            let gap = u16::from(sample > 0);
+            let list = body.height - sample - gap;
+            (
                 Rect {
-                    height: list_height,
-                    ..area
+                    height: list,
+                    ..body
                 },
-                buf,
-            );
-            let below = Rect {
-                x: area.x + 2,
-                y: area.y + list_height + 1,
-                width: area.width.saturating_sub(2),
-                height: area.height.saturating_sub(list_height + 1),
-            };
-            Paragraph::new(preview_lines(below.width)).render(below, buf);
+                Rect::new(body.x, body.bottom() - sample, body.width, sample),
+            )
+        };
+        self.list.render(list, buf);
+        if !preview.is_empty() {
+            Paragraph::new(preview_lines(preview.width)).render(preview, buf);
         }
     }
 }
 
-fn width_allows_side_by_side(width: u16) -> bool {
-    width >= SIDE_BY_SIDE_MIN_WIDTH
+// The sample is ASCII, with one column for the diff sign on every wrapped row.
+fn preview_height(width: u16) -> u16 {
+    let columns = usize::from(width.saturating_sub(1).max(1));
+    PREVIEW_ROWS
+        .iter()
+        .map(|(_, text)| text.len().div_ceil(columns) as u16)
+        .sum()
 }
 
-/// The sample diff in the theme in use, a row each.
+/// The sample diff in the active theme, wrapped to its pane.
 pub(crate) fn preview_lines(width: u16) -> Vec<Line<'static>> {
     let texts: Vec<String> = PREVIEW_ROWS
         .iter()
@@ -217,7 +273,7 @@ pub(crate) fn preview_lines(width: u16) -> Vec<Line<'static>> {
     let style = current_diff_render_style_context();
     PREVIEW_ROWS
         .iter()
-        .filter_map(|(kind, text)| {
+        .flat_map(|(kind, text)| {
             let spans = highlighted.next();
             push_wrapped_diff_line(
                 *kind,
@@ -227,8 +283,6 @@ pub(crate) fn preview_lines(width: u16) -> Vec<Line<'static>> {
                 usize::from(width),
                 style,
             )
-            .into_iter()
-            .next()
         })
         .collect()
 }

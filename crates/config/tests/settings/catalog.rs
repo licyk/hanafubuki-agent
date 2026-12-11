@@ -85,6 +85,16 @@ fn each_section_has_its_values_their_layers_and_their_issues() {
             name: "work".into()
         }
     );
+    let logging = sections
+        .iter()
+        .find(|s| s.settings.iter().any(|spec| spec.key == "logLevel"))
+        .unwrap();
+    assert_eq!(logging.group, SettingsGroup::General);
+    let network = sections.iter().find(|s| s.id == "network").unwrap();
+    assert!(network
+        .settings
+        .iter()
+        .all(|spec| spec.key.starts_with("network.")));
     assert_eq!(state(&sections, "logLevel").source, SettingSource::Override);
     let unused = state(&sections, "memory.maxUnusedDays");
     assert_eq!(unused.value, Some(SettingValue::Integer(30)), "the default");
@@ -105,6 +115,7 @@ fn a_hosts_configuration_has_no_standalone_sections() {
         .collect::<Vec<_>>();
     assert!(ids.contains(&"web".to_string()), "{ids:?}");
     assert!(!ids.contains(&"network".to_string()), "{ids:?}");
+    assert!(!ids.contains(&"logging".to_string()), "{ids:?}");
     assert!(!ids.contains(&"tui".to_string()), "{ids:?}");
     let layered = fixture.layered(None, &[]).settings_sections().unwrap();
     assert!(layered.iter().any(|section| section.id == "tui"));

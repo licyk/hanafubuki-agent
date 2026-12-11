@@ -82,7 +82,7 @@ fn enter_keeps_the_previewed_theme_and_saves_it() {
 #[test]
 fn the_sample_is_beside_the_list_when_wide_and_under_it_when_narrow() {
     let (picker, _receiver) = picker("base16-ocean-dark");
-    for width in [60, 120] {
+    for width in [48, 120] {
         let height = picker.desired_height(width);
         let area = Rect::new(0, 0, width, height);
         let mut buf = Buffer::empty(area);
@@ -103,8 +103,9 @@ fn the_sample_is_beside_the_list_when_wide_and_under_it_when_narrow() {
             .position(|row| row.contains("base16-ocean-dark (current)"))
             .unwrap();
         let column = rows[sample].find("fn greet").unwrap();
-        if width >= SIDE_BY_SIDE_MIN_WIDTH {
-            assert!(column >= usize::from(width / 2), "{}", rows.join("\n"));
+        if width == 120 {
+            assert!(sample < list, "{}", rows.join("\n"));
+            assert!(column > FILTER.len(), "{}", rows.join("\n"));
         } else {
             assert!(sample > list && column < 10, "{}", rows.join("\n"));
         }
@@ -112,4 +113,71 @@ fn the_sample_is_beside_the_list_when_wide_and_under_it_when_narrow() {
     let lines = preview_lines(80);
     assert_eq!(lines.len(), PREVIEW_ROWS.len());
     assert!(lines[0].spans.len() > 4, "highlighted: {:?}", lines[0]);
+}
+
+#[test]
+fn resizing_keeps_the_selection_visible_and_pages_by_the_painted_list() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::style::{Color, Modifier, Style};
+
+    let (mut picker, events) = picker("1337");
+    let paint = |picker: &ThemePicker, area| {
+        let mut buf = Buffer::empty(area);
+        buf.set_style(area, Style::default().bg(Color::Magenta));
+        picker.render(area, &mut buf);
+        buf
+    };
+    let short = Rect::new(3, 2, 40, 13);
+    let buf = paint(&picker, short);
+    let selected = buf
+        .area
+        .positions()
+        .find(|p| buf[*p].symbol() == "›")
+        .unwrap();
+    assert_eq!(buf[selected].bg, Color::Magenta);
+    assert!(buf[selected].modifier.contains(Modifier::BOLD));
+    assert!(buf.content.iter().any(|cell| cell.symbol() == "+"));
+    press(&mut picker, KeyCode::PageDown);
+    let short_step = picker.list.selected_index().unwrap();
+    assert!(short_step > 0 && short_step < 8);
+
+    let tall = Rect::new(3, 2, 110, 32);
+    paint(&picker, tall);
+    press(&mut picker, KeyCode::PageDown);
+    let selected = picker.list.selected_index().unwrap();
+    assert!(selected > short_step + 8);
+    let expected = picker.names[selected].clone();
+
+    let buf = paint(&picker, short);
+    let arrow = buf
+        .area
+        .positions()
+        .find(|p| buf[*p].symbol() == "›")
+        .unwrap();
+    let key = picker
+        .pointer_key(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: arrow.x,
+            row: arrow.y,
+            modifiers: KeyModifiers::NONE,
+        })
+        .unwrap();
+    press(&mut picker, key);
+    assert_eq!(saved(&events), [AppearanceEvent::ThemeSaved(expected)]);
+}
+
+#[test]
+fn filtering_to_one_theme_keeps_the_complete_wrapped_preview() {
+    let (mut picker, _) = picker("ansi");
+    for ch in "zenburn".chars() {
+        press(&mut picker, KeyCode::Char(ch));
+    }
+    let width = 22;
+    let area = Rect::new(0, 0, width, picker.desired_height(width));
+    let mut buf = Buffer::empty(area);
+    picker.render(area, &mut buf);
+    let text: String = buf.content.iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains("› zenburn"));
+    assert!(text.contains("// 42"));
+    assert!(text.trim_end().ends_with('}'), "{text}");
 }

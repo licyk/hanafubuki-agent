@@ -94,6 +94,7 @@ fn agent_sections() -> Vec<SettingsSection> {
 fn standalone_sections() -> Vec<SettingsSection> {
     vec![
         standalone::instructions_section(),
+        standalone::logging_section(),
         standalone::network_section(),
         tui::section(),
     ]

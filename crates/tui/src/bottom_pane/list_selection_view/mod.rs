@@ -16,6 +16,7 @@ use ratatui::widgets::Widget;
 use super::selection_popup_common::column_header;
 use super::selection_popup_common::render_menu_surface;
 mod footer;
+mod page;
 
 use crate::app_event::AppEventSender;
 use crate::key_hint::KeyBinding;
@@ -93,6 +94,7 @@ pub(crate) struct ListSelectionView {
     complete: bool,
     app_event_tx: AppEventSender,
     is_searchable: bool,
+    page_list: bool,
     search_query: String,
     search_placeholder: Option<String>,
     filtered_indices: Vec<usize>,
@@ -132,6 +134,7 @@ impl ListSelectionView {
             complete: false,
             app_event_tx,
             is_searchable: params.is_searchable,
+            page_list: false,
             search_query: String::new(),
             search_placeholder: if params.is_searchable {
                 params.search_placeholder
@@ -150,10 +153,6 @@ impl ListSelectionView {
 
     fn visible_len(&self) -> usize {
         self.filtered_indices.len()
-    }
-
-    fn max_visible_rows(len: usize) -> usize {
-        MAX_POPUP_ROWS.min(len.max(1))
     }
 
     fn apply_filter(&mut self) {
@@ -203,7 +202,7 @@ impl ListSelectionView {
             })
             .or_else(|| (len > 0).then_some(0));
 
-        let visible = Self::max_visible_rows(len);
+        let visible = self.visible_rows(len);
         self.state.clamp_selection(len);
         self.state.ensure_visible(len, visible);
     }
@@ -259,7 +258,7 @@ impl ListSelectionView {
     fn move_up(&mut self) {
         let len = self.visible_len();
         self.state.move_up_wrap(len);
-        let visible = Self::max_visible_rows(len);
+        let visible = self.visible_rows(len);
         self.state.ensure_visible(len, visible);
         self.skip_disabled(len, true);
     }
@@ -267,20 +266,9 @@ impl ListSelectionView {
     fn move_down(&mut self) {
         let len = self.visible_len();
         self.state.move_down_wrap(len);
-        let visible = Self::max_visible_rows(len);
+        let visible = self.visible_rows(len);
         self.state.ensure_visible(len, visible);
         self.skip_disabled(len, false);
-    }
-
-    /// Page Up and Page Down: by the rows one screen shows, stopping at the
-    /// list's ends rather than wrapping around.
-    fn page(&mut self, up: bool) {
-        let len = self.visible_len();
-        let step = Self::max_visible_rows(len) as isize;
-        self.state.move_by(len, if up { -step } else { step });
-        let visible = Self::max_visible_rows(len);
-        self.state.ensure_visible(len, visible);
-        self.skip_disabled(len, up);
     }
 
     fn accept(&mut self) {
@@ -337,7 +325,7 @@ impl ListSelectionView {
         self.items = items;
         self.apply_filter();
         let len = self.visible_len();
-        let visible = Self::max_visible_rows(len);
+        let visible = self.visible_rows(len);
         self.state.selected_idx = selected
             .and_then(|actual| self.filtered_indices.iter().position(|idx| *idx == actual))
             .or_else(|| (len > 0).then_some(0));
@@ -512,6 +500,9 @@ impl BottomPaneView for ListSelectionView {
 
 impl Renderable for ListSelectionView {
     fn desired_height(&self, width: u16) -> u16 {
+        if self.page_list {
+            return self.page_height();
+        }
         // Measure wrapped height for up to MAX_POPUP_ROWS items at the given width.
         // Build the same display rows used by the renderer so wrapping math matches.
         let rows = self.build_rows();
@@ -541,6 +532,10 @@ impl Renderable for ListSelectionView {
             return;
         }
 
+        if self.page_list {
+            self.render_page_list(area, buf);
+            return;
+        }
         let footer = self.footer(area.width);
         let note_height = footer.note.len() as u16;
         let hint_height = footer.hint.len() as u16;

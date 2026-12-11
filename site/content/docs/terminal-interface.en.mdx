@@ -895,7 +895,7 @@ Fenced code in an answer (` ```rust `) is highlighted by its language: a name, a
 
 The grammars and the 32 themes are the ones [two-face](https://github.com/CosmicHorrorDev/two-face) bundles, curated from bat. `/theme` opens the [settings center](#config) at the theme's page, which lists them with the custom themes:
 
-- Moving through the list makes the highlighted theme the one in use, shown on a sample diff: beside the list in a wide terminal, under it otherwise. Typing filters the list.
+- Moving through the list previews the highlighted theme on a sample diff. The list uses the available height and marks the selection with a bold arrow on the page background. The sample sits beside the names when both fit and wraps below them on narrow screens. Typing filters the list.
 - Enter keeps the theme and saves it as `tui.theme`. Esc and Ctrl-C put back the theme in use when the list opened.
 - A custom theme is a `.tmTheme` file in the `themes/` directory of the [data directory](/docs/data-directory#contents), named by its file name without `.tmTheme`. A file that cannot be read as a theme is not listed; a custom theme with a bundled theme's name is the bundled one.
 - With no explicit theme, a light background hint selects Catppuccin Latte. A dark or unknown background selects Mocha. A 16-color terminal uses `ansi`. Inline code uses the theme’s Markdown code color, soft green in Latte and Mocha. File previews and fenced code share the syntax palette. An unavailable theme produces a [warning](#warnings) and restores the default.
@@ -1084,7 +1084,7 @@ A preset is an input kept in a slot from 0 to 9 (`tui.presets."N"`), with an opt
 
 ## Settings [#config]
 
-Open `/config network` to choose the proxy mode with the mouse or keyboard. The manual address stays saved across mode changes. With a remote connection, the selection is saved and applied on the server.
+Open **General › Logging › Log level** in `/config` to change logging for the next launch. Open `/config network` to choose the proxy mode with the mouse or keyboard. The manual address stays saved across mode changes. With a remote connection, the selection is saved and applied on the server.
 
 In `/config compaction`, **Summary prompt** accepts multiline text. Paste a prompt or press Shift+Enter for a new line, then Enter to save. **Summary prompt file** accepts a path; see [Compaction](/docs/configuration#compaction) for precedence.
 

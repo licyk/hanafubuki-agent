@@ -895,7 +895,7 @@ flowchart TD
 
 语法和 32 个主题来自 [two-face](https://github.com/CosmicHorrorDev/two-face) 附带的集合（选自 bat）。`/theme` 在[设置中心](#config)打开主题页面，列出它们和自定义主题：
 
-- 在列表中移动时，高亮的主题立即生效，并显示在一段示例差异上：终端较宽时在列表旁边，否则在列表下方。输入文字可以筛选列表。
+- 在列表中移动即可预览所选主题的示例差异。主题列表按可用高度显示，选中项在页面原有背景上以粗体箭头标记。宽度足够时差异与列表并排，窄屏时移到列表下方并换行。输入文字可以筛选列表。
 - Enter 保留这个主题，并保存为 `tui.theme`。Esc 和 Ctrl-C 恢复打开列表时使用的主题。
 - 自定义主题是[数据目录](/docs/data-directory#contents)下 `themes/` 目录中的 `.tmTheme` 文件，名字是去掉 `.tmTheme` 的文件名。无法作为主题读取的文件不会列出；与内置主题同名的自定义主题以内置主题为准。
 - 未设置主题时，浅色背景提示选用 Catppuccin Latte，深色或未知背景选用 Mocha，16 色终端选用 `ansi`。行内代码采用主题的 Markdown 代码颜色，在 Latte 和 Mocha 中呈柔和绿色。文件预览和围栏代码共用语法配色。主题不可用时会产生[警告](#warnings)并恢复默认主题。
@@ -1082,7 +1082,7 @@ yank = []
 
 ## 设置 [#config]
 
-打开 `/config network`，用鼠标或键盘选择代理模式。切换模式会保留手动地址，远程连接时由服务器保存并应用选择。
+在 `/config` 的 **General › Logging › Log level** 中可设置下次启动时使用的日志级别。打开 `/config network`，用鼠标或键盘选择代理模式。切换模式会保留手动地址，远程连接时由服务器保存并应用选择。
 
 在 `/config compaction` 中，**Summary prompt** 可以直接粘贴多行文本，也可以按 Shift+Enter 换行，按 Enter 保存。**Summary prompt file** 可以填写文件路径，优先级见[压缩设置](/docs/configuration#compaction)。
 
