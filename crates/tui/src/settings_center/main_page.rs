@@ -138,6 +138,35 @@ fn state<'a>(
 }
 
 impl MainPage {
+    pub(super) fn request_manual_address(&mut self, catalog: &SettingsCatalog) -> bool {
+        let key = "network.proxyUrl";
+        if state(catalog, key).is_some_and(|state| {
+            state.secret_set
+                || matches!(
+                    &state.value, Some(SettingValue::Text(url)) if !url.is_empty()
+                )
+        }) {
+            return false;
+        }
+        self.search = None;
+        for (tab, group) in tabs(catalog).into_iter().enumerate() {
+            let rows = group_rows(catalog, group);
+            if let Some((position, spec)) = (0..rows.len()).find_map(|index| {
+                selected_spec(catalog, &rows, index)
+                    .filter(|s| s.key == key)
+                    .map(|s| (index, s))
+            }) {
+                self.tab = tab;
+                self.list = ListState::at(position);
+                let mut editor = LineEditor::new(spec, None);
+                editor.enable_manual_proxy = true;
+                self.editor = Some(editor);
+                return true;
+            }
+        }
+        false
+    }
+
     /// The rows shown: the tab's, or the search's across every tab.
     pub(super) fn rows(&self, catalog: &SettingsCatalog) -> Vec<MainRow> {
         match &self.search {

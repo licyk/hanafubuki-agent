@@ -485,15 +485,23 @@ impl SettingsCenter {
     pub(crate) fn edit(&mut self, at: usize, key: String, value: Value) {
         let catalog = self.catalog.as_ref();
         match self.pages.get_mut(at) {
-            Some(Page::Main(_)) => self.write(
-                at,
-                SettingsWrite {
-                    changes: vec![SettingChange {
-                        key,
-                        op: SettingWriteOp::Set(value),
-                    }],
-                },
-            ),
+            Some(Page::Main(page)) => {
+                if key == "network.proxyMode"
+                    && value == "manual"
+                    && catalog.is_some_and(|c| page.request_manual_address(c))
+                {
+                    return;
+                }
+                self.write(
+                    at,
+                    SettingsWrite {
+                        changes: vec![SettingChange {
+                            key,
+                            op: SettingWriteOp::Set(value),
+                        }],
+                    },
+                )
+            }
             Some(Page::Form(form)) => {
                 form.set_draft(key, value);
                 match catalog.and_then(|catalog| form.live_save(catalog)) {

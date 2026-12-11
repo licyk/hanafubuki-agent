@@ -104,6 +104,7 @@ impl ListState {
 /// A text, a number or a path edited in its row. Enter checks it as the
 /// write will; a refusal stays in the editor with its reason.
 pub(super) struct LineEditor {
+    pub(super) enable_manual_proxy: bool,
     concealed: Option<hanafubuki_agent_app_server_protocol::settings::SecretField>,
     field: TextField,
     pub(super) error: Option<String>,
@@ -116,6 +117,7 @@ impl LineEditor {
         let secret = matches!(spec.kind, SettingKind::Text { secret: true, .. });
         let text = editable_text(value);
         Self {
+            enable_manual_proxy: false,
             concealed: None,
             field: if spec.multiline && !secret {
                 TextField::multiline(&text)
@@ -199,11 +201,29 @@ impl LineEditor {
     /// when `None`), or why it cannot be.
     pub(super) fn submit(&mut self, spec: &SettingSpec, at: Option<usize>) -> Effect {
         match typed(spec, self.field.text()).and_then(|value| {
+            if self.enable_manual_proxy && value.is_null() {
+                return Err("Enter an address to enable the manual proxy".into());
+            }
             spec.check(&value)?;
             Ok(value)
         }) {
             Ok(value) => {
                 self.waiting = true;
+                if self.enable_manual_proxy {
+                    use super::{SettingChange, SettingWriteOp, SettingsWrite};
+                    return Effect::Write(SettingsWrite {
+                        changes: [
+                            (spec.key.clone(), value),
+                            ("network.proxyMode".into(), Value::from("manual")),
+                        ]
+                        .into_iter()
+                        .map(|(key, value)| SettingChange {
+                            key,
+                            op: SettingWriteOp::Set(value),
+                        })
+                        .collect(),
+                    });
+                }
                 Effect::Edit {
                     key: spec.key.clone(),
                     value,

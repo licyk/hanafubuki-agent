@@ -7,6 +7,7 @@
 
 mod interaction;
 mod navigation;
+mod proxy;
 
 use std::collections::BTreeMap;
 
