@@ -1,13 +1,26 @@
 use hanafubuki_agent_client_types::{AgentSubagentState, AgentWakePause, AgentWakeState};
 use ratatui::{
     buffer::Buffer,
+    crossterm::event::KeyCode,
     layout::{Constraint, Direction, Layout, Rect},
     style::Stylize,
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph, Widget, Wrap},
 };
 
-use super::{Section, Tasks};
+use super::{Section, Target, Tasks};
+use crate::footer_hint::{shortcut, HintLine};
+
+const ACTIONS: &[(&str, &str, KeyCode)] = &[
+    ("←", "agents", KeyCode::Left),
+    ("→", "terminals", KeyCode::Right),
+    ("tab", "switch section", KeyCode::Tab),
+    ("enter", "inspect", KeyCode::Enter),
+    ("x", "close", KeyCode::Char('x')),
+    ("X", "stop terminals", KeyCode::Char('X')),
+    ("r", "resume", KeyCode::Char('r')),
+    ("esc", "return", KeyCode::Esc),
+];
 
 impl Tasks {
     /// The screen's head: the title, the section tabs under a blank row, and
@@ -26,7 +39,7 @@ impl Tasks {
         };
         Paragraph::new(
             format!(
-                "{selected_section} · Tab switches section · {}/{}",
+                "{selected_section} · {}/{}",
                 usize::from(self.len() > 0) + self.selected,
                 self.len()
             )
@@ -37,8 +50,8 @@ impl Tasks {
 
     fn render_tabs(&self, mut tabs: Rect, buffer: &mut Buffer) {
         for (section, label, shortcut) in [
-            (Section::Agents, "[A] Agents", 'a'),
-            (Section::Terminals, "[T] Terminals", 't'),
+            (Section::Agents, "Agents", KeyCode::Left),
+            (Section::Terminals, "Terminals", KeyCode::Right),
         ] {
             let width = tabs.width.min(label.len() as u16);
             let tab = Rect { width, ..tabs };
@@ -47,10 +60,7 @@ impl Tasks {
                 crate::style::section_tab_style(self.section == section),
             );
             Paragraph::new(label).render(tab, buffer);
-            self.hits.borrow_mut().push((
-                tab,
-                super::Target::Key(ratatui::crossterm::event::KeyCode::Char(shortcut)),
-            ));
+            self.hits.borrow_mut().push((tab, Target::Key(shortcut)));
             tabs.x = tabs.x.saturating_add(width + 1);
             tabs.width = tabs.width.saturating_sub(width + 1);
         }
@@ -62,6 +72,10 @@ impl Tasks {
         // The title, a blank row, the tabs, a blank row, the section's line,
         // a blank row, then the body: the head reads as a heading rather
         // than a stack of rows.
+        let hints = HintLine::wrapped(
+            ACTIONS.iter().map(|&(key, label, _)| shortcut(key, label)),
+            area.width,
+        );
         let areas = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
@@ -70,7 +84,7 @@ impl Tasks {
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(3),
+            Constraint::Length(1 + hints.len() as u16),
         ])
         .split(area);
         self.render_head(areas[0], areas[2], areas[4], buffer);
@@ -224,31 +238,24 @@ impl Tasks {
             .scroll((self.detail_scroll, 0))
             .block(Block::default().borders(Borders::LEFT).title(" Details "))
             .render(body[1], buffer);
-        self.render_actions(areas[7], buffer);
+        self.render_actions(areas[7], buffer, hints);
         self.render_confirmation(area, buffer);
     }
 
-    fn render_actions(&self, area: Rect, buffer: &mut Buffer) {
+    fn render_actions(&self, area: Rect, buffer: &mut Buffer, hints: Vec<HintLine>) {
         Paragraph::new(self.error.clone().unwrap_or_else(|| self.wake_line())).render(area, buffer);
-        let mut x = area.x;
-        let mut y = area.y.saturating_add(1);
-        use ratatui::crossterm::event::KeyCode;
-        for (label, key) in [
-            ("Enter inspect", KeyCode::Enter),
-            ("x close", KeyCode::Char('x')),
-            ("X stop terminals", KeyCode::Char('X')),
-            ("r resume", KeyCode::Char('r')),
-            ("Esc return", KeyCode::Esc),
-        ] {
-            let width = label.len() as u16;
-            if x > area.x && x.saturating_add(width) > area.right() {
-                x = area.x;
-                y = y.saturating_add(1);
+        let mut actions = ACTIONS.iter();
+        for (y, hint) in (area.y.saturating_add(1)..area.bottom()).zip(hints) {
+            hint.line
+                .render(Rect::new(area.x, y, area.width, 1), buffer);
+            if hint.items.is_empty() {
+                // A hint wider than the terminal occupies its own ellipsis row.
+                actions.next();
             }
-            let rect = Rect::new(x, y, width, 1).intersection(area);
-            Paragraph::new(label).render(rect, buffer);
-            self.hits.borrow_mut().push((rect, super::Target::Key(key)));
-            x = x.saturating_add(width + 3);
+            for (columns, &(_, _, key)) in hint.items.into_iter().zip(&mut actions) {
+                let rect = Rect::new(area.x + columns.start, y, columns.end - columns.start, 1);
+                self.hits.borrow_mut().push((rect, Target::Key(key)));
+            }
         }
     }
 
@@ -289,7 +296,8 @@ impl Tasks {
                     super::Target::Key(ratatui::crossterm::event::KeyCode::Char(key)),
                 ));
             }
-            Paragraph::new("Tab chooses · Enter confirms · Esc cancels".dim()).render(help, buffer);
+            crate::key_hint::hint_line("tab choose · enter confirm · esc cancel")
+                .render(help, buffer);
         }
     }
 

@@ -4,9 +4,9 @@ expression: screen(&tasks)
 ---
 Background tasks
 
-[A] Agents [T] Terminals
+Agents Terminals
 
-Terminals · Tab switches section · 1/1
+Terminals · 1/1
 
 › #12 cargo test --workspace · running · 3m02s · check_tests│ Details
     Running tests                                           │cargo test --workspace
@@ -15,7 +15,7 @@ Terminals · Tab switches section · 1/1
                         │                                                                      │
                         │                                                                      │
                         │› No, keep running     Yes, close                                     │
-                        │Tab chooses · Enter confirms · Esc cancels                            │
+                        │tab choose · enter confirm · esc cancel                               │
                         └──────────────────────────────────────────────────────────────────────┘
                                                             │
                                                             │
@@ -23,5 +23,6 @@ Terminals · Tab switches section · 1/1
                                                             │
                                                             │
                                                             │
+                                                            │
 wake: on
-Enter inspect   x close   X stop terminals   r resume   Esc return
+← agents · → terminals · tab switch section · enter inspect · x close · X stop terminals · r resume · esc return

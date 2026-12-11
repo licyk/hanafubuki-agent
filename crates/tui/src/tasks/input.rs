@@ -25,18 +25,12 @@ impl Tasks {
         let selected = self.selected;
         match key.code {
             KeyCode::Esc => return Some(TaskAction::Leave),
-            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('a' | 't') => {
-                self.expanded = false;
-                self.section = if key.code == KeyCode::Char('t')
-                    || (key.code != KeyCode::Char('a') && self.section == Section::Agents)
-                {
-                    Section::Terminals
-                } else {
-                    Section::Agents
-                };
-                self.selected = 0;
-                self.detail_scroll = 0;
-            }
+            KeyCode::Left => self.select_section(Section::Agents),
+            KeyCode::Right => self.select_section(Section::Terminals),
+            KeyCode::Tab | KeyCode::BackTab => self.select_section(match self.section {
+                Section::Agents => Section::Terminals,
+                Section::Terminals => Section::Agents,
+            }),
             KeyCode::Up | KeyCode::Char('k') => self.selected = self.selected.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') => {
                 self.selected = (self.selected + 1).min(self.len().saturating_sub(1))
@@ -130,6 +124,15 @@ impl Tasks {
             _ => return None,
         };
         self.key(KeyEvent::new(key, KeyModifiers::NONE))
+    }
+
+    fn select_section(&mut self, section: Section) {
+        if self.section != section {
+            self.section = section;
+            self.selected = 0;
+            self.expanded = false;
+            self.detail_scroll = 0;
+        }
     }
 
     fn confirm_close(&mut self) {

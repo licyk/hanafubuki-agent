@@ -36,7 +36,7 @@ fn a_forked_agents_task_skips_inherited_messages_across_transcript_pages() {
         "The inherited worker finished.",
     );
     harness.type_and_submit("/tasks");
-    harness.pump_until_screen_shows("Agents · Tab switches section");
+    harness.pump_until_screen_shows("Background tasks");
     let screen = harness.pump_until_screen_shows(assigned);
     assert!(!screen.contains("Inherited request 0"), "{screen}");
 }
@@ -71,7 +71,7 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.answered("Start the background command", "The terminal is running.");
         harness.type_and_submit("/tasks");
         harness.pump_until_screen_shows("wake: on");
-        harness.key(KeyCode::Tab);
+        harness.key(KeyCode::Right);
         harness.pump_until_screen_shows(command);
         harness.key(KeyCode::Char('x'));
         harness.pump_until_screen_shows("Close terminal #");

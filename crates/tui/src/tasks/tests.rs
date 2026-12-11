@@ -158,7 +158,7 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     screen(&tasks);
     // The title, a blank row, then the tabs.
     tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), 13, 2));
-    assert!(screen(&tasks).contains("Terminals · Tab switches section · 1/1"));
+    assert!(screen(&tasks).contains("Terminals · 1/1"));
     press(&mut tasks, KeyCode::Char('x'));
     let before = screen(&tasks);
     let (y, row) = before
@@ -192,4 +192,65 @@ fn idle_agents_have_no_running_clock() {
     let mut tasks = fixture();
     tasks.view.as_mut().unwrap().tasks.agents[0].status = AgentSubagentState::Idle;
     assert!(screen(&tasks).contains("explore_api  idle · test-model"));
+}
+
+#[test]
+fn arrows_select_sections_and_tab_cycles_without_letter_shortcuts() {
+    let mut tasks = fixture();
+    press(&mut tasks, KeyCode::Down);
+    for key in [KeyCode::Char('t'), KeyCode::Left] {
+        press(&mut tasks, key);
+        assert_eq!((tasks.section, tasks.selected), (Section::Agents, 1));
+    }
+    press(&mut tasks, KeyCode::Right);
+    assert_eq!((tasks.section, tasks.selected), (Section::Terminals, 0));
+    press(&mut tasks, KeyCode::Char('a'));
+    assert_eq!(tasks.section, Section::Terminals);
+    press(&mut tasks, KeyCode::Left);
+    assert_eq!(tasks.section, Section::Agents);
+    press(&mut tasks, KeyCode::Tab);
+    assert_eq!(tasks.section, Section::Terminals);
+    press(&mut tasks, KeyCode::BackTab);
+    assert_eq!(tasks.section, Section::Agents);
+}
+
+#[test]
+fn wrapped_footer_keys_are_highlighted_and_each_visible_hint_remains_clickable() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::style::Modifier;
+
+    for width in [120, 32, 15] {
+        let mut tasks = fixture();
+        let area = Rect::new(0, 0, width, 24);
+        let mut buf = Buffer::empty(area);
+        tasks.render(area, &mut buf, 0);
+        let hint = |label: &str| {
+            (0..area.height)
+                .find_map(|row| {
+                    let line: String = (0..width).map(|x| buf[(x, row)].symbol()).collect();
+                    let byte = line.find(label)?;
+                    Some((line[..byte].chars().count() as u16, row))
+                })
+                .expect("visible footer hint")
+        };
+        let click = |(column, row)| MouseEvent {
+            column,
+            row,
+            kind: MouseEventKind::Down(MouseButton::Left),
+            modifiers: KeyModifiers::NONE,
+        };
+        let (x, y) = hint("→ terminals");
+        assert!(buf[(x, y)].modifier.contains(Modifier::BOLD));
+        assert!(buf[(x + 2, y)].modifier.contains(Modifier::DIM));
+        tasks.mouse(click((x + 2, y)));
+        assert_eq!(tasks.section, Section::Terminals);
+        if width >= 32 {
+            tasks.mouse(click(hint("tab switch section")));
+            assert_eq!(tasks.section, Section::Agents);
+        }
+        assert!(matches!(
+            tasks.mouse(click(hint("esc return"))),
+            Some(TaskAction::Leave)
+        ));
+    }
 }
