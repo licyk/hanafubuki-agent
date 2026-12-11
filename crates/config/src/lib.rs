@@ -43,7 +43,7 @@ pub use hanafubuki_agent_packages::{
 };
 pub use layers::{ConfigLayerSource, ConfigLayers, SettingSource, PROJECT_CONFIG_DIR};
 pub use mcp::McpSettingsStore;
-pub use network::AgentProxy;
+pub use network::{AgentNetworkSettings, AgentProxy, ProxyMode};
 pub use overrides::{parse_config_value, ConfigOverrides};
 pub use plugin_options::{PackageSettingKey, PluginOptionKey, PluginOptionsSettings};
 pub use providers::{
@@ -71,9 +71,7 @@ pub use settings::{
     AgentWindowsSandbox, AgentWindowsSettings, MAX_AGENT_DISABLED_PLUGINS,
     MAX_AGENT_PLUGIN_NAME_BYTES,
 };
-pub use standalone::{
-    AgentLogLevel, AgentNetworkSettings, AgentStandaloneSettings, AgentStandaloneSettingsPatch,
-};
+pub use standalone::{AgentLogLevel, AgentStandaloneSettings, AgentStandaloneSettingsPatch};
 pub use store::{
     patch_setting_values, read_mcp_document, read_providers_document, read_settings_document,
     setting_value_at, AgentConfig, SettingChange, SettingWriteOp, SettingsLayer, SettingsWrite,

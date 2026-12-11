@@ -83,7 +83,7 @@ fn get_reads_the_layered_value_and_the_users_tables() {
     );
     assert_eq!(config.value("profiles.other.logLevel").unwrap(), None);
     let document = config.resolved_document().unwrap();
-    assert_eq!(document["network"]["proxy"], json!("system"));
+    assert_eq!(document["network"]["proxyMode"], json!("system"));
     assert!(config
         .value("memory.unknown")
         .unwrap_err()
@@ -123,7 +123,7 @@ fn set_writes_one_key_of_the_users_file_and_keeps_the_rest() {
     let standalone = config.standalone_settings().unwrap();
     assert_eq!(standalone.log_level, AgentLogLevel::Warn);
     assert_eq!(
-        standalone.network.proxy,
+        standalone.network.proxy(),
         AgentProxy::Explicit("http://127.0.0.1:7890".into())
     );
     let settings = config.settings().unwrap();

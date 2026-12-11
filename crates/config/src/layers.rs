@@ -267,6 +267,7 @@ fn report(
     known.extend(object(&resolved.standalone)?);
     let unknown = unknown_keys(layer, &known)
         .into_iter()
+        .filter(|key| key != "network.proxy")
         .filter(|key| !tables.contains(&key.split('.').next().unwrap_or_default()))
         .map(|key| {
             format!("Agent configuration {source} has the unknown key {key}; it is ignored")

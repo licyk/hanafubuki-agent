@@ -129,6 +129,9 @@ pub(crate) fn check_changes(
 ) -> Result<(), String> {
     let before = repairs(document, below);
     let mut changed = document.clone();
+    if changes.iter().any(|c| is_proxy_key(&c.key)) {
+        crate::network::normalize_layer(&mut changed);
+    }
     for change in changes {
         match &change.value {
             Some(value) => insert(&mut changed, &change.path, value.clone()),
@@ -207,6 +210,36 @@ pub(crate) fn remove(document: &mut Map<String, Value>, path: &[String]) {
         table = next;
     }
     table.remove(last);
+}
+
+pub(crate) fn is_proxy_key(key: &str) -> bool {
+    matches!(key, "network.proxyMode" | "network.proxyUrl")
+}
+
+/// Preserve legacy fields in the edited layer when replacing its old scalar.
+pub(crate) fn layer_patch(
+    before: &Map<String, Value>,
+    changes: &[KeyChange],
+) -> Map<String, Value> {
+    let mut patch = Map::new();
+    if changes.iter().any(|c| is_proxy_key(&c.key)) {
+        if let Some(network) = before.get("network").and_then(Value::as_object) {
+            if let Some(old) = network.get("proxy") {
+                let mut fields = crate::network::legacy_fields(old);
+                fields.retain(|key, _| !network.contains_key(key));
+                fields.insert("proxy".into(), Value::Null);
+                patch.insert("network".into(), Value::Object(fields));
+            }
+        }
+    }
+    for change in changes {
+        insert(
+            &mut patch,
+            &change.path,
+            change.value.clone().unwrap_or(Value::Null),
+        );
+    }
+    patch
 }
 
 fn decoded(document: &Map<String, Value>, below: &AgentSettings) -> AgentSettings {

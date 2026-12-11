@@ -346,7 +346,8 @@ fn the_standalone_settings_are_read_and_written_through_the_running_agent() {
             let written = call
                 .write_standalone_settings(AgentStandaloneSettingsPatch {
                     network: Some(AgentNetworkSettings {
-                        proxy: AgentProxy::Disabled,
+                        proxy_mode: hanafubuki_agent_config::ProxyMode::Disabled,
+                        proxy_url: None,
                     }),
                     log_level: Some(AgentLogLevel::Debug),
                 })
@@ -355,8 +356,8 @@ fn the_standalone_settings_are_read_and_written_through_the_running_agent() {
             (before, written)
         })
         .unwrap();
-    assert_eq!(before.settings.network.proxy, AgentProxy::System);
-    assert_eq!(written.settings.network.proxy, AgentProxy::Disabled);
+    assert_eq!(before.settings.network.proxy(), AgentProxy::System);
+    assert_eq!(written.settings.network.proxy(), AgentProxy::Disabled);
     // The processes the Agent starts from now on take the new proxy.
     assert_eq!(
         runtime.child_environment_for_test().get("HTTPS_PROXY"),

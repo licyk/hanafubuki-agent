@@ -126,14 +126,15 @@ impl AgentConfig {
             },
         )?;
         let mut patch = Map::new();
-        let prefix = match layer {
-            SettingsLayer::Profile(name) => vec!["profiles".into(), name.clone()],
-            _ => Vec::new(),
-        };
-        for change in changes {
-            let mut path = prefix.clone();
-            path.extend(change.path);
-            keys::insert(&mut patch, &path, change.value.unwrap_or(Value::Null));
+        let fields = keys::layer_patch(&before, &changes);
+        if let SettingsLayer::Profile(name) = layer {
+            keys::insert(
+                &mut patch,
+                &["profiles".into(), name.clone()],
+                Value::Object(fields),
+            );
+        } else {
+            patch = fields;
         }
         let mut cached = self.inner.settings.lock();
         match layer {

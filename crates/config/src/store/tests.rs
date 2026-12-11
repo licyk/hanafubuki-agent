@@ -92,18 +92,19 @@ fn a_standalone_patch_writes_only_its_keys_and_keeps_the_file() {
     let written = config
         .write_standalone_settings(AgentStandaloneSettingsPatch {
             network: Some(AgentNetworkSettings {
-                proxy: AgentProxy::Disabled,
+                proxy_mode: crate::ProxyMode::Disabled,
+                proxy_url: None,
             }),
             log_level: Some(AgentLogLevel::Debug),
         })
         .unwrap();
 
-    assert_eq!(written.network.proxy, AgentProxy::Disabled);
+    assert_eq!(written.network.proxy(), AgentProxy::Disabled);
     assert_eq!(written.log_level, AgentLogLevel::Debug);
     let text = fs::read_to_string(&path).unwrap();
     assert!(text.contains("# proxy\n"), "{text}");
     assert!(text.contains("futureKey = 3"), "{text}");
-    assert!(text.contains("proxy = \"disabled\""), "{text}");
+    assert!(text.contains("proxyMode = \"disabled\""), "{text}");
     assert!(text.contains("logLevel = \"debug\""), "{text}");
 }
 #[test]

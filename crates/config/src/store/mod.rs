@@ -320,6 +320,11 @@ impl AgentConfig {
     /// it; `None` when it is not set.
     pub fn value(&self, key: &str) -> Result<Option<Value>, String> {
         let path = keys::parse_key(key)?;
+        if key == "network.proxy" {
+            return Ok(Some(Value::String(
+                self.standalone_settings()?.network.proxy().into(),
+            )));
+        }
         let value = match keys::target(key, &path)? {
             KeyTarget::Setting(setting) => keys::lookup(&self.resolved_document()?, setting)
                 .cloned()

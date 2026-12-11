@@ -37,9 +37,7 @@ impl TryFrom<String> for AgentProxy {
             "system" => Ok(Self::System),
             "disabled" => Ok(Self::Disabled),
             url => {
-                PROXY_URL
-                    .parse(url)
-                    .map_err(|rejection| format!("the proxy {rejection}"))?;
+                validate_url(url)?;
                 Ok(Self::Explicit(url.to_string()))
             }
         }
@@ -52,6 +50,80 @@ impl From<AgentProxy> for String {
             AgentProxy::System => "system".to_string(),
             AgentProxy::Disabled => "disabled".to_string(),
             AgentProxy::Explicit(url) => url,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyMode {
+    #[default]
+    System,
+    Manual,
+    Disabled,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNetworkSettings {
+    pub proxy_mode: ProxyMode,
+    pub proxy_url: Option<String>,
+}
+
+impl std::fmt::Debug for AgentNetworkSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentNetworkSettings")
+            .field("proxy_mode", &self.proxy_mode)
+            .field("has_url", &self.proxy_url.is_some())
+            .finish()
+    }
+}
+
+impl AgentNetworkSettings {
+    pub fn proxy(&self) -> AgentProxy {
+        match self.proxy_mode {
+            ProxyMode::System => AgentProxy::System,
+            ProxyMode::Disabled => AgentProxy::Disabled,
+            ProxyMode::Manual => self
+                .proxy_url
+                .clone()
+                .map(AgentProxy::Explicit)
+                .unwrap_or(AgentProxy::Disabled),
+        }
+    }
+}
+
+pub(crate) fn validate_url(url: &str) -> Result<(), String> {
+    PROXY_URL
+        .parse(url)
+        .map(drop)
+        .map_err(|why| format!("the proxy {why}"))
+}
+
+/// Translate a legacy value within its own layer before applying precedence.
+pub(crate) fn legacy_fields(
+    value: &serde_json::Value,
+) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::{json, Map};
+    let (mode, url) = match value.as_str().map(str::trim) {
+        Some("system") => ("system", None),
+        Some("disabled") => ("disabled", None),
+        _ => ("manual", Some(value.clone())),
+    };
+    let mut fields = Map::from_iter([("proxyMode".into(), json!(mode))]);
+    if let Some(url) = url {
+        fields.insert("proxyUrl".into(), url);
+    }
+    fields
+}
+
+pub(crate) fn normalize_layer(table: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(network) = table.get_mut("network").and_then(|v| v.as_object_mut()) else {
+        return;
+    };
+    if let Some(old) = network.remove("proxy") {
+        for (key, value) in legacy_fields(&old) {
+            network.entry(key).or_insert(value);
         }
     }
 }

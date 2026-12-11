@@ -97,7 +97,7 @@ fn a_refused_write_changes_nothing() {
         (vec![reset("plugins")], "not a setting"),
         // A value its spec takes that the settings still cannot use.
         (
-            vec![set("network.proxy", json!("ftp://proxy"))],
+            vec![set("network.proxyUrl", json!("ftp://proxy"))],
             "cannot take this value",
         ),
         (

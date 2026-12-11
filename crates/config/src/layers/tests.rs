@@ -180,7 +180,7 @@ fn a_value_a_layer_cannot_use_keeps_the_one_below() {
     assert_eq!(settings.permission_mode, AgentPermissionMode::FullAccess);
     assert_eq!(settings.memory.max_unused_days, 20);
     assert_eq!(
-        config.standalone_settings().unwrap().network.proxy,
+        config.standalone_settings().unwrap().network.proxy(),
         AgentProxy::System
     );
     // A layer above the user's file is never repaired on disk.
@@ -203,12 +203,12 @@ fn the_network_section_names_the_proxy() {
     ] {
         let fixture = setup(&format!("[network]\nproxy = \"{value}\"\n"), None);
         let config = fixture.layered(None, &[]);
-        assert_eq!(config.standalone_settings().unwrap().network.proxy, proxy);
+        assert_eq!(config.standalone_settings().unwrap().network.proxy(), proxy);
     }
     let fixture = setup("[network]\nproxy = \"disabled\"\n", None);
     let config = fixture.layered(None, &["network.proxy=http://127.0.0.1:8080"]);
     assert_eq!(
-        config.standalone_settings().unwrap().network.proxy,
+        config.standalone_settings().unwrap().network.proxy(),
         AgentProxy::Explicit("http://127.0.0.1:8080".into())
     );
     for unusable in ["http://127.0.0.1:8080/?query", "file:///proxy", "nonsense"] {
@@ -219,7 +219,7 @@ fn the_network_section_names_the_proxy() {
                 .standalone_settings()
                 .unwrap()
                 .network
-                .proxy,
+                .proxy(),
             AgentProxy::System,
             "{unusable}"
         );

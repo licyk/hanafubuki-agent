@@ -14,7 +14,7 @@ use crate::sections::{
     described, no_rule, LayerRead, SettingsGroup, SettingsRead, SettingsSection,
 };
 use crate::tui::read_tui;
-use crate::{AgentProxy, AgentTuiPreferences};
+use crate::{AgentNetworkSettings, AgentTuiPreferences, ProxyMode};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +45,7 @@ impl AgentStandaloneSettingsPatch {
         if let Some(network) = &self.network {
             table.insert(
                 "network".into(),
-                serde_json::json!({ "proxy": network.proxy }),
+                serde_json::json!({ "proxy": null, "proxyMode": network.proxy_mode, "proxyUrl": network.proxy_url }),
             );
         }
         if let Some(level) = self.log_level {
@@ -58,21 +58,13 @@ impl AgentStandaloneSettingsPatch {
 impl Default for AgentStandaloneSettings {
     fn default() -> Self {
         Self {
-            network: AgentNetworkSettings {
-                proxy: AgentProxy::System,
-            },
+            network: AgentNetworkSettings::default(),
             log_level: AgentLogLevel::Info,
             tui: AgentTuiPreferences::default(),
             instructions: None,
             instructions_file: None,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentNetworkSettings {
-    pub proxy: AgentProxy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,25 +158,35 @@ pub(crate) fn network_section() -> SettingsSection {
         SettingsGroup::Network,
         10,
         vec![
-            SettingSpec {
-                help: Some(
-                    "\"system\", \"disabled\", or a proxy URL (http, https, socks4, socks4a, socks5, socks5h)"
-                        .into(),
+            described(
+                SettingSpec::new(
+                    "network.proxyMode",
+                    "Proxy mode",
+                    SettingKind::Choice {
+                        values: [
+                            ("system", "Use system proxy"),
+                            ("manual", "Manual proxy"),
+                            ("disabled", "No proxy"),
+                        ]
+                        .into_iter()
+                        .map(|(v, l)| SettingChoice::new(v, l))
+                        .collect(),
+                    },
                 ),
-                keywords: vec!["proxy".into()],
-                ..described(
-                    SettingSpec::new(
-                        "network.proxy",
-                        "Proxy",
-                        SettingKind::Text {
-                            maximum_chars: None,
-                            secret: false,
-                            nullable: false,
-                        },
-                    ),
-                    "The proxy of the Providers, the web tools, MCP and the processes the Agent starts",
-                )
-            },
+                "How the Agent connects to the network",
+            ),
+            described(
+                SettingSpec::new(
+                    "network.proxyUrl",
+                    "Manual proxy address",
+                    SettingKind::Text {
+                        maximum_chars: None,
+                        secret: true,
+                        nullable: true,
+                    },
+                ),
+                "The proxy URL used in manual mode",
+            ),
             SettingSpec {
                 apply: SettingApply::NextLaunch,
                 keywords: vec!["log".into()],
@@ -220,8 +222,36 @@ pub(crate) fn decode_standalone(
     defaults: &AgentStandaloneSettings,
     report: &mut LayerRead,
 ) -> AgentStandaloneSettings {
-    let mut read = SettingsRead::new(object, report);
-    let network = read.read("network", &defaults.network, no_rule);
+    let mut normalized;
+    let layer = if object
+        .get("network")
+        .is_some_and(|v| v.get("proxy").is_some())
+    {
+        normalized = object.clone();
+        crate::network::normalize_layer(&mut normalized);
+        &normalized
+    } else {
+        object
+    };
+    let mut read = SettingsRead::new(layer, report);
+    let proxy_url = read.read("network.proxyUrl", &defaults.network.proxy_url, |value| {
+        value
+            .as_deref()
+            .map(crate::network::validate_url)
+            .transpose()
+            .map(drop)
+    });
+    let proxy_mode = read.read("network.proxyMode", &defaults.network.proxy_mode, |mode| {
+        if *mode == ProxyMode::Manual && proxy_url.is_none() {
+            Err("manual proxy requires an address".into())
+        } else {
+            Ok(())
+        }
+    });
+    let network = AgentNetworkSettings {
+        proxy_mode,
+        proxy_url,
+    };
     let log_level = read.read("logLevel", &defaults.log_level, no_rule);
     let tui = read_tui(&mut read, &defaults.tui);
     let instructions = read

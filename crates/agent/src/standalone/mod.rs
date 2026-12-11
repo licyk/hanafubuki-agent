@@ -301,7 +301,7 @@ struct ConfiguredNetwork {
 
 impl NetworkSettingsPort for ConfiguredNetwork {
     fn proxy(&self) -> Result<AgentProxy, String> {
-        let proxy = self.config.standalone_settings()?.network.proxy;
+        let proxy = self.config.standalone_settings()?.network.proxy();
         self.processes.replace(proxy_environment(&proxy));
         Ok(proxy)
     }

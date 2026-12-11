@@ -61,7 +61,7 @@ pub(crate) fn at_launch(
         std::env::var_os(NO_UPDATE_CHECK_ENV),
         installation.kind(),
     );
-    let proxy = UpdateProxy::from_setting(&String::from(settings.network.proxy));
+    let proxy = UpdateProxy::from_setting(&String::from(settings.network.proxy()));
     let launch = Launch {
         data_dir: data_dir.to_path_buf(),
         installation,

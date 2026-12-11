@@ -123,11 +123,7 @@ impl AgentConfig {
         let mut cached = self.inner.settings.lock();
         let user = self.load_user_settings()?;
         keys::check_changes(&user.document, &changes, &AgentSettings::default())?;
-        let mut document = Map::new();
-        for change in &changes {
-            let value = change.value.clone().unwrap_or(Value::Null);
-            keys::insert(&mut document, &change.path, value);
-        }
+        let document = keys::layer_patch(&user.document, &changes);
         self.inner.settings_file.write(&document)?;
         *cached = None;
         let resolved = self.load_resolved()?;
@@ -163,11 +159,11 @@ impl AgentConfig {
             .unwrap_or_default();
         keys::check_changes(&profile, &changes, &user.value)?;
         let mut document = Map::new();
-        for change in changes {
-            let mut path = prefix.clone();
-            path.extend(change.path);
-            keys::insert(&mut document, &path, change.value.unwrap_or(Value::Null));
-        }
+        keys::insert(
+            &mut document,
+            &prefix,
+            Value::Object(keys::layer_patch(&profile, &changes)),
+        );
         self.inner.settings_file.write(&document)?;
         *cached = None;
         Ok(())
@@ -190,6 +186,36 @@ impl AgentConfig {
         let path = keys::parse_key(key)?;
         keys::refuse_plugin_option(key, &path)?;
         let target = keys::target(key, &path)?;
+        let (relative, profile) = match &target {
+            KeyTarget::Setting(setting) => (*setting, None),
+            KeyTarget::Profile { name, key } => (*key, Some(*name)),
+            KeyTarget::ProjectTrust => (&[][..], None),
+        };
+        let name = relative.join(".");
+        if name == "network.proxy" || (profile.is_some() && keys::is_proxy_key(&name)) {
+            let changes = if name == "network.proxy" {
+                let text = value.as_str().ok_or("network.proxy requires text")?;
+                crate::AgentProxy::try_from(text.to_owned())
+                    .map_err(|e| format!("`network.proxy` cannot take this value: {e}"))?;
+                crate::network::legacy_fields(&value)
+                    .into_iter()
+                    .map(|(key, v)| SettingChange {
+                        key: format!("network.{key}"),
+                        op: SettingWriteOp::Set(v),
+                    })
+                    .collect()
+            } else {
+                vec![SettingChange {
+                    key: name,
+                    op: SettingWriteOp::Set(value),
+                }]
+            };
+            let write = SettingsWrite { changes };
+            return match profile {
+                Some(name) => self.write_profile_values(name, &write, &BTreeMap::new()),
+                None => self.write_values(&write).map(drop),
+            };
+        }
         if let KeyTarget::Setting(setting) = target {
             if let Some(spec) = spec_at(setting) {
                 let change = SettingChange {

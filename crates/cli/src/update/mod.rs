@@ -66,7 +66,7 @@ pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, F
 pub(crate) fn proxy(config: &hanafubuki_agent::AgentConfig) -> UpdateProxy {
     config
         .standalone_settings()
-        .map(|settings| UpdateProxy::from_setting(&String::from(settings.network.proxy)))
+        .map(|settings| UpdateProxy::from_setting(&String::from(settings.network.proxy())))
         .unwrap_or_default()
 }
 

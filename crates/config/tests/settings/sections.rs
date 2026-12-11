@@ -95,7 +95,7 @@ fn every_default_comes_from_the_structs_and_passes_its_spec() {
 #[test]
 fn every_value_of_a_choice_is_written_and_read_back() {
     // SearXNG needs an endpoint before it can be chosen.
-    let fixture = setup("searxngBaseUrl = \"https://search.example.test\"\n", "");
+    let fixture = setup("searxngBaseUrl = \"https://search.example.test\"\n[network]\nproxyUrl = \"http://proxy.test\"\n", "");
     let config = fixture.layered(None, &[]);
     for spec in specs() {
         let SettingKind::Choice { values } = &spec.kind else {
