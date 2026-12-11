@@ -398,3 +398,11 @@ pub(crate) fn diff_gallery() -> AgentPatchPreview {
         patch_file("delete", "tmp/obsolete.log", None, ""),
     ])
 }
+
+/// A delta in a fixture that streams a single assistant message.
+pub(crate) fn message_delta(text: String) -> crate::agent_bridge::TurnUpdate {
+    crate::agent_bridge::TurnUpdate::MessageDelta(
+        hanafubuki_agent_session_types::AgentMessageId::new(1),
+        text,
+    )
+}

@@ -7,6 +7,7 @@
 //! visible screen is compared; the rows a rewrite writes are tested on
 //! `TranscriptView::scrollback_lines`.
 
+use crate::test_support::message_delta;
 use hanafubuki_agent::AgentToolDisplay;
 use ratatui::crossterm::event::KeyCode;
 
@@ -58,7 +59,7 @@ impl Harness {
         for line in text.split_inclusive('\n') {
             self.app
                 .chat_widget
-                .handle_turn_update(TurnUpdate::MessageDelta(line.to_string()));
+                .handle_turn_update(message_delta(line.to_string()));
             for _ in 0..64 {
                 self.app.chat_widget.on_commit_tick();
             }

@@ -6,6 +6,7 @@
 //! notice; and `tui.rendering.mermaid` turned off in the settings center,
 //! the next answer's fence shown as code.
 
+use crate::test_support::message_delta;
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::test_support::assistant_events;
@@ -90,7 +91,7 @@ fn a_diagram_streams_without_rewriting_what_it_committed() {
             harness
                 .app
                 .chat_widget
-                .handle_turn_update(TurnUpdate::MessageDelta(chunk.to_string()));
+                .handle_turn_update(message_delta(chunk.to_string()));
             harness
                 .app
                 .chat_widget
@@ -142,7 +143,7 @@ fn an_interrupt_inside_an_open_fence_leaves_its_code() {
             harness.turn_update(TurnUpdate::Started);
             let source = format!("Intro.\n\n```mermaid\nflowchart LR\nA --> B{ending}");
             for delta in ["Intro.\n\n", &source[8..]] {
-                harness.turn_update(TurnUpdate::MessageDelta(delta.to_string()));
+                harness.turn_update(message_delta(delta.to_string()));
                 harness.app.chat_widget.on_commit_tick();
                 harness.settle_events();
             }

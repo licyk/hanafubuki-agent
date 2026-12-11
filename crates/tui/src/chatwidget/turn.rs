@@ -55,7 +55,7 @@ impl ChatWidget {
                 duration_millis,
             } => self.on_reasoning_completed(reasoning_id, duration_millis),
             TurnUpdate::Reasoning(reasoning) => self.bottom_pane.update_reasoning(&reasoning),
-            TurnUpdate::MessageDelta(delta) => self.on_message_delta(delta),
+            TurnUpdate::MessageDelta(id, delta) => self.on_message_delta(id, delta),
             TurnUpdate::AssistantPhase(id, phase, completed) => self.assistant_phase(id,phase,completed),
             TurnUpdate::CompletedAnswer(id, timing) => {
                 if let Some(turn) = &self.turn_tools {
@@ -214,7 +214,7 @@ impl ChatWidget {
     ) {
         let is_final =
             phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer);
-        let changed = self.assistant_message.replace(id) != Some(id);
+
         let turn = self.turn_details();
         if is_final {
             turn.answer(id);
@@ -228,12 +228,12 @@ impl ChatWidget {
                 });
             }
         }
-        if changed && !is_final {
+        if !completed && !is_final {
             self.pending_final = false;
             turn.reopen();
         }
         self.pending_final |= is_final;
-        if completed {
+        if completed && self.assistant_message == Some(id) {
             self.finish_message();
         }
     }

@@ -104,7 +104,9 @@ impl AgentBridge {
                 duration_millis,
             },
             AgentEventKind::ReasoningUpdated { reasoning } => TurnUpdate::Reasoning(reasoning),
-            AgentEventKind::AssistantTextDelta { delta, .. } => TurnUpdate::MessageDelta(delta),
+            AgentEventKind::AssistantTextDelta { message_id, delta } => {
+                TurnUpdate::MessageDelta(message_id, delta)
+            }
             AgentEventKind::AssistantMessageStarted {
                 message_id, phase, ..
             } => TurnUpdate::AssistantPhase(message_id, phase, false),

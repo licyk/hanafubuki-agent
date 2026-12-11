@@ -3,6 +3,7 @@
 //! live after it, a burst is caught up at once, and its end, an interrupt
 //! or a resize leave the same rows as the whole answer would.
 
+use crate::test_support::message_delta;
 use std::sync::atomic::Ordering;
 
 use ratatui::text::Line;
@@ -105,7 +106,7 @@ fn a_long_answer_streams_without_rewriting_what_it_committed() {
             harness
                 .app
                 .chat_widget
-                .handle_turn_update(TurnUpdate::MessageDelta(chunk.to_string()));
+                .handle_turn_update(message_delta(chunk.to_string()));
             let now = start + Duration::from_millis(8 * tick as u64);
             harness.app.chat_widget.on_commit_tick_at(now);
             harness.settle_events();
@@ -155,7 +156,7 @@ fn committed_rows_come_before_the_line_still_arriving() {
             harness
                 .app
                 .chat_widget
-                .handle_turn_update(TurnUpdate::MessageDelta(delta.to_string()));
+                .handle_turn_update(message_delta(delta.to_string()));
             harness.app.chat_widget.on_commit_tick();
             harness.settle_events();
         }
@@ -181,7 +182,7 @@ fn a_burst_is_caught_up_at_once() {
         let lines: String = (1..=30)
             .map(|n| format!("Line {n:02} of the burst.\n"))
             .collect();
-        harness.turn_update(TurnUpdate::MessageDelta(lines));
+        harness.turn_update(message_delta(lines));
         assert!(harness.app.chat_widget.stream_queues_idle(), "{mode:?}");
         harness.pump_until_screen_shows("Line 30 of the burst.");
     }
@@ -195,7 +196,7 @@ fn a_resize_lays_out_the_table_arriving_at_the_new_width() {
         let mut harness = Harness::streaming(mode);
         harness.turn_update(TurnUpdate::Started);
         let table = "| Step | Owner | Why it matters |\n|---|---|---|\n| Parse the config | parser | Every later step reads what the parser keeps. |\n";
-        harness.turn_update(TurnUpdate::MessageDelta(table.to_string()));
+        harness.turn_update(message_delta(table.to_string()));
         assert!(harness.screen().contains("━━━"), "{mode:?}");
         harness.tui.terminal.backend_mut().resize(40, HEIGHT);
         harness.app.draw(&mut harness.tui).unwrap();
@@ -226,7 +227,7 @@ fn an_interrupt_mid_table_commits_what_arrived_and_releases_the_tail() {
     for mode in PRESENTATIONS {
         let mut harness = Harness::streaming(mode);
         harness.turn_update(TurnUpdate::Started);
-        harness.turn_update(TurnUpdate::MessageDelta(
+        harness.turn_update(message_delta(
             "Intro.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3".to_string(),
         ));
         harness.turn_update(TurnUpdate::Ended(TurnEnd::Interrupted));
@@ -258,7 +259,7 @@ fn the_commit_animation_stops_when_a_stream_ends_with_rows_queued() {
     let mut harness = Harness::streaming(TranscriptMode::Terminal);
     harness.turn_update(TurnUpdate::Started);
     let chat = &mut harness.app.chat_widget;
-    chat.handle_turn_update(TurnUpdate::MessageDelta("one\ntwo\nthree\n".to_string()));
+    chat.handle_turn_update(message_delta("one\ntwo\nthree\n".to_string()));
     assert!(
         !chat.stream_queues_idle(),
         "three rows are queued, not committed"

@@ -49,3 +49,46 @@ fn replay_links_earlier_findings_to_their_own_final_answer_across_pages() {
     assert!(!earlier[0].tool_turn().unwrap().active());
     assert!(header.display_lines(80).is_empty());
 }
+
+#[test]
+fn one_sampling_step_can_stream_its_final_answer_before_completing_its_commentary() {
+    let (mut chat, events) = chat_in(true);
+    let finding = AgentMessageId::new(1);
+    let answer = AgentMessageId::new(2);
+    let commentary = Some(AgentMessagePhase::Commentary);
+    let final_phase = Some(AgentMessagePhase::FinalAnswer);
+    for update in [
+        TurnUpdate::Started,
+        TurnUpdate::AssistantPhase(finding, commentary, false),
+        TurnUpdate::MessageDelta(finding, "Finding".into()),
+        TurnUpdate::AssistantPhase(answer, final_phase, false),
+        TurnUpdate::MessageDelta(answer, "Answer".into()),
+        TurnUpdate::AssistantPhase(finding, commentary, true),
+        TurnUpdate::AssistantPhase(answer, final_phase, true),
+        TurnUpdate::CompletedAnswer(answer, Default::default()),
+        TurnUpdate::Ended(TurnEnd::Completed),
+    ] {
+        chat.handle_turn_update(update);
+    }
+    let cells = events
+        .try_iter()
+        .filter_map(|event| match event {
+            AppEvent::ConsolidateStream(done) => Some(done.cell),
+            AppEvent::InsertHistoryCell(cell) => {
+                if let Some(summary) = cell
+                    .as_any()
+                    .downcast_ref::<history_cell::TurnToolsSummary>()
+                {
+                    summary.0.mount();
+                }
+                None
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[0].copy_source().as_deref(), Some("Finding"));
+    assert!(cells[0].tool_turn().unwrap().active());
+    assert_eq!(cells[1].copy_source().as_deref(), Some("Answer"));
+    assert!(cells[1].tool_turn().is_none());
+}

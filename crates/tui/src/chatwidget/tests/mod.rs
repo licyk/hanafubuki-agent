@@ -1,4 +1,5 @@
 use crate::appearance::Appearance;
+use crate::test_support::message_delta;
 use hanafubuki_agent::AgentTuiPreferences;
 use std::sync::mpsc::{channel, Receiver};
 
@@ -115,8 +116,8 @@ fn a_streamed_message_is_written_when_it_completes() {
     let (mut chat, events) = chat();
     drain(&events);
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.handle_turn_update(TurnUpdate::MessageDelta("Hello, ".to_string()));
-    chat.handle_turn_update(TurnUpdate::MessageDelta("world.".to_string()));
+    chat.handle_turn_update(message_delta("Hello, ".to_string()));
+    chat.handle_turn_update(message_delta("world.".to_string()));
     assert!(drain(&events).0.is_empty());
     chat.handle_turn_update(TurnUpdate::MessageCompleted);
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
@@ -877,7 +878,7 @@ fn a_popup_takes_tab_and_esc_before_the_queue_and_the_interrupt() {
 fn esc_interrupts_while_the_answer_streams() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.handle_turn_update(TurnUpdate::MessageDelta("A first line.\nMore".to_string()));
+    chat.handle_turn_update(message_delta("A first line.\nMore".to_string()));
     chat.on_commit_tick();
     // The answer streams: the status line stays for the turn.
     assert!(chat.bottom_pane.status_widget().is_some());

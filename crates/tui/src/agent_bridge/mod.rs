@@ -134,7 +134,7 @@ pub(crate) enum TurnUpdate {
     },
     /// The turn's thinking time, for the status line.
     Reasoning(AgentReasoningSnapshot),
-    MessageDelta(String),
+    MessageDelta(AgentMessageId, String),
     #[cfg(test)]
     MessageCompleted,
     AssistantPhase(AgentMessageId, Option<AgentMessagePhase>, bool),

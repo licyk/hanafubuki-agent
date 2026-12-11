@@ -17,7 +17,16 @@ use crate::streaming::controller::{
 };
 
 impl ChatWidget {
-    pub(super) fn on_message_delta(&mut self, delta: String) {
+    pub(super) fn on_message_delta(
+        &mut self,
+        id: hanafubuki_agent_session_types::AgentMessageId,
+        delta: String,
+    ) {
+        // A sampling step can stream several messages before it commits any of them.
+        if self.assistant_message != Some(id) {
+            self.finish_message();
+            self.assistant_message = Some(id);
+        }
         self.restore_working_status();
         if self.stream_controller.is_none() {
             let mut stream = StreamController::new(
@@ -25,9 +34,7 @@ impl ChatWidget {
                 self.directory.clone(),
                 self.streaming_list_spacing(),
             );
-            stream.work = self
-                .assistant_message
-                .map(|id| self.turn_details().message(id));
+            stream.work = Some(self.turn_details().message(id));
             self.stream_controller = Some(stream);
         }
         let Some(controller) = self.stream_controller.as_mut() else {
