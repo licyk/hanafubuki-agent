@@ -842,9 +842,8 @@ fn saved_settings_reach_the_agent_without_waiting_for_a_reconnect_and_in_order()
         .unwrap();
     desktop.set_proxy(AgentProxy::Disabled).unwrap();
     slot.enable().unwrap();
-    let restarted = slot
-        .wait_until_started(Instant::now() + TEST_SHUTDOWN_DEADLINE)
-        .unwrap();
+    wait_until("the next Agent instance running", || slot.agent().is_ok());
+    let restarted = slot.agent().unwrap();
     assert_eq!(
         restarted.test_mcp_proxy_policy(),
         hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled
