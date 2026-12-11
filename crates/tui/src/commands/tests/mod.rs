@@ -228,3 +228,35 @@ fn a_prefix_is_a_case_insensitive_subsequence_of_an_enabled_command() {
 /// The chat and what it sent, for the commands' own tests too.
 pub(super) mod session;
 mod workspace;
+
+#[test]
+fn command_spellings_and_settings_pages_keep_their_dispatch_owner() {
+    let mut inventory = Vec::new();
+    for command in COMMANDS {
+        for spelling in command.names() {
+            let text = format!("/{spelling}");
+            let ParsedInput::Command(parsed, _) = parse_input(&text) else {
+                panic!("{text} did not parse as a command");
+            };
+            assert_eq!(parsed, command);
+            assert!(has_prefix(spelling, &[]));
+        }
+        let pages: Vec<_> = SETTINGS_PAGES
+            .iter()
+            .filter(|page| page.command == command)
+            .map(|page| page.id)
+            .collect();
+        inventory.push(format!(
+            "{} | {} | {} | {}",
+            command.name,
+            command.aliases.join(", "),
+            if SECOND_CONVERSATION_COMMANDS.contains(&command.name) {
+                "main + side"
+            } else {
+                "main"
+            },
+            pages.join(", ")
+        ));
+    }
+    insta::assert_snapshot!("command_owners", inventory.join("\n"));
+}

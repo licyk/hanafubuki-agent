@@ -109,3 +109,7 @@
 | 测试与发布材料 | 扩展 [宿主测试](../crates/host/tests)、[跨进程类型测试](../crates/agent/tests/cross_process_types.rs)、[app-server 双端测试](../crates/app-server/tests/two_agents)、[guest 集成测试](../crates/plugin-packages/tests/guests)、[TUI 集成测试](../crates/tui/src/app/tests)及 [示例包](../examples/plugins)。执行 `cargo fmt --all --check`、带 `-D warnings` 的 workspace check 和 Clippy（全部 targets、features）、`cargo xtask check`、`cargo test --workspace --all-features`、Python／TypeScript SDK 实连测试和文档站检查。区分 Linux、Windows 和 macOS 的实际验证结果。 |
 
 迁移期间每组功能只由一个所有者注册。阶段 4、6 可逐组撤回到同一内置实现；外部贡献停用后由现有原生报告和通用文本渲染接手。安装记录、用户设置与历史保持可读，回退不要求重置工作区或删除会话。
+
+### 迁移前的实测记录
+
+Linux，100×30 伪终端，独立 WebSocket 服务和空客户端配置目录，默认组件启用。代理仅计数客户端方法，伪终端按同步更新起始序列计数。首次显示输入框时共有 7 次请求（initialize、providers/registry、fs/roots、settings/tui-preferences、interface/themes、interface/state、diagnostics/warnings 各一次）和 1 次同步更新。输入 hello 至文字显示期间有 2 次更新，另观察到 1 次启动异步请求 hooks/list。随后带草稿空闲一秒为 0 次请求、0 次更新。启动异步请求可能跨采样区间，不将具体帧数作为测试断言。命令与设置页的逐项基线在 command_owners 快照中。
