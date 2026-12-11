@@ -27,6 +27,7 @@ fn pointer(harness: &mut Harness, column: u16, row: u16, kind: MouseEventKind) {
 }
 
 fn click_text(harness: &mut Harness, label: &str) {
+    harness.settle_sidebar();
     let screen = harness.pump_until_screen_shows(label);
     let (row, column) = screen
         .lines()
