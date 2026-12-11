@@ -22,6 +22,9 @@ fn only_the_open_request_accepts_its_pages_and_pointer_uses_painted_geometry() {
     let area = Rect::new(2, 3, 40, 7);
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
+    use ratatui::style::Modifier;
+    assert!(buffer[(2, 9)].modifier.contains(Modifier::BOLD));
+    assert!(buffer[(6, 9)].modifier.contains(Modifier::DIM));
     let mouse = |kind, column, row| MouseEvent {
         kind,
         column,

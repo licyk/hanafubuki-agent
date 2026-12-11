@@ -367,39 +367,40 @@ impl Renderable for ReportView {
             }
             geom.hits.push((rect, Control::Row(i)));
         }
-        let mut hints = vec![("esc close".to_string(), Control::Close)];
+        use crate::footer_hint::{shortcut, HintLine};
+        let mut hints = vec![(shortcut("esc", "close"), Control::Close)];
         for (action, label, control) in [
             (Action::PageUp, "up", Control::Page(false)),
             (Action::PageDown, "down", Control::Page(true)),
         ] {
             if let Some(key) = keymap::hint(action) {
-                hints.push((format!("{} {label}", Span::from(key).content), control));
+                hints.push((shortcut(&Span::from(key).content, label), control));
             }
         }
         if geom.overflow > 0 {
-            hints.push(("←".into(), Control::Pan(false)));
-            hints.push(("→".into(), Control::Pan(true)));
+            hints.push((shortcut("←", "left"), Control::Pan(false)));
+            hints.push((shortcut("→", "right"), Control::Pan(true)));
         }
         if tabs_visible {
             hints.push((
-                "tab next".into(),
+                shortcut("tab", "next"),
                 Control::Tab((self.tab + 1) % self.pages.len()),
             ));
         }
         if !geom.copy.is_empty() {
-            hints.push(("y copy".into(), Control::Copy));
+            hints.push((shortcut("y", "copy"), Control::Copy));
         }
-        let mut x = footer.x;
-        for (label, action) in hints {
-            let span = Span::from(label).dim();
-            let width = (span.width() as u16).min(footer.right().saturating_sub(x));
-            if width == 0 {
-                break;
-            }
-            let rect = Rect::new(x, footer.y, width, footer.height);
-            span.render(rect, buf);
+        let (labels, actions): (Vec<_>, Vec<_>) = hints.into_iter().unzip();
+        let hints = HintLine::new(labels, footer.width);
+        hints.line.render(footer, buf);
+        for (columns, action) in hints.items.into_iter().zip(actions) {
+            let rect = Rect::new(
+                footer.x + columns.start,
+                footer.y,
+                columns.end - columns.start,
+                footer.height,
+            );
             geom.hits.push((rect, action));
-            x = x.saturating_add(width + 2);
         }
         *self.geometry.borrow_mut() = geom;
     }
