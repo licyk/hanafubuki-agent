@@ -17,6 +17,7 @@ use crate::wrapping::{word_wrap_lines, RtOptions};
 pub(crate) struct WorkCell {
     snapshot: WorkSnapshot,
     timed: bool,
+    pub(crate) turn: Option<std::sync::Arc<super::TurnTools>>,
 }
 
 impl WorkCell {
@@ -24,6 +25,7 @@ impl WorkCell {
         Self {
             snapshot,
             timed: true,
+            turn: None,
         }
     }
 
@@ -41,6 +43,7 @@ impl WorkCell {
                 committed: false,
             },
             timed: false,
+            turn: None,
         }
     }
 
@@ -110,6 +113,9 @@ impl WorkCell {
 }
 
 impl HistoryCell for WorkCell {
+    fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
+        self.turn.clone()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         let mut lines = vec![self.header(usize::from(width))];
         if self.snapshot.review_status == Some(PermissionReviewStatus::Approved) {

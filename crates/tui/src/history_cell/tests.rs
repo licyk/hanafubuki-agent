@@ -263,7 +263,11 @@ fn an_ended_patch_preview_stops_its_clock() {
         None,
         "-old\n+new",
     )]);
-    let mut cell = PatchPreviewCell::new("call-1".to_string(), preview);
+    let mut cell = PatchPreviewCell::new(
+        "call-1".to_string(),
+        preview,
+        TurnTools::new(Default::default()),
+    );
     assert!(cell.transcript_animation_tick().is_some());
     cell.finish();
     assert_eq!(cell.transcript_animation_tick(), None);

@@ -116,6 +116,10 @@ fn mid_turn_compaction_continues_thinking_and_tools_and_restarts() {
     );
     let session = harness.exchange("Run the checks.", "Compaction continuation done.");
     assert_eq!(harness.compacted_cells(), 1);
+    let folded = harness.pump_until_screen_shows("▸ Worked for");
+    assert!(folded.contains("Compaction continuation done."), "{folded}");
+    assert!(!folded.contains(COMPACTED), "{folded}");
+    assert!(!folded.contains("after-compact"), "{folded}");
     harness.key(KeyCode::Esc);
     assert!(!harness.transcript().contains("turn was not interrupted"));
     let mut restarted = harness.restart();
@@ -222,6 +226,18 @@ impl Harness {
         agent.snapshot(session_id).unwrap().background_compaction
     }
 
+    fn check_compaction_disclosure(&mut self, answer: &str) {
+        let folded = self.pump_until_screen_shows("▸ Worked for");
+        assert!(folded.contains(answer), "{folded}");
+        assert!(!folded.contains(COMPACTED), "{folded}");
+        self.unfold_tools();
+        let expanded = self.pump_until_screen_shows(COMPACTED);
+        assert!(expanded.contains("▾ Worked for"), "{expanded}");
+        self.click_on("▾ Worked for");
+        let folded = self.pump_until_screen_shows("▸ Worked for");
+        assert!(!folded.contains(COMPACTED), "{folded}");
+    }
+
     fn compacted_cells(&self) -> usize {
         self.transcript().matches(COMPACTED).count()
     }
@@ -271,9 +287,11 @@ fn a_compaction_taken_from_the_background_shows_once_in_the_turn_that_took_it() 
         "background"
     );
     assert_eq!(harness.server.requests().len(), 4);
+    harness.check_compaction_disclosure("Still here.");
 
     harness.resume_again("Still here.");
     assert_eq!(harness.compacted_cells(), 1, "{}", harness.transcript());
+    harness.check_compaction_disclosure("Still here.");
 }
 
 #[test]
@@ -308,12 +326,14 @@ fn compact_shows_one_cell_and_a_resumed_session_replays_it_once() {
     harness.pump_until("the compaction's cell", |harness| {
         harness.compacted_cells() > 0
     });
+    harness.pump_until_screen_shows(COMPACTED);
     // Whatever `/compact` still had to say has arrived by the next answer.
     harness.exchange("Are you there?", "Still here.");
     assert_eq!(harness.compacted_cells(), 1, "{}", harness.transcript());
 
     harness.resume_again("Still here.");
     assert_eq!(harness.compacted_cells(), 1, "{}", harness.transcript());
+    harness.pump_until_screen_shows(COMPACTED);
 }
 
 /// `/compact` takes no turn, but the session takes none until it ends: what

@@ -51,14 +51,26 @@ impl ChatWidget {
         self.after_push(queued);
     }
 
-    pub(super) fn on_plan_delta(&mut self, delta: String) {
+    pub(super) fn on_plan_delta(
+        &mut self,
+        id: hanafubuki_agent_session_types::AgentMessageId,
+        delta: String,
+    ) {
+        if delta.is_empty() {
+            return;
+        }
         self.restore_working_status();
         if self.plan_stream_controller.is_none() {
-            self.plan_stream_controller = Some(PlanStreamController::new(
+            if self.unphased_message == Some(id) {
+                self.begin_final_answer(id);
+            }
+            let mut plan = PlanStreamController::new(
                 self.stream_width(4),
                 self.directory.clone(),
                 self.streaming_list_spacing(),
-            ));
+            );
+            plan.work = Some(self.turn_details().message(id));
+            self.plan_stream_controller = Some(plan);
         }
         let Some(controller) = self.plan_stream_controller.as_mut() else {
             return;

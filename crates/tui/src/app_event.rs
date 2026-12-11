@@ -61,6 +61,7 @@ pub(crate) enum AppEvent {
     /// Something for the Agent to do.
     Op(Op),
     InsertHistoryCell(Box<dyn HistoryCell>),
+    TurnNote(crate::history_cell::PlainHistoryCell),
     SelectionAction(Box<AppEvent>),
     ReportReply(&'static str, uuid::Uuid, AgentReply),
     CommandReport(&'static str, Box<dyn HistoryCell>),

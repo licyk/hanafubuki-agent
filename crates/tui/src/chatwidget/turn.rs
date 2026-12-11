@@ -78,7 +78,7 @@ impl ChatWidget {
             }
             #[cfg(test)]
             TurnUpdate::MessageCompleted => self.finish_message(),
-            TurnUpdate::PlanDelta(delta) => self.on_plan_delta(delta),
+            TurnUpdate::PlanDelta(id, delta) => self.on_plan_delta(id, delta),
             TurnUpdate::PlanCompleted(id) => {
                 self.completed_plan = Some(id);
                 self.finish_plan();
@@ -156,25 +156,25 @@ impl ChatWidget {
                 let warning = format!(
                     "Context compression failed; this turn goes on with the full history: {message}"
                 );
-                self.add_to_history(history_cell::new_warning_event(warning.clone()));
+                self.add_turn_note(history_cell::new_warning_event(warning.clone()));
                 self.warnings
                     .push(Warning::new(WarningSource::Panics, warning));
             }
             TurnUpdate::ContextWindowLearned(tokens) => {
-                self.add_to_history(history_cell::new_info_event(
+                self.add_turn_note(history_cell::new_info_event(
                     format!("The Provider refused the request as too long; this model's window is taken as {tokens} from now on."),
                     None,
                 ))
             }
             TurnUpdate::Ended(end) => self.on_turn_ended(end),
             TurnUpdate::Error(message) => {
-                self.add_to_history(history_cell::new_error_event(message))
+                self.add_turn_note(history_cell::new_error_event(message))
             }
             TurnUpdate::Notice(message) => {
-                self.add_to_history(history_cell::new_info_event(message, None))
+                self.add_turn_note(history_cell::new_info_event(message, None))
             }
             TurnUpdate::BackgroundUpdates(summaries) => {
-                self.add_to_history(history_cell::new_background_updates(summaries))
+                self.add_turn_note(history_cell::new_background_updates(summaries))
             }
             // The commands' updates are handled before.
             TurnUpdate::SessionOpened(_)
@@ -337,10 +337,8 @@ impl ChatWidget {
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
         self.reopen_turn_work();
         self.restore_working_status();
-        let turn = self.turn_details();
-        turn.add();
         let mut thinking = ThinkingCell::live(reasoning_id);
-        thinking.turn = Some(turn);
+        thinking.turn = Some(self.turn_details().entry());
         let cell = LiveCell::new(thinking);
         self.insert_live_entry(cell.clone());
         self.live_thinking.push((reasoning_id, cell));
@@ -384,10 +382,10 @@ impl ChatWidget {
             return;
         }
         self.reopen_turn_work();
-        self.turn_details();
         let cell = LiveCell::new(history_cell::PatchPreviewCell::new(
             call_id.clone(),
             preview,
+            self.turn_details().entry(),
         ));
         self.insert_live_entry(cell.clone());
         self.live_patch_preview = Some((call_id, cell));
@@ -426,11 +424,12 @@ impl ChatWidget {
         if user_shell {
             call = call.typed_by_user();
         }
-        if !user_shell {
+        if !user_shell || !self.user_shell {
             self.reopen_turn_work();
-            let turn = self.turn_details();
-            turn.add();
-            call.turn = Some(turn);
+            call.turn = Some(match &taken {
+                Some((_, preview)) => preview.cell().turn.clone(),
+                None => self.turn_details().entry(),
+            });
         }
         let group = call.group();
         if let Some((_, entry)) = taken {
@@ -497,11 +496,10 @@ impl ChatWidget {
         let cell = match index {
             Some(index) => self.running_tools.remove(index).1,
             None => {
-                let cell = LiveCell::new(history_cell::new_tool_call(
-                    call_id.clone(),
-                    "tool".to_string(),
-                    None,
-                ));
+                let mut call =
+                    history_cell::new_tool_call(call_id.clone(), "tool".to_owned(), None);
+                call.turn = self.work_turn();
+                let cell = LiveCell::new(call);
                 self.insert_live_entry(cell.clone());
                 cell
             }

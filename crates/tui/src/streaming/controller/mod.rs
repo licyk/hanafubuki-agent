@@ -255,6 +255,7 @@ impl StreamController {
 
 /// A proposed plan's stream, in its styled block.
 pub(crate) struct PlanStreamController {
+    pub(crate) work: Option<history_cell::MessageWork>,
     core: StreamCore,
     header_emitted: bool,
     top_padding_emitted: bool,
@@ -272,6 +273,7 @@ impl PlanStreamController {
                 crate::markdown_render::render_streaming_markdown,
                 list_spacing,
             ),
+            work: None,
             header_emitted: false,
             top_padding_emitted: false,
             stream,
@@ -320,6 +322,7 @@ impl PlanStreamController {
                 shown,
                 continuation,
                 stream,
+                self.work.clone(),
             ))
         })
     }
@@ -331,10 +334,11 @@ impl PlanStreamController {
             update: Some(self.tail.end(committed)),
             consolidation: Some(Consolidation {
                 stream: self.stream,
-                cell: Box::new(ProposedPlanCell::new(
-                    remaining.source,
-                    self.core.cwd.clone(),
-                )),
+                cell: {
+                    let mut cell = ProposedPlanCell::new(remaining.source, self.core.cwd.clone());
+                    cell.work.clone_from(&self.work);
+                    Box::new(cell)
+                },
                 repair: remaining.diverged,
             }),
         }
@@ -372,6 +376,7 @@ impl PlanStreamController {
             out_lines,
             is_stream_continuation,
             self.stream,
+            self.work.clone(),
         )))
     }
 

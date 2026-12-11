@@ -175,3 +175,34 @@ fn an_unlabelled_reply_reopens_when_work_continues_and_only_the_final_text_stays
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Interrupted));
     assert!(!turn.active());
 }
+
+#[test]
+fn an_answer_plan_stays_visible_while_its_draft_and_background_updates_fold() {
+    let (chat, _) = chat();
+    let key = Some((8, 1));
+    let plan = |id| ReplayedItem::Plan {
+        text: format!("Plan {id}"),
+        turn: key,
+        message_id: Some(AgentMessageId::new(id)),
+    };
+    let latest = chat.replayed_cells(vec![
+        ReplayedItem::FinalAnswer {
+            source: 8,
+            turn: 1,
+            message_id: Some(AgentMessageId::new(4)),
+        },
+        plan(4),
+    ]);
+    let earlier = chat.replayed_cells(vec![
+        plan(2),
+        ReplayedItem::BackgroundUpdates {
+            turn: key,
+            summaries: vec!["tests finished".into()],
+        },
+    ]);
+    assert!(earlier
+        .iter()
+        .all(|cell| cell.tool_turn().is_some_and(|turn| turn.active())));
+    assert!(latest[1].tool_turn().is_none());
+    assert_eq!(latest[1].copy_source().as_deref(), Some("Plan 4"));
+}

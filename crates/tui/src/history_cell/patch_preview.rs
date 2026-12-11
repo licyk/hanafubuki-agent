@@ -34,6 +34,7 @@ pub(crate) struct PatchPreviewCell {
     /// What the header names and counts, and the rows under it; `None` once
     /// the call that it previewed took the entry over.
     preview: Option<AgentPatchPreview>,
+    pub(crate) turn: Arc<super::TurnTools>,
     started: Instant,
     /// When the preview ended with no call to show: its clock shows the time
     /// it ran then, and stops.
@@ -47,9 +48,14 @@ pub(crate) struct PatchPreviewCell {
 }
 
 impl PatchPreviewCell {
-    pub(crate) fn new(call_id: String, preview: AgentPatchPreview) -> Self {
+    pub(crate) fn new(
+        call_id: String,
+        preview: AgentPatchPreview,
+        turn: Arc<super::TurnTools>,
+    ) -> Self {
         Self {
             preview: Some(preview),
+            turn,
             started: Instant::now(),
             ended: None,
             call_id,
@@ -141,7 +147,7 @@ impl PatchPreviewCell {
 
 impl HistoryCell for PatchPreviewCell {
     fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
-        self.call.as_ref().and_then(|call| call.tool_turn())
+        Some(self.turn.clone())
     }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         if let Some(call) = &self.call {

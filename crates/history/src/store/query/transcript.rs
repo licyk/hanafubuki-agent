@@ -182,6 +182,7 @@ impl FileAgentHistoryStore {
                     &connection,
                     segment,
                     (segment.session_id == session_id).then_some(through_revision),
+                    raw_order,
                     &mut item,
                 )?;
                 item.source_session_id = segment.session_id;

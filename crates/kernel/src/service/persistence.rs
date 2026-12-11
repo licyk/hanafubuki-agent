@@ -300,6 +300,13 @@ pub(super) fn append_history_item(
         .expect("Agent history item id exhausted");
     let turn_id = match &content {
         ConversationItem::TurnStart { turn_id } => Some(*turn_id),
+        // Manual /compact can run after a completed turn is still in the snapshot.
+        ConversationItem::CompactionSummary { .. } => record
+            .runtime
+            .turn
+            .as_ref()
+            .filter(|turn| !turn.phase.is_terminal())
+            .map(|turn| turn.id),
         _ => record.runtime.turn.as_ref().map(|turn| turn.id),
     };
     let item = AgentHistoryItem {

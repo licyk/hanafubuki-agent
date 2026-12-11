@@ -455,6 +455,12 @@ fn classic_presented_page(page: hanafubuki_agent::AgentPresentedPage) -> Result<
             AgentTranscriptEntry::FinalAnswer { source, turn, .. } => {
                 serde_json::json!({"type":"finalAnswer","value":{"source":source,"turn":turn}})
             }
+            AgentTranscriptEntry::Plan { text, .. } => {
+                serde_json::json!({"type":"plan","value":text})
+            }
+            AgentTranscriptEntry::BackgroundUpdates { summaries, .. } => {
+                serde_json::json!({"type":"backgroundUpdates","value":summaries})
+            }
             AgentTranscriptEntry::TurnTiming { .. } => continue,
             other => to_value(other)?,
         });

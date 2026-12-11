@@ -23,11 +23,13 @@ pub(crate) fn new_proposed_plan_stream(
     lines: Vec<HyperlinkLine>,
     is_stream_continuation: bool,
     stream: StreamId,
+    work: Option<super::MessageWork>,
 ) -> ProposedPlanStreamCell {
     ProposedPlanStreamCell {
         lines,
         is_stream_continuation,
         stream,
+        work,
     }
 }
 
@@ -35,12 +37,16 @@ pub(crate) fn new_proposed_plan_stream(
 /// started at, with their links.
 #[derive(Debug)]
 pub(crate) struct ProposedPlanStreamCell {
+    work: Option<super::MessageWork>,
     lines: Vec<HyperlinkLine>,
     is_stream_continuation: bool,
     stream: StreamId,
 }
 
 impl HistoryCell for ProposedPlanStreamCell {
+    fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
+        self.work.as_ref()?.parent()
+    }
     fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
         visible_lines(self.lines.clone())
     }
@@ -78,6 +84,7 @@ impl HistoryCell for ProposedPlanStreamCell {
 /// shown at, in the plan's block as it streamed.
 #[derive(Debug)]
 pub(crate) struct ProposedPlanCell {
+    pub(crate) work: Option<super::MessageWork>,
     source: String,
     cwd: String,
     rendered: MarkdownRenderCache,
@@ -86,6 +93,7 @@ pub(crate) struct ProposedPlanCell {
 impl ProposedPlanCell {
     pub(crate) fn new(source: String, cwd: String) -> Self {
         Self {
+            work: None,
             source,
             cwd,
             rendered: MarkdownRenderCache::default(),
@@ -118,6 +126,9 @@ impl ProposedPlanCell {
 }
 
 impl HistoryCell for ProposedPlanCell {
+    fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
+        self.work.as_ref()?.parent()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         visible_lines(self.display_hyperlink_lines(width))
     }

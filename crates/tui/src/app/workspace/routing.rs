@@ -149,6 +149,7 @@ impl App {
             | AppEvent::ExtensionResult(..)
             | AppEvent::ReportReply(..)
             | AppEvent::CommandReport(..)
+            | AppEvent::TurnNote(_)
             | AppEvent::InsertHistoryCell(_)
             | AppEvent::InsertLiveEntry(_)
             | AppEvent::LiveEntryCompleted(_)

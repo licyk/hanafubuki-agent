@@ -336,6 +336,7 @@ impl App {
                 }
             }
             AppEvent::CommandReport(name, cell) => self.chat_widget.open_result(name, cell),
+            AppEvent::TurnNote(cell) => self.chat_widget.add_turn_note(cell),
             AppEvent::InsertHistoryCell(cell) => self.insert_history_cell(cell.into(), false),
             AppEvent::InsertLiveEntry(cell) => self.insert_history_cell(cell, true),
             AppEvent::LiveEntryCompleted(cell) => {

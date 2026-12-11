@@ -801,7 +801,11 @@ fn a_replayed_answer_and_plan_keep_their_markdown() {
     let (chat, _events) = chat();
     let cells = chat.replayed_cells(vec![
         replayed_assistant("Two files **changed**."),
-        ReplayedItem::Plan("1. Read\n2. Write".to_string()),
+        ReplayedItem::Plan {
+            text: "1. Read\n2. Write".to_string(),
+            turn: None,
+            message_id: None,
+        },
         replayed_assistant("  \n"),
     ]);
     assert_eq!(cells.len(), 2);
@@ -823,7 +827,11 @@ fn a_replayed_answer_and_plan_keep_their_links() {
     let (chat, _events) = chat();
     let cells = chat.replayed_cells(vec![
         replayed_assistant("See [docs](https://example.com/docs)."),
-        ReplayedItem::Plan("1. Read https://example.com/plan".to_string()),
+        ReplayedItem::Plan {
+            text: "1. Read https://example.com/plan".to_string(),
+            turn: None,
+            message_id: None,
+        },
     ]);
     for (cell, destination) in cells
         .iter()

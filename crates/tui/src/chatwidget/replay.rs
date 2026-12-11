@@ -168,18 +168,9 @@ impl ChatWidget {
                     cells.push(Box::new(history_cell::LiveCell::from_cell(cell)));
                 }
             }
-            let owner = match &item {
-                ReplayedItem::Tool { turn, .. }
-                | ReplayedItem::Assistant { turn, .. }
-                | ReplayedItem::Reasoning { turn, .. } => *turn,
-                ReplayedItem::FinalAnswer {
-                    source,
-                    turn,
-                    message_id: Some(_),
-                } => Some((*source, *turn)),
-                _ => None,
-            };
-            if let Some(marker) = owner.and_then(|key| self.replayed_turn(key).marker()) {
+            if let Some(marker) =
+                replay_owner(&item).and_then(|key| self.replayed_turn(key).marker())
+            {
                 if let Some(group) = tool_group.take() {
                     cells.push(Box::new(history_cell::LiveCell::from_cell(group)));
                 }
@@ -237,11 +228,7 @@ impl ChatWidget {
                         duration_millis,
                         truncated,
                     );
-                    cell.turn = turn.map(|key| {
-                        let state = self.replayed_turn(key);
-                        state.add();
-                        state
-                    });
+                    cell.turn = turn.map(|key| self.replayed_turn(key).entry());
                     cells.push(Box::new(cell));
                 }
                 ReplayedItem::Assistant {
@@ -259,9 +246,18 @@ impl ChatWidget {
                         cells.push(Box::new(cell));
                     }
                 }
-                ReplayedItem::Plan(text) => cells.push(Box::new(
-                    history_cell::ProposedPlanCell::new(text, self.directory.clone()),
-                )),
+                ReplayedItem::Plan {
+                    text,
+                    turn,
+                    message_id,
+                } => {
+                    let mut plan =
+                        history_cell::ProposedPlanCell::new(text, self.directory.clone());
+                    plan.work = turn
+                        .zip(message_id)
+                        .map(|(key, id)| self.replayed_turn(key).message(id));
+                    cells.push(Box::new(plan));
+                }
                 ReplayedItem::Tool {
                     turn,
                     call_id,
@@ -276,8 +272,7 @@ impl ChatWidget {
                         .with_grouping(self.preferences.group_tool_calls);
                     if let Some(key) = turn {
                         let state = self.replayed_turn(key);
-                        state.add();
-                        cell.turn = Some(state.clone());
+                        cell.turn = Some(state.entry());
                         if tool_group.as_ref().is_some_and(|group| {
                             group
                                 .turn
@@ -304,17 +299,34 @@ impl ChatWidget {
                         _ => cells.push(Box::new(cell)),
                     }
                 }
-                ReplayedItem::UserShellCommand { call_id, display } => cells.push(Box::new(
-                    history_cell::new_user_shell_command(call_id, display),
-                )),
-                ReplayedItem::BackgroundUpdates(summaries) => {
-                    cells.push(Box::new(history_cell::new_background_updates(summaries)))
+                ReplayedItem::UserShellCommand {
+                    call_id,
+                    display,
+                    turn,
+                } => {
+                    let mut shell = history_cell::new_user_shell_command(call_id, display);
+                    shell.turn = turn.map(|key| self.replayed_turn(key).entry());
+                    cells.push(Box::new(shell));
+                }
+                ReplayedItem::BackgroundUpdates { summaries, turn } => {
+                    let mut cell = history_cell::new_background_updates(summaries);
+                    cell.turn = turn.map(|key| self.replayed_turn(key).entry());
+                    cells.push(Box::new(cell));
                 }
                 ReplayedItem::PermissionReview(work) => {
-                    cells.push(Box::new(history_cell::WorkCell::new(work.into())))
+                    let turn = work.turn.map(|key| self.replayed_turn(key).entry());
+                    let mut cell = history_cell::WorkCell::new(work.into());
+                    cell.turn = turn;
+                    cells.push(Box::new(cell));
                 }
-                ReplayedItem::Compacted { item_id, summary } => {
-                    cells.push(Box::new(history_cell::WorkCell::replayed(item_id, summary)))
+                ReplayedItem::Compacted {
+                    item_id,
+                    summary,
+                    turn,
+                } => {
+                    let mut cell = history_cell::WorkCell::replayed(item_id, summary);
+                    cell.turn = turn.map(|key| self.replayed_turn(key).entry());
+                    cells.push(Box::new(cell));
                 }
             }
         }
@@ -322,5 +334,27 @@ impl ChatWidget {
             cells.push(Box::new(history_cell::LiveCell::from_cell(cell)));
         }
         cells
+    }
+}
+
+fn replay_owner(item: &ReplayedItem) -> Option<(u64, u64)> {
+    match item {
+        ReplayedItem::Tool { turn, .. }
+        | ReplayedItem::UserShellCommand { turn, .. }
+        | ReplayedItem::Compacted { turn, .. }
+        | ReplayedItem::Plan { turn, .. }
+        | ReplayedItem::BackgroundUpdates { turn, .. }
+        | ReplayedItem::PermissionReview(hanafubuki_agent_client_types::AgentTranscriptReview {
+            turn,
+            ..
+        })
+        | ReplayedItem::Assistant { turn, .. }
+        | ReplayedItem::Reasoning { turn, .. } => *turn,
+        ReplayedItem::FinalAnswer {
+            source,
+            turn,
+            message_id: Some(_),
+        } => Some((*source, *turn)),
+        _ => None,
     }
 }

@@ -36,7 +36,7 @@ pub struct AgentFileReference {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentPresentedPage {
-    #[serde(deserialize_with = "read_entries")]
+    #[serde(deserialize_with = "read_entries", serialize_with = "write_entries")]
     pub items: Vec<AgentTranscriptEntry>,
     #[serde(deserialize_with = "read_cursor")]
     pub older_cursor: Option<String>,
@@ -94,7 +94,13 @@ pub enum AgentTranscriptEntry {
         kind: String,
     },
     /// A proposed plan's markdown.
-    Plan(String),
+    Plan {
+        #[serde(default, deserialize_with = "read_attribution")]
+        turn: Option<(u64, u64)>,
+        #[serde(default, deserialize_with = "read_attribution")]
+        message_id: Option<hanafubuki_agent_session_types::AgentMessageId>,
+        text: String,
+    },
     Tool {
         #[serde(default)]
         turn: Option<(u64, u64)>,
@@ -109,13 +115,21 @@ pub enum AgentTranscriptEntry {
     },
     /// A command the person typed (`!command`) and what it did.
     UserShellCommand {
+        #[serde(default, deserialize_with = "read_attribution")]
+        turn: Option<(u64, u64)>,
         call_id: String,
         display: AgentToolCallDisplay,
     },
     /// What the session's background work reported, one line per event.
-    BackgroundUpdates(Vec<String>),
+    BackgroundUpdates {
+        #[serde(default, deserialize_with = "read_attribution")]
+        turn: Option<(u64, u64)>,
+        summaries: Vec<String>,
+    },
     PermissionReview(AgentTranscriptReview),
     Compacted {
+        #[serde(default, deserialize_with = "read_attribution")]
+        turn: Option<(u64, u64)>,
         item_id: u64,
         summary: String,
     },
@@ -124,12 +138,25 @@ pub enum AgentTranscriptEntry {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTranscriptReview {
+    #[serde(default, deserialize_with = "read_attribution")]
+    pub turn: Option<(u64, u64)>,
     pub review_id: String,
     pub action: String,
     pub status: PermissionReviewStatus,
     pub rationale: Option<String>,
     pub started_at: u64,
     pub completed_at: u64,
+}
+
+// Attribution is optional presentation metadata even when an older peer sends
+// a value the reader cannot use. Preserve the original body in that case.
+fn read_attribution<'de, D, T>(input: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 fn read_cursor<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
@@ -142,6 +169,50 @@ fn read_revision<'de, D: serde::Deserializer<'de>>(input: D) -> Result<AgentRevi
         .map_err(|_| serde::de::Error::custom("invalid presented page revision"))
 }
 
+// The original plan and background payloads are text and a list. Keep those
+// values readable by older clients and carry attribution alongside the payload.
+fn write_entries<S: serde::Serializer>(
+    items: &[AgentTranscriptEntry],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Attributed<'a, T: ?Sized> {
+        #[serde(rename = "type")]
+        kind: &'static str,
+        value: &'a T,
+        turn: Option<(u64, u64)>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message_id: Option<hanafubuki_agent_session_types::AgentMessageId>,
+    }
+    let mut seq = serializer.serialize_seq(Some(items.len()))?;
+    for item in items {
+        match item {
+            AgentTranscriptEntry::Plan {
+                text,
+                turn,
+                message_id,
+            } => seq.serialize_element(&Attributed {
+                kind: "plan",
+                value: text,
+                turn: *turn,
+                message_id: *message_id,
+            })?,
+            AgentTranscriptEntry::BackgroundUpdates { summaries, turn } => {
+                seq.serialize_element(&Attributed {
+                    kind: "backgroundUpdates",
+                    value: summaries,
+                    turn: *turn,
+                    message_id: None,
+                })?
+            }
+            item => seq.serialize_element(item)?,
+        }
+    }
+    seq.end()
+}
+
 fn read_entries<'de, D: serde::Deserializer<'de>>(
     input: D,
 ) -> Result<Vec<AgentTranscriptEntry>, D::Error> {
@@ -152,6 +223,18 @@ fn read_entries<'de, D: serde::Deserializer<'de>>(
         .into_iter()
         .enumerate()
         .map(|(index, mut entry)| {
+            if let Some(key) = match entry["type"].as_str() {
+                Some("plan") if entry["value"].is_string() => Some("text"),
+                Some("backgroundUpdates") if entry["value"].is_array() => Some("summaries"),
+                _ => None,
+            } {
+                let value = entry["value"].take();
+                entry["value"] = serde_json::json!({
+                    key: value,
+                    "turn": entry.get("turn"),
+                    "messageId": entry.get("messageId"),
+                });
+            }
             if entry["type"] == "assistant" {
                 if let Some(Value::String(text)) = entry
                     .get_mut("value")

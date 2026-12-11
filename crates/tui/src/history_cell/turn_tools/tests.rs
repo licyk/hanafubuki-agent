@@ -7,7 +7,7 @@ fn loaded_pages_share_a_summary_and_manual_disclosure_keeps_its_identity() {
     let summary = state.finish().unwrap();
     assert!(summary.display_lines(80).is_empty());
     state.mount();
-    state.add();
+    state.entry();
     let ids = summary.activity_ids();
     let line = summary.display_lines(80)[0].to_string();
     assert_eq!(line, "  ▸ 1 previous message");

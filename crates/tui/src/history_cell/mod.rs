@@ -277,16 +277,20 @@ impl Renderable for Box<dyn HistoryCell> {
 
 #[derive(Debug)]
 pub(crate) struct PlainHistoryCell {
+    pub(crate) turn: Option<Arc<TurnTools>>,
     lines: Vec<Line<'static>>,
 }
 
 impl PlainHistoryCell {
     pub(crate) fn new(lines: Vec<Line<'static>>) -> Self {
-        Self { lines }
+        Self { lines, turn: None }
     }
 }
 
 impl HistoryCell for PlainHistoryCell {
+    fn tool_turn(&self) -> Option<Arc<TurnTools>> {
+        self.turn.clone()
+    }
     fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
         self.lines.clone()
     }

@@ -168,6 +168,7 @@ impl AgentApplicationService {
                 } => {
                     transcript.push(AgentTranscriptEntry::PermissionReview(
                         AgentTranscriptReview {
+                            turn,
                             review_id: review_id.clone(),
                             action: action_summary.clone(),
                             status: *status,
@@ -179,6 +180,7 @@ impl AgentApplicationService {
                 }
                 ConversationItem::CompactionSummary { summary, .. } => {
                     transcript.push(AgentTranscriptEntry::Compacted {
+                        turn,
                         item_id,
                         summary: summary.clone(),
                     })
@@ -188,15 +190,17 @@ impl AgentApplicationService {
                         hanafubuki_agent_kernel::user_shell_display(&item.content)
                     {
                         transcript.push(AgentTranscriptEntry::UserShellCommand {
+                            turn,
                             call_id: call_id.clone(),
                             display,
                         });
                     }
                 }
                 ConversationItem::WakeEvents { events } if !events.is_empty() => {
-                    transcript.push(AgentTranscriptEntry::BackgroundUpdates(
-                        events.iter().map(|event| event.source.summary()).collect(),
-                    ))
+                    transcript.push(AgentTranscriptEntry::BackgroundUpdates {
+                        turn,
+                        summaries: events.iter().map(|event| event.source.summary()).collect(),
+                    })
                 }
                 _ => {}
             }
@@ -251,7 +255,11 @@ fn present_assistant(
             });
         }
         if let Some(plan) = proposed_plan {
-            transcript.push(AgentTranscriptEntry::Plan(plan.text.clone()));
+            transcript.push(AgentTranscriptEntry::Plan {
+                text: plan.text.clone(),
+                turn,
+                message_id: Some(*message_id),
+            });
         }
     }
 }

@@ -85,21 +85,35 @@ impl PresentationBackend for Remote {
                 .service
                 .request(method::METHOD_HISTORY_PRESENTED_PAGE, &request)
                 .await?;
+            let classic = self
+                .service
+                .server()
+                .is_some_and(|server| !server.rich_history);
+            let needs_work_turns = wire["items"].as_array().is_some_and(|items| {
+                items.iter().any(|item| match item["type"].as_str() {
+                    Some("plan" | "backgroundUpdates") => item.get("turn").is_none(),
+                    Some("compacted" | "permissionReview" | "userShellCommand") => {
+                        item["value"].get("turn").is_none()
+                    }
+                    _ => false,
+                })
+            });
             let mut page: AgentPresentedPage = serde_json::from_value(wire).map_err(|_| {
                 "invalid history/presented-page result: expected items, olderCursor and throughRevision".to_owned()
             })?;
-            if self
-                .service
-                .server()
-                .is_some_and(|server| !server.rich_history)
-            {
+            if classic || needs_work_turns {
                 request.through_revision = Some(page.through_revision);
                 if let Ok(raw) = self
                     .service
                     .request(method::METHOD_HISTORY_TRANSCRIPT, &request)
                     .await
                 {
-                    attach_classic_metadata(&mut page, raw, side.then_some(request.session_id));
+                    attach_missing_metadata(
+                        &mut page,
+                        raw,
+                        side.then_some(request.session_id),
+                        classic,
+                    );
                 }
             }
             for entry in &mut page.items {
@@ -117,6 +131,28 @@ impl PresentationBackend for Remote {
                         turn: Some((source, _)),
                         ..
                     }
+                    | AgentTranscriptEntry::UserShellCommand {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::Compacted {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::Plan {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::BackgroundUpdates {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::PermissionReview(
+                        hanafubuki_agent_client_types::AgentTranscriptReview {
+                            turn: Some((source, _)),
+                            ..
+                        },
+                    )
                     | AgentTranscriptEntry::TurnTiming { source, .. }
                     | AgentTranscriptEntry::FinalAnswer { source, .. } => source,
                     _ => continue,
@@ -147,12 +183,13 @@ impl PresentationBackend for Remote {
     }
 }
 
-// A classic peer presents calls itself but omits assistant identities and turn
-// timing. Its canonical page at the same revision still carries those fields.
-fn attach_classic_metadata(
+// Older peers present the work without ownership. The canonical page at the
+// same revision supplies it; classic peers also omit assistant IDs and timing.
+fn attach_missing_metadata(
     page: &mut AgentPresentedPage,
     raw: hanafubuki_agent_session_types::AgentTranscriptPage,
     side: Option<AgentSessionId>,
+    classic: bool,
 ) {
     use hanafubuki_agent_client_types::AgentTranscriptEntry as Entry;
     use hanafubuki_agent_session_types::ConversationItem;
@@ -183,14 +220,67 @@ fn attach_classic_metadata(
         item.turn_id
             .map(|turn| (item.source_session_id.value(), turn.value()))
     };
+    // These entries were already present before the server attributed turn work.
+    let mut plans = records.iter().rev().filter_map(|item| match &item.content {
+        ConversationItem::AssistantMessage {
+            message_id,
+            proposed_plan: Some(plan),
+            ..
+        } => Some((item, *message_id, &plan.text)),
+        _ => None,
+    });
+    let mut wakes = records.iter().rev().filter(|item| {
+        matches!(&item.content,
+        ConversationItem::WakeEvents { events } if !events.is_empty())
+    });
+    let mut compactions = records
+        .iter()
+        .rev()
+        .filter(|item| matches!(item.content, ConversationItem::CompactionSummary { .. }));
     for entry in &mut page.items {
         match entry {
+            Entry::UserShellCommand { call_id, turn, .. } => {
+                *turn = records.iter().find(|item| matches!(&item.content,
+                    ConversationItem::UserShellCommand { call_id: saved, .. } if saved == call_id
+                )).and_then(turn_key);
+            }
+            Entry::Compacted { item_id, turn, .. } => {
+                if let Some(record) = compactions
+                    .next()
+                    .filter(|item| item.item_id.value() == *item_id)
+                {
+                    // Old servers could assign a manual /compact to the previous answer.
+                    *turn = turn_key(record).filter(|key| {
+                        !records.iter().any(|before| {
+                            turn_key(before) == Some(*key)
+                                && before.logical_order < record.logical_order
+                                && before.turn_final_answer_message_id.is_some()
+                        })
+                    });
+                }
+            }
+            Entry::PermissionReview(review) => {
+                review.turn = records.iter().find(|item| matches!(&item.content,
+                    ConversationItem::PermissionReview { review_id, .. } if review_id == &review.review_id
+                )).and_then(turn_key);
+            }
+            Entry::Plan {
+                text,
+                turn,
+                message_id,
+            } => {
+                if let Some((item, id, _)) = plans.next().filter(|(_, _, plan)| *plan == text) {
+                    *turn = turn_key(item);
+                    *message_id = Some(id);
+                }
+            }
+            Entry::BackgroundUpdates { turn, .. } => *turn = wakes.next().and_then(turn_key),
             Entry::Assistant {
                 text,
                 turn,
                 message_id,
                 phase,
-            } => {
+            } if classic => {
                 if let Some((record, id, saved_phase, _)) =
                     messages.next().filter(|(_, _, _, saved)| *saved == text)
                 {
@@ -199,7 +289,7 @@ fn attach_classic_metadata(
                     *phase = saved_phase;
                 }
             }
-            Entry::Reasoning { item_id, turn, .. } => {
+            Entry::Reasoning { item_id, turn, .. } if classic => {
                 if let Some(record) = reasoning
                     .next()
                     .filter(|record| record.item_id.value() == *item_id)
@@ -209,6 +299,9 @@ fn attach_classic_metadata(
             }
             _ => {}
         }
+    }
+    if !classic {
+        return;
     }
     for record in records {
         let Some((source, turn)) = turn_key(record) else {

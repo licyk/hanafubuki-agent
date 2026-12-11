@@ -4,6 +4,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use super::*;
 use crate::bottom_pane::tests::fixtures::approval_request;
+use crate::history_cell::HistoryCell;
 use insta::assert_snapshot;
 use ratatui::crossterm::event::KeyModifiers;
 
@@ -134,7 +135,7 @@ fn history_cell_records_the_decision() {
     let cell = rx
         .try_iter()
         .find_map(|event| match event {
-            AppEvent::InsertHistoryCell(cell) => Some(cell),
+            AppEvent::TurnNote(cell) => Some(cell),
             _ => None,
         })
         .expect("a decision cell");

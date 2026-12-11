@@ -70,6 +70,7 @@ fn reopening_failed_work_keeps_partial_text_and_completed_history_is_not_duplica
             mode: hanafubuki_agent::AgentSessionMode::Default,
             transcript: if committed {
                 vec![ReplayedItem::Compacted {
+                    turn: None,
                     item_id: 4,
                     summary: "partial summary".to_string(),
                 }]
@@ -98,6 +99,7 @@ fn reopening_failed_work_keeps_partial_text_and_completed_history_is_not_duplica
 fn saved_review_replays_its_original_duration_and_rationale() {
     let (chat, _) = chat();
     let snapshot = hanafubuki_agent::AgentTranscriptReview {
+        turn: None,
         review_id: "saved".into(),
         action: "run command".into(),
         status: hanafubuki_agent::PermissionReviewStatus::Denied,
@@ -126,7 +128,7 @@ fn a_committed_final_plan_offers_implementation_once() {
     chat.mode = hanafubuki_agent::AgentSessionMode::Plan;
     let message = hanafubuki_agent::AgentMessageId::new(19);
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.handle_turn_update(TurnUpdate::PlanDelta("Inspect the input".into()));
+    chat.handle_turn_update(TurnUpdate::PlanDelta(message, "Inspect the input".into()));
     chat.handle_turn_update(TurnUpdate::PlanCompleted(message));
     chat.handle_turn_update(TurnUpdate::CompletedAnswer(message, Default::default()));
     let offers = drain(&events)

@@ -140,7 +140,7 @@ pub(crate) enum TurnUpdate {
     MessageCompleted,
     AssistantPhase(AgentMessageId, Option<AgentMessagePhase>, bool),
     CompletedAnswer(AgentMessageId, AgentTurnTiming),
-    PlanDelta(String),
+    PlanDelta(AgentMessageId, String),
     PlanCompleted(AgentMessageId),
     PlanEntered(UserMessage, Result<(), String>),
     PlanOffer(

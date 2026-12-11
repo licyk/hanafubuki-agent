@@ -138,8 +138,7 @@ impl ApprovalOverlay {
             &strip_terminal_controls(&request.action.summary),
             Some(approved),
         );
-        self.app_event_tx
-            .send(AppEvent::InsertHistoryCell(Box::new(cell)));
+        self.app_event_tx.send(AppEvent::TurnNote(cell));
         self.app_event_tx.send(AppEvent::Op(Op::Approval {
             request_id: request.request_id,
             decision,

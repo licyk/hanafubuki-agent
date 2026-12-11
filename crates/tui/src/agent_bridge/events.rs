@@ -113,7 +113,9 @@ impl AgentBridge {
             AgentEventKind::AssistantMessageCompleted { message_id, phase } => {
                 TurnUpdate::AssistantPhase(message_id, phase, true)
             }
-            AgentEventKind::ProposedPlanDelta { delta, .. } => TurnUpdate::PlanDelta(delta),
+            AgentEventKind::ProposedPlanDelta {
+                message_id, delta, ..
+            } => TurnUpdate::PlanDelta(message_id, delta),
             AgentEventKind::ProposedPlanCompleted { message_id } => {
                 TurnUpdate::PlanCompleted(message_id)
             }

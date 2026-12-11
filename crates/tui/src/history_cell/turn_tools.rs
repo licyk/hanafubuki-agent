@@ -37,8 +37,9 @@ impl TurnTools {
             state: Default::default(),
         })
     }
-    pub(crate) fn add(&self) {
+    pub(crate) fn entry(self: &Arc<Self>) -> Arc<Self> {
         self.state.write().entries += 1;
+        self.clone()
     }
     pub(crate) fn message(self: &Arc<Self>, id: AgentMessageId) -> MessageWork {
         self.state.write().messages.insert(id);

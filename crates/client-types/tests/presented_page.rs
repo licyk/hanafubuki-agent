@@ -47,3 +47,38 @@ fn a_missing_page_boundary_is_an_error() {
             .is_err()
     );
 }
+
+#[test]
+fn plan_and_background_attribution_preserves_the_released_payload_shapes() {
+    let items = json!([
+        {"type":"plan","value":"old plan","turn":"unknown"},
+        {"type":"backgroundUpdates","value":["old update"]},
+        {"type":"plan","value":"final plan","turn":[3,4],"messageId":5},
+        {"type":"backgroundUpdates","value":["job completed"],"turn":[3,4]}
+    ]);
+    let page: AgentPresentedPage = serde_json::from_value(json!({
+        "items":items, "olderCursor":null, "throughRevision":6
+    }))
+    .unwrap();
+    assert!(
+        matches!(&page.items[0], AgentTranscriptEntry::Plan { turn: None, text, .. } if text == "old plan")
+    );
+    assert!(
+        matches!(&page.items[1], AgentTranscriptEntry::BackgroundUpdates { turn: None, summaries } if summaries == &["old update"])
+    );
+    assert!(
+        matches!(&page.items[2], AgentTranscriptEntry::Plan { turn: Some((3,4)), message_id: Some(id), .. } if id.value() == 5)
+    );
+    assert!(matches!(
+        &page.items[3],
+        AgentTranscriptEntry::BackgroundUpdates {
+            turn: Some((3, 4)),
+            ..
+        }
+    ));
+    let wire = serde_json::to_value(page).unwrap();
+    assert_eq!(wire["items"][0]["value"], "old plan");
+    assert_eq!(wire["items"][1]["value"], items[1]["value"]);
+    assert_eq!(wire["items"][2], items[2]);
+    assert_eq!(wire["items"][3], items[3]);
+}

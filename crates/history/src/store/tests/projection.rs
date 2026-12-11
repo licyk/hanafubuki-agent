@@ -661,4 +661,33 @@ fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
             }
         );
     }
+    let mut old_manual = item(3, 0, "");
+    old_manual.turn_id = Some(AgentTurnId::new(1));
+    old_manual.content = ConversationItem::CompactionSummary {
+        summary: "standalone".into(),
+        source_revision: AgentRevision::new(1),
+        compacted_item_count: 1,
+    };
+    let mut after = terminal_runtime(session, 2, 4);
+    after.turn.as_mut().unwrap().final_answer_message_id = Some(id);
+    store
+        .append_commit(AgentConversationCommit {
+            runtime: after,
+            history_mutations: vec![AgentHistoryMutation::AppendItem { item: old_manual }],
+        })
+        .unwrap();
+    let page = store
+        .list_items_page(AgentTranscriptPageRequest {
+            session_id: session,
+            page_size: 1,
+            cursor: None,
+            direction: AgentHistorySortDirection::Descending,
+            through_revision: None,
+        })
+        .unwrap();
+    assert!(matches!(
+        page.items[0].content,
+        ConversationItem::CompactionSummary { .. }
+    ));
+    assert_eq!(page.items[0].turn_id, None);
 }

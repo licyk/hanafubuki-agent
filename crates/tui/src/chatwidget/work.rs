@@ -7,9 +7,20 @@
 
 use super::ChatWidget;
 use crate::agent_bridge::{Warning, WarningSource, WorkSnapshot};
-use crate::history_cell::{LiveCell, WorkCell};
+use crate::history_cell::{LiveCell, PlainHistoryCell, TurnTools, WorkCell};
 
 impl ChatWidget {
+    pub(super) fn work_turn(&mut self) -> Option<std::sync::Arc<TurnTools>> {
+        self.bottom_pane
+            .is_task_running()
+            .then(|| self.turn_details().entry())
+    }
+
+    pub(crate) fn add_turn_note(&mut self, mut cell: PlainHistoryCell) {
+        cell.turn = self.work_turn();
+        self.add_to_history(cell);
+    }
+
     pub(super) fn on_work(&mut self, work: WorkSnapshot) {
         let completed = work.completed_at.is_some();
         if work.is_compaction() {
@@ -23,7 +34,9 @@ impl ChatWidget {
                 cell
             }
             None => {
-                let cell = LiveCell::new(WorkCell::new(work.clone()));
+                let mut entry = WorkCell::new(work.clone());
+                entry.turn = self.work_turn();
+                let cell = LiveCell::new(entry);
                 self.insert_live_entry(cell.clone());
                 self.work_entries.insert(work.id, cell.clone());
                 cell
