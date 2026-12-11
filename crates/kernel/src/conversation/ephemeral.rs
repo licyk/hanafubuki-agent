@@ -5,6 +5,12 @@ use sha2::{Digest, Sha256};
 pub struct EphemeralAgentHistoryStore {
     next_session_id: parking_lot::Mutex<u64>,
     sessions: parking_lot::Mutex<std::collections::HashMap<AgentSessionId, AgentRecoveredSession>>,
+    fork_checkpoints: parking_lot::Mutex<
+        std::collections::HashMap<
+            AgentSessionId,
+            (AgentHistoryBase, AgentModelContextBoundary, AgentRevision),
+        >,
+    >,
     attachments: parking_lot::Mutex<
         std::collections::HashMap<(AgentSessionId, crate::AgentAttachmentId), Vec<u8>>,
     >,
@@ -136,6 +142,20 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
         Ok(self.turn_usage.lock().get(&(session_id, turn_id)).copied())
     }
 
+    fn fork_checkpoint_revision(
+        &self,
+        session_id: AgentSessionId,
+        base: AgentHistoryBase,
+        boundary: &AgentModelContextBoundary,
+    ) -> Result<Option<AgentRevision>, AgentHistoryStoreError> {
+        Ok(self
+            .fork_checkpoints
+            .lock()
+            .get(&session_id)
+            .filter(|(at, inherited, _)| *at == base && inherited == boundary)
+            .map(|(_, _, revision)| *revision))
+    }
+
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,
@@ -168,6 +188,21 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
             end_ordinal_exclusive: 0,
             end_byte_offset: 0,
         };
+        if let AgentModelContextBoundary::Compacted { .. } = &commit.runtime.model_context_boundary
+        {
+            let sessions = self.sessions.lock();
+            if let Some(parent) = sessions.get(&source_session_id) {
+                let boundary = &parent.runtime.model_context_boundary;
+                if boundary == &commit.runtime.model_context_boundary {
+                    let mut proofs = self.fork_checkpoints.lock();
+                    let revision = proofs
+                        .get(&source_session_id)
+                        .filter(|(_, inherited, _)| inherited == boundary)
+                        .map_or(parent.runtime.revision, |(_, _, revision)| *revision);
+                    proofs.insert(commit.runtime.id, (base, boundary.clone(), revision));
+                }
+            }
+        }
         commit.runtime.history_base = Some(base);
         self.create_session(commit)?;
         Ok(base)
@@ -436,6 +471,9 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
         self.turn_usage
             .lock()
             .retain(|(session_id, _), _| !session_ids.contains(session_id));
+        self.fork_checkpoints
+            .lock()
+            .retain(|id, _| !session_ids.contains(id));
         for session_id in session_ids {
             sessions.remove(session_id);
         }

@@ -113,6 +113,16 @@ impl AgentHistoryStore for SessionStores {
             .usage_before_turn(session_id, turn_id)
     }
 
+    fn fork_checkpoint_revision(
+        &self,
+        session_id: AgentSessionId,
+        base: AgentHistoryBase,
+        boundary: &AgentModelContextBoundary,
+    ) -> Result<Option<AgentRevision>, AgentHistoryStoreError> {
+        self.store(session_id)
+            .fork_checkpoint_revision(session_id, base, boundary)
+    }
+
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,

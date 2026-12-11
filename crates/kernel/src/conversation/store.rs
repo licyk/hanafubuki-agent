@@ -26,6 +26,15 @@ pub trait AgentHistoryStore: Send + Sync {
     ) -> Result<Option<crate::AgentModelUsage>, AgentHistoryStoreError> {
         Ok(None)
     }
+    /// The revision that witnessed this exact inherited checkpoint at a fork's immutable cutoff.
+    fn fork_checkpoint_revision(
+        &self,
+        _session_id: AgentSessionId,
+        _base: AgentHistoryBase,
+        _boundary: &AgentModelContextBoundary,
+    ) -> Result<Option<AgentRevision>, AgentHistoryStoreError> {
+        Ok(None)
+    }
     fn create_fork(
         &self,
         source_session_id: AgentSessionId,
