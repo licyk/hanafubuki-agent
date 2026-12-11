@@ -73,6 +73,8 @@ pub struct EngineStatistics {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineDiagnostic {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub engine: E,
     pub enabled: bool,
     pub credentials_available: bool,
@@ -91,19 +93,19 @@ impl EngineRuntime {
         let store = super::store::CooldownStore::new(directory, proxy);
         let state = E::ALL
             .iter()
-            .copied()
+            .cloned()
             .map(|engine| {
                 let keys = config
                     .engines
                     .get(&engine)
                     .cloned()
                     .unwrap_or_default()
-                    .keys(engine);
+                    .keys(engine.clone());
                 let cooldowns = keys
                     .iter()
                     .enumerate()
                     .filter_map(|(i, key)| {
-                        store.get(engine, key).map(|(delay, class)| {
+                        store.get(engine.clone(), key).map(|(delay, class)| {
                             (
                                 i,
                                 Cooldown {
@@ -114,10 +116,13 @@ impl EngineRuntime {
                         })
                     })
                     .collect();
-                let engine_cooldown = store.get(engine, "").map(|(delay, class)| Cooldown {
-                    until: Some(Instant::now() + delay),
-                    class,
-                });
+                let engine_cooldown =
+                    store
+                        .get(engine.clone(), "")
+                        .map(|(delay, class)| Cooldown {
+                            until: Some(Instant::now() + delay),
+                            class,
+                        });
                 (
                     engine,
                     State {
@@ -133,8 +138,12 @@ impl EngineRuntime {
         Self {
             gates: E::ALL
                 .iter()
-                .copied()
-                .map(|e| (e, Arc::new(Semaphore::new(if e.serp() { 1 } else { 2 }))))
+                .map(|e| {
+                    (
+                        e.clone(),
+                        Arc::new(Semaphore::new(if e.serp() { 1 } else { 2 })),
+                    )
+                })
                 .collect(),
             state: Mutex::new(state),
             store,
@@ -227,7 +236,7 @@ impl EngineRuntime {
                 let cooldown = Cooldown { until, class };
                 if let Some(until) = until {
                     self.store.put(
-                        engine,
+                        engine.clone(),
                         if state.keys.is_empty()
                             || matches!(class, FailureClass::BotWall | FailureClass::Region)
                         {
@@ -253,7 +262,7 @@ impl EngineRuntime {
                             until: Some(Instant::now() + delay),
                             class,
                         });
-                        self.store.put(*sibling, "", delay, class);
+                        self.store.put(sibling.clone(), "", delay, class);
                     }
                 }
             }
@@ -267,8 +276,9 @@ impl EngineRuntime {
             .filter_map(|engine| {
                 let state = states.get(engine)?;
                 Some(EngineDiagnostic {
-                    engine: *engine,
-                    enabled: options.enabled(*engine),
+                    description: None,
+                    engine: engine.clone(),
+                    enabled: options.enabled(engine.clone()),
                     credentials_available: engine.keyless() || !state.keys.is_empty(),
                     cooling_down: state.engine_cooldown.as_ref().is_some_and(Cooldown::active),
                     cooling_keys: state

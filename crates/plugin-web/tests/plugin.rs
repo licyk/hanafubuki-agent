@@ -44,13 +44,18 @@ async fn root_with_tools() -> (Context, Arc<ToolRegistry>) {
     let registry = PluginDef::new(move |ctx: Context, _| {
         let tools = provided.clone();
         async move {
+            ctx.provide(hanafubuki_agent_plugin_web::sources::WebSourceRegistry::default())?;
             ctx.provide_arc(tools)?;
             ctx.provide(ToolPresenterRegistry::default())?;
             Ok(())
         }
     })
     .name("tools")
-    .provides([ToolRegistry::NAME, ToolPresenterRegistry::NAME]);
+    .provides([
+        hanafubuki_agent_plugin_web::sources::WebSourceRegistry::NAME,
+        ToolRegistry::NAME,
+        ToolPresenterRegistry::NAME,
+    ]);
     root.plugin_def(&registry, Value::Null)
         .unwrap()
         .settled()
@@ -224,5 +229,126 @@ async fn a_configuration_fault_outside_search_still_fails_the_plugin() {
     let _ = fiber.settled().await;
     assert_eq!(fiber.state(), FiberState::Failed);
     assert!(names(&tools).is_empty());
+    root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn native_search_sources_share_the_plan_route_and_retire_with_their_row() {
+    use hanafubuki_agent_contracts::{CancellationToken, Register};
+    use hanafubuki_agent_plugin_web::sources::*;
+    use hanafubuki_agent_web_search::{WebSearchConfig, WebSearchProvider as E, WebSearchService};
+    struct Fixture(bool);
+    impl SearchSource for Fixture {
+        fn search<'a>(
+            &'a self,
+            request: &'a WebSearchRequest,
+            _: &'a CancellationToken,
+        ) -> SourceFuture<'a> {
+            Box::pin(async move {
+                if !self.0 {
+                    return Err(WebSearchError::InvalidResponse);
+                }
+                Ok(WebSearchResponse {
+                    query: request.query.clone(),
+                    results: vec![WebSearchResult {
+                        title: "Handbook".into(),
+                        snippet: "Entry".into(),
+                        url: "https://example.org/entry".into(),
+                        source: "book".into(),
+                        engines: vec!["book".into()],
+                        published_at: None,
+                    }],
+                    providers: vec![],
+                    answers: vec![],
+                    suggestions: vec![],
+                    cache_hit: false,
+                    uncertainty: None,
+                    partial_failures: vec![],
+                })
+            })
+        }
+    }
+
+    let (root, tools) = root_with_tools().await;
+    let web = root
+        .plugin_def(&web_plugin(None, None), Value::Null)
+        .unwrap();
+    web.settled().await.unwrap();
+    let row = root
+        .plugin_def(
+            &PluginDef::new(|ctx: Context, _| async move {
+                let registry = ctx.get::<WebSourceRegistry>()?;
+                for (id, ok) in [("broken", false), ("book", true)] {
+                    registry.register(WebSource {
+                        description: "Offline fixture".into(),
+                        id: id.into(),
+                        source: Arc::new(Fixture(ok)),
+                    })?;
+                }
+                Ok(())
+            })
+            .name("fixture-library")
+            .inject(kardia_core::Inject::new().with(WebSourceRegistry::NAME)),
+            Value::Null,
+        )
+        .unwrap();
+    row.settled().await.unwrap();
+    let snapshot = tools.registry().snapshot();
+    let tool = snapshot
+        .items()
+        .find(|t| t.descriptor().name.local_name() == "web_search")
+        .unwrap();
+    let planned = tool.plan_snapshot().unwrap();
+    assert!(
+        planned.descriptor().input_schema["properties"]["engine"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("book"))
+    );
+    let registry = root.get::<WebSourceRegistry>().unwrap();
+    let book = E::from_id("book".into());
+    let broken = E::from_id("broken".into());
+    let mut config = WebSearchConfig::default();
+    config.search.allowed_engines = vec![broken.clone(), book.clone()];
+    config.search.en_pool = config.search.allowed_engines.clone();
+    config.search.fallback_order = config.search.allowed_engines.clone();
+    config.search.cache_enabled = false;
+    let service = WebSearchService::new(config)
+        .unwrap()
+        .with_sources(registry.sources());
+    let request = |provider| WebSearchRequest {
+        engines: vec![broken.clone(), book.clone()],
+        query: "plugin".into(),
+        maximum_results: 5,
+        provider,
+        category: Default::default(),
+        time_range: None,
+        region: None,
+    };
+    for provider in [book.clone(), E::Auto, E::Multi] {
+        let routed = service
+            .search(request(provider.clone()), Default::default())
+            .await
+            .unwrap();
+        assert_eq!(routed.results[0].title, "Handbook");
+        if provider != book {
+            assert!(routed.partial_failures.iter().any(|f| f.provider == broken));
+        }
+    }
+    let cancelled = CancellationToken::default();
+    cancelled.cancel();
+    assert_eq!(
+        service
+            .search(request(book.clone()), cancelled)
+            .await
+            .unwrap_err(),
+        WebSearchError::Cancelled
+    );
+    row.dispose().await.unwrap();
+    assert!(tool.plan_snapshot().is_none());
+    let retired = service
+        .search(request(book.clone()), Default::default())
+        .await;
+    assert!(retired.is_err() || retired.unwrap().results.is_empty());
     root.fiber().dispose().await.unwrap();
 }

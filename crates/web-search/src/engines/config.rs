@@ -171,7 +171,7 @@ pub enum SafeSearch {
 
 impl SearchOptions {
     pub fn enabled(&self, engine: WebSearchProvider) -> bool {
-        WebSearchProvider::ALL.contains(&engine)
+        !matches!(engine, WebSearchProvider::Auto | WebSearchProvider::Multi)
             && !self.disabled_engines.contains(&engine)
             && (self.allowed_engines.is_empty() || self.allowed_engines.contains(&engine))
     }

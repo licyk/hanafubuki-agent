@@ -38,12 +38,10 @@ pub fn web_option_schema() -> Vec<SettingSpec> {
     fields.push((
         "provider".into(),
         "Search mode or engine".into(),
-        SettingKind::Choice {
-            values: [E::Auto, E::Multi]
-                .into_iter()
-                .chain(E::ALL.iter().copied())
-                .map(|e| SettingChoice::new(e.id(), e.id()))
-                .collect(),
+        SettingKind::Text {
+            maximum_chars: None,
+            secret: false,
+            nullable: false,
         },
         SettingValue::Text("auto".into()),
     ));
@@ -172,7 +170,7 @@ pub fn web_option_schema() -> Vec<SettingSpec> {
                 continue;
             }
             fields.push((
-                format!("{}{suffix}", prefix(*engine)),
+                format!("{}{suffix}", prefix(engine.clone())),
                 format!("{}: {title}", engine.id()),
                 text(secret),
                 SettingValue::Text(String::new()),
@@ -247,7 +245,7 @@ pub fn search_options_from_value(mut value: Value) -> Result<SearchOptions, Stri
         if let Some(values) = object.get_mut(field).and_then(Value::as_array_mut) {
             values.retain(|v| {
                 v.as_str()
-                    .is_some_and(|id| E::ALL.iter().any(|e| e.id() == id))
+                    .is_some_and(|id| !id.is_empty() && !matches!(id, "auto" | "multi"))
             });
         }
     }
@@ -272,7 +270,7 @@ pub fn search_options_from_value(mut value: Value) -> Result<SearchOptions, Stri
             .to_string()
     };
     for engine in E::ALL {
-        let prefix = prefix(*engine);
+        let prefix = prefix(engine.clone());
         let endpoint = string(&format!("{prefix}Endpoint"));
         if !endpoint.is_empty() {
             hanafubuki_agent_foundation::url_policy::UrlPolicy::ENDPOINT
@@ -321,7 +319,7 @@ pub fn search_options_from_value(mut value: Value) -> Result<SearchOptions, Stri
             .and_then(Value::as_u64)
             .unwrap_or(0)
             .min(2) as u8;
-        options.engines.insert(*engine, config);
+        options.engines.insert(engine.clone(), config);
     }
     research::decode(&value, &mut options)?;
     Ok(options)

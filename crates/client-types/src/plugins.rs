@@ -239,6 +239,7 @@ pub struct AgentPluginContributions {
     pub tools: Vec<String>,
     /// Tool source ids (`ToolSourceRegistry`); their tools vary per step.
     pub tool_sources: Vec<String>,
+    pub web_sources: Vec<String>,
     pub context: Vec<AgentPluginContextContribution>,
     pub turn_admission: Vec<String>,
     pub prompt: Vec<String>,

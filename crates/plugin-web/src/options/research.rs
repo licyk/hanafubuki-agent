@@ -161,7 +161,7 @@ pub(super) fn decode(value: &Value, options: &mut SearchOptions) -> Result<(), S
             *target = values
                 .iter()
                 .filter_map(|v| v.as_str())
-                .filter_map(|id| E::ALL.iter().find(|e| e.id() == id).copied())
+                .map(|id| E::from_id(id.to_string()))
                 .collect();
         }
     }

@@ -150,7 +150,10 @@ pub(super) fn empty_response(
 ) -> WebSearchResponse {
     WebSearchResponse {
         query: request.query.clone(),
-        providers: failures.iter().map(|failure| failure.provider).collect(),
+        providers: failures
+            .iter()
+            .map(|failure| failure.provider.clone())
+            .collect(),
         results: Vec::new(),
         answers: Vec::new(),
         suggestions: Vec::new(),

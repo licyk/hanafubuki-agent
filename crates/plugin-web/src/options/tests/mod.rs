@@ -28,7 +28,10 @@ use serde_json::json;
 fn settings_bind_engine_keys_research_and_fetch_without_exposing_secrets() {
     let options=search_options_from_value(json!({"provider":"multi","exaApiKeys":"one,two","exaEndpoint":"https://gateway.example/search","researchPrimaryPool":["exa","unknown"],"rerankKey":"secret-rank","fetchPrefer":"firecrawl","browserFetch":false,"allowFakeIpCidrs":["198.18.0.0/15"],"platforms":["github"],"cacheTtlMinutes":2})).unwrap();
     assert_eq!(options.provider, E::Multi);
-    assert_eq!(options.research.primary_pool, vec![E::Exa]);
+    assert_eq!(
+        options.research.primary_pool,
+        vec![E::Exa, E::Extension("unknown".into())]
+    );
     assert_eq!(options.research.rerank_key, "secret-rank");
     assert!(!options.fetch.browser_enabled);
     assert_eq!(options.cache_ttl_minutes, 2);

@@ -159,7 +159,7 @@ impl WebSearchService {
         let mut builder = self
             .inner
             .client
-            .post(self.endpoint(engine, endpoint)?)
+            .post(self.endpoint(engine.clone(), endpoint)?)
             .header("accept", "application/json, text/event-stream")
             .json(&Call {
                 jsonrpc: "2.0",
@@ -178,11 +178,11 @@ impl WebSearchService {
         let mut results = Vec::new();
         for block in output.content.into_iter().filter(|b| b.kind == "text") {
             let parsed = if matches!(engine, E::Exa | E::Keenable) {
-                parse_sources(&block.text, engine)
+                parse_sources(&block.text, engine.clone())
             } else if matches!(engine, E::ZhihuGlobal | E::ZhihuSite) {
-                parse_zhihu(&block.text, engine)?
+                parse_zhihu(&block.text, engine.clone())?
             } else {
-                wire::decode(block.text.as_bytes(), engine)?
+                wire::decode(block.text.as_bytes(), engine.clone())?
             };
             results.extend(parsed);
         }

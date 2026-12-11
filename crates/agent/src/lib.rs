@@ -339,3 +339,4 @@ pub use hanafubuki_agent_client_types::image_file;
 pub mod mention_search;
 
 pub use hanafubuki_agent_contracts::extensions;
+pub use hanafubuki_agent_plugin_web::sources as web_sources;

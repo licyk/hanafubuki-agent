@@ -100,6 +100,7 @@ impl AgentPluginSettings {
 
 /// The Agent's profile of the generic host.
 pub struct AgentPlugins {
+    sources: Arc<hanafubuki_agent_plugin_web::sources::WebSourceRegistry>,
     actions: Arc<UserActionRegistry>,
     config: AgentConfig,
     descriptors: Arc<AgentPluginDescriptors>,
@@ -117,6 +118,7 @@ impl HostProfile for AgentPlugins {
     const SHUTDOWN_WORKER: &'static str = "agent-plugins";
 
     fn provide_root(&self, root: &hanafubuki_agent_host::RootServices<'_>) -> Result<(), String> {
+        root.provide(self.sources.clone())?;
         root.provide(self.actions.clone())
     }
 
@@ -145,6 +147,7 @@ impl HostProfile for AgentPlugins {
 
 pub(crate) struct AgentHost {
     pub(crate) actions: Arc<UserActionRegistry>,
+    sources: Arc<hanafubuki_agent_plugin_web::sources::WebSourceRegistry>,
     registries: AgentKernelRegistries,
     host: Arc<ModuleHost<AgentPlugins>>,
     config: AgentConfig,
@@ -176,9 +179,15 @@ impl AgentHost {
             ),
             AgentPluginRow::unconfigured(AgentPluginGroup::Core, kernel_plugin(registries.clone())),
         ];
+        let sources = Arc::new(
+            hanafubuki_agent_plugin_web::sources::WebSourceRegistry::with_faults(
+                registries.faults.clone(),
+            ),
+        );
         let actions = Arc::new(UserActionRegistry::with_faults(registries.faults.clone()));
         let host = ModuleHost::new(
             AgentPlugins {
+                sources: sources.clone(),
                 actions: actions.clone(),
                 config: config.clone(),
                 descriptors: descriptors.clone(),
@@ -200,6 +209,7 @@ impl AgentHost {
         )?;
         descriptors.check_rows(host.status().iter().map(|status| status.name.as_str()))?;
         Ok(Self {
+            sources,
             actions,
             registries,
             host: Arc::new(host),
@@ -230,7 +240,7 @@ impl AgentHost {
         // Read the registries before the plugin lock: the two are never held
         // together.
         let mut contributions =
-            contributions::contributions_by_plugin(&self.registries, &self.actions);
+            contributions::contributions_by_plugin(&self.registries, &self.actions, &self.sources);
         let settings = self.config.settings_snapshot().unwrap_or_default();
         self.host
             .status()

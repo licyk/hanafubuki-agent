@@ -38,3 +38,5 @@ mod options;
 pub use options::{search_options_from_value, web_option_schema};
 
 mod local;
+
+pub mod sources;

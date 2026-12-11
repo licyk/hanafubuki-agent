@@ -2605,6 +2605,7 @@ dependencies = [
  "hanafubuki-agent-tool-contracts",
  "hanafubuki-agent-web-search",
  "kardia-core",
+ "kardia-macros",
  "log",
  "serde",
  "serde_json",

@@ -64,6 +64,10 @@ pub fn web_plugin(
         let runner = runner.clone();
         let state_directory = state_directory.clone();
         async move {
+            let sources = ctx
+                .get::<crate::sources::WebSourceRegistry>()?
+                .arc()
+                .clone();
             let tools = ctx.get::<ToolRegistry>()?;
             let presenters = ctx.get::<ToolPresenterRegistry>()?;
             let (mut service_config, search_unavailable) =
@@ -87,7 +91,8 @@ pub fn web_plugin(
             {
                 tools.register(Arc::new(
                     WebSearchTool::new(service.clone(), search_unavailable.clone())
-                        .map_err(kardia_core::Error::new)?,
+                        .map_err(kardia_core::Error::new)?
+                        .with_sources(sources.clone()),
                 ))?;
             }
             for name in SEARCH_ALIASES {
@@ -99,7 +104,8 @@ pub fn web_plugin(
                 {
                     tools.register(Arc::new(
                         WebSearchTool::named(name, service.clone(), search_unavailable.clone())
-                            .map_err(kardia_core::Error::new)?,
+                            .map_err(kardia_core::Error::new)?
+                            .with_sources(sources.clone()),
                     ))?;
                 }
             }
@@ -112,7 +118,8 @@ pub fn web_plugin(
                 {
                     tools.register(Arc::new(
                         AuxiliaryWebTool::new(kind, service.clone())
-                            .map_err(kardia_core::Error::new)?,
+                            .map_err(kardia_core::Error::new)?
+                            .with_sources(sources.clone()),
                     ))?;
                 }
             }
@@ -133,6 +140,7 @@ pub fn web_plugin(
     .name("web")
     .inject(
         Inject::new()
+            .with(crate::sources::WebSourceRegistry::NAME)
             .with(ToolRegistry::NAME)
             .with(ToolPresenterRegistry::NAME),
     )

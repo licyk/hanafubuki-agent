@@ -221,6 +221,10 @@ impl From<ToolOutput> for ToolResult {
 /// `invoke` must re-check that the approval still matches the call it runs.
 pub trait AgentToolHandler: Send + Sync + 'static {
     fn descriptor(&self) -> &ToolDescriptor;
+    /// Freeze changing external catalogs with the handler that will execute this plan.
+    fn plan_snapshot(&self) -> Option<std::sync::Arc<dyn AgentToolHandler>> {
+        None
+    }
 
     fn availability(&self, _plan: &ToolPlanContext) -> ToolAvailability {
         ToolAvailability::Function

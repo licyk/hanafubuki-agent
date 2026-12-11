@@ -251,9 +251,9 @@ impl AgentPlannedTool {
     pub fn registered(
         provider_id: AgentToolProviderId,
         entry: Arc<RegistryEntry<Arc<dyn AgentToolHandler>>>,
+        handler: Arc<dyn AgentToolHandler>,
         availability: hanafubuki_agent_contracts::ToolAvailability,
     ) -> Result<Self, AgentToolCatalogError> {
-        let handler = entry.item().clone();
         let descriptor = handler.descriptor();
         let name = descriptor.name.flattened_alias();
         let tool_id =

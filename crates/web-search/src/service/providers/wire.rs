@@ -203,7 +203,7 @@ impl SearchResponse {
             .chain(data.documents)
             .chain(data.scholars)
             .filter_map(|candidate| match candidate {
-                Candidate::Source(source) => source.into_result(engine),
+                Candidate::Source(source) => source.into_result(engine.clone()),
                 Candidate::Other(_) => None,
             })
             .collect())

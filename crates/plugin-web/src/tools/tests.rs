@@ -32,7 +32,11 @@ fn web_search_arguments_are_bounded_and_default_nulls() {
     assert_eq!(defaults.time_range, None);
     assert_eq!(defaults.region, None);
 
-    // The tool is the request's one check: the service takes it as valid.
+    let (custom, _) = search::parse(&json!({"query":"valid","engine":"handbook"})).unwrap();
+    assert_eq!(
+        custom.provider,
+        WebSearchProvider::Extension("handbook".into())
+    );
     for arguments in [
         json!({"query": ""}),
         json!({"query": "   "}),
@@ -41,7 +45,6 @@ fn web_search_arguments_are_bounded_and_default_nulls() {
         json!({"query": "valid", "region": ""}),
         json!({"query": "valid", "region": "x".repeat(17)}),
         json!({"query": "valid", "region": "cn_zh"}),
-        json!({"query": "valid", "maximumResults": null, "provider": "raw_http", "category": null, "timeRange": null, "region": null}),
         json!("not an object"),
     ] {
         assert!(search::parse(&arguments).is_err(), "{arguments}");

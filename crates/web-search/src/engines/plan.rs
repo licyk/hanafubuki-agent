@@ -61,9 +61,14 @@ impl SearchOptions {
     pub(crate) fn language_pool(&self, query: &str) -> Vec<E> {
         let cjk = query.chars().any(|c| matches!(c, '\u{4e00}'..='\u{9fff}' | '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}'));
         let pool = if cjk { &self.zh_pool } else { &self.en_pool };
-        unique(pool.iter().copied().filter(|e| {
-            self.enabled(*e) && (!e.explicit_only() || self.allowed_engines.contains(e))
-        }))
+        unique(
+            pool.iter()
+                .filter(|&e| {
+                    self.enabled(e.clone())
+                        && (!e.explicit_only() || self.allowed_engines.contains(e))
+                })
+                .cloned(),
+        )
     }
 
     pub(crate) fn route(&self, query: &str, time: bool) -> Vec<E> {
@@ -75,10 +80,12 @@ impl SearchOptions {
                 .chain(FALLBACK)
                 .chain(self.allowed_engines.iter())
                 .chain(head.iter())
-                .copied(),
+                .cloned(),
         )
         .into_iter()
-        .filter(|e| self.enabled(*e) && (!e.explicit_only() || self.allowed_engines.contains(e)))
+        .filter(|e| {
+            self.enabled(e.clone()) && (!e.explicit_only() || self.allowed_engines.contains(e))
+        })
         .collect::<Vec<_>>();
         if custom {
             head.sort_by_key(|e| enabled.iter().position(|candidate| candidate == e));
@@ -95,7 +102,7 @@ impl SearchOptions {
             head.iter()
                 .chain(&enabled)
                 .filter(|e| e.supports_time())
-                .copied()
+                .cloned()
                 .collect::<Vec<_>>()
         } else {
             Vec::new()

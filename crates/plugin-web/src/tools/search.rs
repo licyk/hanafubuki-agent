@@ -40,7 +40,9 @@ use serde_json::{json, Value};
 use super::args::{WebSearchArguments, DEFAULT_SEARCH_RESULTS};
 use hanafubuki_agent_contracts::tools::arguments::{clamped_usize, ArgumentNotes};
 
+#[derive(Clone)]
 pub(crate) struct WebSearchTool {
+    sources: Option<std::sync::Arc<crate::sources::WebSourceRegistry>>,
     service: WebSearchService,
     /// Why search cannot run with this configuration, when it cannot. The tool
     /// is then omitted from every step.
@@ -50,6 +52,13 @@ pub(crate) struct WebSearchTool {
 }
 
 impl WebSearchTool {
+    pub(crate) fn with_sources(
+        mut self,
+        sources: std::sync::Arc<crate::sources::WebSourceRegistry>,
+    ) -> Self {
+        self.sources = Some(sources);
+        self
+    }
     pub(crate) fn new(
         service: WebSearchService,
         unavailable: Option<String>,
@@ -64,8 +73,8 @@ impl WebSearchTool {
     ) -> Result<Self, ToolContractError> {
         let providers: Vec<_> = [WebSearchProvider::Auto, WebSearchProvider::Multi]
             .into_iter()
-            .chain(WebSearchProvider::ALL.iter().copied())
-            .map(|p| Some(p.id()))
+            .chain(WebSearchProvider::ALL.iter().cloned())
+            .map(|p| Some(p.id().to_owned()))
             .chain([None])
             .collect();
         let maximum = if name == "multi_search" {
@@ -75,6 +84,7 @@ impl WebSearchTool {
         };
         let local = service.local_helpers_enabled();
         Ok(Self {
+            sources: None,
             service: service.clone(),
             unavailable,
             multi: name == "multi_search",
@@ -123,6 +133,24 @@ impl AgentToolHandler for WebSearchTool {
         &self.descriptor
     }
 
+    fn plan_snapshot(&self) -> Option<std::sync::Arc<dyn AgentToolHandler>> {
+        let sources = self.sources.as_ref()?.sources();
+        if sources.external.is_empty() {
+            return None;
+        }
+        let mut planned = self.clone();
+        planned.sources = None;
+        planned.service = planned.service.with_sources(sources);
+        let ids: Vec<_> = planned.service.source_ids().collect();
+        let properties = &mut planned.descriptor.input_schema["properties"];
+        let mut engines = vec![json!("auto"), json!("multi")];
+        engines.extend(ids.iter().map(|id| json!(id)));
+        engines.push(Value::Null);
+        properties["engine"]["enum"] = Value::Array(engines);
+        properties["engines"]["maxItems"] = json!(ids.len());
+        properties["engines"]["items"]["enum"] = json!(ids);
+        Some(std::sync::Arc::new(planned))
+    }
     fn availability(&self, _plan: &ToolPlanContext) -> ToolAvailability {
         if self.unavailable.is_some() {
             ToolAvailability::Omitted
@@ -232,8 +260,8 @@ fn parse_with_limit(
 /// The engine this call names: `engine`, or the name the parameter had
 /// before.
 fn engine_of(call: &WebSearchArguments) -> WebSearchProvider {
-    match call.engine {
-        WebSearchProvider::Auto => call.provider,
+    match call.engine.clone() {
+        WebSearchProvider::Auto => call.provider.clone(),
         engine => engine,
     }
 }

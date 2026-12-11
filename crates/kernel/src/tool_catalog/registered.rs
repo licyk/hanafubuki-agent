@@ -41,17 +41,22 @@ impl AgentToolContributor for RegisteredAgentToolContributor {
                     continue;
                 }
                 // A panicking `availability` leaves the tool out of the step.
-                let availability = entry
+                let planned = entry
                     .guard(ExtensionPoint::ToolAvailability, |tool| {
-                        tool.availability(&plan)
+                        let handler = tool.plan_snapshot().unwrap_or_else(|| tool.clone());
+                        (handler.availability(&plan), handler)
                     })
-                    .unwrap_or(ToolAvailability::Omitted);
+                    .ok();
+                let Some((availability, handler)) = planned else {
+                    continue;
+                };
                 if availability == ToolAvailability::Omitted {
                     continue;
                 }
                 tools.push(AgentPlannedTool::registered(
                     provider_id.clone(),
                     entry.clone(),
+                    handler,
                     availability,
                 )?);
             }

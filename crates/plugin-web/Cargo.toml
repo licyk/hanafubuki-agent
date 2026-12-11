@@ -15,6 +15,7 @@ hanafubuki-agent-approval.workspace = true
 hanafubuki-agent-foundation.workspace = true
 hanafubuki-agent-tool-contracts.workspace = true
 hanafubuki-agent-web-search.workspace = true
+kardia-macros.workspace = true
 kardia-core.workspace = true
 log.workspace = true
 serde = { workspace = true, features = ["derive"] }

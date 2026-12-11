@@ -26,15 +26,12 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize,
-)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Ord, PartialOrd)]
+
 pub enum WebSearchProvider {
     #[default]
     Auto,
     Multi,
-    #[serde(rename = "duckduckgo")]
     Duckduckgo,
     DdgLite,
     Bing,
@@ -63,9 +60,7 @@ pub enum WebSearchProvider {
     Doubao,
     Tinyfish,
     Jina,
-    #[serde(rename = "zhihu_global")]
     ZhihuGlobal,
-    #[serde(rename = "zhihu_site")]
     ZhihuSite,
     Agy,
     Openai,
@@ -76,6 +71,7 @@ pub enum WebSearchProvider {
     Sogou,
     Wechat,
     Toutiao,
+    Extension(String),
 }
 
 impl WebSearchProvider {
@@ -121,8 +117,9 @@ impl WebSearchProvider {
         Self::Toutiao,
     ];
 
-    pub const fn id(self) -> &'static str {
+    pub fn id(&self) -> &str {
         match self {
+            Self::Extension(id) => id,
             Self::Auto => "auto",
             Self::Multi => "multi",
             Self::Duckduckgo => "duckduckgo",
@@ -167,7 +164,7 @@ impl WebSearchProvider {
         }
     }
 
-    pub const fn explicit_only(self) -> bool {
+    pub const fn explicit_only(&self) -> bool {
         matches!(
             self,
             Self::Metaso
@@ -179,14 +176,14 @@ impl WebSearchProvider {
         )
     }
 
-    pub const fn serp(self) -> bool {
+    pub const fn serp(&self) -> bool {
         matches!(
             self,
             Self::BaiduHtml | Self::So360 | Self::Sogou | Self::Wechat | Self::Toutiao
         )
     }
 
-    pub const fn supports_time(self) -> bool {
+    pub const fn supports_time(&self) -> bool {
         matches!(
             self,
             Self::Tavily
@@ -210,7 +207,7 @@ impl WebSearchProvider {
         )
     }
 
-    pub const fn keyless(self) -> bool {
+    pub const fn keyless(&self) -> bool {
         matches!(
             self,
             Self::Duckduckgo
@@ -233,7 +230,7 @@ impl WebSearchProvider {
         )
     }
 
-    pub const fn key_environment(self) -> &'static [&'static str] {
+    pub const fn key_environment(&self) -> &'static [&'static str] {
         match self {
             Self::Anysearch => &["ANYSEARCH_API_KEY"],
             Self::Exa => &["EXA_API_KEY"],
@@ -264,6 +261,32 @@ impl WebSearchProvider {
             Self::Claude => &["ANTHROPIC_API_KEY"],
             Self::Degoog => &["DEGOOG_API_KEY"],
             _ => &[],
+        }
+    }
+}
+
+impl Serialize for WebSearchProvider {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for WebSearchProvider {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(deserializer)?;
+        Ok(Self::from_id(id))
+    }
+}
+impl WebSearchProvider {
+    pub fn from_id(id: String) -> Self {
+        match id.as_str() {
+            "auto" => Self::Auto,
+            "multi" => Self::Multi,
+            _ => Self::ALL
+                .iter()
+                .find(|e| e.id() == id)
+                .cloned()
+                .unwrap_or(Self::Extension(id)),
         }
     }
 }

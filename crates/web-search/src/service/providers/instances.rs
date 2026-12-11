@@ -95,10 +95,10 @@ impl WebSearchService {
                 }
                 self.send_bounded(builder, cancellation)
                     .await
-                    .and_then(|bytes| wire::decode(&bytes, engine))
+                    .and_then(|bytes| wire::decode(&bytes, engine.clone()))
                     .map(|results| WebSearchResponse {
                         query: r.query.clone(),
-                        providers: vec![engine],
+                        providers: vec![engine.clone()],
                         results: normalize_results(results, r.maximum_results),
                         answers: Vec::new(),
                         suggestions: Vec::new(),

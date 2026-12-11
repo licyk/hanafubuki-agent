@@ -138,7 +138,7 @@ impl WebSearchService {
                 ))
             }
         };
-        let mut url = self.endpoint(engine, default)?;
+        let mut url = self.endpoint(engine.clone(), default)?;
         if engine == E::DeepseekTools && matches!(url.path(), "/" | "/v1" | "/v1/") {
             url.set_path("/v1/tools/search");
         }
@@ -232,7 +232,7 @@ impl WebSearchService {
             }
         };
         let primary = self.send_bounded(builder, cancellation).await;
-        let primary = primary.and_then(|bytes| decode(engine, &bytes));
+        let primary = primary.and_then(|bytes| decode(engine.clone(), &bytes));
         let results = if engine == E::Baidu
             && matches!(
                 primary,
@@ -259,7 +259,7 @@ impl WebSearchService {
                     cancellation,
                 )
                 .await?;
-            decode(engine, &bytes)?
+            decode(engine.clone(), &bytes)?
         } else {
             primary?
         };

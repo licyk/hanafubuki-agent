@@ -54,7 +54,7 @@ impl WebSearchService {
                 ))
             }
         };
-        let mut url = self.endpoint(engine, base)?;
+        let mut url = self.endpoint(engine.clone(), base)?;
         url.query_pairs_mut().append_pair(query, &r.query);
         let options = &self.inner.config.search;
         if engine == E::Wechat {
@@ -127,7 +127,7 @@ impl WebSearchService {
         {
             return Err(WebSearchError::ProviderFailure(FailureClass::BotWall));
         }
-        let mut results = parse(&html, engine);
+        let mut results = parse(&html, engine.clone());
         if engine != E::Wechat {
             self.resolve_signed_links(&mut results, cancellation)
                 .await?;
@@ -162,9 +162,9 @@ fn parse(html: &str, engine: E) -> Vec<WebSearchResult> {
             .enumerate()
             .filter_map(|(i, link)| {
                 Some(source(
-                    engine,
+                    engine.clone(),
                     link.text().to_string(),
-                    decode_url(&link.attr("href")?, engine)?,
+                    decode_url(&link.attr("href")?, engine.clone())?,
                     snippets.get(i).cloned().unwrap_or_default(),
                 ))
             })
@@ -195,9 +195,9 @@ fn parse(html: &str, engine: E) -> Vec<WebSearchResult> {
                 link.attr("href")
             }?;
             Some(source(
-                engine,
+                engine.clone(),
                 link.text().to_string(),
-                decode_url(&href, engine)?,
+                decode_url(&href, engine.clone())?,
                 card.select(snippet).text().to_string(),
             ))
         })
@@ -252,7 +252,12 @@ fn parse(html: &str, engine: E) -> Vec<WebSearchResult> {
             {
                 return None;
             }
-            Some(source(engine, title, url.to_string(), String::new()))
+            Some(source(
+                engine.clone(),
+                title,
+                url.to_string(),
+                String::new(),
+            ))
         })
         .take(25)
         .collect()

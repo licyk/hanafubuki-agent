@@ -195,7 +195,7 @@ impl WebSearchService {
                     time_range: None,
                     region: None,
                 };
-                self.fetch_provider(request.provider, &request, &cancellation)
+                self.fetch_provider(request.provider.clone(), &request, &cancellation)
                     .await?
                     .results
             }

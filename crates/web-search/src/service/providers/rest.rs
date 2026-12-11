@@ -64,7 +64,7 @@ impl WebSearchService {
                 ))
             }
         };
-        let endpoint = self.endpoint(engine, endpoint)?;
+        let endpoint = self.endpoint(engine.clone(), endpoint)?;
         let builder = if verb == "POST" {
             self.inner.client.post(endpoint)
         } else {
@@ -85,7 +85,7 @@ impl WebSearchService {
         } else {
             builder
         };
-        let builder = self.rest_body(engine, request, key, builder)?;
+        let builder = self.rest_body(engine.clone(), request, key, builder)?;
         let bytes = self
             .send_bounded(builder, cancellation)
             .await
@@ -102,7 +102,10 @@ impl WebSearchService {
                     error
                 }
             })?;
-        let results = normalize_results(wire::decode(&bytes, engine)?, request.maximum_results);
+        let results = normalize_results(
+            wire::decode(&bytes, engine.clone())?,
+            request.maximum_results,
+        );
         Ok(WebSearchResponse {
             query: request.query.clone(),
             providers: vec![engine],

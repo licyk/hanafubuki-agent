@@ -63,7 +63,7 @@ impl WebSearchService {
             let cancellation = cancellation.clone();
             async move {
                 let mut check = EngineCheck {
-                    engine,
+                    engine: engine.clone(),
                     status: "disabled",
                     results: 0,
                     providers: Vec::new(),
@@ -73,7 +73,7 @@ impl WebSearchService {
                     failure_class: None,
                 };
                 if !matches!(engine, E::Auto | E::Multi)
-                    && !self.inner.config.search.enabled(engine)
+                    && !self.inner.config.search.enabled(engine.clone())
                 {
                     return Ok(check);
                 }
@@ -81,7 +81,7 @@ impl WebSearchService {
                     engines: Vec::new(),
                     query: query.into(),
                     maximum_results: 2,
-                    provider: engine,
+                    provider: engine.clone(),
                     category: Default::default(),
                     time_range: None,
                     region: None,

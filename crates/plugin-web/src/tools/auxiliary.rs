@@ -92,7 +92,7 @@ impl WebToolKind {
                 json!({"query":query,"source":{"type":"string","enum":DomainEngine::ALL.as_slice(),"description":"The registry, dataset or database to query."}})
             }
             Self::Test => {
-                json!({"query":query,"engines":{"type":["array","null"],"items":{"type":"string","enum":([WebSearchProvider::Auto,WebSearchProvider::Multi].into_iter().chain(WebSearchProvider::ALL.iter().copied()).collect::<Vec<_>>())},"maxItems":41}})
+                json!({"query":query,"engines":{"type":["array","null"],"items":{"type":"string","enum":([WebSearchProvider::Auto,WebSearchProvider::Multi].into_iter().chain(WebSearchProvider::ALL.iter().cloned()).collect::<Vec<_>>())},"maxItems":41}})
             }
         };
         // Only what the tool cannot run without; everything else has a
@@ -118,12 +118,21 @@ impl WebToolKind {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct AuxiliaryWebTool {
+    sources: Option<std::sync::Arc<crate::sources::WebSourceRegistry>>,
     service: WebSearchService,
     kind: WebToolKind,
     descriptor: ToolDescriptor,
 }
 impl AuxiliaryWebTool {
+    pub(crate) fn with_sources(
+        mut self,
+        sources: std::sync::Arc<crate::sources::WebSourceRegistry>,
+    ) -> Self {
+        self.sources = Some(sources);
+        self
+    }
     pub(crate) fn new(
         kind: WebToolKind,
         service: WebSearchService,
@@ -134,6 +143,7 @@ impl AuxiliaryWebTool {
                 WebToolKind::Research | WebToolKind::Test | WebToolKind::Platform
             );
         Ok(Self {
+            sources: None,
             service: service.clone(),
             kind,
             descriptor: ToolDescriptor {
@@ -159,6 +169,32 @@ impl AuxiliaryWebTool {
     }
 }
 impl AgentToolHandler for AuxiliaryWebTool {
+    fn plan_snapshot(&self) -> Option<std::sync::Arc<dyn AgentToolHandler>> {
+        if !matches!(
+            self.kind,
+            WebToolKind::Test | WebToolKind::Research | WebToolKind::Platform
+        ) {
+            return None;
+        }
+        let sources = self.sources.as_ref()?.sources();
+        if sources.external.is_empty() {
+            return None;
+        }
+        let mut planned = self.clone();
+        planned.sources = None;
+        planned.service = planned.service.with_sources(sources);
+        if matches!(self.kind, WebToolKind::Test) {
+            let ids: Vec<_> = ["auto", "multi"]
+                .into_iter()
+                .chain(planned.service.source_ids())
+                .collect();
+            let pool = &mut planned.descriptor.input_schema["properties"]["engines"];
+            pool["maxItems"] = json!(ids.len());
+            pool["items"]["enum"] = json!(ids);
+        }
+        Some(std::sync::Arc::new(planned))
+    }
+
     fn descriptor(&self) -> &ToolDescriptor {
         &self.descriptor
     }

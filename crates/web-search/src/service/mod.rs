@@ -48,6 +48,7 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CacheKey {
+    sources: u64,
     engines: Vec<crate::WebSearchProvider>,
     query: String,
     maximum_results: usize,
@@ -81,12 +82,25 @@ struct WebSearchInner {
 
 #[derive(Clone)]
 pub struct WebSearchService {
+    sources: Arc<crate::SearchSources>,
     local_runner: Option<Arc<dyn crate::LocalWebRunner>>,
     inner: Arc<WebSearchInner>,
     search_budget: Option<Arc<research::SearchBudget>>,
 }
 
 impl WebSearchService {
+    pub fn with_sources(mut self, sources: crate::SearchSources) -> Self {
+        self.sources = Arc::new(sources);
+        self
+    }
+    pub fn source_ids(&self) -> impl Iterator<Item = &str> {
+        self.sources.ids().filter(|id| {
+            self.inner
+                .config
+                .search
+                .enabled(WebSearchProvider::from_id((*id).to_string()))
+        })
+    }
     pub fn with_local_runner(mut self, runner: Option<Arc<dyn crate::LocalWebRunner>>) -> Self {
         self.local_runner = runner;
         self
@@ -110,7 +124,22 @@ impl WebSearchService {
         self.inner.config.search.multi_max_results.clamp(1, 50)
     }
     pub fn diagnostics(&self) -> Vec<crate::EngineDiagnostic> {
-        self.inner.engines.diagnostics(&self.inner.config.search)
+        let options = &self.inner.config.search;
+        let mut rows = self.inner.engines.diagnostics(options);
+        rows.extend(self.sources.external.iter().map(|(id, source)| {
+            let engine = WebSearchProvider::Extension(id.clone());
+            crate::EngineDiagnostic {
+                description: Some(source.description.clone()),
+                enabled: options.enabled(engine.clone()),
+                engine,
+                credentials_available: true,
+                cooling_down: false,
+                cooling_keys: 0,
+                cooldown_reason: None,
+                statistics: Default::default(),
+            }
+        }));
+        rows
     }
 
     pub fn new(config: WebSearchConfig) -> Result<Self, WebSearchError> {
@@ -161,6 +190,7 @@ impl WebSearchService {
         let maximum_concurrent_requests = config.maximum_concurrent_requests;
         Ok(Self {
             local_runner: None,
+            sources: Default::default(),
             search_budget: None,
             inner: Arc::new(WebSearchInner {
                 mcp_session: uuid::Uuid::new_v4().to_string(),
@@ -196,10 +226,11 @@ impl WebSearchService {
             request.region = self.inner.config.search.region.clone();
         }
         let key = CacheKey {
+            sources: self.sources.revision,
             engines: request.engines.clone(),
             query: request.query.clone(),
             maximum_results: request.maximum_results,
-            provider: request.provider,
+            provider: request.provider.clone(),
             category: request.category,
             time_range: request.time_range,
             region: request.region.clone(),

@@ -16,6 +16,7 @@ use super::status::{AgentPluginContextContribution, AgentPluginContributions};
 pub(super) fn contributions_by_plugin(
     registries: &AgentKernelRegistries,
     actions: &hanafubuki_agent_contracts::extensions::UserActionRegistry,
+    sources: &hanafubuki_agent_plugin_web::sources::WebSourceRegistry,
 ) -> HashMap<String, AgentPluginContributions> {
     let mut by_plugin = HashMap::<String, AgentPluginContributions>::new();
     collect(
@@ -89,6 +90,11 @@ pub(super) fn contributions_by_plugin(
         &mut by_plugin,
         actions.registry().snapshot(),
         |into, item| into.actions.push(item.descriptor.id.local_id.clone()),
+    );
+    collect(
+        &mut by_plugin,
+        sources.registry().snapshot(),
+        |out, item| out.web_sources.push(item.id.clone()),
     );
     by_plugin
 }

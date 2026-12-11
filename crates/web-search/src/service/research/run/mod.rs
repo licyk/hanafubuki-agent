@@ -256,7 +256,7 @@ impl Run<'_> {
             }
             for engine in &response.providers {
                 if !self.report.engines.contains(engine) {
-                    self.report.engines.push(*engine);
+                    self.report.engines.push(engine.clone());
                 }
             }
         }

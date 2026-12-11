@@ -70,9 +70,9 @@ async fn run(
     let mut config = WebSearchConfig::default();
     config.proxy = WebSearchProxy::Disabled;
     config.minimum_request_interval = Duration::ZERO;
-    config.search.allowed_engines = vec![engine];
+    config.search.allowed_engines = vec![engine.clone()];
     config.search.engines.insert(
-        engine,
+        engine.clone(),
         EngineConfig {
             endpoint: Some(format!("http://{address}")),
             api_keys: if key.is_empty() {
@@ -151,7 +151,7 @@ async fn rest_protocols_keep_headers_bodies_and_tolerate_bad_results() {
         ),
     ];
     for (engine, body, field) in cases {
-        let (request, response) = run(engine, body, "fixture-key").await;
+        let (request, response) = run(engine.clone(), body, "fixture-key").await;
         let json: serde_json::Value =
             serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert!(json.get(field).is_some(), "{engine:?}");
@@ -200,7 +200,7 @@ async fn model_engines_extract_citations_and_use_native_search_tools() {
             "sonar",
         ),
     ] {
-        let (request, response) = run(engine, body, "fixture-key").await;
+        let (request, response) = run(engine.clone(), body, "fixture-key").await;
         assert!(request.contains(field));
         assert_eq!(response.results.len(), 1, "{engine:?}");
     }
@@ -240,7 +240,7 @@ async fn regional_apis_preserve_wire_casing_and_extract_results() {
             "Query",
         ),
     ] {
-        let (request, response) = run(engine, body, "fixture-key").await;
+        let (request, response) = run(engine.clone(), body, "fixture-key").await;
         let json: serde_json::Value =
             serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert!(json.get(field).is_some(), "{engine:?}");

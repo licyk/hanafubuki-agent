@@ -153,7 +153,7 @@ impl WebSearchService {
                 ))
             }
         };
-        let mut url = self.endpoint(engine, base)?;
+        let mut url = self.endpoint(engine.clone(), base)?;
         let path = url.path().trim_end_matches('/');
         if !path.ends_with(suffix) {
             url.set_path(&format!("{path}{suffix}"));
@@ -237,7 +237,7 @@ impl WebSearchService {
             .unwrap_or_default();
         for url in decoded.citations {
             results.push(citation(
-                engine,
+                engine.clone(),
                 Citation {
                     title: url.clone(),
                     url,
@@ -259,14 +259,14 @@ impl WebSearchService {
                     item.kind.as_str(),
                     "url_citation" | "web_search_result_location"
                 ) {
-                    results.push(citation(engine, item, &block.text));
+                    results.push(citation(engine.clone(), item, &block.text));
                 }
             }
             if block.kind == "web_search_tool_result" {
                 if let Hits::List(hits) = block.content {
                     for hit in hits {
                         if hit.kind == "web_search_result" {
-                            results.push(citation(engine, hit, ""));
+                            results.push(citation(engine.clone(), hit, ""));
                         }
                     }
                 }

@@ -43,15 +43,23 @@ impl WebSearchService {
         let preferred = match self.inner.config.provider_preference {
             WebSearchProviderPreference::Duckduckgo => E::Duckduckgo,
             WebSearchProviderPreference::Searxng => E::Searxng,
-            WebSearchProviderPreference::Auto if request.provider == E::Auto => options.provider,
-            WebSearchProviderPreference::Auto => request.provider,
+            WebSearchProviderPreference::Auto if request.provider == E::Auto => {
+                options.provider.clone()
+            }
+            WebSearchProviderPreference::Auto => request.provider.clone(),
         };
-        if preferred != E::Auto && preferred != E::Multi && !options.enabled(preferred) {
+        if preferred != E::Auto && preferred != E::Multi && !options.enabled(preferred.clone()) {
             return Err(WebSearchError::InvalidConfiguration(
                 "requested search engine is disabled",
             ));
         }
+        if !self.sources.available(&preferred) {
+            return Err(WebSearchError::InvalidConfiguration(
+                "requested search source is unavailable",
+            ));
+        }
         let mut chain = options.route(&request.query, request.time_range.is_some());
+        chain.retain(|id| self.sources.available(id));
         if preferred == E::Auto && self.inner.searxng_url.is_some() {
             chain.retain(|e| *e != E::Searxng);
             if options.enabled(E::Searxng) {
@@ -59,7 +67,7 @@ impl WebSearchService {
             }
         } else if !matches!(preferred, E::Auto | E::Multi) {
             chain.retain(|e| *e != preferred);
-            chain.insert(0, preferred);
+            chain.insert(0, preferred.clone());
         }
         let mut response = empty_response(request, Vec::new());
         if self.inner.config.provider_preference != WebSearchProviderPreference::Auto {
@@ -72,18 +80,19 @@ impl WebSearchService {
             } else {
                 let mut pool = Vec::new();
                 for engine in &request.engines {
-                    if options.enabled(*engine) && !pool.contains(engine) {
-                        pool.push(*engine);
+                    if options.enabled(engine.clone()) && !pool.contains(engine) {
+                        pool.push(engine.clone());
                     }
                 }
                 pool
             };
+            pool.retain(|id| self.sources.available(id));
             if options.multi_max_engines > 0 {
                 pool.truncate(options.multi_max_engines);
             }
-            let mut running = stream::iter(pool.iter().copied().map(|engine| async move {
+            let mut running = stream::iter(pool.iter().cloned().map(|engine| async move {
                 (
-                    engine,
+                    engine.clone(),
                     self.fetch_provider(engine, request, cancellation).await,
                 )
             }))
@@ -104,7 +113,9 @@ impl WebSearchService {
             if successes >= target {
                 break;
             }
-            let result = self.fetch_provider(engine, request, cancellation).await;
+            let result = self
+                .fetch_provider(engine.clone(), request, cancellation)
+                .await;
             if self.merge_engine(&mut response, engine, result)? {
                 successes += 1;
             }
@@ -137,7 +148,7 @@ impl WebSearchService {
         engine: E,
         result: Result<WebSearchResponse, WebSearchError>,
     ) -> Result<bool, WebSearchError> {
-        response.providers.push(engine);
+        response.providers.push(engine.clone());
         match result {
             Ok(mut found) => {
                 found.results.retain(|entry| !self.blocked(&entry.url));
@@ -202,10 +213,35 @@ impl WebSearchService {
         request: &WebSearchRequest,
         cancellation: &CancellationToken,
     ) -> Result<WebSearchResponse, WebSearchError> {
-        if !self.inner.config.search.enabled(engine) {
+        if !self.inner.config.search.enabled(engine.clone()) {
             return Err(WebSearchError::InvalidConfiguration(
                 "search engine is disabled",
             ));
+        }
+        let resolved =
+            self.sources
+                .resolve(&engine)
+                .ok_or(WebSearchError::InvalidConfiguration(
+                    "search source is unavailable",
+                ))?;
+        if let crate::sources::ResolvedSource::Extension(source) = resolved {
+            let _permit = tokio::select! {
+                permit = self.inner.concurrency.acquire() => permit.map_err(|_|WebSearchError::Cancelled)?,
+                _ = wait_cancelled(cancellation) => return Err(WebSearchError::Cancelled),
+            };
+            let run = || async {
+                tokio::select! { result = source.handler.search(request,cancellation) => result, _ = wait_cancelled(cancellation) => Err(WebSearchError::Cancelled) }
+            };
+            let result = run().await;
+            return match result {
+                Err(ref error)
+                    if error.class() == FailureClass::Transient
+                        && *error != WebSearchError::Cancelled =>
+                {
+                    run().await
+                }
+                result => result,
+            };
         }
         let runtime = &self.inner.engines;
         let gate = runtime
@@ -218,14 +254,16 @@ impl WebSearchService {
             permit = gate.acquire() => permit.map_err(|_| WebSearchError::Cancelled)?,
             _ = wait_cancelled(cancellation) => return Err(WebSearchError::Cancelled),
         };
-        let attempts = runtime.attempts(engine)?;
+        let attempts = runtime.attempts(engine.clone())?;
         let mut last = WebSearchError::InvalidResponse;
         for (index, key) in attempts {
             for retry in 0..2 {
                 let started = Instant::now();
-                let result = self.call_engine(engine, request, &key, cancellation).await;
+                let result = self
+                    .call_engine(engine.clone(), request, &key, cancellation)
+                    .await;
                 runtime.record(
-                    engine,
+                    engine.clone(),
                     index,
                     started.elapsed(),
                     &result
