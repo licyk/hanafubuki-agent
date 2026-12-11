@@ -71,6 +71,7 @@ futures-util = "0.3"
 pretty_assertions = "1"
 hex = "0.4"
 http = "1"
+hyper-util = { version = "0.1", features = ["client-proxy"] }
 ignore = "0.4"
 image = { version = "0.25", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }

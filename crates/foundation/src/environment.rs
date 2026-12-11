@@ -18,13 +18,21 @@ use parking_lot::RwLock;
 pub struct ChildProcessEnvironment {
     inherited: Arc<HashMap<String, Option<String>>>,
     entries: Arc<RwLock<HashMap<String, Option<String>>>>,
+    proxy: Arc<RwLock<ProxyEnvironment>>,
+}
+
+#[derive(Default)]
+struct ProxyEnvironment {
+    defaults: HashMap<String, Option<String>>,
+    enforced: HashMap<String, Option<String>>,
 }
 
 impl Default for ChildProcessEnvironment {
     fn default() -> Self {
         Self {
             inherited: Arc::new(HashMap::new()),
-            entries: Arc::new(RwLock::new(HashMap::new())),
+            entries: Default::default(),
+            proxy: Default::default(),
         }
     }
 }
@@ -33,7 +41,8 @@ impl ChildProcessEnvironment {
     pub fn with_inherited_overlay(inherited: HashMap<String, Option<String>>) -> Self {
         Self {
             inherited: Arc::new(inherited),
-            entries: Arc::new(RwLock::new(HashMap::new())),
+            entries: Default::default(),
+            proxy: Default::default(),
         }
     }
 
@@ -45,8 +54,29 @@ impl ChildProcessEnvironment {
         *self.entries.write() = entries;
     }
 
+    pub fn set_proxy_environment(
+        &self,
+        defaults: HashMap<String, Option<String>>,
+        enforced: HashMap<String, Option<String>>,
+    ) {
+        *self.proxy.write() = ProxyEnvironment { defaults, enforced };
+    }
+
+    pub fn apply_proxy_defaults(&self, env: &mut HashMap<String, Option<String>>) {
+        let defaults = self.proxy.read();
+        for (name, value) in &defaults.defaults {
+            if !env.keys().any(|key| key.eq_ignore_ascii_case(name)) {
+                env.insert(name.clone(), value.clone());
+                if !cfg!(windows) {
+                    env.insert(name.to_ascii_lowercase(), value.clone());
+                }
+            }
+        }
+    }
     pub fn snapshot(&self) -> HashMap<String, Option<String>> {
-        self.entries.read().clone()
+        let mut entries = self.entries.read().clone();
+        entries.extend(self.proxy.read().enforced.clone());
+        entries
     }
 }
 

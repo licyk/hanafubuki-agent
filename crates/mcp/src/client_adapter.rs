@@ -9,26 +9,14 @@ use rmcp::transport::auth::{
 
 use crate::McpError;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum McpHttpProxyPolicy {
-    System,
-    Disabled,
-    Explicit(String),
-}
-
+pub use hanafubuki_agent_foundation::proxy::HttpProxy as McpHttpProxyPolicy;
 pub fn build_mcp_http_client(policy: McpHttpProxyPolicy) -> Result<reqwest::Client, McpError> {
-    let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
-    builder = match policy {
-        McpHttpProxyPolicy::System => builder,
-        McpHttpProxyPolicy::Disabled => builder.no_proxy(),
-        // A server on this machine is reached directly, as the processes'
-        // `NO_PROXY` says.
-        McpHttpProxyPolicy::Explicit(address) => builder.proxy(
-            reqwest::Proxy::all(&address)
-                .map_err(|_| McpError::InvalidConfig("MCP proxy URL is invalid".into()))?
-                .no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.0/8,::1")),
-        ),
-    };
+    let builder = policy
+        .configure(
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+            Some("localhost,127.0.0.0/8,::1"),
+        )
+        .map_err(|_| McpError::InvalidConfig("MCP proxy URL is invalid".into()))?;
     builder
         .build()
         .map_err(|_| McpError::InvalidConfig("MCP HTTP client could not be constructed".into()))

@@ -646,15 +646,15 @@ async fn a_proxy_change_rebuilds_the_mcp_client_once() {
     let application = mcp_application(&paths);
 
     assert!(!application
-        .apply_proxy_policy(&AgentProxy::Disabled)
+        .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::Disabled)
         .await
         .unwrap());
     assert!(application
-        .apply_proxy_policy(&AgentProxy::System)
+        .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::System)
         .await
         .unwrap());
     assert!(!application
-        .apply_proxy_policy(&AgentProxy::System)
+        .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::System)
         .await
         .unwrap());
     assert_eq!(

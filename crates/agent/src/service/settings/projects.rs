@@ -82,7 +82,7 @@ pub(super) async fn run(
         move || config.set_user_json(&key, Value::from(level)),
     )
     .await??;
-    service.apply_settings_to_plugins();
+    service.apply_saved_network_settings().await;
     Ok(SettingsActionOutcome {
         record: (request.action == ADD).then_some(path),
         message: None,

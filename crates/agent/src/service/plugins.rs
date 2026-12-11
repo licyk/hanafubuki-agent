@@ -1,6 +1,7 @@
 //! The Agent's settings, and its plugins: start-up, status, enablement,
 //! retry and shutdown.
 
+use crate::network::NetworkSettingsPort;
 use hanafubuki_agent_config::AgentSettings;
 
 use super::AgentApplicationService;
@@ -43,6 +44,14 @@ impl AgentApplicationService {
         self.host.ensure_started().await;
     }
 
+    pub(crate) async fn apply_saved_network_settings(&self) {
+        let network = self.network.clone();
+        let result = tokio::task::spawn_blocking(move || network.refresh()).await;
+        if !matches!(result, Ok(Ok(()))) {
+            log::warn!("could not refresh network settings");
+        }
+        self.apply_settings_to_plugins();
+    }
     /// Brings the plugins up to date with the latest settings, the Agent's
     /// and the host's network settings: disables and enables the rows
     /// `disabledPlugins` changed for, and
@@ -63,10 +72,8 @@ impl AgentApplicationService {
         self.spawn_package_reload();
         // `wakeOnBackgroundTasks` is in every tree's background work.
         self.wakes.feed.hint_all();
-        match self.network.proxy() {
-            Ok(proxy) => self
-                .core
-                .set_model_proxy(crate::network::model_http_proxy(proxy)),
+        match self.network.http_proxy() {
+            Ok(proxy) => self.core.set_model_proxy(proxy),
             Err(error) => log::warn!(
                 "the model Providers keep their proxy: the host's proxy is not known ({error})"
             ),

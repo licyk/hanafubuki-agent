@@ -79,7 +79,7 @@ pub type AgentPluginRow = ModuleRow<AgentPlugins>;
 /// settings, the host's proxy and every row's options.
 pub struct AgentPluginSettings {
     pub(crate) agent: AgentSettings,
-    pub(crate) proxy: Result<crate::AgentProxy, String>,
+    pub(crate) proxy: Result<hanafubuki_agent_foundation::proxy::HttpProxy, String>,
     /// By row, for each row whose descriptor has options; checked against
     /// the schema, so a row decodes them without failing.
     pub(crate) options: BTreeMap<String, ResolvedPluginOptions>,
@@ -127,7 +127,7 @@ impl HostProfile for AgentPlugins {
         Some(AgentPluginSettings {
             options: self.descriptors.resolve(&agent),
             agent,
-            proxy: self.network.proxy(),
+            proxy: self.network.http_proxy(),
         })
     }
 

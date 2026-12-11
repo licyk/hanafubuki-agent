@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use hanafubuki_agent_tui::{TuiUpdateChoice, TuiUpdateNotice, TuiUpdateNotifier, TuiUpdatePrompt};
 use hanafubuki_agent_update::{
     current_version, is_newer, sweep_outdated, InstallKind, Installation, ReleaseClient,
-    UpdateError, UpdateProxy, Version,
+    UpdateError, Version,
 };
 
 use crate::exit::Failure;
@@ -61,7 +61,7 @@ pub(crate) fn at_launch(
         std::env::var_os(NO_UPDATE_CHECK_ENV),
         installation.kind(),
     );
-    let proxy = UpdateProxy::from_setting(&String::from(settings.network.proxy()));
+    let proxy = settings.network.proxy();
     let launch = Launch {
         data_dir: data_dir.to_path_buf(),
         installation,
@@ -70,7 +70,12 @@ pub(crate) fn at_launch(
     };
     let started = launch.start(
         allowed,
-        || ReleaseClient::for_this_build(&proxy, None),
+        || {
+            ReleaseClient::for_this_build(
+                &hanafubuki_agent::resolve_http_proxy(proxy.clone()),
+                None,
+            )
+        },
         (!prompt_argument).then_some(prompt::ask),
         notifier,
     );
@@ -78,7 +83,7 @@ pub(crate) fn at_launch(
         Started::Interface(notice) => AtLaunch::Interface(notice),
         // A fresh lookup, with the token `update` sends.
         Started::UpdateNow(installation) => AtLaunch::Exit(
-            crate::update::client(&proxy)
+            crate::update::client(&hanafubuki_agent::resolve_http_proxy(proxy))
                 .and_then(|client| crate::update::update(&installation, &client, false)),
         ),
     }

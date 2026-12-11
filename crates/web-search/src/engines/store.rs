@@ -34,7 +34,8 @@ pub(super) struct CooldownStore(Mutex<Option<Connection>>, String);
 impl CooldownStore {
     pub(super) fn new(directory: Option<&Path>, proxy: &crate::WebSearchProxy) -> Self {
         let fingerprint = format!(
-            "{proxy:?}:{}",
+            "{}:{}",
+            serde_json::to_string(proxy).unwrap_or_default(),
             [
                 "HTTPS_PROXY",
                 "https_proxy",

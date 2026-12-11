@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use hanafubuki_agent_config::{AgentDirs, ConfigLayers, ConfigOverrides};
 use hanafubuki_agent_foundation::background_worker::WorkerShutdownDiagnostic;
-use hanafubuki_agent_foundation::environment::ChildProcessEnvironment;
+
 use hanafubuki_agent_foundation::secrets::SecretStore;
 use hanafubuki_agent_mcp::{McpEventSink, NoopMcpEventSink};
 use parking_lot::Mutex;
@@ -130,11 +130,10 @@ impl AgentRuntime {
         let slot = AgentSlot::new(None, host.status).starting_with(options.start);
         let agent = DesktopAgent::new(slot, marker, HashMap::new());
         let processes = agent.child_environment();
-        ConfiguredNetwork {
-            config: config.clone(),
-            processes: processes.clone(),
-        }
-        .proxy()?;
+        processes.set_proxy_environment(
+            Default::default(),
+            proxy_environment(&config.standalone_settings()?.network.proxy()),
+        );
         let storage_paths = storage.clone();
         let (secrets, plugin_events, mcp_events, background) = (
             host.secrets,
@@ -162,10 +161,7 @@ impl AgentRuntime {
                     workspace: roots.clone(),
                     steering_context: Arc::new(NoHostContext),
                     instructions: AgentHostInstructions::default(),
-                    network: Arc::new(ConfiguredNetwork {
-                        config,
-                        processes: processes.clone(),
-                    }),
+                    network: Arc::new(ConfiguredNetwork { config }),
                     secrets,
                 },
                 instance,
@@ -272,7 +268,7 @@ const NO_PROXY_VARIABLES: &[&str] = if cfg!(windows) {
 /// The configured proxy in the environment of the Agent's processes, as a
 /// host's overlay puts its own there; the system's proxy is what this
 /// process's environment already holds.
-fn proxy_environment(proxy: &AgentProxy) -> HashMap<String, Option<String>> {
+pub(crate) fn proxy_environment(proxy: &AgentProxy) -> HashMap<String, Option<String>> {
     let address = match proxy {
         AgentProxy::System => return HashMap::new(),
         AgentProxy::Disabled => None,
@@ -296,13 +292,12 @@ fn proxy_environment(proxy: &AgentProxy) -> HashMap<String, Option<String>> {
 /// and at each settings change, before it restarts what the proxy reaches.
 struct ConfiguredNetwork {
     config: AgentConfig,
-    processes: ChildProcessEnvironment,
 }
 
 impl NetworkSettingsPort for ConfiguredNetwork {
     fn proxy(&self) -> Result<AgentProxy, String> {
         let proxy = self.config.standalone_settings()?.network.proxy();
-        self.processes.replace(proxy_environment(&proxy));
+
         Ok(proxy)
     }
 }

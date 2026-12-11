@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 /// The proxy the Agent's web tools, MCP servers and OAuth reach the network
 /// through. In the configuration it is one string: `"system"`, `"disabled"`
 /// or the proxy's URL.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum AgentProxy {
     /// The operating system's proxy settings.
+    #[default]
     System,
     /// No proxy.
     Disabled,
@@ -28,6 +29,16 @@ const PROXY_URL: UrlPolicy = UrlPolicy {
     fragment: false,
     max_bytes: Some(MAX_URL_BYTES),
 };
+
+impl std::fmt::Debug for AgentProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::System => "System",
+            Self::Disabled => "Disabled",
+            Self::Explicit(_) => "Explicit(<redacted>)",
+        })
+    }
+}
 
 impl TryFrom<String> for AgentProxy {
     type Error = String;
@@ -124,6 +135,16 @@ pub(crate) fn normalize_layer(table: &mut serde_json::Map<String, serde_json::Va
     if let Some(old) = network.remove("proxy") {
         for (key, value) in legacy_fields(&old) {
             network.entry(key).or_insert(value);
+        }
+    }
+}
+
+impl From<AgentProxy> for hanafubuki_agent_foundation::proxy::HttpProxy {
+    fn from(proxy: AgentProxy) -> Self {
+        match proxy {
+            AgentProxy::System => Self::System,
+            AgentProxy::Disabled => Self::Disabled,
+            AgentProxy::Explicit(address) => Self::Explicit(address),
         }
     }
 }

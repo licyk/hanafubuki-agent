@@ -1,22 +1,8 @@
 use super::*;
 
 #[test]
-fn the_proxy_is_read_from_the_settings_string_form() {
-    assert_eq!(UpdateProxy::from_setting("system"), UpdateProxy::System);
-    assert_eq!(
-        UpdateProxy::from_setting(" disabled "),
-        UpdateProxy::Disabled
-    );
-    assert_eq!(
-        UpdateProxy::from_setting("socks5h://user:secret@proxy:1080"),
-        UpdateProxy::Explicit("socks5h://user:secret@proxy:1080".to_string())
-    );
-    assert_eq!(UpdateProxy::default(), UpdateProxy::System);
-}
-
-#[test]
 fn neither_the_proxy_url_nor_the_token_is_shown() {
-    let proxy = UpdateProxy::from_setting("http://user:secret@proxy:8080");
+    let proxy = UpdateProxy::Explicit("http://user:secret@proxy:8080".into());
     assert_eq!(format!("{proxy:?}"), "Explicit(<redacted>)");
     let client = ReleaseClient::new(
         Url::parse("https://example.com/latest").unwrap(),
@@ -52,7 +38,7 @@ fn an_unusable_proxy_is_refused() {
     let error = ReleaseClient::new(
         Url::parse("https://example.com/latest").unwrap(),
         false,
-        &UpdateProxy::from_setting("not a url"),
+        &UpdateProxy::Explicit("not a url".into()),
         None,
         LOOKUP_TIMEOUT,
     )

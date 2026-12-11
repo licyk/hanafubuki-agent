@@ -13,7 +13,7 @@ test-support = ["dep:axum", "tokio/net"]
 [dependencies]
 async-trait = "0.1"
 axum = { workspace = true, optional = true }
-hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-foundation = { workspace = true, features = ["http-proxy"] }
 hanafubuki-agent-host.workspace = true
 hanafubuki-agent-process.workspace = true
 hanafubuki-agent-tool-contracts.workspace = true

@@ -2311,6 +2311,7 @@ name = "hanafubuki-agent-foundation"
 version = "0.20.0"
 dependencies = [
  "http",
+ "hyper-util",
  "log",
  "parking_lot 0.12.5",
  "reqwest",

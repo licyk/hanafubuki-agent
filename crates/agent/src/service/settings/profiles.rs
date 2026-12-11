@@ -98,7 +98,7 @@ pub(super) async fn run(
                 },
             )
             .await??;
-            service.apply_settings_to_plugins();
+            service.apply_saved_network_settings().await;
             return Ok(SettingsActionOutcome::default());
         }
         _ => return request.unknown_action(),

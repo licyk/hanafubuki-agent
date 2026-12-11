@@ -85,9 +85,7 @@ pub(crate) struct StreamingRequestSpec {
 
 pub(crate) fn build_client(provider: &ModelProvider) -> ModelResult<reqwest::Client> {
     let builder = reqwest::Client::builder().connect_timeout(provider.timeouts().connect);
-    provider
-        .proxy()
-        .apply(builder)?
+    crate::http_proxy::configure(provider.proxy(), builder)?
         .build()
         .map_err(|_| ModelError::InvalidRequest("failed to build model HTTP client".into()))
 }

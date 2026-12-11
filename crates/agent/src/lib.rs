@@ -132,7 +132,7 @@ pub use host_inputs::{
     AgentSteeringRequest, AgentTurnInput, AgentTurnRequest, HostContextPort, NoHostContext,
 };
 pub use memory::AgentMemoryApplication;
-pub use network::{AgentProxy, NetworkSettingsPort};
+pub use network::{resolve_http_proxy, AgentProxy, NetworkSettingsPort};
 pub use packages::validate_package;
 pub use packages::{
     AgentMarketplace, AgentMarketplaceAdded, AgentMarketplacePlugin, AgentMarketplaceUpgrade,

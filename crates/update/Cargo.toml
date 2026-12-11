@@ -18,7 +18,7 @@ test-support = [
 ]
 
 [dependencies]
-hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-foundation = { workspace = true, features = ["http-proxy"] }
 hex.workspace = true
 log.workspace = true
 parking_lot = { workspace = true, optional = true }

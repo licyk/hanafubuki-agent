@@ -52,7 +52,9 @@ async fn an_oauth_refresh_goes_through_the_proxy() {
     let paths = test_paths("mcp-oauth-refresh-proxy");
     let application = mcp_application(&paths);
     application
-        .apply_proxy_policy(&AgentProxy::Explicit(proxy.clone()))
+        .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::Explicit(
+            proxy.clone(),
+        ))
         .await
         .unwrap();
     let server = configure(&application, oauth_config(SERVER)).await;
@@ -75,7 +77,9 @@ async fn an_oauth_refresh_goes_through_the_proxy() {
 
     // Nothing listens on the discard port.
     application
-        .apply_proxy_policy(&AgentProxy::Explicit("http://127.0.0.1:9".into()))
+        .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::Explicit(
+            "http://127.0.0.1:9".into(),
+        ))
         .await
         .unwrap();
     assert!(application

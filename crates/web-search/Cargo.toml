@@ -19,7 +19,7 @@ regex.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 chrono-tz = "0.10"
-hanafubuki-agent-foundation.workspace = true
+hanafubuki-agent-foundation = { workspace = true, features = ["http-proxy"] }
 dom_query = "0.28"
 futures-util.workspace = true
 hex.workspace = true

@@ -39,7 +39,7 @@ pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, F
                  proxy",
                 failure.message
             );
-            UpdateProxy::System
+            hanafubuki_agent::resolve_http_proxy(hanafubuki_agent::AgentProxy::System)
         }
     };
     let result = client(&proxy).and_then(|client| {
@@ -62,12 +62,14 @@ pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, F
     result
 }
 
-/// `network.proxy`, or the system's when the settings do not read.
+/// The configured proxy, or the system's when the settings do not read.
 pub(crate) fn proxy(config: &hanafubuki_agent::AgentConfig) -> UpdateProxy {
-    config
-        .standalone_settings()
-        .map(|settings| UpdateProxy::from_setting(&String::from(settings.network.proxy())))
-        .unwrap_or_default()
+    hanafubuki_agent::resolve_http_proxy(
+        config
+            .standalone_settings()
+            .map(|settings| settings.network.proxy())
+            .unwrap_or_default(),
+    )
 }
 
 /// The release lookup's client: `GITHUB_TOKEN` when set (D17).

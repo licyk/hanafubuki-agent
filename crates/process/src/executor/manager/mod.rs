@@ -69,6 +69,9 @@ pub(crate) enum ProcessSupervision {
 }
 
 impl ExecutorManager {
+    pub fn child_environment(&self) -> &ChildProcessEnvironment {
+        &self.child_process_environment
+    }
     pub fn environment_overlay(&self) -> std::collections::HashMap<String, Option<String>> {
         self.child_process_environment.snapshot()
     }

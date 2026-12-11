@@ -93,12 +93,7 @@ pub struct WebSearchRequest {
     pub region: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WebSearchProxy {
-    System,
-    Disabled,
-    Explicit(String),
-}
+pub use hanafubuki_agent_foundation::proxy::HttpProxy as WebSearchProxy;
 
 #[derive(Clone, Debug)]
 pub struct WebSearchConfig {

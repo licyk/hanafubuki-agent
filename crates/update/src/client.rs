@@ -8,7 +8,7 @@ use std::fmt;
 use std::time::Duration;
 
 use reqwest::header::{HeaderValue, ACCEPT, AUTHORIZATION};
-use reqwest::{ClientBuilder, StatusCode, Url};
+use reqwest::{StatusCode, Url};
 
 use crate::error::UpdateError;
 use crate::release::{is_loopback_http, Release};
@@ -33,49 +33,7 @@ const TEST_RELEASE_URL: &str = "HANAFUBUKI_AGENT_TEST_RELEASE_URL";
 /// The addresses an explicit proxy never takes.
 const LOOPBACK: &str = "localhost,127.0.0.0/8,::1";
 
-/// The proxy the lookup goes through, from `network.proxy`'s string form.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub enum UpdateProxy {
-    /// The operating system's proxy settings and the proxy variables.
-    #[default]
-    System,
-    /// No proxy.
-    Disabled,
-    /// This proxy URL, for every host but this machine's loopback addresses.
-    Explicit(String),
-}
-
-impl UpdateProxy {
-    /// `"system"`, `"disabled"`, or else the proxy's URL.
-    pub fn from_setting(value: &str) -> Self {
-        match value.trim() {
-            "system" => Self::System,
-            "disabled" => Self::Disabled,
-            url => Self::Explicit(url.to_string()),
-        }
-    }
-
-    fn apply(&self, builder: ClientBuilder) -> Result<ClientBuilder, UpdateError> {
-        match self {
-            Self::System => Ok(builder),
-            Self::Disabled => Ok(builder.no_proxy()),
-            Self::Explicit(url) => reqwest::Proxy::all(url)
-                .map(|proxy| builder.proxy(proxy.no_proxy(reqwest::NoProxy::from_string(LOOPBACK))))
-                .map_err(|_| UpdateError::Proxy),
-        }
-    }
-}
-
-/// The proxy URL is not shown: it may hold credentials.
-impl fmt::Debug for UpdateProxy {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::System => "System",
-            Self::Disabled => "Disabled",
-            Self::Explicit(_) => "Explicit(<redacted>)",
-        })
-    }
-}
+pub use hanafubuki_agent_foundation::proxy::HttpProxy as UpdateProxy;
 
 /// Looks up the latest release.
 #[derive(Clone)]
@@ -129,7 +87,8 @@ impl ReleaseClient {
             .redirect(redirect_policy(loopback_http))
             .user_agent(USER_AGENT);
         let http = proxy
-            .apply(builder)?
+            .configure(builder, Some(LOOPBACK))
+            .map_err(|_| UpdateError::Proxy)?
             .build()
             .map_err(|_| UpdateError::Client)?;
         Ok(Self {

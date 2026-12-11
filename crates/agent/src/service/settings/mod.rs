@@ -157,7 +157,7 @@ impl AgentApplicationService {
                 move || config.set_user_json(&key, value),
             )
             .await??;
-            self.apply_settings_to_plugins();
+            self.apply_saved_network_settings().await;
             self.memory.signal_scan(None);
         }
         Ok(())
@@ -186,7 +186,7 @@ impl AgentApplicationService {
             move || config.write_values_with_options(&write, &options),
         )
         .await??;
-        self.apply_settings_to_plugins();
+        self.apply_saved_network_settings().await;
         self.memory.signal_scan(None);
         Ok(outcome)
     }

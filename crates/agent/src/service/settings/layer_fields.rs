@@ -105,7 +105,7 @@ pub(super) async fn write(
         move || config.write_layer_fields(&layer, &values, &fields),
     )
     .await??;
-    service.apply_settings_to_plugins();
+    service.apply_saved_network_settings().await;
     if packages_changed {
         service.reload_packages().await?;
     }

@@ -522,7 +522,7 @@ impl AgentSlot {
         };
         let handle = agent.runtime().handle().clone();
         let work = handle.spawn(async move {
-            agent.apply_settings_to_plugins();
+            agent.apply_saved_network_settings().await;
             agent.memory().signal_scan(None);
         });
         handle.spawn(async move {

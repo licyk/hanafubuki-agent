@@ -170,7 +170,7 @@ pub struct AgentApplicationService {
     blocking: Arc<dyn hanafubuki_agent_foundation::blocking::BlockingOperationPort>,
     provider_configuration_gate: Arc<tokio::sync::Mutex<()>>,
     /// The host's network settings, which the MCP client follows.
-    network: Arc<dyn NetworkSettingsPort>,
+    network: Arc<crate::network::AppliedNetwork>,
     /// The host's workspace roots, which file search also reads.
     pub(crate) workspace: Arc<dyn WorkspaceRootsPort>,
     /// Renders the host context steering carries.
@@ -395,7 +395,8 @@ impl AgentApplicationService {
             }));
         // A step below that fails stops what the steps before it started.
         let unbuilt = StopWorkersUnlessBuilt::new([memory_workers.clone(), workers.clone()]);
-        let proxy = host.network.proxy()?;
+        let network = crate::network::AppliedNetwork::new(host.network, executor.clone())?;
+        let proxy = network.http_proxy()?;
         let mcp_application = AgentMcpApplication::open(
             &proxy,
             &executor,
@@ -433,7 +434,7 @@ impl AgentApplicationService {
             kernel_faults.clone(),
             model_metadata,
         );
-        core.set_model_proxy(crate::network::model_http_proxy(proxy));
+        core.set_model_proxy(proxy);
         guest_actions.fill(core.clone());
         let discovery = ModelDiscovery::start(discovery, core.clone(), config.clone(), &workers)?;
         let memory = AgentMemoryApplication::new(
@@ -470,7 +471,7 @@ impl AgentApplicationService {
             registries,
             blocking.clone(),
             config.clone(),
-            host.network.clone(),
+            network.clone(),
             plugin_event_sink.clone(),
             agent_plugin_manifest(
                 AgentPluginInputs {
@@ -537,7 +538,7 @@ impl AgentApplicationService {
             mcp_application,
             blocking,
             provider_configuration_gate: Arc::new(tokio::sync::Mutex::new(())),
-            network: host.network,
+            network,
             workspace,
             steering_context: host.steering_context,
             base_instructions,

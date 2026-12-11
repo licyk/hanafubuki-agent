@@ -57,13 +57,22 @@ impl HttpProxy {
             ),
             Self::Detected(routes) => {
                 let routes = routes.clone();
-                let bypass = reqwest::NoProxy::from_string(&routes.bypass);
+                // reqwest custom matchers do not apply Proxy::no_proxy. Use the
+                // same matcher as its native HTTP transport for NO_PROXY and CIDR.
+                let matcher = hyper_util::client::proxy::matcher::Matcher::builder()
+                    .http(routes.http.as_deref().unwrap_or_default())
+                    .https(routes.https.as_deref().unwrap_or_default())
+                    .all(routes.all.as_deref().unwrap_or_default())
+                    .no(routes.bypass.as_str())
+                    .build();
                 let proxy = reqwest::Proxy::custom(move |target| {
                     if routes.exclude_simple
                         && target.host_str().is_some_and(|h| !h.contains(['.', ':']))
                     {
                         return None;
                     }
+                    let uri = target.as_str().parse::<http::Uri>().ok()?;
+                    matcher.intercept(&uri)?;
                     match target.scheme() {
                         "http" => routes.http.as_ref(),
                         "https" => routes.https.as_ref(),
@@ -71,8 +80,7 @@ impl HttpProxy {
                     }
                     .or(routes.all.as_ref())
                     .cloned()
-                })
-                .no_proxy(bypass);
+                });
                 builder.no_proxy().proxy(proxy)
             }
         })

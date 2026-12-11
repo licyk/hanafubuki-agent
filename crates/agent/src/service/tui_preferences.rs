@@ -76,7 +76,7 @@ impl AgentApplicationService {
             },
         )
         .await??;
-        self.apply_settings_to_plugins();
+        self.apply_saved_network_settings().await;
         Ok(written)
     }
     /// Writes the keys `patch` names into the user's `config.toml` and

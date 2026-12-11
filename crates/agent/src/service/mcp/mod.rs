@@ -24,7 +24,6 @@ pub use contracts::{
     McpToolSnapshot, SkillMcpDependencyStatus,
 };
 pub use plugin_servers::{McpPluginServer, McpPluginServerSnapshot};
-pub(crate) use proxy::mcp_proxy_policy;
 pub(crate) use startup::McpLifetime;
 
 #[derive(Clone)]
@@ -47,7 +46,7 @@ impl AgentMcpApplication {
     /// the settings (loaded once, which repairs an incompatible file) and
     /// OAuth, whose tokens keep the platform secure store.
     pub(crate) fn open(
-        proxy: &crate::AgentProxy,
+        proxy: &hanafubuki_agent_mcp::McpHttpProxyPolicy,
         executor: &hanafubuki_agent_process::executor::ExecutorManager,
         workers: hanafubuki_agent_foundation::background_worker::BackgroundWorkerGroup,
         event_sink: Arc<dyn hanafubuki_agent_mcp::McpEventSink>,
@@ -55,7 +54,7 @@ impl AgentMcpApplication {
         secret_store: Arc<dyn hanafubuki_agent_mcp::McpSecretStore>,
         blocking: Arc<dyn hanafubuki_agent_foundation::blocking::BlockingOperationPort>,
     ) -> Result<Self, String> {
-        let proxy = mcp_proxy_policy(proxy);
+        let proxy = proxy.clone();
         let http_client = hanafubuki_agent_mcp::build_mcp_http_client(proxy.clone())
             .map_err(|error| error.to_string())?;
         let mcp = Arc::new(

@@ -10,9 +10,7 @@ use hanafubuki_agent_mcp::McpManager;
 use hanafubuki_agent_plugin_execution::execution_plugin;
 use hanafubuki_agent_plugin_hooks::{hooks_plugin, WorkingDirectory};
 use hanafubuki_agent_plugin_mcp::mcp_plugin;
-use hanafubuki_agent_plugin_web::{
-    web_plugin, WebPluginConfig, WebProviderSetting, WebProxySetting,
-};
+use hanafubuki_agent_plugin_web::{web_plugin, WebPluginConfig, WebProviderSetting};
 use hanafubuki_agent_plugin_workspace_fs::workspace_fs_plugin;
 use hanafubuki_agent_plugin_worktree::worktree_plugin;
 use hanafubuki_agent_workspace_fs::WorkspaceFsService;
@@ -35,7 +33,7 @@ use crate::session_driver::AgentSessionDriver;
 use crate::skills::AgentSkillApplication;
 use crate::titles::AgentTitleApplication;
 use crate::wake::{wake_plugin, Wakes};
-use crate::{AgentMemoryApplication, AgentProxy, WorkspaceRootsPort};
+use crate::{AgentMemoryApplication, WorkspaceRootsPort};
 
 /// Services the application constructs once and hands to the plugins that
 /// adapt them; they are not serializable configuration.
@@ -374,11 +372,7 @@ fn web_config(settings: &AgentPluginSettings) -> Result<WebPluginConfig, String>
             AgentWebSearchProvider::Searxng => WebProviderSetting::Searxng,
         },
         searxng_base_url: agent.searxng_base_url.clone(),
-        proxy: match settings.proxy.clone()? {
-            AgentProxy::System => WebProxySetting::System,
-            AgentProxy::Disabled => WebProxySetting::Disabled,
-            AgentProxy::Explicit(address) => WebProxySetting::Explicit(address),
-        },
+        proxy: settings.proxy.clone()?,
         jina_reader_enabled: agent.web_fetch_use_jina_reader,
         resolve_through_proxy: agent.web_fetch_resolve_through_proxy,
     })

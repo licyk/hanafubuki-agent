@@ -22,7 +22,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use hanafubuki_agent_web_search::{WebSearchConfig, WebSearchProviderPreference, WebSearchProxy};
+use hanafubuki_agent_web_search::{WebSearchConfig, WebSearchProviderPreference};
 use serde::{Deserialize, Serialize};
 
 /// The web plugin's configuration, derived by the host from the
@@ -49,14 +49,7 @@ pub enum WebProviderSetting {
     Searxng,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", tag = "mode", content = "address")]
-pub enum WebProxySetting {
-    #[default]
-    System,
-    Disabled,
-    Explicit(String),
-}
+pub use hanafubuki_agent_foundation::proxy::HttpProxy as WebProxySetting;
 
 impl WebPluginConfig {
     pub(crate) fn service_config(&self) -> WebSearchConfig {
@@ -70,11 +63,7 @@ impl WebPluginConfig {
             WebProviderSetting::Searxng => WebSearchProviderPreference::Searxng,
         };
         config.searxng_base_url = self.searxng_base_url.clone();
-        config.proxy = match &self.proxy {
-            WebProxySetting::System => WebSearchProxy::System,
-            WebProxySetting::Disabled => WebSearchProxy::Disabled,
-            WebProxySetting::Explicit(address) => WebSearchProxy::Explicit(address.clone()),
-        };
+        config.proxy = self.proxy.clone();
         config.jina_reader_enabled = self.jina_reader_enabled;
         config.resolve_through_proxy = self.resolve_through_proxy;
         config

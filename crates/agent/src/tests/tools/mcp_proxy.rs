@@ -135,7 +135,9 @@ fn a_proxy_change_starts_the_stdio_servers_anew_under_it() {
 
         processes.replace(proxy_overlay("http://second.proxy:2"));
         assert!(application
-            .apply_proxy_policy(&AgentProxy::Explicit("http://second.proxy:2".into()))
+            .apply_proxy_policy(&hanafubuki_agent_mcp::McpHttpProxyPolicy::Explicit(
+                "http://second.proxy:2".into()
+            ))
             .await
             .unwrap());
         let after = called().await;

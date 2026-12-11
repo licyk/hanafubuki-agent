@@ -1,16 +1,7 @@
 use hanafubuki_agent_mcp::McpHttpProxyPolicy;
 
 use super::AgentMcpApplication;
-use crate::{AgentProxy, NetworkSettingsPort};
-
-/// The proxy MCP's Streamable HTTP and OAuth requests use.
-pub(crate) fn mcp_proxy_policy(proxy: &AgentProxy) -> McpHttpProxyPolicy {
-    match proxy {
-        AgentProxy::System => McpHttpProxyPolicy::System,
-        AgentProxy::Disabled => McpHttpProxyPolicy::Disabled,
-        AgentProxy::Explicit(address) => McpHttpProxyPolicy::Explicit(address.clone()),
-    }
-}
+use crate::NetworkSettingsPort;
 
 impl AgentMcpApplication {
     /// Applies the host's latest proxy settings: when their policy
@@ -28,14 +19,17 @@ impl AgentMcpApplication {
         network: &dyn NetworkSettingsPort,
     ) -> Result<bool, String> {
         let _gate = self.mcp_configuration_gate.lock().await;
-        let proxy = network.proxy()?;
+        let proxy = network.http_proxy()?;
         self.apply_proxy_policy(&proxy).await
     }
 
     /// [`Self::apply_proxy_settings`] for `proxy`; the caller holds the MCP
     /// configuration gate.
-    pub(crate) async fn apply_proxy_policy(&self, proxy: &AgentProxy) -> Result<bool, String> {
-        let policy = mcp_proxy_policy(proxy);
+    pub(crate) async fn apply_proxy_policy(
+        &self,
+        proxy: &McpHttpProxyPolicy,
+    ) -> Result<bool, String> {
+        let policy = proxy.clone();
         if *self.lock_proxy() == policy {
             return Ok(false);
         }

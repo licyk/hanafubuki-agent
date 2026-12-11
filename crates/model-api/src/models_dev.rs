@@ -248,8 +248,7 @@ async fn fetch(url: &str, proxy: &ModelHttpProxy) -> ModelResult<ModelsDevCatalo
     let builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(USER_AGENT);
-    let client = proxy
-        .apply(builder)?
+    let client = crate::http_proxy::configure(proxy, builder)?
         .build()
         .map_err(|_| ModelError::InvalidRequest("failed to build the models.dev client".into()))?;
     let unreachable = |_| ModelError::Protocol("models.dev could not be reached".into());
