@@ -274,11 +274,14 @@ impl AppServer {
             .agent
             .read_transcript_page(request)
             .map_err(|e| RpcError::internal(e.to_string()))?;
-        to_value(
-            self.agent
-                .present_transcript_page(id, page, side, older)
-                .map_err(|e| RpcError::internal(e.to_string()))?,
-        )
+        let page = self
+            .agent
+            .present_transcript_page(id, page, side, older)
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        if self.capabilities.rich_history {
+            return to_value(page);
+        }
+        classic_presented_page(page)
     }
 
     pub(super) fn tool_display(&self, params: Option<Value>) -> Result<Value, RpcError> {
@@ -430,4 +433,26 @@ struct Discard;
 
 impl hanafubuki_agent::AgentEventSink for Discard {
     fn emit(&self, _event: hanafubuki_agent::AgentEvent) {}
+}
+
+/// Protocol 2 before attributed messages. Keep the canonical page cursor even
+/// when the page contains only timing metadata.
+fn classic_presented_page(page: hanafubuki_agent::AgentPresentedPage) -> Result<Value, RpcError> {
+    use hanafubuki_agent::AgentTranscriptEntry;
+    let mut items = Vec::with_capacity(page.items.len());
+    for item in page.items {
+        items.push(match item {
+            AgentTranscriptEntry::Assistant { text, .. } => {
+                serde_json::json!({"type":"assistant", "value":text})
+            }
+            AgentTranscriptEntry::FinalAnswer { source, turn, .. } => {
+                serde_json::json!({"type":"finalAnswer","value":{"source":source,"turn":turn}})
+            }
+            AgentTranscriptEntry::TurnTiming { .. } => continue,
+            other => to_value(other)?,
+        });
+    }
+    Ok(
+        serde_json::json!({"items":items,"olderCursor":page.older_cursor,"throughRevision":page.through_revision}),
+    )
 }

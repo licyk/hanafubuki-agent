@@ -497,6 +497,7 @@ impl AppServer {
         }
         self.capabilities = params.capabilities;
         to_value(InitializeResult {
+            rich_history: self.capabilities.rich_history,
             extensions: self.management && self.capabilities.extensions,
             platform: std::env::consts::OS.into(),
             instance: self.instance_id.clone().map(|id| {

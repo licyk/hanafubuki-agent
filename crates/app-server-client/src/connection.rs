@@ -256,6 +256,7 @@ fn capabilities(
     answerer: &Arc<dyn QuestionAnswerer>,
 ) -> ClientCapabilities {
     ClientCapabilities {
+        rich_history: true,
         extensions: true,
         approval_requests: decider.answers(),
         user_questions: answerer.answers(),

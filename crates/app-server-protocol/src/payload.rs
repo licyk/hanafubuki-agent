@@ -33,6 +33,9 @@ pub struct ClientInfo {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientCapabilities {
+    /// Reads attributed assistant replies and turn timing in presented pages.
+    #[serde(default)]
+    pub rich_history: bool,
     #[serde(default)]
     pub extensions: bool,
     /// It answers `approval/request`.
@@ -47,6 +50,8 @@ pub struct ClientCapabilities {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
+    #[serde(default)]
+    pub rich_history: bool,
     #[serde(default)]
     pub extensions: bool,
     #[serde(default)]
