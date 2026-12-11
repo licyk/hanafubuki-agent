@@ -123,9 +123,7 @@ pub(super) fn summary(
     let running = calls.iter().filter(|c| c.is_running()).count();
     let errors = calls.iter().filter(|c| failed(c)).count();
     let mut spans = vec![
-        calls[0].bullet(errors > 0),
-        " ".into(),
-        group.title(running > 0, calls.len()).bold(),
+        group.title(running > 0, calls.len()).into(),
         format!(" · {}", calls.len()).into(),
     ];
     if running > 0 {
@@ -357,15 +355,20 @@ impl super::ToolCallCell {
         }
         let group = self.group();
         let calls: Vec<_> = self.calls.iter().map(|c| c.read()).collect();
-        if self.compact && !extent.expanded {
+        if self.compact && !extent.raw {
             if let Some(group) = group {
-                let line = summary(group, &calls);
-                return vec![
-                    crate::line_truncation::truncate_line_with_ellipsis_if_overflow(
-                        line,
-                        width as usize,
-                    ),
-                ];
+                let mut lines = vec![super::super::turn_tools::disclosure_line(
+                    summary(group, &calls),
+                    width,
+                    extent.expanded,
+                    4,
+                )];
+                if extent.expanded {
+                    for call in &calls {
+                        lines.extend(expanded_call(call, extent));
+                    }
+                }
+                return lines;
             }
         }
         match &calls[..] {

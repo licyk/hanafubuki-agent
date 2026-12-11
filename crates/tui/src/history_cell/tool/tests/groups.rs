@@ -127,7 +127,12 @@ fn compact_groups_keep_commands_readable_and_mutations_independent() {
     first.join(second);
     let summary = first.display_lines(80);
     assert_eq!(summary.len(), 1);
-    assert!(summary[0].to_string().contains("2"));
+    assert!(summary[0]
+        .to_string()
+        .starts_with("    ▸ Running commands · 2"));
+    assert!(first.expanded_lines(80)[0]
+        .to_string()
+        .starts_with("    ▾ Running commands · 2"));
     let full = first
         .transcript_lines(80)
         .into_iter()
