@@ -1,7 +1,10 @@
 //! The original tool entries retain their order. Each transcript view owns the disclosure.
 use super::HistoryCell;
+use chrono::{DateTime, Datelike, Local, NaiveDate};
+use hanafubuki_agent_session_types::{AgentMessageId, AgentTurnTiming};
 use parking_lot::RwLock;
 use ratatui::text::Line;
+use std::collections::HashSet;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -16,9 +19,11 @@ pub(crate) struct TurnTools {
 
 #[derive(Default, Debug)]
 struct Counts {
-    calls: usize,
-    edits: usize,
-    failed: usize,
+    entries: usize,
+    messages: HashSet<AgentMessageId>,
+    answer: Option<AgentMessageId>,
+    timing: AgentTurnTiming,
+    revision: u64,
     final_answer: bool,
     published: bool,
     mounted: bool,
@@ -32,19 +37,34 @@ impl TurnTools {
             state: Default::default(),
         })
     }
-    pub(crate) fn add(&self, edit: bool) {
-        let mut state = self.state.write();
-        state.calls += 1;
-        state.edits += usize::from(edit);
+    pub(crate) fn add(&self) {
+        self.state.write().entries += 1;
     }
-    pub(crate) fn failed(&self) {
-        self.state.write().failed += 1
+    pub(crate) fn message(self: &Arc<Self>, id: AgentMessageId) -> MessageWork {
+        self.state.write().messages.insert(id);
+        MessageWork {
+            turn: self.clone(),
+            id,
+        }
+    }
+    pub(crate) fn answer(&self, id: AgentMessageId) {
+        self.state.write().answer = Some(id);
+    }
+    pub(crate) fn set_timing(&self, timing: AgentTurnTiming) {
+        let mut state = self.state.write();
+        state.timing = timing;
+        state.revision += 1;
     }
     pub(crate) fn active(&self) -> bool {
-        self.enabled.load(Ordering::Relaxed) && {
-            let s = self.state.read();
-            s.final_answer && s.mounted && s.calls != 0
-        }
+        let state = self.state.read();
+        self.enabled.load(Ordering::Relaxed)
+            && state.final_answer
+            && state.mounted
+            && state.count() > 0
+    }
+    pub(crate) fn has_summary(&self) -> bool {
+        let state = self.state.read();
+        self.enabled.load(Ordering::Relaxed) && state.final_answer && state.count() > 0
     }
     pub(crate) fn mount(&self) {
         self.state.write().mounted = true;
@@ -66,27 +86,99 @@ impl TurnTools {
     }
 }
 
+impl Counts {
+    fn count(&self) -> usize {
+        self.entries + self.messages.len()
+            - usize::from(self.answer.is_some_and(|id| self.messages.contains(&id)))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct MessageWork {
+    turn: Arc<TurnTools>,
+    id: AgentMessageId,
+}
+
+impl MessageWork {
+    pub(crate) fn parent(&self) -> Option<Arc<TurnTools>> {
+        (self.turn.state.read().answer != Some(self.id)).then(|| self.turn.clone())
+    }
+}
+
+fn duration(ms: u64) -> String {
+    let s = ms / 1000;
+    match s {
+        0 => "<1s".into(),
+        1..60 => format!("{s}s"),
+        60..3600 => format!("{}m {}s", s / 60, s % 60),
+        _ => format!("{}h {}m {}s", s / 3600, s / 60 % 60, s % 60),
+    }
+}
+
+fn completion_label(timing: AgentTurnTiming, count: usize, today: NaiveDate) -> String {
+    let mut parts = Vec::new();
+    if let Some(worked) = timing.turn_working_millis {
+        parts.push(format!("Worked for {}", duration(worked)));
+    }
+    if let Some(thought) = timing.turn_thought_millis.filter(|ms| *ms > 0) {
+        parts.push(format!("Thought for {}", duration(thought)));
+    }
+    if let Some(time) = timing
+        .turn_completed_at_millis
+        .and_then(|ms| i64::try_from(ms).ok())
+        .and_then(DateTime::from_timestamp_millis)
+    {
+        let time = time.with_timezone(&Local);
+        let format = if time.date_naive() == today {
+            "%H:%M"
+        } else if time.year() == today.year() {
+            "%b %-d at %H:%M"
+        } else {
+            "%b %-d, %Y at %H:%M"
+        };
+        parts.push(time.format(format).to_string());
+    }
+    if parts.is_empty() {
+        format!(
+            "{count} previous message{}",
+            if count == 1 { "" } else { "s" }
+        )
+    } else {
+        parts.join(" • ")
+    }
+}
+
+pub(super) fn disclosure_line(
+    label: Line<'static>,
+    width: u16,
+    expanded: bool,
+    indent: u16,
+) -> Line<'static> {
+    use ratatui::style::Stylize;
+    let indent = usize::from(indent.min(width / 4));
+    let arrow = if expanded { "▾" } else { "▸" };
+    let mut line = Line::from(format!("{}{arrow} ", " ".repeat(indent))).dim();
+    line.extend(label.spans);
+    crate::line_truncation::truncate_line_with_ellipsis_if_overflow(line, width.into())
+}
+
 #[derive(Debug)]
 pub(crate) struct TurnToolsSummary(pub(crate) Arc<TurnTools>);
 
-impl HistoryCell for TurnToolsSummary {
-    fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
+impl TurnToolsSummary {
+    fn lines(&self, width: u16, expanded: bool) -> Vec<Line<'static>> {
         if !self.0.active() {
             return Vec::new();
         }
         let state = self.0.state.read();
-        let mut label = format!(
-            "Tool activity · {} call{}",
-            state.calls,
-            if state.calls == 1 { "" } else { "s" }
-        );
-        if state.edits > 0 {
-            label.push_str(&format!(" · {} edited", state.edits));
-        }
-        if state.failed > 0 {
-            label.push_str(&format!(" · {} failed", state.failed));
-        }
-        vec![label.into()]
+        let label = completion_label(state.timing, state.count(), Local::now().date_naive());
+        vec![disclosure_line(label.into(), width, expanded, 2)]
+    }
+}
+
+impl HistoryCell for TurnToolsSummary {
+    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        self.lines(width, false)
     }
     fn raw_lines(&self) -> Vec<Line<'static>> {
         Vec::new()
@@ -95,7 +187,7 @@ impl HistoryCell for TurnToolsSummary {
         Vec::new()
     }
     fn expanded_lines(&self, width: u16) -> Vec<Line<'static>> {
-        self.display_lines(width)
+        self.lines(width, true)
     }
     fn activity_disclosure(&self, _width: u16) -> Option<super::ActivityDisclosure> {
         Some(super::ActivityDisclosure::Header)
@@ -109,7 +201,7 @@ impl HistoryCell for TurnToolsSummary {
     }
     fn revision(&self) -> u64 {
         let s = self.0.state.read();
-        (s.calls + s.edits + s.failed) as u64 * 2
+        (s.count() as u64 + s.revision) * 2
             + u64::from(s.final_answer && self.0.enabled.load(Ordering::Relaxed))
     }
 }

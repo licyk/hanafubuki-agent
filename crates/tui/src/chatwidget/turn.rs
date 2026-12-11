@@ -56,19 +56,33 @@ impl ChatWidget {
             } => self.on_reasoning_completed(reasoning_id, duration_millis),
             TurnUpdate::Reasoning(reasoning) => self.bottom_pane.update_reasoning(&reasoning),
             TurnUpdate::MessageDelta(delta) => self.on_message_delta(delta),
-            TurnUpdate::AssistantPhase(id,is_final,completed)=>{
-                self.assistant_message=Some(id);
-                if !completed {
-                    if let Some(marker) = self.turn_tools.as_ref().and_then(|turn| turn.marker()) {
-                        self.add_to_history(marker);
+            TurnUpdate::AssistantPhase(id, phase, completed) => {
+                let is_final = phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer);
+                self.assistant_message = Some(id);
+                let turn = self.turn_details();
+                if is_final {
+                    turn.answer(id);
+                    if let Some(status) = self.bottom_pane.status_widget() {
+                        turn.set_timing(hanafubuki_agent_session_types::AgentTurnTiming {
+                            turn_working_millis: Some(status.elapsed_seconds() * 1000),
+                            turn_thought_millis: status.thinking_duration().and_then(|d| d.as_millis().try_into().ok()),
+                            ..Default::default()
+                        });
                     }
                 }
-                self.pending_final |= is_final == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer);
-                if completed{self.finish_message();}
+                if !completed {
+                    if let Some(marker) = turn.marker() { self.add_to_history(marker); }
+                }
+                self.pending_final |= is_final;
+                if completed { self.finish_message(); }
             }
-            TurnUpdate::CompletedAnswer(id,_)=>{
-                self.pending_final |= self.assistant_message == Some(id);
-                if self.pending_final { self.finish_turn_tools(); }
+            TurnUpdate::CompletedAnswer(id, timing) => {
+                if let Some(turn) = &self.turn_tools {
+                    turn.answer(id);
+                    turn.set_timing(timing);
+                    self.pending_final = true;
+                    self.finish_turn_tools();
+                }
                 let offer = self.completed_plan.take() == Some(id)
                     && self.mode == AgentSessionMode::Plan
                     && !self.has_pending_input()
@@ -211,6 +225,12 @@ impl ChatWidget {
         }
     }
 
+    pub(super) fn turn_details(&mut self) -> Arc<history_cell::TurnTools> {
+        self.turn_tools
+            .get_or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()))
+            .clone()
+    }
+
     fn finish_turn_tools(&mut self) {
         if self.running_tools.is_empty()
             && !self.executing_tools.iter().any(|(_, cell)| {
@@ -249,7 +269,11 @@ impl ChatWidget {
 
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
         self.restore_working_status();
-        let cell = LiveCell::new(ThinkingCell::live(reasoning_id));
+        let turn = self.turn_details();
+        turn.add();
+        let mut thinking = ThinkingCell::live(reasoning_id);
+        thinking.turn = Some(turn);
+        let cell = LiveCell::new(thinking);
         self.insert_live_entry(cell.clone());
         self.live_thinking.push((reasoning_id, cell));
     }
@@ -336,10 +360,7 @@ impl ChatWidget {
                 .get_or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()));
             self.pending_final = false;
             turn.reopen();
-            turn.add(matches!(
-                name.as_str(),
-                "apply_patch" | "move_path" | "delete_path"
-            ));
+            turn.add();
             call.turn = Some(turn.clone());
         }
         let group = call.group();
@@ -421,11 +442,7 @@ impl ChatWidget {
                 cell
             }
         };
-        if is_error {
-            if let Some(turn) = cell.cell().turn.as_ref() {
-                turn.failed()
-            }
-        }
+
         cell.update(|cell| cell.complete(&call_id, is_error));
         self.awaiting_display.push((call_id, cell));
     }
@@ -498,7 +515,14 @@ impl ChatWidget {
         }
         // A message may be progress text, or a final answer followed by a
         // continuation hook. Only the turn's end confirms the work is done.
-        if matches!(&end, TurnEnd::Completed) && self.had_work_activity && !self.user_shell {
+        if matches!(&end, TurnEnd::Completed)
+            && self.had_work_activity
+            && !self.user_shell
+            && !self
+                .turn_tools
+                .as_ref()
+                .is_some_and(|turn| turn.has_summary())
+        {
             let status = self.bottom_pane.status_widget();
             self.add_to_history(history_cell::TurnCompletionSummary::new(
                 status.map(StatusIndicatorWidget::elapsed_seconds),

@@ -17,7 +17,7 @@ mod status;
 mod thinking;
 mod tool;
 mod turn_tools;
-pub(crate) use turn_tools::{TurnTools, TurnToolsSummary};
+pub(crate) use turn_tools::{MessageWork, TurnTools, TurnToolsSummary};
 mod work;
 pub(crate) use work::WorkCell;
 

@@ -20,6 +20,7 @@ pub(crate) const THINKING_ACTIVITY: &str = "thinking:";
 
 #[derive(Debug)]
 pub(crate) struct ThinkingCell {
+    pub(crate) turn: Option<std::sync::Arc<super::TurnTools>>,
     /// `thinking:{reasoning id}` while the run lasts, `thinking:h{history
     /// item id}` replayed: disclosure is per run and never persisted.
     activity_id: String,
@@ -43,6 +44,7 @@ enum ThinkingState {
 impl ThinkingCell {
     pub(crate) fn live(reasoning_id: AgentReasoningId) -> Self {
         Self {
+            turn: None,
             activity_id: format!("{THINKING_ACTIVITY}{reasoning_id}"),
             text: String::new(),
             state: ThinkingState::Live {
@@ -60,6 +62,7 @@ impl ThinkingCell {
         truncated: bool,
     ) -> Self {
         Self {
+            turn: None,
             activity_id: format!("{THINKING_ACTIVITY}h{item_id}"),
             text,
             state: ThinkingState::Completed {
@@ -138,6 +141,9 @@ impl ThinkingCell {
 }
 
 impl HistoryCell for ThinkingCell {
+    fn tool_turn(&self) -> Option<std::sync::Arc<super::TurnTools>> {
+        self.turn.clone()
+    }
     /// Collapsed: the header alone.
     fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
         vec![self.header()]

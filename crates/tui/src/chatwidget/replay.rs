@@ -135,6 +135,14 @@ impl ChatWidget {
         }
     }
 
+    fn replayed_turn(&self, key: (u64, u64)) -> std::sync::Arc<history_cell::TurnTools> {
+        self.replay_turns
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()))
+            .clone()
+    }
+
     /// The cells of replayed transcript items, oldest first. Consecutive
     /// calls of the same group share one, as they did live.
     pub(crate) fn replayed_cells(&self, items: Vec<ReplayedItem>) -> Vec<Box<dyn HistoryCell>> {
@@ -158,14 +166,20 @@ impl ChatWidget {
                 }
             }
             match item {
-                ReplayedItem::TurnTiming { .. } => {}
-                ReplayedItem::FinalAnswer { source, turn, .. } => {
-                    let state = self
-                        .replay_turns
-                        .borrow_mut()
-                        .entry((source, turn))
-                        .or_insert_with(|| history_cell::TurnTools::new(self.fold_enabled.clone()))
-                        .clone();
+                ReplayedItem::TurnTiming {
+                    source,
+                    turn,
+                    timing,
+                } => {
+                    self.replayed_turn((source, turn)).set_timing(timing);
+                }
+                ReplayedItem::FinalAnswer {
+                    source,
+                    turn,
+                    message_id,
+                } => {
+                    let state = self.replayed_turn((source, turn));
+                    state.answer(message_id);
                     state.mount();
                     if let Some(summary) = state.finish() {
                         cells.push(Box::new(summary));
@@ -184,24 +198,36 @@ impl ChatWidget {
                     }))
                 }
                 ReplayedItem::Reasoning {
-                    turn: _,
+                    turn,
                     item_id,
                     text,
                     duration_millis,
                     truncated,
-                } => cells.push(Box::new(history_cell::ThinkingCell::replayed(
-                    item_id,
+                } => {
+                    let mut cell = history_cell::ThinkingCell::replayed(
+                        item_id,
+                        text,
+                        duration_millis,
+                        truncated,
+                    );
+                    cell.turn = turn.map(|key| {
+                        let state = self.replayed_turn(key);
+                        state.add();
+                        state
+                    });
+                    cells.push(Box::new(cell));
+                }
+                ReplayedItem::Assistant {
                     text,
-                    duration_millis,
-                    truncated,
-                ))),
-                // An answer and a plan as they are once their stream ended.
-                ReplayedItem::Assistant { text, .. } => {
+                    turn,
+                    message_id,
+                    ..
+                } => {
                     if !text.trim().is_empty() {
-                        cells.push(Box::new(history_cell::AgentMarkdownCell::new(
-                            text,
-                            self.directory.clone(),
-                        )));
+                        let mut cell =
+                            history_cell::AgentMarkdownCell::new(text, self.directory.clone());
+                        cell.work = turn.map(|key| self.replayed_turn(key).message(message_id));
+                        cells.push(Box::new(cell));
                     }
                 }
                 ReplayedItem::Plan(text) => cells.push(Box::new(
@@ -215,22 +241,11 @@ impl ChatWidget {
                     is_error,
                     display,
                 } => {
-                    let edit = matches!(name.as_str(), "apply_patch" | "move_path" | "delete_path");
                     let mut cell = history_cell::new_tool_call(call_id.clone(), name, subject)
                         .with_grouping(self.preferences.group_tool_calls);
                     if let Some(key) = turn {
-                        let state = self
-                            .replay_turns
-                            .borrow_mut()
-                            .entry(key)
-                            .or_insert_with(|| {
-                                history_cell::TurnTools::new(self.fold_enabled.clone())
-                            })
-                            .clone();
-                        state.add(edit);
-                        if is_error {
-                            state.failed();
-                        }
+                        let state = self.replayed_turn(key);
+                        state.add();
                         cell.turn = Some(state.clone());
                         if tool_group.as_ref().is_some_and(|group| {
                             group

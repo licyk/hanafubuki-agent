@@ -20,11 +20,15 @@ impl ChatWidget {
     pub(super) fn on_message_delta(&mut self, delta: String) {
         self.restore_working_status();
         if self.stream_controller.is_none() {
-            self.stream_controller = Some(StreamController::new(
+            let mut stream = StreamController::new(
                 self.stream_width(2),
                 self.directory.clone(),
                 self.streaming_list_spacing(),
-            ));
+            );
+            stream.work = self
+                .assistant_message
+                .map(|id| self.turn_details().message(id));
+            self.stream_controller = Some(stream);
         }
         let Some(controller) = self.stream_controller.as_mut() else {
             return;

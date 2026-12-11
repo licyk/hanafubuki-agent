@@ -117,6 +117,7 @@ impl Tail {
 
 /// An answer's stream.
 pub(crate) struct StreamController {
+    pub(crate) work: Option<history_cell::MessageWork>,
     core: StreamCore,
     header_emitted: bool,
     stream: StreamId,
@@ -129,6 +130,7 @@ impl StreamController {
     pub(crate) fn new(width: Option<usize>, cwd: String, list_spacing: ListSpacing) -> Self {
         let stream = StreamId::next();
         Self {
+            work: None,
             core: StreamCore::new(
                 width,
                 cwd,
@@ -175,7 +177,9 @@ impl StreamController {
         let first = self.tail_starts_stream();
         let stream = self.stream;
         self.tail.update(committed, lines, first, |lines| {
-            Box::new(history_cell::AgentMessageCell::new(lines, first, stream))
+            let mut cell = history_cell::AgentMessageCell::new(lines, first, stream);
+            cell.work.clone_from(&self.work);
+            Box::new(cell)
         })
     }
 
@@ -186,10 +190,11 @@ impl StreamController {
         let committed = self.emit(remaining.lines);
         let consolidation = (!remaining.source.is_empty()).then(|| Consolidation {
             stream: self.stream,
-            cell: Box::new(AgentMarkdownCell::new(
-                remaining.source,
-                self.core.cwd.clone(),
-            )),
+            cell: {
+                let mut cell = AgentMarkdownCell::new(remaining.source, self.core.cwd.clone());
+                cell.work.clone_from(&self.work);
+                Box::new(cell)
+            },
             repair: remaining.diverged,
         });
         Finalized {
@@ -227,11 +232,9 @@ impl StreamController {
         }
         let is_first_line = !self.header_emitted;
         self.header_emitted = true;
-        Some(Box::new(history_cell::AgentMessageCell::new(
-            lines,
-            is_first_line,
-            self.stream,
-        )))
+        let mut cell = history_cell::AgentMessageCell::new(lines, is_first_line, self.stream);
+        cell.work.clone_from(&self.work);
+        Some(Box::new(cell))
     }
 
     #[cfg(test)]

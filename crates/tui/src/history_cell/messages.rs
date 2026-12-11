@@ -165,6 +165,7 @@ impl StreamId {
 /// with their links.
 #[derive(Debug)]
 pub(crate) struct AgentMessageCell {
+    pub(crate) work: Option<super::MessageWork>,
     lines: Vec<HyperlinkLine>,
     is_first_line: bool,
     stream: StreamId,
@@ -175,12 +176,16 @@ impl AgentMessageCell {
         Self {
             lines,
             is_first_line,
+            work: None,
             stream,
         }
     }
 }
 
 impl HistoryCell for AgentMessageCell {
+    fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
+        self.work.as_ref()?.parent()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         visible_lines(self.display_hyperlink_lines(width))
     }
@@ -248,6 +253,9 @@ impl StreamTailCell {
 }
 
 impl HistoryCell for StreamTailCell {
+    fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
+        self.shown.as_ref()?.tool_turn()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.shown
             .as_ref()
@@ -297,6 +305,7 @@ impl HistoryCell for StreamTailCell {
 /// the same after a resize.
 #[derive(Debug)]
 pub(crate) struct AgentMarkdownCell {
+    pub(crate) work: Option<super::MessageWork>,
     source: String,
     cwd: String,
     rendered: MarkdownRenderCache,
@@ -308,6 +317,7 @@ impl AgentMarkdownCell {
     pub(crate) fn new(source: String, cwd: String) -> Self {
         Self {
             source,
+            work: None,
             cwd,
             rendered: MarkdownRenderCache::default(),
         }
@@ -336,6 +346,9 @@ impl AgentMarkdownCell {
 }
 
 impl HistoryCell for AgentMarkdownCell {
+    fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
+        self.work.as_ref()?.parent()
+    }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         visible_lines(self.display_hyperlink_lines(width))
     }
