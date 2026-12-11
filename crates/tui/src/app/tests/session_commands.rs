@@ -97,6 +97,24 @@ fn rename_names_the_session_and_resume_finds_it_by_title_or_id() {
 }
 
 #[test]
+fn resume_by_id_opens_a_saved_side_conversation_without_an_own_turn() {
+    let mut harness = Harness::start(vec![assistant_events("Parent answer.")]);
+    let parent = harness.exchange("Parent question", "Parent answer.");
+    let side = harness
+        .runtime
+        .slot()
+        .agent()
+        .unwrap()
+        .create_side_conversation(parent, hanafubuki_agent::AgentSessionPersistence::Durable)
+        .unwrap();
+
+    harness.type_and_submit(&format!("/resume {}", side.id.value()));
+    harness.pump_until("the saved side conversation", |harness| {
+        harness.app.bridge.session_id() == Some(side.id)
+    });
+}
+
+#[test]
 fn the_rename_prompt_without_the_titles_plugin_says_there_is_no_suggestion() {
     let mut harness = Harness::start(vec![assistant_events("An answer.")]);
     let session = harness.exchange("A question", "An answer.");

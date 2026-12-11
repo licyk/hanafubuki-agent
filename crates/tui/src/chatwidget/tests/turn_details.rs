@@ -51,6 +51,32 @@ fn replay_links_earlier_findings_to_their_own_final_answer_across_pages() {
 }
 
 #[test]
+fn an_idless_completion_cannot_hide_replies_on_an_older_page() {
+    let (chat, _) = chat();
+    let latest = chat.replayed_cells(vec![ReplayedItem::FinalAnswer {
+        source: 1,
+        turn: 1,
+        message_id: None,
+    }]);
+    assert!(latest.is_empty());
+    let older = chat.replayed_cells(vec![
+        ReplayedItem::Assistant {
+            text: "Classic reply".into(),
+            turn: None,
+            message_id: None,
+            phase: None,
+        },
+        message(1, 4, Some(AgentMessagePhase::FinalAnswer)),
+    ]);
+    assert_eq!(older[0].copy_source().as_deref(), Some("Classic reply"));
+    assert!(older[0].tool_turn().is_none());
+    assert!(older
+        .iter()
+        .any(|cell| cell.copy_source().as_deref() == Some("message 4")
+            && cell.tool_turn().is_none_or(|turn| !turn.active())));
+}
+
+#[test]
 fn one_sampling_step_can_stream_its_final_answer_before_completing_its_commentary() {
     let (mut chat, events) = chat_in(true);
     let finding = AgentMessageId::new(1);
