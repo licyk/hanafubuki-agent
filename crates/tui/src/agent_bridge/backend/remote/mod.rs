@@ -113,6 +113,12 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn server_info(&self) -> Option<hanafubuki_agent_app_server_client::ServerInfo> {
+        self.service.server()
+    }
+    fn disconnect(&self) {
+        self.service.disconnect();
+    }
     fn stopped_reason(&self) -> Option<String> {
         self.service
             .connected()

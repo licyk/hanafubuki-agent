@@ -2411,3 +2411,11 @@ reason = "Exercises unload and user visibility against the terminal extension re
 [[original]]
 path = "crates/tui/src/settings_center/tests/proxy.rs"
 reason = "Exercises this Agent's two-field manual proxy write and cancellation."
+
+[[original]]
+path = "crates/tui/src/daemon_prompt.rs"
+reason = "Selects whether to keep or restart this project's versioned local daemon using its handshake identity."
+
+[[original]]
+path = "crates/tui/src/chatwidget/tests/daemon.rs"
+reason = "Exercises this project's daemon handshake notice and restart confirmation."

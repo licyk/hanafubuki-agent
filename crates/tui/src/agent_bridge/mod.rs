@@ -344,6 +344,7 @@ pub(crate) struct AgentBridge {
     /// starting from ids that mean nothing.
     peers: Vec<ReachedPeer>,
     local_daemon: Option<crate::TuiLocalDaemon>,
+    pub(crate) restart_local_daemon: Option<crate::interface::RestartLocalDaemon>,
     connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
     active_endpoint: Option<String>,
     launch_roots: Vec<PathBuf>,

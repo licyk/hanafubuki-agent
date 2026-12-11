@@ -32,6 +32,7 @@ use crate::streaming::controller::{Consolidation, StreamUpdate};
 pub(crate) enum AppEvent {
     Peer(Arc<dyn crate::TuiBackend>, Box<AppEvent>),
     UiCommandsChanged,
+    RestartLocalDaemon(u32),
     ExtensionsOffline,
     ExtensionCatalog(hanafubuki_agent_app_server_protocol::extensions::ActionCatalog),
     ExtensionSelection(Arc<crate::commands::Choice>, String, String),

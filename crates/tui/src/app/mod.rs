@@ -228,6 +228,9 @@ impl App {
         event: AppEvent,
     ) -> bool {
         match event {
+            AppEvent::RestartLocalDaemon(pid) => {
+                self.bridge.restart_daemon(pid);
+            }
             AppEvent::UiCommandsChanged => {
                 crate::commands::directory::refresh();
                 self.refresh_extension_views();
@@ -276,6 +279,9 @@ impl App {
                 }
                 if let Some(update) = update {
                     self.show_update(update);
+                }
+                if connected {
+                    self.show_server_version();
                 }
                 self.queue_settings_page_check();
             }

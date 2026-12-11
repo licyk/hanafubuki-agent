@@ -25,6 +25,14 @@ pub const SESSION_RECOVERY_FAILED: i64 = -32012;
 /// decoding payloads that mean different things.
 pub const PROTOCOL_VERSION: u32 = 2;
 
+/// The peer protocol reported by a failed version negotiation.
+pub fn advertised_protocol(code: Option<i64>, data: Option<&Value>) -> Option<u32> {
+    if code != Some(INCOMPATIBLE_VERSION) {
+        return None;
+    }
+    u32::try_from(data?.get("serverVersion")?.as_u64()?).ok()
+}
+
 /// An error in a response, as JSON-RPC shapes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RpcError {

@@ -87,6 +87,51 @@ impl AgentBridge {
 }
 
 impl AgentBridge {
+    pub(crate) fn server_version(&self) -> Option<(String, bool, Option<u32>)> {
+        let server = self.backend.server_info()?;
+        let local = self.active_endpoint.is_none() && self.local_daemon.is_some();
+        let restart_pid = server
+            .instance
+            .filter(|_| local && self.restart_local_daemon.is_some())
+            .map(|instance| instance.pid);
+        Some((server.version, local, restart_pid))
+    }
+
+    pub(crate) fn restart_daemon(&self, pid: u32) {
+        let Some(restart) = self.restart_local_daemon.clone() else {
+            return;
+        };
+        if self.active_endpoint.is_some() || self.local_daemon.is_none() {
+            return;
+        }
+        let sender = self.app_event_tx.clone();
+        let backend = self.backend.clone();
+        sender.send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+            TurnUpdate::Notice("Restarting the local daemon when active work finishes…".into()),
+        ))));
+        self.spawn_with(move |_| async move {
+            // Drop the old reader before shutdown. Reconnect otherwise may reuse its
+            // cached handshake while the old socket's final frames are still in flight.
+            backend.disconnect();
+            tokio::task::spawn_blocking(move || restart(pid))
+                .await
+                .map_err(|e| e.to_string())??;
+            backend.reconnect().await?;
+            let version = backend
+                .server_info()
+                .ok_or("the daemon did not identify itself after reconnecting")?
+                .version;
+            sender.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
+                backend,
+                reached: None,
+            }));
+            sender.send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+                TurnUpdate::Notice(format!("Connected to local daemon {version}.")),
+            ))));
+            Ok(())
+        });
+    }
+
     pub(crate) fn drives(&self, source: &Arc<dyn AgentBackend>) -> bool {
         Arc::ptr_eq(&self.backend, source)
     }

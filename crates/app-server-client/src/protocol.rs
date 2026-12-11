@@ -58,6 +58,17 @@ pub(crate) struct IncomingFrame {
 pub(crate) struct JsonRpcError {
     pub(crate) code: Option<i64>,
     pub(crate) message: String,
+    pub(crate) data: Option<Value>,
+}
+
+impl std::fmt::Display for JsonRpcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)?;
+        if let Some(code) = self.code {
+            write!(f, " ({code})")?;
+        }
+        Ok(())
+    }
 }
 
 impl IncomingFrame {

@@ -42,6 +42,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "scrolling-regions", "unstable-rendered-line-info"] }
 # A tool's JSON output validated without building a map, so its keys keep
 # their order when it is laid out (the workspace's `serde_json` sorts them).
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # A pasted path's shell quoting undone (Codex's normalisation), and the

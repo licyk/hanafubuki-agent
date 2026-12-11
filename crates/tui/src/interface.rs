@@ -26,8 +26,11 @@ use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
 
+pub(crate) type RestartLocalDaemon = Arc<dyn Fn(u32) -> Result<(), String> + Send + Sync>;
+
 /// Events and interactive requests delivered to this terminal client.
 pub struct TuiEvents {
+    restart_local_daemon: Option<RestartLocalDaemon>,
     sender: AppEventSender,
     receiver: Receiver<AppEvent>,
     approvals: Arc<crate::agent_bridge::approvals::PeerApprovals>,
@@ -73,11 +76,20 @@ impl TuiEvents {
     pub fn new() -> Self {
         let (sender, receiver) = channel();
         Self {
+            restart_local_daemon: None,
             sender: AppEventSender::new(sender),
             receiver,
             approvals: Default::default(),
             questions: Default::default(),
         }
+    }
+
+    /// Installs the CLI's restart operation for the confirmed local daemon PID.
+    pub fn on_local_daemon_restart(
+        &mut self,
+        restart: impl Fn(u32) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        self.restart_local_daemon = Some(Arc::new(restart));
     }
 
     /// Builds a client whose approval and question requests reach this terminal.
@@ -216,6 +228,7 @@ fn run_terminal(
         options.local_daemon,
         options.workspace_roots,
     );
+    bridge.restart_local_daemon = events.restart_local_daemon.clone();
     bridge.launch_instructions = options.instructions_file;
     bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
@@ -315,6 +328,7 @@ fn run_terminal(
     if options.resume == Some(TuiResume::Picker) {
         app.open_resume_picker(&mut tui, true);
     }
+    app.show_server_version();
     let result = app.run(&mut tui, &events.receiver);
     app.save_state_on_exit();
     app.restore_terminal_title(&mut tui);

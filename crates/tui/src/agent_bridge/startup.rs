@@ -37,6 +37,7 @@ impl AgentBridge {
             last_followed_start: None,
             mention_search: Default::default(),
             local_daemon: None,
+            restart_local_daemon: None,
             connection_profile: Default::default(),
             active_endpoint: None,
             launch_roots: Vec::new(),

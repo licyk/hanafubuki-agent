@@ -4,6 +4,12 @@ use crate::TuiMaintenanceAction;
 use ratatui::text::Line;
 
 impl App {
+    pub(crate) fn show_server_version(&mut self) {
+        if let Some((server, local, pid)) = self.bridge.server_version() {
+            self.chat_widget.show_server_version(&server, local, pid);
+        }
+    }
+
     pub(super) fn run_maintenance(&mut self, action: TuiMaintenanceAction) {
         let lines = match self.bridge.maintenance(action) {
             Ok(report) => {

@@ -52,7 +52,11 @@ pub(crate) fn run(
     {
         return Err(Failure::usage("set --safe-mode, --log-level and -c on the server at startup; --connect uses its running configuration"));
     }
-    let events = TuiEvents::new();
+    let mut events = TuiEvents::new();
+    let restart_args = global.clone();
+    events.on_local_daemon_restart(move |pid| {
+        crate::daemon::local_target(&restart_args, crate::daemon::Launch::Restart(pid)).map(|_| ())
+    });
     let dirs = crate::agent::dirs(global)?;
     let config = AgentConfig::layered(
         &dirs.config_dir,
@@ -84,12 +88,48 @@ pub(crate) fn run(
         None
     };
     let launch_args = global.clone();
-    let local: hanafubuki_agent_tui::TuiLocalDaemon =
-        Arc::new(move || crate::daemon::local_target(&launch_args, false));
+    let local: hanafubuki_agent_tui::TuiLocalDaemon = Arc::new(move || {
+        crate::daemon::local_target(&launch_args, crate::daemon::Launch::Terminal)
+            .map(|(config, _)| config)
+    });
     let target = match &endpoint {
         Some(url) => profile.for_endpoint(url, true),
-        None => crate::daemon::local_target(global, matches!(resume, Some(TuiResume::Session(_))))
-            .map_err(Failure::new)?,
+        None => {
+            let mode = if matches!(resume, Some(TuiResume::Session(_))) {
+                crate::daemon::Launch::Resume
+            } else {
+                crate::daemon::Launch::Terminal
+            };
+            let (target, peer) = crate::daemon::local_target(global, mode).map_err(Failure::new)?;
+            if peer.protocol != hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION {
+                let cli = hanafubuki_agent_update::current_version();
+                if !hanafubuki_agent_update::Version::parse(&peer.version)
+                    .is_ok_and(|v| v.cmp_precedence(&cli).is_lt())
+                {
+                    return Err(Failure::new(format!(
+                        "Local daemon {} uses protocol {}; CLI {cli} requires protocol {}.",
+                        peer.version,
+                        peer.protocol,
+                        hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION
+                    )));
+                }
+                if !hanafubuki_agent_tui::confirm_daemon_recovery(
+                    &peer.version,
+                    peer.protocol,
+                    peer.instance.pid,
+                )
+                .map_err(Failure::new)?
+                {
+                    return Ok(SUCCESS);
+                }
+                crate::daemon::local_target(
+                    global,
+                    crate::daemon::Launch::Restart(peer.instance.pid),
+                )
+                .map_err(Failure::new)?;
+            }
+            target
+        }
     };
     let io =
         hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io").map_err(Failure::new)?;

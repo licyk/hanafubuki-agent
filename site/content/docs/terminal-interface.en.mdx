@@ -25,6 +25,8 @@ The interface needs a terminal on both standard input and standard output; in a 
 
 The regular CLI opens a terminal client and connects it to the private daemon for the selected data directory. An explicit `--connect` opens the named endpoint directly. Model selection, settings, files, tools and history belong to that endpoint.
 
+After updating the CLI, the TUI reads the running server’s version during connection. If the local daemon is older, the prompt shows both versions. Enter on **Keep using the running daemon** or Esc preserves the connection and any active tasks. Choose **Restart daemon with CLI …** to let active work finish, start the upgraded daemon, and reconnect to the same conversation. If the old protocol cannot open the chat, canceling exits the TUI and leaves the daemon running. Matching versions open the chat directly. An explicit remote connection reports version differences and leaves updates to the server host.
+
 The interface shows the conversation one of two ways, chosen when it starts and kept until it quits:
 
 - **Fullscreen** (the default): the interface takes the terminal's alternate screen and draws the conversation itself, above the bottom area. You scroll, select, search and copy inside it (see [Reading the conversation](#reading)), and it does not stay in the terminal after you quit.

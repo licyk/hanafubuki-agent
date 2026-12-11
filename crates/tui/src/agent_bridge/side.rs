@@ -99,6 +99,7 @@ impl AgentBridge {
             app_event_tx,
             self.backend.clone(),
         );
+        companion.restart_local_daemon = self.restart_local_daemon.clone();
         companion.local_daemon = self.local_daemon.clone();
         companion.connection_profile = self.connection_profile.clone();
         companion.active_endpoint = self.active_endpoint.clone();

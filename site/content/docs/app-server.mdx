@@ -68,7 +68,7 @@ WebSocket 监听器可选以下认证方式。允许匿名客户端需显式指�
 
 ```sh
 hanafubuki-agent daemon start     # 幂等：已在跑就直说
-hanafubuki-agent daemon status    # 经由 socket 问一次 initialize
+hanafubuki-agent daemon status    # 从 socket 握手读取正在运行的 PID、软件版本和协议版本
 hanafubuki-agent daemon stop      # 请进程结束；正在跑的回合不会被打断
 hanafubuki-agent daemon restart
 ```

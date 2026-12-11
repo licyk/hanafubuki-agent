@@ -137,6 +137,39 @@ async fn a_decider_decides_the_approval_it_is_asked_about() {
 }
 
 #[tokio::test]
+async fn incompatible_peer_reports_its_product_version_without_opening_a_session() {
+    use hanafubuki_agent_app_server_client::CarrierMessage;
+    use hanafubuki_agent_app_server_protocol::error::{RpcError, PROTOCOL_VERSION};
+    use serde_json::{json, Value};
+    use tokio::sync::mpsc::unbounded_channel;
+    let client =
+        RemoteAgentService::rejecting(RemoteConfig::default(), CancellationToken::default());
+    let (to_client, incoming) = unbounded_channel();
+    let (outgoing, mut from_client) = unbounded_channel::<CarrierMessage>();
+    let other = PROTOCOL_VERSION + 1;
+    let peer = async {
+        for protocol in [PROTOCOL_VERSION, other] {
+            let frame = from_client.recv().await.unwrap();
+            let request: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+            assert_eq!(request["method"], "initialize");
+            assert_eq!(request["params"]["protocolVersion"], protocol);
+            let mut reply = json!({"jsonrpc":"2.0","id":request["id"]});
+            if protocol == PROTOCOL_VERSION {
+                reply["error"] = json!(RpcError::incompatible_version(other, Some(protocol)));
+            } else {
+                reply["result"] = json!({"serverInfo":{"name":"agent","version":"4.5.6"},"protocolVersion":other});
+            }
+            to_client
+                .send(CarrierMessage::text(format!("{reply}\n")))
+                .unwrap();
+        }
+    };
+    let (result, ()) = tokio::join!(client.connect_over(incoming, outgoing, "test"), peer);
+    assert!(result.unwrap_err().contains("Remote server 4.5.6"));
+    assert!(client.connected().is_none());
+}
+
+#[tokio::test]
 async fn an_unreachable_peer_is_an_error_not_a_panic() {
     let client = RemoteAgentService::rejecting(
         RemoteConfig {

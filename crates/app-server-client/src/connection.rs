@@ -24,9 +24,12 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ClientCapabilities, ClientInfo, InitializeParams, InitializeResult,
 };
 
+type RpcReply = Result<Value, protocol::JsonRpcError>;
+type ReplySender = oneshot::Sender<Result<RpcReply, String>>;
+
 /// What the read loop shares with the request side.
 pub(crate) struct Shared {
-    requests: Mutex<BTreeMap<u64, oneshot::Sender<Result<Value, String>>>>,
+    requests: Mutex<BTreeMap<u64, ReplySender>>,
     events: broadcast::Sender<RemoteEvent>,
     questions: PendingQuestions,
     next_id: AtomicU64,
@@ -280,7 +283,7 @@ async fn initialize(
         }),
     })
     .map_err(|error| format!("the initialize parameters could not be encoded: {error}"))?;
-    let result = request(
+    let reply = request_frame(
         shared,
         writer,
         protocol::method::METHOD_INITIALIZE,
@@ -288,6 +291,35 @@ async fn initialize(
         config,
     )
     .await?;
+    let result = match reply {
+        Ok(value) => value,
+        Err(error) => {
+            let Some(protocol) = hanafubuki_agent_app_server_protocol::error::advertised_protocol(
+                error.code,
+                error.data.as_ref(),
+            ) else {
+                return Err(error.to_string());
+            };
+            // Read only the version, then close the incompatible connection.
+            let info = request(
+                shared,
+                writer,
+                protocol::method::METHOD_INITIALIZE,
+                serde_json::json!({"protocolVersion":protocol}),
+                config,
+            )
+            .await
+            .ok();
+            let version = info
+                .as_ref()
+                .and_then(|reply| reply.get("serverInfo")?.get("version")?.as_str())
+                .unwrap_or("unknown");
+            return Err(format!(
+                "Remote server {version} · client {}: {error}. Manage updates on the server host.",
+                env!("CARGO_PKG_VERSION")
+            ));
+        }
+    };
     let initialized: InitializeResult = serde_json::from_value(result)
         .map_err(|error| format!("the peer's initialize result was not understood: {error}"))?;
     if initialized.protocol_version != PROTOCOL_VERSION {
@@ -366,6 +398,18 @@ pub(crate) async fn request(
     params: Value,
     config: &RemoteConfig,
 ) -> Result<Value, String> {
+    request_frame(shared, writer, method, params, config)
+        .await?
+        .map_err(|error| error.to_string())
+}
+
+async fn request_frame(
+    shared: &Arc<Shared>,
+    writer: &Writer,
+    method: &str,
+    params: Value,
+    config: &RemoteConfig,
+) -> Result<RpcReply, String> {
     if let Some(reason) = shared.closed_reason() {
         return Err(format!("the peer connection is closed: {reason}"));
     }
@@ -477,11 +521,8 @@ fn handle_frame(
             return;
         };
         let answer = match (&frame.error, &frame.result) {
-            (Some(error), _) => Err(match error.code {
-                Some(code) => format!("{} ({code})", error.message),
-                None => error.message.clone(),
-            }),
-            (None, Some(result)) => Ok(result.clone()),
+            (Some(error), _) => Ok(Err(error.clone())),
+            (None, Some(result)) => Ok(Ok(result.clone())),
             (None, None) => Err("the peer answered without a result".to_string()),
         };
         let _ = waiter.send(answer);

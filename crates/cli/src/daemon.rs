@@ -15,7 +15,11 @@ use std::time::Duration;
 
 use hanafubuki_agent_app_server::transport::socket;
 use hanafubuki_agent_app_server_protocol::frame::{Frame, LineDecoder};
-use hanafubuki_agent_app_server_protocol::RequestId;
+use hanafubuki_agent_app_server_protocol::{
+    error::{advertised_protocol, RpcError, PROTOCOL_VERSION},
+    payload::{InitializeResult, ServerInstance},
+    RequestId,
+};
 use hanafubuki_agent_local_socket::UnixStream;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -40,7 +44,7 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
                 command => {
                     let _lock = instance.launch_lock().await?;
                     if matches!(command, DaemonCommand::Stop | DaemonCommand::Restart) {
-                        instance.stop().await?;
+                        instance.stop(None).await?;
                     }
                     if matches!(command, DaemonCommand::Start | DaemonCommand::Restart) {
                         instance.start(global, Launch::Command).await?;
@@ -53,7 +57,9 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Launch {
+pub(crate) enum Launch {
+    #[cfg(feature = "tui")]
+    Restart(u32),
     Command,
     #[cfg(feature = "tui")]
     Terminal,
@@ -65,12 +71,18 @@ struct Instance {
     path: PathBuf,
 }
 
+pub(crate) struct DaemonIdentity {
+    pub(crate) instance: ServerInstance,
+    pub(crate) version: String,
+    pub(crate) protocol: u32,
+}
+
 /// Discover and start the local server only when a terminal selects it.
 #[cfg(feature = "tui")]
 pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
-    resume: bool,
-) -> Result<hanafubuki_agent::RemoteConfig, String> {
+    mode: Launch,
+) -> Result<(hanafubuki_agent::RemoteConfig, DaemonIdentity), String> {
     let mut launch = global.clone();
     launch.instructions_file = None;
     launch.add_dirs.clear();
@@ -81,25 +93,22 @@ pub(crate) fn local_target(
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    runtime.block_on(async {
+    let peer = runtime.block_on(async {
         let _lock = instance.launch_lock().await?;
-        instance
-            .start(
-                global,
-                if resume {
-                    Launch::Resume
-                } else {
-                    Launch::Terminal
-                },
-            )
-            .await
+        if let Launch::Restart(pid) = mode {
+            instance.stop(Some(pid)).await?;
+        }
+        instance.start(global, mode).await
     })?;
-    Ok(hanafubuki_agent::RemoteConfig {
-        mode: hanafubuki_agent::RemoteMode::Socket,
-        url: instance.path.to_string_lossy().into_owned(),
-        expected_instance: Some(instance.id),
-        ..Default::default()
-    })
+    Ok((
+        hanafubuki_agent::RemoteConfig {
+            mode: hanafubuki_agent::RemoteMode::Socket,
+            url: instance.path.to_string_lossy().into_owned(),
+            expected_instance: Some(instance.id),
+            ..Default::default()
+        },
+        peer,
+    ))
 }
 /// The running daemon for this invocation. Headless commands retain their embedded
 /// host when that workspace has no server.
@@ -114,7 +123,7 @@ pub(crate) async fn running_target(
     server_options.add_dirs.clear();
     server_options.permission_mode = None;
     server_options.instructions_file = None;
-    check_options(&server_options, &info, false).map_err(Failure::usage)?;
+    check_options(&server_options, &info.instance, false).map_err(Failure::usage)?;
     Ok(Some(hanafubuki_agent::RemoteConfig {
         mode: hanafubuki_agent::RemoteMode::Socket,
         url: instance.path.to_string_lossy().into_owned(),
@@ -159,20 +168,28 @@ impl Instance {
         Ok(lock)
     }
 
-    async fn start(&self, global: &crate::cli::GlobalArgs, launch: Launch) -> Result<(), String> {
+    async fn start(
+        &self,
+        global: &crate::cli::GlobalArgs,
+        launch: Launch,
+    ) -> Result<DaemonIdentity, String> {
         let announce = launch == Launch::Command;
         #[cfg(windows)]
         hanafubuki_agent_local_socket::ensure_daemon_launcher().map_err(|e| e.to_string())?;
         if let Some((_, info)) = self.connect().await? {
-            check_options(global, &info, launch == Launch::Resume)?;
+            // An incompatible peer can only be inspected or restarted. Its startup
+            // option fingerprints need not use this CLI's configuration format.
+            if info.protocol == PROTOCOL_VERSION || announce {
+                check_options(global, &info.instance, launch == Launch::Resume)?;
+            }
             if announce {
                 println!(
                     "the daemon is already running at {} (pid {})",
                     self.path.display(),
-                    info.pid
+                    info.instance.pid
                 );
             }
-            return Ok(());
+            return Ok(info);
         }
         let executable = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut command = tokio::process::Command::new(executable);
@@ -237,10 +254,10 @@ impl Instance {
                     println!(
                         "the daemon is listening at {} (pid {})",
                         self.path.display(),
-                        info.pid
+                        info.instance.pid
                     );
                 }
-                return Ok(());
+                return Ok(info);
             }
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 return Err(format!(
@@ -259,11 +276,16 @@ impl Instance {
         }
     }
 
-    async fn stop(&self) -> Result<(), String> {
-        let Some((mut stream, _)) = self.connect().await? else {
-            println!("no daemon is running at {}", self.path.display());
+    async fn stop(&self, confirmed_pid: Option<u32>) -> Result<(), String> {
+        let Some((mut stream, info)) = self.connect().await? else {
+            if confirmed_pid.is_none() {
+                println!("no daemon is running at {}", self.path.display());
+            }
             return Ok(());
         };
+        if confirmed_pid.is_some_and(|pid| pid != info.instance.pid) {
+            return Ok(());
+        }
         let frame = Frame::request(
             RequestId::Number(2),
             "shutdown",
@@ -279,34 +301,27 @@ impl Instance {
             .open(self.path.with_added_extension("lock"))
             .map_err(|e| e.to_string())?;
         lock.lock().map_err(|e| e.to_string())?;
-        println!("the daemon at {} stopped", self.path.display());
+        if confirmed_pid.is_none() {
+            println!("the daemon at {} stopped", self.path.display());
+        }
         Ok(())
     }
 
     async fn status(&self) -> Result<(), String> {
         match self.connect().await? {
             Some((_, info)) => println!(
-                "the daemon is listening at {} (pid {})",
+                "the daemon is listening at {} (pid {}) · version {} · protocol {}",
                 self.path.display(),
-                info.pid
+                info.instance.pid,
+                info.version,
+                info.protocol
             ),
             None => println!("no daemon is running at {}", self.path.display()),
         }
         Ok(())
     }
 
-    async fn connect(
-        &self,
-    ) -> Result<
-        Option<(
-            UnixStream,
-            hanafubuki_agent_app_server_protocol::payload::ServerInstance,
-        )>,
-        String,
-    > {
-        use hanafubuki_agent_app_server_protocol::{
-            error::PROTOCOL_VERSION, payload::InitializeResult,
-        };
+    async fn connect(&self) -> Result<Option<(UnixStream, DaemonIdentity)>, String> {
         use std::io::ErrorKind;
         let mut stream =
             match tokio::time::timeout(PROBE_TIMEOUT, UnixStream::connect_private(&self.path))
@@ -326,25 +341,38 @@ impl Instance {
                     return Err(format!("daemon socket {}: {error}", self.path.display()))
                 }
             };
-        let frame = Frame::request(
-            RequestId::Number(1),
-            "initialize",
-            Some(serde_json::json!({"protocolVersion":PROTOCOL_VERSION})),
-        );
-        send(&mut stream, frame).await?;
-        let answer: InitializeResult =
-            serde_json::from_value(read_one(&mut stream, PROBE_TIMEOUT).await?)
-                .map_err(|e| e.to_string())?;
-        let info = answer
+        // On protocol mismatch use the advertised version only for this private
+        // management socket's identity and shutdown. Session clients negotiate separately.
+        let (answer, protocol) = match initialize(&mut stream, PROTOCOL_VERSION).await? {
+            Ok(answer) => (answer, PROTOCOL_VERSION),
+            Err(error) => {
+                let version = advertised_protocol(Some(error.code), error.data.as_ref())
+                    .ok_or(error.message)?;
+                (
+                    initialize(&mut stream, version)
+                        .await?
+                        .map_err(|e| e.message)?,
+                    version,
+                )
+            }
+        };
+        let instance = answer
             .instance
             .ok_or("the daemon did not identify its instance")?;
-        if answer.protocol_version != PROTOCOL_VERSION || info.id != self.id {
+        if answer.protocol_version != protocol || instance.id != self.id {
             return Err(format!(
                 "unexpected daemon instance or protocol at {}",
                 self.path.display()
             ));
         }
-        Ok(Some((stream, info)))
+        Ok(Some((
+            stream,
+            DaemonIdentity {
+                instance,
+                version: answer.server_info.version,
+                protocol,
+            },
+        )))
     }
 }
 
@@ -376,9 +404,17 @@ fn detach(command: &mut tokio::process::Command) {
     command.creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
 }
 
-/// One answer frame's `result`, from the first message that decodes.
-async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_json::Value, String> {
-    let deadline = tokio::time::Instant::now() + timeout;
+async fn initialize(
+    stream: &mut UnixStream,
+    protocol: u32,
+) -> Result<Result<InitializeResult, RpcError>, String> {
+    let frame = Frame::request(
+        RequestId::Number(1),
+        "initialize",
+        Some(serde_json::json!({"protocolVersion":protocol})),
+    );
+    send(stream, frame).await?;
+    let deadline = tokio::time::Instant::now() + PROBE_TIMEOUT;
     let mut decoder = LineDecoder::new();
     let mut buffer = vec![0u8; 64 * 1024];
     loop {
@@ -389,8 +425,15 @@ async fn read_one(stream: &mut UnixStream, timeout: Duration) -> Result<serde_js
             }
             let (frames, _skipped) = decoder.push(&buffer[..read]);
             for frame in frames {
-                if let Frame::Response { result, .. } = frame {
-                    return result.ok_or_else(|| "the daemon refused the request".to_string());
+                if let Frame::Response { result, error, .. } = frame {
+                    if let Some(error) = error {
+                        return Ok(Err(error));
+                    }
+                    let value =
+                        result.ok_or("the daemon answered without an initialization result")?;
+                    return serde_json::from_value(value)
+                        .map(Ok)
+                        .map_err(|e| e.to_string());
                 }
             }
         } else {

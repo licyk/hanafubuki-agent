@@ -168,6 +168,11 @@ pub trait AgentBackend:
     ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport>;
 
     fn windows_setup(&self) -> bool;
+    /// The running server's identity from the connection handshake.
+    fn server_info(&self) -> Option<hanafubuki_agent_app_server_client::ServerInfo> {
+        None
+    }
+    fn disconnect(&self) {}
     fn stopped_reason(&self) -> Option<String> {
         None
     }

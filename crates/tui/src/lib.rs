@@ -21,6 +21,7 @@ mod color;
 mod commands;
 mod custom_terminal;
 mod cwd_prompt;
+mod daemon_prompt;
 mod diff_render;
 mod external_editor;
 mod file_search;
@@ -76,6 +77,7 @@ pub use agent_bridge::backend::{
     AgentBackend as TuiBackend, BackendFuture as TuiBackendFuture, ReviewRun as TuiReviewRun,
     TurnBackend as TuiTurnBackend,
 };
+pub use daemon_prompt::confirm_daemon_recovery;
 pub use interface::{
     run, run_with_plugins, TuiClient, TuiEvents, TuiExitSession, TuiLocalDaemon, TuiOptions,
     TuiResume,
