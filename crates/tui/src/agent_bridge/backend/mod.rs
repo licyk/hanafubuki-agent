@@ -144,6 +144,24 @@ pub trait AgentBackend:
     /// What a caller asks before using something only this machine has — a
     /// worktree, a local document.
     fn is_remote(&self) -> bool;
+    fn extension_catalog(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::extensions::ActionCatalog> {
+        Box::pin(async {
+            Ok(
+                hanafubuki_agent_app_server_protocol::extensions::ActionCatalog {
+                    revision: 0,
+                    actions: Vec::new(),
+                },
+            )
+        })
+    }
+    fn invoke_extension(
+        &self,
+        _request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,
+    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ExtensionReport> {
+        Box::pin(async { Err("the backend has no extension actions".into()) })
+    }
     fn maintenance(
         &self,
         action: crate::TuiMaintenanceAction,

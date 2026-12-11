@@ -9,6 +9,7 @@ rust-version.workspace = true
 exclude = ["assets/welcome/sources/**"]
 
 [dependencies]
+hanafubuki-agent-ui-host.workspace = true
 clap.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 hanafubuki-agent-skills.workspace = true

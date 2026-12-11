@@ -88,7 +88,17 @@ pub(crate) fn forward(
                             reason.map_or_else(String::new, |reason| format!(" ({reason})"));
                         disconnected(&send, format!("the server is shutting down{reason}. Reconnect after it restarts to inspect the session."));
                     }
+                    RemoteEvent::ExtensionsChanged => match ids.service.extension_catalog().await {
+                        Ok(catalog) => send(AppEvent::ExtensionCatalog(catalog)),
+                        Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
+                    },
                     RemoteEvent::ConnectionLost { .. } => {
+                        send(AppEvent::ExtensionCatalog(
+                            hanafubuki_agent_app_server_protocol::extensions::ActionCatalog {
+                                revision: 0,
+                                actions: vec![],
+                            },
+                        ));
                         disconnected(&send, "connection to the server lost. Use /remote with the same endpoint to reconnect and check the session.".into());
                     }
                     _ => {}

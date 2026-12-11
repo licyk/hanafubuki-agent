@@ -258,10 +258,15 @@ const LAYERS: &[(&str, &[&str])] = &[
             WORKTREE,
         ],
     ),
+    (
+        "hanafubuki-agent-ui-host",
+        &[HOST, "hanafubuki-agent-extension-types"],
+    ),
     // The facade is used only by the real-runtime test harness.
     (
         "hanafubuki-agent-tui",
         &[
+            "hanafubuki-agent-ui-host",
             FACADE,
             "hanafubuki-agent-app-server-client",
             "hanafubuki-agent-app-server-protocol",
@@ -505,7 +510,10 @@ pub fn rule_violations(metadata: &Metadata) -> Vec<String> {
                 "{name} depends on the kardia facade; depend on kardia-core and kardia-macros"
             ));
         }
-        let may_use_kardia = matches!(name, HOST | CONTRACTS | KERNEL | FACADE) || is_plugin(name);
+        let may_use_kardia = matches!(
+            name,
+            HOST | CONTRACTS | KERNEL | FACADE | "hanafubuki-agent-ui-host"
+        ) || is_plugin(name);
         for kardia in KARDIA.iter().filter(|kardia| depends_on(kardia)) {
             if GUEST_KARDIA.contains(kardia) && name != GUEST_HOST {
                 violations.push(format!(

@@ -2,12 +2,12 @@
 
 use super::*;
 
-fn filtered(text: &str) -> Vec<&'static str> {
+fn filtered(text: &str) -> Vec<String> {
     filtered_without(text, Vec::new())
 }
 
-fn filtered_without(text: &str, disabled: Vec<&'static str>) -> Vec<&'static str> {
-    let mut popup = CommandPopup::new(disabled);
+fn filtered_without(text: &str, disabled: Vec<&'static str>) -> Vec<String> {
+    let mut popup = CommandPopup::new(disabled.into_iter().map(str::to_owned).collect());
     popup.on_composer_text_change(text.to_string());
     popup
         .filtered_items()
@@ -19,7 +19,7 @@ fn filtered_without(text: &str, disabled: Vec<&'static str>) -> Vec<&'static str
 #[test]
 fn filter_includes_compact_when_typing_prefix() {
     assert!(
-        filtered("/co").contains(&"compact"),
+        filtered("/co").contains(&"compact".into()),
         "expected '/compact' to appear among filtered commands"
     );
 }
@@ -32,14 +32,16 @@ fn selecting_compact_by_exact_match() {
     // When an exact match exists, the selected command should be that
     // command by default.
     assert_eq!(
-        popup.selected_item().map(|matched| matched.command.name),
-        Some("compact")
+        popup
+            .selected_item()
+            .map(|matched| matched.command.name.clone()),
+        Some("compact".into())
     );
 }
 
 #[test]
 fn model_is_first_suggestion_for_mo() {
-    assert_eq!(filtered("/mo").first(), Some(&"model"));
+    assert_eq!(filtered("/mo").first(), Some(&"model".into()));
 }
 
 #[test]
@@ -54,15 +56,15 @@ fn filtered_commands_keep_presentation_order_for_prefix() {
 fn prefix_filter_limits_matches_for_ac() {
     let cmds = filtered("/ac");
     assert!(
-        !cmds.contains(&"compact"),
+        !cmds.contains(&"compact".into()),
         "expected prefix search for '/ac' to exclude 'compact', got {cmds:?}"
     );
 }
 
 #[test]
 fn quit_hidden_in_empty_filter_but_shown_for_prefix() {
-    assert!(!filtered("/").contains(&"quit"));
-    assert!(filtered("/qu").contains(&"quit"));
+    assert!(!filtered("/").contains(&"quit".into()));
+    assert!(filtered("/qu").contains(&"quit".into()));
 }
 
 #[test]
@@ -139,6 +141,6 @@ fn a_command_turned_off_is_left_out() {
         filtered_without("/m", vec!["mode"]),
         vec!["model", "maintenance", "mention", "mcp", "memories"]
     );
-    assert!(!filtered_without("/", vec!["mode"]).contains(&"mode"));
+    assert!(!filtered_without("/", vec!["mode"]).contains(&"mode".into()));
     assert!(filtered_without("/qu", vec!["exit"]).is_empty());
 }

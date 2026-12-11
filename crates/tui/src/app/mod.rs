@@ -18,6 +18,7 @@
 //! earlier one (`backtrack`).
 
 mod backtrack;
+mod extensions;
 mod external_editor;
 mod history_pages;
 mod keys;
@@ -227,6 +228,18 @@ impl App {
         event: AppEvent,
     ) -> bool {
         match event {
+            AppEvent::UiCommandsChanged => {
+                crate::commands::directory::refresh();
+                self.refresh_extension_views();
+            }
+            AppEvent::ExtensionCatalog(catalog) => {
+                crate::commands::directory::replace_peer(catalog);
+                self.refresh_extension_views();
+            }
+            AppEvent::UiCommand(choice, args) => self.run_extension(choice, args),
+            AppEvent::ExtensionResult(command, id, result) => {
+                self.finish_extension(command, id, result)
+            }
             AppEvent::Key(key) => return self.handle_key_event(tui, key),
             AppEvent::Paste(text) => self.handle_paste(text),
             AppEvent::Mouse(mouse) => self.handle_mouse(tui, mouse),
@@ -251,6 +264,13 @@ impl App {
                     self.show_update(update);
                 }
                 if connected {
+                    crate::commands::directory::replace_peer(
+                        hanafubuki_agent_app_server_protocol::extensions::ActionCatalog {
+                            revision: 0,
+                            actions: vec![],
+                        },
+                    );
+                    self.bridge.refresh_extensions();
                     self.reload_server_preferences();
                 }
                 self.queue_settings_page_check();

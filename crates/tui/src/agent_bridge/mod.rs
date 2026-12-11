@@ -30,6 +30,7 @@ mod commands;
 mod edit;
 mod effort;
 mod events;
+mod extensions;
 mod work;
 pub(crate) use work::WorkSnapshot;
 mod goal;

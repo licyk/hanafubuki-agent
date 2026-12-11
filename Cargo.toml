@@ -53,6 +53,7 @@ hanafubuki-agent-runtime = { path = "crates/runtime", version = "0.20.0" }
 hanafubuki-agent-sandbox = { path = "crates/sandbox", version = "0.20.0" }
 hanafubuki-agent-skills = { path = "crates/skills", version = "0.20.0" }
 hanafubuki-agent-tui = { path = "crates/tui", version = "0.20.0" }
+hanafubuki-agent-ui-host = { path = "crates/ui-host", version = "0.20.0" }
 hanafubuki-agent-tool-contracts = { path = "crates/tool-contracts", version = "0.20.0" }
 hanafubuki-agent-update = { path = "crates/update", version = "0.20.0" }
 hanafubuki-agent-web-search = { path = "crates/web-search", version = "0.20.0" }

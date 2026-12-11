@@ -71,13 +71,13 @@ impl ChatWidget {
     pub(crate) fn replay_input(&mut self, text: String) {
         match parse_input(&text) {
             ParsedInput::Command(command, args) => {
-                if self.bottom_pane.command_disabled(command.name) {
+                if self.bottom_pane.command_disabled(&command.name) {
                     self.add_error_message(format!(
                         "'/{}' is turned off: it failed earlier in this run.",
                         command.name
                     ));
                 } else {
-                    self.dispatch_command(command, args);
+                    self.dispatch_choice(command, args);
                 }
             }
             ParsedInput::Unrecognized(name) => {

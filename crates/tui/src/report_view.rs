@@ -18,7 +18,7 @@ use crate::render::renderable::Renderable;
 use crate::wrapping::word_wrap_lines;
 
 pub(crate) struct ReportPage {
-    title: &'static str,
+    title: String,
     rows: Box<dyn Fn(u16) -> Vec<Line<'static>> + Send + Sync>,
 }
 
@@ -30,16 +30,16 @@ impl std::fmt::Debug for ReportPage {
 
 impl ReportPage {
     pub(crate) fn new(
-        title: &'static str,
+        title: impl Into<String>,
         rows: impl Fn(u16) -> Vec<Line<'static>> + Send + Sync + 'static,
     ) -> Self {
         Self {
-            title,
+            title: title.into(),
             rows: Box::new(rows),
         }
     }
 
-    pub(crate) fn lines(title: &'static str, rows: Vec<Line<'static>>) -> Self {
+    pub(crate) fn lines(title: impl Into<String>, rows: Vec<Line<'static>>) -> Self {
         Self::new(title, move |_| rows.clone())
     }
 }
@@ -64,7 +64,7 @@ struct Geometry {
 }
 
 pub(crate) struct ReportView {
-    title: &'static str,
+    title: String,
     pages: Vec<ReportPage>,
     tab: usize,
     selected: Cell<usize>,
@@ -73,13 +73,18 @@ pub(crate) struct ReportView {
     geometry: RefCell<Geometry>,
     complete: bool,
     request: Option<uuid::Uuid>,
+    pub(crate) extension: Option<String>,
     tx: AppEventSender,
 }
 
 impl ReportView {
-    pub(crate) fn new(title: &'static str, pages: Vec<ReportPage>, tx: AppEventSender) -> Self {
+    pub(crate) fn new(
+        title: impl Into<String>,
+        pages: Vec<ReportPage>,
+        tx: AppEventSender,
+    ) -> Self {
         Self {
-            title,
+            title: title.into(),
             pages,
             tab: 0,
             selected: Cell::default(),
@@ -88,10 +93,11 @@ impl ReportView {
             geometry: RefCell::default(),
             complete: false,
             request: None,
+            extension: None,
             tx,
         }
     }
-    pub(crate) fn pending(title: &'static str, id: uuid::Uuid, tx: AppEventSender) -> Self {
+    pub(crate) fn pending(title: &str, id: uuid::Uuid, tx: AppEventSender) -> Self {
         let mut view = Self::new(
             title,
             vec![ReportPage::lines(
@@ -175,6 +181,9 @@ impl BottomPaneView for ReportView {
         self.request
     }
 
+    fn command(&self) -> Option<&str> {
+        self.extension.as_deref()
+    }
     fn is_report(&self) -> bool {
         true
     }

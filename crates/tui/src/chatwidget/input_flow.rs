@@ -155,7 +155,7 @@ impl ChatWidget {
                 let message = queued.message;
                 match crate::commands::parse_input(&message.text) {
                     crate::commands::ParsedInput::Command(command, args) => {
-                        if command.name == "plan" {self.enter_plan(UserMessage {text:args, images:message.images});} else {self.dispatch_command(command, args)}
+                        if command.name == "plan" {self.enter_plan(UserMessage {text:args, images:message.images});} else {self.dispatch_choice(command, args)}
                     }
                     crate::commands::ParsedInput::Unrecognized(name) => self.add_to_history(
                         history_cell::new_info_event(

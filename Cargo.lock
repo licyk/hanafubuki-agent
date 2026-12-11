@@ -2768,6 +2768,7 @@ dependencies = [
  "hanafubuki-agent-session-types",
  "hanafubuki-agent-settings-types",
  "hanafubuki-agent-skills",
+ "hanafubuki-agent-ui-host",
  "icu_properties",
  "image",
  "insta",
@@ -2791,6 +2792,19 @@ dependencies = [
  "vt100",
  "which",
  "winsplit",
+]
+
+[[package]]
+name = "hanafubuki-agent-ui-host"
+version = "0.20.0"
+dependencies = [
+ "hanafubuki-agent-extension-types",
+ "hanafubuki-agent-host",
+ "kardia-core",
+ "kardia-macros",
+ "log",
+ "parking_lot 0.12.5",
+ "tokio",
 ]
 
 [[package]]

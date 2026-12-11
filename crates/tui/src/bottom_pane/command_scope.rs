@@ -3,6 +3,20 @@
 //! Command availability and the views opened by disabled commands.
 use super::BottomPane;
 impl BottomPane {
+    pub(crate) fn extension_view(&mut self, name: &str, mut view: crate::report_view::ReportView) {
+        self.close_command_views(name);
+        view.extension = Some(name.into());
+        self.push_view(Box::new(view));
+    }
+    pub(crate) fn refresh_extension_views(&mut self) {
+        let choices = crate::commands::choices();
+        self.view_stack.retain(|view| {
+            view.command()
+                .is_none_or(|name| !name.contains(':') || choices.iter().any(|c| c.name == name))
+        });
+        self.request_redraw();
+    }
+
     pub(crate) fn set_windows_setup(&mut self, supported: bool) {
         self.composer.set_windows_setup(supported);
     }

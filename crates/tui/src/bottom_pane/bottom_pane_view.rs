@@ -94,7 +94,7 @@ pub(crate) trait BottomPaneView: Renderable {
     }
 
     /// The slash command whose view this is; `None` for the chat's own.
-    fn command(&self) -> Option<&'static str> {
+    fn command(&self) -> Option<&str> {
         None
     }
 }

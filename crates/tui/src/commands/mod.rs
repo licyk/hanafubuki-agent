@@ -93,69 +93,74 @@ pub(crate) use side::SECOND_CONVERSATION_COMMANDS;
 pub(crate) use subagents::SUBAGENTS;
 pub(crate) use warnings::{show_warnings, WARNINGS};
 
-/// Every command, in presentation order: the most used first.
-pub(crate) static COMMANDS: [&CommandSpec; 61] = [
-    &advisor::ADVISOR,
-    &advisor::OFF,
-    &advisor::MANUAL,
-    &advisor::SETTINGS,
-    &advisor::STATS,
-    &model::MODEL,
-    &effort::EFFORT,
-    &providers::PROVIDERS,
-    &mode::MODE,
-    &mode::PLAN,
-    &role::ROLE,
-    &permissions::PERMISSIONS,
-    &permissions::APPROVE,
-    &setup_sandbox::SETUP_DEFAULT_SANDBOX,
-    &reports::SKILLS,
-    &rename::RENAME,
-    &session::NEW,
-    &leave::ARCHIVE,
-    &leave::DELETE,
-    &resume::RESUME,
-    &fork::FORK,
-    &worktree::WORKTREE,
-    &init::INIT,
-    &session::COMPACT,
-    &compression::COMPRESSION,
-    &recap::RECAP,
-    &review::REVIEW,
-    &side::SIDE,
-    &side::SIDEBAR,
-    &side::CLOSE,
-    &maintenance::MAINTENANCE,
-    &subagents::SUBAGENTS,
-    &tasks::TASKS,
-    &agents::AGENTS,
-    &goal::GOAL,
-    &copy::COPY,
-    &export::EXPORT,
-    &workspace::DIFF,
-    &workspace::MENTION,
-    &reports::STATUS,
-    &context::CONTEXT,
-    &pwd::PWD,
-    &cd::CD,
-    &plugins::PLUGINS,
-    &remote::REMOTE,
-    &mcp::MCP,
-    &hooks::HOOKS,
-    &raw::RAW,
-    &theme::THEME,
-    &statusline::STATUSLINE,
-    &title::TITLE,
-    &tui::TUI,
-    &config::CONFIG,
-    &keymap::KEYMAP,
-    &presets::PRESETS,
-    &memories::MEMORIES,
-    &warnings::WARNINGS,
-    &terminals::PS,
-    &terminals::STOP,
-    &clear::CLEAR,
-    &exit::EXIT,
+pub(crate) mod directory;
+pub(crate) use directory::{choices, settings_pages, Choice};
+type Builtin = (&'static CommandSpec, &'static [&'static PageOverride]);
+const BUILTINS: &[Builtin] = &[
+    (&advisor::ADVISOR, &[]),
+    (&advisor::OFF, &[]),
+    (&advisor::MANUAL, &[]),
+    (&advisor::SETTINGS, &[]),
+    (&advisor::STATS, &[]),
+    (&model::MODEL, &[&model::OVERRIDES_PAGE]),
+    (&effort::EFFORT, &[]),
+    (
+        &providers::PROVIDERS,
+        &[&providers::MODEL_PAGE, &providers::MODEL_SETTING_PAGE],
+    ),
+    (&mode::MODE, &[]),
+    (&mode::PLAN, &[]),
+    (&role::ROLE, &[]),
+    (&permissions::PERMISSIONS, &[]),
+    (&permissions::APPROVE, &[]),
+    (&setup_sandbox::SETUP_DEFAULT_SANDBOX, &[]),
+    (&reports::SKILLS, &[]),
+    (&rename::RENAME, &[]),
+    (&session::NEW, &[]),
+    (&leave::ARCHIVE, &[]),
+    (&leave::DELETE, &[]),
+    (&resume::RESUME, &[]),
+    (&fork::FORK, &[]),
+    (&worktree::WORKTREE, &[]),
+    (&init::INIT, &[]),
+    (&session::COMPACT, &[]),
+    (&compression::COMPRESSION, &[]),
+    (&recap::RECAP, &[]),
+    (&review::REVIEW, &[]),
+    (&side::SIDE, &[]),
+    (&side::SIDEBAR, &[]),
+    (&side::CLOSE, &[]),
+    (&maintenance::MAINTENANCE, &[&maintenance::PAGE]),
+    (&subagents::SUBAGENTS, &[]),
+    (&tasks::TASKS, &[]),
+    (&agents::AGENTS, &[]),
+    (&goal::GOAL, &[]),
+    (&copy::COPY, &[]),
+    (&export::EXPORT, &[]),
+    (&workspace::DIFF, &[]),
+    (&workspace::MENTION, &[]),
+    (&reports::STATUS, &[]),
+    (&context::CONTEXT, &[]),
+    (&pwd::PWD, &[]),
+    (&cd::CD, &[]),
+    (&plugins::PLUGINS, &[&plugins::PAGE]),
+    (&remote::REMOTE, &[]),
+    (&mcp::MCP, &[&mcp::LOGIN_PAGE]),
+    (&hooks::HOOKS, &[&hooks::PAGE]),
+    (&raw::RAW, &[]),
+    (&theme::THEME, &[&theme::PAGE]),
+    (&statusline::STATUSLINE, &[&statusline::PAGE]),
+    (&title::TITLE, &[&title::PAGE]),
+    (&tui::TUI, &[]),
+    (&config::CONFIG, &[]),
+    (&keymap::KEYMAP, &[&keymap::PAGE]),
+    (&presets::PRESETS, &[&presets::PAGE]),
+    (&memories::MEMORIES, &[&memories::PAGE]),
+    (&warnings::WARNINGS, &[]),
+    (&terminals::PS, &[]),
+    (&terminals::STOP, &[]),
+    (&clear::CLEAR, &[]),
+    (&exit::EXIT, &[]),
 ];
 
 pub(crate) struct CommandSpec {
@@ -196,8 +201,9 @@ impl fmt::Debug for CommandSpec {
 
 /// The command named or aliased exactly `name`.
 pub(crate) fn find(name: &str) -> Option<&'static CommandSpec> {
-    COMMANDS
-        .into_iter()
+    BUILTINS
+        .iter()
+        .map(|(command, _)| *command)
         .find(|command| command.names().any(|known| known == name))
 }
 
@@ -206,33 +212,16 @@ pub(crate) fn find(name: &str) -> Option<&'static CommandSpec> {
 /// it keeps the popup open.
 pub(crate) fn has_prefix(name: &str, disabled: &[&str]) -> bool {
     let name = name.to_lowercase();
-    COMMANDS
-        .into_iter()
-        .filter(|command| !disabled.contains(&command.name))
-        .flat_map(CommandSpec::names)
-        .any(|known| {
-            let mut characters = known.chars();
-            name.chars().all(|wanted| characters.any(|c| c == wanted))
+    choices()
+        .iter()
+        .filter(|command| !disabled.contains(&command.name.as_str()))
+        .any(|command| {
+            command.names().any(|known| {
+                let mut characters = known.chars();
+                name.chars().all(|wanted| characters.any(|c| c == wanted))
+            })
         })
 }
-
-/// The settings center's pages that are commands' views, each declared
-/// beside its command.
-pub(crate) static SETTINGS_PAGES: [&PageOverride; 13] = [
-    &theme::PAGE,
-    &statusline::PAGE,
-    &title::PAGE,
-    &keymap::PAGE,
-    &presets::PAGE,
-    &plugins::PAGE,
-    &hooks::PAGE,
-    &memories::PAGE,
-    &providers::MODEL_PAGE,
-    &providers::MODEL_SETTING_PAGE,
-    &model::OVERRIDES_PAGE,
-    &mcp::LOGIN_PAGE,
-    &maintenance::PAGE,
-];
 
 /// Opens the settings center at `target` (a tab, a section, a collection
 /// or a page): what a command that only changes settings does.
@@ -252,7 +241,7 @@ pub(crate) fn send_session_call(app_event_tx: &AppEventSender, call: SessionCall
 /// have only the app's channel: another view in place of the one closed
 /// (a confirmation, a listed entry's actions).
 pub(crate) struct CommandStep {
-    pub(crate) command: &'static CommandSpec,
+    pub(crate) command: String,
     pub(crate) run: Box<dyn FnOnce(&mut CommandContext<'_>) + Send>,
 }
 
@@ -263,7 +252,7 @@ pub(crate) fn send_step(
     run: impl FnOnce(&mut CommandContext<'_>) + Send + 'static,
 ) {
     app_event_tx.send(AppEvent::CommandStep(CommandStep {
-        command,
+        command: command.name.into(),
         run: Box::new(run),
     }));
 }

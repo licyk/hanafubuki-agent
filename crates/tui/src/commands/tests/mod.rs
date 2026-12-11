@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn every_command_is_found_by_its_name_and_its_aliases() {
-    for command in COMMANDS {
+    for &(command, _) in BUILTINS {
         for name in command.names() {
             assert_eq!(find(name), Some(command), "/{name}");
         }
@@ -18,7 +18,11 @@ fn every_command_is_found_by_its_name_and_its_aliases() {
 
 #[test]
 fn names_are_unique_across_commands() {
-    let mut names: Vec<&str> = COMMANDS.into_iter().flat_map(CommandSpec::names).collect();
+    let mut names: Vec<&str> = BUILTINS
+        .iter()
+        .map(|(c, _)| *c)
+        .flat_map(CommandSpec::names)
+        .collect();
     let all = names.len();
     names.sort_unstable();
     names.dedup();
@@ -27,7 +31,11 @@ fn names_are_unique_across_commands() {
 
 #[test]
 fn the_table_keeps_the_presentation_order() {
-    let names: Vec<&str> = COMMANDS.into_iter().map(|command| command.name).collect();
+    let names: Vec<&str> = BUILTINS
+        .iter()
+        .map(|(c, _)| *c)
+        .map(|command| command.name)
+        .collect();
     assert_eq!(
         names,
         [
@@ -98,8 +106,9 @@ fn the_table_keeps_the_presentation_order() {
 
 #[test]
 fn availability_follows_the_spec() {
-    let during_task: Vec<&str> = COMMANDS
-        .into_iter()
+    let during_task: Vec<&str> = BUILTINS
+        .iter()
+        .map(|(c, _)| *c)
         .filter(|command| command.during_task)
         .map(|command| command.name)
         .collect();
@@ -151,8 +160,9 @@ fn availability_follows_the_spec() {
             "exit"
         ]
     );
-    let needs_session: Vec<&str> = COMMANDS
-        .into_iter()
+    let needs_session: Vec<&str> = BUILTINS
+        .iter()
+        .map(|(c, _)| *c)
         .filter(|command| command.needs_session)
         .map(|command| command.name)
         .collect();
@@ -175,8 +185,9 @@ fn availability_follows_the_spec() {
             "context"
         ]
     );
-    let inline_args: Vec<&str> = COMMANDS
-        .into_iter()
+    let inline_args: Vec<&str> = BUILTINS
+        .iter()
+        .map(|(c, _)| *c)
         .filter(|command| command.inline_args)
         .map(|command| command.name)
         .collect();
@@ -232,16 +243,16 @@ mod workspace;
 #[test]
 fn command_spellings_and_settings_pages_keep_their_dispatch_owner() {
     let mut inventory = Vec::new();
-    for command in COMMANDS {
+    for &(command, _) in BUILTINS {
         for spelling in command.names() {
             let text = format!("/{spelling}");
             let ParsedInput::Command(parsed, _) = parse_input(&text) else {
                 panic!("{text} did not parse as a command");
             };
-            assert_eq!(parsed, command);
+            assert_eq!(parsed.name, command.name);
             assert!(has_prefix(spelling, &[]));
         }
-        let pages: Vec<_> = SETTINGS_PAGES
+        let pages: Vec<_> = settings_pages()
             .iter()
             .filter(|page| page.command == command)
             .map(|page| page.id)

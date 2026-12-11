@@ -159,6 +159,47 @@ pub fn run(
     backend: Arc<dyn crate::TuiBackend>,
     options: TuiOptions,
 ) -> Result<Option<TuiExitSession>, String> {
+    run_with_plugins(events, io, backend, options, Vec::new())
+}
+
+pub fn run_with_plugins(
+    events: TuiEvents,
+    io: &hanafubuki_agent_runtime::ContainedRuntime,
+    backend: Arc<dyn crate::TuiBackend>,
+    options: TuiOptions,
+    plugins: Vec<hanafubuki_agent_ui_host::PluginDef>,
+) -> Result<Option<TuiExitSession>, String> {
+    let host = Arc::new(
+        io.block_on(hanafubuki_agent_ui_host::UiHost::start(
+            crate::commands::directory::builtin_plugin(),
+            plugins,
+        ))
+        .map_err(|e| e.to_string())??,
+    );
+    let mut changes = host.subscribe();
+    let _installed = crate::commands::directory::install(host.clone());
+    let sender = events.sender();
+    let watch = io.handle().spawn(async move {
+        while changes.changed().await.is_ok() {
+            sender.send(AppEvent::UiCommandsChanged);
+        }
+    });
+    let result = run_terminal(events, io, backend, options);
+    watch.abort();
+    io.block_on(async move {
+        host.shutdown(std::time::Instant::now() + hanafubuki_agent_host::PLUGIN_STOP_BOUND)
+            .await
+    })
+    .map_err(|e| e.to_string())??;
+    result
+}
+
+fn run_terminal(
+    events: TuiEvents,
+    io: &hanafubuki_agent_runtime::ContainedRuntime,
+    backend: Arc<dyn crate::TuiBackend>,
+    options: TuiOptions,
+) -> Result<Option<TuiExitSession>, String> {
     let mut bridge = AgentBridge::with_backend(
         io.clone(),
         options.model.clone(),
@@ -176,6 +217,7 @@ pub fn run(
     bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
+    bridge.refresh_extensions();
     let mut resumed = None;
     let opened = match resumed_session(&bridge, options.resume)? {
         Some(session_id) => {

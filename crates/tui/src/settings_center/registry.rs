@@ -10,7 +10,7 @@
 
 use hanafubuki_agent_settings_types::SettingsGroup;
 
-use crate::commands::{CommandContext, CommandSpec, SETTINGS_PAGES};
+use crate::commands::{settings_pages, CommandContext, CommandSpec};
 
 /// A page that is a command's views.
 pub(crate) struct PageOverride {
@@ -59,7 +59,7 @@ pub(super) fn page_of_record_field(
     collection: &str,
     field: &str,
 ) -> Option<(&'static PageOverride, &'static str)> {
-    SETTINGS_PAGES
+    settings_pages()
         .into_iter()
         .find_map(|page| match page.attach {
             Attach::RecordField {
@@ -73,33 +73,33 @@ pub(super) fn page_of_record_field(
 
 /// The page of the setting `key`, when it has one.
 pub(super) fn page_of_setting(key: &str) -> Option<&'static PageOverride> {
-    SETTINGS_PAGES
+    settings_pages()
         .into_iter()
         .find(|page| matches!(page.attach, Attach::Setting(attached) if attached == key))
 }
 
 /// The pages that are rows of their own in `group`.
 pub(super) fn row_pages(group: SettingsGroup) -> impl Iterator<Item = &'static PageOverride> {
-    SETTINGS_PAGES.into_iter().filter(
+    settings_pages().into_iter().filter(
         move |page| matches!(page.attach, Attach::Row { group: attached, .. } if attached == group),
     )
 }
 
 /// The pages that are actions of the records of `collection`.
 pub(super) fn record_pages(collection: &str) -> impl Iterator<Item = &'static PageOverride> + '_ {
-    SETTINGS_PAGES.into_iter().filter(move |page| {
+    settings_pages().into_iter().filter(move |page| {
         matches!(page.attach, Attach::Record { collection: attached, .. } if attached == collection)
     })
 }
 
 /// The page that adds a record of `collection`, when it has one.
 pub(super) fn add_page(collection: &str) -> Option<&'static PageOverride> {
-    SETTINGS_PAGES.into_iter().find(|page| {
+    settings_pages().into_iter().find(|page| {
         matches!(page.attach, Attach::Add { collection: attached } if attached == collection)
     })
 }
 
 /// The page `/config` names by `id`.
 pub(super) fn page(id: &str) -> Option<&'static PageOverride> {
-    SETTINGS_PAGES.into_iter().find(|page| page.id == id)
+    settings_pages().into_iter().find(|page| page.id == id)
 }

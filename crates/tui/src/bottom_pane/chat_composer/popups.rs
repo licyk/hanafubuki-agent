@@ -53,17 +53,21 @@ impl ChatComposer {
 
     /// The commands the popup leaves out: those turned off, and those
     /// outside the scope.
-    fn hidden_commands(&self) -> Vec<&'static str> {
-        let mut hidden = self.disabled_commands.clone();
+    fn hidden_commands(&self) -> Vec<String> {
+        let mut hidden = self
+            .disabled_commands
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
         if !self.windows_setup {
-            hidden.push("setup-default-sandbox");
+            hidden.push("setup-default-sandbox".into());
         }
         if let Some(scope) = self.command_scope {
             hidden.extend(
-                commands::COMMANDS
-                    .into_iter()
-                    .map(|command| command.name)
-                    .filter(|name| !scope.contains(name)),
+                commands::choices()
+                    .iter()
+                    .map(|command| command.name.clone())
+                    .filter(|name| !scope.contains(&name.as_str())),
             );
         }
         hidden
@@ -175,13 +179,13 @@ impl ChatComposer {
         };
         let refusal = if self
             .command_scope
-            .is_some_and(|scope| !scope.contains(&command.name))
+            .is_some_and(|scope| !scope.contains(&command.name.as_str()))
         {
             Some(format!(
                 "'/{name}' is unavailable here; Esc returns to the main conversation.",
                 name = command.name
             ))
-        } else if self.command_disabled(command.name) {
+        } else if self.command_disabled(&command.name) {
             Some(format!(
                 "'/{name}' is turned off: it failed earlier in this run.",
                 name = command.name
@@ -260,7 +264,14 @@ impl ChatComposer {
         if name.is_empty() {
             return rest_after_name.is_empty();
         }
-        commands::has_prefix(name, &self.hidden_commands())
+        commands::has_prefix(
+            name,
+            &self
+                .hidden_commands()
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Synchronize `self.command_popup` with the current text in the

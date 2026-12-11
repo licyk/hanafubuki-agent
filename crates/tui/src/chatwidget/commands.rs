@@ -26,6 +26,27 @@ impl ChatWidget {
         self.bottom_pane.mention_usage(recent);
     }
 
+    pub(crate) fn refresh_extension_views(&mut self) {
+        self.bottom_pane.refresh_extension_views();
+    }
+    pub(crate) fn extension_view(&mut self, name: &str, view: crate::report_view::ReportView) {
+        self.bottom_pane.extension_view(name, view);
+    }
+
+    pub(crate) fn dispatch_choice(
+        &mut self,
+        choice: std::sync::Arc<commands::Choice>,
+        args: String,
+    ) {
+        if matches!(choice.target, commands::directory::Target::Builtin) {
+            if let Some(spec) = commands::find(&choice.name) {
+                self.dispatch_command(spec, args);
+            }
+        } else if self.bottom_pane.command_allowed(&choice.name) {
+            self.app_event_tx.send(AppEvent::UiCommand(choice, args));
+        }
+    }
+
     pub(crate) fn dispatch_command(&mut self, command: &'static CommandSpec, args: String) {
         if self.refuses_during_task(command) {
             return;
@@ -101,7 +122,9 @@ impl ChatWidget {
 
     /// A command's next view, which one of its views asked for.
     pub(crate) fn run_command_step(&mut self, step: CommandStep) {
-        self.run_command(step.command, step.run);
+        if let Some(command) = commands::find(&step.command) {
+            self.run_command(command, step.run);
+        }
     }
 
     /// `command`'s view, when it is the one open.

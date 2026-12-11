@@ -361,7 +361,7 @@ impl ChatWidget {
             InputResult::Queued(queued) => {
                 self.queue_user_message(input_queue::Queued::with_kind(queued.message, queued.kind))
             }
-            InputResult::Command(command, args) => self.dispatch_command(command, args),
+            InputResult::Command(command, args) => self.dispatch_choice(command, args),
             InputResult::None => {}
         }
         if question_open {

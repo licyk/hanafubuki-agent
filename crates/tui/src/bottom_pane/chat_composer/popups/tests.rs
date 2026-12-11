@@ -33,8 +33,12 @@ fn type_chars_humanlike(composer: &mut ChatComposer, chars: &[char]) {
     }
 }
 
-fn command(name: &str) -> &'static crate::commands::CommandSpec {
-    commands::find(name).unwrap()
+fn command(name: &str) -> std::sync::Arc<commands::Choice> {
+    commands::choices()
+        .iter()
+        .find(|cmd| cmd.name == name)
+        .unwrap()
+        .clone()
 }
 
 fn enter(composer: &mut ChatComposer) -> InputResult {
@@ -230,7 +234,7 @@ fn slash_popup_model_first_for_mo_logic() {
     match &composer.active_popup {
         ActivePopup::Command(popup) => {
             assert_eq!(
-                popup.selected_item().map(|matched| matched.name),
+                popup.selected_item().map(|matched| matched.name).as_deref(),
                 Some("model")
             )
         }
@@ -262,7 +266,7 @@ fn slash_popup_resume_for_res_logic() {
     match &composer.active_popup {
         ActivePopup::Command(popup) => {
             assert_eq!(
-                popup.selected_item().map(|matched| matched.name),
+                popup.selected_item().map(|matched| matched.name).as_deref(),
                 Some("resume")
             )
         }

@@ -1,0 +1,17 @@
+[package]
+name = "hanafubuki-agent-ui-host"
+description = "Kardia host for trusted terminal UI commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent-host.workspace = true
+hanafubuki-agent-extension-types.workspace = true
+kardia-core.workspace = true
+kardia-macros.workspace = true
+parking_lot.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+log.workspace = true

@@ -55,7 +55,7 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 
 use crate::app_event::{AppEvent, AppEventSender, Op};
-use crate::commands::CommandSpec;
+
 use crate::file_search::FileMatch;
 use crate::key_hint;
 use crate::key_hint::KeyBinding;
@@ -103,7 +103,7 @@ pub(crate) enum InputResult {
     /// The message the person queued (Tab) while a turn runs, and what it is.
     Queued(QueuedMessage),
     /// A command, with the text after its name when it takes any.
-    Command(&'static CommandSpec, String),
+    Command(std::sync::Arc<crate::commands::Choice>, String),
     None,
 }
 

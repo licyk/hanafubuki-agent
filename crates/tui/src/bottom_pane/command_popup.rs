@@ -12,23 +12,24 @@ use super::popup_consts::MAX_POPUP_ROWS;
 use super::scroll_state::ScrollState;
 use super::selection_popup_common::render_rows;
 use super::selection_popup_common::GenericDisplayRow;
-use crate::commands::{CommandSpec, COMMANDS};
+use crate::commands::{choices, Choice};
 use crate::render::Insets;
 use crate::render::RectExt;
+use std::sync::Arc;
 
 /// A row of the popup: a command under one of its names. The unfiltered
 /// list shows each command once, by its name; its aliases show once typed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CommandMatch {
-    pub(crate) command: &'static CommandSpec,
-    pub(crate) name: &'static str,
+    pub(crate) command: Arc<Choice>,
+    pub(crate) name: String,
 }
 
 pub(crate) struct CommandPopup {
     command_filter: String,
     state: ScrollState,
     /// The commands turned off, left out.
-    disabled: Vec<&'static str>,
+    disabled: Vec<String>,
 }
 
 impl CommandPopup {
@@ -39,7 +40,7 @@ impl CommandPopup {
         self.state
             .pointer(mouse, ratatui::crossterm::event::KeyCode::Enter)
     }
-    pub(crate) fn new(disabled: Vec<&'static str>) -> Self {
+    pub(crate) fn new(disabled: Vec<String>) -> Self {
         Self {
             command_filter: String::new(),
             state: ScrollState::new(),
@@ -87,15 +88,22 @@ impl CommandPopup {
     /// Compute exact/prefix matches over the commands' names, paired with
     /// optional highlight indices. Preserves the presentation order.
     fn filtered(&self) -> Vec<(CommandMatch, Option<Vec<usize>>)> {
-        let enabled = COMMANDS
-            .into_iter()
+        let commands = choices();
+        let enabled = commands
+            .iter()
             .filter(|command| !self.disabled.contains(&command.name));
         let filter = self.command_filter.trim();
         if filter.is_empty() {
             return enabled
                 .map(|command| {
-                    let name = command.name;
-                    (CommandMatch { command, name }, None)
+                    let name = command.name.clone();
+                    (
+                        CommandMatch {
+                            command: command.clone(),
+                            name: name.to_string(),
+                        },
+                        None,
+                    )
                 })
                 .collect();
         }
@@ -109,9 +117,21 @@ impl CommandPopup {
                 let display_lower = name.to_lowercase();
                 let indices = Some((0..filter_chars).collect());
                 if display_lower == filter_lower {
-                    exact.push((CommandMatch { command, name }, indices));
+                    exact.push((
+                        CommandMatch {
+                            command: command.clone(),
+                            name: name.to_string(),
+                        },
+                        indices,
+                    ));
                 } else if display_lower.starts_with(&filter_lower) {
-                    prefix.push((CommandMatch { command, name }, indices));
+                    prefix.push((
+                        CommandMatch {
+                            command: command.clone(),
+                            name: name.to_string(),
+                        },
+                        indices,
+                    ));
                 }
             }
         }
@@ -162,7 +182,7 @@ impl CommandPopup {
         let matches = self.filtered_items();
         self.state
             .selected_idx
-            .and_then(|idx| matches.get(idx).copied())
+            .and_then(|idx| matches.get(idx).cloned())
     }
 }
 

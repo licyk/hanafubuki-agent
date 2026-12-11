@@ -5,11 +5,12 @@
 //! none, or a message. The composer reads what is typed with it, and so is
 //! what a preset or `/config` runs.
 
-use super::{find, CommandSpec};
+use super::{choices, Choice};
+use std::sync::Arc;
 
 pub(crate) enum ParsedInput<'a> {
     /// The command, with its arguments (empty when it takes none).
-    Command(&'static CommandSpec, String),
+    Command(Arc<Choice>, String),
     /// `/name` naming no command: not sent.
     Unrecognized(&'a str),
     /// A message, as it is: text that is no command, text after a command
@@ -21,7 +22,11 @@ pub(crate) fn parse_input(text: &str) -> ParsedInput<'_> {
     let Some((name, rest)) = slash_name(text.lines().next().unwrap_or("")) else {
         return ParsedInput::Message;
     };
-    match find(name) {
+    match choices()
+        .iter()
+        .find(|cmd| cmd.names().any(|n| n == name))
+        .cloned()
+    {
         Some(command) if command.inline_args => {
             let args = slash_name(text).map_or("", |(_, args)| args);
             ParsedInput::Command(command, args.trim_end().to_string())

@@ -31,6 +31,14 @@ use crate::streaming::controller::{Consolidation, StreamUpdate};
 
 pub(crate) enum AppEvent {
     Peer(Arc<dyn crate::TuiBackend>, Box<AppEvent>),
+    UiCommandsChanged,
+    ExtensionCatalog(hanafubuki_agent_app_server_protocol::extensions::ActionCatalog),
+    UiCommand(Arc<crate::commands::Choice>, String),
+    ExtensionResult(
+        String,
+        uuid::Uuid,
+        Result<hanafubuki_agent_ui_host::ExtensionReport, String>,
+    ),
     Key(KeyEvent),
     Paste(String),
     /// The pointer, reported while a transcript view captures it.

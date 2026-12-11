@@ -77,7 +77,8 @@ pub use agent_bridge::backend::{
     TurnBackend as TuiTurnBackend,
 };
 pub use interface::{
-    run, TuiClient, TuiEvents, TuiExitSession, TuiLocalDaemon, TuiOptions, TuiResume,
+    run, run_with_plugins, TuiClient, TuiEvents, TuiExitSession, TuiLocalDaemon, TuiOptions,
+    TuiResume,
 };
 pub use update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 pub use update_prompt::{update_prompt, TuiUpdateChoice, TuiUpdatePrompt};

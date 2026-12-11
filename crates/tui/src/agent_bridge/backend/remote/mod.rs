@@ -152,6 +152,17 @@ impl AgentBackend for Remote {
             .is_some_and(|peer| peer.platform == "windows")
     }
 
+    fn extension_catalog(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::extensions::ActionCatalog> {
+        Box::pin(self.service.extension_catalog())
+    }
+    fn invoke_extension(
+        &self,
+        request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,
+    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ExtensionReport> {
+        Box::pin(self.service.invoke_extension(request))
+    }
     fn is_remote(&self) -> bool {
         true
     }
