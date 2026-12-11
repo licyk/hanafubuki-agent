@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent_session_types::{AgentReasoningId, AgentToolCallDisplay};
+use hanafubuki_agent_session_types::{
+    AgentMessageId, AgentMessagePhase, AgentReasoningId, AgentToolCallDisplay,
+};
 
 use super::input_queue::Ending;
 use super::ChatWidget;
@@ -58,6 +60,7 @@ impl ChatWidget {
             TurnUpdate::MessageDelta(id, delta) => self.on_message_delta(id, delta),
             TurnUpdate::AssistantPhase(id, phase, completed) => self.assistant_phase(id,phase,completed),
             TurnUpdate::CompletedAnswer(id, timing) => {
+                self.unphased_message = None;
                 if let Some(turn) = &self.turn_tools {
                     turn.answer(id);
                     turn.set_timing(self.live_turn_timing(timing));
@@ -208,25 +211,48 @@ impl ChatWidget {
 
     fn assistant_phase(
         &mut self,
-        id: hanafubuki_agent_session_types::AgentMessageId,
-        phase: Option<hanafubuki_agent_session_types::AgentMessagePhase>,
+        id: AgentMessageId,
+        phase: Option<AgentMessagePhase>,
         completed: bool,
     ) {
-        let is_final =
-            phase == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer);
-
-        let turn = self.turn_details();
-        if is_final {
-            turn.answer(id);
-            turn.set_timing(self.live_turn_timing(Default::default()));
+        match phase {
+            Some(AgentMessagePhase::FinalAnswer) => {
+                self.unphased_message = None;
+                self.begin_final_answer(id);
+            }
+            Some(AgentMessagePhase::Commentary)
+                if !completed
+                    || self
+                        .turn_tools
+                        .as_ref()
+                        .is_some_and(|turn| turn.is_answer(id))
+                    || self.unphased_message == Some(id) =>
+            {
+                self.reopen_turn_work();
+            }
+            None if !completed => {
+                self.reopen_turn_work();
+                self.unphased_message = Some(id);
+            }
+            _ => {}
         }
-        if !completed && !is_final {
-            self.pending_final = false;
-            turn.reopen();
-        }
-        self.pending_final |= is_final;
         if completed && self.assistant_message == Some(id) {
             self.finish_message();
+        }
+    }
+
+    pub(super) fn begin_final_answer(&mut self, id: AgentMessageId) {
+        let turn = self.turn_details();
+        turn.answer(id);
+        turn.set_timing(self.live_turn_timing(Default::default()));
+        self.pending_final = true;
+    }
+
+    fn reopen_turn_work(&mut self) {
+        self.pending_final = false;
+        self.unphased_message = None;
+        if self.turn_tools.as_ref().is_some_and(|turn| turn.reopen()) {
+            self.request_redraw();
         }
     }
 
@@ -266,11 +292,11 @@ impl ChatWidget {
         self.turn_tools.as_ref().filter(|turn| {
             self.preferences.collapse_turn_details
                 && (self.is_task_running() || self.pending_final)
-                && !turn.active()
+                && (self.unphased_message.is_some() || !turn.active())
         })
     }
 
-    fn finish_turn_tools(&mut self) {
+    pub(super) fn finish_turn_tools(&mut self) {
         if self.running_tools.is_empty()
             && !self.executing_tools.iter().any(|(_, cell)| {
                 cell.cell()
@@ -286,11 +312,13 @@ impl ChatWidget {
             if let Some(summary) = self.turn_tools.as_ref().and_then(|turn| turn.finish()) {
                 self.add_to_history(summary);
             }
+            self.request_redraw();
         }
     }
     pub(super) fn on_task_started(&mut self) {
         self.completed_plan = None;
         self.pending_final = false;
+        self.unphased_message = None;
         self.turn_tools = None;
         self.assistant_message = None;
         self.welcome.dismiss();
@@ -307,6 +335,7 @@ impl ChatWidget {
     }
 
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
+        self.reopen_turn_work();
         self.restore_working_status();
         let turn = self.turn_details();
         turn.add();
@@ -354,6 +383,7 @@ impl ChatWidget {
         if preview.files.is_empty() {
             return;
         }
+        self.reopen_turn_work();
         self.turn_details();
         let cell = LiveCell::new(history_cell::PatchPreviewCell::new(
             call_id.clone(),
@@ -397,9 +427,8 @@ impl ChatWidget {
             call = call.typed_by_user();
         }
         if !user_shell {
+            self.reopen_turn_work();
             let turn = self.turn_details();
-            self.pending_final = false;
-            turn.reopen();
             turn.add();
             call.turn = Some(turn);
         }
@@ -531,11 +560,8 @@ impl ChatWidget {
     }
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
-        if !matches!(end, TurnEnd::Completed) {
-            self.pending_final = false;
-            if let Some(turn) = &self.turn_tools {
-                turn.reopen()
-            }
+        if !matches!(end, TurnEnd::Completed) || self.unphased_message.is_some() {
+            self.reopen_turn_work();
         }
         self.finish_message();
         self.finish_patch_preview();

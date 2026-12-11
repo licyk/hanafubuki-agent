@@ -22,10 +22,16 @@ impl ChatWidget {
         id: hanafubuki_agent_session_types::AgentMessageId,
         delta: String,
     ) {
+        if delta.is_empty() {
+            return;
+        }
         // A sampling step can stream several messages before it commits any of them.
         if self.assistant_message != Some(id) {
             self.finish_message();
             self.assistant_message = Some(id);
+            if self.unphased_message == Some(id) {
+                self.begin_final_answer(id);
+            }
         }
         self.restore_working_status();
         if self.stream_controller.is_none() {

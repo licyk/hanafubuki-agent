@@ -89,6 +89,8 @@ pub(crate) struct ChatWidget {
         std::cell::RefCell<std::collections::HashMap<(u64, u64), Arc<history_cell::TurnTools>>>,
     completed_plan: Option<hanafubuki_agent_session_types::AgentMessageId>,
     pending_final: bool,
+    /// A provider without phase labels may still follow this message with more work.
+    unphased_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
     assistant_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
     running_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     executing_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
@@ -183,6 +185,7 @@ impl ChatWidget {
             replay_turns: Default::default(),
             completed_plan: None,
             pending_final: false,
+            unphased_message: None,
             assistant_message: None,
             running_tools: Vec::new(),
             executing_tools: Vec::new(),
@@ -253,7 +256,12 @@ impl ChatWidget {
                 delay
             });
         }
-        self.bottom_pane.tick_active_view()
+        let changed = self.bottom_pane.tick_active_view();
+        // A local answer can clear the last blocker while the provider is silent.
+        if self.pending_final {
+            self.finish_turn_tools();
+        }
+        changed
     }
 
     /// Records where the footer's counts are, for a test of what a click on

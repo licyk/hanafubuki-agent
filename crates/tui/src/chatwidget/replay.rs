@@ -37,6 +37,7 @@ impl ChatWidget {
         }
         self.completed_plan = None;
         self.pending_final = false;
+        self.unphased_message = None;
         self.replay_turns.borrow_mut().clear();
         self.turn_tools = None;
         self.assistant_message = None;

@@ -81,8 +81,13 @@ impl TurnTools {
     pub(crate) fn mount(&self) {
         self.state.write().mounted = true;
     }
-    pub(crate) fn reopen(&self) {
-        self.state.write().final_answer = false
+    pub(crate) fn is_answer(&self, id: AgentMessageId) -> bool {
+        self.state.read().answer == Some(id)
+    }
+    pub(crate) fn reopen(&self) -> bool {
+        let mut state = self.state.write();
+        state.answer = None;
+        std::mem::take(&mut state.final_answer)
     }
     pub(crate) fn finish(self: &Arc<Self>) -> Option<TurnToolsSummary> {
         self.state.write().final_answer = true;

@@ -282,16 +282,14 @@ fn many_finished_commands_fold_during_the_final_answer_and_the_arrow_toggles() {
             h.pump_until_screen_shows(&format!("Ran echo item-{n}"));
         }
         let answer = AgentMessageId::new(13);
-        h.app
-            .chat_widget
-            .handle_turn_update(TurnUpdate::AssistantPhase(
-                answer,
-                Some(AgentMessagePhase::FinalAnswer),
-                false,
-            ));
-        h.app
-            .chat_widget
-            .handle_turn_update(TurnUpdate::MessageDelta(answer, "Final result.".into()));
+        let phase = (mode == TranscriptMode::Owned).then_some(AgentMessagePhase::FinalAnswer);
+        h.turn_update(TurnUpdate::AssistantPhase(answer, phase, false));
+        if phase.is_some() {
+            h.pump_until_screen_shows("▸ Worked for");
+        } else {
+            assert!(!h.screen().contains("▸ Worked for"));
+        }
+        h.turn_update(TurnUpdate::MessageDelta(answer, "Final result.".into()));
         let folded = h.pump_until_screen_shows("▸ Worked for");
         assert!(!folded.contains("Ran echo"), "{folded}");
         h.click_on("▸ Worked for");
@@ -356,6 +354,7 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
             call_id: "original".into(),
             display: display("run-tests", None),
         });
+        let answer = AgentMessageId::new(2);
         // An unrelated terminal finishes first, then two polls yield and the last one collects session 38.
         for (i, (id, exit)) in [(12, Some(0)), (38, None), (38, None), (38, Some(code))]
             .into_iter()
@@ -379,6 +378,11 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
                 display: display("", exit),
             });
             if let Some(code) = exit {
+                if id == 38 {
+                    h.turn_update(TurnUpdate::AssistantPhase(answer, None, false));
+                    h.turn_update(TurnUpdate::MessageDelta(answer, "Finished polling.".into()));
+                    assert!(!h.screen().contains("▸ Worked for"));
+                }
                 let origin = if id == 38 { "original" } else { "unrelated" };
                 let event = serde_json::from_value(serde_json::json!({
                     "sessionId": session, "generation": 1, "sequence": i + 1,
@@ -418,9 +422,7 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
                 "{transcript}"
             );
         }
-        let answer = AgentMessageId::new(1);
-        h.turn_update(TurnUpdate::MessageDelta(answer, "Finished polling.".into()));
-        h.turn_update(TurnUpdate::CompletedAnswer(answer, Default::default()));
+        h.pump_until_screen_shows("▸ Worked for");
         h.unfold_tools();
         h.click_on("Ran commands");
         let screen = h.pump_until_screen_shows("run-tests");
