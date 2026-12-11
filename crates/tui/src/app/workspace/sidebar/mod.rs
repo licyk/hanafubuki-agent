@@ -165,6 +165,7 @@ impl Sidebar {
         &mut self,
         layout: &PaneLayout,
         buf: &mut Buffer,
+        hover_targets: &mut Vec<Rect>,
     ) -> Option<crate::sidebar_files::ImagePlacement> {
         self.paint_restore(layout.restore, buf);
         let strip = layout.strip?;
@@ -179,7 +180,7 @@ impl Sidebar {
         }
         let image = match (&self.page, layout.panel) {
             (Some(Page::Document(path)), Some(body)) => {
-                self.files.paint(path, body, buf, None, true)
+                self.files.paint(path, body, buf, None, true, hover_targets)
             }
             (Some(Page::Chooser), Some(_)) => {
                 self.chooser.paint(

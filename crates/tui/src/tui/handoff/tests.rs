@@ -53,7 +53,7 @@ fn scrollback_gives_the_terminal_back_as_the_shell_left_it_and_takes_it_again() 
     let mut tui = started();
     tui.set_inline_mouse_capture(true).unwrap();
     draw(&mut tui, "composer");
-    assert_pointer(&tui, MouseProtocolMode::PressRelease);
+    assert_pointer(&tui, MouseProtocolMode::AnyMotion);
 
     let released = tui.release();
     assert_released(&tui);
@@ -62,7 +62,7 @@ fn scrollback_gives_the_terminal_back_as_the_shell_left_it_and_takes_it_again() 
     let screen_now = screen(&tui);
     assert!(!screen_now.alternate_screen());
     assert!(screen_now.bracketed_paste());
-    assert_pointer(&tui, MouseProtocolMode::PressRelease);
+    assert_pointer(&tui, MouseProtocolMode::AnyMotion);
     assert!(tui.captures_inline_mouse());
     // The viewport was cleared: the next frame draws it whole.
     assert_eq!(screen_now.contents_between(5, 0, 5, 30).trim(), "");

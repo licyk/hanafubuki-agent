@@ -24,6 +24,7 @@ pub(crate) struct TailEntry {
     pub(crate) rows: usize,
     /// It has a control that shows or hides its details.
     pub(crate) control: bool,
+    pub(crate) has_web_links: bool,
 }
 
 impl TranscriptView {
@@ -49,6 +50,7 @@ impl TranscriptView {
             .map(|layout| TailEntry {
                 rows: layout.row_count(),
                 control: layout.disclosure,
+                has_web_links: layout.has_web_links,
             })
             .collect()
     }

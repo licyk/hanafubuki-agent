@@ -313,7 +313,7 @@ impl TranscriptView {
         if plain && self.toggle_disclosure_at(cells, event.column, event.row) {
             return Some(ViewAction::Changed);
         }
-        self.disclosure.focused = None;
+        self.clear_activity_focus();
         let visible = self
             .visible
             .get(usize::from(event.row.checked_sub(self.area.y)?))?;

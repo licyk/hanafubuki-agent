@@ -57,20 +57,32 @@ fn cell_content_layout(
     width: u16,
     mode: HistoryRenderMode,
     presentation: CellPresentation,
+    members: &std::collections::HashSet<String>,
 ) -> TextLayout {
     if presentation.disclosure {
-        activity_layout(
-            ActivityTranscriptLines {
-                activity: if presentation.expanded {
+        let group = (presentation.expanded && !presentation.detailed)
+            .then(|| cell.open_tool_group(width, members))
+            .flatten();
+        let (activity, headers) = match group {
+            Some(group) => (group.lines, group.headers),
+            None => (
+                if presentation.expanded {
                     cell.expanded_lines(width)
                 } else {
                     cell.compact_lines(width)
                 },
+                Vec::new(),
+            ),
+        };
+        activity_layout(
+            ActivityTranscriptLines {
+                activity,
                 disclosure: cell.activity_disclosure(width),
             },
             width,
             presentation.expanded,
         )
+        .with_member_headers(headers)
     } else {
         TextLayout::linked(
             transcript_entry_lines(
@@ -206,7 +218,13 @@ impl TranscriptView {
             && !cell.is_stream_continuation()
             && !prompt_padding;
         Some(self.cache.get(cell, width, presentation, || {
-            cell_content_layout(cell.as_ref(), width, mode, presentation)
+            cell_content_layout(
+                cell.as_ref(),
+                width,
+                mode,
+                presentation,
+                &self.disclosure.members,
+            )
         }))
     }
 }

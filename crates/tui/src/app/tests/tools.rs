@@ -425,10 +425,88 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
         h.pump_until_screen_shows("▸ Worked for");
         h.unfold_tools();
         h.click_on("Ran commands");
-        let screen = h.pump_until_screen_shows("run-tests");
+        h.pump_until_screen_shows("▸ Ran run-tests");
+        h.click_on("▸ Ran run-tests");
+        let screen = h.pump_until_screen_shows("▾ Ran run-tests");
         assert!(
             screen.contains(if code == 0 { "✓" } else { "exit 7" }),
             "{screen}"
+        );
+    }
+}
+
+#[test]
+fn hovering_and_opening_a_group_leaves_each_member_independently_collapsible() {
+    use crate::app_event::AppEvent;
+    use crate::history_cell::{new_tool_call, LiveCell};
+    use hanafubuki_agent::AgentToolDisplay;
+    use ratatui::crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+    use ratatui::style::Modifier;
+
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let mut h = Harness::streaming(mode);
+        let read = |name: &str| {
+            let mut cell = new_tool_call(name.into(), "read_file".into(), Some(name.into()))
+                .with_grouping(true);
+            cell.finish(
+                name,
+                AgentToolDisplay::FileRead {
+                    path: name.into(),
+                    start_line: Some(1),
+                    text: format!("body-of-{name}"),
+                    truncated: false,
+                },
+            );
+            cell
+        };
+        let mut group = read("one");
+        group.join(read("two"));
+        h.send(AppEvent::InsertLiveEntry(LiveCell::new(group)));
+        let (row, x) = h.find("Explored");
+        let before = h.tui.terminal.previous_buffer()[(x, row)].style();
+        let mouse = |column| {
+            AppEvent::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                row,
+                column,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        h.send(mouse(x));
+        assert_ne!(h.tui.terminal.previous_buffer()[(x, row)].style(), before);
+        h.send(mouse(super::WIDTH - 1));
+        assert_eq!(h.tui.terminal.previous_buffer()[(x, row)].style(), before);
+
+        h.click_on("Explored");
+        let shown = h.screen();
+        assert!(
+            shown.contains("▸ Read one") && shown.contains("▸ Read two"),
+            "{shown}"
+        );
+        assert!(!shown.contains("body-of-"), "{shown}");
+        let (row, _) = h.find("Explored");
+        assert!(
+            (0..super::WIDTH).all(|col| !h.tui.terminal.previous_buffer()[(col, row)]
+                .modifier
+                .contains(Modifier::UNDERLINED))
+        );
+
+        h.click_on("▸ Read two");
+        let shown = h.screen();
+        assert!(
+            shown.contains("body-of-two") && !shown.contains("body-of-one"),
+            "{shown}"
+        );
+        h.click_on("Explored");
+        h.click_on("Explored");
+        assert!(!h.screen().contains("body-of-"));
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Enter);
+        h.app.draw(&mut h.tui).unwrap();
+        let shown = h.screen();
+        assert!(
+            shown.contains("body-of-one") && !shown.contains("body-of-two"),
+            "{shown}"
         );
     }
 }

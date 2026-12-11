@@ -175,3 +175,46 @@ fn the_transcript_overlay_shows_the_links() {
     harness.key(KeyCode::Esc);
     preferences::set_web_link_display(WebLinkDisplay::WithDestination);
 }
+
+#[test]
+fn hovering_either_column_of_a_wide_link_highlights_its_label() {
+    use crate::history_cell::AgentMarkdownCell;
+    use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
+
+    for mode in PRESENTATIONS {
+        let mut h = Harness::streaming(mode);
+        let answer = AgentMarkdownCell::new(
+            "See [文档](https://example.com/docs) now.".into(),
+            "/project".into(),
+        );
+        h.send(AppEvent::InsertHistoryCell(Box::new(answer)));
+        if mode == TranscriptMode::Terminal {
+            assert!(h.tui.captures_inline_mouse());
+        }
+        let (row, x) = h.find("文档");
+        let styles = |h: &Harness| {
+            [x - 1, x, x + 2].map(|col| h.tui.terminal.previous_buffer()[(col, row)].style())
+        };
+        let before = styles(&h);
+        let move_to = |column| {
+            AppEvent::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        h.send(move_to(x + 1));
+        let after = styles(&h);
+        assert_eq!(before[0], after[0]);
+        assert_ne!(before[1], after[1]);
+        assert_ne!(before[2], after[2]);
+        let cell = &h.tui.terminal.previous_buffer()[(x, row)];
+        assert_eq!(
+            crate::terminal_hyperlinks::osc8_parts(cell.symbol()),
+            Some(("https://example.com/docs", "文"))
+        );
+        h.send(move_to(x - 1));
+        assert_eq!(before, styles(&h));
+    }
+}

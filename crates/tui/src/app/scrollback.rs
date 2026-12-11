@@ -18,7 +18,7 @@
 //!
 //! During a turn the viewport does not get shorter, so the terminal is not
 //! cleared for a shorter one: a collapsed entry leaves blank rows. The mouse
-//! is taken while the tail shows a control (`tui.scrollbackMouse`), and let
+//! is taken while the tail shows a control or web link (`tui.scrollbackMouse`), and let
 //! go at the first turn of the wheel until the next key or entry, so the
 //! terminal's own scrolling works from the second.
 
@@ -340,7 +340,10 @@ impl App {
         let capture = self.tail_mouse.setting == AgentScrollbackMouse::Tail
             && (!self.chat_widget.no_modal_or_popup_active()
                 || (!self.tail_mouse.released
-                    && (restore || entries.iter().any(|entry| entry.control))));
+                    && (restore
+                        || entries
+                            .iter()
+                            .any(|entry| entry.control || entry.has_web_links))));
         let _ = tui.set_inline_mouse_capture(capture);
         let cells = self.tail.cells();
         let view = &mut self.transcript_view;
@@ -362,6 +365,9 @@ impl App {
             };
             let chat_area = Rect::new(area.x, tail_area.bottom(), area.width, chat_height);
             view.render_tail(tail_area, frame.buffer_mut(), cells);
+            if capture && chat_widget.no_modal_or_popup_active() {
+                view.collect_hover_targets(&mut frame.hover_targets, false);
+            }
             chat_widget.render(chat_area, frame.buffer_mut());
             chat_widget.render_welcome(
                 Rect::new(

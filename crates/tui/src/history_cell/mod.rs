@@ -71,6 +71,12 @@ pub(crate) enum ActivityDisclosure {
     OutputLines(usize),
 }
 
+/// An open group and the logical lines that toggle individual calls.
+pub(crate) struct ToolGroupLines {
+    pub(crate) lines: Vec<Line<'static>>,
+    pub(crate) headers: Vec<(usize, String)>,
+}
+
 /// A new activity id, `{prefix}{n}`, for an entry without an identity of
 /// its own: disclosure lasts a run and is never persisted.
 fn next_activity_id(prefix: &str) -> String {
@@ -157,6 +163,14 @@ pub(crate) trait HistoryCell: std::fmt::Debug + Send + Sync + Any {
     /// An activity's details, revealed in the compact presentation.
     fn expanded_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.transcript_lines(width)
+    }
+
+    fn open_tool_group(
+        &self,
+        _width: u16,
+        _expanded: &std::collections::HashSet<String>,
+    ) -> Option<ToolGroupLines> {
+        None
     }
 
     /// Stable identities of the activities the cell shows, which keep a

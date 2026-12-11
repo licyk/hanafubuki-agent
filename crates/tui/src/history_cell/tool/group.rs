@@ -177,6 +177,23 @@ pub(super) fn lines(
     width: u16,
     extent: Extent,
 ) -> Vec<Line<'static>> {
+    let body = if extent.expanded {
+        calls
+            .iter()
+            .flat_map(|call| expanded_call(call, extent))
+            .collect()
+    } else {
+        rows(group, calls, extent)
+    };
+    group_frame(group, calls, body, width)
+}
+
+fn group_frame(
+    group: ToolGroup,
+    calls: &[parking_lot::RwLockReadGuard<'_, ToolCall>],
+    body: Vec<Line<'static>>,
+    width: u16,
+) -> Vec<Line<'static>> {
     let running = calls.iter().find(|call| call.is_running());
     let failed = calls.iter().filter(|call| failed(call)).count();
     let mut title = vec![group.title(running.is_some(), calls.len()).bold()];
@@ -186,14 +203,6 @@ pub(super) fn lines(
     let bullet = match running {
         Some(call) => call.bullet(false),
         None => calls[0].bullet(failed > 0),
-    };
-    let body = if extent.expanded {
-        calls
-            .iter()
-            .flat_map(|call| expanded_call(call, extent))
-            .collect()
-    } else {
-        rows(group, calls, extent)
     };
     frame(bullet, title, None, body, width)
 }
@@ -365,6 +374,55 @@ fn expanded_call(call: &ToolCall, extent: Extent) -> Vec<Line<'static>> {
 }
 
 impl super::ToolCallCell {
+    pub(super) fn group_members(
+        &self,
+        width: u16,
+        expanded: &std::collections::HashSet<String>,
+    ) -> Option<super::super::ToolGroupLines> {
+        let group = self.group()?;
+        if !self.compact && self.calls.len() == 1 {
+            return None;
+        }
+        let calls: Vec<_> = self.calls.iter().map(|call| call.read()).collect();
+        let mut lines = if self.compact {
+            vec![super::super::turn_tools::disclosure_line(
+                summary(group, &calls),
+                width,
+                true,
+                4,
+            )]
+        } else {
+            group_frame(group, &calls, Vec::new(), width)
+        };
+        let mut headers = Vec::new();
+        let indent = 4.min(width.saturating_sub(1));
+        let inner = width.saturating_sub(indent).max(1);
+        let padding = " ".repeat(usize::from(indent));
+        for call in &calls {
+            let open = expanded.contains(&call.member_id);
+            let mut view = call.view(Extent::new(inner, open));
+            if open || view.hidden.is_some() || call.name == super::EXEC_COMMAND {
+                headers.push((lines.len(), call.member_id.clone()));
+                let arrow = if open { "▾ " } else { "▸ " };
+                view.title.insert(0, arrow.dim());
+            }
+            let contents = if open { view.details } else { view.preview };
+            let rows = frame(
+                call.bullet(view.failed),
+                view.title,
+                call.clock(),
+                contents,
+                inner,
+            );
+            lines.extend(prefix_lines(
+                rows,
+                padding.clone().into(),
+                padding.clone().into(),
+            ));
+        }
+        Some(super::super::ToolGroupLines { lines, headers })
+    }
+
     pub(super) fn lines(&self, width: u16, extent: Extent) -> Vec<Line<'static>> {
         if let Some(plan) = self.plan() {
             return if extent.raw {

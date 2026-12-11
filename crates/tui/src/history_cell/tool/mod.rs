@@ -76,6 +76,7 @@ pub(crate) struct ToolCallCell {
 
 #[derive(Debug)]
 struct ToolCall {
+    member_id: String,
     group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     call_id: String,
     name: String,
@@ -110,6 +111,7 @@ pub(crate) fn new_tool_call(
         turn: None,
         calls: vec![std::sync::Arc::new(parking_lot::RwLock::new(ToolCall {
             group: None,
+            member_id: super::next_activity_id("member:"),
             revision: 0,
             call_id,
             name,
@@ -279,6 +281,14 @@ impl ToolCallCell {
 }
 
 impl HistoryCell for ToolCallCell {
+    fn open_tool_group(
+        &self,
+        width: u16,
+        expanded: &std::collections::HashSet<String>,
+    ) -> Option<super::ToolGroupLines> {
+        self.group_members(width, expanded)
+    }
+
     fn content_revision(&self) -> u64 {
         self.revision()
     }

@@ -282,7 +282,7 @@ impl TranscriptView {
         self.select_mode = None;
         self.release_live_reading();
         self.unseen_activity = false;
-        self.disclosure.focused = None;
+        self.clear_activity_focus();
     }
 
     pub(crate) fn scroll(&mut self, cells: &[Arc<dyn HistoryCell>], rows: isize) {

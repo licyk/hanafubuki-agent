@@ -37,8 +37,10 @@ pub(crate) struct TextLayout {
     width: u16,
     pub(super) separated: bool,
     pub(super) disclosure: bool,
+    pub(super) has_web_links: bool,
     leading_blank_hidden: bool,
     disclosure_control: Option<DisclosureControl>,
+    pub(super) member_headers: std::collections::BTreeMap<usize, String>,
 }
 
 struct DisclosureControl {
@@ -73,6 +75,7 @@ impl TextLayout {
     /// disclosure control.
     pub(super) fn rewrap(&self, width: u16) -> Self {
         let mut layout = Self::from_lines(self.lines.clone(), width);
+        layout.member_headers.clone_from(&self.member_headers);
         if let Some(control) = &self.disclosure_control {
             layout =
                 layout.with_disclosure_control_at(control.label.clone(), control.source_offset);
@@ -88,6 +91,37 @@ impl TextLayout {
         } else {
             layout
         }
+    }
+
+    pub(super) fn with_member_headers(mut self, headers: Vec<(usize, String)>) -> Self {
+        let mut headers = headers.into_iter().peekable();
+        let mut offset = 0;
+        for (index, line) in self.lines.iter().enumerate() {
+            if headers.peek().is_none() {
+                break;
+            }
+            if let Some((_, id)) = headers.next_if(|(line, _)| *line == index) {
+                self.member_headers.insert(offset, id);
+            }
+            offset += line
+                .line
+                .spans
+                .iter()
+                .map(|span| span.content.len())
+                .sum::<usize>()
+                + 1;
+        }
+        self
+    }
+
+    pub(super) fn member_header(&self, row: usize) -> Option<&str> {
+        let row = self.rows.get(row)?;
+        if row.source.is_empty() {
+            return None;
+        }
+        self.member_headers
+            .get(&row.source.start)
+            .map(String::as_str)
     }
 
     pub(super) fn with_header_disclosure(mut self) -> Self {
@@ -208,6 +242,44 @@ impl TextLayout {
 
     pub(super) fn disclosure_row(&self) -> Option<usize> {
         self.disclosure_control.as_ref().map(|control| control.row)
+    }
+
+    pub(super) fn file_link_columns(&self, row: usize) -> impl Iterator<Item = Range<u16>> + '_ {
+        self.rows.get(row).into_iter().flat_map(|row| {
+            row.hyperlinks
+                .iter()
+                .filter(|link| {
+                    !crate::terminal_hyperlinks::is_terminal_destination(&link.destination)
+                })
+                .map(|link| {
+                    (row.first_column + link.columns.start) as u16
+                        ..(row.first_column + link.columns.end) as u16
+                })
+        })
+    }
+
+    pub(super) fn text_columns(&self, row: usize) -> Range<u16> {
+        let Some(row) = self.rows.get(row) else {
+            return 0..0;
+        };
+        let indent: usize = row
+            .line
+            .spans
+            .iter()
+            .flat_map(|s| s.content.chars())
+            .take_while(|c| *c == ' ')
+            .count();
+        let trailing = row
+            .line
+            .spans
+            .iter()
+            .rev()
+            .flat_map(|s| s.content.chars().rev())
+            .take_while(|c| *c == ' ')
+            .count();
+        let end = (row.first_column + row.line.width().saturating_sub(trailing))
+            .min(usize::from(self.width));
+        (row.first_column + indent).min(end) as u16..end as u16
     }
 
     pub(super) fn disclosure_columns(&self) -> Range<u16> {
@@ -397,7 +469,12 @@ impl TextLayout {
         let width = width.max(1);
         let mut text = String::new();
         let mut rows = Vec::new();
+        let mut has_web_links = false;
         for (index, line) in lines.iter().enumerate() {
+            has_web_links |= line
+                .hyperlinks
+                .iter()
+                .any(|link| crate::terminal_hyperlinks::is_terminal_destination(&link.destination));
             if index > 0 {
                 text.push('\n');
             }
@@ -415,8 +492,10 @@ impl TextLayout {
             width,
             separated: false,
             disclosure: false,
+            has_web_links,
             leading_blank_hidden: false,
             disclosure_control: None,
+            member_headers: Default::default(),
         }
     }
 }

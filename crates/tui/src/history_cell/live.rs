@@ -98,6 +98,14 @@ impl<C: HistoryCell> HistoryCell for LiveCell<C> {
         self.cell().retained_hyperlink_lines(width, detailed)
     }
 
+    fn open_tool_group(
+        &self,
+        width: u16,
+        expanded: &std::collections::HashSet<String>,
+    ) -> Option<super::ToolGroupLines> {
+        self.cell().open_tool_group(width, expanded)
+    }
+
     fn activity_ids(&self) -> Vec<String> {
         self.cell().activity_ids()
     }

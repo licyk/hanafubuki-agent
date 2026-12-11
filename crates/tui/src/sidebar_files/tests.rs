@@ -29,7 +29,7 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
     let mut doc = reader(&path, source.into(), None);
     let area = Rect::new(2, 3, 48, 6);
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     let row = buf
         .content
         .chunks(usize::from(area.width))
@@ -66,7 +66,7 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
     }));
     let area = Rect::new(0, 0, 24, 4);
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     let top = buf.content[..24]
         .iter()
         .map(|cell| cell.symbol())
@@ -74,7 +74,7 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
     assert!(top.contains("line 20"), "{top}");
     doc.go_to(None);
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     assert!(painted_rows(&buf).starts_with(" Sibling"));
 }
 
@@ -88,7 +88,7 @@ async fn image_content_is_recognised_by_bytes_and_fits_the_panel_after_resize() 
     let mut doc = reader(Path::new("no-extension"), png.into_inner(), None);
     for area in [Rect::new(3, 2, 30, 8), Rect::new(7, 1, 14, 4)] {
         let mut buf = Buffer::empty(area);
-        let native = doc.paint(area, &mut buf, None, false);
+        let native = doc.paint(area, &mut buf, None, false, &mut Vec::new());
         let label = buf.content[..area.width as usize]
             .iter()
             .map(|c| c.symbol())
@@ -136,7 +136,7 @@ async fn source_reader_matches_sidebar_margins_gutter_scroll_arrows_and_search_c
     );
     let area = Rect::new(3, 2, 54, 8);
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     let source = painted_rows(&buf);
     let target_x = area.x + 1 + 3;
     assert_eq!(
@@ -150,7 +150,7 @@ async fn source_reader_matches_sidebar_margins_gutter_scroll_arrows_and_search_c
     doc.key(KeyEvent::from(KeyCode::Char('/')));
     doc.paste("value");
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     let caret = doc.cursor.expect("active search has a terminal cursor");
     assert_eq!(caret.x, area.x + 1 + 6 + 5);
     assert_eq!(caret.y, area.bottom() - 2);
@@ -175,7 +175,7 @@ async fn markdown_loading_errors_and_image_footer_use_the_reader_body() {
     let area = Rect::new(0, 0, 38, 12);
     let paint = |doc: &mut Document| {
         let mut buf = Buffer::empty(area);
-        doc.paint(area, &mut buf, None, false);
+        doc.paint(area, &mut buf, None, false, &mut Vec::new());
         painted_rows(&buf)
     };
     let opening = paint(&mut doc);
@@ -186,11 +186,15 @@ async fn markdown_loading_errors_and_image_footer_use_the_reader_body() {
         path.into(),
         DocumentContent::Text("Read [the manual](manual.md) first.".into()),
     )));
-    let markdown = paint(&mut doc);
+    let mut buf = Buffer::empty(area);
+    let mut links = Vec::new();
+    doc.paint(area, &mut buf, None, false, &mut links);
+    assert_eq!(links, [Rect::new(6, 0, 10, 1)]);
+    let markdown = painted_rows(&buf);
     assert!(!markdown.contains("manual.md"));
     doc.key(KeyEvent::from(KeyCode::Tab));
     let mut buf = Buffer::empty(area);
-    doc.paint(area, &mut buf, None, false);
+    doc.paint(area, &mut buf, None, false, &mut Vec::new());
     assert!(buf[(6, 0)]
         .modifier
         .contains(ratatui::style::Modifier::REVERSED));

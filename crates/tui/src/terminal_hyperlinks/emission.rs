@@ -18,7 +18,7 @@ use crate::wrapping::display_width;
 
 pub(crate) const OSC8_CLOSE: &str = "\x1b]8;;\x07";
 
-fn is_terminal_destination(destination: &str) -> bool {
+pub(crate) fn is_terminal_destination(destination: &str) -> bool {
     destination.starts_with("https://") || destination.starts_with("http://")
 }
 

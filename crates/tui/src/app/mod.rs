@@ -664,6 +664,9 @@ impl App {
             if let Some(position) = overlay.render(area, frame.buffer_mut()) {
                 frame.set_cursor_position(position);
             }
+            if let Overlay::Transcript(transcript) = overlay {
+                transcript.collect_hover_targets(&mut frame.hover_targets);
+            }
         })?;
         if ticking {
             self.schedule_frame(Instant::now() + VIEW_TICK);

@@ -15,6 +15,9 @@ impl App {
         use ratatui::crossterm::event::{
             KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind,
         };
+        if tui.observe_hover(mouse) {
+            self.schedule_frame(std::time::Instant::now());
+        }
         if let Some(picker) = self.resume_picker.as_mut() {
             if let Some(code) = picker.pointer_key(mouse) {
                 self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));

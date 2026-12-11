@@ -47,6 +47,7 @@ use ratatui::style::Modifier;
 
 #[derive(Debug, Hash)]
 pub struct Frame<'a> {
+    pub(crate) hover_targets: Vec<Rect>,
     pub(crate) sidebar_image: Option<ImagePlacement>,
     /// Where should the cursor be after drawing this frame?
     ///
@@ -153,6 +154,7 @@ where
     /// Get a Frame object which provides a consistent view into the terminal state for rendering.
     pub fn get_frame(&mut self) -> Frame<'_> {
         Frame {
+            hover_targets: Vec::new(),
             cursor_position: None,
             sidebar_image: None,
             viewport_area: self.viewport_area,

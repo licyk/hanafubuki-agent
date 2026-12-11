@@ -236,6 +236,10 @@ impl TranscriptOverlay {
         Some(ViewAction::Changed)
     }
 
+    pub(crate) fn collect_hover_targets(&self, targets: &mut Vec<Rect>) {
+        self.view.collect_hover_targets(targets, false);
+    }
+
     pub(crate) fn handle_mouse(&mut self, event: MouseEvent) -> Option<ViewAction> {
         self.view.handle_mouse(event, &self.cells)
     }

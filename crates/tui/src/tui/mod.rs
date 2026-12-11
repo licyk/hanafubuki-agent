@@ -13,6 +13,7 @@
 
 mod alternate_screen;
 mod handoff;
+mod hover;
 mod input;
 
 use std::io::{self, stdout, Result, Stdout, Write};
@@ -117,6 +118,7 @@ pub(crate) fn enhanced_keys_supported() -> bool {
 /// to be written above it. Tests draw it on a vt100 screen.
 pub(crate) struct Tui<B: Backend<Error = io::Error> + Write = CrosstermBackend<Stdout>> {
     pub(crate) terminal: CustomTerminal<B>,
+    hover: hover::Hover,
     pending_history_lines: Vec<HyperlinkLine>,
     /// Every line written into the scrollback since it was last cleared.
     #[cfg(test)]
@@ -136,6 +138,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     pub(crate) fn new(terminal: CustomTerminal<B>) -> Self {
         Self {
             terminal,
+            hover: Default::default(),
             pending_history_lines: Vec::new(),
             #[cfg(test)]
             written_history_lines: Vec::new(),
@@ -162,6 +165,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     pub(crate) fn enter_alt_screen(&mut self, capture_mouse: bool) -> Result<()> {
         // The alternate screen sets the mouse its own way, and leaving it
         // turns it off.
+        self.hover = Default::default();
         self.inline_mouse_capture = false;
         self.alt_mouse_capture = capture_mouse;
         let entered = ALTERNATE_SCREEN.enter(self.terminal.backend_mut(), capture_mouse);
@@ -176,6 +180,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
 
     /// Leaves the alternate screen and restores the inline viewport.
     pub(crate) fn leave_alt_screen(&mut self) -> Result<()> {
+        self.hover = Default::default();
         self.terminal.clear_sidebar_image()?;
         let left = ALTERNATE_SCREEN.leave(self.terminal.backend_mut());
         if let Some(saved) = self.alt_saved_viewport.take() {
@@ -188,6 +193,9 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     /// off.
     pub(crate) fn set_mouse_capture(&mut self, capture: bool) -> Result<()> {
         if self.alt_saved_viewport.is_some() {
+            if !capture {
+                self.hover = Default::default();
+            }
             self.alt_mouse_capture = capture;
         }
         if !ALTERNATE_SCREEN.is_active() || ALTERNATE_SCREEN.is_capturing_mouse() == capture {
@@ -202,10 +210,13 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         if self.alt_saved_viewport.is_some() || self.inline_mouse_capture == capture {
             return Ok(());
         }
+        if !capture {
+            self.hover = Default::default();
+        }
         self.inline_mouse_capture = capture;
         let backend = self.terminal.backend_mut();
         if capture {
-            ALTERNATE_SCREEN.capture_clicks(backend)
+            ALTERNATE_SCREEN.capture_pointer(backend)
         } else {
             ALTERNATE_SCREEN.disable_mouse(backend)
         }
@@ -283,7 +294,11 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
             }
 
             terminal.draw(|frame| {
+                std::mem::swap(&mut frame.hover_targets, &mut self.hover.targets);
+                frame.hover_targets.clear();
                 draw_fn(frame);
+                std::mem::swap(&mut frame.hover_targets, &mut self.hover.targets);
+                self.hover.paint(frame.buffer_mut());
             })
         })();
         execute!(self.terminal.backend_mut(), EndSynchronizedUpdate)?;

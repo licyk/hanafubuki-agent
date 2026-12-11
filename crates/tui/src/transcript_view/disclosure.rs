@@ -28,15 +28,19 @@ const PAGE_ACTIVITIES: usize = 5;
 #[derive(Default)]
 pub(super) struct Disclosure {
     pub(super) expanded: HashSet<String>,
+    pub(super) members: HashSet<String>,
+    focused_member: Option<String>,
     pub(super) focused: Option<Vec<String>>,
     /// A press on a header, which toggles its entry when released there.
     pressed_header: Option<HeaderPress>,
 }
 
+#[derive(PartialEq)]
 struct HeaderPress {
     column: u16,
     row: u16,
     activity_ids: Arc<[String]>,
+    member: Option<String>,
 }
 
 impl Disclosure {
@@ -91,8 +95,39 @@ impl TranscriptView {
         self.disclosure.focused.is_some() && !self.detailed && self.mode == HistoryRenderMode::Rich
     }
 
+    pub(crate) fn collect_hover_targets(&self, targets: &mut Vec<Rect>, file_links: bool) {
+        if self.is_select_mode() {
+            return;
+        }
+        for (y, visible) in (self.area.y..self.area.bottom()).zip(&self.visible) {
+            let layout = &visible.layout;
+            let row = visible.row;
+            let mut add = |columns: std::ops::Range<u16>| {
+                if !columns.is_empty() {
+                    targets.push(Rect::new(
+                        self.area.x + columns.start,
+                        y,
+                        columns.end - columns.start,
+                        1,
+                    ));
+                }
+            };
+            if file_links {
+                layout.file_link_columns(row).for_each(&mut add);
+            }
+            if layout.disclosure {
+                if layout.disclosure_row() == Some(row) {
+                    add(layout.disclosure_columns());
+                } else if layout.header_row() == Some(row) || layout.member_header(row).is_some() {
+                    add(layout.text_columns(row));
+                }
+            }
+        }
+    }
+
     pub(crate) fn clear_activity_focus(&mut self) {
         self.disclosure.focused = None;
+        self.disclosure.focused_member = None;
     }
 
     pub(super) fn tool_hidden(&self, cell: &dyn HistoryCell) -> bool {
@@ -140,23 +175,26 @@ impl TranscriptView {
         if !focused || !layout.disclosure {
             return;
         }
-        if layout.disclosure_row() == Some(row) {
-            let columns = layout.disclosure_columns();
-            buf.set_style(
-                Rect::new(
-                    area.x + columns.start,
-                    area.y,
-                    columns.end - columns.start,
-                    1,
-                ),
-                Style::default()
-                    .fg(accent_color())
-                    .bold()
-                    .remove_modifier(Modifier::DIM),
-            );
-        } else if layout.header_row() == Some(row) {
-            buf.set_style(area, Style::default().underlined());
-        }
+        let style = Style::default().bold().remove_modifier(Modifier::DIM);
+        let (columns, style) = match &self.disclosure.focused_member {
+            Some(member) if layout.member_header(row) == Some(member.as_str()) => {
+                (layout.text_columns(row), style.fg(accent_color()))
+            }
+            None if layout.disclosure_row() == Some(row) => {
+                (layout.disclosure_columns(), style.fg(accent_color()))
+            }
+            None if layout.header_row() == Some(row) => (layout.text_columns(row), style),
+            _ => return,
+        };
+        buf.set_style(
+            Rect::new(
+                area.x + columns.start,
+                area.y,
+                columns.end - columns.start,
+                1,
+            ),
+            style,
+        );
     }
 
     /// Toggles the activity whose control row is under the pointer;
@@ -193,13 +231,7 @@ impl TranscriptView {
     /// A left press that toggled no control: on the header row of an
     /// entry with a control, it is kept until the release.
     pub(super) fn press_header_at(&mut self, column: u16, row: u16) {
-        self.disclosure.pressed_header =
-            self.header_ids_at(column, row)
-                .map(|activity_ids| HeaderPress {
-                    column,
-                    row,
-                    activity_ids,
-                });
+        self.disclosure.pressed_header = self.header_at(column, row);
     }
 
     /// A left release: toggles the entry whose header was pressed on the
@@ -213,17 +245,19 @@ impl TranscriptView {
         let Some(press) = self.disclosure.pressed_header.take() else {
             return false;
         };
-        let same_header = (press.column, press.row) == (column, row)
-            && self
-                .header_ids_at(column, row)
-                .is_some_and(|ids| ids == press.activity_ids);
-        let Some(index) = same_header
-            .then(|| self.canonical_activity_index(cells, &press.activity_ids))
-            .flatten()
-        else {
+        if self.header_at(column, row).as_ref() != Some(&press) {
+            return false;
+        }
+        let Some(index) = self.canonical_activity_index(cells, &press.activity_ids) else {
             return false;
         };
-        self.toggle_activity(cells, index);
+        if let Some(id) = press.member {
+            self.disclosure.focused = Some(press.activity_ids.to_vec());
+            self.toggle_member(cells, index, &id);
+            self.disclosure.focused_member = Some(id);
+        } else {
+            self.toggle_activity(cells, index);
+        }
         true
     }
 
@@ -233,7 +267,7 @@ impl TranscriptView {
 
     /// The activities of the entry whose header row, with a control, is at
     /// the cell.
-    fn header_ids_at(&self, column: u16, row: u16) -> Option<Arc<[String]>> {
+    fn header_at(&self, column: u16, row: u16) -> Option<HeaderPress> {
         if self.detailed || self.mode != HistoryRenderMode::Rich {
             return None;
         }
@@ -244,8 +278,15 @@ impl TranscriptView {
             return None;
         }
         let visible = self.visible.get(usize::from(row - self.area.y))?;
-        (visible.layout.disclosure && visible.layout.header_row() == Some(visible.row))
-            .then(|| Arc::clone(&visible.activity_ids))
+        let member = visible.layout.member_header(visible.row);
+        (visible.layout.disclosure
+            && (member.is_some() || visible.layout.header_row() == Some(visible.row)))
+        .then(|| HeaderPress {
+            column,
+            row,
+            activity_ids: Arc::clone(&visible.activity_ids),
+            member: member.map(str::to_owned),
+        })
     }
 
     pub(super) fn handle_disclosure_key(
@@ -258,7 +299,7 @@ impl TranscriptView {
         }
         if keymap::matches(Action::FocusActivity, &key) {
             if self.is_activity_focused() {
-                self.disclosure.focused = None;
+                self.clear_activity_focus();
             } else {
                 self.focus_latest_activity(cells);
             }
@@ -270,17 +311,20 @@ impl TranscriptView {
             .as_ref()
             .and_then(|ids| self.canonical_activity_index(cells, ids));
         let Some(focused) = focused else {
-            self.disclosure.focused = None;
+            self.clear_activity_focus();
             return None;
         };
         let Some(action) = ListAction::for_key(key) else {
             // Typing goes back to the composer: activity navigation never
             // edits text.
-            self.disclosure.focused = None;
+            self.clear_activity_focus();
             return None;
         };
+        if self.navigate_member(cells, focused, action) {
+            return Some(ViewAction::Changed);
+        }
         match action {
-            ListAction::Cancel => self.disclosure.focused = None,
+            ListAction::Cancel => self.clear_activity_focus(),
             ListAction::Accept => self.toggle_activity(cells, focused),
             ListAction::MoveLeft | ListAction::MoveRight => {
                 let ids = self.activity_ids(cells, focused);
@@ -387,9 +431,81 @@ impl TranscriptView {
                 && row.activity_ids.iter().any(|id| ids.contains(id))
                 && row.layout.header_row() == Some(row.row)
         });
+        self.disclosure.focused_member = None;
         self.disclosure.focused = Some(ids);
         if !header_visible {
             self.jump_to_entry(cells, index);
+        }
+        true
+    }
+
+    fn toggle_member(&mut self, cells: &[Arc<dyn HistoryCell>], index: usize, id: &str) {
+        let anchor = self.disclosure_anchor(cells, |_| false, index);
+        self.end_selection(cells);
+        self.release_live_reading();
+        if !self.disclosure.members.remove(id) {
+            self.disclosure.members.insert(id.to_owned());
+        }
+        self.position = Position::Reading(anchor);
+        self.cache.clear();
+    }
+
+    fn navigate_member(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        index: usize,
+        action: ListAction,
+    ) -> bool {
+        if let Some(id) = self.disclosure.focused_member.clone() {
+            let expanded = self.disclosure.members.contains(&id);
+            match action {
+                ListAction::Accept | ListAction::MoveRight | ListAction::MoveLeft => {
+                    if action == ListAction::Accept || expanded != (action == ListAction::MoveRight)
+                    {
+                        self.toggle_member(cells, index, &id);
+                    } else if action == ListAction::MoveLeft {
+                        self.focus_activity(cells, index);
+                    }
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if !matches!(action, ListAction::MoveUp | ListAction::MoveDown) {
+            return false;
+        }
+        let Some(layout) = self.current_layout(cells, index) else {
+            return false;
+        };
+        let current = self.disclosure.focused_member.as_ref().and_then(|id| {
+            layout
+                .member_headers
+                .iter()
+                .find(|(_, member)| *member == id)
+                .map(|(offset, _)| *offset)
+        });
+        let next = match (action, current) {
+            (ListAction::MoveDown, Some(at)) => layout.member_headers.range(at + 1..).next(),
+            (ListAction::MoveDown, None) => layout.member_headers.first_key_value(),
+            (ListAction::MoveUp, Some(at)) => layout.member_headers.range(..at).next_back(),
+            _ => return false,
+        };
+        let Some((&offset, id)) = next else {
+            if action == ListAction::MoveUp && current.is_some() {
+                return self.focus_activity(cells, index);
+            }
+            return false;
+        };
+        self.disclosure.focused_member = Some(id.clone());
+        if !self
+            .visible
+            .iter()
+            .any(|r| r.index == index && r.layout.member_header(r.row) == Some(id))
+        {
+            self.jump_to_entry(cells, index);
+            if let Position::Reading(anchor) = &mut self.position {
+                anchor.offset = offset;
+            }
         }
         true
     }
@@ -411,10 +527,16 @@ impl TranscriptView {
             self.release_live_reading();
         }
         if matched || self.disclosure.is_expanded(&ids) {
+            if let Some(layout) = self.current_layout(cells, index) {
+                for member in layout.member_headers.values() {
+                    self.disclosure.members.remove(member);
+                }
+            }
             self.disclosure.expanded.retain(|id| !ids.contains(id));
         } else {
             self.disclosure.expanded.extend(ids.iter().cloned());
         }
+        self.disclosure.focused_member = None;
         self.disclosure.focused = Some(ids);
         self.position = Position::Reading(anchor);
         self.cache.clear();

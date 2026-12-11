@@ -282,9 +282,10 @@ impl SidebarFiles {
         buf: &mut Buffer,
         resize_hint: Option<&str>,
         animations: bool,
+        hover_targets: &mut Vec<Rect>,
     ) -> Option<ImagePlacement> {
         self.doc_mut(path)?
-            .paint(area, buf, resize_hint, animations)
+            .paint(area, buf, resize_hint, animations, hover_targets)
     }
     pub(crate) fn key(
         &mut self,

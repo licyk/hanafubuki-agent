@@ -155,7 +155,7 @@ impl TranscriptView {
             return;
         }
         self.search.mode = SearchMode::Editing;
-        self.disclosure.focused = None;
+        self.clear_activity_focus();
         self.search.saved_position = saved_position;
         self.search.saved_snapshot = saved_snapshot;
         self.search.saved_detailed = self.detailed;

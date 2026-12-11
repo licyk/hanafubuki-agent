@@ -276,6 +276,7 @@ impl Document {
         buf: &mut Buffer,
         resize_hint: Option<&str>,
         animations: bool,
+        hover_targets: &mut Vec<Rect>,
     ) -> Option<ImagePlacement> {
         self.cursor = None;
         let body = area.inner(Margin::new(1, 0));
@@ -369,6 +370,9 @@ impl Document {
                     target.filter(|_| !active),
                     self.link.as_ref(),
                 );
+                if !self.reader.has_active_interaction() {
+                    self.reader.collect_hover_targets(hover_targets, true);
+                }
                 self.reader
                     .paint_document_scroll_indicators(content, buf, cells);
                 if height > 0 {

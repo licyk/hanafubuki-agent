@@ -20,7 +20,7 @@
 //! composer primes editing an earlier message, which takes the keys while
 //! it browses (`backtrack`). With a second conversation open, the screen
 //! is shared by panes (`workspace`), each painted as above. Codex's
-//! composer selection, turn tips, link hover and keymap are not ported.
+//! composer selection, turn tips and keymap are not ported.
 
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -171,7 +171,7 @@ impl App {
         let mut footer_rows = 0;
         let mut center_toggle = Rect::default();
         tui.draw(u16::MAX, |frame| {
-            let buf = frame.buffer_mut();
+            let buf = &mut *frame.buffer;
             let painted = paint_pane(
                 buf,
                 layout.focused,
@@ -201,7 +201,14 @@ impl App {
                 }
             }
             super::workspace::paint_chrome(buf, &layout, dragging);
-            let sidebar_image = sidebar.paint(&layout, buf);
+            if chat_widget.no_modal_or_popup_active()
+                && !dragging
+                && layout.hud.is_none()
+                && !layout.focused.is_empty()
+            {
+                view.collect_hover_targets(&mut frame.hover_targets, true);
+            }
+            let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
             if let Some(center) = center.filter(|_| !center_area.is_empty()) {
                 center.render(center_area, buf, super::workspace::now_millis());
                 for y in center_divider.y..center_divider.bottom() {

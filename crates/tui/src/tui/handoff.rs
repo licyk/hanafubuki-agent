@@ -45,6 +45,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         if alt_screen.is_some() {
             let _ = self.leave_alt_screen();
         }
+        self.hover = Default::default();
         let inline_mouse = std::mem::take(&mut self.inline_mouse_capture);
         let backend = self.terminal.backend_mut();
         // Off whatever the shared record of the pointer says.
