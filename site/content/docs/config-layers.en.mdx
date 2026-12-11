@@ -74,7 +74,7 @@ hanafubuki-agent -c memory.enabled=true -c 'disabledPlugins=["titles"]'
 hanafubuki-agent -c logLevel=debug exec "…"
 ```
 
-- The key is a dotted path, such as `memory.enabled` or `network.proxy`, split at each `.`; quoting is not supported.
+- The key is a dotted path, such as `memory.enabled` or `network.proxyMode`, split at each `.`; quoting is not supported.
 - The value is TOML (`true`, `7`, `"full_access"`, `["a", "b"]`). One that is not valid TOML is taken as a string, its surrounding quotes removed, so `-c logLevel=debug` needs none.
 - A missing `=` or an empty key exits with code 2.
 - A key it does not know (`profiles.*`, `projects.*`, and the keys of `providers.toml` and `mcp.toml` among them) is not an error: it is logged and ignored.
@@ -112,7 +112,8 @@ The user's file:
 logLevel = "info"
 
 [network]
-proxy = "http://127.0.0.1:7890"
+proxyMode = "manual"
+proxyUrl = "http://127.0.0.1:7890"
 
 [profiles.review]
 permissionMode = "auto_review"
@@ -136,3 +137,5 @@ Started in `/home/me/src/my-project/crates/core` as `hanafubuki-agent -p review 
 ## What the Agent writes [#writes]
 
 Ordinary global setting writes and `config set` edit the user's `config.toml`. The settings center also supports explicit targets: **Profiles** edits the selected profile table, and **Configuration layers** can edit the user file or a trusted current project's file. Its source action shows the destination and precedence before editing. Writes preserve comments and unknown keys; they do not copy effective values from higher layers into another layer implicitly. A higher layer may still shadow what was saved.
+
+Each layer reads the legacy `network.proxy` key as a mode and, for a URL, a manual address. Explicit new keys in that layer win. Editing a proxy setting replaces the legacy key in the edited layer and preserves the other layers.

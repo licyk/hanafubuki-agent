@@ -26,7 +26,7 @@ Agent 本身不读取 `RUST_LOG` 或 `NO_COLOR`：日志级别由 `logLevel` 和
 
 - 为了不让命令等待分页器或输出控制字符，固定设置 `CODEX_CI=1`、`NO_COLOR=1`、`TERM=dumb`、`LANG`、`LC_CTYPE`、`LC_ALL` 为 `C.UTF-8`、`COLORTERM` 为空，以及 `PAGER`、`GIT_PAGER`、`GH_PAGER` 为 `cat`。
 - 为了让 Python 写出 UTF-8（Windows 上也是）：`PYTHONUTF8=1` 和 `PYTHONIOENCODING=utf-8`。其他 Shell 的输出如何保持 UTF-8，见[工具](/docs/tools#commands)。
-- 命令显式指定的环境变量覆盖继承值和非交互默认值。宿主最后施加的覆盖层（包括由 `network.proxy` 决定的代理变量）优先级最高。
+- 命令显式指定的环境变量覆盖继承值和非交互默认值。宿主最后施加的覆盖层（包括由 `network.proxyMode` 决定的代理变量）优先级最高。
 - 对于 [Windows 上的 POSIX Shell](/docs/tools#commands)（Git for Windows 或 MSYS2 的 bash），加上它像 POSIX Shell 一样运行所需的变量：把 Shell 所在目录（`usr\bin`，`ls` 等 MSYS 程序所在的目录）放在 `PATH` 的最前面，因为非登录 Shell 原样使用得到的 `PATH`；`CHERE_INVOKING=1`，否则 MSYS2 的登录 Shell 会切换到 `$HOME`；`MSYS2_PATH_TYPE=inherit`，否则 MSYS2 的登录 Shell 只保留 Windows `PATH` 中的系统目录（Git for Windows 默认保留全部）；以及 Agent 本身运行在 MSYS2 或 Git Bash 的 Shell 中时，它的 `MSYSTEM`。命令已有的变量保持不变。
 
 默认策略下，启动 Agent 前设置的代理、`HOME`、API 令牌等环境变量会传给命令。无法表示为 UTF-8 的变量名或值会被省略。Agent 启动后再修改启动 Shell 的环境，不会改变 Agent 已有的环境。
@@ -74,16 +74,16 @@ Unix 优先选择 `SHELL` 指定且支持的 Shell（`bash`、`zsh`、`sh` 或 `
 
 本地 stdio MCP 继承基础环境，不使用 Shell 策略：Unix 保留 `HOME`、`LOGNAME`、`PATH`、`SHELL`、`USER`、`__CF_USER_TEXT_ENCODING`、`LANG`、`LC_ALL`、`TERM`、`TMPDIR` 和 `TZ`，Windows 保留平台核心变量。通过 `transport.environmentVariables` 指定额外继承的名称。`publicEnvironment` 和解析后的 `credentialEnvironment` 覆盖继承值，宿主代理覆盖优先级最高。常用证书变量（`SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`、`CURL_CA_BUNDLE`、`NODE_EXTRA_CA_CERTS`、`GIT_SSL_CAINFO`、`CARGO_HTTP_CAINFO`、`PIP_CERT`、`BUNDLE_SSL_CA_CERT` 及 npm 的 `cafile` 变量）也会继承，相对路径在切换到服务器工作目录前解析。旧格式插件的 `env_vars` 对应同一继承名单。
 
-使用 `network.proxy = "system"` 时，请在名单中列出 MCP 需要的代理变量；基础 MCP 环境不包含它们。修改代理会在新覆盖层下重新启动已启用的服务器。
+使用 `network.proxyMode = "system"` 时，请在名单中列出 MCP 需要的代理变量；基础 MCP 环境不包含它们。修改代理会在新覆盖层下重新启动已启用的服务器。
 
 ## 代理变量 [#proxy]
 
-`network.proxy` 决定 Agent 为它启动的进程设置哪些代理变量：
+`network.proxyMode` 决定 Agent 为它启动的进程设置哪些代理变量：
 
-| `network.proxy`    | 命令、终端和 stdio MCP 服务器得到的变量                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `"system"`（默认） | 保留继承的代理变量以及命令或 MCP 显式指定的环境变量                                       |
-| 一个代理 URL       | `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY` 为这个 URL，`NO_PROXY=localhost,127.0.0.1,::1` |
-| `"disabled"`       | 去掉 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`，`NO_PROXY=localhost,127.0.0.1,::1`       |
+| `network.proxyMode` | 命令、终端和 stdio MCP 服务器得到的变量                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `"system"`（默认）  | 保留继承值及命令或 MCP 显式配置，用桌面设置补充缺少的路由                                 |
+| `"manual"`          | `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY` 为这个 URL，`NO_PROXY=localhost,127.0.0.1,::1` |
+| `"disabled"`        | 去掉 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`，`NO_PROXY=localhost,127.0.0.1,::1`       |
 
 每个变量名都同时处理大写和小写（`https_proxy`、`no_proxy` 等），Windows 除外，因为 Windows 的变量名不区分大小写。修改只影响之后启动的进程。详见[网络与日志](/docs/network-logging)。

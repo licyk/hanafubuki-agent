@@ -152,7 +152,7 @@ hanafubuki-agent config set webSearchProvider searxng
 - A fetch returns up to 50,000 bytes of text by default, and can continue page by page. It follows at most 5 redirects, 20 seconds each fetch.
 - A fetch refuses private and loopback addresses and URLs with credentials.
 - With `webFetchUseJinaReader = true`, a direct fetch that fails (refused, timed out, empty, an unsupported type) is retried through `https://r.jina.ai/`, which sends the URL to Jina.
-- The web tools use `network.proxy`; see [Network and logging](/docs/network-logging#proxy-scope).
+- The web tools use `network.proxyMode`; see [Network and logging](/docs/network-logging#proxy-scope).
 
 ## Goals [#goals]
 

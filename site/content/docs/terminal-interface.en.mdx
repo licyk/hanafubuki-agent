@@ -1080,6 +1080,8 @@ A preset is an input kept in a slot from 0 to 9 (`tui.presets."N"`), with an opt
 
 ## Settings [#config]
 
+Open `/config network` to choose the proxy mode with the mouse or keyboard. The manual address stays saved across mode changes. With a remote connection, the selection is saved and applied on the server.
+
 In `/config compaction`, **Summary prompt** accepts multiline text. Paste a prompt or press Shift+Enter for a new line, then Enter to save. **Summary prompt file** accepts a path; see [Compaction](/docs/configuration#compaction) for precedence.
 
 For a tool list, open **Choose a tool…**, type to filter, and press Enter. **+ Type an item manually** accepts an exact name or a role pattern. Role restrictions, Advisor history filters and compression protection use model tool names. Web settings offer the web tools. MCP filters and per-tool rules offer the selected server’s original names, including filtered tools from its connected listing and names already configured. Choose a tool and then its exposure or approval, or enter its concurrency limit. Enter on an existing rule changes its value, `e` edits the full entry and `d` removes it. PreToolUse and PostToolUse hook matchers also offer tool selection and manual expressions.
@@ -1165,7 +1167,7 @@ When the release an earlier check found is newer than this version, the next lau
 - Two windows started at once may both ask. When both choose Update now, the second finds the executable updated and says so (`… is already 0.3.0 (another process updated it).`).
 - On Windows the launch also removes the executables earlier updates set aside (`hanafubuki-agent.exe.NUMBER.outdated`) that no program runs any more, whether the check is on or not.
 
-What the check sends: one HTTPS request, `GET https://api.github.com/repos/licyk/hanafubuki-agent/releases/latest`, with `Accept: application/vnd.github+json` and `User-Agent: hanafubuki-agent/VERSION` (this copy's version), through [`network.proxy`](/docs/network-logging#proxy-scope). No token, cookie or identifier is sent (not even `GITHUB_TOKEN`), and nothing of your configuration, sessions or projects; GitHub sees the request's address and the version, as it would a download. A failure is logged at `debug` as its kind alone.
+What the check sends: one HTTPS request, `GET https://api.github.com/repos/licyk/hanafubuki-agent/releases/latest`, with `Accept: application/vnd.github+json` and `User-Agent: hanafubuki-agent/VERSION` (this copy's version), through [`network.proxyMode`](/docs/network-logging#proxy-scope). No token, cookie or identifier is sent (not even `GITHUB_TOKEN`), and nothing of your configuration, sessions or projects; GitHub sees the request's address and the version, as it would a download. A failure is logged at `debug` as its kind alone.
 
 Turn it off with `tui.checkForUpdates = false` ([Configuration reference](/docs/config-reference#tui)) or by setting `HANAFUBUKI_AGENT_NO_UPDATE_CHECK` to any non-empty value ([Environment](/docs/environment#read)): then no automatic request is sent and neither the cached notice nor the prompt is shown. Either applies at the next launch. An explicit **Check for updates** or `update --check` still runs; checking in Settings can show the result in the current header, but does not turn automatic checking back on.
 

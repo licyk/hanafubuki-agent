@@ -227,7 +227,7 @@ Updated to 0.3.0. The next start of hanafubuki-agent runs it; running ones keep 
 
 `update` 不启动 Agent，也不获取数据目录的锁，所以可以在 Agent 运行时使用。正在运行的 Agent 保持原来的版本直到重启，下次启动运行新版本；在此期间，它们的沙箱命令会启动该路径上的可执行文件，也就是新版本（[内部实现](/docs/internals#self-update)）。
 
-发送的内容：`GET https://api.github.com/repos/licyk/hanafubuki-agent/releases/latest`，带 `Accept: application/vnd.github+json`、`User-Agent: hanafubuki-agent/VERSION`，设置了 `GITHUB_TOKEN` 时还带上 `Authorization: Bearer` 和它的值（[环境变量](/docs/environment#read)）；然后从 GitHub 回答中给出的地址下载归档（GitHub 会把它重定向到下载主机），不带令牌。每个请求和每次重定向都是 HTTPS。两者都经过 `network.proxy`；配置无法读取时只给出警告，并使用系统代理。调试构建只会在 `HANAFUBUKI_AGENT_TEST_RELEASE_URL` 查询发布。
+发送的内容：`GET https://api.github.com/repos/licyk/hanafubuki-agent/releases/latest`，带 `Accept: application/vnd.github+json`、`User-Agent: hanafubuki-agent/VERSION`，设置了 `GITHUB_TOKEN` 时还带上 `Authorization: Bearer` 和它的值（[环境变量](/docs/environment#read)）；然后从 GitHub 回答中给出的地址下载归档（GitHub 会把它重定向到下载主机），不带令牌。每个请求和每次重定向都是 HTTPS。两者都经过 `network.proxyMode`；配置无法读取时只给出警告，并使用系统代理。调试构建只会在 `HANAFUBUKI_AGENT_TEST_RELEASE_URL` 查询发布。
 
 更新成功或没有可安装的版本时以 0 退出，无法更新时以 1 退出（[退出码](/docs/exit-codes)）。另见[更新](/docs/installation#updating)。
 

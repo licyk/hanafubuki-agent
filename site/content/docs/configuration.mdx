@@ -43,7 +43,8 @@ hanafubuki-agent config get memory      # 一个表
 hanafubuki-agent config set logLevel debug
 hanafubuki-agent config set memory.enabled true
 hanafubuki-agent config set sandboxMode read-only
-hanafubuki-agent config set network.proxy http://127.0.0.1:7890
+hanafubuki-agent config set network.proxyUrl http://127.0.0.1:7890
+hanafubuki-agent config set network.proxyMode manual
 hanafubuki-agent config set tui.alternateScreen never
 hanafubuki-agent config set profiles.review.permissionMode auto_review
 hanafubuki-agent config set "projects.'$PWD'.trustLevel" trusted
@@ -203,7 +204,8 @@ networkAccess = true
 enabled = true
 
 [network]
-proxy = "http://127.0.0.1:7890"
+proxyMode = "manual"
+proxyUrl = "http://127.0.0.1:7890"
 
 [tui]
 fullscreenTranscript = true

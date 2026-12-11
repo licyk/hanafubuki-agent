@@ -27,7 +27,7 @@ icon: LifeBuoy
 ## 不会修复的内容 [#not-repaired]
 
 - **项目配置**（`.hanafubuki-agent/config.toml`）从不修复或改写，其中无法使用的值只记录到日志并跳过。
-- 用户 `config.toml` 中无效的 `logLevel` 和 `network.proxy` 不会被改写，只记录到日志，并使用默认值。
+- 用户 `config.toml` 中无效的 `logLevel` 和 `network.proxyMode` 不会被改写，只记录到日志，并使用默认值。
 - 修复后，Agent 会把全部设置的键写入 `config.toml`，原有的注释和它不认识的键会保留。
 
 ## 只读到重启 [#read-only]

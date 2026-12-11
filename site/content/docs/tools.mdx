@@ -154,7 +154,7 @@ hanafubuki-agent config set webSearchProvider searxng
 - 抓取默认返回最多 50,000 字节的正文，可以分页继续读取。最多跟随 5 次重定向，单次 20 秒。
 - 抓取拒绝私有地址、本机地址和带凭据的 URL。
 - `webFetchUseJinaReader = true` 时，直接抓取失败（被拒绝、超时、内容为空、类型不支持等）后改用 `https://r.jina.ai/` 读取。这会把 URL 发送给 Jina。
-- 网页工具使用 `network.proxy`，见[网络与日志](/docs/network-logging#proxy-scope)。
+- 网页工具使用 `network.proxyMode`，见[网络与日志](/docs/network-logging#proxy-scope)。
 
 ## 目标 [#goals]
 

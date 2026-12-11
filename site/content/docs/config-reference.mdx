@@ -141,9 +141,10 @@ icon: ListTree
 
 ### 网络 [#network]
 
-| 键              | 类型和取值                                                                                                    | 默认值     | 含义                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| `network.proxy` | `"system"`、`"disabled"`，或代理 URL（`http`、`https`、`socks4`、`socks4a`、`socks5`、`socks5h`，可以带凭据） | `"system"` | 模型 Provider、网页工具、MCP、models.dev 的下载和 Agent 启动的进程使用的代理，见[网络与日志](/docs/network-logging) |
+| 键                  | 类型和取值                     | 默认值     | 含义                                                                                                                        |
+| ------------------- | ------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `network.proxyMode` | `system`、`manual`、`disabled` | `"system"` | 为 Agent 的网络请求及子进程选择代理模式。                                                                                   |
+| `network.proxyUrl`  | 可选代理 URL                   | 未设置     | 保存的手动代理地址。支持 HTTP、HTTPS、SOCKS4、SOCKS4a、SOCKS5 和 SOCKS5h，可带凭据。见[网络与日志](/docs/network-logging)。 |
 
 ### 终端界面 [#tui]
 
@@ -178,7 +179,7 @@ icon: ListTree
 
 `[tui]` 下的其他键保留在文件中，但会被忽略；`statusLine` 和 `terminalTitle` 中的项目，以及按键映射的上下文、动作和按键，界面不认识或无法使用的也会被忽略，每个都产生一条[警告](/docs/terminal-interface#warnings)。配置档、项目配置或 `-c` 中的按键映射项或预设只替换用户文件中同一个动作或位置的设置，其他的保持不变。`config set` 只能以表的形式写入 `tui.keymap` 和 `tui.presets`，并与文件合并（`config set tui.keymap '{ global = { open_transcript = "ctrl-q" } }'`），不能写入它们下面的某个键。
 
-`logLevel`、`network.proxy` 和 `[tui]` 只对独立运行的 Agent 有效；嵌入 Agent 的应用提供自己的日志、代理和界面。
+`logLevel`、`network.proxyMode` 和 `[tui]` 只对独立运行的 Agent 有效；嵌入 Agent 的应用提供自己的日志、代理和界面。
 
 ### 配置档和项目 [#profiles-projects]
 

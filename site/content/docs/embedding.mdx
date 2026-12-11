@@ -69,7 +69,7 @@ use hanafubuki_agent::{
     AgentLaunch, AgentPluginDescriptor, AgentPluginGroup, AgentPluginRow, AgentProxy,
     AgentServiceInputs,
     AgentSessionMode, AgentSlot, AgentStartMarker, AgentStatusEventSink, AgentStoragePaths,
-    AgentTurnRequest, AgentWorkspaceRoots, DesktopAgent, NetworkSettingsPort, NoHostContext,
+    AgentTurnRequest, AgentWorkspaceRoots, DesktopAgent, NoHostContext,
     NoopAgentBackgroundEventSink, NoopAgentPluginEventSink, NoopMcpEventSink, SecretFuture,
     SecretKey, SecretStore, SkillRoots, WorkspaceRootsPort, AGENT_SHUTDOWN_BUDGET,
 };
@@ -89,6 +89,8 @@ fn main() -> Result<(), String> {
         .with_crash_record(storage.crash_record_file.clone());
     let slot = AgentSlot::new(marker.disabled_reason(true), Arc::new(LogStatus));
     let agent = DesktopAgent::new(slot, marker, HashMap::new());
+    agent.set_proxy(AgentProxy::Explicit("http://127.0.0.1:7890".into()))?;
+    let network = agent.network_port();
 
     // 2. 构造每个 Agent 实例：首次启动和每次重启。
     let process_groups_file = storage.process_groups_file.clone();
@@ -123,7 +125,7 @@ fn main() -> Result<(), String> {
                         application: "My App".to_string(),
                         ..AgentHostInstructions::default()
                     },
-                    network: Arc::new(SystemProxy),
+                    network: network.clone(),
                     secrets: Arc::new(MemorySecrets::default()),
                 },
                 instance,
@@ -140,6 +142,9 @@ fn main() -> Result<(), String> {
         .slot()
         .wait_until_started(Instant::now() + Duration::from_secs(120))
         .map_err(|unavailable| unavailable.to_string())?;
+
+    agent.set_proxy(AgentProxy::Disabled)?;
+    agent.set_proxy(AgentProxy::System)?;
 
     // 4. 对 Agent 的每次调用都在它自己的运行时上执行。
     let turn = handle
@@ -170,12 +175,12 @@ fn main() -> Result<(), String> {
 }
 ```
 
-例子里的 `ProjectRoots`、`SystemProxy`、`MemorySecrets`（见[宿主接口](#the-host-interface)）与 `LogStatus`、`PrintEvents`（见[事件与历史](#events-and-history)）是宿主自己的小类型，和上面的代码在同一个文件里，用的是上面的 `use`；`app_info_plugin` 是[宿主插件](/docs/host-plugins)一页的示例插件。
+例子里的 `ProjectRoots`、`MemorySecrets`（见[宿主接口](#the-host-interface)）与 `LogStatus`、`PrintEvents`（见[事件与历史](#events-and-history)）是宿主自己的小类型，和上面的代码在同一个文件里，用的是上面的 `use`；`app_info_plugin` 是[宿主插件](/docs/host-plugins)一页的示例插件。
 
 要点：
 
 - `AgentSlot::new` 的第一个参数是 `Option<AgentDisabledReason>`：`None` 表示 Agent 会启动。`AgentStartMarker::disabled_reason(module_enabled)` 在宿主关闭了 Agent，或者前几次启动都没有完成（崩溃循环，`CRASH_LOOP_STARTS` 为 3）时给出停用原因。
-- `DesktopAgent::new` 的第三个参数是 Agent 子进程继承的环境（代替本进程的环境，`HashMap<String, Option<String>>`，`None` 表示移除）。宿主的代理改变时用 `DesktopAgent::replace_child_environment` 替换最后应用的覆盖层。这两个操作直接保存条目，不校验变量名和值：`new` 直接返回 `DesktopAgent`，替换方法返回 `()`；进程启动失败由原生启动器报告。
+- `DesktopAgent::new` 的第三个参数是 Agent 子进程继承的环境（代替本进程的环境，`HashMap<String, Option<String>>`，`None` 表示移除）。把 `agent.network_port()` 接到 `AgentHostPorts.network` 后，宿主调用一次 `agent.set_proxy(...)` 即可更新代理。该方法先校验地址，再调度运行中的客户端及后续子进程应用设置。关闭再启用 Agent 会保留选择，跨应用重启的持久化由宿主负责。其他子进程环境覆盖使用 `replace_child_environment`。
 - `start` 立即返回：启动在 Agent 实例自己的运行时上进行（构造与恢复在它的阻塞池上，插件作为它的任务，MCP 服务器在后台连接）。失败时槽位变为 `Failed`，不会影响宿主。
 - `wait_until_started` 返回运行中的 `AgentHandle`，或者 Agent 为什么没有运行（`AgentUnavailable`，它的 `Display` 就是“the Agent is unavailable: …”）。
 - `AgentHandle` 解引用为 `AgentApplicationService`。异步方法必须在 `handle.runtime()` 上运行（`ContainedRuntime::block_on`，或者在它的 handle 上 `spawn`）：kardia 与 Agent 的任务只能在那里运行，panic 也只在那里被隔离。
@@ -247,7 +252,7 @@ fn main() -> Result<(), String> {
 | `workspace`        | `Arc<dyn WorkspaceRootsPort>`                  | 工作区根目录、受保护的目录、指令查找的选中目录、文件搜索根目录 | 工作目录、它的 Git 根目录、`--add-dir` |
 | `steering_context` | `Arc<dyn HostContextPort>`                     | steering 消息携带的宿主上下文                                  | `NoHostContext`                        |
 | `instructions`     | `AgentHostInstructions`                        | 身份、应用名，以及宿主加入基础指令的段落                       | `AgentHostInstructions::default()`     |
-| `network`          | `Arc<dyn NetworkSettingsPort>`                 | Web 工具、MCP、OAuth、模型 Provider 与 models.dev 使用的代理   | 配置文件的 `[network] proxy`           |
+| `network`          | `Arc<dyn NetworkSettingsPort>`                 | Web 工具、MCP、OAuth、模型 Provider 与 models.dev 使用的代理   | 配置文件的 `network.proxyMode`         |
 | `secrets`          | `Arc<dyn SecretStore>`                         | MCP OAuth 令牌的存放处                                         | 操作系统钥匙串                         |
 
 ### 插件行 [#plugin-rows]
@@ -309,14 +314,6 @@ steering 消息（追加到正在运行的轮次的消息）携带的宿主上�
 ### `NetworkSettingsPort` 与 `SecretStore` [#networksettingsport-and-secretstore]
 
 ```rust
-struct SystemProxy;
-
-impl NetworkSettingsPort for SystemProxy {
-    fn proxy(&self) -> Result<AgentProxy, String> {
-        Ok(AgentProxy::System)
-    }
-}
-
 /// 把 MCP OAuth 令牌放在内存里；真实的宿主使用平台的安全存储。
 #[derive(Default)]
 struct MemorySecrets(Mutex<BTreeMap<SecretKey, Vec<u8>>>);

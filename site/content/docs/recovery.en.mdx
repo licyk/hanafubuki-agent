@@ -28,7 +28,7 @@ Before it repairs or rewrites a file, the Agent copies the original into `.recov
 ## What is not repaired [#not-repaired]
 
 - **A project's file** (`.hanafubuki-agent/config.toml`) is never repaired or rewritten; a value in it that cannot be used is logged and skipped.
-- An invalid `logLevel` or `network.proxy` in the user's `config.toml` is not rewritten: it is logged, and the default is used.
+- An invalid `logLevel` or `network.proxyMode` in the user's `config.toml` is not rewritten: it is logged, and the default is used.
 - After a repair, every settings key is written into `config.toml`; comments and keys the Agent does not know stay.
 
 ## Read-only until a restart [#read-only]

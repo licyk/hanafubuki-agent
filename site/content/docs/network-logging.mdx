@@ -1,60 +1,56 @@
 ---
 title: 网络与日志
-description: 用 network.proxy 设置代理，它对哪些请求和进程生效；以及日志级别和日志文件。
+description: 用 network.proxyMode 设置代理，它对哪些请求和进程生效；以及日志级别和日志文件。
 icon: Network
 ---
 
 ## 代理 [#proxy]
 
-`network.proxy` 设置 Agent 的代理：
+在 `/config network` 打开 **Proxy mode**。默认选中 **Use system proxy**（系统代理）。首次选择 **Manual proxy**（手动代理）会打开 **Manual proxy address** 地址编辑器，Enter 同时保存地址和模式，Esc 取消。选择 **No proxy**（不使用代理）会直连。切换模式会保留已保存的地址。
+
+系统模式在发起请求的机器上读取环境。按目标协议优先使用 `HTTP_PROXY` 或 `HTTPS_PROXY`，再取 `ALL_PROXY`。环境缺少的路由由 Windows 当前用户的 Internet 设置、macOS 系统代理，或 Linux 上的 GNOME、KDE 依次补充，支持静态 HTTP、HTTPS 和 SOCKS 路由。目标命中绕过列表或没有配置路由时直连。已配置代理连接失败时，请求会报告错误。远程 TUI 编辑服务器的配置，本机 CLI 更新使用本机的代理。
 
 ```sh
-hanafubuki-agent config set network.proxy http://127.0.0.1:7890
-hanafubuki-agent config set network.proxy socks5h://user:pass@proxy.example.com:1080
-hanafubuki-agent config set network.proxy disabled
-hanafubuki-agent config set network.proxy system
+hanafubuki-agent config set network.proxyUrl http://127.0.0.1:7890
+hanafubuki-agent config set network.proxyMode manual
+hanafubuki-agent config set network.proxyMode disabled
+hanafubuki-agent config set network.proxyMode system
 ```
 
-| 值                 | 含义                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `"system"`（默认） | 不指定代理，使用 Agent 进程环境中的设置                                                          |
-| `"disabled"`       | 不使用代理                                                                                       |
-| 代理 URL           | 使用这个代理。支持 `http`、`https`、`socks4`、`socks4a`、`socks5`、`socks5h`，可以带用户名和密码 |
-
-`config get network.proxy` 会把 URL 中的用户名和密码显示为 `***`。
+地址可以包含凭据。设置中心默认隐藏地址，`config get network.proxyUrl` 会遮蔽凭据。
 
 ### 代理对什么生效 [#proxy-scope]
 
-| 对象                                             | 使用的代理                                                                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| 网页搜索和抓取（`web_search`、`fetch_web_page`） | `network.proxy`，包括每一次重定向和 Jina Reader 回退；页面的域名仍在本机解析，除非你另行设置（[见下文](#web-fetch-dns)） |
-| MCP 的 Streamable HTTP 服务器和 OAuth            | `network.proxy`（包括登录和令牌刷新）；修改后会重新连接这些服务器                                                        |
-| 模型运行的命令和终端                             | 由 `network.proxy` 决定的环境变量，见下文                                                                                |
-| MCP 的 stdio 服务器                              | 同样的变量，覆盖它们自己的环境；修改后会重新启动它们                                                                     |
-| 插件包和市场的下载（`git`）                      | 同样的变量（你的 git 配置中的 `http.proxy` 优先于它们）                                                                  |
-| 模型 Provider 的请求及其模型列表                 | `network.proxy`；修改后各会话从下一轮起使用，见下文                                                                      |
-| models.dev 的下载（`modelMetadata.modelsDev`）   | `network.proxy`                                                                                                          |
-| 终端界面启动时的更新检查                         | `network.proxy`；发送的内容见[终端界面](/docs/terminal-interface#updates)                                                |
-| `hanafubuki-agent update`                        | 查询和下载都使用 `network.proxy`（配置无法读取时使用系统代理）；发送的内容见 [update](/docs/cli-reference#update)        |
+| 对象                                             | 使用的代理                                                                                                                   |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 网页搜索和抓取（`web_search`、`fetch_web_page`） | `network.proxyMode`，包括每一次重定向和 Jina Reader 回退；页面的域名仍在本机解析，除非你另行设置（[见下文](#web-fetch-dns)） |
+| MCP 的 Streamable HTTP 服务器和 OAuth            | `network.proxyMode`（包括登录和令牌刷新）；修改后会重新连接这些服务器                                                        |
+| 模型运行的命令和终端                             | 由 `network.proxyMode` 决定的环境变量，见下文                                                                                |
+| MCP 的 stdio 服务器                              | 同样的变量，覆盖它们自己的环境；修改后会重新启动它们                                                                         |
+| 插件包和市场的下载（`git`）                      | 同样的变量（你的 git 配置中的 `http.proxy` 优先于它们）                                                                      |
+| 模型 Provider 的请求及其模型列表                 | `network.proxyMode`；修改后各会话从下一轮起使用，见下文                                                                      |
+| models.dev 的下载（`modelMetadata.modelsDev`）   | `network.proxyMode`                                                                                                          |
+| 终端界面启动时的更新检查                         | `network.proxyMode`；发送的内容见[终端界面](/docs/terminal-interface#updates)                                                |
+| `hanafubuki-agent update`                        | 查询和下载都使用 `network.proxyMode`（配置无法读取时使用系统代理）；发送的内容见 [update](/docs/cli-reference#update)        |
 
 ### 命令的代理变量 [#child-processes]
 
-模型运行的命令继承 Agent 的环境（见[环境变量](/docs/environment#commands)），随后由 `network.proxy` 控制代理变量：
+模型运行的命令继承 Agent 的环境（见[环境变量](/docs/environment#commands)），随后由 `network.proxyMode` 控制代理变量：
 
-- 代理 URL：`HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY` 设为这个 URL；
+- `"manual"`：`HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY` 设为保存的地址；
 - `"disabled"`：去掉 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；
 - 以上两种都会设置 `NO_PROXY=localhost,127.0.0.1,::1`；
-- `"system"`：保留继承的代理变量（包括 `NO_PROXY`）及命令显式指定的环境覆盖。启动 Agent 前设置代理环境变量，命令即可继承。
+- `"system"`：保留继承的代理变量（包括 `NO_PROXY`）及命令显式指定的环境覆盖。缺少的代理变量由桌面设置补充。
 
 每个变量名都同时处理大写和小写（`https_proxy`、`no_proxy` 等），Windows 除外，因为 Windows 的变量名不区分大小写。修改只影响之后启动的命令。
 
-MCP 的 stdio 服务器在[选择后的环境](/docs/environment#stdio-mcp)和 `mcp.toml` 配置之上得到同样的最终代理覆盖。设为 `"system"` 时，只有在 `transport.environmentVariables` 中列出的代理变量才会继承，也可显式为该服务器配置代理值。修改代理后，已启用的 stdio 服务器会在新代理下重新启动，就像 Streamable HTTP 服务器会重新连接一样。
+MCP 的 stdio 服务器在[选择后的环境](/docs/environment#stdio-mcp)和 `mcp.toml` 配置之上得到同样的最终代理覆盖。设为 `"system"` 时，只有在 `transport.environmentVariables` 中列出的代理变量才会继承，也可显式为该服务器配置代理值，缺少的路由可由桌面配置补充。修改代理后，已启用的 stdio 服务器会在新代理下重新启动，就像 Streamable HTTP 服务器会重新连接一样。
 
 ### 模型 Provider 的代理 [#provider-proxy]
 
-访问模型 Provider 的请求（对话轮次、压缩、标题、回顾、记忆提取以及各 Provider 的模型列表）使用 `network.proxy`。修改只影响之后建立的请求：会话从下一轮起使用新代理，已经在流式传输的请求在原来的连接上完成。
+访问模型 Provider 的请求（对话轮次、压缩、标题、回顾、记忆提取以及各 Provider 的模型列表）使用 `network.proxyMode`。修改只影响之后建立的请求：会话从下一轮起使用新代理，已经在流式传输的请求在原来的连接上完成。
 
-设为 `"system"` 时，它们遵循 Agent 进程环境和操作系统的设置：启动 Agent 前设置的 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY` 和 `NO_PROXY`（大小写均可），未设置时在 macOS 和 Windows 上使用系统代理设置：
+设为 `"system"` 时，它们遵循 Agent 进程环境和操作系统的设置：启动 Agent 前设置的 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY` 和 `NO_PROXY`（大小写均可），缺少的路由由上述桌面设置补充：
 
 ```sh
 HTTPS_PROXY=http://127.0.0.1:7890 hanafubuki-agent
@@ -64,7 +60,7 @@ HTTPS_PROXY=http://127.0.0.1:7890 hanafubuki-agent
 
 ### 网页抓取与域名解析 [#web-fetch-dns]
 
-`fetch_web_page` 拒绝不在公网地址上的页面（私有地址、回环地址、链路本地地址）。为了判断这一点，它在每次请求前、跟随每次重定向前以及询问 Jina Reader 前，都会在本机解析页面的主机名；即使 `network.proxy` 指定了代理也是如此，代理随后还会自己再解析一次。因此，通过代理时：
+`fetch_web_page` 拒绝不在公网地址上的页面（私有地址、回环地址、链路本地地址）。为了判断这一点，它在每次请求前、跟随每次重定向前以及询问 Jina Reader 前，都会在本机解析页面的主机名；使用代理时也是如此，代理随后还会自己再解析一次。因此，通过代理时：
 
 - 如果网络中只有代理能解析公网域名（本机的 DNS 不能），每次抓取都会失败，报错 `web page host could not be resolved safely`。`web_search` 不受影响。
 - 本机解析为私有地址的域名会被拒绝，报错 `web page target is not a public web address`，即使代理能访问到一个公网地址。
@@ -75,7 +71,7 @@ HTTPS_PROXY=http://127.0.0.1:7890 hanafubuki-agent
 hanafubuki-agent config set webFetchResolveThroughProxy true
 ```
 
-打开后且 `network.proxy` 是代理 URL 时，本机无法解析的域名交给代理解析，而不是让抓取失败。本机能解析的域名仍会检查，私有地址和 `localhost` 这类名称仍会被拒绝。代理为 Agent 无法检查的域名访问到什么，不再检查：页面可能引导模型访问只有代理能解析的内部域名，例如公司代理后面的内网。使用 `socks5://` 代理时域名仍在本机解析；要让代理解析，请使用 `socks5h://`。设为 `"system"` 或 `"disabled"` 时，这项设置不起作用。
+打开后且 `network.proxyMode = "manual"` 时，本机无法解析的域名交给代理解析，而不是让抓取失败。本机能解析的域名仍会检查，私有地址和 `localhost` 这类名称仍会被拒绝。代理为 Agent 无法检查的域名访问到什么，不再检查：页面可能引导模型访问只有代理能解析的内部域名，例如公司代理后面的内网。使用 `socks5://` 代理时域名仍在本机解析；要让代理解析，请使用 `socks5h://`。设为 `"system"` 或 `"disabled"` 时，这项设置不起作用。
 
 ## 日志 [#logging]
 
@@ -106,4 +102,4 @@ hanafubuki-agent --log-level trace exec "..."
   `info`。
 </Callout>
 
-`logLevel` 和 `network.proxy` 只对独立运行的 Agent 有效；嵌入 Agent 的应用使用自己的日志和代理。
+`logLevel` 和 `network.proxyMode` 只对独立运行的 Agent 有效；嵌入 Agent 的应用使用自己的日志和代理。

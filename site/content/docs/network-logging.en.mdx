@@ -1,60 +1,56 @@
 ---
 title: Network and logging
-description: Setting a proxy with network.proxy, which requests and processes it applies to, and the log level and log file.
+description: Setting a proxy with network.proxyMode, which requests and processes it applies to, and the log level and log file.
 icon: Network
 ---
 
 ## Proxy [#proxy]
 
-`network.proxy` sets the Agent's proxy:
+Open `/config network` and select **Proxy mode**. **Use system proxy** is the default. Selecting **Manual proxy** opens **Manual proxy address** if no address has been saved. Enter saves both settings together. Esc cancels. Selecting **No proxy** connects directly. Switching modes retains the address for later use.
+
+System mode uses the environment on the machine making the request. For each destination, the protocol-specific variable (`HTTP_PROXY` or `HTTPS_PROXY`) takes precedence over `ALL_PROXY`. Missing routes are filled from the current user’s Windows Internet Settings, macOS system proxy settings, or GNOME and then KDE on Linux. Static HTTP, HTTPS and SOCKS routes are supported. Bypass entries apply to the destination. With no route configured, requests connect directly. A failed connection to a configured proxy is reported to the caller. A remote TUI edits the server's settings. A local CLI update uses the CLI machine's settings.
 
 ```sh
-hanafubuki-agent config set network.proxy http://127.0.0.1:7890
-hanafubuki-agent config set network.proxy socks5h://user:pass@proxy.example.com:1080
-hanafubuki-agent config set network.proxy disabled
-hanafubuki-agent config set network.proxy system
+hanafubuki-agent config set network.proxyUrl http://127.0.0.1:7890
+hanafubuki-agent config set network.proxyMode manual
+hanafubuki-agent config set network.proxyMode disabled
+hanafubuki-agent config set network.proxyMode system
 ```
 
-| Value                | Means                                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `"system"` (default) | No proxy of its own: what the Agent process's environment says                                                   |
-| `"disabled"`         | No proxy                                                                                                         |
-| A proxy URL          | That proxy: `http`, `https`, `socks4`, `socks4a`, `socks5` or `socks5h`, with a user name and password if needed |
-
-`config get network.proxy` prints a URL's user name and password as `***`.
+The address can include credentials. The settings center conceals it, and `config get network.proxyUrl` masks the credentials.
 
 ### What it applies to [#proxy-scope]
 
-| What                                                  | Uses                                                                                                                                                           |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web search and fetch (`web_search`, `fetch_web_page`) | `network.proxy`, each redirect and the Jina Reader fallback too; the page's name is still resolved here unless you opt out ([below](#web-fetch-dns))           |
-| MCP Streamable HTTP servers and OAuth                 | `network.proxy` (login and token refresh too); a change reconnects those servers                                                                               |
-| The commands and terminals the model runs             | The environment variables `network.proxy` decides (below)                                                                                                      |
-| MCP stdio servers                                     | The same variables, over their own environment; a change restarts them                                                                                         |
-| Plugin package and marketplace downloads (`git`)      | The same variables (a `http.proxy` in your git configuration wins over them)                                                                                   |
-| Requests to model Providers and their model lists     | `network.proxy`; a change reaches each session's next turn (below)                                                                                             |
-| The models.dev download (`modelMetadata.modelsDev`)   | `network.proxy`                                                                                                                                                |
-| The update check at the terminal interface's launch   | `network.proxy`; what it sends is in [Terminal interface](/docs/terminal-interface#updates)                                                                    |
-| `hanafubuki-agent update`                             | `network.proxy` for the lookup and the download (the system's when the configuration cannot be read); what it sends is in [update](/docs/cli-reference#update) |
+| What                                                  | Uses                                                                                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web search and fetch (`web_search`, `fetch_web_page`) | `network.proxyMode`, each redirect and the Jina Reader fallback too; the page's name is still resolved here unless you opt out ([below](#web-fetch-dns))           |
+| MCP Streamable HTTP servers and OAuth                 | `network.proxyMode` (login and token refresh too); a change reconnects those servers                                                                               |
+| The commands and terminals the model runs             | The environment variables `network.proxyMode` decides (below)                                                                                                      |
+| MCP stdio servers                                     | The same variables, over their own environment; a change restarts them                                                                                             |
+| Plugin package and marketplace downloads (`git`)      | The same variables (a `http.proxy` in your git configuration wins over them)                                                                                       |
+| Requests to model Providers and their model lists     | `network.proxyMode`; a change reaches each session's next turn (below)                                                                                             |
+| The models.dev download (`modelMetadata.modelsDev`)   | `network.proxyMode`                                                                                                                                                |
+| The update check at the terminal interface's launch   | `network.proxyMode`; what it sends is in [Terminal interface](/docs/terminal-interface#updates)                                                                    |
+| `hanafubuki-agent update`                             | `network.proxyMode` for the lookup and the download (the system's when the configuration cannot be read); what it sends is in [update](/docs/cli-reference#update) |
 
 ### The commands' proxy variables [#child-processes]
 
-The commands the model runs inherit the Agent's environment (see [Environment](/docs/environment#commands)); `network.proxy` then controls their proxy variables:
+The commands the model runs inherit the Agent's environment (see [Environment](/docs/environment#commands)); `network.proxyMode` then controls their proxy variables:
 
-- a proxy URL: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` set to it;
+- `"manual"`: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` set to the saved URL;
 - `"disabled"`: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` removed;
 - both of these also set `NO_PROXY=localhost,127.0.0.1,::1`;
-- `"system"`: keep the inherited proxy variables, including `NO_PROXY`, and any explicit command environment overrides. Set proxy variables before starting the Agent for its commands to inherit them.
+- `"system"`: keep the inherited proxy variables, including `NO_PROXY`, and any explicit command environment overrides. Desktop routes supply missing variables.
 
 Each name is set or removed in upper and lower case (`https_proxy`, `no_proxy` and so on), except on Windows, where names are not case-sensitive. A change applies to the commands started after it.
 
-MCP stdio servers get the same final proxy overlay over their [selected environment](/docs/environment#stdio-mcp) and variables from `mcp.toml`. With `"system"`, a server inherits proxy variables only when its `transport.environmentVariables` lists them, or uses values explicitly configured for that server. A proxy change starts the enabled ones anew under it, as it reconnects the Streamable HTTP ones.
+MCP stdio servers get the same final proxy overlay over their [selected environment](/docs/environment#stdio-mcp) and variables from `mcp.toml`. With `"system"`, a server inherits proxy variables only when its `transport.environmentVariables` lists them, or uses explicitly configured values. Desktop defaults can also supply missing routes. A proxy change starts the enabled ones anew under it, as it reconnects the Streamable HTTP ones.
 
 ### The model Providers' proxy [#provider-proxy]
 
-Requests to model Providers (turns, compaction, titles, recaps, memory extraction and each Provider's model list) use `network.proxy`. A change applies to what is built after it: a session takes it at its next turn, and a request already streaming finishes where it started.
+Requests to model Providers (turns, compaction, titles, recaps, memory extraction and each Provider's model list) use `network.proxyMode`. A change applies to what is built after it: a session takes it at its next turn, and a request already streaming finishes where it started.
 
-With `"system"`, they follow what the Agent process's environment and the operating system say: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (in either case) set before the Agent starts, else the system's proxy settings on macOS and Windows:
+With `"system"`, they follow what the Agent process's environment and the operating system say: `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (in either case) set before the Agent starts, else the desktop settings described above:
 
 ```sh
 HTTPS_PROXY=http://127.0.0.1:7890 hanafubuki-agent
@@ -64,7 +60,7 @@ HTTPS_PROXY=http://127.0.0.1:7890 hanafubuki-agent
 
 ### Web fetch and name resolution [#web-fetch-dns]
 
-`fetch_web_page` refuses a page that is not on a public address (private, loopback, link-local). To know, it resolves the page's host name on this machine before each request, before each redirect it follows and before it asks the Jina Reader, also when `network.proxy` names a proxy, which then resolves the name again itself. So, through a proxy:
+`fetch_web_page` refuses a page that is not on a public address (private, loopback, link-local). To know, it resolves the page's host name on this machine before each request, before each redirect it follows and before it asks the Jina Reader, also when a proxy is active, which then resolves the name again itself. So, through a proxy:
 
 - On a network where only the proxy can resolve public names (this machine's DNS cannot), every fetch fails with `web page host could not be resolved safely`. `web_search` is not affected.
 - A name this machine resolves to a private address is refused with `web page target is not a public web address`, even if the proxy would reach a public one.
@@ -75,7 +71,7 @@ The check keeps a fetch, which needs no approval, from reaching this machine or 
 hanafubuki-agent config set webFetchResolveThroughProxy true
 ```
 
-With it on and `network.proxy` a proxy URL, a name this machine cannot resolve is left to the proxy instead of failing the fetch. A name that resolves here is still checked, and a private address or a name such as `localhost` is still refused. What the proxy reaches for a name the Agent could not check is not checked: a page could lead the model to an internal name only the proxy resolves, an intranet behind a company proxy among them. With a `socks5://` proxy the name is resolved here anyway; use `socks5h://` for the proxy to resolve it. The setting does nothing with `"system"` or `"disabled"`.
+With it on and `network.proxyMode = "manual"`, a name this machine cannot resolve is left to the proxy instead of failing the fetch. A name that resolves here is still checked, and a private address or a name such as `localhost` is still refused. What the proxy reaches for a name the Agent could not check is not checked: a page could lead the model to an internal name only the proxy resolves, an intranet behind a company proxy among them. With a `socks5://` proxy the name is resolved here anyway; use `socks5h://` for the proxy to resolve it. The setting does nothing with `"system"` or `"disabled"`.
 
 ## Logging [#logging]
 
@@ -105,4 +101,4 @@ hanafubuki-agent --log-level trace exec "…"
   sensitive information. Read it before you share it, and go back to `info` once you are done.
 </Callout>
 
-`logLevel` and `network.proxy` are the standalone Agent's; an application that embeds the Agent uses its own logger and proxy.
+`logLevel` and `network.proxyMode` are the standalone Agent's; an application that embeds the Agent uses its own logger and proxy.

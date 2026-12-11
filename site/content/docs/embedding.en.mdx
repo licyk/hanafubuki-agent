@@ -69,7 +69,7 @@ use hanafubuki_agent::{
     AgentLaunch, AgentPluginDescriptor, AgentPluginGroup, AgentPluginRow, AgentProxy,
     AgentServiceInputs,
     AgentSessionMode, AgentSlot, AgentStartMarker, AgentStatusEventSink, AgentStoragePaths,
-    AgentTurnRequest, AgentWorkspaceRoots, DesktopAgent, NetworkSettingsPort, NoHostContext,
+    AgentTurnRequest, AgentWorkspaceRoots, DesktopAgent, NoHostContext,
     NoopAgentBackgroundEventSink, NoopAgentPluginEventSink, NoopMcpEventSink, SecretFuture,
     SecretKey, SecretStore, SkillRoots, WorkspaceRootsPort, AGENT_SHUTDOWN_BUDGET,
 };
@@ -89,6 +89,8 @@ fn main() -> Result<(), String> {
         .with_crash_record(storage.crash_record_file.clone());
     let slot = AgentSlot::new(marker.disabled_reason(true), Arc::new(LogStatus));
     let agent = DesktopAgent::new(slot, marker, HashMap::new());
+    agent.set_proxy(AgentProxy::Explicit("http://127.0.0.1:7890".into()))?;
+    let network = agent.network_port();
 
     // 2. What builds every Agent instance: the first start and each restart.
     let process_groups_file = storage.process_groups_file.clone();
@@ -123,7 +125,7 @@ fn main() -> Result<(), String> {
                         application: "My App".to_string(),
                         ..AgentHostInstructions::default()
                     },
-                    network: Arc::new(SystemProxy),
+                    network: network.clone(),
                     secrets: Arc::new(MemorySecrets::default()),
                 },
                 instance,
@@ -140,6 +142,9 @@ fn main() -> Result<(), String> {
         .slot()
         .wait_until_started(Instant::now() + Duration::from_secs(120))
         .map_err(|unavailable| unavailable.to_string())?;
+
+    agent.set_proxy(AgentProxy::Disabled)?;
+    agent.set_proxy(AgentProxy::System)?;
 
     // 4. Every call into the Agent runs on its own runtime.
     let turn = handle
@@ -170,12 +175,12 @@ fn main() -> Result<(), String> {
 }
 ```
 
-`ProjectRoots`, `SystemProxy` and `MemorySecrets` (under [The host interface](#the-host-interface)) and `LogStatus` and `PrintEvents` (under [Events and history](#events-and-history)) are the host's own small types, in the same file as the code above and using its `use` lines; `app_info_plugin` is the example plugin of [Host plugins](/docs/host-plugins).
+`ProjectRoots` and `MemorySecrets` (under [The host interface](#the-host-interface)) and `LogStatus` and `PrintEvents` (under [Events and history](#events-and-history)) are the host's own small types, in the same file as the code above and using its `use` lines; `app_info_plugin` is the example plugin of [Host plugins](/docs/host-plugins).
 
 Points to note:
 
 - `AgentSlot::new` takes an `Option<AgentDisabledReason>` first: `None` means the Agent will start. `AgentStartMarker::disabled_reason(module_enabled)` gives the reason to stay off when the host turned the Agent off, or when the last starts never finished (a crash loop, `CRASH_LOOP_STARTS` being 3).
-- `DesktopAgent::new`'s third argument is the environment the Agent's child processes inherit in place of this process's (`HashMap<String, Option<String>>`, `None` removing a variable). When the host's proxy changes, `DesktopAgent::replace_child_environment` replaces the overlay applied last. These operations store the supplied entries without validating names or values: `new` returns `DesktopAgent` directly, and replacement returns `()`; native process launch reports any launch failure.
+- `DesktopAgent::new`'s third argument is the environment the Agent's child processes inherit in place of this process's (`HashMap<String, Option<String>>`, `None` removing a variable). Install `agent.network_port()` in `AgentHostPorts.network` once. `agent.set_proxy(...)` validates the address before accepting it and schedules running clients and new child processes to use the selection. The choice survives turning the Agent off and on. The host persists it across application restarts. Use `replace_child_environment` for other host overrides.
 - `start` returns at once: the start runs on the Agent instance's own runtime (construction and recovery on its blocking pool, the plugins as its tasks, the MCP servers connecting in the background). A failure leaves the slot `Failed` and never reaches the host.
 - `wait_until_started` returns the running `AgentHandle`, or why the Agent does not run (`AgentUnavailable`, whose `Display` is "the Agent is unavailable: …").
 - `AgentHandle` dereferences to `AgentApplicationService`. Its async methods run on `handle.runtime()` (`ContainedRuntime::block_on`, or `spawn` on its handle): kardia and the Agent's tasks run only there, and only there is a panic contained.
@@ -247,7 +252,7 @@ A host adds to the Agent only through `AgentHostPorts`. The interface takes plai
 | `workspace`        | `Arc<dyn WorkspaceRootsPort>`                  | the workspace roots, the protected roots, the directory instruction discovery selects, file-search roots | the working directory, its Git root, the `--add-dir`s |
 | `steering_context` | `Arc<dyn HostContextPort>`                     | the host context a steering message carries                                                              | `NoHostContext`                                       |
 | `instructions`     | `AgentHostInstructions`                        | identity, application name, and what the host adds to the base instructions                              | `AgentHostInstructions::default()`                    |
-| `network`          | `Arc<dyn NetworkSettingsPort>`                 | the proxy the web tools, MCP, OAuth, the model Providers and models.dev use                              | the configuration's `[network] proxy`                 |
+| `network`          | `Arc<dyn NetworkSettingsPort>`                 | the proxy the web tools, MCP, OAuth, the model Providers and models.dev use                              | the configuration's `network.proxyMode`               |
 | `secrets`          | `Arc<dyn SecretStore>`                         | where MCP OAuth tokens are kept                                                                          | the OS keyring                                        |
 
 ### Plugin rows [#plugin-rows]
@@ -309,14 +314,6 @@ The blocks are joined one blank line apart. The text is model-visible, so a host
 ### `NetworkSettingsPort` and `SecretStore` [#networksettingsport-and-secretstore]
 
 ```rust
-struct SystemProxy;
-
-impl NetworkSettingsPort for SystemProxy {
-    fn proxy(&self) -> Result<AgentProxy, String> {
-        Ok(AgentProxy::System)
-    }
-}
-
 /// Keeps MCP OAuth tokens in memory; a real host uses the platform's store.
 #[derive(Default)]
 struct MemorySecrets(Mutex<BTreeMap<SecretKey, Vec<u8>>>);

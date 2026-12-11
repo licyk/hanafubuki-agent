@@ -60,13 +60,13 @@ hanafubuki-agent providers default provider-1 --model gpt-5.1
 error: the turn failed (model_request_retries_exhausted): agent model request retries exhausted after 3 attempt(s): connection failed
 ```
 
-| 原因                            | 怎么查                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 地址或协议错误                  | `providers list` 检查地址和协议；地址应当是协议路径之前的部分，例如 `https://api.openai.com/v1`                          |
-| 令牌无效或过期（`model_error`） | 编辑 `providers.toml` 中的 `apiToken`，或删除后重新添加 Provider                                                         |
-| 模型名称错误                    | 终端界面的 `/model` 列出 Provider 实际提供的模型                                                                         |
-| 需要代理                        | Provider 请求读取 `HTTPS_PROXY` 等环境变量，而不是 `network.proxy`，见[网络与日志](/docs/network-logging#provider-proxy) |
-| 网络不通                        | `doctor --online` 检查默认 Provider 是否能列出模型                                                                       |
+| 原因                            | 怎么查                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 地址或协议错误                  | `providers list` 检查地址和协议；地址应当是协议路径之前的部分，例如 `https://api.openai.com/v1` |
+| 令牌无效或过期（`model_error`） | 编辑 `providers.toml` 中的 `apiToken`，或删除后重新添加 Provider                                |
+| 模型名称错误                    | 终端界面的 `/model` 列出 Provider 实际提供的模型                                                |
+| 需要代理                        | Provider 请求使用服务端当前选择的代理模式，见[网络与日志](/docs/network-logging#provider-proxy) |
+| 网络不通                        | `doctor --online` 检查默认 Provider 是否能列出模型                                              |
 
 回合失败的其他原因（`turn_failed` 的 `reason`）见 [exec --json 事件](/docs/json-events#turn)。
 
@@ -95,7 +95,7 @@ hanafubuki-agent mcp connect 服务器ID
 | 症状                 | 检查                                                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | stdio 程序无法启动   | 程序是否在 `PATH` 中（或使用绝对路径）、参数、`cwd`、需要的运行时（Node.js、Python 等）                           |
-| HTTP 无法连接        | URL、`network.proxy`、证书、服务是否在运行                                                                        |
+| HTTP 无法连接        | URL、`network.proxyMode`、证书、服务是否在运行                                                                    |
 | 认证失败             | `mcp.toml` 中的 `credentialEnvironment` 或 `credentialHeaders` 是否指向存在的凭据键；改值后 `generation` 是否加一 |
 | 需要 OAuth           | 独立运行的命令行目前没有 OAuth 登录，见 [MCP](/docs/mcp#credentials)                                              |
 | 已连接但模型没用工具 | 暴露策略默认是 `deferred`，模型需要时才会搜索；`enabledTools`、`disabledTools` 和 `hidden`                        |
