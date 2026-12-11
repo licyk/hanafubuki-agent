@@ -208,6 +208,10 @@ A client declares in `initialize.capabilities` whether it answers approvals (`ap
 
 `-32601` for a method this server does not have, `-32602` for params it cannot use — `data` names the field — and `-32603` when the method failed, with its message. A protocol version the two sides do not share is `-32010`, whose `data` gives both versions, so a client can say which side to upgrade instead of guessing.
 
+For `session/resume`, an unknown session ID returns `-32602` with `data: "sessionId"`. A saved session that fails activation returns `-32012` with the recovery reason. Access denied uses `-32011`.
+
+The TUI advertises `capabilities.richHistory: true` during `initialize`. A supporting server echoes `richHistory: true` and returns attributed assistant messages, final-answer IDs and turn timing from `history/presented-page` for that connection. Omitting the capability selects the released 0.20.0 representation with string replies and ID-less completion markers. The request and pagination cursor are identical in both formats. Readers accept both representations, including rich entries from development builds that predate negotiation. On reconnect, negotiate again. Update development clients that require rich entries but predate the capability declaration.
+
 ### What a type must be to cross [#crossing]
 
 A type an answer carries must be **both ways**: what the server writes, the client reads back as the same value. A type that only serialises is a type the client cannot name, and the interface that renders it cannot exist.

@@ -112,6 +112,10 @@ Side-session history accepts trusted continuation context after a compacted pref
 
 `FileAgentHistoryStore` (`hanafubuki-agent-history`): one JSONL rollout per session is canonical, and the SQLite index (`index.sqlite3`) a projection of the rollouts ([Storage](/docs/architecture#storage)). What the store cannot use costs only its session, never the store and never a file. Only the index or the layout (its schema, SQL, directory I/O) fails the store's open, and with it the Agent's construction.
 
+A completed model turn has a final message reference. A standalone `!command` completes without sampling the model. Recovery checks the canonical shell call belonging to that session and turn, including when compaction moved it out of the model window. An auxiliary command has a different identity. Reopening reads the recorded result without executing the command again.
+
+A fork can inherit its parent's compacted window while starting its own revision sequence. To validate an inherited checkpoint, the store reads the parent rollout at the recorded fork ordinal and byte offset and compares the saved boundary. The same rule follows a checkpoint through multiple generations. A later parent turn, archive or compaction preserves the original cutoff. A checkpoint installed by the child is checked against the child's own revision.
+
 ### What open cannot admit [#history-open]
 
 | Found at open                                                                                                                              | What happens                                                                                                                                                                                                                                                           |
