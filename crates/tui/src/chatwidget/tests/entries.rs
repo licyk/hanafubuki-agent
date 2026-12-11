@@ -441,12 +441,18 @@ fn a_replayed_reasoning_item_is_a_completed_cell() {
                 starts_turn: true,
             },
             ReplayedItem::Reasoning {
+                turn: None,
                 item_id: 4,
                 text: "Because.".to_string(),
                 duration_millis: 12_000,
                 truncated: false,
             },
-            ReplayedItem::Assistant("Here is why.".to_string()),
+            ReplayedItem::Assistant {
+                text: "Here is why.".to_string(),
+                turn: None,
+                message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+                phase: None,
+            },
         ],
         older: None,
         setup_needed: Default::default(),
@@ -790,9 +796,19 @@ fn a_command_the_turns_end_overtakes_stops_its_clock_and_keeps_its_output() {
 fn a_replayed_answer_and_plan_keep_their_markdown() {
     let (chat, _events) = chat();
     let cells = chat.replayed_cells(vec![
-        ReplayedItem::Assistant("Two files **changed**.".to_string()),
+        ReplayedItem::Assistant {
+            text: "Two files **changed**.".to_string(),
+            turn: None,
+            message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+            phase: None,
+        },
         ReplayedItem::Plan("1. Read\n2. Write".to_string()),
-        ReplayedItem::Assistant("  \n".to_string()),
+        ReplayedItem::Assistant {
+            text: "  \n".to_string(),
+            turn: None,
+            message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+            phase: None,
+        },
     ]);
     assert_eq!(cells.len(), 2);
     let answer = cells[0].as_ref() as &dyn HistoryCell;
@@ -812,7 +828,12 @@ fn a_replayed_answer_and_plan_keep_their_markdown() {
 fn a_replayed_answer_and_plan_keep_their_links() {
     let (chat, _events) = chat();
     let cells = chat.replayed_cells(vec![
-        ReplayedItem::Assistant("See [docs](https://example.com/docs).".to_string()),
+        ReplayedItem::Assistant {
+            text: "See [docs](https://example.com/docs).".to_string(),
+            turn: None,
+            message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+            phase: None,
+        },
         ReplayedItem::Plan("1. Read https://example.com/plan".to_string()),
     ]);
     for (cell, destination) in cells

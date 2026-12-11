@@ -63,10 +63,10 @@ impl ChatWidget {
                         self.add_to_history(marker);
                     }
                 }
-                self.pending_final |= is_final;
+                self.pending_final |= is_final == Some(hanafubuki_agent_session_types::AgentMessagePhase::FinalAnswer);
                 if completed{self.finish_message();}
             }
-            TurnUpdate::CompletedAnswer(id)=>{
+            TurnUpdate::CompletedAnswer(id,_)=>{
                 self.pending_final |= self.assistant_message == Some(id);
                 if self.pending_final { self.finish_turn_tools(); }
                 let offer = self.completed_plan.take() == Some(id)

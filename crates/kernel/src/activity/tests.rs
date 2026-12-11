@@ -255,6 +255,7 @@ fn execution_outlives_turn_and_waits_for_confirmed_disposal() {
     tracker.observe(
         AgentEventSequence::new(2),
         &AgentEventKind::TurnCompleted {
+            timing: Default::default(),
             final_answer_message_id: Some(crate::AgentMessageId::new(1)),
         },
         20,

@@ -338,7 +338,7 @@ fn allocate_replacement_history(
                 turn_id: None,
                 logical_segment: 0,
                 logical_order: item_id.value(),
-                turn_working_millis: None,
+                timing: Default::default(),
                 turn_final_answer_message_id: None,
                 content: content.clone(),
             }

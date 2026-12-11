@@ -241,7 +241,7 @@ async fn each_terminal_turn_settles_its_own_duration_on_its_final_history_item()
         .iter()
         .find(|item| item.turn_id == Some(first_turn.id))
         .unwrap();
-    assert_eq!(first_final.turn_working_millis, Some(first_elapsed));
+    assert_eq!(first_final.timing.turn_working_millis, Some(first_elapsed));
     assert_eq!(first_final.item_revision, 1);
 
     service.start_turn(session.id, "second").await.unwrap();
@@ -256,7 +256,8 @@ async fn each_terminal_turn_settles_its_own_duration_on_its_final_history_item()
     let settled = items
         .iter()
         .filter_map(|item| {
-            item.turn_working_millis
+            item.timing
+                .turn_working_millis
                 .map(|elapsed| (item.turn_id, elapsed))
         })
         .collect::<Vec<_>>();
@@ -293,7 +294,7 @@ async fn a_running_turn_has_no_settled_duration_until_terminalization() {
         .transcript
         .items
         .iter()
-        .all(|item| item.turn_working_millis.is_none()));
+        .all(|item| item.timing.turn_working_millis.is_none()));
 
     service
         .request_turn_cancellation(session.id, turn.id, turn.generation)
@@ -313,7 +314,7 @@ async fn a_running_turn_has_no_settled_duration_until_terminalization() {
         .find(|item| item.turn_id == Some(settled.id))
         .unwrap();
     assert_eq!(
-        final_item.turn_working_millis,
+        final_item.timing.turn_working_millis,
         Some(u64::try_from(settled.updated_at - settled.created_at).unwrap())
     );
 }

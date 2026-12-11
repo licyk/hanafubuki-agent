@@ -98,6 +98,7 @@ impl AgentService {
                 record,
                 identity,
                 AgentEventKind::TurnCompleted {
+                    timing: Default::default(),
                     final_answer_message_id,
                 },
                 self.inner.limits,

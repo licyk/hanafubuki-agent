@@ -51,6 +51,7 @@ impl Messages {
             }
             AgentEventKind::TurnCompleted {
                 final_answer_message_id,
+                ..
             } => {
                 self.final_message = final_answer_message_id
                     .and_then(|message_id| self.text.get(&message_id).cloned())

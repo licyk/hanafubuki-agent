@@ -52,6 +52,14 @@ impl AgentApplicationService {
             let turn = item
                 .turn_id
                 .map(|turn| (item.source_session_id.value(), turn.value()));
+            if let Some((source, turn)) = turn.filter(|_| item.timing.turn_working_millis.is_some())
+            {
+                transcript.push(AgentTranscriptEntry::TurnTiming {
+                    source,
+                    turn,
+                    timing: item.timing,
+                });
+            }
             match &item.content {
                 ConversationItem::UserMessage { text, images } => {
                     transcript.push(AgentTranscriptEntry::User {
@@ -83,6 +91,7 @@ impl AgentApplicationService {
                     truncated,
                     ..
                 } => transcript.push(AgentTranscriptEntry::Reasoning {
+                    turn,
                     item_id,
                     text: text.clone(),
                     duration_millis: *duration_millis,
@@ -91,16 +100,26 @@ impl AgentApplicationService {
                 ConversationItem::AssistantMessage {
                     text,
                     proposed_plan,
+                    phase,
                     message_id,
                     ..
                 } => {
                     if let Some((source, turn)) =
                         turn.filter(|_| item.turn_final_answer_message_id == Some(*message_id))
                     {
-                        transcript.push(AgentTranscriptEntry::FinalAnswer { source, turn });
+                        transcript.push(AgentTranscriptEntry::FinalAnswer {
+                            source,
+                            turn,
+                            message_id: *message_id,
+                        });
                     }
                     if !text.trim().is_empty() {
-                        transcript.push(AgentTranscriptEntry::Assistant(text.clone()));
+                        transcript.push(AgentTranscriptEntry::Assistant {
+                            text: text.clone(),
+                            turn,
+                            message_id: *message_id,
+                            phase: *phase,
+                        });
                     }
                     if let Some(plan) = proposed_plan {
                         transcript.push(AgentTranscriptEntry::Plan(plan.text.clone()));

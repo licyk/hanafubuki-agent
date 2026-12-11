@@ -197,7 +197,12 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
                     text: "two files".to_string(),
                 }),
             },
-            ReplayedItem::Assistant("Two files **changed**.".to_string()),
+            ReplayedItem::Assistant {
+                text: "Two files **changed**.".to_string(),
+                turn: None,
+                message_id: hanafubuki_agent_session_types::AgentMessageId::new(1),
+                phase: None,
+            },
         ],
         older: Some(OlderTranscript {
             side: false,

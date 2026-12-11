@@ -106,12 +106,13 @@ async fn a_command_runs_without_the_model_and_the_next_request_carries_it() {
 
     let (turn, sink, end) = run(&service, session.id, "echo user-shell-marker").await;
 
-    assert_eq!(
+    assert!(matches!(
         end,
         AgentEventKind::TurnCompleted {
-            final_answer_message_id: None
+            final_answer_message_id: None,
+            ..
         }
-    );
+    ));
     assert!(server.requests().is_empty(), "no model was asked");
     let call_id = format!("user-shell-{}", turn.turn_id);
     let kinds = sink.kinds();

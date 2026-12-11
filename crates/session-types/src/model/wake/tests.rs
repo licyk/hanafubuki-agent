@@ -434,7 +434,7 @@ fn the_item_and_the_queue_round_trip() {
             turn_id: None,
             logical_segment: 0,
             logical_order: 4,
-            turn_working_millis: None,
+            timing: Default::default(),
             turn_final_answer_message_id: None,
             content: ConversationItem::WakeEvents {
                 events: queue.events.clone(),

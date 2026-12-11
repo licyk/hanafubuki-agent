@@ -79,6 +79,27 @@ impl fmt::Display for AgentHistoryItemId {
     }
 }
 
+/// Server measurements for the completed turn, retained on its last display item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTurnTiming {
+    pub turn_working_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_completed_at_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_thought_millis: Option<u64>,
+}
+
+impl AgentTurnTiming {
+    pub fn completed(started: u128, ended: u128, thinking: u128) -> Self {
+        Self {
+            turn_working_millis: ended.checked_sub(started).and_then(|ms| ms.try_into().ok()),
+            turn_completed_at_millis: ended.try_into().ok(),
+            turn_thought_millis: u64::try_from(thinking).ok().filter(|ms| *ms > 0),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHistoryItem {
@@ -90,7 +111,8 @@ pub struct AgentHistoryItem {
     pub logical_order: u64,
     /// Milliseconds spent processing this item's turn. Present only on the
     /// final durable display item after that turn reaches a terminal phase.
-    pub turn_working_millis: Option<u64>,
+    #[serde(flatten)]
+    pub timing: AgentTurnTiming,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_final_answer_message_id: Option<AgentMessageId>,
     pub content: ConversationItem,

@@ -294,7 +294,7 @@ fn startup_aborts_unfinished_review_and_pairs_committed_tool_call_without_replay
             turn_id: Some(turn_id),
             logical_segment: 0,
             logical_order: index as u64,
-            turn_working_millis: None,
+            timing: Default::default(),
             turn_final_answer_message_id: None,
             content: serde_json::from_value(content).unwrap(),
         })
@@ -350,7 +350,7 @@ fn startup_aborts_unfinished_review_and_pairs_committed_tool_call_without_replay
             .iter()
             .rev()
             .find(|item| item.turn_id == Some(turn.id))
-            .and_then(|item| item.turn_working_millis),
+            .and_then(|item| item.timing.turn_working_millis),
         Some(turn_elapsed),
         "startup interruption must settle the recovered loop onto its final item"
     );

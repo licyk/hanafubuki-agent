@@ -42,7 +42,7 @@ fn jsonl_is_canonical_and_upserts_keep_a_stable_item_identity() {
         })
         .unwrap();
     let mut settled = item(1, 1, "updated");
-    settled.turn_working_millis = Some(1_234);
+    settled.timing.turn_working_millis = Some(1_234);
     store
         .append_commit(AgentConversationCommit {
             runtime: runtime(session_id, 1, 2),

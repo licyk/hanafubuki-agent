@@ -373,7 +373,7 @@ fn stable_history_item_identity_is_independent_from_conversation_payload() {
         turn_id: Some(AgentTurnId::new(3)),
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::UserMessage {
             text: "hello".to_string(),

@@ -309,7 +309,7 @@ pub(super) fn append_history_item(
         turn_id,
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content,
     };
@@ -337,9 +337,11 @@ pub(super) fn settle_turn_working_time(
         ));
     }
     let final_answer = turn.final_answer_message_id;
-    let elapsed = u64::try_from(turn.updated_at.saturating_sub(turn.created_at)).map_err(|_| {
-        AgentError::Persistence("Agent turn working time exceeds the durable u64 range".to_string())
-    })?;
+    let timing = hanafubuki_agent_session_types::AgentTurnTiming::completed(
+        turn.created_at,
+        turn.updated_at,
+        turn.reasoning.snapshot().turn_completed_millis,
+    );
     let history = mutable_history(record);
     let Some(last) = history
         .iter()
@@ -348,7 +350,7 @@ pub(super) fn settle_turn_working_time(
         // Compaction may already have replaced all of this turn's durable items.
         return Ok(());
     };
-    Arc::make_mut(&mut history[last]).turn_working_millis = Some(elapsed);
+    Arc::make_mut(&mut history[last]).timing = timing;
     if let Some(id) = final_answer {
         let answer = history.iter().rposition(|item| item.turn_id == Some(identity.turn_id)
             && matches!(&item.content, ConversationItem::AssistantMessage { message_id, .. } if *message_id == id));

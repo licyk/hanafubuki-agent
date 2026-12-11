@@ -59,6 +59,7 @@ pub enum AgentTranscriptEntry {
     },
     /// What the model thought, as Markdown, and for how long.
     Reasoning {
+        turn: Option<(u64, u64)>,
         /// Its history item id, which names its entry.
         item_id: u64,
         text: String,
@@ -66,9 +67,20 @@ pub enum AgentTranscriptEntry {
         truncated: bool,
     },
     /// An assistant message's markdown.
-    Assistant(String),
+    Assistant {
+        text: String,
+        turn: Option<(u64, u64)>,
+        message_id: hanafubuki_agent_session_types::AgentMessageId,
+        phase: Option<hanafubuki_agent_session_types::AgentMessagePhase>,
+    },
+    TurnTiming {
+        source: u64,
+        turn: u64,
+        timing: hanafubuki_agent_session_types::AgentTurnTiming,
+    },
     /// A committed final answer, for the tool disclosure spanning this turn.
     FinalAnswer {
+        message_id: hanafubuki_agent_session_types::AgentMessageId,
         source: u64,
         turn: u64,
     },

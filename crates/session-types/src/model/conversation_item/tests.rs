@@ -66,7 +66,7 @@ fn transcript_serialization_hides_canonical_text_but_keeps_the_typed_plan() {
             turn_id: Some(AgentTurnId::new(1)),
             logical_segment: 0,
             logical_order: 0,
-            turn_working_millis: None,
+            timing: Default::default(),
             turn_final_answer_message_id: None,
             content: plan_message(),
         }],
@@ -171,7 +171,7 @@ fn a_transcript_leaves_the_reasoning_sent_back_out() {
             turn_id: Some(AgentTurnId::new(1)),
             logical_segment: 0,
             logical_order: 0,
-            turn_working_millis: None,
+            timing: Default::default(),
             turn_final_answer_message_id: None,
             content: reasoning(Some(
                 hanafubuki_agent_model_api::ModelReasoningReplay::ReasoningContent {

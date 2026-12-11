@@ -158,7 +158,8 @@ impl ChatWidget {
                 }
             }
             match item {
-                ReplayedItem::FinalAnswer { source, turn } => {
+                ReplayedItem::TurnTiming { .. } => {}
+                ReplayedItem::FinalAnswer { source, turn, .. } => {
                     let state = self
                         .replay_turns
                         .borrow_mut()
@@ -183,6 +184,7 @@ impl ChatWidget {
                     }))
                 }
                 ReplayedItem::Reasoning {
+                    turn: _,
                     item_id,
                     text,
                     duration_millis,
@@ -194,7 +196,7 @@ impl ChatWidget {
                     truncated,
                 ))),
                 // An answer and a plan as they are once their stream ended.
-                ReplayedItem::Assistant(text) => {
+                ReplayedItem::Assistant { text, .. } => {
                     if !text.trim().is_empty() {
                         cells.push(Box::new(history_cell::AgentMarkdownCell::new(
                             text,

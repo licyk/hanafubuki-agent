@@ -128,14 +128,14 @@ fn a_committed_final_plan_offers_implementation_once() {
     chat.handle_turn_update(TurnUpdate::Started);
     chat.handle_turn_update(TurnUpdate::PlanDelta("Inspect the input".into()));
     chat.handle_turn_update(TurnUpdate::PlanCompleted(message));
-    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message));
+    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message, Default::default()));
     let offers = drain(&events)
         .1
         .into_iter()
         .filter(|op| matches!(op,Op::Command(AgentCommand::ShowPlan(id)) if *id == message))
         .count();
     assert_eq!(offers, 1);
-    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message));
+    chat.handle_turn_update(TurnUpdate::CompletedAnswer(message, Default::default()));
     assert!(!drain(&events)
         .1
         .into_iter()

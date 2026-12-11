@@ -157,7 +157,7 @@ fn memory_evidence_is_rebuilt_from_bounded_physical_jsonl_items() {
         turn_id: Some(AgentTurnId::new(1)),
         logical_segment: 0,
         logical_order: 1,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::AssistantMessage {
             message_id: hanafubuki_agent_kernel::AgentMessageId::new(1),
@@ -176,7 +176,7 @@ fn memory_evidence_is_rebuilt_from_bounded_physical_jsonl_items() {
         turn_id: Some(AgentTurnId::new(1)),
         logical_segment: 0,
         logical_order: 2,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: serde_json::from_value(serde_json::json!({
             "type": "tool_call",
@@ -197,7 +197,7 @@ fn memory_evidence_is_rebuilt_from_bounded_physical_jsonl_items() {
         turn_id: Some(AgentTurnId::new(1)),
         logical_segment: 0,
         logical_order: 3,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: serde_json::from_value(serde_json::json!({
             "type": "tool_output",
@@ -348,7 +348,7 @@ fn memory_evidence_reads_wake_events_as_a_background_events_output() {
         turn_id: Some(AgentTurnId::new(1)),
         logical_segment: 0,
         logical_order: 1,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::WakeEvents {
             events: vec![hanafubuki_agent_kernel::AgentWakeEvent {

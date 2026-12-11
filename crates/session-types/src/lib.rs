@@ -17,7 +17,7 @@ pub use conversation::{
     AgentQuarantinedSession, AgentRecoveredSession, AgentRecoveryLoadFailure, AgentRecoveryReport,
     AgentSessionListRequest, AgentSessionOpenResult, AgentSessionPage, AgentSessionParentFilter,
     AgentTranscriptPage, AgentTranscriptPageRequest, AgentTurnPageRequest, AgentTurnRecovery,
-    PersistedAgentRuntimeState, PersistedAgentTurn, AGENT_HISTORY_FORMAT_VERSION,
+    AgentTurnTiming, PersistedAgentRuntimeState, PersistedAgentTurn, AGENT_HISTORY_FORMAT_VERSION,
     AGENT_SESSION_PAGE_SIZE_MAX, AGENT_TRANSCRIPT_PAGE_SIZE_MAX, RECENT_USER_MESSAGES_MAX,
 };
 pub use hanafubuki_agent_tool_contracts::{

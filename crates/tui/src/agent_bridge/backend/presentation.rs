@@ -92,6 +92,15 @@ impl PresentationBackend for Remote {
                         turn: Some((source, _)),
                         ..
                     }
+                    | AgentTranscriptEntry::Reasoning {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::Assistant {
+                        turn: Some((source, _)),
+                        ..
+                    }
+                    | AgentTranscriptEntry::TurnTiming { source, .. }
                     | AgentTranscriptEntry::FinalAnswer { source, .. } => source,
                     _ => continue,
                 };

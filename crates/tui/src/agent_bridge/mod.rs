@@ -137,8 +137,15 @@ pub(crate) enum TurnUpdate {
     MessageDelta(String),
     #[cfg(test)]
     MessageCompleted,
-    AssistantPhase(hanafubuki_agent_session_types::AgentMessageId, bool, bool),
-    CompletedAnswer(hanafubuki_agent_session_types::AgentMessageId),
+    AssistantPhase(
+        hanafubuki_agent_session_types::AgentMessageId,
+        Option<hanafubuki_agent_session_types::AgentMessagePhase>,
+        bool,
+    ),
+    CompletedAnswer(
+        hanafubuki_agent_session_types::AgentMessageId,
+        hanafubuki_agent_session_types::AgentTurnTiming,
+    ),
     PlanDelta(String),
     PlanCompleted(hanafubuki_agent_session_types::AgentMessageId),
     PlanEntered(UserMessage, Result<(), String>),

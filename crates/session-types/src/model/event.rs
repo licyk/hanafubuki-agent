@@ -248,6 +248,8 @@ pub enum AgentEventKind {
     /// The turn ended with its final answer; a turn that sampled no model
     /// (a `!command`) has none.
     TurnCompleted {
+        #[serde(default)]
+        timing: crate::AgentTurnTiming,
         final_answer_message_id: Option<AgentMessageId>,
     },
     TurnCancelled {

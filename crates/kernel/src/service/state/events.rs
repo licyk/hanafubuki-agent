@@ -3,7 +3,7 @@ use super::*;
 pub(in crate::service) fn record_event(
     record: &mut SessionRecord,
     identity: TurnIdentity,
-    kind: AgentEventKind,
+    mut kind: AgentEventKind,
     limits: AgentHardLimits,
 ) -> AgentEvent {
     debug_assert!(record.status.persisting_revision.is_none());
@@ -12,6 +12,13 @@ pub(in crate::service) fn record_event(
     if let Some(turn) = record.runtime.turn.as_mut() {
         if turn.id == identity.turn_id && turn.generation == identity.generation {
             turn.updated_at = now;
+            if let AgentEventKind::TurnCompleted { timing, .. } = &mut kind {
+                *timing = hanafubuki_agent_session_types::AgentTurnTiming::completed(
+                    turn.created_at,
+                    now,
+                    turn.reasoning.snapshot().turn_completed_millis,
+                );
+            }
         }
     }
     let sequence = AgentEventSequence::new(record.journal.next_event_sequence);

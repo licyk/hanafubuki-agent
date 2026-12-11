@@ -91,7 +91,7 @@ fn item(id: u64, revision: u64, text: &str) -> AgentHistoryItem {
         turn_id: None,
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::UserMessage {
             text: text.to_string(),
@@ -108,7 +108,7 @@ fn turn_start(id: u64, turn_id: u64) -> AgentHistoryItem {
         turn_id: Some(AgentTurnId::new(turn_id)),
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::TurnStart {
             turn_id: AgentTurnId::new(turn_id),
@@ -128,7 +128,7 @@ fn truncated_tool_output(
         turn_id: Some(AgentTurnId::new(1)),
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
             turn_final_answer_message_id: None,
         content: ConversationItem::ToolOutput {
             call_id: "large-output-call".to_string(),

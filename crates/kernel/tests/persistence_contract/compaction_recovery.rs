@@ -87,7 +87,7 @@ fn startup_marks_inflight_compaction_failed_without_replacing_display_history() 
             turn_id: Some(turn_id),
             logical_segment: 0,
             logical_order: index as u64,
-            turn_working_millis: None,
+            timing: Default::default(),
             turn_final_answer_message_id: None,
             content: serde_json::from_value(content).unwrap(),
         })
@@ -154,7 +154,7 @@ fn completed_compaction_with_backfilled_prefill_tokens_reloads() {
         turn_id: None,
         logical_segment: 0,
         logical_order: 0,
-        turn_working_millis: None,
+        timing: Default::default(),
         turn_final_answer_message_id: None,
         content: ConversationItem::CompactionSummary {
             summary: "compacted".to_string(),
