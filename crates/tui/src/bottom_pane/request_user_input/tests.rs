@@ -490,3 +490,20 @@ fn request_user_input_renders_the_second_question() {
 
     assert_snapshot!("request_user_input_second_question", render(&view, 60));
 }
+
+#[test]
+fn required_input_keeps_paste_literal_and_repeat_cannot_approve_the_review() {
+    let (mut view, rx) = overlay(free_form());
+    assert!(view.captures_keys());
+    assert!(!view.handle_paste("1".into()));
+    view.handle_key_event(key(KeyCode::Char('i')));
+    assert!(view.handle_paste("!true /model @foo $test".into()));
+    view.handle_key_event(key(KeyCode::Enter));
+    assert_eq!(view.stage, Stage::Review);
+    let mut repeated = key(KeyCode::Enter);
+    repeated.kind = KeyEventKind::Repeat;
+    view.handle_key_event(repeated);
+    assert!(answers(&rx).is_empty());
+    view.handle_key_event(key(KeyCode::Enter));
+    assert_eq!(answers(&rx)[0][0].1, "text:!true /model @foo $test");
+}

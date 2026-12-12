@@ -195,3 +195,16 @@ fn a_patch_can_be_paged_without_changing_the_approval_decision() {
     view.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(decisions(&rx), vec![ApprovalUserDecision::Deny]);
 }
+
+#[test]
+fn holding_approval_does_not_authorize_the_following_request() {
+    let (mut view, rx) = overlay(make_exec_request());
+    view.enqueue_request(approval_request(2, "Run a second command", false));
+    assert!(view.captures_keys());
+    let mut yes = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE);
+    view.handle_key_event(yes);
+    yes.kind = ratatui::crossterm::event::KeyEventKind::Repeat;
+    view.handle_key_event(yes);
+    assert_eq!(decisions(&rx).len(), 1);
+    assert!(!view.is_complete());
+}

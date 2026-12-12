@@ -170,6 +170,9 @@ impl ApprovalOverlay {
 }
 
 impl BottomPaneView for ApprovalOverlay {
+    fn captures_keys(&self) -> bool {
+        true
+    }
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -178,6 +181,22 @@ impl BottomPaneView for ApprovalOverlay {
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {
+        use ratatui::crossterm::event::KeyEventKind;
+        if key_event.kind == KeyEventKind::Release
+            || key_event.kind == KeyEventKind::Repeat
+                && !matches!(
+                    key_event.code,
+                    KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+                )
+        {
+            return;
+        }
+        if crate::keymap::matches(crate::keymap::Action::ToggleThinking, &key_event) {
+            self.app_event_tx.send(AppEvent::Command(
+                crate::app_event::AppCommand::ToggleThinking,
+            ));
+            return;
+        }
         if self.patch_rows.len() > PATCH_PAGE
             && matches!(key_event.code, KeyCode::PageUp | KeyCode::PageDown)
         {

@@ -529,8 +529,30 @@ impl BottomPaneView for RequestUserInputOverlay {
         }
     }
 
+    fn captures_keys(&self) -> bool {
+        true
+    }
+
+    fn handle_paste(&mut self, text: String) -> bool {
+        if !self.is_writing() || self.stage != Stage::Questions {
+            return false;
+        }
+        if let Some(answer) = self.answers.get_mut(self.current_idx) {
+            answer
+                .draft
+                .push_str(&crate::text_formatting::strip_terminal_controls(&text));
+            self.touched = true;
+        }
+        true
+    }
+
     fn handle_key_event(&mut self, key_event: KeyEvent) {
-        if key_event.kind == KeyEventKind::Release {
+        if key_event.kind == KeyEventKind::Release
+            || key_event.kind == KeyEventKind::Repeat
+                && (matches!(key_event.code, KeyCode::Enter | KeyCode::Tab | KeyCode::Esc)
+                    || !self.is_writing()
+                        && matches!(key_event.code, KeyCode::Char('0'..='9' | 'i')))
+        {
             return;
         }
         match self.stage {
