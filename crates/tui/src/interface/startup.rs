@@ -223,6 +223,9 @@ where
     let mut host_done = Notify(ui.clone(), Change::HostFailed);
     let safe_mode = options.safe_mode;
     let host = io.handle().spawn(async move {
+        let plugins = std::iter::once(crate::plugins::trajectory::plugin())
+            .chain(plugins)
+            .collect();
         let result = UiHost::start(
             crate::commands::directory::builtin_plugin(),
             plugins,
@@ -262,6 +265,7 @@ where
         };
         let mut changes = host.subscribe();
         let _installed = crate::commands::directory::install(host.clone());
+        crate::commands::directory::trajectory_available(prepared.bridge.supports_trajectory());
         let sender = events.sender();
         let watch = io.handle().spawn(async move {
             while changes.changed().await.is_ok() {

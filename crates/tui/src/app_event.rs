@@ -33,6 +33,7 @@ pub(crate) enum AppEvent {
     Startup(Box<crate::interface::Change>),
     Peer(Arc<dyn crate::TuiBackend>, Box<AppEvent>),
     UiCommandsChanged,
+    Trajectory(Box<crate::plugins::trajectory::Event>),
     ConfirmForceRestart(u32),
     RestartLocalDaemon(u32, crate::DaemonRestart),
     ExtensionsOffline,

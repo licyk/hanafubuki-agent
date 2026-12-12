@@ -53,6 +53,15 @@ impl App {
         let (action, revision, text) = match &choice.target {
             Target::Builtin => return,
             Target::Native(handle, _) => match handle.run(context) {
+                Ok(Intent::OpenTrajectory) => {
+                    if handle.owner() == crate::plugins::trajectory::OWNER {
+                        self.app_event_tx
+                            .send(crate::app_event::AppEvent::Trajectory(Box::new(
+                                crate::plugins::trajectory::Event::Open(choice),
+                            )));
+                    }
+                    return;
+                }
                 Ok(Intent::Select { title, items }) => {
                     let rows = items
                         .into_iter()

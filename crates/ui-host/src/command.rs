@@ -18,6 +18,8 @@ pub struct Selection {
     pub value: String,
 }
 pub enum Intent {
+    /// The bundled trajectory plugin asks the terminal to open its native view.
+    OpenTrajectory,
     Select {
         title: String,
         items: Vec<Selection>,

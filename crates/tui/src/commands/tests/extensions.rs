@@ -193,3 +193,74 @@ async fn safe_mode_mounts_the_builtin_terminal_commands_only() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn trajectory_has_one_registration_and_the_default_short_name_yields_to_the_user() {
+    use crate::plugins::trajectory::{plugin, COMMAND, OWNER};
+    let fixture = ui_plugin(
+        "guide",
+        vec![Command {
+            name: "open".into(),
+            aliases: vec![],
+            description: "guide".into(),
+            inline_args: false,
+            settings_pages: vec![],
+            execute: Arc::new(|_| Ok(Intent::Builtin("help".into()))),
+        }],
+    );
+    for safe_mode in [true, false] {
+        let host = Arc::new(
+            UiHost::start(
+                directory::builtin_plugin(),
+                vec![plugin(), fixture.clone()],
+                safe_mode,
+            )
+            .await
+            .unwrap(),
+        );
+        let _installed = directory::install(host.clone());
+        if safe_mode {
+            assert!(directory::lookup(COMMAND).is_none());
+        } else {
+            let old = directory::lookup(COMMAND).unwrap();
+            assert!(old.is_current());
+            let parsed =
+                |name| matches!(parse_input(name),ParsedInput::Command(c,_) if c.name==COMMAND);
+            assert!(parsed("/trajectory") && parsed("/trajectory:open"));
+            assert_eq!(
+                directory::choices()
+                    .iter()
+                    .filter(|c| c.name == COMMAND)
+                    .count(),
+                1
+            );
+            directory::set_preferences(&[], &["trajectory=guide:open".into()]);
+            assert!(
+                matches!(parse_input("/trajectory"), ParsedInput::Command(c,_) if c.name=="guide:open")
+            );
+            assert!(parsed("/trajectory:open"));
+            directory::set_preferences(&[COMMAND.to_string()], &[]);
+            assert!(!old.is_current());
+            assert!(!parsed("/trajectory") && !parsed("/trajectory:open"));
+            directory::set_preferences(&[], &[]);
+            directory::trajectory_available(false);
+            assert!(!parsed("/trajectory"));
+            directory::trajectory_available(true);
+            assert!(parsed("/trajectory"));
+            let mut changed = host.subscribe();
+            host.set_enabled(OWNER, false).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while host.commands().iter().any(|c| c.owner() == OWNER) {
+                    changed.changed().await.unwrap();
+                }
+            })
+            .await
+            .unwrap();
+            directory::refresh();
+            assert!(!old.is_current());
+        }
+        host.shutdown(Instant::now() + Duration::from_secs(5))
+            .await
+            .unwrap();
+    }
+}

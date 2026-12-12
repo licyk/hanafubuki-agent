@@ -32,6 +32,7 @@ pub(crate) use transcript::TranscriptOverlay;
 
 pub(crate) enum Overlay {
     Transcript(TranscriptOverlay),
+    Trajectory(Box<crate::plugins::trajectory::View>),
     Static(StaticOverlay),
 }
 
@@ -44,6 +45,10 @@ impl Overlay {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         match self {
             Overlay::Transcript(o) => o.render(area, buf),
+            Overlay::Trajectory(view) => {
+                view.render(area, buf);
+                None
+            }
             Overlay::Static(o) => {
                 o.render(area, buf);
                 None
@@ -54,6 +59,7 @@ impl Overlay {
     pub(crate) fn is_done(&self) -> bool {
         match self {
             Overlay::Transcript(o) => o.is_done(),
+            Overlay::Trajectory(view) => view.is_done(),
             Overlay::Static(o) => o.is_done(),
         }
     }

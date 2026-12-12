@@ -1,0 +1,142 @@
+use super::*;
+
+/// A short tail covers roughly a screen of steps even with checkpoint-only
+/// records between them. The server may shrink the page to fit the transport.
+const PAGE: usize = 48;
+
+pub(super) struct Read {
+    query: TrajectoryPageRequest,
+    kind: Kind,
+}
+enum Kind {
+    Tail,
+    Earlier,
+    /// More than a page arrived while the client was away.
+    Gap(Vec<Entry>),
+}
+
+impl View {
+    pub(super) fn tail(&mut self) {
+        if self.loading.is_some() {
+            self.invalidate();
+            return;
+        }
+        self.refresh = false;
+        self.load(
+            TrajectoryPageRequest::latest(self.client.session, PAGE),
+            Kind::Tail,
+        );
+    }
+
+    pub(super) fn earlier(&mut self) {
+        if self.loading.is_none() {
+            if let Some(older) = self.older.clone() {
+                self.load(older, Kind::Earlier);
+            }
+        }
+    }
+
+    fn load(&mut self, query: TrajectoryPageRequest, kind: Kind) {
+        self.error = None;
+        let id = Uuid::new_v4();
+        let tx = self.client.events.clone();
+        let backend = self.client.backend.clone();
+        let request = query.clone();
+        let abort = self
+            .client
+            .io
+            .spawn(async move {
+                let reply = backend.trajectory_page(request).await;
+                tx.send(AppEvent::Trajectory(Box::new(Event::Page(id, reply))));
+            })
+            .abort_handle();
+        self.loading = Some(Pending {
+            id,
+            abort,
+            query: Read { query, kind },
+        });
+    }
+
+    pub(super) fn page_received(
+        &mut self,
+        id: Uuid,
+        result: Result<Option<TrajectoryPage>, String>,
+    ) {
+        if self.loading.as_ref().is_none_or(|p| p.id != id) {
+            return;
+        }
+        let Some(mut read) = self.loading.take() else {
+            return;
+        };
+        let page = match result {
+            Ok(Some(page)) => page,
+            Ok(None) => {
+                self.unavailable = true;
+                return;
+            }
+            Err(error) => {
+                self.error = Some(error);
+                return;
+            }
+        };
+        self.recording = page.recording;
+        self.items_only = page.items_only;
+        self.omitted |= page.record_omitted;
+        if matches!(read.query.kind, Kind::Tail) {
+            self.live = page.live;
+        }
+        let key = self.key();
+        let mut query = read.query.query.clone();
+        query.history.through_revision = Some(page.through_revision);
+        query.end_ordinal = page.end_ordinal;
+        query.history.page_size = page.page_size;
+        let page_query = Arc::new(query.clone());
+        let mut batch: Vec<_> = page
+            .rows
+            .into_iter()
+            .map(|row| Entry {
+                row,
+                page: page_query.clone(),
+            })
+            .collect();
+        let older = page.older_cursor.map(|cursor| {
+            query.history.cursor = Some(cursor);
+            query.history.page_size = PAGE;
+            query
+        });
+        let first = self.entries.is_empty();
+        if matches!(read.query.kind, Kind::Earlier) || first {
+            self.older = older;
+            let empty = batch.is_empty();
+            batch.append(&mut self.entries);
+            self.entries = batch;
+            if empty && self.older.is_some() {
+                self.earlier();
+                return;
+            }
+        } else {
+            if let Kind::Gap(pending) = &mut read.query.kind {
+                batch.append(pending);
+            }
+            let overlap = batch.first().and_then(|next| {
+                self.entries
+                    .iter()
+                    .rposition(|old| old.row.key == next.row.key)
+            });
+            if let Some(at) = overlap {
+                self.entries.truncate(at);
+                if at == 0 {
+                    self.older = older;
+                }
+            } else if let Some(older) = older {
+                self.load(older, Kind::Gap(batch));
+                return;
+            } else {
+                self.entries.clear();
+                self.older = None;
+            }
+            self.entries.append(&mut batch);
+        }
+        self.reindex(key);
+    }
+}

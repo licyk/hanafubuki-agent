@@ -53,7 +53,7 @@ impl App {
         let owned = self.using_owned_view();
         let to_search = match self.overlay.as_mut() {
             Some(Overlay::Transcript(transcript)) => transcript.handle_paste(&text),
-            Some(Overlay::Static(_)) => false,
+            Some(Overlay::Static(_) | Overlay::Trajectory(_)) => false,
             None if self.workspace.center_dock.focused => self
                 .workspace
                 .agents_mut()
@@ -83,6 +83,12 @@ impl App {
         key: KeyEvent,
     ) -> bool {
         self.tail_mouse.released = false;
+        if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
+            view.key_event(key);
+            self.sync_trajectory(tui);
+            self.schedule_frame(Instant::now());
+            return true;
+        }
         if self.handle_tasks_key(tui, key) {
             return true;
         }
@@ -204,6 +210,10 @@ impl App {
         if let Some(overlay) = self.overlay.as_mut() {
             let action = match overlay {
                 Overlay::Transcript(transcript) => transcript.handle_key(key),
+                Overlay::Trajectory(view) => {
+                    view.key_event(key);
+                    None
+                }
                 Overlay::Static(pager) => {
                     pager.handle_key_event(key, tui.terminal.viewport_area);
                     None

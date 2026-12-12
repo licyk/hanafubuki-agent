@@ -18,6 +18,12 @@ impl App {
         if tui.observe_hover(mouse) {
             self.schedule_frame(std::time::Instant::now());
         }
+        if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
+            view.mouse(mouse);
+            self.sync_trajectory(tui);
+            self.schedule_frame(std::time::Instant::now());
+            return;
+        }
         if let Some(picker) = self.resume_picker.as_mut() {
             if let Some(code) = picker.pointer_key(mouse) {
                 self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
@@ -66,7 +72,7 @@ impl App {
         let owned = self.using_owned_view();
         let action = match self.overlay.as_mut() {
             Some(Overlay::Transcript(transcript)) => transcript.handle_mouse(mouse),
-            Some(Overlay::Static(_)) => None,
+            Some(Overlay::Static(_) | Overlay::Trajectory(_)) => None,
             None if self.resume_picker.is_none() && owned => self
                 .transcript_view
                 .handle_mouse(mouse, &self.transcript_cells),

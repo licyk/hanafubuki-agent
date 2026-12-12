@@ -25,12 +25,14 @@ mod keys;
 mod maintenance;
 mod message_consolidation;
 mod mouse;
+mod overlay;
 mod owned;
 mod paste_image;
 mod preferences;
 mod requests;
 mod resize_reflow;
 mod scrollback;
+mod trajectory;
 mod workspace;
 
 pub(crate) use workspace::{SettingsPageAction, WorkspaceEvent};
@@ -101,6 +103,7 @@ pub(crate) struct App {
     /// What the last copy said, shown in the owned transcript until then.
     copy_notice: Option<(String, Instant)>,
     overlay: Option<Overlay>,
+    paused_trajectory: Option<Box<crate::plugins::trajectory::View>>,
     resume_picker: Option<ResumePicker>,
     /// What was committed while an overlay was open, written into the
     /// scrollback when it closes.
@@ -151,6 +154,7 @@ impl App {
             clipboard: Clipboard::default(),
             copy_notice: None,
             overlay: None,
+            paused_trajectory: None,
             resume_picker: None,
             deferred_history_lines: Vec::new(),
             commit_anim_running: Arc::new(AtomicBool::new(false)),
@@ -229,7 +233,9 @@ impl App {
         tui: &mut Tui<B>,
         event: AppEvent,
     ) -> bool {
+        self.observe_trajectory(&event);
         match event {
+            AppEvent::Trajectory(event) => self.trajectory_event(tui, *event),
             AppEvent::ConfirmForceRestart(pid) => self.chat_widget.confirm_force_restart(pid),
             AppEvent::RestartLocalDaemon(pid, mode) => {
                 self.bridge.restart_daemon(pid, mode);
@@ -240,6 +246,7 @@ impl App {
                 self.refresh_extension_views();
             }
             AppEvent::ExtensionsOffline => {
+                crate::commands::directory::trajectory_available(false);
                 crate::commands::directory::reset_peer(false);
                 self.refresh_extension_views();
             }
@@ -283,6 +290,9 @@ impl App {
                     }
                     self.maintenance.snapshot = Default::default();
                     crate::commands::directory::reset_peer(true);
+                    crate::commands::directory::trajectory_available(
+                        self.bridge.supports_trajectory(),
+                    );
                     self.reload_server_preferences();
                     self.bridge.refresh_extensions(self.tui_state.id);
                 }
@@ -398,6 +408,7 @@ impl App {
             AppEvent::Peer(..) | AppEvent::Second(..) | AppEvent::Workspace(_) => {}
             AppEvent::Exit => return false,
         }
+        self.sync_trajectory(tui);
         true
     }
 
@@ -411,6 +422,7 @@ impl App {
                 picker.workspace_changed(self.bridge.session_id());
             }
         }
+        self.trajectory_status(&update);
         self.update_sidebar_agents(&update);
         if matches!(&update, TurnUpdate::Session(reply) if reply.working_directory().is_some()) {
             self.file_search.clear();
@@ -473,93 +485,6 @@ impl App {
         self.mode.is_owned()
             || self.workspace.sidebar.uses_fullscreen()
             || self.workspace.closing_pane.is_some()
-    }
-
-    fn alt_screen_open(&self) -> bool {
-        self.overlay.is_some()
-            || self.resume_picker.is_some()
-            || self.workspace.agents_open()
-            || self.workspace.settings_open()
-            || self.workspace.sidebar.uses_fullscreen()
-            || self.workspace.closing_pane.is_some()
-    }
-
-    fn open_overlay<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        overlay: Overlay,
-    ) {
-        // The transcript view reads the pointer; the pager leaves the
-        // wheel to the terminal, which turns it into arrow keys.
-        self.enter_alt_screen(tui, true);
-        self.overlay = Some(overlay);
-        self.schedule_frame(Instant::now());
-    }
-
-    /// The alternate screen for an overlay: entered in terminal mode,
-    /// already held in owned mode, where only the pointer changes hands.
-    fn enter_alt_screen<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        capture_mouse: bool,
-    ) {
-        if self.alt_screen_open() {
-            return;
-        }
-        if self.mode.is_owned() {
-            let _ = tui.set_mouse_capture(capture_mouse);
-        } else {
-            let _ = tui.enter_alt_screen(capture_mouse);
-        }
-    }
-
-    /// Opens the resume picker; `at_startup` when the interface was asked
-    /// to resume, before it showed any session.
-    pub(crate) fn open_resume_picker<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        at_startup: bool,
-    ) {
-        let picker = self.bridge.picker(at_startup);
-        self.show_resume_picker(tui, picker);
-    }
-
-    fn show_resume_picker<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        picker: ResumePicker,
-    ) {
-        self.enter_alt_screen(tui, true);
-        self.resume_picker = Some(picker);
-        self.load_picker_pages();
-        self.schedule_frame(Instant::now());
-    }
-
-    fn load_picker_pages(&mut self) {
-        if let Some((token, request)) = self
-            .resume_picker
-            .as_mut()
-            .and_then(ResumePicker::next_request)
-        {
-            self.bridge.load_picker(token, request);
-        }
-    }
-
-    /// The last overlay closed: in terminal mode, the terminal's own screen
-    /// again, with what was committed meanwhile written into its
-    /// scrollback; in owned mode, the transcript view takes the pointer
-    /// back.
-    fn leave_alt_screen<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
-        if self.alt_screen_open() {
-            return;
-        }
-        if self.mode.is_owned() {
-            let _ = tui.set_mouse_capture(true);
-        } else {
-            let _ = tui.leave_alt_screen();
-            tui.insert_history_lines(std::mem::take(&mut self.deferred_history_lines));
-        }
-        self.schedule_frame(Instant::now());
     }
 
     /// Adds `cell` to the transcript, where a `live` one goes on changing;
@@ -639,6 +564,9 @@ impl App {
             self.load_picker_pages();
             return Ok(());
         }
+        if matches!(self.overlay, Some(Overlay::Trajectory(_))) {
+            return self.draw_overlay(tui);
+        }
         if self.draw_tasks(tui)? || self.draw_agents_center(tui)? {
             return Ok(());
         }
@@ -653,40 +581,6 @@ impl App {
         }
         self.chat_widget.set_navigation_footer(None);
         self.draw_scrollback(tui)
-    }
-
-    /// Draws the open overlay.
-    fn draw_overlay<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-    ) -> io::Result<()> {
-        let Some(overlay) = self.overlay.as_mut() else {
-            return Ok(());
-        };
-        let mut ticking = false;
-        if let Overlay::Transcript(transcript) = overlay {
-            let width = tui.terminal.size()?.width;
-            if self.backtrack.is_browsing() {
-                transcript.set_browsing_footer(backtrack::browsing_footer(width));
-            }
-            ticking = transcript.tick(width);
-            if self.chat_widget.has_live_entries() {
-                self.next_frame = Some(Instant::now() + LIVE_TICK);
-            }
-        }
-        tui.draw(u16::MAX, |frame| {
-            let area = frame.area();
-            if let Some(position) = overlay.render(area, frame.buffer_mut()) {
-                frame.set_cursor_position(position);
-            }
-            if let Overlay::Transcript(transcript) = overlay {
-                transcript.collect_hover_targets(&mut frame.hover_targets);
-            }
-        })?;
-        if ticking {
-            self.schedule_frame(Instant::now() + VIEW_TICK);
-        }
-        Ok(())
     }
 }
 

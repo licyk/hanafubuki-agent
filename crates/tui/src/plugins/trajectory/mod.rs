@@ -1,0 +1,203 @@
+//! The terminal half of the trajectory plugin. Only this view keeps
+//! presentation state. Pages and details always come from its session owner.
+mod data;
+mod detail;
+mod input;
+mod render;
+
+use crate::app_event::{AppEvent, AppEventSender};
+use crate::commands::Choice;
+use hanafubuki_agent_session_types::trajectory::{
+    DetailSection, LiveTurn, RowKind, RowStatus, TrajectoryDetail, TrajectoryDetailRequest,
+    TrajectoryKey, TrajectoryPage, TrajectoryPageRequest, TrajectoryRow,
+};
+use hanafubuki_agent_session_types::{AgentEvent, AgentEventKind, AgentSessionId};
+use hanafubuki_agent_ui_host::{ui_plugin, Command, Intent, PluginDef};
+use ratatui::layout::Rect;
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub(crate) const OWNER: &str = "trajectory";
+pub(crate) const COMMAND: &str = "trajectory:open";
+
+pub(crate) fn plugin() -> PluginDef {
+    ui_plugin(
+        OWNER,
+        vec![Command {
+            name: "open".into(),
+            aliases: Vec::new(),
+            description: "Inspect the session timeline, context usage and compactions".into(),
+            inline_args: false,
+            settings_pages: Vec::new(),
+            execute: Arc::new(|_| Ok(Intent::OpenTrajectory)),
+        }],
+    )
+}
+
+pub(crate) struct Client {
+    pub(crate) session: AgentSessionId,
+    pub(crate) backend: Arc<dyn crate::TuiBackend>,
+    pub(crate) io: tokio::runtime::Handle,
+    pub(crate) events: AppEventSender,
+}
+
+pub(crate) enum Event {
+    Open(Arc<Choice>),
+    Page(Uuid, Result<Option<TrajectoryPage>, String>),
+    Detail(Uuid, Result<Option<TrajectoryDetail>, String>),
+}
+
+/// A fresh id per read also separates two successive views of the same
+/// session. A late reply must not revive a previous selection.
+struct Pending<Q> {
+    id: Uuid,
+    abort: tokio::task::AbortHandle,
+    query: Q,
+}
+impl<Q> Drop for Pending<Q> {
+    fn drop(&mut self) {
+        self.abort.abort();
+    }
+}
+
+struct Entry {
+    row: TrajectoryRow,
+    page: Arc<TrajectoryPageRequest>,
+}
+
+#[derive(Default)]
+struct Layout {
+    list: Rect,
+    detail: Rect,
+}
+
+pub(crate) struct View {
+    pub(crate) client: Client,
+    pub(crate) choice: Arc<Choice>,
+    entries: Vec<Entry>,
+    visible: Vec<usize>,
+    selected: usize,
+    top: usize,
+    follow: bool,
+    recording: bool,
+    items_only: bool,
+    omitted: bool,
+    live: Option<LiveTurn>,
+    older: Option<TrajectoryPageRequest>,
+    loading: Option<Pending<data::Read>>,
+    refresh: bool,
+    error: Option<String>,
+    unavailable: bool,
+    done: bool,
+    layout: Layout,
+    detail: Option<detail::Inspector>,
+}
+
+impl View {
+    pub(crate) fn new(client: Client, choice: Arc<Choice>) -> Self {
+        let mut view = Self {
+            client,
+            choice,
+            entries: Vec::new(),
+            visible: Vec::new(),
+            selected: 0,
+            top: 0,
+            follow: true,
+            recording: true,
+            items_only: false,
+            omitted: false,
+            live: None,
+            older: None,
+            loading: None,
+            refresh: false,
+            error: None,
+            unavailable: false,
+            done: false,
+            layout: Layout::default(),
+            detail: None,
+        };
+        view.tail();
+        view
+    }
+
+    pub(crate) fn is_done(&self) -> bool {
+        self.done || self.unavailable
+    }
+    pub(crate) fn unavailable(&self) -> bool {
+        self.unavailable
+    }
+
+    pub(crate) fn receive(&mut self, event: Event) {
+        match event {
+            Event::Page(id, result) => self.page_received(id, result),
+            Event::Detail(id, result) => self.detail_received(id, result),
+            Event::Open(_) => {}
+        }
+    }
+
+    pub(crate) fn invalidate(&mut self) {
+        self.refresh = true;
+    }
+
+    pub(crate) fn observe(&mut self, event: &AgentEvent) {
+        if self.client.session != event.session_id {
+            return;
+        }
+        match &event.kind {
+            AgentEventKind::CompactionUpdated { compaction }
+                if compaction.status
+                    == hanafubuki_agent_session_types::AgentCompactionStatus::Running
+                    && compaction.summary.is_some() => {}
+            AgentEventKind::TurnStarted { .. }
+            | AgentEventKind::SamplingStarted { .. }
+            | AgentEventKind::ResponseStarted { .. }
+            | AgentEventKind::HistoryCommitted { .. }
+            | AgentEventKind::ToolStarted { .. }
+            | AgentEventKind::ToolCompleted { .. }
+            | AgentEventKind::ModelRetryScheduled { .. }
+            | AgentEventKind::CompactionUpdated { .. }
+            | AgentEventKind::ContextCompressed { .. }
+            | AgentEventKind::ContextCompressionFailed { .. }
+            | AgentEventKind::UserInputRequested { .. }
+            | AgentEventKind::ApprovalRequested { .. }
+            | AgentEventKind::TurnCompleted { .. }
+            | AgentEventKind::TurnFailed { .. }
+            | AgentEventKind::TurnCancelled { .. } => self.invalidate(),
+            _ => {}
+        }
+    }
+
+    fn selected_entry(&self) -> Option<&Entry> {
+        self.entries.get(*self.visible.get(self.selected)?)
+    }
+    fn key(&self) -> Option<TrajectoryKey> {
+        self.selected_entry().map(|x| x.row.key)
+    }
+    fn reveal(&mut self) {
+        let height = usize::from(self.layout.list.height.max(1));
+        self.selected = self.selected.min(self.visible.len().saturating_sub(1));
+        self.top = self
+            .top
+            .min(self.selected)
+            .min(self.visible.len().saturating_sub(height));
+        if self.selected >= self.top + height {
+            self.top = self.selected + 1 - height;
+        }
+    }
+    fn reindex(&mut self, key: Option<TrajectoryKey>) {
+        self.visible = (0..self.entries.len()).collect();
+        if self.follow {
+            self.selected = self.visible.len().saturating_sub(1);
+        } else if let Some(key) = key {
+            if let Some(index) = self
+                .visible
+                .iter()
+                .position(|i| self.entries[*i].row.key == key)
+            {
+                self.top = index.saturating_sub(self.selected.saturating_sub(self.top));
+                self.selected = index;
+            }
+        }
+        self.reveal();
+    }
+}

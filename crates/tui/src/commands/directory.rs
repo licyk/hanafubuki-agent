@@ -68,6 +68,7 @@ struct Directory {
     native: Vec<Arc<Choice>>,
     peer: Vec<Arc<Choice>>,
     peer_revision: Option<u64>,
+    trajectory_available: bool,
     by_name: std::collections::BTreeMap<String, Arc<Choice>>,
     conflicts: Vec<String>,
     commands: Arc<Vec<Arc<Choice>>>,
@@ -93,6 +94,7 @@ impl Directory {
             native: Vec::new(),
             peer: Vec::new(),
             peer_revision: Some(0),
+            trajectory_available: true,
             by_name: Default::default(),
             conflicts: Vec::new(),
             commands: Arc::default(),
@@ -123,7 +125,10 @@ impl Directory {
     }
     fn merge(&mut self) {
         let visible = |choice: &&Arc<Choice>| {
-            matches!(choice.target, Target::Builtin) || !self.hidden.contains(&choice.name)
+            matches!(choice.target, Target::Builtin)
+                || (!self.hidden.contains(&choice.name)
+                    && (choice.name != crate::plugins::trajectory::COMMAND
+                        || self.trajectory_available))
         };
         let local_names: std::collections::HashSet<_> = self
             .native
@@ -187,7 +192,11 @@ impl Directory {
     }
 
     fn apply_aliases(&mut self) {
-        if self.aliases.is_empty() {
+        if self.aliases.is_empty()
+            && !self
+                .by_name
+                .contains_key(crate::plugins::trajectory::COMMAND)
+        {
             return;
         }
         let commands = Arc::make_mut(&mut self.commands);
@@ -219,6 +228,14 @@ impl Directory {
                 continue;
             }
             Arc::make_mut(choice).aliases.push(alias.into());
+        }
+        if !names.contains("trajectory") {
+            if let Some(choice) = commands.iter_mut().find(|c| {
+                c.name == crate::plugins::trajectory::COMMAND
+                    && matches!(c.target, Target::Native(_, None))
+            }) {
+                Arc::make_mut(choice).aliases.push("trajectory".into());
+            }
         }
     }
 
@@ -292,6 +309,14 @@ pub(crate) fn install(host: Arc<UiHost>) -> Installed {
 }
 pub(crate) fn refresh() {
     DIRECTORY.with_borrow_mut(Directory::refresh);
+}
+pub(crate) fn trajectory_available(available: bool) {
+    DIRECTORY.with_borrow_mut(|d| {
+        if d.trajectory_available != available {
+            d.trajectory_available = available;
+            d.merge();
+        }
+    });
 }
 pub(crate) fn reset_peer(connected: bool) {
     DIRECTORY.with_borrow_mut(|d| {

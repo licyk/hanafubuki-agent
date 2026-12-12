@@ -61,6 +61,7 @@ mod status;
 mod steering;
 mod subagents;
 mod tasks;
+mod trajectory;
 mod workspace;
 
 use crate::user_message::UserMessage;

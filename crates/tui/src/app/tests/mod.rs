@@ -1035,3 +1035,5 @@ mod update_prompt;
 mod wake;
 mod welcome;
 mod workspace_commands;
+
+mod trajectory;

@@ -1,0 +1,120 @@
+use super::*;
+use crate::agent_bridge::PluginsReply;
+use crate::plugins::trajectory::{Event, View, OWNER};
+
+impl App {
+    pub(super) fn trajectory_event<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        event: Event,
+    ) {
+        match event {
+            Event::Open(choice) => {
+                if !choice.is_current() {
+                    return;
+                }
+                match self.bridge.trajectory_client() {
+                    Err(message) => self.chat_widget.add_info_message(message),
+                    Ok(client) => self.open_overlay(
+                        tui,
+                        Overlay::Trajectory(Box::new(View::new(client, choice))),
+                    ),
+                }
+            }
+            event => {
+                if let Some(view) = self.trajectory_mut() {
+                    view.receive(event);
+                    self.schedule_frame(Instant::now());
+                }
+            }
+        }
+    }
+
+    fn trajectory_mut(&mut self) -> Option<&mut View> {
+        match &mut self.overlay {
+            Some(Overlay::Trajectory(view)) => Some(view),
+            _ => self.paused_trajectory.as_deref_mut(),
+        }
+    }
+
+    pub(super) fn observe_trajectory(&mut self, event: &AppEvent) {
+        let Some(view) = self.trajectory_mut() else {
+            return;
+        };
+        match event {
+            AppEvent::Agent(event) => view.observe(event),
+            AppEvent::AgentStatusChanged
+            | AppEvent::ExtensionsChanged
+            | AppEvent::AgentReply(crate::agent_bridge::AgentReply::ReloadSession(_)) => {
+                view.invalidate()
+            }
+            _ => return,
+        }
+        self.schedule_frame(Instant::now());
+    }
+
+    pub(super) fn trajectory_status(&mut self, update: &TurnUpdate) {
+        if let TurnUpdate::Plugins(
+            PluginsReply::Loaded { state, .. }
+            | PluginsReply::Failed {
+                state: Some(state), ..
+            },
+        ) = update
+        {
+            let available =
+                !state.safe_mode && state.builtins.iter().any(|p| p.name == OWNER && p.enabled);
+            crate::commands::directory::trajectory_available(
+                self.bridge.supports_trajectory() && available,
+            );
+        }
+        if let TurnUpdate::SessionOpened(_) = update {
+            if let Some(view) = self.trajectory_mut() {
+                view.invalidate();
+            }
+        }
+    }
+
+    /// A prompt must stay answerable while watching a turn. Keep the view
+    /// and its selection off screen until the blocking request is resolved.
+    pub(super) fn sync_trajectory<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+    ) {
+        let active = matches!(self.overlay, Some(Overlay::Trajectory(_)));
+        let view = match &self.overlay {
+            Some(Overlay::Trajectory(view)) => view,
+            _ => match self.paused_trajectory.as_ref() {
+                Some(view) => view,
+                None => return,
+            },
+        };
+        let current = self.bridge.session_id() == Some(view.client.session)
+            && self.bridge.drives(&view.client.backend);
+        if view.is_done() || !current || !view.choice.is_current() {
+            let unavailable = current && view.unavailable();
+            self.paused_trajectory = None;
+            if active {
+                self.overlay = None;
+                self.leave_alt_screen(tui);
+            }
+            if unavailable {
+                self.chat_widget.add_info_message(
+                    "Trajectory is unavailable. Check the server plugin in /config plugins.".into(),
+                );
+            }
+            return;
+        }
+        if self.chat_widget.has_blocking_request() {
+            if active {
+                if let Some(Overlay::Trajectory(view)) = self.overlay.take() {
+                    self.paused_trajectory = Some(view);
+                }
+                self.leave_alt_screen(tui);
+            }
+        } else if self.overlay.is_none() {
+            if let Some(view) = self.paused_trajectory.take() {
+                self.open_overlay(tui, Overlay::Trajectory(view));
+            }
+        }
+    }
+}

@@ -11,7 +11,7 @@ use crate::source_layout::relative;
 
 /// Every `.unwrap()` and `.expect(` in the production sources of the plugin
 /// crates (`crates/plugin-*`), of the facade's own plugins
-/// (`crates/agent/src/plugins`) and of the compression crate
+/// (`crates/agent/src/plugins`), the terminal's plugins and the compression crate
 /// (`crates/compression`).
 pub fn run(root: &Path) -> Result<(), String> {
     let mut violations = Vec::new();
@@ -30,11 +30,13 @@ pub fn run(root: &Path) -> Result<(), String> {
     for plugin in plugins {
         check_plugin_sources_do_not_panic(root, &plugin.join("src"), &mut violations);
     }
-    check_plugin_sources_do_not_panic(
-        root,
-        &crates.join("agent").join("src").join("plugins"),
-        &mut violations,
-    );
+    for package in ["agent", "tui"] {
+        check_plugin_sources_do_not_panic(
+            root,
+            &crates.join(package).join("src").join("plugins"),
+            &mut violations,
+        );
+    }
     check_plugin_sources_do_not_panic(
         root,
         &crates.join("compression").join("src"),
