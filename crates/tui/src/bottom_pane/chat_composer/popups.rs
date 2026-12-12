@@ -76,8 +76,10 @@ impl ChatComposer {
     }
 
     pub(crate) fn insert_str(&mut self, text: &str) {
-        self.insert_visible(text);
-        self.sync_popups();
+        self.direct_edit(|c| {
+            c.insert_visible(text);
+            c.sync_popups();
+        });
     }
 
     /// Integrate results from an asynchronous file search.

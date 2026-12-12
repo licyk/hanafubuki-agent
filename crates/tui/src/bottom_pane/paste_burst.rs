@@ -211,6 +211,10 @@ impl PasteBurst {
         PASTE_BURST_ACTIVE_IDLE_TIMEOUT + Duration::from_millis(1)
     }
 
+    pub(super) fn last_typed_at(&self) -> Option<Instant> {
+        self.last_plain_char_time
+    }
+
     pub(super) fn pending_char(&self) -> Option<char> {
         self.pending_first_char.map(|(ch, _)| ch)
     }

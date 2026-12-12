@@ -27,6 +27,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
+use super::draft::SavedDraft;
 use super::{ChatComposer, InputResult};
 use crate::app_event::AppEvent;
 use crate::bottom_pane::chat_composer_history::{HistorySearchDirection, HistorySearchResult};
@@ -34,7 +35,6 @@ use crate::bottom_pane::footer::reset_mode_after_activity;
 use crate::key_hint::{self, has_ctrl_or_alt};
 use crate::keymap::{self, Action};
 use crate::ui_consts::FOOTER_INDENT_COLS;
-pub(super) use draft::SavedDraft;
 
 const PROMPT: &str = "reverse-i-search: ";
 
@@ -235,6 +235,9 @@ impl ChatComposer {
             .as_ref()
             .is_some_and(|search| search.status == HistorySearchStatus::Match);
         if matched {
+            if let Some(previous) = self.history_search.as_mut().and_then(|s| s.saved.take()) {
+                self.remember_edit(previous);
+            }
             self.end_history_search();
             self.textarea.set_highlights(Vec::new());
             self.textarea.set_cursor(self.textarea.text().len());

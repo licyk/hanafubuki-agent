@@ -63,6 +63,10 @@ impl ChatComposer {
 
     /// Attaches `image` at the cursor as the next `[Image #N]`.
     pub(crate) fn attach_image(&mut self, image: MessageImage) {
+        self.direct_edit(|c| c.insert_image(image));
+    }
+
+    fn insert_image(&mut self, image: MessageImage) {
         self.textarea
             .insert_element(&image_label(self.images.len() + 1));
         self.images.push(image);
@@ -145,6 +149,10 @@ impl ChatComposer {
     /// cursor at the end. The draft's own images are let go, not removed:
     /// the history may hold them.
     pub(crate) fn set_message(&mut self, message: UserMessage) {
+        self.direct_edit(|c| c.replace_message(message));
+    }
+
+    pub(super) fn replace_message(&mut self, message: UserMessage) {
         self.history.cancel_pending_navigation();
         self.textarea.replace_draft("");
         self.pending_pastes.clear();

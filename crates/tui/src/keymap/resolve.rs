@@ -99,7 +99,9 @@ pub(super) fn give_way(bindings: &mut Bindings, configured: &[bool], extensions:
                 return true;
             };
             let added = match spec.action {
-                Action::Copy
+                Action::Undo
+                | Action::Redo
+                | Action::Copy
                 | Action::ClearTerminal
                 | Action::ToggleRawOutput
                 | Action::OpenWarnings => true,

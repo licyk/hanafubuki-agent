@@ -3,7 +3,7 @@
 
 //! Text entry before a session and its commands are available.
 
-use super::history_search::SavedDraft;
+use super::draft::SavedDraft;
 use super::{ChatComposer, TextArea, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::app_event::AppEventSender;
 use crate::keymap::{self, Action};
@@ -50,24 +50,29 @@ impl StartupDraft {
     }
 
     pub(crate) fn paste(&mut self, text: String) {
-        self.editor.insert_paste(normalize_paste(&text), false);
+        self.editor
+            .direct_edit(|c| c.insert_paste(normalize_paste(&text), false));
         self.editor.paste_burst.clear_after_explicit_paste();
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent, can_submit: bool, now: Instant) {
+        if keymap::ignore_key(&key) || self.editor.handle_edit_history_key(key) {
+            return;
+        }
         let burst = &mut self.editor.paste_burst;
         if key.code == KeyCode::Esc {
             burst.clear_window_after_non_char();
             self.cancel();
         } else if keymap::matches(Action::Submit, &key) {
             if key.code == KeyCode::Enter && burst.newline_should_insert_instead_of_submit(now) {
-                self.editor.textarea.insert_str("\n");
                 burst.extend_window(now);
+                self.editor.direct_edit(|c| c.textarea.insert_str("\n"));
             } else if can_submit && self.pending.is_none() && key.kind == KeyEventKind::Press {
                 let text = self.editor.current_text_with_pending();
                 let text = text.trim();
                 if !text.is_empty() && !text.starts_with(['/', '!']) {
                     self.pending = Some(self.editor.take_draft(TextArea::new()));
+                    self.editor.edits = Default::default();
                 }
             }
         } else {
@@ -84,7 +89,7 @@ impl StartupDraft {
             } else {
                 burst.clear_window_after_non_char();
             }
-            self.editor.input_keeping_elements(key);
+            self.editor.edit_key(key, now);
         }
     }
 
@@ -95,7 +100,7 @@ impl StartupDraft {
             if !edits.textarea.is_empty() {
                 let message = self.editor.draft_message();
                 self.editor.put_draft(edits);
-                self.editor.prepend_message(message);
+                self.editor.direct_edit(|c| c.prepend_message(message));
             }
         }
     }
@@ -125,7 +130,13 @@ impl StartupDraft {
                     .record_local_submission(self.editor.draft_message());
                 return None;
             }
-            target.put_draft(self.editor.take_draft(TextArea::new()));
+            let draft = self.editor.take_draft(TextArea::new());
+            if message.is_some() {
+                target.put_draft(draft);
+                target.edits = self.editor.edits;
+            } else {
+                target.direct_edit(|c| c.put_draft(draft));
+            }
             target.large_paste_counters = self.editor.large_paste_counters;
             target.paste_burst = self.editor.paste_burst;
             target.sync_popups();

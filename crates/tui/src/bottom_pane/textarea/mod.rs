@@ -88,6 +88,30 @@ impl TextArea {
         self.highlights = ranges;
     }
 
+    pub(super) fn snapshot(&self) -> Self {
+        Self {
+            text: self.text.clone(),
+            cursor_pos: self.cursor_pos,
+            elements: self.elements.clone(),
+            ..Self::new()
+        }
+    }
+
+    pub(super) fn same_content(&self, other: &Self) -> bool {
+        self.text == other.text && self.elements == other.elements
+    }
+
+    pub(super) fn retained_bytes(&self) -> usize {
+        self.text.len()
+            + std::mem::size_of_val(self.elements.as_slice())
+            + self
+                .elements
+                .iter()
+                .filter_map(|e| e.link.as_ref())
+                .map(|path| path.len())
+                .sum::<usize>()
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

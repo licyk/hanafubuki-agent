@@ -127,3 +127,26 @@ fn a_typing_preview_does_not_commit_the_pending_character() {
     c.handle_paste_burst_flush(now + Duration::from_secs(1));
     assert_eq!(c.current_text_with_pending(), "zx");
 }
+
+#[test]
+fn f7_and_shift_f7_keep_an_atomic_paste_and_shell_intent() {
+    let mut c = ChatComposer::new(true, sender(), false, String::new());
+    c.handle_paste("!echo ".into());
+    c.handle_paste("字".repeat(1300));
+    c.handle_key_event(key(KeyCode::F(7)));
+    assert_eq!(c.current_text_with_pending(), "!echo ");
+    assert_eq!(c.input_kind(), InputKind::Shell);
+    assert!(c.pending_pastes.is_empty());
+    c.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    assert_eq!(c.pending_pastes.len(), 1);
+    assert_eq!(
+        c.current_text_with_pending(),
+        format!("!echo {}", "字".repeat(1300))
+    );
+    assert!(matches!(
+        c.handle_key_event(key(KeyCode::Enter)).0,
+        InputResult::Submitted(_)
+    ));
+    c.handle_key_event(key(KeyCode::F(7)));
+    assert!(c.is_empty());
+}

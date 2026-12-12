@@ -151,8 +151,12 @@ fn images_are_numbered_and_a_deleted_one_renumbers_the_rest() {
         "compare  with [Image #1] and [Image #2]"
     );
     assert_eq!(names(&composer.images), ["two.png", "three.png"]);
-    // Its clipboard copy goes with it.
-    assert!(!directory.path().join("one.png").exists());
+    // The undo snapshot owns the first image until we submit.
+    composer.handle_key_event(key(KeyCode::F(7)));
+    assert_eq!(names(&composer.images), ["one.png", "two.png", "three.png"]);
+    assert!(directory.path().join("one.png").exists());
+    composer.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    assert_eq!(names(&composer.images), ["two.png", "three.png"]);
     assert!(directory.path().join("two.png").exists());
     assert_eq!(
         composer.textarea.element_payloads(),
@@ -160,6 +164,7 @@ fn images_are_numbered_and_a_deleted_one_renumbers_the_rest() {
     );
 
     let message = submit(&mut composer);
+    assert!(!directory.path().join("one.png").exists());
     assert_eq!(message.text, "compare  with [Image #1] and [Image #2]");
     assert_eq!(names(&message.images), ["two.png", "three.png"]);
     assert!(composer.images.is_empty());
@@ -409,9 +414,13 @@ fn ctrl_g_keeps_an_unchanged_placeholder_and_drops_a_deleted_ones_image() {
     assert_eq!(composer.textarea.text(), "only [Image #1], [Image #2]");
     assert_eq!(composer.textarea.element_payloads(), ["[Image #1]"]);
     assert_eq!(names(&composer.images), ["two.png"]);
-    assert!(!directory.path().join("one.png").exists());
+    composer.handle_key_event(key(KeyCode::F(7)));
+    assert_eq!(composer.textarea.text(), "[Image #2] before [Image #1]");
+    assert!(directory.path().join("one.png").exists());
+    composer.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
     assert!(directory.path().join("two.png").exists());
     let message = submit(&mut composer);
+    assert!(!directory.path().join("one.png").exists());
     assert_eq!(names(&message.images), ["two.png"]);
 }
 

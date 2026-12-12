@@ -36,16 +36,22 @@ impl ChatComposer {
     }
 
     pub(crate) fn flush_pending_paste(&mut self) {
-        if let Some(ch) = self.paste_burst.pending_char() {
-            self.consume_completion_space(ch);
-        }
+        let first = self.paste_burst.pending_char();
         if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-            self.apply_paste(pasted);
+            if let Some(ch) = first.filter(|ch| pasted.len() == ch.len_utf8()) {
+                self.insert_typed(ch, Instant::now());
+            } else {
+                self.apply_paste(pasted);
+            }
         }
         self.paste_burst.clear_after_explicit_paste();
     }
 
     fn apply_paste(&mut self, pasted: String) {
+        self.direct_edit(|c| c.insert_pasted_text(pasted));
+    }
+
+    fn insert_pasted_text(&mut self, pasted: String) {
         self.history.cancel_pending_navigation();
         let mut pasted = super::startup::normalize_paste(&pasted);
         if self.paste_into_history_search(&pasted) {
@@ -103,14 +109,22 @@ impl ChatComposer {
     pub(super) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
         match self.paste_burst.flush_if_due(now) {
             FlushResult::Paste(pasted) => self.apply_paste(pasted),
-            FlushResult::Typed(ch) => {
-                self.consume_completion_space(ch);
-                self.insert_visible(&ch.to_string());
-                self.sync_popups();
-            }
+            FlushResult::Typed(ch) => self.insert_typed(ch, now),
             FlushResult::None => return false,
         }
         true
+    }
+
+    fn insert_typed(&mut self, ch: char, now: Instant) {
+        self.edit(
+            super::edit_history::Edit::Typing,
+            self.paste_burst.last_typed_at().unwrap_or(now),
+            |c| {
+                c.consume_completion_space(ch);
+                c.insert_visible(&ch.to_string());
+                c.sync_popups();
+            },
+        );
     }
 
     pub(super) fn handle_input_basic_with_time(
@@ -137,7 +151,7 @@ impl ChatComposer {
                 }
             }
         }
-        self.input_keeping_elements(key);
+        self.edit_key(key, now);
         (InputResult::None, true)
     }
 
@@ -156,6 +170,11 @@ impl ChatComposer {
                 };
                 if !grab.grabbed.is_empty() {
                     self.textarea.replace_range(grab.start_byte..end, "");
+                    // The tentative IME prefix is part of this paste, not a
+                    // second undo stop on an identical draft.
+                    if self.edits.last_matches(self) {
+                        self.edits.discard_last();
+                    }
                 }
             }
             Some(CharDecision::BufferAppend | CharDecision::BeginBufferFromPending) => {}

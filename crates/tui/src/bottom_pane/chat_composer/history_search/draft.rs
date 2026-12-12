@@ -9,15 +9,7 @@
 
 use super::ChatComposer;
 use crate::bottom_pane::textarea::TextArea;
-use crate::user_message::{MessageImage, UserMessage};
-
-pub(in crate::bottom_pane::chat_composer) struct SavedDraft {
-    pub(in crate::bottom_pane::chat_composer) textarea: TextArea,
-    prefix: super::super::Prefix,
-    command: Option<std::sync::Arc<crate::commands::Choice>>,
-    pending_pastes: Vec<(String, String)>,
-    images: Vec<MessageImage>,
-}
+use crate::user_message::UserMessage;
 
 impl ChatComposer {
     /// Shows `entry` in the draft's place, with its images, what matched
@@ -27,7 +19,7 @@ impl ChatComposer {
         if let Some(search) = self.history_search.as_mut() {
             search.saved.get_or_insert(shown);
         }
-        self.set_message(entry.clone());
+        self.replace_message(entry.clone());
         let highlights = super::match_ranges(self.textarea.text(), query);
         self.textarea.set_highlights(highlights);
     }
@@ -71,44 +63,13 @@ impl ChatComposer {
             .as_mut()
             .and_then(|search| search.saved.take())
         else {
-            return edit(self);
+            return self.direct_edit(edit);
         };
-        let preview = self.take_draft(saved.textarea);
-        self.prefix = saved.prefix;
-        self.command = saved.command;
-        self.pending_pastes = saved.pending_pastes;
-        self.images = saved.images;
-        edit(self);
-        let saved = self.take_draft(preview.textarea);
-        self.prefix = preview.prefix;
-        self.command = preview.command;
-        self.pending_pastes = preview.pending_pastes;
-        self.images = preview.images;
+        let preview = self.swap_draft(saved);
+        self.direct_edit(edit);
+        let saved = self.swap_draft(preview);
         if let Some(search) = self.history_search.as_mut() {
             search.saved = Some(saved);
         }
-    }
-
-    /// The draft shown, `textarea` in its place, its pastes and images
-    /// taken with it.
-    pub(in crate::bottom_pane::chat_composer) fn take_draft(
-        &mut self,
-        textarea: TextArea,
-    ) -> SavedDraft {
-        SavedDraft {
-            prefix: std::mem::take(&mut self.prefix),
-            command: self.command.take(),
-            textarea: std::mem::replace(&mut self.textarea, textarea),
-            pending_pastes: std::mem::take(&mut self.pending_pastes),
-            images: std::mem::take(&mut self.images),
-        }
-    }
-
-    pub(in crate::bottom_pane::chat_composer) fn put_draft(&mut self, draft: SavedDraft) {
-        self.prefix = draft.prefix;
-        self.command = draft.command;
-        self.textarea = draft.textarea;
-        self.pending_pastes = draft.pending_pastes;
-        self.images = draft.images;
     }
 }

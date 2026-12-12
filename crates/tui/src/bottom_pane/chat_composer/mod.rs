@@ -50,6 +50,8 @@ mod agents_navigation;
 mod attachments;
 mod completion_target;
 mod dismissed;
+mod draft;
+mod edit_history;
 mod external_editor;
 mod history_navigation;
 mod history_search;
@@ -95,6 +97,7 @@ const COMPOSER_WHEEL_ROWS: usize = 3;
 
 pub(crate) struct ChatComposer {
     prefix: Prefix,
+    edits: edit_history::EditHistory,
     command: Option<std::sync::Arc<crate::commands::Choice>>,
     pub(crate) has_pending_input: bool,
     textarea: TextArea,
@@ -185,6 +188,7 @@ impl ChatComposer {
     ) -> Self {
         Self {
             prefix: Prefix::Normal,
+            edits: Default::default(),
             command: None,
             has_pending_input: false,
             textarea: TextArea::new(),
@@ -392,6 +396,9 @@ impl ChatComposer {
             }
             return (InputResult::None, true);
         }
+        if self.handle_edit_history_key(key_event) {
+            return (InputResult::None, true);
+        }
         if key_event.kind != KeyEventKind::Release
             && !keymap::matches(Action::HistoryPrevious, &key_event)
             && !keymap::matches(Action::HistoryNext, &key_event)
@@ -401,7 +408,22 @@ impl ChatComposer {
         if self.handle_external_editor_key(&key_event) || self.handle_paste_image_key(&key_event) {
             return (InputResult::None, true);
         }
-        let result = match &self.active_popup {
+        let completion = self.popup_active()
+            && !self.history_search_active()
+            && (keymap::matches(Action::Queue, &key_event)
+                || keymap::matches(Action::Submit, &key_event)
+                || key_event.code == KeyCode::Char('/'));
+        let result = if completion {
+            self.direct_edit(|composer| composer.dispatch_input_key(key_event, now))
+        } else {
+            self.dispatch_input_key(key_event, now)
+        };
+        self.sync_popups();
+        result
+    }
+
+    fn dispatch_input_key(&mut self, key_event: KeyEvent, now: Instant) -> (InputResult, bool) {
+        match &self.active_popup {
             _ if self.takes_history_search_key(&key_event) => {
                 self.handle_history_search_key(key_event)
             }
@@ -410,10 +432,7 @@ impl ChatComposer {
                 self.handle_key_event_with_mention_popup(key_event, now)
             }
             ActivePopup::None => self.handle_key_event_without_popup(key_event, now),
-        };
-        // Update (or hide/show) popup after processing the key.
-        self.sync_popups();
-        result
+        }
     }
 
     /// Handle key event when no popup is visible.
@@ -427,7 +446,7 @@ impl ChatComposer {
             && self.textarea.is_empty()
             && !self.is_in_paste_burst()
         {
-            self.prefix = Prefix::Normal;
+            self.direct_edit(|composer| composer.prefix = Prefix::Normal);
             return (InputResult::None, true);
         }
         if self.handle_shortcut_overlay_key(&key_event) {

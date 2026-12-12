@@ -26,7 +26,7 @@ macro_rules! action {
 }
 
 /// Every action, in [`Action`]'s order.
-pub(crate) static ACTIONS: [ActionSpec; 87] = [
+pub(crate) static ACTIONS: [ActionSpec; 89] = [
     action!(
         Leader,
         Global,
@@ -246,6 +246,18 @@ pub(crate) static ACTIONS: [ActionSpec; 87] = [
         "Find a newer match while searching input history",
         ["ctrl-s"]
     ),
+    #[cfg(windows)]
+    action!(Undo, Composer, "undo", "Undo the last edit", ["ctrl-z", "f7"]),
+    #[cfg(target_os = "macos")]
+    action!(Undo, Composer, "undo", "Undo the last edit", ["alt-z", "super-z", "f7"]),
+    #[cfg(not(any(windows,target_os="macos")))]
+    action!(Undo, Composer, "undo", "Undo the last edit", ["alt-z", "f7"]),
+    #[cfg(windows)]
+    action!(Redo, Composer, "redo", "Redo the last edit", ["ctrl-shift-z", "shift-f7"]),
+    #[cfg(target_os = "macos")]
+    action!(Redo, Composer, "redo", "Redo the last edit", ["alt-shift-z", "super-shift-z", "shift-f7"]),
+    #[cfg(not(any(windows,target_os="macos")))]
+    action!(Redo, Composer, "redo", "Redo the last edit", ["alt-shift-z", "shift-f7"]),
     action!(
         ShowShortcuts,
         Composer,

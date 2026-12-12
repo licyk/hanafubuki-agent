@@ -104,6 +104,8 @@ pub(crate) enum Action {
     ExternalEditor,
     HistorySearch,
     HistorySearchForward,
+    Undo,
+    Redo,
     ShowShortcuts,
     PreviousAgent,
     NextAgent,

@@ -89,6 +89,7 @@ impl ChatComposer {
         }
         message.images = std::mem::take(&mut self.images);
         self.command = None;
+        self.edits = Default::default();
         self.prefix = Prefix::Normal;
         self.textarea.replace_draft("");
         self.pending_pastes.clear();

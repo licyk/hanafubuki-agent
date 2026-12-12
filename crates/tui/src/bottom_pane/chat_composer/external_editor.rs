@@ -48,6 +48,10 @@ impl ChatComposer {
     }
 
     pub(crate) fn apply_external_edit(&mut self, text: String) {
+        self.direct_edit(|c| c.import_edit(text));
+    }
+
+    fn import_edit(&mut self, text: String) {
         let text = text.replace("\r\n", "\n");
         let old = self.current_text_with_pending();
         let shell =

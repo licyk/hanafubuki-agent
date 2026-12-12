@@ -90,3 +90,19 @@ fn a_plain_paste_cannot_submit_a_prefix_during_or_across_startup() {
     target.key(key(KeyCode::Enter), true, now);
     assert!(target.waiting());
 }
+
+#[test]
+fn undo_during_and_after_startup_never_brings_back_a_sent_message() {
+    let mut draft = editor();
+    draft.paste("sent".into());
+    draft.key(key(KeyCode::Enter), true, Instant::now());
+    draft.paste("next".into());
+    draft.key(key(KeyCode::F(7)), true, Instant::now());
+    assert!(draft.text().0.is_empty());
+    draft.paste("again".into());
+    let mut ready = editor();
+    assert_eq!(draft.install(&mut ready.editor, true).unwrap().text, "sent");
+    ready.key(key(KeyCode::F(7)), true, Instant::now());
+    ready.key(key(KeyCode::F(7)), true, Instant::now());
+    assert!(ready.text().0.is_empty());
+}
