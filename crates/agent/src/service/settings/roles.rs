@@ -38,8 +38,12 @@ pub(super) fn fields() -> Vec<SettingSpec> {
         SettingSpec::new("description", "Description", text.clone()),
         SettingSpec::new("extends", "Extends role", text.clone()),
         SettingSpec {
-            summary: "Given to the agent that takes the role".into(),
+            summary: "Role prompt, also used if the instructions file cannot be read or is empty".into(),
             ..SettingSpec::new("instructions", "Instructions", text.clone())
+        },
+        SettingSpec {
+            summary: "UTF-8 file on the server. Relative paths use the startup workspace. Its text takes priority over Instructions".into(),
+            ..SettingSpec::new("instructionsFile", "Instructions file", text.clone())
         },
         SettingSpec {
             summary: "After the instructions of the role it extends, or in their place".into(),

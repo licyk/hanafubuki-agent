@@ -5,6 +5,7 @@
 //! narrowing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use hanafubuki_agent_config::{InstructionsMode, RoleDefinition, RoleOrigin, RoleSource};
 use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
@@ -17,6 +18,7 @@ use super::{
     AgentPackageRoles, AgentResolvedRole, AgentRoleCatalog, AgentRoleIssue, AgentRoleLink,
     AgentRoleSource, AgentUnusableRole, MAX_ROLE_CHAIN,
 };
+use crate::configured_instructions::RolePromptRoot;
 
 /// One role as its source defines it, its patterns read.
 pub(super) struct Candidate {
@@ -25,6 +27,7 @@ pub(super) struct Candidate {
     pub(super) description: Option<String>,
     pub(super) extends: Option<String>,
     pub(super) instructions: Option<String>,
+    pub(super) instructions_file: Option<String>,
     pub(super) instructions_mode: InstructionsMode,
     pub(super) model: Option<String>,
     pub(super) reasoning_effort: Option<ModelReasoningEffort>,
@@ -37,6 +40,7 @@ pub(super) struct Candidate {
 pub(super) fn resolve(
     packages: Vec<AgentPackageRoles>,
     sources: Vec<RoleSource>,
+    workspace: &Path,
 ) -> AgentRoleCatalog {
     let mut issues = Vec::new();
     let mut candidates: BTreeMap<String, Candidate> = built_in_roles()
@@ -72,6 +76,18 @@ pub(super) fn resolve(
             &mut candidates,
             &mut issues,
         );
+    }
+    // Read each winning definition once, before any child inherits it.
+    for candidate in candidates.values_mut() {
+        if let Err(issue) = RolePromptRoot::Workspace(workspace).apply(
+            candidate.instructions_file.take(),
+            &mut candidate.instructions,
+        ) {
+            issues.push(AgentRoleIssue {
+                role: Some(candidate.name.clone()),
+                message: format!("{}: {issue}", candidate.source),
+            });
+        }
     }
     let mut roles = BTreeMap::new();
     let mut unusable = BTreeMap::new();
@@ -155,6 +171,7 @@ fn candidate(
         description,
         extends,
         instructions,
+        instructions_file,
         instructions_mode,
         model,
         reasoning_effort,
@@ -209,6 +226,7 @@ fn candidate(
         description,
         extends,
         instructions,
+        instructions_file,
         instructions_mode,
         model,
         reasoning_effort,

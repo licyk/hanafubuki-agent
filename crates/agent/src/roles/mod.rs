@@ -12,7 +12,7 @@ mod resolve;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hanafubuki_agent_config::{AgentConfig, RoleDefinition, RoleLayer, RoleOrigin};
@@ -158,8 +158,18 @@ impl AgentRoleCatalog {
     /// what reading their roles left out is an issue here too, each naming
     /// its plugin, where a running Agent's catalog leaves it to the plugin.
     /// A configuration that cannot be read leaves the built-in roles, with
-    /// an issue.
+    /// an issue. Relative prompt paths use the process working directory.
     pub fn load(config: &AgentConfig, plugins_root: &Path, safe_mode: bool) -> Self {
+        Self::load_in(config, plugins_root, safe_mode, Path::new("."))
+    }
+
+    /// Like [`Self::load`], with the Agent's startup workspace for relative prompt paths.
+    pub fn load_in(
+        config: &AgentConfig,
+        plugins_root: &Path,
+        safe_mode: bool,
+        workspace: &Path,
+    ) -> Self {
         let (packages, package_issues) = match config.settings() {
             Ok(settings) => {
                 crate::packages::read_installed_roles(plugins_root, &settings, safe_mode)
@@ -171,7 +181,7 @@ impl AgentRoleCatalog {
                 )],
             ),
         };
-        let mut catalog = Self::load_with(config, packages);
+        let mut catalog = Self::load_with(config, packages, workspace);
         catalog
             .issues
             .extend(package_issues.into_iter().map(|message| AgentRoleIssue {
@@ -182,11 +192,11 @@ impl AgentRoleCatalog {
     }
 
     /// The roles of `config` and of `packages`, over the built-in ones.
-    pub(crate) fn load_with(config: &AgentConfig, packages: Vec<AgentPackageRoles>) -> Self {
+    fn load_with(config: &AgentConfig, packages: Vec<AgentPackageRoles>, workspace: &Path) -> Self {
         match config.role_sources() {
-            Ok(sources) => resolve::resolve(packages, sources),
+            Ok(sources) => resolve::resolve(packages, sources, workspace),
             Err(error) => {
-                let mut catalog = resolve::resolve(packages, Vec::new());
+                let mut catalog = resolve::resolve(packages, Vec::new(), workspace);
                 catalog.issues.push(AgentRoleIssue {
                     role: None,
                     message: format!("the roles of the configuration are not read: {error}"),
@@ -229,14 +239,22 @@ pub(crate) struct AgentRoles {
     /// Held while one is built, so of two rebuilds the later one's read is
     /// the one kept.
     rebuild: Mutex<()>,
+    workspace: PathBuf,
     catalog: RwLock<Arc<AgentRoleCatalog>>,
 }
 
 impl AgentRoles {
-    pub(crate) fn load(config: &AgentConfig, packages: Vec<AgentPackageRoles>) -> Self {
+    pub(crate) fn load(
+        config: &AgentConfig,
+        packages: Vec<AgentPackageRoles>,
+        workspace: PathBuf,
+    ) -> Self {
         Self {
             rebuild: Mutex::new(()),
-            catalog: RwLock::new(Arc::new(AgentRoleCatalog::load_with(config, packages))),
+            catalog: RwLock::new(Arc::new(AgentRoleCatalog::load_with(
+                config, packages, &workspace,
+            ))),
+            workspace,
         }
     }
 
@@ -253,7 +271,11 @@ impl AgentRoles {
         packages: impl FnOnce() -> Vec<AgentPackageRoles>,
     ) {
         let _rebuild = self.rebuild.lock();
-        let catalog = Arc::new(AgentRoleCatalog::load_with(config, packages()));
+        let catalog = Arc::new(AgentRoleCatalog::load_with(
+            config,
+            packages(),
+            &self.workspace,
+        ));
         *self.catalog.write() = catalog;
     }
 }

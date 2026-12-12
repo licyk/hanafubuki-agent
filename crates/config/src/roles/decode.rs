@@ -24,6 +24,7 @@ pub(super) fn decode_role(
     };
     let description = reader.text(&["description"]);
     let instructions = reader.text(&["instructions", "developer_instructions"]);
+    let instructions_file = reader.text(&["instructionsFile"]);
     let instructions_mode =
         reader.parsed(
             &["instructionsMode"],
@@ -49,6 +50,7 @@ pub(super) fn decode_role(
     let mut role = reader.role;
     role.description = description;
     role.instructions = instructions;
+    role.instructions_file = instructions_file;
     role.instructions_mode = instructions_mode.unwrap_or_default();
     role.model = model;
     role.reasoning_effort = reasoning_effort;

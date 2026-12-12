@@ -127,6 +127,52 @@ fn a_toggle_saves_at_once_in_both_presentations() {
 }
 
 #[test]
+fn config_roles_saves_the_prompt_file_without_overwriting_inline_instructions() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.toml"),
+        "[agents.writer]\ndescription = 'Writes.'\ninstructions = 'Fallback.'\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(home.path().join("project")).unwrap();
+    std::fs::write(home.path().join("project/writer.md"), "From file.\n").unwrap();
+    let mut harness =
+        Harness::start_in(home, Vec::new(), true, TranscriptMode::Owned, |_| {}, None);
+    harness.type_and_submit("/config roles");
+    harness.pump_until_screen_shows("writer");
+    harness.select_setting("writer");
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Instructions file");
+    harness.edit_setting("Instructions file", "writer.md");
+    harness.pump_until_screen_shows("Saved");
+    let file = harness.config_file();
+    assert!(
+        file.contains("instructionsFile = \"writer.md\"") && file.contains("Fallback."),
+        "{file}"
+    );
+    let agent = harness.runtime.slot().agent().unwrap();
+    assert_eq!(
+        agent
+            .roles()
+            .role("writer")
+            .unwrap()
+            .instructions
+            .as_deref(),
+        Some("From file.")
+    );
+    harness.select_setting("Instructions file");
+    harness.key(KeyCode::Char('r'));
+    harness.pump_until("the role to use its inline instructions again", |_| {
+        agent
+            .roles()
+            .role("writer")
+            .and_then(|role| role.instructions.as_deref())
+            == Some("Fallback.")
+    });
+    assert!(!harness.config_file().contains("instructionsFile"));
+}
+
+#[test]
 fn log_level_is_saved_from_general_and_network_contains_the_proxy_controls() {
     let mut harness = Harness::owned(Vec::new());
     harness.type_and_submit("/config network");

@@ -246,6 +246,8 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 
 会话的[角色](/docs/roles#sessions)收窄它可以使用的东西：它的工具、为它贡献内容的插件、最宽松的权限模式。新会话的角色是 `--role` 指定的那个，否则是 `default`。
 
+打开 `/config roles` 并选择用户角色。在 **Instructions** 填写内联提示词，在 **Instructions file** 设置服务器上的[提示词文件](/docs/roles#prompt-files)。文件优先，不可读或内容为空时会回退到内联文本，并在 `/warnings` 报告原因。在 **Instructions file** 上按 `r` 可单独清除路径。
+
 - **`/role 名字`** 在下一个轮次之前给会话这个角色：它的指令、它设置了的模型和推理强度，以及它的收窄。对话中显示 `Role set to 名字`。没有任何来源定义的角色、或不可用的角色会被拒绝，并列出可用的角色。**`/role default`** 再去掉所有收窄。
 - 单独的 **`/role`** 列出可用的角色及其描述的第一行，会话当前的角色被标出；选中的那个按 `/role 名字` 的方式设置。
 - 轮次进行中不可用。没有会话时，`/role` 会先创建一个。

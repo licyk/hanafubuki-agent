@@ -41,6 +41,62 @@ fn tools(request: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn a_session_sends_the_merged_role_file_and_keeps_its_snapshot_after_reload() {
+    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 2]).await;
+    let (service, paths) = service_with("role-session-file", |paths, config| {
+        configure_test_provider(config, &server.base_url, None);
+        write_role(
+            paths,
+            "base",
+            "description = 'Base.'\ninstructions = 'Base text.'",
+        );
+        write_role(
+            paths,
+            "reader",
+            "extends = 'base'\ninstructions = 'Use fallback.'\ninstructionsFile = 'reader.md'",
+        );
+        std::fs::write(
+            paths.managed_instances_dir.join("reader.md"),
+            "From file.\n",
+        )
+        .unwrap();
+    });
+    let create = || service.create_session(AgentSessionMode::Default, Some("reader".into()));
+    let first = create().await.unwrap();
+    std::fs::remove_file(paths.managed_instances_dir.join("reader.md")).unwrap();
+    service.reload_packages().await.unwrap();
+    let second = create().await.unwrap();
+    assert!(service
+        .warnings()
+        .await
+        .iter()
+        .any(|warning| warning.text.contains("Role `reader`")
+            && warning.text.contains("reader.md")
+            && warning.text.contains("instructionsFile")));
+    for (index, (session, text)) in [(first, "From file."), (second, "Use fallback.")]
+        .into_iter()
+        .enumerate()
+    {
+        service
+            .start_turn(session.id, "Look.".into())
+            .await
+            .unwrap();
+        let request = body(&server, index);
+        let instructions = request["instructions"].as_str().unwrap();
+        assert!(
+            instructions.ends_with(&format!("\n\nBase text.\n\n{text}\n")),
+            "{instructions}"
+        );
+        assert_eq!(instructions.matches("Base text.").count(), 1);
+    }
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test]
 async fn a_session_takes_its_role_and_an_unknown_role_is_refused() {
     let server = FakeServer::start(vec![
         (assistant_events("Read."), Duration::ZERO),

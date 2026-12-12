@@ -292,13 +292,16 @@ The table merges across the layers per plugin and key, as `[plugins]` merges per
 
 The [roles](/docs/roles) a layer defines, by name: `[agents.NAME]`, with the keys of a role file ([Keys](/docs/roles#keys)).
 
-| Key                       | Type and values                        | Means                                                                                                                    |
-| ------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `agents.NAME`             | A table of a role's keys               | The role `NAME`                                                                                                          |
-| `agents.NAME.configFile`  | A path, relative to this file's folder | A role file whose keys the entry's are read over (Codex's `config_file`); the file is then not read again from `agents/` |
-| `profiles.PROFILE.agents` | A table of roles, as `agents`          | The roles of the profile `PROFILE`                                                                                       |
+| Key                            | Type and values                                         | Means                                                                                                                                             |
+| ------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agents.NAME`                  | A table of a role's keys                                | The role `NAME`                                                                                                                                   |
+| `agents.NAME.configFile`       | A path, relative to this file's folder                  | A role file whose keys the entry's are read over (Codex's `config_file`); the file is then not read again from `agents/`                          |
+| `agents.NAME.instructions`     | Text                                                    | Inline role prompt and fallback for the file                                                                                                      |
+| `agents.NAME.instructionsFile` | Absolute path or path relative to the startup workspace | The [UTF-8 prompt file](/docs/roles#prompt-files) takes priority. An unreadable or blank file triggers a warning and falls back to `instructions` |
+| `agents.NAME.instructionsMode` | `append` (default) or `replace`                         | How the chosen prompt combines with inherited role instructions                                                                                   |
+| `profiles.PROFILE.agents`      | A table of roles, as `agents`                           | The roles of the profile `PROFILE`                                                                                                                |
 
-The user's file, its profiles and a trusted project's file may each have them. They do not merge across layers: a role of a higher layer replaces the one below whole ([Where roles come from](/docs/roles#sources)). They are not settings: `config get` and `config set` do not reach them, a `-c agents.…` override is an unknown key, and what cannot be used in them is an issue of the roles (`roles list`, `doctor`, `/warnings`), never a repair of the file. The settings center's Roles collection (Model tab) adds, edits key by key and deletes the entries of the user's file (`description`, `instructions`, `instructionsMode`, `model`, `reasoningEffort`, `spawnable`); the keys that narrow a role, and the roles of role files, profiles, projects and plugins, are written in their files.
+User configuration, profiles and trusted projects can define roles. A higher layer replaces the entire role of the same name ([Where roles come from](/docs/roles#sources)). The settings center edits these fields through collections such as `/config roles` and **Role source files**. The CLI’s `config get`, `config set` and `-c` do not edit role collections. The Agent reports issues in `roles list`, `doctor` and `/warnings` and leaves the original files intact.
 
 ## providers.toml [#providers-toml]
 

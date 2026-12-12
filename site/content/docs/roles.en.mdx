@@ -41,6 +41,7 @@ The role's name is the file's `name` key, else its file name without `.toml` (`r
 | `description`       | Text                                                                           | the parent's                     | What the role is for, as the guidance that offers it will show. A role needs one, its own or one it inherits |
 | `extends`           | A role's name                                                                  | none                             | The role it builds on ([below](#extends))                                                                    |
 | `instructions`      | Text                                                                           | none                             | What the role adds to the Agent's instructions                                                               |
+| `instructionsFile`  | Path to a UTF-8 file                                                           | none                             | Supplies this role’s prompt, with `instructions` as the fallback ([Role prompt files](#prompt-files))        |
 | `instructionsMode`  | `"append"` or `"replace"`                                                      | `"append"`                       | Whether the instructions follow those of the roles it extends, or replace them                               |
 | `model`             | A model id                                                                     | the parent's, else the session's | The model the role runs, of the parent's Provider unless `spawn_agent`'s `provider` names another            |
 | `reasoningEffort`   | `minimal`, `low`, `medium`, `high`, `xhigh`, or another effort the model takes | the parent's                     | The reasoning effort                                                                                         |
@@ -51,6 +52,22 @@ The role's name is the file's `name` key, else its file name without `.toml` (`r
 | `plugins.off`       | An array of plugin names (`guest:<id>` for an installed plugin's code)         | none                             | Plugins whose tools and context the role's sessions do not get                                               |
 
 A role name holds 1 to 128 bytes without spaces, control characters or `:`, which an installed plugin's roles use (`<plugin>:<role>`, [below](#plugins)).
+
+## Role prompt files [#prompt-files]
+
+```toml
+[agents.reviewer]
+description = "Reviews code changes."
+extends = "explorer"
+instructionsFile = "prompts/reviewer.md"
+instructions = "Report each issue with its file and line."
+```
+
+The main Agent and sub-agents use the same role catalog. For each role, the Agent reads the UTF-8 file first and trims surrounding whitespace. If the file is missing, unreadable, invalid UTF-8 or blank, it reports a warning and uses the inline `instructions`. See `/warnings`, `roles list`, `roles show reviewer` or `doctor` for details. Without a fallback the role contributes no text of its own.
+
+The Agent makes this choice **before** [merging the chain](#extends). The default `append` keeps inherited text and adds the chosen text once. With `replace`, only this role’s text remains, so an absent local prompt clears inherited role text. Both modes keep the [base instructions](#instructions-source).
+
+Use an absolute path or a path relative to the Agent’s startup working directory (`--cd` in the CLI), just like the top-level `instructionsFile`. A remote TUI uses the server’s filesystem. A plugin’s role resolves paths inside its own package, relative to the package root. Use `configFile` for a TOML role definition and `instructionsFile` for the prompt text itself.
 
 ## Tool patterns [#tool-patterns]
 
@@ -93,7 +110,7 @@ model = "gpt-5.4"
 
 `configFile` (Codex's `config_file`) names a role file, relative to the folder of the `config.toml` that names it: the entry's keys are read over the file's, and the entry's key is the name. That file is the entry's, so the directory does not read it a second time. A `configFile` that cannot be read makes the role unusable.
 
-`[agents]` is not a setting: `config get` and `config set` do not reach it, and a `-c agents.…` override is an unknown key. The terminal interface's [settings center](/docs/terminal-interface#config) edits the user's own entries (Roles, in the Model tab): `a` adds one; `description`, `instructions`, `instructionsMode`, `model`, `reasoningEffort`, `spawnable`, `extends`, `permissionModeCap`, `tools.allow`, `tools.deny` and `plugins.off` are saved as they are changed (`r` removes a key). Removing `tools.allow` inherits the parent's allowance; setting an empty list permits no tools. Delete removes the entry, and the roles are read again after each change. A role of a role file, a profile, a project, a plugin or the Agent itself is shown there with where it is written.
+Use `/config roles` in the [settings center](/docs/terminal-interface#config) to edit a user role. Press `a` to add one. **Instructions** and **Instructions file** are saved independently. Press `r` on the file field to remove the path and keep the inline text. **Inspect source and instructions** shows the merged prompt. Use **Role source files** for entries in the user’s `agents/` directory. The collection also exposes inheritance, model and capability settings. Clearing `tools.allow` inherits the parent’s allowance, while an empty list allows no tools. Each edit refreshes the catalog. The CLI’s `config get`, `config set` and `-c` handle individual settings and do not edit role collections.
 
 ## extends and the merge [#extends]
 
@@ -226,4 +243,4 @@ plugins.off: goal, titles  [from reader]
 
 ## When roles are read [#reload]
 
-A running Agent reads the roles when it starts, and again each time it reloads its installed plugins (with the plugins' roles as the reload left them), which it does after every settings write it makes and after every change to the installed plugins. A role file you edit by hand takes effect then, or at the next start, for the sessions that choose it from then on; a session that has it already keeps what it took. `roles list`, `roles show` and `doctor` read the files each time they run.
+A running Agent reads the roles when it starts, and again each time it reloads its installed plugins (with the plugins' roles as the reload left them), which it does after every settings write it makes and after every change to the installed plugins. Manual edits to role definitions and prompt files take effect on reload or at the next start. Existing sessions keep the text they took when the role was selected. Select the role again to apply the new text. `roles list`, `roles show` and `doctor` read the files each time they run.

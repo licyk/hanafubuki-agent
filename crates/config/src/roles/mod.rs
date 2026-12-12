@@ -111,6 +111,8 @@ pub struct RoleDefinition {
     pub description: Option<String>,
     pub extends: Option<String>,
     pub instructions: Option<String>,
+    /// The prompt file for this role, before inheritance is applied.
+    pub instructions_file: Option<String>,
     pub instructions_mode: InstructionsMode,
     pub model: Option<String>,
     pub reasoning_effort: Option<ModelReasoningEffort>,
@@ -135,6 +137,7 @@ impl RoleDefinition {
             description: None,
             extends: None,
             instructions: None,
+            instructions_file: None,
             instructions_mode: InstructionsMode::Append,
             model: None,
             reasoning_effort: None,

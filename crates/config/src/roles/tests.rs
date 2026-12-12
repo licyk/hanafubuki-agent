@@ -82,6 +82,7 @@ fn a_role_file_reads_every_key() {
 description = "Reads the code."
 extends = "default"
 instructions = "Answer with paths."
+instructionsFile = "prompts/reader.md"
 instructionsMode = "replace"
 model = "gpt-5.4-mini"
 reasoningEffort = "low"
@@ -102,6 +103,7 @@ off = ["titles"]
     assert_eq!(role.description.as_deref(), Some("Reads the code."));
     assert_eq!(role.extends.as_deref(), Some("default"));
     assert_eq!(role.instructions.as_deref(), Some("Answer with paths."));
+    assert_eq!(role.instructions_file.as_deref(), Some("prompts/reader.md"));
     assert_eq!(role.instructions_mode, InstructionsMode::Replace);
     assert_eq!(role.model.as_deref(), Some("gpt-5.4-mini"));
     assert_eq!(role.reasoning_effort, Some(ModelReasoningEffort::Low));
@@ -133,6 +135,7 @@ reasoningEffort = "very much"
 instructionsMode = "prepend"
 spawnable = "yes"
 instructions = "   "
+instructionsFile = 42
 colour = "blue"
 
 [tools]
@@ -148,6 +151,7 @@ also = true
     assert_eq!(role.instructions_mode, InstructionsMode::Append);
     assert_eq!(role.spawnable, None);
     assert_eq!(role.instructions, None);
+    assert_eq!(role.instructions_file, None);
     assert_eq!(role.tools_allow, Some(vec!["read_file".to_string()]));
     assert_eq!(role.unusable, None);
     let issues = role.issues.join("\n");
@@ -157,6 +161,7 @@ also = true
         "`instructionsMode`",
         "`spawnable`",
         "`instructions`",
+        "`instructionsFile`",
         "`colour`",
         "`tools.allow[1]`",
         "`tools.also`",

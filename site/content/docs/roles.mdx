@@ -35,22 +35,39 @@ off = ["titles", "goal"]
 
 ## 键 [#keys]
 
-| 键                  | 类型和取值                                                       | 默认值                | 含义                                                                                  |
-| ------------------- | ---------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------- |
-| `name`              | 角色名                                                           | 文件名（不含扩展名）  | 角色文件中的角色名。`[agents.名字]` 条目以它的键为名                                  |
-| `description`       | 文本                                                             | 父角色的              | 角色的用途，将由提供它的引导文字展示。角色必须有描述，自己的或继承来的都可以          |
-| `extends`           | 一个角色的名字                                                   | 无                    | 它所基于的角色（[见下](#extends)）                                                    |
-| `instructions`      | 文本                                                             | 无                    | 角色追加到 Agent 指令中的内容                                                         |
-| `instructionsMode`  | `"append"` 或 `"replace"`                                        | `"append"`            | 指令是接在所继承角色的指令之后，还是替换它们                                          |
-| `model`             | 模型 id                                                          | 父角色的，否则会话的  | 角色运行的模型，在父会话的 Provider 下，除非 `spawn_agent` 的 `provider` 指定了另一个 |
-| `reasoningEffort`   | `minimal`、`low`、`medium`、`high`、`xhigh` 或模型接受的其他强度 | 父角色的              | 推理强度                                                                              |
-| `permissionModeCap` | `"manual"`、`"auto_review"` 或 `"full_access"`                   | 无                    | 角色运行时最宽的权限模式；只会收紧                                                    |
-| `spawnable`         | `true` 或 `false`                                                | 父角色的，否则 `true` | 子代理能否被赋予这个角色（[见下文](#subagents)）                                      |
-| `tools.allow`       | [工具模式](#tool-patterns)数组                                   | 父角色允许的全部      | 角色只能使用的工具                                                                    |
-| `tools.deny`        | 工具模式数组                                                     | 无                    | 不论 `allow` 怎样写，角色都不能使用的工具                                             |
-| `plugins.off`       | 插件名数组（已安装插件的代码写作 `guest:<id>`）                  | 无                    | 角色的会话不获得其工具和上下文的插件                                                  |
+| 键                  | 类型和取值                                                       | 默认值                | 含义                                                                                     |
+| ------------------- | ---------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------- |
+| `name`              | 角色名                                                           | 文件名（不含扩展名）  | 角色文件中的角色名。`[agents.名字]` 条目以它的键为名                                     |
+| `description`       | 文本                                                             | 父角色的              | 角色的用途，将由提供它的引导文字展示。角色必须有描述，自己的或继承来的都可以             |
+| `extends`           | 一个角色的名字                                                   | 无                    | 它所基于的角色（[见下](#extends)）                                                       |
+| `instructions`      | 文本                                                             | 无                    | 角色追加到 Agent 指令中的内容                                                            |
+| `instructionsFile`  | UTF-8 文件路径                                                   | 无                    | 从文件读取本角色的提示词，失败时回退到 `instructions`（[角色提示词文件](#prompt-files)） |
+| `instructionsMode`  | `"append"` 或 `"replace"`                                        | `"append"`            | 指令是接在所继承角色的指令之后，还是替换它们                                             |
+| `model`             | 模型 id                                                          | 父角色的，否则会话的  | 角色运行的模型，在父会话的 Provider 下，除非 `spawn_agent` 的 `provider` 指定了另一个    |
+| `reasoningEffort`   | `minimal`、`low`、`medium`、`high`、`xhigh` 或模型接受的其他强度 | 父角色的              | 推理强度                                                                                 |
+| `permissionModeCap` | `"manual"`、`"auto_review"` 或 `"full_access"`                   | 无                    | 角色运行时最宽的权限模式；只会收紧                                                       |
+| `spawnable`         | `true` 或 `false`                                                | 父角色的，否则 `true` | 子代理能否被赋予这个角色（[见下文](#subagents)）                                         |
+| `tools.allow`       | [工具模式](#tool-patterns)数组                                   | 父角色允许的全部      | 角色只能使用的工具                                                                       |
+| `tools.deny`        | 工具模式数组                                                     | 无                    | 不论 `allow` 怎样写，角色都不能使用的工具                                                |
+| `plugins.off`       | 插件名数组（已安装插件的代码写作 `guest:<id>`）                  | 无                    | 角色的会话不获得其工具和上下文的插件                                                     |
 
 角色名为 1 到 128 字节，不含空格、控制字符或 `:`；`:` 由已安装插件的角色使用（`<插件>:<角色>`，[见下](#plugins)）。
+
+## 角色提示词文件 [#prompt-files]
+
+```toml
+[agents.reviewer]
+description = "审查代码改动。"
+extends = "explorer"
+instructionsFile = "prompts/reviewer.md"
+instructions = "列出每个问题所在的文件和行号。"
+```
+
+主 Agent 和子代理使用同一份角色目录。Agent 优先读取 UTF-8 文件并去掉首尾空白。文件不存在、无法读取、编码无效或内容全为空白时，Agent 会发出警告并回退到直接填写的 `instructions`。可在 `/warnings`、`roles list`、`roles show reviewer` 或 `doctor` 中查看原因。没有回退文本时，本角色不提供自己的提示词。
+
+Agent **先为每个角色选择提示词，再[合并继承链](#extends)**。默认的 `append` 保留继承的文本，再追加一次选中的内容。`replace` 只保留本角色的文本，因此本角色没有提示词时会清空继承的角色文本。两种模式都保留[基础指令](#instructions-source)。
+
+和顶层 `instructionsFile` 一样，可使用绝对路径，或相对于 Agent 启动工作目录的路径（CLI 可用 `--cd` 指定）。远程连接时由服务器读取文件。插件角色以插件包根目录为基准，只能读取包内的提示词文件。`configFile` 用于加载 TOML 角色定义，`instructionsFile` 用于加载提示词正文。
 
 ## 工具模式 [#tool-patterns]
 
@@ -93,7 +110,7 @@ model = "gpt-5.4"
 
 `configFile`（Codex 的 `config_file`）指向一个角色文件，路径相对于写着它的 `config.toml` 所在的文件夹：条目的键覆盖在文件的键之上读取，条目的键名就是角色名。这个文件归这个条目所有，目录不会再读一遍。读不了的 `configFile` 会让角色不可用。
 
-`[agents]` 不是设置：`config get` 和 `config set` 不处理它，`-c agents.…` 覆盖是未知的键。终端界面的[设置中心](/docs/terminal-interface#config)编辑用户自己的条目（Model 标签页中的 Roles）：`a` 添加一个；`description`、`instructions`、`instructionsMode`、`model`、`reasoningEffort`、`spawnable`、`extends`、`permissionModeCap`、`tools.allow`、`tools.deny` 和 `plugins.off` 改动时即保存（`r` 删除一个键）。删除 `tools.allow` 会继承父角色的允许范围，设为空列表则不允许任何工具。Delete 删除整个条目，每次改动后角色会重新读取。角色文件、profile、项目、插件或 Agent 自带的角色在那里只显示，并说明写在哪里。
+在[设置中心](/docs/terminal-interface#config)用 `/config roles` 编辑用户角色，按 `a` 添加角色。**Instructions** 和 **Instructions file** 分别保存。在文件字段按 `r` 可移除路径并保留内联文本。**Inspect source and instructions** 显示合并后的提示词。用户 `agents/` 目录中的角色由 **Role source files** 编辑。角色集合也可设置继承、模型和能力限制。移除 `tools.allow` 会继承父角色的允许范围，设为空列表则不允许任何工具。每次修改都会刷新角色目录。CLI 的 `config get`、`config set` 和 `-c` 不处理角色集合。
 
 ## extends 与合并 [#extends]
 
@@ -226,4 +243,4 @@ plugins.off: goal, titles  [from reader]
 
 ## 何时读取角色 [#reload]
 
-运行中的 Agent 在启动时读取角色，之后每次重新加载已安装插件时再读一次（插件的角色按这次重新加载的结果），而它自己每次写入设置后、每次已安装插件发生变化后都会重新加载。手动编辑的角色文件在那时生效，或者在下次启动时生效，对此后选择它的会话有效；已经有这个角色的会话保留它当时取得的内容。`roles list`、`roles show` 和 `doctor` 每次运行都会读取这些文件。
+运行中的 Agent 在启动时读取角色，之后每次重新加载已安装插件时再读一次（插件的角色按这次重新加载的结果），而它自己每次写入设置后、每次已安装插件发生变化后都会重新加载。手动编辑的角色定义和提示词文件在重新加载或下次启动时生效。已有会话保留选取角色时取得的文本，重新选择角色即可应用新内容。`roles list`、`roles show` 和 `doctor` 每次运行都会读取这些文件。

@@ -4,8 +4,11 @@ use std::path::PathBuf;
 use hanafubuki_agent_config::{InstructionsMode, RoleDefinition, RoleSource};
 use hanafubuki_agent_kernel::{AgentPermissionMode, ToolIdentity, ToolPattern};
 
-use super::resolve::resolve;
 use super::*;
+
+fn resolve(packages: Vec<AgentPackageRoles>, sources: Vec<RoleSource>) -> AgentRoleCatalog {
+    super::resolve::resolve(packages, sources, Path::new("."))
+}
 
 fn role(name: &str) -> RoleDefinition {
     let mut role = RoleDefinition::empty(
@@ -500,6 +503,7 @@ fn within_a_source_the_first_keeps_a_name() {
 fn a_higher_source_replaces_a_role_whole() {
     let mut user_role = role("mine");
     user_role.model = Some("user".into());
+    user_role.instructions_file = Some("shadowed-missing.md".into());
     user_role.tools_deny = texts(&["exec_command"]);
     let mut profile_role = role("mine");
     profile_role.model = Some("profile".into());
@@ -524,6 +528,10 @@ fn a_higher_source_replaces_a_role_whole() {
     ];
     let catalog = resolve(Vec::new(), sources);
 
+    assert!(!catalog
+        .issues()
+        .iter()
+        .any(|issue| issue.message.contains("shadowed-missing.md")));
     let mine = usable(&catalog, "mine");
     assert_eq!(mine.model, None);
     assert!(mine.scope.tools.deny.is_empty());
@@ -540,6 +548,128 @@ fn a_higher_source_replaces_a_role_whole() {
     // An unusable role still takes the name: it never falls back to the
     // one below.
     assert_eq!(unusable(&catalog, "shadowed"), "the file is unusable");
+}
+
+#[test]
+fn role_prompt_files_are_selected_before_the_chain_is_merged() {
+    let root = tempfile::tempdir().unwrap();
+    let config_dir = root.path().join("config");
+    let workspace = root.path().join("work");
+    std::fs::create_dir_all(config_dir.join("agents")).unwrap();
+    std::fs::create_dir_all(workspace.join("prompts")).unwrap();
+    std::fs::write(workspace.join("prompts/base.md"), "  基础提示。\n").unwrap();
+    let absolute = root.path().join("child prompt.md");
+    std::fs::write(&absolute, "\nChild.\n").unwrap();
+    std::fs::write(
+        config_dir.join("agents/base.toml"),
+        r#"
+description = "Base."
+instructions = "Fallback."
+instructionsFile = "prompts/base.md"
+tools.deny = ["apply_patch"]
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        config_dir.join("config.toml"),
+        format!(
+            r#"
+[agents.child]
+extends = "base"
+instructionsFile = '{}'
+
+[agents.override]
+extends = "child"
+instructions = "Unused."
+instructionsFile = "prompts/base.md"
+instructionsMode = "replace"
+"#,
+            absolute.display()
+        ),
+    )
+    .unwrap();
+
+    let catalog = AgentRoleCatalog::load_in(
+        &AgentConfig::new(&config_dir),
+        root.path(),
+        true,
+        &workspace,
+    );
+    assert!(catalog.issues().is_empty(), "{:?}", catalog.issues());
+    let child = usable(&catalog, "child");
+    assert_eq!(child.instructions.as_deref(), Some("基础提示。\n\nChild."));
+    assert_eq!(provenance(child, "instructions"), ["child", "base"]);
+    let replaced = usable(&catalog, "override");
+    assert_eq!(replaced.instructions.as_deref(), Some("基础提示。"));
+    assert_eq!(provenance(replaced, "instructions"), ["override"]);
+    assert!(!replaced.scope.tools.allows(&tool("apply_patch")));
+}
+
+#[test]
+fn bad_prompt_files_warn_once_per_role_and_preserve_inline_or_absent_instructions() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("blank.md"), "  \n\t").unwrap();
+    std::fs::write(root.path().join("invalid.md"), [0xff]).unwrap();
+    std::fs::write(
+        root.path().join("config.toml"),
+        r#"
+[agents.parent]
+description = "Parent."
+instructions = " Preserve this. "
+instructionsFile = "missing.md"
+
+[agents.no_local]
+extends = "parent"
+instructionsFile = "blank.md"
+
+[agents.invalid]
+extends = "parent"
+instructions = "Replacement."
+instructionsFile = "invalid.md"
+instructionsMode = "replace"
+
+[agents.clear]
+extends = "parent"
+instructionsFile = "blank.md"
+instructionsMode = "replace"
+"#,
+    )
+    .unwrap();
+    let catalog = AgentRoleCatalog::load_in(
+        &AgentConfig::new(root.path()),
+        root.path(),
+        true,
+        root.path(),
+    );
+    assert_eq!(
+        usable(&catalog, "no_local").instructions.as_deref(),
+        Some(" Preserve this. ")
+    );
+    assert_eq!(
+        usable(&catalog, "invalid").instructions.as_deref(),
+        Some("Replacement.")
+    );
+    assert_eq!(usable(&catalog, "clear").instructions, None);
+    assert_eq!(catalog.issues().len(), 4, "{:?}", catalog.issues());
+    for (name, file, reason) in [
+        ("parent", "missing.md", "could not be read"),
+        ("no_local", "blank.md", "is empty"),
+        ("invalid", "invalid.md", "could not be read"),
+        ("clear", "blank.md", "is empty"),
+    ] {
+        let issue = catalog
+            .issues()
+            .iter()
+            .find(|issue| issue.role.as_deref() == Some(name))
+            .unwrap();
+        assert!(
+            issue.message.contains("instructionsFile")
+                && issue.message.contains(file)
+                && issue.message.contains(reason),
+            "{issue}"
+        );
+        assert!(!issue.message.contains("Preserve this"));
+    }
 }
 
 #[test]
@@ -573,7 +703,11 @@ fn the_catalog_loads_from_the_configuration() {
         .starts_with("user [agents.inline] in "));
     assert!(catalog.issues().is_empty(), "{:?}", catalog.issues());
 
-    let roles = AgentRoles::load(&AgentConfig::new(&config_dir), Vec::new());
+    let roles = AgentRoles::load(
+        &AgentConfig::new(&config_dir),
+        Vec::new(),
+        root.path().to_owned(),
+    );
     std::fs::remove_file(config_dir.join("agents").join("filed.toml")).unwrap();
     assert!(roles.current().role("filed").is_some());
     roles.rebuild(&AgentConfig::new(&config_dir), || {

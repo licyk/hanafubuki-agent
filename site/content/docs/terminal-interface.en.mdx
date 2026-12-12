@@ -247,6 +247,8 @@ Typing searches the ids, the models' names as their listings give them, and the 
 
 A session's [role](/docs/roles#sessions) narrows what it may use: its tools, the plugins that contribute to it, the most permissive permission mode. A new session has the role `--role` named, else `default`.
 
+Open `/config roles` and select a user role. **Instructions** holds the inline prompt. **Instructions file** sets a [prompt file](/docs/roles#prompt-files) on the server. The file takes priority. If it is unreadable or blank, the Agent uses the inline text and reports the issue in `/warnings`. Press `r` on **Instructions file** to clear just the path.
+
 - **`/role NAME`** gives the session that role before its next turn: its instructions, its model and reasoning effort if it sets them, and its narrowing. The conversation says `Role set to NAME`. A role no source defines, or one that cannot be used, is refused with the usable roles named. **`/role default`** takes every narrowing away again.
 - **`/role`** alone lists the usable roles with the first line of their description, the session's marked; the one chosen is set as `/role NAME` sets it.
 - It is not available during a turn. Without a session, `/role` creates one first.

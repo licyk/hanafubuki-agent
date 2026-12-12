@@ -257,6 +257,46 @@ async fn of_two_plugins_of_one_name_the_first_by_id_keeps_its_roles() {
     finish(service, paths).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_role_reads_prompts_only_from_its_package() {
+    let (service, paths, _) = service_with_config("packages-role-file", |_, _| {});
+    let plugin = own_format_plugin(&paths);
+    write(&plugin.join("prompts/lead.md"), "In the package.\n");
+    write(
+        &plugin.join("roles/lead.toml"),
+        "description = 'Lead.'\ninstructionsFile = 'prompts/lead.md'",
+    );
+    let outside = paths.managed_instances_dir.join("outside.md");
+    write(&outside, "Outside the package.");
+    write(
+        &plugin.join("roles/other.toml"),
+        &format!(
+            "description = 'Other.'\ninstructionsFile = '{}'\ninstructions = 'Fallback.'",
+            outside.display()
+        ),
+    );
+    install(&paths, &plugin, "kit@local");
+    service.reload_packages().await.unwrap();
+    let roles = service.roles();
+    assert_eq!(
+        roles.role("kit:lead").unwrap().instructions.as_deref(),
+        Some("In the package.")
+    );
+    assert_eq!(
+        roles.role("kit:other").unwrap().instructions.as_deref(),
+        Some("Fallback.")
+    );
+    let kit = package(&service, "kit@local").await;
+    assert!(
+        kit.issues.iter().any(
+            |issue| issue.contains("kit:other") && issue.contains("outside the plugin package")
+        ),
+        "{:?}",
+        kit.issues
+    );
+    finish(service, paths).await;
+}
+
 #[test]
 fn validating_a_plugin_lists_what_its_roles_leave_out() {
     let root = tempfile::tempdir().unwrap();

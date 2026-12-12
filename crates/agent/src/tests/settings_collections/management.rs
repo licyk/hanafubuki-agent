@@ -124,6 +124,71 @@ async fn hook_definition_edits_invalidate_trust_and_keep_enablement() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn role_prompt_paths_round_trip_independently_of_the_fallback_and_resolved_text() {
+    let (service, paths, _) = service_with_config("settings-role-prompt", |paths, _| {
+        std::fs::write(
+            paths.managed_instances_dir.join("role.md"),
+            "Resolved text.\n",
+        )
+        .unwrap();
+    });
+    for (section, name) in [("roles", "inline_role"), ("roleFiles", "file_role")] {
+        service.run_settings_action(action(section, Some(name), "add", None,
+            json!({"description": "Test.", "instructions": "Inline.", "instructionsFile": "role.md"})))
+            .await.unwrap();
+        let catalog = service.settings_catalog().await.unwrap();
+        let roles = collection(&catalog, section);
+        let saved = roles
+            .records
+            .iter()
+            .find(|record| record.id == name)
+            .unwrap();
+        assert_eq!(saved.values["instructionsFile"].to_json(), "role.md");
+        assert_eq!(saved.values["instructions"].to_json(), "Inline.");
+        let source = service
+            .run_settings_action(action("roles", Some(name), "source", None, json!({})))
+            .await
+            .unwrap();
+        assert!(source.message.unwrap().ends_with("\n\nResolved text."));
+        service
+            .run_settings_action(action(
+                section,
+                Some(name),
+                "save",
+                None,
+                json!({"instructionsFile": "missing.md"}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            service.roles().role(name).unwrap().instructions.as_deref(),
+            Some("Inline.")
+        );
+        let catalog = service.settings_catalog().await.unwrap();
+        assert!(collection(&catalog, "roles")
+            .issues
+            .iter()
+            .any(|issue| issue.contains(name) && issue.contains("missing.md")));
+        service
+            .run_settings_action(action(
+                section,
+                Some(name),
+                "save",
+                None,
+                json!({"instructionsFile": null}),
+            ))
+            .await
+            .unwrap();
+        assert!(service.roles().issues().is_empty());
+        assert_eq!(
+            service.roles().role(name).unwrap().instructions.as_deref(),
+            Some("Inline.")
+        );
+    }
+    done(service, paths);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn user_role_files_can_be_created_edited_linked_and_copied_without_writing_builtins() {
     let (service, paths, config) = service_with_config("settings-role-file", |_, _| {});
     service
@@ -226,6 +291,34 @@ async fn profiles_edit_role_overrides_atomically_and_keep_unknown_values() {
             .instructions
             .as_deref(),
         Some("profile")
+    );
+    std::fs::write(
+        paths.managed_instances_dir.join("profile.md"),
+        "Profile prompt.",
+    )
+    .unwrap();
+    service
+        .run_settings_action(action(
+            "profiles",
+            Some("work"),
+            "save",
+            None,
+            json!({"agents.\"review\".instructionsFile": "profile.md"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        service
+            .roles()
+            .role("review")
+            .unwrap()
+            .instructions
+            .as_deref(),
+        Some("Profile prompt.")
+    );
+    assert_eq!(
+        config.user_document().unwrap()["profiles"]["work"]["agents"]["review"]["instructions"],
+        "profile"
     );
     assert_eq!(
         config.user_document().unwrap()["profiles"]["work"]["futureKey"],

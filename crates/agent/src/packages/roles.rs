@@ -14,6 +14,7 @@ use hanafubuki_agent_packages::{
     read_claude_agents, ClaudeAgent, LoadedManifest, ManifestFormat, PackageStore, PluginId,
 };
 
+use crate::configured_instructions::RolePromptRoot;
 use crate::roles::AgentPackageRoles;
 
 const DEFAULT_AGENTS: &str = "agents";
@@ -147,6 +148,12 @@ pub(super) fn roles(
         .into_iter()
         .map(|mut definition| {
             definition.name = format!("{plugin}:{}", definition.name);
+            if let Err(issue) = RolePromptRoot::Package(root).apply(
+                definition.instructions_file.take(),
+                &mut definition.instructions,
+            ) {
+                definition.issues.push(issue);
+            }
             let name = &definition.name;
             issues.extend(
                 definition

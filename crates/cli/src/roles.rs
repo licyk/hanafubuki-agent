@@ -13,10 +13,11 @@ use crate::exit::Failure;
 
 pub(crate) fn run(global: &GlobalArgs, command: RolesCommand) -> Result<(), Failure> {
     let standalone = Standalone::open(global, AgentRuntimeHost::default())?;
-    let catalog = AgentRoleCatalog::load(
+    let catalog = AgentRoleCatalog::load_in(
         standalone.runtime.config(),
         &standalone.runtime.storage_paths().plugins_root,
         global.safe_mode,
+        &standalone.cwd,
     );
     standalone.shutdown();
     match command {
@@ -63,6 +64,15 @@ fn list(catalog: &AgentRoleCatalog) {
 
 fn show(catalog: &AgentRoleCatalog, name: &str) -> Result<(), Failure> {
     if let Some(role) = catalog.role(name) {
+        for issue in catalog.issues() {
+            if issue
+                .role
+                .as_ref()
+                .is_some_and(|name| role.chain.iter().any(|link| link.name == *name))
+            {
+                eprintln!("warning: {issue}");
+            }
+        }
         print_role(role);
         return Ok(());
     }

@@ -133,6 +133,8 @@ extends = "explorer"
 instructions = "每个问题都给出文件和行号。"
 ```
 
+要随插件提供[提示词文件](/docs/roles#prompt-files)，可在上面的角色中添加 `instructionsFile = "prompts/reviewer.md"`，并将对应的 UTF-8 文件放入插件包。路径以包根目录为基准。如果文件位于包外、不可读或内容为空，Agent 会报告插件警告并回退到 `instructions`。
+
 每个角色以 `<插件>:<角色>` 命名，插件部分取自它 id 中的插件名（`my-plugin:reviewer`）；`extends` 按角色目录中的名字引用角色（同一插件的角色写作 `my-plugin:base`）。插件开启期间这些角色才存在。读取它们时略去的内容是插件的问题：`plugins validate` 会列出它，插件安装并开启后 `plugins info` 也会列出。优先级、合并规则和会话见[插件的角色](/docs/roles#plugins)。
 
 ### Claude Code 代理文件 [#claude-agents]

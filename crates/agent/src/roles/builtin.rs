@@ -62,6 +62,7 @@ fn built_in(name: &str, description: &str, tools: AgentToolScope) -> Candidate {
         description: Some(description.to_string()),
         extends: None,
         instructions: None,
+        instructions_file: None,
         instructions_mode: InstructionsMode::Append,
         model: None,
         reasoning_effort: None,

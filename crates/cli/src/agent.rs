@@ -3,6 +3,7 @@
 //! commands that need it, the running Agent.
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,6 +25,7 @@ pub(crate) struct Standalone {
     /// directory (`/cd`).
     pub(crate) runtime: Arc<AgentRuntime>,
     pub(crate) dirs: AgentDirs,
+    pub(crate) cwd: PathBuf,
 }
 
 impl Standalone {
@@ -49,7 +51,7 @@ impl Standalone {
             AgentRuntimeOptions {
                 dirs: dirs.clone(),
                 bundled_skills: None,
-                cwd,
+                cwd: cwd.clone(),
                 add_dirs: global.add_dirs.clone(),
                 profile: global.profile.clone(),
                 overrides: overrides(global)?,
@@ -75,6 +77,7 @@ impl Standalone {
         }
         Ok(Self {
             runtime: Arc::new(runtime),
+            cwd,
             dirs,
         })
     }

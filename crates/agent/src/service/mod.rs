@@ -466,6 +466,7 @@ impl AgentApplicationService {
         let roles = Arc::new(crate::roles::AgentRoles::load(
             &config,
             packages.loaded().roles(),
+            primary_root,
         ));
         let plugin_host = Arc::new(AgentHost::new(
             registries,

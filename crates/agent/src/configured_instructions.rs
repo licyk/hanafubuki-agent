@@ -59,7 +59,7 @@ fn resolve_prompt(
             warnings: Vec::new(),
         };
     };
-    match read_prompt_file(Path::new(file), workspace) {
+    match read_prompt_file(Path::new(file), workspace, None) {
         Ok(text) => AgentResolvedInstructions {
             text: Some(text),
             warnings: Vec::new(),
@@ -93,9 +93,49 @@ pub(crate) fn compaction_prompt(
     resolved.text
 }
 
+/// A package may only supply prompts inside its own installation.
+pub(crate) enum RolePromptRoot<'a> {
+    Workspace(&'a Path),
+    Package(&'a Path),
+}
+
+impl RolePromptRoot<'_> {
+    /// Keep the role's inline text exactly as entered on failure. An absent
+    /// local prompt still participates in the usual append/replace rules.
+    pub(crate) fn apply(
+        self,
+        file: Option<String>,
+        inline: &mut Option<String>,
+    ) -> Result<(), String> {
+        let Some(file) = file else {
+            return Ok(());
+        };
+        let (base, package) = match self {
+            Self::Workspace(root) => (root, None),
+            Self::Package(root) => (root, Some(root)),
+        };
+        let file = file.trim();
+        match read_prompt_file(Path::new(file), || Ok(base.to_owned()), package) {
+            Ok(text) => {
+                *inline = Some(text);
+                Ok(())
+            }
+            Err(problem) => {
+                let fallback = if inline.is_some() {
+                    "using `instructions` instead"
+                } else {
+                    "this role contributes no instructions of its own"
+                };
+                Err(format!("`instructionsFile` {file} {problem}; {fallback}"))
+            }
+        }
+    }
+}
+
 fn read_prompt_file(
     file: &Path,
     workspace: impl FnOnce() -> Result<PathBuf, String>,
+    package_root: Option<&Path>,
 ) -> Result<String, String> {
     let path = if file.is_absolute() {
         file.to_owned()
@@ -106,6 +146,13 @@ fn read_prompt_file(
     };
     let resolved =
         ResolvedPath::resolve(path).map_err(|error| format!("could not be read ({error})"))?;
+    if let Some(root) = package_root {
+        let root =
+            ResolvedPath::resolve(root).map_err(|error| format!("could not be read ({error})"))?;
+        if !resolved.starts_with(&root) {
+            return Err("is outside the plugin package".into());
+        }
+    }
     let content = std::fs::read_to_string(resolved.system())
         .map_err(|error| format!("could not be read ({error})"))?;
     let text = content.trim();

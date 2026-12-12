@@ -100,6 +100,57 @@ async fn only_a_spawnable_role_is_accepted_and_the_error_lists_them() {
     finish(service, paths);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_spawned_agent_uses_the_role_file_with_its_ancestors_fallback() {
+    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO)]).await;
+    let (service, paths, _) = service_with_host(
+        "subagents-role-file",
+        test_host,
+        |paths, config| {
+            configure_test_provider(config, &server.base_url, None);
+            write_role(paths, "lead", LEAD);
+            write_role(paths, "base", "description = 'Reads.'\ninstructionsFile = 'missing.md'\ninstructions = 'Base fallback.'");
+            write_role(
+                paths,
+                "reader",
+                "extends = 'base'\ninstructionsFile = 'reader.md'\ninstructions = 'Inline reader.'",
+            );
+            std::fs::write(
+                paths.managed_instances_dir.join("reader.md"),
+                "Child file.\n",
+            )
+            .unwrap();
+        },
+    );
+    service.start_plugins().await;
+    let subagents = subagents(&service).await;
+    let parent = service
+        .create_session(AgentSessionMode::Default, Some("lead".into()))
+        .await
+        .unwrap()
+        .id;
+    call(
+        &subagents,
+        SubagentToolKind::SpawnAgent,
+        parent,
+        spawn_as("scout", "Inspect the code.", Some("reader")),
+    )
+    .await
+    .unwrap();
+    let request = request_with(&server, "Inspect the code.").await;
+    let instructions = request["instructions"].as_str().unwrap();
+    assert!(
+        instructions.ends_with("\n\nBase fallback.\n\nChild file.\n"),
+        "{instructions}"
+    );
+    assert!(!instructions.contains("Lead the work.") && !instructions.contains("Inline reader."));
+    subagents
+        .wait(parent, NO_WAIT, &CancellationToken::default())
+        .await
+        .unwrap();
+    finish(service, paths);
+}
+
 /// A lead whose role allows a few tools spawns an explorer and a default
 /// agent: the explorer's tools are the two roles' intersection and its
 /// instructions are its own; the default one keeps the lead's tools,

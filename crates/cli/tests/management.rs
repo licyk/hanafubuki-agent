@@ -473,6 +473,57 @@ fn doctor_offline_checks_each_part_and_fails_on_any_failure() {
 }
 
 #[test]
+fn role_prompts_in_show_and_doctor_follow_cd_and_report_inherited_fallbacks() {
+    let home = Home::new();
+    let workspace = home.cwd.join("nested");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(
+        home.home.join("config.toml"),
+        r#"
+[agents.base]
+description = "Base."
+instructionsFile = "prompt.md"
+instructions = "Base fallback."
+
+[agents.reader]
+extends = "base"
+"#,
+    )
+    .unwrap();
+    std::fs::write(home.cwd.join("prompt.md"), "Wrong prompt.").unwrap();
+    std::fs::write(workspace.join("prompt.md"), "Nested prompt.\n").unwrap();
+    let show = || {
+        home.run(&["--cd", "nested", "roles", "show", "reader"])
+            .expect(0)
+    };
+    let found = show();
+    assert!(
+        found.stdout().contains("Nested prompt."),
+        "{}",
+        found.stdout()
+    );
+    assert!(!found.stderr().contains("instructionsFile"));
+    std::fs::remove_file(workspace.join("prompt.md")).unwrap();
+    let fallback = show();
+    assert!(
+        fallback.stdout().contains("Base fallback."),
+        "{}",
+        fallback.stdout()
+    );
+    assert!(
+        fallback.stderr().contains("warning: role `base`")
+            && fallback.stderr().contains("prompt.md"),
+        "{}",
+        fallback.stderr()
+    );
+    let report = home.run(&["--cd", "nested", "doctor"]).stdout();
+    assert!(
+        report.contains("prompt.md") && report.contains("instructionsFile"),
+        "{report}"
+    );
+}
+
+#[test]
 fn roles_list_and_show_resolve_without_the_agent_and_doctor_reports_them() {
     let home = Home::new();
     std::fs::write(

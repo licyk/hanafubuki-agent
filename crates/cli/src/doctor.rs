@@ -30,6 +30,7 @@ pub(crate) fn run(global: &GlobalArgs, online: bool) -> Result<u8, Failure> {
         &mut report,
         config,
         &standalone.runtime.storage_paths().plugins_root,
+        &standalone.cwd,
         global.safe_mode,
     );
     let data_dir = &standalone.runtime.storage_paths().root;
@@ -63,10 +64,17 @@ pub(crate) fn run(global: &GlobalArgs, online: bool) -> Result<u8, Failure> {
 pub(crate) fn serving(
     config: &AgentConfig,
     paths: &hanafubuki_agent::AgentStoragePaths,
+    workspace: &Path,
     safe_mode: bool,
 ) -> hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
     let mut report = Report::default();
-    inspect(&mut report, config, &paths.plugins_root, safe_mode);
+    inspect(
+        &mut report,
+        config,
+        &paths.plugins_root,
+        workspace,
+        safe_mode,
+    );
     report.ok(
         "data",
         &format!("{} (held by the running Agent)", paths.root.display()),
@@ -83,13 +91,17 @@ fn inspect(
     report: &mut Report,
     config: &AgentConfig,
     plugins_root: &Path,
+    workspace: &Path,
     safe_mode: bool,
 ) -> Option<String> {
     configuration(report, config);
     sandbox(report, config);
     let default_provider = providers(report, config);
     mcp(report, config);
-    roles(report, config, plugins_root, safe_mode);
+    roles(
+        report,
+        &AgentRoleCatalog::load_in(config, plugins_root, safe_mode, workspace),
+    );
     recoveries(report, config);
     match probe_keyring() {
         Ok(()) => report.ok("keyring", hanafubuki_agent::KEYRING_SERVICE),
@@ -226,8 +238,7 @@ fn mcp(report: &mut Report, config: &AgentConfig) {
 /// The roles, the installed plugins' among them, and what reading them
 /// left out. A role that cannot be used is reported, but does not fail: the
 /// Agent runs without it.
-fn roles(report: &mut Report, config: &AgentConfig, plugins_root: &Path, safe_mode: bool) {
-    let catalog = AgentRoleCatalog::load(config, plugins_root, safe_mode);
+fn roles(report: &mut Report, catalog: &AgentRoleCatalog) {
     let usable: Vec<&str> = catalog.roles().map(|role| role.name.as_str()).collect();
     let unusable = catalog.unusable().count();
     let unusable = match unusable {

@@ -292,13 +292,16 @@ defaultWaitSeconds = 60
 
 某一层定义的[角色](/docs/roles)，按名字：`[agents.名字]`，键与角色文件相同（[键](/docs/roles#keys)）。
 
-| 键                       | 类型和取值                     | 含义                                                                                             |
-| ------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `agents.名字`            | 角色的键组成的表               | 角色 `名字`                                                                                      |
-| `agents.名字.configFile` | 路径，相对于本文件所在的文件夹 | 一个角色文件，条目的键覆盖在它的键之上读取（Codex 的 `config_file`）；`agents/` 不会再读这个文件 |
-| `profiles.配置档.agents` | 角色组成的表，同 `agents`      | 配置档 `配置档` 的角色                                                                           |
+| 键                             | 类型和取值                         | 含义                                                                                                     |
+| ------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `agents.名字`                  | 角色的键组成的表                   | 角色 `名字`                                                                                              |
+| `agents.名字.configFile`       | 路径，相对于本文件所在的文件夹     | 一个角色文件，条目的键覆盖在它的键之上读取（Codex 的 `config_file`）；`agents/` 不会再读这个文件         |
+| `agents.名字.instructions`     | 文本                               | 内联角色提示词，也是文件不可用时的回退文本                                                               |
+| `agents.名字.instructionsFile` | 绝对路径或相对于启动工作目录的路径 | 优先使用 [UTF-8 提示词文件](/docs/roles#prompt-files)，不可读或内容为空时发出警告并回退到 `instructions` |
+| `agents.名字.instructionsMode` | `append`（默认）或 `replace`       | 选中的提示词与继承的角色指令如何合并                                                                     |
+| `profiles.配置档.agents`       | 角色组成的表，同 `agents`          | 配置档 `配置档` 的角色                                                                                   |
 
-用户的文件、其中的配置档以及受信任项目的文件都可以写。它们不跨层合并：较高层的角色整体替换下一层的同名角色（[角色的来源](/docs/roles#sources)）。它们不是设置：`config get` 和 `config set` 不处理它们，`-c agents.…` 覆盖是未知的键，其中无法使用的内容是角色的问题（`roles list`、`doctor`、`/warnings`），从不会修复文件。设置中心的 Roles 集合（Model 标签页）添加、逐键编辑和删除用户文件中的条目（`description`、`instructions`、`instructionsMode`、`model`、`reasoningEffort`、`spawnable`）；收窄角色的键，以及角色文件、配置档、项目和插件中的角色，都写在它们自己的文件中。
+用户配置、配置档和受信任的项目都可以定义角色。较高层的角色整体替换下一层的同名角色（[角色的来源](/docs/roles#sources)）。设置中心通过 `/config roles` 和 **Role source files** 等集合编辑这些字段。CLI 的 `config get`、`config set` 和 `-c` 不处理角色集合。Agent 在 `roles list`、`doctor` 和 `/warnings` 中报告问题并保留原文件。
 
 ## providers.toml [#providers-toml]
 

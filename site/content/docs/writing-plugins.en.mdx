@@ -132,6 +132,8 @@ extends = "explorer"
 instructions = "List each problem with its file and line."
 ```
 
+To ship a [prompt file](/docs/roles#prompt-files), add `instructionsFile = "prompts/reviewer.md"` to the role above and include that UTF-8 file under the package root. The Agent resolves the path from the package root. A file outside the package, unreadable or blank causes a plugin warning and the Agent uses `instructions` instead.
+
 Each role is named `<plugin>:<role>`, after the plugin name of its id (`my-plugin:reviewer`); an `extends` names a role as the catalog does (`my-plugin:base` for one of the plugin's own). The roles are there while the plugin is on. What reading them leaves out is the plugin's issue: `plugins validate` lists it, and `plugins info` once the plugin is installed and on. Precedence, the merge and the sessions are in [Plugins' roles](/docs/roles#plugins).
 
 ### Claude Code agent files [#claude-agents]
