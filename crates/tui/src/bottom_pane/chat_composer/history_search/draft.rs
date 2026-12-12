@@ -58,6 +58,7 @@ impl ChatComposer {
         &mut self,
         edit: impl FnOnce(&mut Self),
     ) {
+        self.finish_insert();
         let Some(saved) = self
             .history_search
             .as_mut()

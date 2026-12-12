@@ -62,6 +62,7 @@ impl ChatComposer {
     }
 
     pub(super) fn insert_image(&mut self, image: MessageImage) {
+        self.finish_insert();
         self.replace_selection();
         self.textarea
             .insert_element(&image_label(self.images.len() + 1));
@@ -117,6 +118,7 @@ impl ChatComposer {
     /// cursor at the end. The draft's own images are let go, not removed:
     /// the history may hold them.
     pub(crate) fn set_message(&mut self, message: UserMessage) {
+        self.finish_insert();
         self.direct_edit(|c| c.replace_message(message));
     }
 

@@ -170,3 +170,36 @@ fn linewise_put_respects_empty_drafts_and_final_lines() {
     press(&mut c, "3ddp");
     assert_eq!(c.textarea.text(), "one\ntwo\n");
 }
+
+#[test]
+fn replacement_backspace_cannot_restore_text_from_an_earlier_draft() {
+    let mut c = normal("abcd");
+    press(&mut c, "Rxy");
+    c.apply_external_edit("uv".into());
+    press(&mut c, "\x08");
+    assert_eq!(c.textarea.text(), "u");
+    let mut c = normal("abc");
+    press(&mut c, "R!");
+    c.set_text_content("!".into());
+    press(&mut c, "\x08");
+    assert_eq!(c.textarea.text(), "");
+    assert_eq!(c.input_kind(), InputKind::Message);
+}
+
+#[test]
+fn normal_history_uses_the_last_grapheme_and_both_shell_boundaries() {
+    use crate::user_message::UserMessage;
+    let mut c = normal("");
+    c.history
+        .record_local_submission(UserMessage::from_text("older"));
+    c.history.record_local_submission(UserMessage::shell("a界"));
+    press(&mut c, "k");
+    assert_eq!(c.input_kind(), InputKind::Shell);
+    assert_eq!(c.textarea.cursor(), 1);
+    press(&mut c, "k");
+    assert_eq!(c.textarea.text(), "older");
+    press(&mut c, "j0k");
+    assert_eq!(c.textarea.text(), "older");
+    press(&mut c, "jx");
+    assert_eq!(c.textarea.text(), "a");
+}

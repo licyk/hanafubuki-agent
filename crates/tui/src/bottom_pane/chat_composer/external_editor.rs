@@ -48,6 +48,7 @@ impl ChatComposer {
     }
 
     pub(crate) fn apply_external_edit(&mut self, text: String) {
+        self.finish_insert();
         self.direct_edit(|c| c.import_edit(text));
     }
 

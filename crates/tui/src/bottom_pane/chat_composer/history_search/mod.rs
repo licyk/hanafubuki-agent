@@ -162,6 +162,7 @@ impl ChatComposer {
     }
 
     fn begin_history_search(&mut self) {
+        self.finish_insert();
         self.flush_pending_paste();
         self.paste_burst.clear_window_after_non_char();
         self.history_search = Some(HistorySearchSession {

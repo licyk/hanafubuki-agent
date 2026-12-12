@@ -205,16 +205,17 @@ pub(super) fn normalize_paste(pasted: &str) -> String {
 }
 
 impl ChatComposer {
-    pub(super) fn insert_paste(&mut self, pasted: String, allow_images: bool) {
+    pub(super) fn insert_paste(&mut self, pasted: String, interactive: bool) {
         let char_count = pasted.chars().count();
         if char_count > LARGE_PASTE_CHAR_THRESHOLD {
+            self.finish_insert();
             let placeholder = self.next_large_paste_placeholder(char_count);
             self.textarea.insert_element(&placeholder);
             self.pending_pastes.push((placeholder, pasted));
-        } else if !allow_images || char_count <= 1 || !self.paste_image_path(&pasted) {
-            if self.vim.enabled() && !self.vim.normal() {
+        } else if !interactive || char_count <= 1 || !self.paste_image_path(&pasted) {
+            if interactive && self.vim.enabled() && !self.vim.normal() {
                 self.vim_paste_text(&pasted);
-            } else if allow_images {
+            } else if interactive {
                 self.insert_visible(&pasted);
             } else {
                 self.textarea.insert_str(&pasted);

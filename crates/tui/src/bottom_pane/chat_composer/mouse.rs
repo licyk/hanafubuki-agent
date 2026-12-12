@@ -19,7 +19,7 @@ impl ChatComposer {
                 return false;
             }
             self.flush_pending_paste();
-            self.edits.separate();
+            self.finish_insert();
             self.history.cancel_pending_navigation();
             self.skill_completion_space = None;
         }

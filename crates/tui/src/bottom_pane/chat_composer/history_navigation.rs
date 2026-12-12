@@ -12,14 +12,24 @@ impl ChatComposer {
         if self.prefix == super::Prefix::Inline {
             return false;
         }
+        let text = self.textarea.text();
+        let cursor = self.textarea.cursor();
+        // History treats Vim's final block as the insertion point after it.
+        let end = self.vim.normal() && cursor == self.textarea.prev_atomic_boundary(text.len());
         if self.prefix == super::Prefix::Shell {
-            return self.history.should_handle_navigation(
-                &format!("!{}", self.textarea.text()),
-                self.textarea.cursor() + 1,
-            );
+            let logical = if cursor == 0 {
+                0
+            } else if end {
+                text.len() + 1
+            } else {
+                cursor + 1
+            };
+            self.history
+                .should_handle_navigation(&format!("!{text}"), logical)
+        } else {
+            self.history
+                .should_handle_navigation(text, if end { text.len() } else { cursor })
         }
-        self.history
-            .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
     }
 
     pub(super) fn navigate_history(&mut self, key: &KeyEvent) -> bool {
@@ -48,6 +58,12 @@ impl ChatComposer {
 
     fn show_recalled(&mut self, entry: crate::user_message::UserMessage) {
         self.set_message(entry);
+        if self.vim.normal() {
+            self.textarea.set_cursor(
+                self.textarea
+                    .prev_atomic_boundary(self.textarea.text().len()),
+            );
+        }
         let prefix = if self.prefix == super::Prefix::Shell {
             "!"
         } else {
