@@ -167,6 +167,7 @@ impl Installed {
 /// A pseudo-terminal running one process, its screen kept by vt100.
 struct Term {
     child: Box<dyn Child + Send + Sync>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
     input: Arc<Mutex<Box<dyn Write + Send>>>,
     screen: Arc<Mutex<Screen>>,
     reader: JoinHandle<()>,
@@ -199,15 +200,11 @@ impl Term {
         let output = pair.master.try_clone_reader().unwrap();
         let reader = {
             let (input, screen) = (input.clone(), screen.clone());
-            // The master stays open while the reader runs.
-            let master = pair.master;
-            std::thread::spawn(move || {
-                let _master = master;
-                answer_the_terminal(output, &input, &screen, interleave);
-            })
+            std::thread::spawn(move || answer_the_terminal(output, &input, &screen, interleave))
         };
         Self {
             child,
+            master: pair.master,
             input,
             screen,
             reader,

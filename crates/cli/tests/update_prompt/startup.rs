@@ -208,6 +208,34 @@ fn while_another_launcher_owns_the_lock_the_editor_can_cancel_without_starting_a
 }
 
 #[test]
+fn resizing_a_pane_does_not_leave_the_next_key_waiting_for_another_key() {
+    let installed = Installed::new();
+    let blocked = hold_launch(&installed);
+    let mut term = installed.launch(Path::new(BINARY), &[], &[("TMUX", "test")]);
+    term.wait_for("Starting");
+    let draft = "中文 abcdefghijklmnopqrstuvwxyz";
+    term.send(&format!("\x1b[200~{draft}\x1b[201~"));
+    term.wait_for("uvwxyz");
+    term.master
+        .resize(PtySize {
+            rows: ROWS,
+            cols: COLUMNS / 2,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .unwrap();
+    term.send("Z");
+    term.wait_for("uvwxyzZ");
+    drop(blocked);
+    term.wait_for(INTERFACE);
+    term.wait_for(&format!("{draft}Z"));
+    term.send("\x15");
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0);
+    assert!(installed.model.requests().is_empty());
+}
+
+#[test]
 fn early_enter_before_keymap_does_not_send_and_cli_prompt_precedes_the_draft() {
     for arguments in [&[][..], &["Prompt from CLI"][..]] {
         let installed = Installed::new();

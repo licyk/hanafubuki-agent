@@ -18,6 +18,13 @@ use crate::app_event::{AppEvent, AppEventSender};
 /// gets its answer, and sees whether it should stop.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+// The Unix tty event source skips even its decoded queue for a zero
+// timeout. Use its smallest positive poll unit before the wakeable wait.
+#[cfg(unix)]
+const BUFFER_POLL: Duration = Duration::from_millis(1);
+#[cfg(not(unix))]
+const BUFFER_POLL: Duration = Duration::ZERO;
+
 pub(crate) struct InputReader {
     app_event_tx: AppEventSender,
     stop: Arc<AtomicBool>,
@@ -92,7 +99,7 @@ impl Drop for InputReader {
 /// starts (or while another program had the terminal) and the answers to
 /// queries nothing waits for any more.
 pub(crate) fn discard_input() {
-    while event::poll(Duration::ZERO).unwrap_or(false) {
+    while event::poll(BUFFER_POLL).unwrap_or(false) {
         if event::read().is_err() {
             break;
         }
@@ -105,7 +112,7 @@ pub(crate) fn discard_input() {
 fn wait_for_input(listener: &UnixStream) -> std::io::Result<bool> {
     use std::os::fd::AsRawFd;
     // Crossterm may already have decoded several events in a single read.
-    if event::poll(Duration::ZERO)? {
+    if event::poll(BUFFER_POLL)? {
         return Ok(true);
     }
     let mut fds = [libc::STDIN_FILENO, listener.as_raw_fd()].map(|fd| libc::pollfd {
