@@ -363,13 +363,8 @@ impl App {
         for warning in warnings {
             self.show_update(crate::agent_bridge::TurnUpdate::Notice(warning));
         }
-        let (state, warning) = self.bridge.interface_state();
-        self.tui_state = state;
-        self.chat_widget
-            .apply_mention_usage(&self.tui_state.mention_usage);
-        if let Some(warning) = warning {
-            self.show_update(crate::agent_bridge::TurnUpdate::Error(warning));
-        }
+        self.tui_state = self.bridge.interface_state();
+        self.chat_widget.apply_mention_usage(&[]);
         self.chat_widget
             .set_windows_setup(self.bridge.windows_setup());
         self.file_search.clear();

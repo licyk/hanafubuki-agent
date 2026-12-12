@@ -395,3 +395,26 @@ fn the_command_center_resume_shortcut_opens_the_existing_picker() {
     harness.key(KeyCode::Esc);
     harness.pump_until_screen_shows(TITLE);
 }
+
+#[test]
+fn display_state_waits_for_its_own_read_before_writing_any_changes() {
+    let mut harness = Harness::owned(Vec::new());
+    let state = &mut harness.app.tui_state;
+    assert!(!state.ready);
+    state.record_mention("early".into());
+    state.save_now().unwrap();
+    assert!(harness.tui_state().is_none());
+    let stale = AppEvent::Workspace(WorkspaceEvent::TuiStateLoaded(
+        uuid::Uuid::new_v4(),
+        Box::new(hanafubuki_agent_client_types::AgentInterfaceState {
+            mention_usage: vec!["old connection".into()],
+            ..Default::default()
+        }),
+    ));
+    harness.app.handle_event(&mut harness.tui, stale);
+    assert!(!harness.app.tui_state.ready);
+    harness.pump_until("the initial interface state", |h| h.app.tui_state.ready);
+    harness.app.tui_state.save_now().unwrap();
+    assert_eq!(harness.app.tui_state.mention_usage, ["early"]);
+    assert_eq!(harness.tui_state().unwrap()["mentionUsage"][0], "early");
+}

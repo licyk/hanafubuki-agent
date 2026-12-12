@@ -265,6 +265,7 @@ fn run_terminal(
     bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
+    let tui_state = bridge.interface_state();
     bridge.refresh_extensions();
     hanafubuki_agent_foundation::startup_timings::mark("preferences");
     let preferences = bridge.tui_preferences();
@@ -321,9 +322,6 @@ fn run_terminal(
         model_override,
         appearance,
     });
-    hanafubuki_agent_foundation::startup_timings::mark("interface_state");
-    let (tui_state, state_warning) = bridge.interface_state();
-    warnings.extend(state_warning);
     let mut app = App::new(
         chat_widget,
         bridge,

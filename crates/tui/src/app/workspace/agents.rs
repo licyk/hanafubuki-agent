@@ -196,6 +196,23 @@ impl App {
         self.tui_state.save();
     }
 
+    pub(super) fn install_interface_state(
+        &mut self,
+        mut state: hanafubuki_agent_client_types::AgentInterfaceState,
+    ) {
+        let warning = state.warning.take();
+        self.tui_state.install(state);
+        self.chat_widget
+            .apply_mention_usage(&self.tui_state.mention_usage);
+        if let Some(center) = self.workspace.agents.as_mut() {
+            center.set_marks(self.tui_state.agents.clone());
+        }
+        if let Some(error) = warning {
+            self.show_update(crate::agent_bridge::TurnUpdate::Error(error));
+        }
+        self.schedule_frame(Instant::now());
+    }
+
     /// The interface ends: the session shown is seen now, written before
     /// the process leaves.
     pub(crate) fn save_state_on_exit(&mut self) {
@@ -354,6 +371,13 @@ impl App {
 
     /// `p` or `h`: the pins and the hidden sessions kept in `tui-state.json`.
     fn save_agents_marks(&mut self, marks: AgentsMarks) {
+        if !self.tui_state.ready {
+            if let Some(center) = self.workspace.agents.as_mut() {
+                center.set_marks(self.tui_state.agents.clone());
+                center.set_notice("Loading pinned and hidden sessions…".to_string());
+            }
+            return;
+        }
         let state = &mut self.tui_state.agents;
         state.pinned = marks.pinned;
         state.hidden = marks.hidden;

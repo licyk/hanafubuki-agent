@@ -118,6 +118,10 @@ pub(crate) enum WorkspaceEvent {
     /// What a read of the command center found, or its watch saw.
     AgentsCenter(Box<CenterRead>),
     /// `tui-state.json` was not written.
+    TuiStateLoaded(
+        uuid::Uuid,
+        Box<hanafubuki_agent_client_types::AgentInterfaceState>,
+    ),
     TuiStateNotSaved(String),
     /// Whether the command whose views are the center's page still shows
     /// one; sent after the keys it took, so that the step one of its views
@@ -404,6 +408,11 @@ impl App {
             WorkspaceEvent::Settings(reply) => self.settings_reply(tui, *reply),
             WorkspaceEvent::SettingsPageCheck(check) => self.check_settings_page(check),
             WorkspaceEvent::AgentsCenter(read) => self.center_read(*read),
+            WorkspaceEvent::TuiStateLoaded(id, state) => {
+                if id == self.tui_state.id {
+                    self.install_interface_state(*state);
+                }
+            }
             WorkspaceEvent::TuiStateNotSaved(error) => self.tui_state_not_saved(error),
         }
         self.schedule_frame(Instant::now());

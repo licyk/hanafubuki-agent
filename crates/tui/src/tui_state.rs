@@ -2,42 +2,50 @@
 use crate::agent_bridge::backend::AgentBackend;
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
-use hanafubuki_agent_client_types::AgentInterfacePatch;
 pub(crate) use hanafubuki_agent_client_types::AgentsMarks;
+use hanafubuki_agent_client_types::{AgentInterfacePatch, AgentInterfaceState};
 use hanafubuki_agent_session_types::AgentSessionId;
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc};
 use tokio::sync::mpsc as queue;
+use uuid::Uuid;
 type Completion = mpsc::SyncSender<Result<(), String>>;
 
 pub(crate) struct TuiState {
     pub(crate) agents: AgentsMarks,
     sent: AgentsMarks,
+    pub(crate) id: Uuid,
+    pub(crate) ready: bool,
     pub(crate) mention_usage: Vec<String>,
     sender: queue::UnboundedSender<(AgentInterfacePatch, Option<Completion>)>,
     events: AppEventSender,
 }
 
 impl TuiState {
-    pub(crate) fn load(
+    pub(crate) fn start(
         backend: Arc<dyn AgentBackend>,
         io: &hanafubuki_agent_runtime::ContainedRuntime,
         events: AppEventSender,
-    ) -> (Self, Option<String>) {
-        let reader = backend.clone();
-        let read = io
-            .block_on(async move { reader.interface_state().await })
-            .map_err(|e| e.to_string())
-            .and_then(|v| v);
-        let state =
-            read.unwrap_or_else(|error| hanafubuki_agent_client_types::AgentInterfaceState {
-                warning: Some(error),
-                ..Default::default()
-            });
+    ) -> Self {
+        let id = Uuid::new_v4();
         let (sender, mut rx) =
             queue::unbounded_channel::<(AgentInterfacePatch, Option<Completion>)>();
         let notify = events.clone();
         io.handle().spawn(async move {
+            hanafubuki_agent_foundation::startup_timings::mark("interface_state");
+            let state =
+                backend
+                    .interface_state()
+                    .await
+                    .unwrap_or_else(|error| AgentInterfaceState {
+                        warning: Some(error),
+                        ..Default::default()
+                    });
+            notify.send(AppEvent::Workspace(WorkspaceEvent::TuiStateLoaded(
+                id,
+                Box::new(state),
+            )));
+
             while let Some((patch, completion)) = rx.recv().await {
                 let changed = !(patch.pinned.is_empty()
                     && patch.hidden.is_empty()
@@ -58,17 +66,30 @@ impl TuiState {
                 }
             }
         });
-        (
-            Self {
-                sent: state.agents.clone(),
-                agents: state.agents,
-                mention_usage: state.mention_usage,
-                sender,
-                events,
-            },
-            state.warning,
-        )
+        Self {
+            id,
+            ready: false,
+            agents: Default::default(),
+            sent: Default::default(),
+            mention_usage: Vec::new(),
+            sender,
+            events,
+        }
     }
+
+    pub(crate) fn install(&mut self, state: AgentInterfaceState) {
+        self.sent = state.agents.clone();
+        let seen = std::mem::take(&mut self.agents.seen);
+        self.agents = state.agents;
+        self.agents.seen.extend(seen);
+        let mentions = std::mem::replace(&mut self.mention_usage, state.mention_usage);
+        self.ready = true;
+        for identity in mentions {
+            self.record_mention(identity);
+        }
+        self.save();
+    }
+
     pub(crate) fn record_mention(&mut self, identity: String) {
         self.mention_usage.push(identity.clone());
         self.mention_usage
@@ -79,6 +100,9 @@ impl TuiState {
         self.queue(None, None)
     }
     pub(crate) fn save_now(&mut self) -> Result<(), String> {
+        if !self.ready {
+            return Ok(());
+        }
         let (done, result) = mpsc::sync_channel(1);
         self.queue(None, Some(done));
         result
@@ -86,6 +110,9 @@ impl TuiState {
             .map_err(|_| "interface state connection closed".to_string())?
     }
     fn queue(&mut self, mention: Option<String>, done: Option<Completion>) {
+        if !self.ready || (done.is_none() && mention.is_none() && self.sent == self.agents) {
+            return;
+        }
         let old = &self.sent;
         let now = &self.agents;
         let seen = old

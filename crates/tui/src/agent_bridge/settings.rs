@@ -144,8 +144,8 @@ fn contribution_of(
 }
 
 impl AgentBridge {
-    pub(crate) fn interface_state(&self) -> (crate::tui_state::TuiState, Option<String>) {
-        crate::tui_state::TuiState::load(
+    pub(crate) fn interface_state(&self) -> crate::tui_state::TuiState {
+        crate::tui_state::TuiState::start(
             self.backend.clone(),
             &self.io,
             self.app_event_tx.untagged(),

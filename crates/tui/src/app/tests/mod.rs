@@ -216,7 +216,7 @@ impl Harness {
             model_override: false,
             appearance: Appearance::new(&AgentTuiPreferences::default(), "/project".to_string()).0,
         });
-        let (state, _) = bridge.interface_state();
+        let state = bridge.interface_state();
         let mut app = App::new(
             chat_widget,
             bridge,
