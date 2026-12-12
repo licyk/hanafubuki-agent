@@ -16,7 +16,7 @@
 //!   don't provide reliable bracketed paste (notably Windows).
 //!
 //! Mentions are atomic while editing and keep stable identities as links in messages and history.
-//! Remote image rows and custom prompts remain outside this port.
+//! Restored image rows keep the session's attachment IDs until resubmission.
 //!
 //! # Non-bracketed Paste Bursts
 //!
@@ -138,6 +138,7 @@ pub(crate) struct ChatComposer {
     /// Non-bracketed paste burst tracker (see `bottom_pane/paste_burst.rs`).
     paste_burst: PasteBurst,
     footer_mode: FooterMode,
+    shortcut_view: super::footer::ShortcutView,
     /// The `@` query the file search was last asked for.
     current_file_query: Option<String>,
     /// The mention occurrence Esc dismissed, until its query changes.
@@ -220,6 +221,7 @@ impl ChatComposer {
             navigation_footer: None,
             paste_burst: PasteBurst::default(),
             footer_mode: FooterMode::ComposerEmpty,
+            shortcut_view: super::footer::ShortcutView::List,
             current_file_query: None,
             dismissed_mention_token: None,
             mention_catalog: Default::default(),
@@ -391,7 +393,10 @@ impl ChatComposer {
             self.use_shift_enter_hint = true;
         }
         if self.footer_mode == FooterMode::ShortcutOverlay {
-            if key_event.kind == KeyEventKind::Press
+            let mut guide = self.shortcut_view;
+            if guide.handle_key(key_event, &self.footer_props()) {
+                self.shortcut_view = guide;
+            } else if key_event.kind == KeyEventKind::Press
                 && (key_event.code == KeyCode::Esc
                     || keymap::matches(Action::ShowShortcuts, &key_event)
                     || (key_event.code == KeyCode::Char('c')
@@ -577,6 +582,7 @@ impl ChatComposer {
             self.is_empty(),
         );
         let changed = next != self.footer_mode;
+        self.shortcut_view = super::footer::ShortcutView::List;
         self.footer_mode = next;
         changed
     }

@@ -56,6 +56,7 @@ fn overlay_text(props: FooterProps<'_>, width: u16) -> String {
 fn props(mode: FooterMode) -> FooterProps<'static> {
     FooterProps {
         mode,
+        shortcut_view: ShortcutView::List,
         use_shift_enter_hint: false,
         quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
         status_line: None,
@@ -391,6 +392,7 @@ fn an_exclusive_shift_enter_binding_is_visible_before_the_first_modified_key() {
 /// Three columns, two (Compose beside the other two), then one.
 #[test]
 fn the_shortcuts_flow_into_three_two_or_one_column() {
+    super::install_shortcut_snapshot_keys();
     snapshot_footer_at("shortcut_overlay_140_columns", overlay(), 140);
     snapshot_footer_at("shortcut_overlay_90_columns", overlay(), 90);
     snapshot_footer_at("shortcut_overlay_50_columns", overlay(), 50);
@@ -403,6 +405,7 @@ fn the_shortcuts_flow_into_three_two_or_one_column() {
         },
         140,
     );
+    keymap::install(Keymap::default());
 }
 
 #[test]
@@ -534,4 +537,56 @@ fn shortcut_overlay_toggles_back_to_the_base_mode() {
         reset_mode_after_activity(FooterMode::QuitShortcutReminder),
         FooterMode::ComposerEmpty
     );
+}
+
+#[test]
+fn guide_keys_follow_chords_extensions_and_the_current_layer() {
+    use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
+
+    install(&[
+        ("composer", "queue", &[]),
+        ("composer", "history_search", &["tab"]),
+        ("composer", "test:action", &["f1 v"]),
+        ("chat", "cycle_mode", &["f6"]),
+    ]);
+    let mut props = overlay();
+    let list = overlay_text(props, 140);
+    let view = (1..=12)
+        .find(|n| list.contains(&format!("f{n} Keyboard")))
+        .expect(&list);
+    assert!(view > 4, "{list}");
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let mut guide = props.shortcut_view;
+    assert!(!guide.handle_key(key(KeyCode::Tab), &props));
+    assert!(!guide.handle_key(key(KeyCode::F(1)), &props));
+    assert!(guide.handle_key(key(KeyCode::F(view)), &props));
+    props.shortcut_view = guide;
+    let diagram = overlay_text(props, 140);
+    assert!(
+        diagram.contains("┌─") && diagram.contains("Change mode"),
+        "{diagram}"
+    );
+    let layer = (1..=12)
+        .find(|n| diagram.contains(&format!("f{n} Change")))
+        .expect(&diagram);
+    assert!(layer > view && layer != 6);
+    assert!(guide.handle_key(key(KeyCode::F(layer)), &props));
+    props.shortcut_view = guide;
+    let shifted = overlay_text(props, 140);
+    assert!(
+        shifted.contains("Modifiers: Shift") && shifted.contains("Shell command"),
+        "{shifted}"
+    );
+    assert!(!shifted.contains("Change mode"), "{shifted}");
+    let short = rows(props, 140, 7).join(" ");
+    assert!(
+        short.contains("Keyboard unavailable") && short.contains("esc close"),
+        "{short}"
+    );
+    let narrow = overlay_text(props, 55);
+    assert!(
+        narrow.contains("Change mode") && !narrow.contains("┌─"),
+        "{narrow}"
+    );
+    keymap::install(Keymap::default());
 }

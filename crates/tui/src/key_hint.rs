@@ -27,6 +27,10 @@ impl KeyBinding {
         Self { key, modifiers }
     }
 
+    pub(crate) fn parts(self) -> (KeyCode, KeyModifiers) {
+        (self.key, self.modifiers)
+    }
+
     pub fn is_press(&self, event: KeyEvent) -> bool {
         self.key == event.code
             && self.modifiers == event.modifiers

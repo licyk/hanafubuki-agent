@@ -106,9 +106,12 @@ fn footer_mode_snapshots() {
     use ratatui::crossterm::event::KeyEvent;
     use ratatui::crossterm::event::KeyModifiers;
 
+    crate::bottom_pane::footer::install_shortcut_snapshot_keys();
     snapshot_composer_state("footer_mode_shortcut_overlay", true, |composer| {
         let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     });
+
+    keymap::install(keymap::Keymap::default());
 
     snapshot_composer_state("footer_mode_ctrl_c_quit", true, |composer| {
         composer.show_quit_shortcut_hint(key_hint::ctrl(KeyCode::Char('c')), true);

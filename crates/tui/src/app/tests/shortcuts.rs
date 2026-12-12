@@ -56,6 +56,9 @@ fn shortcut_help_consumes_keys_without_interrupting_an_active_turn() {
         harness.key(KeyCode::Char('?'));
         let shown = harness.pump_until_screen_shows("Keyboard shortcuts");
         assert!(shown.contains("esc close"), "{shown}");
+        assert!(shown.contains("tab Keyboard"), "{shown}");
+        harness.key(KeyCode::Tab);
+        harness.pump_until_screen_shows("Modifiers");
         harness.key(KeyCode::Char('x'));
         harness.key(KeyCode::Enter);
         harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);

@@ -112,6 +112,7 @@ impl ChatComposer {
         let mode = self.footer_mode();
         FooterProps {
             mode,
+            shortcut_view: self.shortcut_view,
             use_shift_enter_hint: self.use_shift_enter_hint,
             quit_shortcut_key: self.quit_shortcut_key,
             status_line: self.status_line.as_ref(),

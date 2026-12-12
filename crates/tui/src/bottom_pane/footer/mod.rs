@@ -22,6 +22,7 @@ mod goal;
 mod shortcut_overlay;
 
 pub(crate) use goal::GoalStatus;
+pub(crate) use shortcut_overlay::ShortcutView;
 
 use crate::appearance::{SideCount, SideItem};
 use crate::key_hint;
@@ -66,6 +67,7 @@ pub(crate) enum Overflow {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FooterProps<'a> {
     pub(crate) mode: FooterMode,
+    pub(crate) shortcut_view: ShortcutView,
     pub(crate) use_shift_enter_hint: bool,
     /// Which key the user must press again to quit.
     ///
@@ -504,6 +506,19 @@ fn composer_empty_line(props: FooterProps<'_>) -> Line<'static> {
 
 fn quit_shortcut_reminder_line(key: KeyBinding) -> Line<'static> {
     Line::from(vec![key.into(), " again to quit".into()]).dim()
+}
+
+#[cfg(test)]
+pub(super) fn install_shortcut_snapshot_keys() {
+    // Keep OS-specific undo defaults out of the shared shortcut screenshots.
+    let composer = [
+        ("undo".into(), vec!["alt-z".into()]),
+        ("redo".into(), vec!["alt-shift-z".into()]),
+    ]
+    .into();
+    let (map, warnings) = keymap::Keymap::resolve(&[("composer".into(), composer)].into());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    keymap::install(map);
 }
 
 #[cfg(test)]

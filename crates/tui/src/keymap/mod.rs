@@ -219,6 +219,21 @@ impl Keymap {
             .map(|(name, key)| (name.as_str(), resolve::spec(key)))
     }
 
+    /// Help opens on an empty draft. Queue has no input to submit, but
+    /// chord prefixes (including extensions) must retain their meaning.
+    pub(crate) fn available_in_guide(&self, code: KeyCode) -> bool {
+        let event = KeyEvent::new(code, KeyModifiers::NONE);
+        !ACTIONS.iter().any(|spec| {
+            spec.context != Context::Agents
+                && spec.action != Action::Queue
+                && self.matches(spec.action, &event)
+        }) && !self.chords.iter().any(|chord| {
+            chord.action.spec().context != Context::Agents && chord.first.matches(&event)
+        }) && !self.extensions.iter().any(|(_, binding)| match binding {
+            resolve::Expanded::Key(key) | resolve::Expanded::Chord(key, _) => key.matches(&event),
+        })
+    }
+
     pub(crate) fn is_configured(&self, action: Action) -> bool {
         self.configured[action as usize]
     }
