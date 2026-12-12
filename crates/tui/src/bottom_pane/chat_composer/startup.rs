@@ -4,12 +4,13 @@
 //! Text entry before a session and its commands are available.
 
 use super::draft::SavedDraft;
-use super::{ChatComposer, TextArea, LARGE_PASTE_CHAR_THRESHOLD};
+use super::{ChatComposer, InputKind, InputResult, TextArea, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::app_event::AppEventSender;
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
 use crate::user_message::UserMessage;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::borrow::Cow;
 use std::time::Instant;
 
 pub(crate) struct StartupDraft {
@@ -28,7 +29,7 @@ impl StartupDraft {
     pub(crate) fn editor(&mut self, can_submit: bool) -> &dyn Renderable {
         let hint = if self.waiting() {
             "esc cancel · ctrl+c quit".to_string()
-        } else if can_submit && !self.text().0.trim_start().starts_with(['/', '!']) {
+        } else if can_submit && self.can_confirm() {
             format!(
                 "{} send when ready · ctrl+c quit",
                 keymap::current().label(Action::Submit)
@@ -41,8 +42,24 @@ impl StartupDraft {
         &self.editor
     }
 
-    pub(crate) fn text(&self) -> (&str, usize) {
-        (self.editor.textarea.text(), self.editor.textarea.cursor())
+    pub(crate) fn text(&self) -> (Cow<'_, str>, usize) {
+        let area = &self.editor.textarea;
+        if self.editor.input_kind() == InputKind::Shell {
+            (Cow::Owned(format!("!{}", area.text())), area.cursor() + 1)
+        } else {
+            (Cow::Borrowed(area.text()), area.cursor())
+        }
+    }
+
+    pub(crate) fn set_disable_paste_burst(&mut self, disabled: bool) {
+        self.editor.set_disable_paste_burst(disabled);
+    }
+
+    fn can_confirm(&self) -> bool {
+        let visible = self.editor.textarea.text();
+        self.editor.input_kind() != InputKind::Shell
+            && !self.editor.paste_pending()
+            && (visible.starts_with('/') || !visible.trim_start().starts_with(['/', '!']))
     }
 
     pub(crate) fn waiting(&self) -> bool {
@@ -51,34 +68,44 @@ impl StartupDraft {
 
     pub(crate) fn paste(&mut self, text: String) {
         self.editor
-            .direct_edit(|c| c.insert_paste(normalize_paste(&text), false));
+            .direct_edit(|c| c.insert_paste(normalize_paste(&text), true));
         self.editor.paste_burst.clear_after_explicit_paste();
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent, can_submit: bool, now: Instant) {
-        if keymap::ignore_key(&key) || self.editor.handle_edit_history_key(key) {
+        if keymap::ignore_key(&key)
+            || self.editor.handle_edit_history_key(key)
+            || self.editor.handle_paste_image_key(&key)
+        {
             return;
         }
         let burst = &mut self.editor.paste_burst;
         if key.code == KeyCode::Esc {
             burst.clear_window_after_non_char();
-            self.cancel();
+            if !self.editor.cancel_paste() {
+                self.cancel();
+            }
         } else if keymap::matches(Action::Submit, &key) {
-            if key.code == KeyCode::Enter && burst.newline_should_insert_instead_of_submit(now) {
+            if !self.editor.disable_paste_burst
+                && key.code == KeyCode::Enter
+                && burst.newline_should_insert_instead_of_submit(now)
+            {
                 burst.extend_window(now);
                 self.editor.direct_edit(|c| c.textarea.insert_str("\n"));
-            } else if can_submit && self.pending.is_none() && key.kind == KeyEventKind::Press {
-                let text = self.editor.current_text_with_pending();
-                let text = text.trim();
-                if !text.is_empty() && !text.starts_with(['/', '!']) {
-                    self.pending = Some(self.editor.take_draft(TextArea::new()));
-                    self.editor.edits = Default::default();
-                }
+            } else if can_submit
+                && self.pending.is_none()
+                && key.kind == KeyEventKind::Press
+                && self.can_confirm()
+                && !self.editor.current_text_with_pending().trim().is_empty()
+            {
+                self.pending = Some(self.editor.take_draft(TextArea::new()));
+                self.editor.edits = Default::default();
             }
         } else {
             // Echo immediately while keeping the normal composer's protection
             // against Enter in a paste without terminal paste delimiters.
-            if matches!(key.code, KeyCode::Char(_))
+            if !self.editor.disable_paste_burst
+                && matches!(key.code, KeyCode::Char(_))
                 && !key
                     .modifiers
                     .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
@@ -95,9 +122,10 @@ impl StartupDraft {
 
     pub(crate) fn cancel(&mut self) {
         if let Some(pending) = self.pending.take() {
+            let edited = !self.editor.is_empty();
             let edits = self.editor.take_draft(TextArea::new());
             self.editor.put_draft(pending);
-            if !edits.textarea.is_empty() {
+            if edited {
                 let message = self.editor.draft_message();
                 self.editor.put_draft(edits);
                 self.editor.direct_edit(|c| c.prepend_message(message));
@@ -111,15 +139,15 @@ impl StartupDraft {
         target: &mut ChatComposer,
         can_submit: bool,
     ) -> Option<UserMessage> {
-        if !can_submit {
+        if !can_submit || !target.is_empty() {
             self.cancel();
         }
-        let message = self.pending.take().map(|pending| {
+        let message = self.pending.take().and_then(|pending| {
             target.put_draft(pending);
-            let message =
-                UserMessage::from_text(target.current_text_with_pending().trim().to_owned());
-            target.history.record_local_submission(message.clone());
-            message
+            match target.take_input(true, false) {
+                InputResult::Queued(message) => Some(message),
+                _ => None,
+            }
         });
         if message.is_some() || !self.editor.is_empty() {
             // Setup may already have put an unsent CLI prompt in the
@@ -131,12 +159,8 @@ impl StartupDraft {
                 return None;
             }
             let draft = self.editor.take_draft(TextArea::new());
-            if message.is_some() {
-                target.put_draft(draft);
-                target.edits = self.editor.edits;
-            } else {
-                target.direct_edit(|c| c.put_draft(draft));
-            }
+            target.put_draft(draft);
+            target.edits = self.editor.edits;
             target.large_paste_counters = self.editor.large_paste_counters;
             target.paste_burst = self.editor.paste_burst;
             target.sync_popups();

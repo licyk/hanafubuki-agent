@@ -106,3 +106,87 @@ fn undo_during_and_after_startup_never_brings_back_a_sent_message() {
     ready.key(key(KeyCode::F(7)), true, Instant::now());
     assert!(ready.text().0.is_empty());
 }
+
+#[test]
+fn a_confirmed_startup_command_binds_only_the_visible_draft() {
+    let mut draft = editor();
+    draft.paste("/plan !literal".into());
+    draft.key(key(KeyCode::Enter), true, Instant::now());
+    assert!(draft.waiting());
+    draft.paste("later".into());
+    let mut ready = editor();
+    let queued = draft.install(&mut ready.editor, true).unwrap();
+    assert_eq!(queued.kind, crate::user_message::InputKind::Command);
+    assert_eq!(queued.command.unwrap().name, "plan");
+    assert_eq!(queued.text, "/plan !literal");
+    assert_eq!(ready.text().0, "later");
+}
+
+#[test]
+fn startup_bang_requires_a_second_confirmation_and_hidden_bang_never_executes() {
+    for pasted in [true, false] {
+        let mut draft = editor();
+        let at = Instant::now();
+        if pasted {
+            draft.paste("!date".into());
+        } else {
+            for ch in "!date".chars() {
+                draft.key(key(KeyCode::Char(ch)), true, at);
+            }
+        }
+        assert_eq!(draft.text().0, "!date");
+        draft.key(
+            key(KeyCode::Enter),
+            true,
+            at + std::time::Duration::from_secs(1),
+        );
+        assert!(!draft.waiting());
+        let mut ready = editor();
+        assert!(draft.install(&mut ready.editor, true).is_none());
+        assert_eq!(
+            ready.editor.input_kind(),
+            crate::user_message::InputKind::Shell
+        );
+        assert_eq!(ready.editor.current_text_with_pending(), "!date");
+    }
+    let mut draft = editor();
+    let hidden = format!("!{}", "x".repeat(2048));
+    draft.paste(hidden.clone());
+    draft.key(key(KeyCode::Enter), true, Instant::now());
+    let queued = draft.install(&mut editor().editor, true).unwrap();
+    assert_eq!(queued.kind, crate::user_message::InputKind::Message);
+    assert_eq!(queued.text, hidden);
+}
+
+#[test]
+fn escape_or_a_protected_handoff_never_executes_a_merged_command() {
+    for cancel in [false, true] {
+        let mut draft = editor();
+        draft.paste("/plan test".into());
+        draft.key(key(KeyCode::Enter), true, Instant::now());
+        assert!(draft.waiting());
+        draft.paste("!".into());
+        if cancel {
+            draft.key(key(KeyCode::Esc), true, Instant::now());
+        }
+        let mut ready = editor();
+        assert!(draft.install(&mut ready.editor, cancel).is_none());
+        assert_eq!(
+            ready.editor.input_kind(),
+            crate::user_message::InputKind::Message
+        );
+        assert_eq!(ready.text().0, "/plan test\n!");
+    }
+}
+
+#[test]
+fn a_startup_image_probe_must_finish_before_submission() {
+    let mut draft = editor();
+    draft.paste("/tmp/picture.png".into());
+    draft.key(key(KeyCode::Enter), true, Instant::now());
+    assert!(!draft.waiting());
+    let mut ready = editor();
+    assert!(draft.install(&mut ready.editor, true).is_none());
+    assert!(ready.editor.paste_pending());
+    assert_eq!(ready.text().0, "/tmp/picture.png");
+}

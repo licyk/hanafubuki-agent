@@ -16,7 +16,12 @@ use tokio::sync::oneshot;
 
 pub(crate) enum Change {
     Stage(&'static str),
-    Preferences(AgentAlternateScreen, crate::keymap::Keymap, bool),
+    Preferences {
+        screen: AgentAlternateScreen,
+        keys: crate::keymap::Keymap,
+        can_submit: bool,
+        disable_paste_burst: bool,
+    },
     Daemon(String, u32, u32, oneshot::Sender<Option<DaemonRestart>>),
     Directory(String, String, oneshot::Sender<AgentResumeCwd>),
     Focus(bool),
@@ -113,11 +118,12 @@ impl TuiStartup {
                 let screen =
                     crate::transcript_mode::TranscriptMode::requested(prefs, options.no_alt_screen);
                 let (keymap, warnings) = crate::keymap::Keymap::resolve(&prefs.keymap);
-                self.send(Change::Preferences(
+                self.send(Change::Preferences {
                     screen,
-                    keymap,
-                    known && warnings.is_empty(),
-                ));
+                    keys: keymap,
+                    can_submit: known && warnings.is_empty(),
+                    disable_paste_burst: prefs.disable_paste_burst,
+                });
                 key_warnings = warnings;
             })
             .await

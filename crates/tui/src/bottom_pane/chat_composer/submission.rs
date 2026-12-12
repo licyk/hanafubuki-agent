@@ -49,7 +49,7 @@ impl ChatComposer {
         }
     }
 
-    fn take_input(&mut self, queue: bool, busy: bool) -> InputResult {
+    pub(super) fn take_input(&mut self, queue: bool, busy: bool) -> InputResult {
         use crate::commands::{parse_input, ParsedInput};
         let mut message = self.expanded_message();
         let start = message.text.len() - message.text.trim_start().len();

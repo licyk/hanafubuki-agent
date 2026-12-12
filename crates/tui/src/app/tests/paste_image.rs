@@ -408,3 +408,24 @@ fn right_click_obeys_fullscreen_terminal_ownership_and_live_preferences() {
     right_click(&mut h);
     assert!(!h.app.chat_widget.paste_pending());
 }
+
+#[test]
+fn a_clipboard_image_requested_during_startup_stays_editable_until_confirmed() {
+    let mut h = Harness::start(vec![assistant_events("Startup image.")]);
+    h.copy(Ok(pixels()));
+    let mut draft = crate::bottom_pane::StartupDraft::new(h.app.app_event_tx.clone());
+    let now = std::time::Instant::now();
+    draft.key(
+        ratatui::crossterm::event::KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+        true,
+        now,
+    );
+    draft.key(KeyCode::Enter.into(), true, now);
+    h.app.chat_widget.take_startup_draft(draft, true);
+    h.wait_for_paste();
+    assert_eq!(h.app.chat_widget.composer_text(), "[Image #1]");
+    assert!(h.server.requests().is_empty());
+    h.send_after_a_pause();
+    h.pump_until_screen_shows("Startup image.");
+    assert_eq!(png_data_urls(&h.request_body(0)), 1);
+}

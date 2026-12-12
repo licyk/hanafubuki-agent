@@ -80,7 +80,7 @@ impl Screen {
             // question can arrive while the draft's focus event is in flight.
             let request_focus = self.focused
                 || matches!(&event, AppEvent::Startup(change)
-                if matches!(**change, Change::Preferences(..) | Change::Directory(..) | Change::Daemon(..)));
+                if matches!(**change, Change::Preferences { .. } | Change::Directory(..) | Change::Daemon(..)));
             match event {
                 AppEvent::Startup(change) => match *change {
                     Change::Finished => {
@@ -99,9 +99,18 @@ impl Screen {
                         continue;
                     }
                     Change::Stage(stage) => self.stage = stage,
-                    Change::Preferences(screen, keys, can_submit) => {
+                    Change::Preferences {
+                        screen,
+                        keys,
+                        can_submit,
+                        disable_paste_burst,
+                    } => {
                         self.open(ui, Some(screen)).map_err(terminal_error)?;
                         keymap::install(keys);
+                        self.draft
+                            .as_mut()
+                            .expect("startup draft")
+                            .set_disable_paste_burst(disable_paste_burst);
                         self.allow_send &= can_submit;
                     }
                     Change::Daemon(version, protocol, pid, send) => {
@@ -117,6 +126,7 @@ impl Screen {
                         self.focused = false;
                     }
                 },
+                AppEvent::Key(k, _) if keymap::ignore_key(&k) => continue,
                 AppEvent::Key(k, _)
                     if k.modifiers.contains(KeyModifiers::CONTROL)
                         && (k.code == KeyCode::Char('c')
@@ -218,7 +228,8 @@ impl Screen {
     fn draw(&mut self) -> io::Result<()> {
         let draft = self.draft.as_mut().expect("startup draft");
         let Some((mode, tui)) = self.viewport.as_mut() else {
-            return self.line.draw(self.stage, draft.text());
+            let (text, cursor) = draft.text();
+            return self.line.draw(self.stage, (&text, cursor));
         };
         if let Some(prompt) = &self.prompt {
             return tui.draw(u16::MAX, |frame| {

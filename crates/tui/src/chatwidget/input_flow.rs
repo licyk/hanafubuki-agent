@@ -66,7 +66,7 @@ impl ChatWidget {
             );
         }
         if let Some(message) = draft.install(&mut self.bottom_pane.composer, submit) {
-            self.submit_user_message(message);
+            self.queue_user_message(message);
         }
     }
 

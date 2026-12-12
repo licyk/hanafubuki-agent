@@ -931,3 +931,20 @@ fn selection_intercepts_ctrl_c_and_escape_while_the_agent_works() {
     harness.pump_until_turn_ends();
     assert!(harness.transcript().contains("Still running."));
 }
+
+#[test]
+fn startup_queues_a_plan_once_without_appending_the_next_draft() {
+    let mut h = Harness::start(vec![assistant_events("Startup plan.")]);
+    let mut draft = crate::bottom_pane::StartupDraft::new(h.app.app_event_tx.clone());
+    draft.paste("/plan !this is a task".into());
+    draft.key(KeyCode::Enter.into(), true, Instant::now());
+    draft.paste("My next draft".into());
+    h.app.chat_widget.take_startup_draft(draft, true);
+    h.pump_until_transcript_shows("Startup plan.");
+    h.pump_until_turn_ends();
+    assert_eq!(h.server.requests().len(), 1);
+    let body = String::from_utf8_lossy(&h.server.requests()[0].body).into_owned();
+    assert!(body.contains("!this is a task"));
+    assert!(!body.contains("My next draft"));
+    assert_eq!(h.app.chat_widget.composer_text(), "My next draft");
+}
