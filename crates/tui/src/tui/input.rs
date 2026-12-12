@@ -1,6 +1,6 @@
 //! The thread that reads the terminal's input into the app loop. It stops
-//! while another program has the terminal (`pause`), so that program reads
-//! the keys, and what was typed meanwhile is dropped when it starts again.
+//! for terminal probes and external programs. Only the latter discard
+//! typeahead before starting the reader again.
 
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
