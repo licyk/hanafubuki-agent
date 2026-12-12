@@ -1,6 +1,6 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
-use super::ChatComposer;
+use super::{ActivePopup, ChatComposer, InputResult};
 use crate::keymap::{self, Action};
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind},
@@ -8,6 +8,42 @@ use ratatui::{
 };
 
 impl ChatComposer {
+    /// Clicks accept the selected row even if submit or queue was rebound.
+    /// Only keyboard events can fall through to sending an unmatched draft.
+    pub(in crate::bottom_pane) fn completion_mouse(
+        &mut self,
+        mouse: MouseEvent,
+    ) -> Option<InputResult> {
+        let code = match &mut self.active_popup {
+            ActivePopup::Command(p) => p.pointer_key(mouse),
+            ActivePopup::Skill(p) => p.pointer_key(mouse),
+            ActivePopup::Mention(p) => p.pointer_key(mouse),
+            ActivePopup::None => None,
+        }?;
+        if !matches!(code, KeyCode::Enter | KeyCode::Tab) {
+            self.dispatch_input_key(
+                KeyEvent::new(code, ratatui::crossterm::event::KeyModifiers::NONE),
+                std::time::Instant::now(),
+            );
+            return Some(InputResult::None);
+        }
+        if self.paste_pending() || self.is_in_paste_burst() {
+            return Some(InputResult::None);
+        }
+        let input = self.direct_edit(|composer| match composer.active_popup {
+            ActivePopup::Command(_) => composer
+                .activate_command(code == KeyCode::Tab, false)
+                .unwrap_or(InputResult::None),
+            ActivePopup::Mention(_) | ActivePopup::Skill(_) => {
+                composer.activate_mention();
+                InputResult::None
+            }
+            ActivePopup::None => InputResult::None,
+        });
+        self.sync_popups();
+        Some(input)
+    }
+
     pub(crate) fn handle_textarea_mouse(&mut self, event: MouseEvent) -> bool {
         if self.attachment_mouse(event) {
             return true;

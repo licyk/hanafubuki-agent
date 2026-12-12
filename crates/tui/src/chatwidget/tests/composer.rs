@@ -311,3 +311,51 @@ fn vim_is_an_idle_main_command_and_can_wait_in_the_queue() {
     side.handle_key_event(key(KeyCode::Enter));
     assert_eq!(side.composer_text(), "/vim ");
 }
+
+#[test]
+fn clicking_a_command_or_an_argument_is_independent_of_keyboard_bindings() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    fn choose(chat: &mut ChatWidget, label: &str) {
+        let drawn = screen(chat, 86);
+        let (row, line) = drawn
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(label))
+            .unwrap_or_else(|| panic!("no {label} in {drawn}"));
+        let column = line[..line.find(label).unwrap()].chars().count();
+        assert!(chat.handle_picker_mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            row: row as u16,
+            column: column as u16,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+    let (mut chat, events) = chat();
+    let (map, warnings) = keymap::Keymap::resolve(
+        &[(
+            "composer".to_owned(),
+            [
+                ("submit".to_owned(), vec!["f8".into()]),
+                ("queue".to_owned(), vec![]),
+            ]
+            .into(),
+        )]
+        .into(),
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    keymap::install(map);
+    chat.handle_paste("/stat".into());
+    choose(&mut chat, "/status");
+    assert!(matches!(
+        drain(&events).1.as_slice(),
+        [Op::EnsureSession, Op::Command(AgentCommand::Status(_))]
+    ));
+    let (mut chat, events) = super::chat();
+    chat.handle_paste("/raw o".into());
+    choose(&mut chat, "on");
+    keymap::install(keymap::Keymap::default());
+    assert_eq!(chat.composer_text().trim_end(), "/raw on");
+    assert!(drain(&events).1.is_empty());
+    chat.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::NONE));
+    assert_eq!(chat.composer_text(), "/raw o");
+}

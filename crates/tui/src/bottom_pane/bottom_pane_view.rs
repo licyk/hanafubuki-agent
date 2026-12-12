@@ -109,10 +109,7 @@ impl super::BottomPane {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
-        if let Some(view) = self.view_stack.last_mut() {
-            return view.pointer_key(mouse);
-        }
-        self.composer.pointer_key(mouse)
+        self.view_stack.last_mut()?.pointer_key(mouse)
     }
 
     /// Lets the active view act on what it announced as due, then schedules

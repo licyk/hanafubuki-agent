@@ -162,9 +162,17 @@ impl ChatComposer {
         if key_event.kind != ratatui::crossterm::event::KeyEventKind::Press {
             return done;
         }
-        let Some(selected) = popup.selected_item() else {
-            return self.handle_key_event_without_popup(key_event, now);
+        match self.activate_command(tab, slash) {
+            Some(input) => (input, true),
+            None => self.handle_key_event_without_popup(key_event, now),
+        }
+    }
+
+    pub(super) fn activate_command(&mut self, tab: bool, slash: bool) -> Option<InputResult> {
+        let ActivePopup::Command(popup) = &self.active_popup else {
+            return None;
         };
+        let selected = popup.selected_item()?;
         if let Some(argument) = &popup.argument {
             if tab {
                 let current = commands::argument_at(self.textarea.text(), self.textarea.cursor());
@@ -174,14 +182,14 @@ impl ChatComposer {
                         .replace_range(argument.range.clone(), &selected.name);
                     self.textarea.set_cursor(start + selected.name.len());
                 }
-                return done;
+                return Some(InputResult::None);
             }
-            return self.handle_key_event_without_popup(key_event, now);
+            return None;
         }
         if !selected.command.is_current() || !self.command_allowed(&selected.command.name) {
             self.active_popup = ActivePopup::None;
             self.report_slash_error("The selected command is no longer available.".into());
-            return done;
+            return Some(InputResult::None);
         }
         let action = if slash {
             Completion::Insert
@@ -195,11 +203,11 @@ impl ChatComposer {
             self.complete_command(&selected.name, command_end(self.textarea.text()));
             self.command = Some(selected.command.clone());
         }
-        match action {
-            Completion::Run { .. } => self.submit_key(false),
-            Completion::Queue => self.submit_key(true),
-            _ => done,
-        }
+        Some(match action {
+            Completion::Run { .. } => self.submit_key(false).0,
+            Completion::Queue => self.submit_key(true).0,
+            _ => InputResult::None,
+        })
     }
 
     fn completion(&self, selected: &CommandMatch, tab: bool) -> Completion {

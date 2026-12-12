@@ -239,10 +239,16 @@ impl ChatWidget {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> bool {
-        if self.bottom_pane.handle_textarea_mouse(mouse)
-            || self
-                .with_question_input(|draft| draft.mouse(mouse))
-                .unwrap_or(false)
+        self.bottom_pane.composer.has_pending_input = self.has_pending_input();
+        if let Some(input) = self.bottom_pane.handle_composer_mouse(mouse) {
+            self.apply_composer_input(input);
+            self.reap_failed_views();
+            self.request_redraw();
+            return true;
+        }
+        if self
+            .with_question_input(|draft| draft.mouse(mouse))
+            .unwrap_or(false)
         {
             self.request_redraw();
             return true;
@@ -391,6 +397,15 @@ impl ChatWidget {
         let question_open = self.async_questions.expanded();
         self.bottom_pane.composer.has_pending_input = self.has_pending_input();
         let input = self.bottom_pane.handle_key_event_at(key_event, at);
+        self.apply_composer_input(input);
+        if question_open {
+            self.take_async_answer();
+        }
+        self.reap_failed_views();
+        self.request_redraw();
+    }
+
+    fn apply_composer_input(&mut self, input: InputResult) {
         if matches!(input, InputResult::Submitted(_) | InputResult::Queued(_)) {
             self.app_event_tx
                 .send(AppEvent::Command(AppCommand::FollowLatest));
@@ -401,11 +416,6 @@ impl ChatWidget {
             InputResult::Command(command, args) => self.dispatch_choice(command, args),
             InputResult::None => {}
         }
-        if question_open {
-            self.take_async_answer();
-        }
-        self.reap_failed_views();
-        self.request_redraw();
     }
 
     pub(crate) fn handle_paste(&mut self, text: String) {

@@ -418,19 +418,20 @@ impl super::BottomPane {
         self.composer.clear_selection()
     }
 
-    /// The composer's own pointer keys, taken before the footer's: a click
-    /// in the text or a wheel turn there.
-    pub(crate) fn handle_textarea_mouse(
+    pub(crate) fn handle_composer_mouse(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> bool {
+    ) -> Option<super::InputResult> {
         if !self.view_stack.is_empty()
             || self.composer.history_search_active()
             || self.shortcut_help_open()
         {
-            return false;
+            return None;
         }
-        self.composer.handle_textarea_mouse(mouse)
+        if self.composer.handle_textarea_mouse(mouse) {
+            return Some(super::InputResult::None);
+        }
+        self.composer.completion_mouse(mouse)
     }
 }
 

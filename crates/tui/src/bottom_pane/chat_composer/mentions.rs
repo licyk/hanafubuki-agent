@@ -270,46 +270,50 @@ impl ChatComposer {
                 if key.kind != ratatui::crossterm::event::KeyEventKind::Press {
                     return (InputResult::None, true);
                 }
-                let selected = match &self.active_popup {
-                    ActivePopup::Mention(p) => p.selected(),
-                    ActivePopup::Skill(p) => p.selected_mention().map(|m| Selection::Tool {
-                        insert_text: m.insert_text.clone(),
-                        path: m.path.clone(),
-                    }),
-                    _ => None,
-                };
-                let submit = selected.is_none()
-                    && crate::keymap::matches(crate::keymap::Action::Submit, &key);
-                if let (Some(selected), Some((range, _))) = (selected, self.editable_token(prefix))
+                if !self.activate_mention()
+                    && crate::keymap::matches(crate::keymap::Action::Submit, &key)
                 {
-                    match selected {
-                        Selection::File {
-                            path,
-                            absolute_path,
-                            is_image,
-                        } => self.complete_file(
-                            range,
-                            &path.to_string_lossy(),
-                            &absolute_path,
-                            is_image,
-                        ),
-                        Selection::Tool { insert_text, path } => {
-                            self.complete_mention(range, &insert_text, path.as_deref());
-                            if let Some(path) = path.filter(|p| !p.starts_with("thread://")) {
-                                *self.mention_usage.entry(path.clone()).or_default() += 1;
-                                self.app_event_tx.send(AppEvent::RecordMention(path));
-                            }
-                        }
-                    }
-                }
-                self.active_popup = ActivePopup::None;
-                if submit {
                     return self.handle_key_event_without_popup(key, now);
                 }
             }
             input => return self.handle_input_basic_with_time(input, now),
         }
         (InputResult::None, true)
+    }
+
+    pub(super) fn activate_mention(&mut self) -> bool {
+        let prefix = if matches!(self.active_popup, ActivePopup::Mention(_)) {
+            '@'
+        } else {
+            '$'
+        };
+        let selected = match &self.active_popup {
+            ActivePopup::Mention(p) => p.selected(),
+            ActivePopup::Skill(p) => p.selected_mention().map(|m| Selection::Tool {
+                insert_text: m.insert_text.clone(),
+                path: m.path.clone(),
+            }),
+            _ => None,
+        };
+        let matched = selected.is_some();
+        if let (Some(selected), Some((range, _))) = (selected, self.editable_token(prefix)) {
+            match selected {
+                Selection::File {
+                    path,
+                    absolute_path,
+                    is_image,
+                } => self.complete_file(range, &path.to_string_lossy(), &absolute_path, is_image),
+                Selection::Tool { insert_text, path } => {
+                    self.complete_mention(range, &insert_text, path.as_deref());
+                    if let Some(path) = path.filter(|p| !p.starts_with("thread://")) {
+                        *self.mention_usage.entry(path.clone()).or_default() += 1;
+                        self.app_event_tx.send(AppEvent::RecordMention(path));
+                    }
+                }
+            }
+        }
+        self.active_popup = ActivePopup::None;
+        matched
     }
 
     fn complete_file(
