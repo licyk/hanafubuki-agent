@@ -8,6 +8,7 @@ mod navigate;
 mod render;
 mod search;
 mod summary;
+mod timeline;
 
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::commands::Choice;
@@ -104,6 +105,7 @@ pub(crate) struct View {
     pub(crate) choice: Arc<Choice>,
     entries: Vec<Entry>,
     tab: Tab,
+    timeline: timeline::Timeline,
     folded: HashSet<TrajectoryKey>,
     search: Option<search::Search>,
     editing: Option<String>,
@@ -137,6 +139,7 @@ impl View {
             choice,
             entries: Vec::new(),
             tab: Tab::default(),
+            timeline: timeline::Timeline::default(),
             folded: HashSet::new(),
             search: None,
             editing: None,

@@ -171,6 +171,13 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     resumed.submit("/context");
     resumed.wait_for("Composition");
     resumed.close_to_composer("Composition");
+    resumed.submit("/trajectory");
+    resumed.wait_for("Turn 2");
+    assert_eq!(resumed.contents().matches("Step 1.1").count(), 2);
+    resumed.send("\t");
+    resumed.wait_for("Session total");
+    resumed.close_to_composer("Session total");
+    assert!(!client.path().join("history").exists());
     resumed.submit("/maintenance");
     resumed.wait_for_screen("remote diagnostics and the serving endpoint", |screen| {
         screen.contains("Run diagnostics (doctor)") && screen.contains("Remote server")

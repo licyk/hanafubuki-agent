@@ -1,0 +1,144 @@
+use super::*;
+use crate::style::{accent_color, selection_style, session_title_color};
+use ratatui::{
+    buffer::Buffer,
+    crossterm::event::KeyCode,
+    style::{Style, Stylize},
+    text::Line,
+    widgets::Widget,
+};
+
+impl View {
+    pub(in crate::plugins::trajectory) fn draw_chart(&mut self, body: &mut Rect, buf: &mut Buffer) {
+        if body.width < 48 || body.height < 12 || self.detail.is_some() {
+            self.timeline.plot = Rect::default();
+            return;
+        }
+        let top = render::take_line(body);
+        let plot = Rect::new(body.x + 8, body.y, body.width - 8, 3);
+        let current = self.visible.get(self.selected).copied();
+        let timeline = &mut self.timeline;
+        if timeline.plot != plot {
+            timeline.project(plot);
+        }
+        let hover = self.pointer.and_then(|p| timeline.hit(p));
+        let mode = match timeline.mode {
+            Mode::Sequence => "Order",
+            Mode::Real => "Clock",
+            Mode::Active => "Active",
+        };
+        let mut title = Line::from(format!("{mode:<8}").fg(session_title_color()).bold());
+        if let Some(range) = &timeline.range {
+            title.push_span(if range.extending {
+                "Selecting  ".bold()
+            } else {
+                "Range  ".bold()
+            });
+            title.push_span(range.summary.clone());
+        } else if timeline.spans.is_empty() {
+            title.push_span("No timestamps · m for another scale".dim());
+        } else {
+            if timeline.window.is_some() {
+                title.push_span("Zoomed · ".fg(accent_color()));
+            }
+            if let Some(raw) = hover.or(current) {
+                if let Some(item) = self.entries.get(raw) {
+                    let row = &item.row;
+                    if let Some(start) = row.started_ms {
+                        title.push_span(summary::clock(start).dim());
+                        title.push_span("  ");
+                    }
+                    title.push_span(summary::clean(&row.label).bold());
+                    if let Some(ms) = row.elapsed_ms {
+                        title.push_span(format!("  {}", summary::duration(ms)).fg(accent_color()));
+                    }
+                } else {
+                    title.push_span("Live request".fg(accent_color()));
+                }
+            }
+        }
+        title.render(top, buf);
+        for (lane, label) in ["Input", "Model", "Tools"].into_iter().enumerate() {
+            let line = render::take_line(body);
+            label.dim().render(line, buf);
+            let width = usize::from(plot.width);
+            for column in 0..width {
+                let raw = timeline.cells[lane * width + column];
+                let cell = &mut buf[(plot.x + column as u16, line.y)];
+                let Some(raw) = raw else {
+                    cell.set_symbol("·")
+                        .set_style(crate::style::table_separator_style());
+                    continue;
+                };
+                let entry = self.entries.get(raw);
+                let failed = entry.is_some_and(|e| {
+                    matches!(e.row.status, Some(RowStatus::Failed | RowStatus::Rejected))
+                });
+                let style = if hover == Some(raw) || current == Some(raw) {
+                    selection_style().bold()
+                } else if timeline.contains(raw) {
+                    Style::default().reversed()
+                } else if failed {
+                    Style::default().red()
+                } else {
+                    match lane {
+                        0 => Style::default().fg(session_title_color()),
+                        1 => Style::default().fg(accent_color()),
+                        _ => Style::default().green(),
+                    }
+                };
+                cell.set_style(style);
+                cell.set_symbol(if failed {
+                    "×"
+                } else if entry.is_none() {
+                    "◇"
+                } else if timeline.mode != Mode::Sequence
+                    && entry.is_some_and(|e| e.row.elapsed_ms.is_none())
+                {
+                    "•"
+                } else {
+                    "━"
+                });
+            }
+        }
+        self.target(
+            Rect { width: 7, ..top },
+            input::Action::Key(KeyCode::Char('m')),
+            buf,
+        );
+    }
+}
+
+impl Timeline {
+    fn project(&mut self, plot: Rect) {
+        self.plot = plot;
+        let width = usize::from(plot.width);
+        self.cells.clear();
+        self.cells.resize(width * 3, None);
+        let domain = self.domain();
+        let span = domain.end.saturating_sub(domain.start);
+        let column = |time: u64| {
+            scale(
+                time.saturating_sub(domain.start),
+                u64::from(plot.width),
+                span,
+            )
+            .min(u64::from(plot.width - 1)) as usize
+        };
+        for mark in self.spans.iter().take_while(|s| s.start < domain.end) {
+            if mark.end < domain.start {
+                continue;
+            }
+            let start = column(mark.start);
+            let end = if self.mode == Mode::Sequence {
+                column(mark.start.saturating_add(1))
+                    .saturating_sub(1)
+                    .max(start)
+            } else {
+                column(mark.end)
+            };
+            let base = width * mark.lane;
+            self.cells[base + start..=base + end].fill(Some(mark.raw));
+        }
+    }
+}

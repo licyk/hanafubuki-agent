@@ -157,3 +157,74 @@ fn trajectory_help_owns_escape_and_late_replies_cannot_reopen_a_closed_view() {
         h.pump_until_turn_ends();
     });
 }
+
+#[test]
+fn trajectory_plot_hover_drag_zoom_and_keys_leave_the_list_and_chat_in_control() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind as Mouse};
+    Harness::owned(vec![assistant_events("chart response")]).with_trajectory(|h| {
+        h.type_and_submit("show the plot");
+        h.pump_until_screen_shows("chart response");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        let row_for = |lane: &str| {
+            let (y, x) = h
+                .rows()
+                .iter()
+                .enumerate()
+                .find_map(|(y, line)| {
+                    if !line.trim_start().starts_with(lane) {
+                        return None;
+                    }
+                    line.chars().position(|c| c == '━').map(|x| (y, x))
+                })
+                .unwrap();
+            (x as u16, y as u16)
+        };
+        let input = row_for("Input");
+        let model = row_for("Model");
+        let send = |h: &mut Harness, kind, (column, row)| {
+            h.send(AppEvent::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            }))
+        };
+        send(h, Mouse::Moved, model);
+        assert!(
+            h.rows()
+                .iter()
+                .any(|line| line.contains("Order") && line.contains("Step 1")),
+            "{}",
+            h.screen()
+        );
+        send(h, Mouse::Down(MouseButton::Left), input);
+        send(h, Mouse::Drag(MouseButton::Left), model);
+        send(h, Mouse::Up(MouseButton::Left), model);
+        assert!(
+            h.screen().contains("Range") && h.screen().contains("1 request ·"),
+            "{}",
+            h.screen()
+        );
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("Order");
+        assert!(!h.screen().contains("Range"));
+        send(h, Mouse::ScrollUp, model);
+        assert!(h.screen().contains("Zoomed"));
+        h.key(KeyCode::Char('0'));
+        h.key(KeyCode::Char('m'));
+        h.pump_until_screen_shows("Clock");
+        h.key(KeyCode::Char('m'));
+        h.pump_until_screen_shows("Active");
+        h.key(KeyCode::Char('v'));
+        h.key(KeyCode::Up);
+        h.pump_until_screen_shows("Selecting");
+        h.key(KeyCode::Char('v'));
+        h.pump_until_screen_shows("Range");
+        h.key(KeyCode::Esc);
+        assert!(matches!(h.app.overlay, Some(Overlay::Trajectory(_))));
+        h.key(KeyCode::Esc);
+        assert!(h.app.overlay.is_none());
+    });
+}

@@ -88,7 +88,7 @@ pub(super) fn short(row: &TrajectoryRow) -> Line<'static> {
         }
         line.push_span(format!("  {}", clean(&info.model)).dim());
     } else {
-        if let Some(status) = row.status {
+        if let Some(status) = row.status.filter(|_| row.kind != RowKind::TurnEnd) {
             line.push_span(format!("  {status:?}").fg(accent_color()));
         }
         if let Some(id) = row.terminal_id {

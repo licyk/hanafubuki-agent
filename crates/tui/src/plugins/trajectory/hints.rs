@@ -71,10 +71,17 @@ impl View {
             ],
         );
         let chart = shortcut_group(
-            "Pointer",
+            "Timeline & pointer",
             &[
+                ("m", "Order / clock / active"),
+                ("+ / -", "Zoom in / out"),
+                ("h / l", "Pan left / right"),
+                ("v", "Start or finish a range"),
+                ("0", "Reset zoom and range"),
+                ("Drag", "Select a range"),
+                ("Hover", "Show timing"),
                 ("Click", "Select or fold"),
-                ("Wheel", "Scroll the list or detail"),
+                ("Wheel", "Scroll or zoom the plot"),
             ],
         );
         let mut lines = group_lines([nav, search, chart], area.width);
@@ -134,6 +141,8 @@ impl View {
             if self.search.is_some() {
                 add("Esc", "end search", KeyCode::Esc);
                 add("n / N", "hits", KeyCode::Char('n'));
+            } else if self.timeline.has_range() {
+                add("Esc", "clear range", KeyCode::Esc);
             } else {
                 add("Esc", "close", KeyCode::Esc);
             }
@@ -141,6 +150,7 @@ impl View {
             add("Tab", "view", KeyCode::Tab);
             add("Enter", "detail", KeyCode::Enter);
             add("/", "find", KeyCode::Char('/'));
+            add("m", "scale", KeyCode::Char('m'));
             if self.tab == Tab::Trajectory {
                 add("← →", "fold", KeyCode::Left);
             } else {

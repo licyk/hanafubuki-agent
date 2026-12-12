@@ -75,6 +75,7 @@ impl View {
         if body.is_empty() {
             return;
         }
+        self.draw_chart(&mut body, buf);
         let mut list = body;
         let mut detail = Rect::default();
         let inspecting = self.detail.is_some();
@@ -324,7 +325,8 @@ impl View {
             line.render(rect, buf);
             if selected {
                 buf.set_style(rect, selection_style());
-            } else if self.pointer.is_some_and(|p| rect.contains(p)) {
+            } else if self.timeline.contains(raw) || self.pointer.is_some_and(|p| rect.contains(p))
+            {
                 buf.set_style(rect, crate::style::user_message_style().bold());
             }
         }

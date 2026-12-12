@@ -27,6 +27,7 @@ pub struct Record {
 
 #[derive(Clone, Default)]
 pub struct Header {
+    pub turn_started: Option<(AgentTurnId, u64)>,
     pub compaction: Option<Box<super::CompactionInfo>>,
     pub step: Option<u32>,
     pub response: Option<RequestSample>,
@@ -68,6 +69,7 @@ impl Previous {
         let Some(turn) = state.turn.as_ref() else {
             return header;
         };
+        header.turn_started = u64::try_from(turn.created_at).ok().map(|at| (turn.id, at));
         if turn.phase.is_terminal() {
             if previous.terminal != Some(turn.id) {
                 header.ended = Some((turn.id, turn.phase, turn.completion_timing()));

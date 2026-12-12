@@ -16,6 +16,7 @@
 mod maintenance;
 mod remote;
 mod startup;
+mod trajectory;
 
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;

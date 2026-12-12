@@ -124,6 +124,7 @@ impl View {
         }
         match code {
             KeyCode::Esc if self.search.is_some() => self.stop_search(),
+            KeyCode::Esc if self.timeline.clear_range() => {}
             KeyCode::Esc => self.done = true,
             KeyCode::Up => self.select(self.selected.saturating_sub(1)),
             KeyCode::Down => self.select(self.selected.saturating_add(1)),
@@ -132,6 +133,7 @@ impl View {
             KeyCode::Home => self.select(0),
             KeyCode::End => {
                 self.stop_search();
+                self.chart_key(KeyCode::Char('0'));
                 self.follow = true;
                 self.selected = self.visible.len().saturating_sub(1);
                 self.reveal();
@@ -159,7 +161,7 @@ impl View {
             }
             KeyCode::Enter => self.inspect(DetailSection::Overview, 0),
             KeyCode::Char('d') => self.inspect(DetailSection::Changes, 0),
-            _ => {}
+            _ => self.chart_key(code),
         }
     }
 
@@ -180,6 +182,9 @@ impl View {
             return;
         }
         if self.editing.is_some() {
+            return;
+        }
+        if self.chart_mouse(point, mouse.kind) {
             return;
         }
         if click {

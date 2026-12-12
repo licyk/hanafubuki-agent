@@ -14,16 +14,16 @@ expression: "h.rows().join(\"\\n\")"
  pgdn             Next page                 r      Reload
  home             Read earlier records      ?      Toggle this help
  end              Follow latest activity
-                                            Pointer
+                                            Timeline & pointer
+                                            m      Order / clock / active
+                                            + / -  Zoom in / out
+                                            h / l  Pan left / right
+                                            v      Start or finish a range
+                                            0      Reset zoom and range
+                                            Drag   Select a range
+                                            Hover  Show timing
                                             Click  Select or fold
-                                            Wheel  Scroll the list or detail
-
-
-
-
-
-
-
+                                            Wheel  Scroll or zoom the plot
 
 
 

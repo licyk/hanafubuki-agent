@@ -130,6 +130,9 @@ impl View {
         self.follow = false;
         self.selected = index;
         self.reveal();
+        if let Some(&raw) = self.visible.get(self.selected) {
+            self.timeline.extend(&self.entries, raw);
+        }
         if self.top == 0 {
             self.earlier();
         }

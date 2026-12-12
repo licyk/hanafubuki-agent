@@ -126,6 +126,9 @@ impl View {
             batch.append(&mut self.entries);
             self.entries = batch;
             if empty && self.older.is_some() {
+                if self.entries.is_empty() {
+                    self.timeline.rebuild(&self.entries, self.live.as_ref());
+                }
                 self.earlier();
                 return;
             }
@@ -153,6 +156,7 @@ impl View {
             self.entries.append(&mut batch);
         }
         self.link();
+        self.timeline.rebuild(&self.entries, self.live.as_ref());
         self.reindex(key);
         self.search_page(page.matches);
     }

@@ -217,6 +217,13 @@ impl Reader {
                 ) {
                     entry.row.step = record.header.step;
                 }
+                if entry.row.kind == RowKind::Turn {
+                    entry.row.started_ms = record
+                        .header
+                        .turn_started
+                        .filter(|(id, _)| Some(*id) == entry.row.turn)
+                        .map(|(_, at)| at);
+                }
                 if entry.row.kind == RowKind::Compaction {
                     if let Some(info) = installed.take() {
                         compaction::describe(&mut entry.row, info);
