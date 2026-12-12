@@ -112,6 +112,7 @@ impl AgentBridge {
                 Ok(prefs) => (prefs, Vec::new()),
                 Err(error) => (AgentTuiPreferences::default(), vec![error]),
             };
+            hanafubuki_agent_foundation::startup_timings::mark("preferences_ready");
             on_preferences(&prefs, warnings.is_empty());
             let _ = send_mode.send(prefs.resume_cwd);
             let themes = settings::startup_themes(backend, prefs.theme.as_deref()).await;

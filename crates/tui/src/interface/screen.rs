@@ -78,6 +78,11 @@ impl Screen {
         let mut finished = 0;
         loop {
             let event = events.recv().map_err(|_| "the terminal input was closed")?;
+            // Request focus only after drawing a *new* target. A directory
+            // question can arrive while the draft's focus event is in flight.
+            let request_focus = self.focused
+                || matches!(&event, AppEvent::Startup(change)
+                if matches!(**change, Change::Preferences(..) | Change::Directory(..) | Change::Daemon(..)));
             match event {
                 AppEvent::Startup(change) => match *change {
                     Change::Finished => {
@@ -91,8 +96,8 @@ impl Screen {
                     }
                     Change::HostFailed => return Ok(false),
                     Change::Handoff => return Ok(true),
-                    Change::Focus => {
-                        self.focused = true;
+                    Change::Focus(prompt) => {
+                        self.focused = self.prompt.is_some() == prompt;
                         continue;
                     }
                     Change::Stage(stage) => self.stage = stage,
@@ -133,8 +138,8 @@ impl Screen {
                 }
             }
             self.draw().map_err(terminal_error)?;
-            if !self.focused && self.viewport.is_some() {
-                ui.send(Change::Focus);
+            if request_focus && !self.focused && self.viewport.is_some() {
+                ui.send(Change::Focus(self.prompt.is_some()));
             }
         }
     }
@@ -146,6 +151,7 @@ impl Screen {
     ) -> io::Result<()> {
         self.line.clear()?;
         let input = self.input.as_mut().expect("startup owns the reader");
+        startup_timings::mark("viewport");
         let mut paused = false;
         let mode = match preferences {
             Some(prefs) => TranscriptMode::resolve(prefs, self.no_alt, || {
@@ -157,7 +163,8 @@ impl Screen {
             }),
             None => TranscriptMode::Terminal,
         };
-        if !mode.is_owned() && !paused {
+        // The Windows console reads its cursor position without reading stdin.
+        if cfg!(unix) && !mode.is_owned() && !paused {
             input.pause();
             paused = true;
         }
@@ -171,6 +178,7 @@ impl Screen {
             tui.set_inline_mouse_capture(true)?;
         }
         self.viewport = Some((mode, tui));
+        startup_timings::mark("viewport_ready");
         self.focused = false;
         Ok(())
     }
@@ -215,7 +223,7 @@ impl Screen {
     }
 
     fn draw(&mut self) -> io::Result<()> {
-        let draft = self.draft.as_ref().expect("startup draft");
+        let draft = self.draft.as_mut().expect("startup draft");
         let Some((mode, tui)) = self.viewport.as_mut() else {
             return self.line.draw(self.stage, draft.text());
         };
@@ -228,20 +236,20 @@ impl Screen {
                 }
             });
         }
-        let editor = draft.editor();
+        let title = if draft.waiting() {
+            "Waiting to send".to_owned()
+        } else {
+            format!("{}…", self.stage)
+        };
+        let editor = draft.editor(self.allow_send);
         let width = tui.terminal.size()?.width;
         let height = editor.desired_height(width).saturating_add(1);
-        let hint = if draft.waiting() {
-            "Waiting to send · esc cancel · ctrl+c quit".to_owned()
-        } else {
-            format!("{}… · ctrl+c quit", self.stage)
-        };
         tui.draw(if mode.is_owned() { u16::MAX } else { height }, |frame| {
             let mut area = frame.area();
             area.y = area.bottom().saturating_sub(height).max(area.y);
             area.height = height.min(area.height);
             ratatui::widgets::Widget::render(
-                crate::key_hint::hint_line(&hint),
+                ratatui::text::Line::from(title),
                 area,
                 frame.buffer_mut(),
             );

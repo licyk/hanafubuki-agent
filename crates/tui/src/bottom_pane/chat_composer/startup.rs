@@ -21,7 +21,19 @@ impl StartupDraft {
         }
     }
 
-    pub(crate) fn editor(&self) -> &dyn Renderable {
+    pub(crate) fn editor(&mut self, can_submit: bool) -> &dyn Renderable {
+        let hint = if self.waiting() {
+            "esc cancel · ctrl+c quit".to_string()
+        } else if can_submit && !self.text().0.trim_start().starts_with(['/', '!']) {
+            format!(
+                "{} send when ready · ctrl+c quit",
+                keymap::current().label(Action::Submit)
+            )
+        } else {
+            "ctrl+c quit".to_string()
+        };
+        self.editor
+            .set_navigation_footer(Some(vec![crate::key_hint::hint_line(&hint)]));
         &self.editor
     }
 

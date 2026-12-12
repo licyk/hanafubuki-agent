@@ -2,6 +2,8 @@
 //! while another program has the terminal (`pause`), so that program reads
 //! the keys, and what was typed meanwhile is dropped when it starts again.
 
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -20,6 +22,8 @@ pub(crate) struct InputReader {
     app_event_tx: AppEventSender,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    #[cfg(unix)]
+    wake: Option<UnixStream>,
 }
 
 impl InputReader {
@@ -28,6 +32,8 @@ impl InputReader {
             app_event_tx,
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
+            #[cfg(unix)]
+            wake: None,
         };
         reader.spawn()?;
         Ok(reader)
@@ -36,6 +42,8 @@ impl InputReader {
     /// Returns once the thread no longer reads the terminal.
     pub(crate) fn pause(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        #[cfg(unix)]
+        self.wake.take();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -53,9 +61,21 @@ impl InputReader {
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let app_event_tx = self.app_event_tx.clone();
+        #[cfg(unix)]
+        let (wake, listener) = UnixStream::pair()?;
         let thread = std::thread::Builder::new()
             .name("tui-input".to_string())
-            .spawn(move || read_input(&app_event_tx, &stopping))?;
+            .spawn(move || {
+                #[cfg(unix)]
+                let poll = || wait_for_input(&listener);
+                #[cfg(not(unix))]
+                let poll = || event::poll(POLL_INTERVAL);
+                read_input(&app_event_tx, &stopping, poll);
+            })?;
+        #[cfg(unix)]
+        {
+            self.wake = Some(wake);
+        }
         self.stop = stop;
         self.thread = Some(thread);
         Ok(())
@@ -79,9 +99,39 @@ pub(crate) fn discard_input() {
     }
 }
 
-fn read_input(app_event_tx: &AppEventSender, stop: &AtomicBool) {
+/// A cursor or identity query needs stdin immediately. Dropping the other
+/// end wakes the poll without injecting bytes into the person's input.
+#[cfg(unix)]
+fn wait_for_input(listener: &UnixStream) -> std::io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    // Crossterm may already have decoded several events in a single read.
+    if event::poll(Duration::ZERO)? {
+        return Ok(true);
+    }
+    let mut fds = [libc::STDIN_FILENO, listener.as_raw_fd()].map(|fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    });
+    // SAFETY: both descriptors stay open and the array covers both pollfd entries.
+    // Retain the resize poll interval for signals delivered to another thread.
+    let result = unsafe { libc::poll(fds.as_mut_ptr(), 2, POLL_INTERVAL.as_millis() as i32) };
+    if result < 0 {
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    Ok(false)
+}
+
+fn read_input(
+    app_event_tx: &AppEventSender,
+    stop: &AtomicBool,
+    poll: impl Fn() -> std::io::Result<bool>,
+) {
     while !stop.load(Ordering::Relaxed) {
-        match event::poll(POLL_INTERVAL) {
+        match poll() {
             Ok(true) => {}
             Ok(false) => continue,
             Err(_) => return,

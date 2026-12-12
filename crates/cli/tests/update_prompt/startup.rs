@@ -50,6 +50,9 @@ fn cold_start_reaches_the_model_once_and_diagnostics_contain_only_timings() {
         "spawn",
         "instance",
         "subscribed",
+        "preferences_ready",
+        "viewport",
+        "viewport_ready",
         "submit_ready",
         "admission",
     ]);
@@ -97,8 +100,28 @@ fn ssh_and_inline_position_replies_keep_the_interleaved_draft() {
     term.wait_for(INTERFACE);
     let bytes = term.written();
     assert!(bytes.contains("\x1b[>c") && bytes.contains("\x1b[6n"));
-    term.wait_for("中文输入");
-    term.send("\x15");
+    term.wait_for("尾输入");
+    term.submit("");
+    term.wait_for("Done.");
+    let requests = installed.model.requests();
+    assert_eq!(requests.len(), 1);
+    let expected = format!("中文{}尾输入", "界".repeat(96));
+    assert!(String::from_utf8_lossy(&requests[0].body).contains(&expected));
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0);
+}
+
+#[test]
+fn a_non_apple_ssh_terminal_does_not_insert_the_second_reply_in_the_first_command() {
+    let installed = Installed::new();
+    let mut term = installed.launch(
+        Path::new(BINARY),
+        &["-c", "tui.alternateScreen=auto"],
+        &[("SSH_CONNECTION", "remote")],
+    );
+    term.wait_for(INTERFACE);
+    assert!(term.written().contains("\x1b[>c"));
+    assert!(!term.contents().contains("0;1;0c"));
     term.submit("/quit");
     assert_eq!(term.exit_code(), 0);
     assert!(installed.model.requests().is_empty());

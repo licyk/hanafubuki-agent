@@ -41,6 +41,7 @@ impl TuiState {
                         warning: Some(error),
                         ..Default::default()
                     });
+            hanafubuki_agent_foundation::startup_timings::mark("interface_state_ready");
             notify.send(AppEvent::Workspace(WorkspaceEvent::TuiStateLoaded(
                 id,
                 Box::new(state),

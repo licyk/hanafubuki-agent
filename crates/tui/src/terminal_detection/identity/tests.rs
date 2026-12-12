@@ -21,6 +21,8 @@ fn distinguishes_the_native_terminal_replies() {
     ] {
         let primary = format!("\x1b[?{primary}c");
         let secondary = format!("\x1b[>{secondary}c");
+        assert_eq!(is_apple_terminal(primary.as_bytes()), None);
+        assert_eq!(is_apple_terminal(secondary.as_bytes()), None);
         for input in [
             format!("{primary}{secondary}"),
             format!("{secondary}{primary}"),

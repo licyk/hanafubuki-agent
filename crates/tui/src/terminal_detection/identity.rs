@@ -93,20 +93,30 @@ impl Reader {
     fn reply(mut self) -> Vec<u8> {
         let deadline = Instant::now() + TIMEOUT;
         let mut reply = Vec::new();
-        let mut chunk = [0u8; 256];
+        // Stop exactly at the second terminator. Reading ahead can leave the
+        // start of a UTF-8 character or paste here and its end in crossterm.
+        let mut byte = [0];
+        let mut escape = false;
         while Instant::now() < deadline {
-            if !self.readable(deadline) {
-                break;
-            }
-            match self.file.read(&mut chunk) {
+            match self.file.read(&mut byte) {
                 Ok(0) => break,
-                Ok(count) => {
-                    reply.extend_from_slice(&chunk[..count]);
-                    if chunk[..count].contains(&b'c') && is_apple_terminal(&reply).is_some() {
+                Ok(_) => {
+                    reply.push(byte[0]);
+                    match byte[0] {
+                        0x1b => escape = true,
+                        b'c' if std::mem::take(&mut escape)
+                            && is_apple_terminal(&reply).is_some() =>
+                        {
+                            break
+                        }
+                        _ => {}
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    if !self.readable(deadline) {
                         break;
                     }
                 }
-                Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock) => continue,
                 Err(_) => break,
             }
         }
@@ -157,7 +167,8 @@ pub(super) fn is_apple_terminal(input: &[u8]) -> Option<bool> {
             _ => {}
         }
     }
-    Some(primary? == b"1;2" && secondary? == b"1;95;0")
+    let (primary, secondary) = (primary?, secondary?);
+    Some(primary == b"1;2" && secondary == b"1;95;0")
 }
 
 fn attributes(input: &[u8]) -> impl Iterator<Item = (u8, &[u8], std::ops::Range<usize>)> {

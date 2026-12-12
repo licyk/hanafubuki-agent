@@ -19,7 +19,7 @@ pub(crate) enum Change {
     Preferences(AgentTuiPreferences, bool),
     Daemon(String, u32, u32, oneshot::Sender<Option<DaemonRestart>>),
     Directory(String, String, oneshot::Sender<AgentResumeCwd>),
-    Focus,
+    Focus(bool),
     Finished,
     HostFailed,
     Handoff,
