@@ -232,6 +232,9 @@ pub(super) fn forward(
                             ));
                         }
                     }
+                    RemoteEvent::TrajectoryChanged { enabled } => send(AppEvent::Trajectory(
+                        Box::new(crate::plugins::trajectory::Event::Availability(enabled)),
+                    )),
                     RemoteEvent::ControlLost { session_id } => {
                         if let Ok(peer) = session_id.parse() {
                             journal.consumed.remove(&peer);

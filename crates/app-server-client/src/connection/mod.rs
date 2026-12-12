@@ -34,6 +34,7 @@ type ReplySender = oneshot::Sender<Result<RpcReply, String>>;
 /// What the read loop shares with the request side.
 pub(crate) struct Shared {
     requests: Mutex<BTreeMap<u64, ReplySender>>,
+    trajectory_enabled: Mutex<Option<bool>>,
     events: broadcast::Sender<RemoteEvent>,
     questions: PendingQuestions,
     next_id: AtomicU64,
@@ -52,6 +53,7 @@ impl Shared {
     pub(crate) fn new(channels: crate::channel::Channels) -> Self {
         Self {
             requests: Mutex::new(BTreeMap::new()),
+            trajectory_enabled: Mutex::new(None),
             events: channels.events,
             questions: PendingQuestions::default(),
             next_id: AtomicU64::new(1),
@@ -118,6 +120,16 @@ pub(crate) struct Live {
     /// long as the connection is: dropping the connection stops the ssh
     /// child once nothing else uses it.
     pub(crate) _tunnel: Option<crate::tunnel::TunnelLease>,
+}
+
+impl Live {
+    pub(crate) fn server_info(&self) -> ServerInfo {
+        let mut server = self.server.clone();
+        if let Some(enabled) = *self.shared.trajectory_enabled.lock() {
+            server.trajectory_enabled = enabled;
+        }
+        server
+    }
 }
 
 struct ReaderTask(tokio::task::JoinHandle<()>);
@@ -265,6 +277,7 @@ fn capabilities(
     answerer: &Arc<dyn QuestionAnswerer>,
 ) -> ClientCapabilities {
     ClientCapabilities {
+        trajectory: true,
         rich_history: true,
         extensions: true,
         approval_requests: decider.answers(),
@@ -336,6 +349,7 @@ async fn initialize(
     }
     Ok(ServerInfo {
         trajectory: initialized.trajectory,
+        trajectory_enabled: initialized.trajectory_enabled,
         rich_history: initialized.rich_history,
         extensions: initialized.extensions,
         instance: initialized.instance,
@@ -494,6 +508,9 @@ fn handle_frame(
             ) {
                 shared.driven.lock().advance(session_id, sequence);
             }
+        }
+        if let RemoteEvent::TrajectoryChanged { enabled } = &event {
+            *shared.trajectory_enabled.lock() = Some(*enabled);
         }
         if let RemoteEvent::ControlLost { session_id } = &event {
             if let Ok(id) = session_id.parse() {

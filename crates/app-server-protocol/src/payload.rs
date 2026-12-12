@@ -33,6 +33,9 @@ pub struct ClientInfo {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientCapabilities {
+    /// Receives changes to the server's trajectory plugin availability.
+    #[serde(default)]
+    pub trajectory: bool,
     /// Reads attributed assistant replies and turn timing in presented pages.
     #[serde(default)]
     pub rich_history: bool,
@@ -54,6 +57,8 @@ pub struct InitializeResult {
     /// is checked on each call and may change without a reconnect.
     #[serde(default)]
     pub trajectory: bool,
+    #[serde(default)]
+    pub trajectory_enabled: bool,
     #[serde(default)]
     pub rich_history: bool,
     #[serde(default)]

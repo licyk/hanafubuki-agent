@@ -240,7 +240,9 @@ async fn the_socket_advertises_trajectory_and_reports_plugin_availability_separa
         },
         AgentCancellationToken::default(),
     );
-    assert!(client.connect().await.unwrap().server.trajectory);
+    let info = client.connect().await.unwrap().server;
+    assert!(info.trajectory && !info.trajectory_enabled);
+    let mut changes = client.subscribe().unwrap();
     let id = client.create_session(None, None).await.unwrap();
     let query = TrajectoryPageRequest::latest(AgentSessionId::new(id), 1);
     let disabled: Option<TrajectoryPage> = client
@@ -248,6 +250,30 @@ async fn the_socket_advertises_trajectory_and_reports_plugin_availability_separa
         .await
         .unwrap();
     assert!(disabled.is_none());
+    for enabled in [true, false, true] {
+        service
+            .set_plugin_enabled("trajectory".into(), enabled)
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                if let hanafubuki_agent::RemoteEvent::TrajectoryChanged { enabled: actual } =
+                    changes.recv().await.unwrap()
+                {
+                    assert_eq!(actual, enabled);
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(client.server().unwrap().trajectory_enabled, enabled);
+        let page: Option<TrajectoryPage> = client
+            .request_feature(METHOD_SESSION_TRAJECTORY_PAGE, &query)
+            .await
+            .unwrap();
+        assert_eq!(page.is_some(), enabled);
+    }
     client.disconnect();
     listening.stop();
     shutdown_service(service).await;

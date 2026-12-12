@@ -72,6 +72,7 @@ pub struct AppServer {
         ),
     >,
     capabilities: ClientCapabilities,
+    trajectory_enabled: bool,
     /// The carrier's sender, set when the connection is served: frames must
     /// leave by the carrier, so the server does not take one before it.
     outbound: Option<UnboundedSender<Frame>>,
@@ -130,6 +131,7 @@ impl AppServer {
             extension_calls: Default::default(),
             mention_searches: Default::default(),
             capabilities: ClientCapabilities::default(),
+            trajectory_enabled: false,
             outbound: None,
             stop: None,
             shutdown,
@@ -172,11 +174,15 @@ impl AppServer {
         // as the connection lasts.
         let carrier_task = tokio::spawn(running);
         let mut extensions = self.agent.subscribe_extensions();
+        let mut plugins = self.agent.subscribe_plugins();
         loop {
             tokio::select! {
                 frame = inbound.recv() => {
                     let Some(frame) = frame else { break };
                     self.handle(frame).await;
+                }
+                Ok(()) = plugins.changed(), if self.capabilities.trajectory => {
+                    self.notify_trajectory_change();
                 }
                 Ok(()) = extensions.changed(), if self.management && self.capabilities.extensions => {
                     if let Some(outbound) = &self.outbound {
@@ -500,8 +506,10 @@ impl AppServer {
             ));
         }
         self.capabilities = params.capabilities;
+        self.trajectory_enabled = self.agent.trajectory_available();
         to_value(InitializeResult {
             trajectory: true,
+            trajectory_enabled: self.trajectory_enabled,
             rich_history: self.capabilities.rich_history,
             extensions: self.management && self.capabilities.extensions,
             platform: std::env::consts::OS.into(),

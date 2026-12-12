@@ -248,3 +248,28 @@ fn trajectory_drops_the_detail_when_another_client_takes_the_session() {
         assert_eq!(h.server.requests().len(), 1);
     });
 }
+#[test]
+fn trajectory_hides_both_names_on_server_stop_and_returns_after_restart() {
+    Harness::owned(vec![assistant_events("kept locally")]).with_trajectory(|h| {
+        h.type_and_submit("run once");
+        h.pump_until_screen_shows("kept locally");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        h.key(KeyCode::Char('/'));
+        h.send(AppEvent::Trajectory(Box::new(
+            trajectory::Event::Availability(false),
+        )));
+        assert!(h.app.overlay.is_none());
+        assert!(directory::lookup("trajectory").is_none());
+        assert!(directory::lookup("trajectory:open").is_none());
+        h.pump_until_screen_shows("Trajectory is unavailable");
+        h.send(AppEvent::Trajectory(Box::new(
+            trajectory::Event::Availability(true),
+        )));
+        assert!(directory::lookup("trajectory:open").is_some());
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        assert_eq!(h.server.requests().len(), 1);
+    });
+}

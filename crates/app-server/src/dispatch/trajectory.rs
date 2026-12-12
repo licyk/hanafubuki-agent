@@ -12,6 +12,19 @@ enum Read {
 }
 
 impl AppServer {
+    pub(super) fn notify_trajectory_change(&mut self) {
+        let enabled = self.agent.trajectory_available();
+        if enabled != self.trajectory_enabled {
+            self.trajectory_enabled = enabled;
+            if let Some(outbound) = &self.outbound {
+                let _ = outbound.send(Frame::notification(
+                    method::METHOD_TRAJECTORY_CHANGED,
+                    Some(serde_json::json!({ "enabled": enabled })),
+                ));
+            }
+        }
+    }
+
     pub(super) fn trajectory(
         &self,
         id: RequestId,

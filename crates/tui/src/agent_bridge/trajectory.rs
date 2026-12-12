@@ -11,8 +11,7 @@ impl AgentBridge {
         })?;
         if !self.supports_trajectory() {
             return Err(
-                "This server does not support trajectories. Update the server to enable this view."
-                    .into(),
+                "Trajectory is unavailable. Check the server version and /config plugins.".into(),
             );
         }
         Ok(Client {

@@ -21,9 +21,16 @@ impl App {
                     ),
                 }
             }
+            Event::Availability(enabled) => {
+                crate::commands::directory::trajectory_available(enabled);
+                if let Some(view) = self.trajectory_mut() {
+                    view.receive(Event::Availability(enabled));
+                }
+                self.refresh_extension_views();
+            }
             event => {
                 if let Some(view) = self.trajectory_mut() {
-                    let lost = matches!(event,Event::ControlLost(id) if view.client.session==id);
+                    let lost = matches!(event, Event::ControlLost(id) if view.client.session == id);
                     view.receive(event);
                     if lost {
                         self.chat_widget.add_info_message("Another client took control of this session. Resume it to inspect the trajectory again.".into());

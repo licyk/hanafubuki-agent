@@ -106,6 +106,7 @@ pub struct AgentPlugins {
     descriptors: Arc<AgentPluginDescriptors>,
     network: Arc<dyn crate::NetworkSettingsPort>,
     events: Arc<dyn AgentPluginEventSink>,
+    changes: tokio::sync::watch::Sender<()>,
     kernel_faults: Arc<dyn AgentKernelFaultSink>,
 }
 
@@ -136,6 +137,7 @@ impl HostProfile for AgentPlugins {
     }
 
     fn modules_changed(&self) {
+        self.changes.send_replace(());
         self.events.plugins_changed();
     }
 
@@ -146,6 +148,7 @@ impl HostProfile for AgentPlugins {
 }
 
 pub(crate) struct AgentHost {
+    pub(crate) changes: tokio::sync::watch::Receiver<()>,
     pub(crate) actions: Arc<UserActionRegistry>,
     sources: Arc<hanafubuki_agent_plugin_web::sources::WebSourceRegistry>,
     registries: AgentKernelRegistries,
@@ -185,6 +188,7 @@ impl AgentHost {
             ),
         );
         let actions = Arc::new(UserActionRegistry::with_faults(registries.faults.clone()));
+        let (notify, changes) = tokio::sync::watch::channel(());
         let host = ModuleHost::new(
             AgentPlugins {
                 sources: sources.clone(),
@@ -193,6 +197,7 @@ impl AgentHost {
                 descriptors: descriptors.clone(),
                 network,
                 events,
+                changes: notify,
                 kernel_faults: options.kernel_faults,
             },
             registries.faults.clone(),
@@ -209,6 +214,7 @@ impl AgentHost {
         )?;
         descriptors.check_rows(host.status().iter().map(|status| status.name.as_str()))?;
         Ok(Self {
+            changes,
             sources,
             actions,
             registries,

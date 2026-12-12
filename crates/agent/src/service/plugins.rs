@@ -87,6 +87,14 @@ impl AgentApplicationService {
         });
     }
 
+    /// Coalesced invalidations of built-in plugin state. Subscribers read
+    /// the current state after a change, including after automatic restarts.
+    pub fn subscribe_plugins(&self) -> tokio::sync::watch::Receiver<()> {
+        let mut changes = self.host.changes.clone();
+        changes.mark_unchanged();
+        changes
+    }
+
     /// Every Agent plugin's state, enablement and current contributions, for
     /// the plugin manager and diagnostics. Reads in-memory snapshots only.
     pub fn plugin_status(&self) -> Vec<AgentPluginStatus> {

@@ -50,6 +50,7 @@ pub(crate) struct Client {
 
 pub(crate) enum Event {
     Open(Arc<Choice>),
+    Availability(bool),
     ControlLost(AgentSessionId),
     Page(Uuid, Result<Option<TrajectoryPage>, String>),
     Detail(Uuid, Result<Option<Box<detail::Reply>>, String>),
@@ -182,6 +183,7 @@ impl View {
         match event {
             Event::Page(id, result) => self.page_received(id, result),
             Event::Detail(id, result) => self.detail_received(id, result),
+            Event::Availability(enabled) => self.unavailable = !enabled,
             Event::ControlLost(id) if self.client.session == id => self.done = true,
             Event::Open(_) | Event::ControlLost(_) => {}
         }

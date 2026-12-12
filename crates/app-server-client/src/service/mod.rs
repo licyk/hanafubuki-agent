@@ -118,7 +118,7 @@ impl RemoteAgentService {
         .await?;
         self.verify_instance(&live.server)?;
         let connection = RemoteConnection {
-            server: live.server.clone(),
+            server: live.server_info(),
             url: crate::endpoint::label(&url, self.config.mode),
         };
         *self.live.lock() = Some(live);
@@ -147,7 +147,7 @@ impl RemoteAgentService {
         .await?;
         self.verify_instance(&live.server)?;
         let connection = RemoteConnection {
-            server: live.server.clone(),
+            server: live.server_info(),
             url: crate::endpoint::label(url, self.config.mode),
         };
         *self.live.lock() = Some(live);
@@ -201,14 +201,14 @@ impl RemoteAgentService {
             *live = None;
         }
         live.as_ref().map(|connection| RemoteConnection {
-            server: connection.server.clone(),
+            server: connection.server_info(),
             url: self.url(),
         })
     }
 
     /// What the peer said it is.
     pub fn server(&self) -> Option<ServerInfo> {
-        self.live.lock().as_ref().map(|live| live.server.clone())
+        self.live.lock().as_ref().map(|live| live.server_info())
     }
 
     pub async fn request<P: serde::Serialize, R: serde::de::DeserializeOwned>(

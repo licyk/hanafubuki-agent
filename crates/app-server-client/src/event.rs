@@ -14,6 +14,9 @@ pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteEvent {
     ExtensionsChanged,
+    TrajectoryChanged {
+        enabled: bool,
+    },
     /// Another connection took over this session.
     ControlLost {
         session_id: String,
@@ -69,7 +72,8 @@ impl RemoteEvent {
             | Self::InputChanged { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
-            Self::ExtensionsChanged
+            Self::TrajectoryChanged { .. }
+            | Self::ExtensionsChanged
             | Self::MentionMatches(_)
             | Self::ServerShutdown { .. }
             | Self::FsChanged { .. }
@@ -92,6 +96,7 @@ pub struct PromptReceipt {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerInfo {
     pub trajectory: bool,
+    pub trajectory_enabled: bool,
     pub rich_history: bool,
     pub extensions: bool,
     pub platform: String,
@@ -203,6 +208,9 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
                 .get("reason")
                 .and_then(Value::as_str)
                 .map(str::to_string),
+        }),
+        protocol::method::METHOD_TRAJECTORY_CHANGED => Some(RemoteEvent::TrajectoryChanged {
+            enabled: params.get("enabled")?.as_bool()?,
         }),
         protocol::method::METHOD_EXTENSIONS_CHANGED => Some(RemoteEvent::ExtensionsChanged),
         protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(

@@ -15,6 +15,13 @@ use hanafubuki_agent_plugin_trajectory::{
 use std::sync::Arc;
 
 impl AgentApplicationService {
+    /// A snapshot for discovery. Queries still resolve the live service.
+    pub fn trajectory_available(&self) -> bool {
+        self.host
+            .service::<TrajectoryService>(TRAJECTORY_PLUGIN)
+            .is_ok()
+    }
+
     pub async fn trajectory_page(
         &self,
         request: TrajectoryPageRequest,

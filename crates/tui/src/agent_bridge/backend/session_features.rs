@@ -98,7 +98,7 @@ impl SessionFeatures for Remote {
     fn supports_trajectory(&self) -> bool {
         self.service
             .server()
-            .is_some_and(|server| server.trajectory)
+            .is_some_and(|server| server.trajectory && server.trajectory_enabled)
     }
 
     fn trajectory_page(
