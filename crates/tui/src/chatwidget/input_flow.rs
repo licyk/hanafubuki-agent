@@ -307,7 +307,7 @@ impl ChatWidget {
     pub(super) fn on_steered(&mut self, id: u64, outcome: SteerOutcome) {
         if let Some(message) = self.input_queue.steered(id, outcome) {
             if outcome == SteerOutcome::Unknown {
-                self.unconfirmed_steer(message);
+                self.unconfirmed_input(message);
             } else {
                 self.write_steer(&message);
             }
@@ -330,7 +330,7 @@ impl ChatWidget {
 
     /// A message sent to start a turn met a turn the chat had not heard of
     /// (a subagent's), and did not reach it.
-    pub(super) fn unconfirmed_steer(&mut self, message: UserMessage) {
+    pub(super) fn unconfirmed_input(&mut self, message: UserMessage) {
         self.add_error_message(
             "Could not confirm delivery. Check the conversation before resending the draft.".into(),
         );

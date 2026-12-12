@@ -117,6 +117,10 @@ impl ChatComposer {
         self.sessions.current = Some(target);
     }
 
+    pub(crate) fn input_target(&self) -> Option<&InputTarget> {
+        self.sessions.current.as_ref()
+    }
+
     pub(crate) fn switch_input_target(&mut self, target: InputTarget) {
         let Some(old) = self.sessions.current.replace(target.clone()) else {
             return;

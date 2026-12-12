@@ -18,6 +18,7 @@ pub(crate) struct OpenedSession {
     pub(crate) commands: super::resume::RunningCommands,
     pub(crate) status: Option<Box<super::SessionStatus>>,
     pub(crate) directory: Option<String>,
+    pub(crate) consumed: Option<(hanafubuki_agent_session_types::AgentTurnAccepted, u64)>,
     pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     pub(crate) session_id: Option<AgentSessionId>,
     pub(crate) work: Option<super::WorkSnapshot>,

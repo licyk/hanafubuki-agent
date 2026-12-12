@@ -149,7 +149,7 @@ impl ChatWidget {
                 self.resolve_async_questions(&answered);
                 self.on_steering_consumed(through);
             }
-            TurnUpdate::UnconfirmedSteer(message) => self.unconfirmed_steer(message),
+            TurnUpdate::UnconfirmedSteer(message) => self.unconfirmed_input(message),
             TurnUpdate::Undelivered(text) => self.on_undelivered(text),
             TurnUpdate::Retry(header) => {
                 self.transient_status = true;
@@ -534,7 +534,7 @@ impl ChatWidget {
     }
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
-        self.active_turn = None;
+        let previous = self.active_turn.take();
         self.finish_message();
         self.finish_patch_preview();
         // A turn that failed mid-stream sends no completion: its thinking
@@ -593,7 +593,7 @@ impl ChatWidget {
                         crate::bottom_pane::Access::Unavailable
                     });
                 self.set_compacting(false);
-                self.input_queue.disconnected();
+                self.input_queue.disconnected(previous);
                 Ending::Interrupted
             }
             // The command's entry shows it was stopped; there is no model

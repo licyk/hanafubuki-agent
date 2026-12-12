@@ -51,6 +51,7 @@ pub(super) struct InputQueue {
     review: bool,
     /// Sent with Enter during the turn, oldest first, until it reads them.
     steers: Vec<Steer>,
+    detached: Vec<(AgentTurnAccepted, Steer)>,
     /// Sent at the end of the turn, together (Codex's rejected steers).
     held: Vec<UserMessage>,
     /// Queued with Tab: each starts a turn of its own.
@@ -195,6 +196,12 @@ impl InputQueue {
     /// The answer to steer `id`: its message when the turn has read it
     /// already, to be written into the conversation.
     pub(super) fn steered(&mut self, id: u64, outcome: SteerOutcome) -> Option<UserMessage> {
+        if let Some((_, steer)) = self.detached.iter_mut().find(|(_, s)| s.id == id) {
+            if let SteerOutcome::Accepted(sequence) = outcome {
+                steer.state = SteerState::Accepted(sequence);
+            }
+            return None;
+        }
         let index = self.steers.iter().position(|steer| steer.id == id)?;
         match outcome {
             SteerOutcome::Unknown => Some(self.steers.remove(index).message),
@@ -381,11 +388,47 @@ impl InputQueue {
         // Late receipts must not refer to a new conversation's first steer.
         *self = Self {
             next_id: self.next_id,
+            detached: std::mem::take(&mut self.detached),
             ..Default::default()
         };
     }
 
-    pub(super) fn disconnected(&mut self) {
+    pub(super) fn reconcile_steering(
+        &mut self,
+        session: hanafubuki_agent_session_types::AgentSessionId,
+        running: Option<AgentTurnAccepted>,
+        consumed: Option<(AgentTurnAccepted, u64)>,
+    ) -> Option<UserMessage> {
+        let mut unconfirmed = Vec::new();
+        for (turn, steer) in std::mem::take(&mut self.detached) {
+            if turn.session_id != session {
+                self.detached.push((turn, steer));
+                continue;
+            }
+            if let SteerState::Accepted(sequence) = steer.state {
+                if consumed.is_some_and(|(owner, through)| owner == turn && sequence <= through) {
+                    continue;
+                }
+                if running == Some(turn) {
+                    self.steers.push(steer);
+                    continue;
+                }
+            }
+            unconfirmed.push(steer.message);
+        }
+        (!unconfirmed.is_empty()).then(|| UserMessage::join(unconfirmed))
+    }
+
+    pub(super) fn disconnected(&mut self, turn: Option<AgentTurnAccepted>) {
+        if let Some(turn) = turn {
+            for steer in std::mem::take(&mut self.steers) {
+                if steer.state == SteerState::Waiting {
+                    self.steers.push(steer);
+                } else {
+                    self.detached.push((turn, steer));
+                }
+            }
+        }
         self.interrupt = None;
         self.send_steers_after_interrupt = false;
     }

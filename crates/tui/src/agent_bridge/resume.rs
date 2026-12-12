@@ -86,6 +86,15 @@ pub(super) async fn present(
         }
     }
     let commands = RunningCommands::from_snapshot(&runtime, &page.items);
+    let latest =
+        runtime
+            .turn
+            .as_ref()
+            .map(|turn| hanafubuki_agent_session_types::AgentTurnAccepted {
+                session_id,
+                turn_id: turn.id,
+                generation: turn.generation,
+            });
     let session = OpenedSession {
         replay: super::replay::Replay::at(
             first,
@@ -101,15 +110,19 @@ pub(super) async fn present(
         commands,
         status: Some(super::SessionStatus::initial(&runtime)),
         directory: None,
-        running: runtime
-            .turn
-            .as_ref()
-            .filter(|turn| !turn.phase.is_terminal())
-            .map(|turn| hanafubuki_agent_session_types::AgentTurnAccepted {
-                session_id,
-                turn_id: turn.id,
-                generation: turn.generation,
-            }),
+        consumed: latest.zip(
+            runtime
+                .turn
+                .as_ref()
+                .and_then(|turn| turn.last_consumed_steering_sequence)
+                .map(|s| s.value()),
+        ),
+        running: latest.filter(|_| {
+            runtime
+                .turn
+                .as_ref()
+                .is_some_and(|turn| !turn.phase.is_terminal())
+        }),
         work,
         session_id: Some(session_id),
         model: runtime.model.clone(),

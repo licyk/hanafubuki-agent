@@ -32,6 +32,7 @@ pub(super) fn opened(
 ) -> crate::agent_bridge::OpenedSession {
     crate::agent_bridge::OpenedSession {
         commands: Default::default(),
+        consumed: None,
         replay: Default::default(),
         status: None,
         directory: None,

@@ -89,3 +89,107 @@ fn control_loss_allows_recovery_but_requires_fresh_receipts_before_submission() 
         vec![Op::UserShellCommand("echo confirmed".into())]
     );
 }
+
+fn running_turn() -> hanafubuki_agent_session_types::AgentTurnAccepted {
+    use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
+    AgentTurnAccepted {
+        session_id: AgentSessionId::new(8),
+        turn_id: AgentTurnId::new(30),
+        generation: AgentGeneration::new(1),
+    }
+}
+
+#[test]
+fn a_reconnected_turn_keeps_an_unread_steer_without_resending_it() {
+    let turn = running_turn();
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Admitted(turn));
+    chat.submit_user_message("pending".into());
+    let [Op::Steer { id, .. }] = drain(&events).1[..] else {
+        panic!("steer");
+    };
+    chat.handle_turn_update(TurnUpdate::Steered {
+        id,
+        outcome: SteerOutcome::Accepted(7),
+    });
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
+    let mut opened = fixtures::opened(Some(turn.session_id));
+    opened.running = Some(turn);
+    chat.switch_input_target(crate::agent_bridge::InputTarget::Session(turn.session_id));
+    chat.handle_turn_update(TurnUpdate::SessionOpened(opened));
+    chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(vec![])));
+    assert!(chat.has_pending_input());
+    assert!(chat.composer_is_empty());
+    chat.handle_turn_update(TurnUpdate::SteeringConsumed(7, Vec::new()));
+    assert!(!chat.has_pending_input());
+    let (cells, ops) = drain(&events);
+    assert_eq!(cells.iter().filter(|s| s.contains("pending")).count(), 1);
+    assert!(!ops
+        .iter()
+        .any(|op| matches!(op, Op::Steer { .. } | Op::UserInput(_))));
+}
+
+#[test]
+fn a_lost_queue_reply_with_no_recovered_receipt_is_returned_once_only_for_editing() {
+    let turn = running_turn();
+    let (mut chat, events) = chat();
+    let target = crate::agent_bridge::InputTarget::Session(turn.session_id);
+    chat.bind_input_target(target.clone());
+    chat.handle_turn_update(TurnUpdate::Admitted(turn));
+    chat.queue_user_message(UserMessage::shell("echo check"));
+    let ops = drain(&events).1;
+    let [Op::QueueInput { id, .. }] = ops.as_slice() else {
+        panic!("submit");
+    };
+    let id = id.clone();
+    chat.handle_turn_update(TurnUpdate::InputError(id, "lost reply".into(), false));
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
+    chat.switch_input_target(target);
+    chat.handle_turn_update(TurnUpdate::SessionOpened(fixtures::opened(Some(
+        turn.session_id,
+    ))));
+    chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(Vec::new())));
+    chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(Vec::new())));
+    assert_eq!(chat.composer_text(), "!echo check");
+    assert!(!chat.has_pending_input());
+    assert!(!drain(&events)
+        .1
+        .iter()
+        .any(|op| matches!(op, Op::QueueInput { .. } | Op::UserShellCommand(_))));
+}
+
+#[test]
+fn a_snapshot_only_settles_an_accepted_steer_for_the_matching_turn_and_generation() {
+    for same in [false, true] {
+        let turn = running_turn();
+        let (mut chat, events) = chat();
+        chat.handle_turn_update(TurnUpdate::Admitted(turn));
+        chat.submit_user_message("steering text".into());
+        let [Op::Steer { id, .. }] = drain(&events).1[..] else {
+            panic!("steer");
+        };
+        chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
+        chat.handle_turn_update(TurnUpdate::Steered {
+            id,
+            outcome: SteerOutcome::Accepted(5),
+        });
+        let mut opened = fixtures::opened(Some(turn.session_id));
+        let mut last = turn;
+        if !same {
+            last.generation = hanafubuki_agent_session_types::AgentGeneration::new(2);
+        }
+        opened.consumed = Some((last, 5));
+        chat.switch_input_target(crate::agent_bridge::InputTarget::Session(turn.session_id));
+        chat.handle_turn_update(TurnUpdate::SessionOpened(opened));
+        chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(vec![])));
+        assert!(!chat.has_pending_input());
+        assert_eq!(
+            chat.composer_text(),
+            if same { "" } else { "steering text" }
+        );
+        assert!(!drain(&events)
+            .1
+            .iter()
+            .any(|op| matches!(op, Op::UserInput(_) | Op::Steer { .. })));
+    }
+}

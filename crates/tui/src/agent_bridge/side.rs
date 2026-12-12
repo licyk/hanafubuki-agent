@@ -132,6 +132,7 @@ impl AgentBridge {
                     saved,
                     session: OpenedSession {
                         commands: Default::default(),
+                        consumed: None,
                         replay: Default::default(),
                         status: None,
                         directory: None,

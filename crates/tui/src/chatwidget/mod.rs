@@ -149,6 +149,8 @@ pub(crate) struct ChatWidget {
     pub(crate) file_search: crate::file_search::FileSearchManager,
     input_queue: input_queue::InputQueue,
     server_inputs: Vec<server_inputs::Pending>,
+    unresolved_inputs:
+        std::collections::HashMap<crate::agent_bridge::InputTarget, Vec<server_inputs::Pending>>,
     acknowledging_inputs: std::collections::BTreeSet<String>,
     async_questions: async_questions::Questions,
     /// A `!command` was sent and its turn has not ended.
@@ -223,6 +225,7 @@ impl ChatWidget {
             file_search: Default::default(),
             input_queue: input_queue::InputQueue::default(),
             server_inputs: Vec::new(),
+            unresolved_inputs: Default::default(),
             acknowledging_inputs: Default::default(),
             async_questions: Default::default(),
             user_shell: false,

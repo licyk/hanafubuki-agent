@@ -79,16 +79,27 @@ impl ChatWidget {
 
     pub(crate) fn switch_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
         self.finish_async_questions();
-        let drafts: Vec<_> = self
-            .server_inputs
-            .drain(..)
-            .filter(|p| matches!(p.delivery, Delivery::Unsent | Delivery::Returned))
-            .map(|p| p.message)
-            .chain(self.input_queue.unsent())
-            .collect();
+        let mut drafts = Vec::new();
+        for mut input in self.server_inputs.drain(..) {
+            match input.delivery {
+                Delivery::Unsent | Delivery::Returned => drafts.push(input.message),
+                Delivery::Sending | Delivery::Uncertain | Delivery::Releasing => {
+                    if let Some(owner) = self.bottom_pane.composer.input_target() {
+                        input.delivery = Delivery::Uncertain;
+                        self.unresolved_inputs
+                            .entry(owner.clone())
+                            .or_default()
+                            .push(input);
+                    }
+                }
+                _ => {}
+            }
+        }
+        drafts.extend(self.input_queue.unsent());
         if !drafts.is_empty() {
             self.bottom_pane.restore_draft(UserMessage::join(drafts));
         }
+        self.server_inputs = self.unresolved_inputs.remove(&target).unwrap_or_default();
         self.bottom_pane.composer.switch_input_target(target);
     }
 
@@ -276,7 +287,7 @@ impl ChatWidget {
             )
         });
         if !missing.is_empty() {
-            self.bottom_pane.restore_draft(UserMessage::join(missing));
+            self.unconfirmed_input(UserMessage::join(missing));
         }
         self.acknowledging_inputs
             .retain(|id| rows.iter().any(|r| &r.id == id));
@@ -347,7 +358,7 @@ impl ChatWidget {
                         if self.active_turn == Some(turn) {
                             self.user_shell = shell;
                         }
-                        if !shell {
+                        if !shell && p.delivery != Delivery::Uncertain {
                             self.add_to_history(crate::history_cell::new_user_prompt(&p.message));
                         }
                     }

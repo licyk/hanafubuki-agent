@@ -26,7 +26,7 @@ impl ChatWidget {
         self.welcome =
             crate::welcome::Welcome::new(opened.transcript.is_empty() && opened.older.is_none());
         self.welcome.configure(&self.preferences);
-        if self.bottom_pane.composer.access.notice().is_some() {
+        if self.bottom_pane.composer.access.notice().is_some() || !self.server_inputs.is_empty() {
             self.bottom_pane
                 .composer
                 .set_access(if opened.session_id.is_some() {
@@ -36,11 +36,15 @@ impl ChatWidget {
                 });
         }
         self.input_queue.reset();
-        self.server_inputs.clear();
+
         self.acknowledging_inputs.clear();
         self.reset_async_questions();
         self.user_shell = opened.commands.standalone;
         self.active_turn = opened.running;
+        let uncertain = opened.session_id.and_then(|session| {
+            self.input_queue
+                .reconcile_steering(session, opened.running, opened.consumed)
+        });
         self.restored_commands.clear();
         if let Some(turn) = opened.running {
             let key = (turn.session_id.value(), turn.turn_id.value());
@@ -124,6 +128,9 @@ impl ChatWidget {
         }
         for cell in self.replayed_cells(opened.transcript) {
             self.add_boxed_history(cell);
+        }
+        if let Some(message) = uncertain {
+            self.unconfirmed_input(message);
         }
         if let Some(turn) = opened.running {
             self.on_task_started();
