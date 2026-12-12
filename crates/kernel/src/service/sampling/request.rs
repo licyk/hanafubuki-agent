@@ -315,14 +315,17 @@ impl AgentService {
         let mut reasoning_fallback_used = false;
         let mut tool_fallback_used = false;
         let mut step = step;
+        let mut attempt = 0u32;
         let (mut active_request, mut tool_plan) = (request, tool_plan);
         loop {
             if cancellation.is_cancelled() {
                 return Err(AgentError::Cancelled);
             }
+            attempt = attempt.saturating_add(1);
             match self
                 .run_sampling_request_once(
                     identity,
+                    attempt,
                     model.clone(),
                     active_request.clone(),
                     tool_plan.clone(),
@@ -403,6 +406,7 @@ impl AgentService {
                     // now describes.
                     model.learn_function_tools_only();
                     step = step.saturating_add(1);
+                    attempt = 0;
                     let next = self.prepare_sampling_step(identity).await?;
                     let request = self.begin_sampling(identity, &next, event_sink).await?;
                     self.emit(

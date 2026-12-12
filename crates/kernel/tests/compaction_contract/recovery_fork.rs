@@ -51,6 +51,7 @@ async fn restart_repairs_a_turn_whose_items_were_all_compacted() {
     let store = Arc::new(EphemeralAgentHistoryStore::default());
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: interrupted,
             history_mutations: context
                 .iter()

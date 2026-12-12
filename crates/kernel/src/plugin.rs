@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use hanafubuki_agent_contracts::{
     ApprovalRuleRegistry, ContextRegistry, ContextRendererRegistry, ContinuationHookRegistry,
-    ObserverRegistry, PluginFaults, PromptContributorRegistry, RegistryService,
-    ToolLifecycleHookRegistry, ToolPresenterRegistry, ToolRegistry, ToolSourceRegistry,
-    TurnAdmissionRegistry,
+    MeasurementRegistry, ObserverRegistry, PluginFaults, PromptContributorRegistry,
+    RegistryService, ToolLifecycleHookRegistry, ToolPresenterRegistry, ToolRegistry,
+    ToolSourceRegistry, TurnAdmissionRegistry,
 };
 use kardia_core::{Context, PluginDef, Service};
 
@@ -40,6 +40,7 @@ pub struct AgentKernelRegistries {
     pub tool_presenters: Arc<ToolPresenterRegistry>,
     /// Told what the kernel committed, after the commit is durable.
     pub observers: Arc<ObserverRegistry>,
+    pub measurements: Arc<MeasurementRegistry>,
     /// Where every registry's entries, and plugins' scoped workers, report a
     /// panic in plugin code; the host stops the plugin it names.
     pub faults: Arc<PluginFaults>,
@@ -78,6 +79,7 @@ impl Default for AgentKernelRegistries {
             tool_lifecycle_hooks: Arc::new(ToolLifecycleHookRegistry::with_faults(faults.clone())),
             tool_presenters,
             observers: Arc::new(ObserverRegistry::with_faults(faults.clone())),
+            measurements: Arc::default(),
             faults,
         }
     }
@@ -100,6 +102,7 @@ pub fn kernel_plugin(registries: AgentKernelRegistries) -> PluginDef {
             ctx.provide_arc(registries.tool_lifecycle_hooks)?;
             ctx.provide_arc(registries.tool_presenters)?;
             ctx.provide_arc(registries.observers)?;
+            ctx.provide_arc(registries.measurements)?;
             ctx.provide_arc(registries.faults)?;
             Ok(())
         }
@@ -117,6 +120,7 @@ pub fn kernel_plugin(registries: AgentKernelRegistries) -> PluginDef {
         ToolLifecycleHookRegistry::NAME,
         ToolPresenterRegistry::NAME,
         ObserverRegistry::NAME,
+        MeasurementRegistry::NAME,
         PluginFaults::NAME,
     ])
 }

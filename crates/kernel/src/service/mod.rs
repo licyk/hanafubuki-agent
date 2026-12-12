@@ -314,6 +314,7 @@ mod factory;
 mod image_capability;
 mod interaction;
 mod lifecycle;
+mod measurements;
 mod model_facts;
 mod persistence;
 mod plan_output;

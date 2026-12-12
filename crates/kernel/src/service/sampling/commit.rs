@@ -5,9 +5,7 @@ impl AgentService {
         &self,
         identity: TurnIdentity,
         items: &[ConversationItem],
-        reported_usage: Option<hanafubuki_agent_model_api::ModelUsage>,
-        estimated_input_tokens: u64,
-        estimated_output_tokens: u64,
+        response: measurements::ResponseUsage,
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
         let (staged, event) = {
@@ -17,14 +15,14 @@ impl AgentService {
             let previous = record.rollback_state();
             exact_turn_mut(record, identity)?;
             validate_history_append(record, items, self.inner.limits)?;
-            if let Some(reported) = &reported_usage {
+            if let Some(reported) = &response.reported {
                 record_reported_prompt(record, reported);
             }
             let usage_update = next_model_usage(
                 record,
-                reported_usage,
-                estimated_input_tokens,
-                estimated_output_tokens,
+                response.reported,
+                response.estimated_input,
+                response.estimated_output,
             )?;
             if let Some(usage) = usage_update {
                 let policy = record.settings.budget_policy;
@@ -52,6 +50,10 @@ impl AgentService {
                 }
                 record.runtime.usage = Some(usage);
             }
+            record
+                .conversation
+                .measurements
+                .complete(&response, usage_update);
             let start_index = record.conversation.history.len();
             append_history(record, items);
             let event = record_event(

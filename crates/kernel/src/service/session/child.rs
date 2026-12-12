@@ -332,6 +332,7 @@ fn child_record(
         conversation: SessionConversation {
             history: base.history,
             history_version: 0,
+            measurements: Default::default(),
             pending_history_mutations: Vec::new(),
             next_history_item_id: base.next_history_item_id,
             model_context_boundary: base.model_context_boundary,

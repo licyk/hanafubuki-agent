@@ -8,6 +8,7 @@ fn memory_candidates_require_terminal_synced_available_sessions() {
     let active = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: terminal_runtime(terminal, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: AgentHistoryItem {
@@ -19,6 +20,7 @@ fn memory_candidates_require_terminal_synced_available_sessions() {
         .unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(active, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: AgentHistoryItem {
@@ -67,6 +69,7 @@ fn memory_candidates_are_newest_first_and_page_after_a_candidate() {
         state.turn.as_mut().unwrap().updated_at = updated_at;
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: state,
                 history_mutations: Vec::new(),
             })
@@ -182,6 +185,7 @@ fn memory_evidence_is_rebuilt_from_bounded_physical_jsonl_items() {
     };
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: terminal_runtime(session_id, 0, 5),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem { item: user.clone() },
@@ -199,6 +203,7 @@ fn memory_evidence_is_rebuilt_from_bounded_physical_jsonl_items() {
     }
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: terminal_runtime(session_id, 1, 5),
             history_mutations: vec![
                 AgentHistoryMutation::UpsertItemSnapshot { item: user },
@@ -251,6 +256,7 @@ fn fork_memory_evidence_contains_only_child_local_jsonl_items() {
     parent_item.source_session_id = parent;
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: terminal_runtime(parent, 0, 4),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -274,6 +280,7 @@ fn fork_memory_evidence_contains_only_child_local_jsonl_items() {
             parent,
             AgentHistoryForkPoint::BeforeTurn(AgentTurnId::new(2)),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: vec![AgentHistoryMutation::AppendItem { item: child_item }],
             },
@@ -337,6 +344,7 @@ fn memory_evidence_reads_wake_events_as_a_background_events_output() {
     };
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: terminal_runtime(session_id, 0, 3),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem { item: user },

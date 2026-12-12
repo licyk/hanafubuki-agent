@@ -145,6 +145,7 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
             .or_default()
             .push(Frame {
                 revision: delta.session_revision,
+                measurements: delta.measurements,
                 header: Header::default(),
                 items: start..session.model_context.len(),
             });

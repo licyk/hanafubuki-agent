@@ -150,6 +150,7 @@ impl AgentService {
                 turn: turn.id,
                 step: turn.sampling_step,
                 phase: turn.phase,
+                request: record.conversation.measurements.live(),
             });
         Ok((
             record.lineage.origin == Some(crate::AgentSessionOrigin::Side),

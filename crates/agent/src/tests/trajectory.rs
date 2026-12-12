@@ -118,3 +118,98 @@ async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn measurements_can_be_paused_and_reset_without_disabling_queries() {
+    use crate::trajectory::TrajectoryPageRequest;
+    use hanafubuki_agent_config::{SettingChange, SettingWriteOp, SettingsWrite};
+    use hanafubuki_agent_contracts::RegistryService;
+    let server = FakeServer::start(
+        (0..3)
+            .map(|_| (assistant_events("answer"), Duration::ZERO))
+            .collect(),
+    )
+    .await;
+    let (service, paths) = configured_service("trajectory-setting", &server.base_url);
+    service.start_plugins().await;
+    let registry = service.test_plugin_registries().measurements;
+    let id = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let key = "pluginOptions.trajectory.recordMeasurements";
+    let catalog = service.settings_catalog().await.unwrap();
+    assert_eq!(
+        catalog
+            .sections
+            .iter()
+            .flat_map(|s| &s.values)
+            .filter(|v| v.key == key)
+            .count(),
+        1
+    );
+    let query = TrajectoryPageRequest::latest(id, 100);
+    for (index, op) in [
+        None,
+        Some(SettingWriteOp::Set(json!(false))),
+        Some(SettingWriteOp::Reset),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let recording = index != 1;
+        if let Some(op) = op {
+            service
+                .write_setting_values(SettingsWrite {
+                    changes: vec![SettingChange {
+                        key: key.into(),
+                        op,
+                    }],
+                })
+                .await
+                .unwrap();
+        }
+        tokio::time::timeout(TEST_WAIT, async {
+            loop {
+                if service
+                    .trajectory_page(query.clone())
+                    .await
+                    .is_ok_and(|p| p.recording == recording)
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            registry.registry().snapshot().entries().len(),
+            usize::from(recording)
+        );
+        service
+            .start_turn(id, format!("Turn {index}").into())
+            .await
+            .unwrap();
+        let page = service.trajectory_page(query.clone()).await.unwrap();
+        let samples = page
+            .rows
+            .iter()
+            .filter_map(|r| r.request.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(samples.len(), index + 1);
+        assert_eq!(samples.last().unwrap().composition.is_some(), recording);
+        assert!(samples[0].composition.is_some());
+    }
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    assert!(service
+        .shutdown_plugins(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .await
+        .is_empty());
+    assert!(!registry.subscribed());
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

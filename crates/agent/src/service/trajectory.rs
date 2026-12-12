@@ -105,25 +105,44 @@ impl Reader {
             ordinal: record.ordinal,
             position,
         };
-        if let Some(sample) = record.header.response {
+        let mut samples: Vec<_> = record
+            .measurements
+            .into_iter()
+            .map(|m| match m {
+                crate::trajectory::Measurement::Request(sample) => sample,
+            })
+            .collect();
+        if let Some(legacy) = record.header.response {
+            if !samples.iter().any(|r| {
+                r.turn == legacy.turn
+                    && r.step == legacy.step
+                    && matches!(r.status, Some(RowStatus::Completed | RowStatus::Incomplete))
+            }) {
+                samples.push(Box::new(legacy));
+            }
+        }
+        let item_offset = samples.len();
+        for (position, sample) in samples.into_iter().enumerate() {
             let mut row = TrajectoryRow::new(
-                key(0),
+                key(position),
                 Some(sample.turn),
                 RowKind::Request,
                 format!("Step {}", sample.step),
             );
             row.step = Some(sample.step);
-            row.status = Some(RowStatus::Completed);
-            row.request = Some(Box::new(sample));
+            row.status = sample.status.or(Some(RowStatus::Completed));
+            row.started_ms = sample.started_ms;
+            row.elapsed_ms = sample.elapsed_ms;
+            row.request = Some(sample);
             entries.push(Fact {
                 row,
                 input: String::new(),
                 output: String::new(),
             });
         }
-        let last = record.items.len() + 1;
+        let last = record.items.len() + item_offset;
         for (i, item) in record.items.into_iter().enumerate() {
-            let key = key(i + 1);
+            let key = key(i + item_offset);
             if let Some(mut entry) = self.present(item, key, selected == Some(key)) {
                 if matches!(
                     entry.row.kind,

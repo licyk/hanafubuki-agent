@@ -10,7 +10,17 @@ use serde::{Deserialize, Serialize};
 pub struct RequestUsage {
     pub input: u64,
     pub output: u64,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cache_read: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cache_write: Option<u64>,
 }
 
@@ -21,17 +31,88 @@ pub struct RequestSample {
     pub generation: AgentGeneration,
     pub step: u32,
     /// Older records identify a response, not its attempt number.
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub attempt: Option<u32>,
     pub provider: String,
     pub model: String,
     pub window: AgentContextWindowId,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub capacity: Option<u64>,
     pub bytes_per_token_millis: u32,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub reported: Option<RequestUsage>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub estimated_input: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub estimated_output: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cumulative_input: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cumulative_output: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub status: Option<super::RowStatus>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub started_ms: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub elapsed_ms: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub first_output_ms: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_output_ms: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub composition: Option<crate::AgentContextComposition>,
 }
 
 impl RequestSample {
@@ -57,6 +138,12 @@ impl RequestSample {
             estimated_output: None,
             cumulative_input: None,
             cumulative_output: None,
+            status: None,
+            started_ms: None,
+            elapsed_ms: None,
+            first_output_ms: None,
+            last_output_ms: None,
+            composition: None,
         }
     }
 

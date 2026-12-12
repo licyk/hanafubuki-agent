@@ -73,17 +73,36 @@ impl AgentService {
     /// provider reports of it comes with its response.
     pub(super) async fn capture_sent_request(
         &self,
-        session_id: AgentSessionId,
+        identity: TurnIdentity,
+        attempt: u32,
         composition: AgentContextComposition,
-    ) -> Result<(), AgentError> {
-        let cell = self.session(session_id)?;
+    ) -> Result<Option<measurements::OutputClock>, AgentError> {
+        let cell = self.session(identity.session_id)?;
         let mut record = cell.lock_after_persistence().await?;
+        let captured_at_ms = now_millis_u64();
+        let recording = self.inner.registries.measurements.subscribed();
+        if recording {
+            let step = exact_turn_identity(&record, identity)?.sampling_step;
+            let mut sample = crate::trajectory::RequestSample::new(
+                identity.turn_id,
+                identity.generation,
+                step,
+                &record.settings.config,
+                record.runtime.context_window.window_id,
+            );
+            sample.attempt = Some(attempt);
+            sample.started_ms = Some(captured_at_ms);
+            sample.status = Some(crate::trajectory::RowStatus::Running);
+            sample.estimated_input = Some(composition.total_tokens);
+            sample.composition = Some(composition.clone());
+            record.conversation.measurements.start(sample);
+        }
         record.runtime.sent_request = Some(Arc::new(AgentSentRequest {
             composition,
-            captured_at_ms: now_millis_u64(),
+            captured_at_ms,
             reported: None,
         }));
-        Ok(())
+        Ok(recording.then(measurements::OutputClock::start))
     }
 }
 

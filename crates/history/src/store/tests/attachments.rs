@@ -15,6 +15,7 @@ fn attachment_blob_is_published_before_reference_use_and_deleted_with_session() 
     let session_id = AgentSessionId::new(1);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 1),
             history_mutations: Vec::new(),
         })
@@ -49,6 +50,7 @@ fn attachment_blob_is_published_before_reference_use_and_deleted_with_session() 
     };
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: referenced_item,
@@ -86,6 +88,7 @@ fn a_queued_attachment_load_answers_each_attachment_in_order() {
     let session_id = AgentSessionId::new(1);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 1),
             history_mutations: Vec::new(),
         })
@@ -137,6 +140,7 @@ fn an_export_is_replaced_by_name_and_deleted_with_its_session() {
     let session_id = AgentSessionId::new(1);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 1),
             history_mutations: Vec::new(),
         })
@@ -176,6 +180,7 @@ fn a_content_store_is_read_back_set_aside_when_unreadable_and_deleted_with_its_s
     let session_id = AgentSessionId::new(1);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 1),
             history_mutations: Vec::new(),
         })

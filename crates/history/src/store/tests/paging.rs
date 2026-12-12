@@ -6,6 +6,7 @@ fn a_fork_cuts_between_records_even_when_their_session_revisions_match() {
     let parent = store.allocate_session_id().unwrap();
     let child = store.allocate_session_id().unwrap();
     let commit = |session, id, text| AgentConversationCommit {
+        measurements: Vec::new(),
         runtime: runtime(session, 1, id + 1),
         history_mutations: vec![AgentHistoryMutation::AppendItem {
             item: item(id, 0, text),
@@ -115,6 +116,7 @@ fn only_sessions_with_turns_are_counted_before_paging_and_the_cursor_keeps_that_
         };
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: state,
                 history_mutations: vec![],
             })
@@ -172,6 +174,7 @@ fn the_session_list_is_the_working_directorys_or_every_workspace() {
         state.cwd = Some(cwd.to_string());
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: state,
                 history_mutations: vec![AgentHistoryMutation::AppendItem {
                     item: item(1, 0, text),
@@ -210,6 +213,7 @@ fn cursors_are_bound_to_the_item_or_turn_scope_that_created_them() {
     second.turn_id = Some(AgentTurnId::new(2));
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 3),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -265,6 +269,7 @@ fn bounded_pages_have_no_gaps_and_keep_the_original_revision_anchor() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 6),
             history_mutations: (1..=5)
                 .map(|id| AgentHistoryMutation::AppendItem {
@@ -292,6 +297,7 @@ fn bounded_pages_have_no_gaps_and_keep_the_original_revision_anchor() {
     );
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 7),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(6, 0, "late"),
@@ -338,6 +344,7 @@ fn scale_pages_remain_bounded_at_ten_thousand_sessions_and_one_million_items() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "fixture"),

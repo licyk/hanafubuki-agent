@@ -27,6 +27,7 @@ fn create(
     state.parent_session_id = parent;
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: state,
             history_mutations: items
                 .into_iter()

@@ -215,10 +215,12 @@ macro_rules! builtin_rows {
                 AgentPluginDescriptor::new(
                     "trajectory",
                     "Inspect requests, context usage, tools and compactions"
-                ),
-                AgentPluginRow::unconfigured(
+                )
+                .with_options(super::descriptors::trajectory_option_schema()),
+                AgentPluginRow::from_settings(
                     Capability,
-                    hanafubuki_agent_plugin_trajectory::trajectory_plugin($inputs.trajectory)
+                    hanafubuki_agent_plugin_trajectory::trajectory_plugin($inputs.trajectory),
+                    |settings| settings.options_value("trajectory"),
                 )
             ),
             $project!(

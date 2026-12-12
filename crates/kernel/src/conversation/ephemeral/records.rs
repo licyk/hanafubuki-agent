@@ -6,6 +6,7 @@ use crate::trajectory::{
 
 pub(super) struct Frame {
     pub(super) revision: AgentRevision,
+    pub(super) measurements: Vec<crate::trajectory::Measurement>,
     pub(super) header: Header,
     pub(super) items: std::ops::Range<usize>,
 }
@@ -18,6 +19,7 @@ impl Frame {
     ) -> Self {
         Self {
             revision: commit.runtime.revision,
+            measurements: commit.measurements.clone(),
             header: previous.observe(&commit.runtime, &commit.history_mutations),
             items: first..first,
         }
@@ -55,6 +57,7 @@ impl EphemeralAgentHistoryStore {
                     source,
                     ordinal,
                     header: frame.header.clone(),
+                    measurements: frame.measurements.clone(),
                     items: session.model_context[frame.items.clone()].to_vec(),
                 });
             }

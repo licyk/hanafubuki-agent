@@ -8,6 +8,7 @@ fn persisted_title_is_the_searchable_projection_authority() {
     titled.title = Some(hanafubuki_agent_kernel::AgentSessionTitle::user("迁移实例日志").unwrap());
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: titled,
             history_mutations: Vec::new(),
         })
@@ -35,6 +36,7 @@ fn jsonl_is_canonical_and_upserts_keep_a_stable_item_identity() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "first"),
@@ -45,6 +47,7 @@ fn jsonl_is_canonical_and_upserts_keep_a_stable_item_identity() {
     settled.timing.turn_working_millis = Some(1_234);
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 2),
             history_mutations: vec![AgentHistoryMutation::UpsertItemSnapshot {
                 item: settled.clone(),
@@ -80,6 +83,7 @@ fn deltas_advance_transcript_head_without_rewriting_the_runtime_checkpoint() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 2, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "checkpoint"),
@@ -88,6 +92,7 @@ fn deltas_advance_transcript_head_without_rewriting_the_runtime_checkpoint() {
         .unwrap();
     store
         .append_delta(AgentConversationDelta {
+            measurements: Vec::new(),
             session_id,
             session_revision: AgentRevision::new(4),
             session_updated_at: 1_800_000_000_001,
@@ -192,6 +197,7 @@ fn an_incomplete_tail_is_truncated_before_the_next_append() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "complete"),
@@ -210,6 +216,7 @@ fn an_incomplete_tail_is_truncated_before_the_next_append() {
 
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 3),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(2, 0, "after repair"),
@@ -231,6 +238,7 @@ fn deleting_sqlite_rebuilds_the_projection_from_jsonl() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "rebuild me"),
@@ -281,6 +289,7 @@ fn reopening_an_incomplete_index_discovers_the_remaining_rollouts_once() {
         message.source_session_id = id;
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: runtime(id, 0, 2),
                 history_mutations: vec![AgentHistoryMutation::AppendItem { item: message }],
             })
@@ -327,6 +336,7 @@ fn canonical_tool_output_truncation_survives_compaction_fork_and_sqlite_rebuild(
     let canonical = truncated_tool_output(parent, 1, 0);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: canonical.clone(),
@@ -369,6 +379,7 @@ fn canonical_tool_output_truncation_survives_compaction_fork_and_sqlite_rebuild(
     };
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: compacted,
             history_mutations: vec![AgentHistoryMutation::SetModelContextBoundary {
                 boundary: AgentModelContextBoundary::Compacted {
@@ -410,6 +421,7 @@ fn canonical_tool_output_truncation_survives_compaction_fork_and_sqlite_rebuild(
             parent,
             AgentRevision::new(1),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: Vec::new(),
             },
@@ -483,6 +495,7 @@ fn memory_contribution_modes_rebuild_from_canonical_jsonl() {
         };
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: state,
                 history_mutations: Vec::new(),
             })
@@ -516,6 +529,7 @@ fn incompatible_sqlite_schema_is_discarded_and_rebuilt_from_jsonl() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "survives index reset"),
@@ -554,6 +568,7 @@ fn a_schema_4_index_is_rebuilt_with_the_parent_column() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "kept"),
@@ -604,6 +619,7 @@ fn a_corrupt_rollout_does_not_block_rebuilding_other_sessions() {
     for (session_id, text) in [(corrupt, "corrupt"), (healthy, "healthy")] {
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: runtime(session_id, 0, 2),
                 history_mutations: vec![AgentHistoryMutation::AppendItem {
                     item: item(1, 0, text),
@@ -672,6 +688,7 @@ fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
     };
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session, 0, 3),
             history_mutations: vec![turn_start(1, 1), answer]
                 .into_iter()
@@ -685,6 +702,7 @@ fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
     let expected = turn.completion_timing();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: done,
             history_mutations: Vec::new(),
         })
@@ -724,6 +742,7 @@ fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
     after.turn.as_mut().unwrap().final_answer_message_id = Some(id);
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: after,
             history_mutations: vec![AgentHistoryMutation::AppendItem { item: old_manual }],
         })
@@ -742,4 +761,44 @@ fn a_checkpoint_only_final_answer_is_recovered_on_its_page_after_completion() {
         ConversationItem::CompactionSummary { .. }
     ));
     assert_eq!(page.items[0].turn_id, None);
+}
+
+#[test]
+fn malformed_measurements_do_not_invalidate_history_or_neighboring_observations() {
+    use crate::store::{jsonl, AGENT_HISTORY_FORMAT_VERSION};
+    use hanafubuki_agent_kernel::trajectory::Measurement;
+    let valid = serde_json::json!({
+        "kind": "request", "value": {
+            "turn": 1, "generation": 1, "step": 3, "attempt": 2,
+            "provider": "fixture", "model": "test", "window": hanafubuki_agent_kernel::AgentContextWindowId::new(),
+            "bytesPerTokenMillis": 4000, "estimatedInput": 905,
+            "composition": false, "elapsedMs": "unusable", "extra": null
+        }
+    });
+    let mut record = serde_json::json!({
+        "formatVersion": AGENT_HISTORY_FORMAT_VERSION, "sessionId": 1, "ordinal": 0,
+        "recordedAt": 0, "sessionRevision": 0, "sessionUpdatedAt": 0, "commitId": "test",
+        "payload": {"historyMutations": [], "measurements": [
+            null, valid, {"kind":"future"}, {"kind":"request","value":{}}
+        ]}
+    });
+    let decode = |value: &serde_json::Value| {
+        jsonl::decode_record(&serde_json::to_vec(value).unwrap())
+            .unwrap()
+            .payload
+    };
+    let payload = decode(&record);
+    let [Measurement::Request(sample)] = &payload.measurements[..] else {
+        panic!("{payload:?}")
+    };
+    assert_eq!(sample.estimated_input, Some(905));
+    assert_eq!(sample.elapsed_ms, None);
+    assert!(sample.composition.is_none());
+    record["payload"]["measurements"] = serde_json::json!("bad");
+    let payload = decode(&record);
+    assert!(payload.measurements.is_empty());
+    assert!(serde_json::to_value(payload)
+        .unwrap()
+        .get("measurements")
+        .is_none());
 }

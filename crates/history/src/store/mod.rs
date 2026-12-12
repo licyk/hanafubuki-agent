@@ -156,6 +156,7 @@ impl PendingHistoryCommit {
             session_updated_at: commit.runtime.updated_at,
             payload: AgentHistoryRecordPayload {
                 runtime_checkpoint: Some(commit.runtime),
+                measurements: commit.measurements,
                 history_mutations: commit.history_mutations,
             },
         }
@@ -168,6 +169,7 @@ impl PendingHistoryCommit {
             session_updated_at: delta.session_updated_at,
             payload: AgentHistoryRecordPayload {
                 runtime_checkpoint: None,
+                measurements: delta.measurements,
                 history_mutations: delta.history_mutations,
             },
         }

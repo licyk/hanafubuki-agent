@@ -326,6 +326,7 @@ fn idle_session(
     };
     store
         .create_session(hanafubuki_agent_kernel::AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: Vec::new(),
         })

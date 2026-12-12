@@ -6,6 +6,7 @@ fn compaction_boundary_changes_model_context_without_removing_display_history() 
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 3),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -58,6 +59,7 @@ fn compaction_boundary_changes_model_context_without_removing_display_history() 
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: compacted.clone(),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -134,6 +136,7 @@ fn a_compacted_segment_is_the_whole_model_context_of_its_forks() {
     let parent = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 5),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -147,6 +150,7 @@ fn a_compacted_segment_is_the_whole_model_context_of_its_forks() {
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 1, 5),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -166,6 +170,7 @@ fn a_compacted_segment_is_the_whole_model_context_of_its_forks() {
             parent,
             AgentHistoryForkPoint::BeforeTurn(AgentTurnId::new(2)),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: Vec::new(),
             },
@@ -211,6 +216,7 @@ fn a_compacted_segment_is_the_whole_model_context_of_its_forks() {
     let boundary = compacted.model_context_boundary.clone();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: compacted,
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -242,6 +248,7 @@ fn a_fork_of_a_compacted_parent_inherits_its_window_not_its_transcript() {
     let parent = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 3),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -298,6 +305,7 @@ fn a_fork_of_a_compacted_parent_inherits_its_window_not_its_transcript() {
     next_turn.next_history_item_id = 8;
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: compacted,
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -309,6 +317,7 @@ fn a_fork_of_a_compacted_parent_inherits_its_window_not_its_transcript() {
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: next_turn,
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -328,6 +337,7 @@ fn a_fork_of_a_compacted_parent_inherits_its_window_not_its_transcript() {
             parent,
             AgentHistoryForkPoint::BeforeTurn(AgentTurnId::new(2)),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: Vec::new(),
             },
@@ -355,6 +365,7 @@ fn retention_is_disabled_by_default_and_never_selects_a_referenced_parent() {
     let parent = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: turn_start(1, 1),
@@ -363,6 +374,7 @@ fn retention_is_disabled_by_default_and_never_selects_a_referenced_parent() {
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 1, 3),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: turn_start(2, 2),
@@ -377,6 +389,7 @@ fn retention_is_disabled_by_default_and_never_selects_a_referenced_parent() {
             parent,
             AgentHistoryForkPoint::BeforeTurn(AgentTurnId::new(2)),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: Vec::new(),
             },

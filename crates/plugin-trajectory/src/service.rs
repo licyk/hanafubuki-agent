@@ -1,4 +1,4 @@
-use hanafubuki_agent_contracts::BlockingService;
+use hanafubuki_agent_contracts::{BlockingService, MeasurementRegistry, Register};
 use hanafubuki_agent_session_types::trajectory::{
     DetailSection, LiveTurn, RowKind, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryKey,
     TrajectoryPage, TrajectoryPageRequest, TrajectoryRow,
@@ -7,6 +7,7 @@ use hanafubuki_agent_session_types::{AgentError, AgentRevision};
 use kardia_core::{Context, Inject, PluginDef, Service};
 use std::sync::Arc;
 
+pub const DEFAULT_RECORD_MEASUREMENTS: bool = true;
 pub const TRAJECTORY_PLUGIN: &str = "trajectory";
 
 /// The host owns visibility and presentation. This port cannot change a
@@ -36,34 +37,51 @@ pub struct Fact {
 }
 
 pub fn trajectory_plugin(reader: Arc<dyn TrajectoryReadPort>) -> PluginDef {
-    PluginDef::new(move |ctx: Context, _| {
+    PluginDef::new(move |ctx: Context, options: serde_json::Value| {
         let reader = reader.clone();
         async move {
+            let recording = options
+                .get("recordMeasurements")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(DEFAULT_RECORD_MEASUREMENTS);
+            if recording {
+                ctx.get::<MeasurementRegistry>()?.register(())?;
+            }
             let blocking = ctx.get::<BlockingService>()?.arc().clone();
             ctx.provide_arc_as(
                 TRAJECTORY_PLUGIN,
-                Arc::new(TrajectoryService { reader, blocking }),
+                Arc::new(TrajectoryService {
+                    reader,
+                    blocking,
+                    recording,
+                }),
             )?;
             Ok(())
         }
     })
     .name(TRAJECTORY_PLUGIN)
     .provides([TRAJECTORY_PLUGIN])
-    .inject(Inject::new().with(BlockingService::NAME))
+    .inject(
+        Inject::new()
+            .with(BlockingService::NAME)
+            .with(MeasurementRegistry::NAME),
+    )
 }
 
 pub struct TrajectoryService {
     reader: Arc<dyn TrajectoryReadPort>,
     blocking: Arc<BlockingService>,
+    recording: bool,
 }
 
 impl TrajectoryService {
     pub async fn page(&self, request: TrajectoryPageRequest) -> Result<TrajectoryPage, AgentError> {
         let reader = self.reader.clone();
+        let recording = self.recording;
         self.blocking
             .run("trajectory page", move || {
                 let facts = reader.read(&request, None)?;
-                Ok(project(facts, request.search.as_deref()))
+                Ok(project(facts, request.search.as_deref(), recording))
             })
             .await
             .map_err(|e| AgentError::Internal(e.to_string()))?
@@ -117,7 +135,7 @@ impl TrajectoryService {
     }
 }
 
-fn project(facts: Facts, search: Option<&str>) -> TrajectoryPage {
+fn project(facts: Facts, search: Option<&str>, recording: bool) -> TrajectoryPage {
     let needle = search
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -169,7 +187,7 @@ fn project(facts: Facts, search: Option<&str>) -> TrajectoryPage {
         older_cursor: facts.older,
         newer_cursor: facts.newer,
         live: facts.live,
-        recording: false,
+        recording,
         items_only: facts.items_only,
         rows,
         matches,

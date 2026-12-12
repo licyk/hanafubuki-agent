@@ -15,6 +15,7 @@ pub(super) fn create_with_text(
     first.source_session_id = session_id;
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem { item: first }],
         })
@@ -47,6 +48,7 @@ fn commit_image(
     };
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 3),
             history_mutations: vec![AgentHistoryMutation::AppendItem { item: referencing }],
         })
@@ -247,6 +249,7 @@ fn the_startup_sweep_keeps_archived_images_and_running_sweeps_see_new_commits() 
     archived.lifecycle = AgentSessionLifecycle::Archived;
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: archived,
             history_mutations: Vec::new(),
         })
@@ -378,6 +381,7 @@ fn an_ordinal_violation_still_rejects_its_session_on_every_start() {
     create_with_text(&store, broken, "broken");
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(broken, 1, 2),
             history_mutations: Vec::new(),
         })
@@ -432,6 +436,7 @@ fn a_session_with_two_lifecycle_copies_is_quarantined_with_both_kept() {
     archived.lifecycle = AgentSessionLifecycle::Archived;
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: archived,
             history_mutations: Vec::new(),
         })
@@ -524,6 +529,7 @@ fn a_parent_blob_a_quarantined_fork_child_references_is_never_swept() {
             parent,
             AgentRevision::new(0),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: vec![AgentHistoryMutation::AppendItem { item: resent }],
             },
@@ -694,6 +700,7 @@ fn a_session_whose_append_lagged_is_served_again_once_its_writer_catches_up() {
     // The append is durable; only its projection failed.
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 1, 2),
             history_mutations: Vec::new(),
         })
@@ -726,6 +733,7 @@ fn a_session_refused_at_open_stays_refused_when_its_writer_appends_and_stops() {
     assert_eq!(refused(&reopened).len(), 1);
     reopened
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(broken, 2, 3),
             history_mutations: Vec::new(),
         })

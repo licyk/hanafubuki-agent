@@ -470,6 +470,7 @@ pub(super) fn conversation_commit(
             created_at: record.created_at,
             updated_at: record.status.updated_at,
         },
+        measurements: std::mem::take(&mut record.conversation.measurements.pending),
         history_mutations: std::mem::take(&mut record.conversation.pending_history_mutations),
     };
     record.status.persisting_revision = Some(record.status.revision);
@@ -485,6 +486,7 @@ pub(super) fn conversation_delta(
         session_id,
         session_revision: AgentRevision::new(record.status.revision),
         session_updated_at: record.status.updated_at,
+        measurements: std::mem::take(&mut record.conversation.measurements.pending),
         history_mutations: std::mem::take(&mut record.conversation.pending_history_mutations),
     };
     record.status.persisting_revision = Some(record.status.revision);

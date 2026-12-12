@@ -45,6 +45,7 @@ async fn startup_repairs_an_unmatched_tool_call_in_an_already_failed_turn() {
     };
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: vec![AgentHistoryMutation::AppendItem { item: call }],
         })

@@ -72,6 +72,7 @@ impl AgentService {
             conversation: SessionConversation {
                 history,
                 history_version: 0,
+                measurements: Default::default(),
                 pending_history_mutations: Vec::new(),
                 next_history_item_id: source.conversation.next_history_item_id,
                 model_context_boundary: AgentModelContextBoundary::Full,
@@ -156,6 +157,7 @@ impl AgentService {
             conversation: SessionConversation {
                 history: source.conversation.history.clone(),
                 history_version: source.conversation.history_version,
+                measurements: Default::default(),
                 pending_history_mutations: Vec::new(),
                 next_history_item_id: source.conversation.next_history_item_id,
                 model_context_boundary: source.conversation.model_context_boundary.clone(),

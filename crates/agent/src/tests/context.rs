@@ -106,6 +106,15 @@ async fn the_context_is_the_next_request_then_the_one_sent_with_what_the_provide
     assert_eq!(sent.composition.tools, next.tools);
     assert_adds_up(&sent.composition);
 
+    let query = crate::trajectory::TrajectoryPageRequest::latest(session.id, 50);
+    let pending = service.trajectory_page(query.clone()).await.unwrap();
+    assert!(pending.recording);
+    let active = pending.live.unwrap().request.unwrap();
+    assert_eq!(active.composition.as_ref(), Some(&sent.composition));
+    assert_eq!(active.started_ms, Some(sent.captured_at_ms));
+    assert_eq!(active.reported, None);
+    assert!(pending.rows.iter().all(|row| row.request.is_none()));
+
     server.hold.notify_one();
     turn.await.unwrap();
     let after = service.session_context(session.id).await.unwrap();
@@ -124,6 +133,27 @@ async fn the_context_is_the_next_request_then_the_one_sent_with_what_the_provide
     let usage = after.usage.unwrap();
     assert_eq!(usage.cumulative_cache_read_tokens, 900);
     assert_eq!(usage.cache_reporting_responses, 1);
+    let page = service.trajectory_page(query).await.unwrap();
+    assert!(page.live.is_none());
+    let samples: Vec<_> = page
+        .rows
+        .iter()
+        .filter_map(|r| r.request.as_deref())
+        .collect();
+    assert_eq!(samples.len(), 1);
+    let sample = samples[0];
+    assert_eq!(sample.composition, active.composition);
+    assert_eq!(sample.attempt, Some(1));
+    assert_eq!(sample.input(), Some(1200));
+    assert_eq!(sample.reported.unwrap().cache_read, Some(900));
+    assert_eq!(sample.estimated_input, Some(sent.composition.total_tokens));
+    assert!(sample.elapsed_ms.is_some());
+    assert!(sample.first_output_ms.is_some());
+    assert!(
+        sample.first_output_ms <= sample.last_output_ms
+            && sample.last_output_ms <= sample.elapsed_ms
+    );
+    assert_eq!(server.requests().len(), 1);
 
     let service = Arc::into_inner(service).unwrap();
     assert_eq!(

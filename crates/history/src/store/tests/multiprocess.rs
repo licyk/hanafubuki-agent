@@ -21,6 +21,7 @@ fn child_opens_shared_history() {
     assert_ne!(id, owned);
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(id, 0, 1),
             history_mutations: vec![],
         })
@@ -47,6 +48,7 @@ fn processes_share_history_without_recovering_or_writing_each_others_sessions() 
     let id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(id, 0, 1),
             history_mutations: vec![],
         })
@@ -72,6 +74,7 @@ fn processes_share_history_without_recovering_or_writing_each_others_sessions() 
     assert!(output.status.success(), "{output:?}");
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(id, 1, 1),
             history_mutations: vec![],
         })

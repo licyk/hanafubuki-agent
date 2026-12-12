@@ -11,6 +11,7 @@ use super::*;
 
 fn checkpoint(session_id: AgentSessionId, revision: u64) -> AgentConversationCommit {
     AgentConversationCommit {
+        measurements: Vec::new(),
         runtime: runtime(session_id, revision, 1),
         history_mutations: Vec::new(),
     }

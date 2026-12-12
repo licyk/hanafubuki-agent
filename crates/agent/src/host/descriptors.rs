@@ -49,6 +49,16 @@ pub fn agent_plugin_descriptors() -> Vec<AgentPluginDescriptor> {
     super::manifest::builtin_descriptors()
 }
 
+pub(super) fn trajectory_option_schema() -> PluginOptionSchema {
+    PluginOptionSchema {
+        options: vec![SettingSpec {
+            summary: "Save timing and context measurements with future session history. Existing history stays available.".into(),
+            default: Some(SettingValue::Boolean(hanafubuki_agent_plugin_trajectory::DEFAULT_RECORD_MEASUREMENTS)),
+            ..SettingSpec::new("recordMeasurements", "Record trajectory measurements", SettingKind::Boolean)
+        }]
+    }
+}
+
 /// The `execution` row's options. Built here, since the plugin's crate
 /// may not depend on the one that defines the schema, from the bounds and
 /// default the plugin decodes with.

@@ -32,6 +32,7 @@ fn parent_with_fork(
             parent,
             AgentRevision::new(0),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: vec![AgentHistoryMutation::AppendItem { item: resent }],
             },
@@ -118,6 +119,7 @@ fn a_parent_a_fork_child_refused_at_open_needs_is_not_deleted() {
     let (parent, child, shared) = parent_with_fork(&store);
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: {
                 let mut later = runtime(child, 1, 3);
                 later.forked_from_session_id = Some(parent);

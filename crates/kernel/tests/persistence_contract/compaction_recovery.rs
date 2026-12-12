@@ -94,6 +94,7 @@ fn startup_marks_inflight_compaction_failed_without_replacing_display_history() 
         .collect::<Vec<_>>();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: original
                 .iter()
@@ -216,6 +217,7 @@ fn completed_compaction_with_backfilled_prefill_tokens_reloads() {
         .unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: vec![],
         })

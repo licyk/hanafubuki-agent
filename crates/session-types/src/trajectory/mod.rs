@@ -1,5 +1,8 @@
 //! Read-only session analysis. Pages contain labels and measurements. A
 //! selected row is read again under the same history boundary for its text.
+mod measurement;
+pub(crate) use measurement::decode_measurements;
+pub use measurement::Measurement;
 pub mod records;
 mod request;
 use crate::{
@@ -88,12 +91,13 @@ pub struct TrajectoryPage {
     pub live: Option<LiveTurn>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveTurn {
     pub turn: AgentTurnId,
     pub step: u32,
     pub phase: AgentTurnPhase,
+    pub request: Option<Box<RequestSample>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

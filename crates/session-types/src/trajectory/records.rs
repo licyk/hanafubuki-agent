@@ -20,6 +20,7 @@ pub struct Record {
     pub source: AgentSessionId,
     pub ordinal: u64,
     pub header: Header,
+    pub measurements: Vec<super::Measurement>,
     pub items: Vec<AgentHistoryItem>,
 }
 

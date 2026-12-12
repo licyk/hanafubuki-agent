@@ -127,6 +127,7 @@ impl AgentService {
             conversation: SessionConversation {
                 history: Arc::new(Vec::new()),
                 history_version: 0,
+                measurements: Default::default(),
                 pending_history_mutations: Vec::new(),
                 next_history_item_id: 1,
                 model_context_boundary: AgentModelContextBoundary::Full,

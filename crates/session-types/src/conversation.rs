@@ -308,12 +308,19 @@ pub enum AgentHistoryForkPoint {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentConversationCommit {
+    #[serde(
+        default,
+        deserialize_with = "crate::trajectory::decode_measurements",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub measurements: Vec<crate::trajectory::Measurement>,
     pub runtime: PersistedAgentRuntimeState,
     pub history_mutations: Vec<AgentHistoryMutation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentConversationDelta {
+    pub measurements: Vec<crate::trajectory::Measurement>,
     pub session_id: AgentSessionId,
     pub session_revision: AgentRevision,
     pub session_updated_at: u128,
@@ -323,6 +330,12 @@ pub struct AgentConversationDelta {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHistoryRecordPayload {
+    #[serde(
+        default,
+        deserialize_with = "crate::trajectory::decode_measurements",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub measurements: Vec<crate::trajectory::Measurement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_checkpoint: Option<PersistedAgentRuntimeState>,
     pub history_mutations: Vec<AgentHistoryMutation>,

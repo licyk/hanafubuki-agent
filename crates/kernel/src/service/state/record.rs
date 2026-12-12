@@ -154,6 +154,7 @@ pub(in crate::service) struct SessionStatus {
 pub(in crate::service) struct SessionConversation {
     pub(in crate::service) history: Arc<Vec<Arc<AgentHistoryItem>>>,
     pub(in crate::service) history_version: u64,
+    pub(in crate::service) measurements: crate::service::measurements::Measurements,
     pub(in crate::service) pending_history_mutations: Vec<AgentHistoryMutation>,
     pub(in crate::service) next_history_item_id: u64,
     pub(in crate::service) model_context_boundary: AgentModelContextBoundary,

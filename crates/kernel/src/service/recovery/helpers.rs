@@ -136,6 +136,7 @@ impl AgentService {
             conversation: SessionConversation {
                 history: Arc::new(model_context.into_iter().map(Arc::new).collect()),
                 history_version: runtime.revision.value(),
+                measurements: Default::default(),
                 pending_history_mutations: Vec::new(),
                 next_history_item_id: runtime.next_history_item_id,
                 model_context_boundary: runtime.model_context_boundary,

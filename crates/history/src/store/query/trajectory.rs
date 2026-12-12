@@ -156,6 +156,7 @@ impl FileAgentHistoryStore {
                 source,
                 ordinal,
                 header,
+                measurements: payload.measurements,
                 items,
             });
         }

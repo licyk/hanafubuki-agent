@@ -508,6 +508,7 @@ async fn shutdown_leaves_no_registration_in_any_kernel_registry() {
     assert!(!registries.context.registry().snapshot().is_empty());
     assert!(!registries.approval_rules.registry().snapshot().is_empty());
     assert!(!registries.observers.registry().snapshot().is_empty());
+    assert!(registries.measurements.subscribed());
 
     let diagnostics = service
         .shutdown_plugins(Instant::now() + Duration::from_secs(7))
@@ -524,6 +525,7 @@ async fn shutdown_leaves_no_registration_in_any_kernel_registry() {
         .snapshot()
         .is_empty());
     assert!(registries.observers.registry().snapshot().is_empty());
+    assert!(registries.measurements.registry().snapshot().is_empty());
     assert!(service
         .plugin_status()
         .iter()

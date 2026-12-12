@@ -301,6 +301,7 @@ fn startup_aborts_unfinished_review_and_pairs_committed_tool_call_without_replay
         .collect::<Vec<_>>();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: items
                 .into_iter()
@@ -400,6 +401,7 @@ fn store_with_corrupted_session(
     corrupt(&mut runtime);
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: Vec::new(),
         })
@@ -738,6 +740,7 @@ fn a_session_persisting_more_activities_than_are_retained_still_recovers() {
         .collect();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: Vec::new(),
         })
@@ -796,6 +799,7 @@ async fn a_model_turn_without_its_final_reference_still_fails_recovery() {
     .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: vec![AgentHistoryMutation::AppendItem { item: auxiliary }],
         })

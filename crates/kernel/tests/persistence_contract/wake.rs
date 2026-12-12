@@ -156,6 +156,7 @@ fn an_event_that_does_not_decode_is_dropped_and_the_session_recovers() {
     assert_eq!(runtime.wake_queue.len(), 1);
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime,
             history_mutations: Vec::new(),
         })

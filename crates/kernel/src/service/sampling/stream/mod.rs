@@ -45,6 +45,7 @@ impl AgentService {
     pub(super) async fn run_sampling_request_once(
         &self,
         identity: TurnIdentity,
+        attempt: u32,
         model: Arc<dyn ModelSession>,
         request: ModelRequest,
         tool_plan: AgentToolPlan,
@@ -67,7 +68,8 @@ impl AgentService {
             .bytes_per_token();
         let composition = compose_request(&request, &tool_plan, bytes_per_token)?;
         let estimated_input_tokens = composition.total_tokens;
-        self.capture_sent_request(identity.session_id, composition)
+        let mut clock = self
+            .capture_sent_request(identity, attempt, composition)
             .await?;
         let mut stream = model
             .stream(request.clone(), cancellation.clone())
@@ -102,22 +104,9 @@ impl AgentService {
         };
         let mut previews = preview::InputPreviews::default();
         let (end_turn, completed_usage) = loop {
-            let stream_idle_timeout = self
-                .turn_budget_policy(identity)?
-                .model_stream_idle_timeout();
-            let stream_idle_timeout_seconds = stream_idle_timeout.as_secs() as usize;
-            let event = tokio::time::timeout(stream_idle_timeout, stream.next())
-                .await
-                .map_err(|_| AgentError::LimitExceeded {
-                    resource: "model stream idle timeout seconds",
-                    limit: stream_idle_timeout_seconds,
-                })?
-                .ok_or_else(|| {
-                    AgentError::Protocol(
-                        "model stream ended before response completion".to_string(),
-                    )
-                })?;
-            let event = stream_event(event, &response)?;
+            let event = self
+                .next_stream_event(identity, &mut stream, &response, &mut clock)
+                .await?;
             self.check_cancelled(identity)?;
             if let Some(update) = previews.observe(
                 &event,
@@ -135,6 +124,7 @@ impl AgentService {
             }
         };
         let streamed_output_bytes = response.streamed_output_bytes;
+        let incomplete = response.incomplete.is_some();
         let FinalizedResponse {
             has_tool_calls,
             items,
@@ -149,9 +139,13 @@ impl AgentService {
         self.commit_sampling_response(
             identity,
             &draft,
-            completed_usage,
-            estimated_input_tokens,
-            estimated_output_tokens,
+            measurements::ResponseUsage {
+                reported: completed_usage,
+                estimated_input: estimated_input_tokens,
+                estimated_output: estimated_output_tokens,
+                incomplete,
+                clock,
+            },
             event_sink,
         )
         .await?;
@@ -234,6 +228,34 @@ impl AgentService {
             tool_calls,
             provider_end_turn: end_turn,
         })
+    }
+
+    async fn next_stream_event(
+        &self,
+        identity: TurnIdentity,
+        stream: &mut hanafubuki_agent_model_api::ModelStream,
+        response: &StreamedResponse,
+        clock: &mut Option<measurements::OutputClock>,
+    ) -> Result<ModelEvent, AgentError> {
+        let stream_idle_timeout = self
+            .turn_budget_policy(identity)?
+            .model_stream_idle_timeout();
+        let stream_idle_timeout_seconds = stream_idle_timeout.as_secs() as usize;
+        let event = tokio::time::timeout(stream_idle_timeout, stream.next())
+            .await
+            .map_err(|_| AgentError::LimitExceeded {
+                resource: "model stream idle timeout seconds",
+                limit: stream_idle_timeout_seconds,
+            })?
+            .ok_or_else(|| {
+                AgentError::Protocol("model stream ended before response completion".to_string())
+            })?;
+        let event = stream_event(event, response)?;
+        if let Some(timer) = clock {
+            timer.observe(&event);
+        }
+
+        Ok(event)
     }
 
     async fn emit_plan_output_segment(

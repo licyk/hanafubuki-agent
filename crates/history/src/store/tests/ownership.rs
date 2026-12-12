@@ -25,6 +25,7 @@ fn a_released_claim_lets_another_store_open_the_session() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "claimed"),
@@ -107,6 +108,7 @@ fn exited_terminal(session_id: AgentSessionId) -> AgentConversationCommit {
         output: None,
     });
     AgentConversationCommit {
+        measurements: Vec::new(),
         runtime: state,
         history_mutations: vec![turn_start(1, 1), request, answer]
             .into_iter()

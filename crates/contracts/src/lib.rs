@@ -21,6 +21,7 @@ pub mod fault;
 pub mod host;
 pub mod ids;
 pub mod image;
+mod measurements;
 pub mod memory;
 pub mod observer;
 pub mod progress;
@@ -66,6 +67,7 @@ pub use ids::{
     AgentUserInputRequestId,
 };
 pub use image::{AgentImageDetail, PreparedAgentImage};
+pub use measurements::MeasurementRegistry;
 pub use memory::{
     AgentMemoryCitationSnapshot, AgentMemoryContributionCause, AgentMemoryContributionState,
     AgentMemoryStep, AgentMemoryStepPolicy, AgentProcessedMemoryAnswer,

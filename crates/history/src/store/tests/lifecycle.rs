@@ -6,6 +6,7 @@ fn archive_and_restore_reconcile_committed_lifecycle_across_restart() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "lifecycle"),
@@ -16,6 +17,7 @@ fn archive_and_restore_reconcile_committed_lifecycle_across_restart() {
     archived.lifecycle = AgentSessionLifecycle::Archived;
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: archived,
             history_mutations: Vec::new(),
         })
@@ -36,6 +38,7 @@ fn archive_and_restore_reconcile_committed_lifecycle_across_restart() {
     available.lifecycle = AgentSessionLifecycle::Available;
     archived_store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: available,
             history_mutations: Vec::new(),
         })
@@ -67,6 +70,7 @@ fn lineage_pages_share_parent_records_and_require_closed_batch_delete() {
     let parent = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 3),
             history_mutations: vec![
                 AgentHistoryMutation::AppendItem {
@@ -80,6 +84,7 @@ fn lineage_pages_share_parent_records_and_require_closed_batch_delete() {
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 1, 4),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: turn_start(3, 2),
@@ -95,6 +100,7 @@ fn lineage_pages_share_parent_records_and_require_closed_batch_delete() {
             parent,
             AgentHistoryForkPoint::BeforeTurn(AgentTurnId::new(2)),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: vec![AgentHistoryMutation::AppendItem {
                     item: item(2, 0, "child"),
@@ -159,6 +165,7 @@ fn committed_head_fork_freezes_the_exact_parent_cutoff_without_copying_jsonl() {
     let parent = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "parent-before-fork"),
@@ -167,6 +174,7 @@ fn committed_head_fork_freezes_the_exact_parent_cutoff_without_copying_jsonl() {
         .unwrap();
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 1, 3),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(2, 1, "parent-head"),
@@ -181,6 +189,7 @@ fn committed_head_fork_freezes_the_exact_parent_cutoff_without_copying_jsonl() {
                 parent,
                 AgentRevision::new(0),
                 AgentConversationCommit {
+                    measurements: Vec::new(),
                     runtime: runtime(stale_child, 0, 1),
                     history_mutations: Vec::new(),
                 },
@@ -197,6 +206,7 @@ fn committed_head_fork_freezes_the_exact_parent_cutoff_without_copying_jsonl() {
             parent,
             AgentRevision::new(1),
             AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: child_runtime,
                 history_mutations: vec![AgentHistoryMutation::AppendItem {
                     item: item(3, 0, "child-local"),
@@ -210,6 +220,7 @@ fn committed_head_fork_freezes_the_exact_parent_cutoff_without_copying_jsonl() {
 
     store
         .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(parent, 2, 4),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(3, 2, "parent-after-fork"),
@@ -254,6 +265,7 @@ fn startup_finishes_the_same_durable_delete_obligation() {
     let session_id = store.allocate_session_id().unwrap();
     store
         .create_session(AgentConversationCommit {
+            measurements: Vec::new(),
             runtime: runtime(session_id, 0, 2),
             history_mutations: vec![AgentHistoryMutation::AppendItem {
                 item: item(1, 0, "delete me"),
@@ -307,6 +319,7 @@ fn a_recovery_candidate_that_fails_to_load_is_its_own_entry_and_keeps_its_row() 
         let session_id = store.allocate_session_id().unwrap();
         store
             .create_session(AgentConversationCommit {
+                measurements: Vec::new(),
                 runtime: runtime(session_id, 0, 2),
                 history_mutations: vec![AgentHistoryMutation::AppendItem {
                     item: item(1, 0, text),
