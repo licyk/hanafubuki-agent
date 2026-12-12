@@ -172,6 +172,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
     let (mut chat, events) = chat();
     drain(&events);
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+        commands: Default::default(),
         replay: Default::default(),
         status: None,
         directory: None,

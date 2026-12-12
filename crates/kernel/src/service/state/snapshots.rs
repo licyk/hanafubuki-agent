@@ -58,6 +58,11 @@ pub(in crate::service) fn snapshot(
         task_plan: record.runtime.task_plan.clone(),
         pending_user_input: record.runtime.pending_user_input.clone(),
         turn: record.runtime.turn.as_ref().map(|turn| AgentTurnSnapshot {
+            standalone_shell_call_id: matches!(
+                turn.kind,
+                crate::service::TurnKind::UserShellCommand(_)
+            )
+            .then(|| crate::service::tool_execution::user_shell_call_id(turn.id)),
             id: turn.id,
             generation: turn.generation,
             phase: turn.phase,
@@ -135,6 +140,7 @@ pub(in crate::service) fn persisted_runtime_snapshot(
         task_plan: runtime.task_plan,
         pending_user_input: runtime.pending_user_input,
         turn: runtime.turn.map(|turn| AgentTurnSnapshot {
+            standalone_shell_call_id: None,
             id: turn.id,
             generation: turn.generation,
             phase: turn.phase,

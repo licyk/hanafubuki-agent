@@ -31,6 +31,7 @@ pub(super) fn opened(
     session_id: Option<hanafubuki_agent::AgentSessionId>,
 ) -> crate::agent_bridge::OpenedSession {
     crate::agent_bridge::OpenedSession {
+        commands: Default::default(),
         replay: Default::default(),
         status: None,
         directory: None,

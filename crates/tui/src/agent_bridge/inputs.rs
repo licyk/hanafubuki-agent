@@ -4,6 +4,7 @@ use crate::user_message::UserMessage;
 use hanafubuki_agent_session_types::AgentSessionId;
 
 pub(crate) enum InputReply {
+    Shell(AgentSessionId, Box<TurnUpdate>),
     InputProgress(
         AgentSessionId,
         hanafubuki_agent_client_types::AgentInputReceipt,
@@ -29,6 +30,9 @@ pub(crate) enum InputReply {
 impl AgentBridge {
     pub(super) fn input_reply(&mut self, reply: InputReply) -> Option<TurnUpdate> {
         match reply {
+            InputReply::Shell(session, update) => {
+                (self.session_id == Some(session)).then_some(*update)
+            }
             InputReply::InputProgress(session, receipt) => {
                 if self.session_id != Some(session) {
                     return None;
@@ -72,6 +76,34 @@ impl AgentBridge {
             )),
         }
     }
+    pub(super) fn insert_shell(
+        &self,
+        turn: hanafubuki_agent_session_types::AgentTurnAccepted,
+        message: UserMessage,
+    ) -> Option<TurnUpdate> {
+        use super::backend::ShellOutcome;
+        if self.turn != Some(turn) {
+            return Some(TurnUpdate::ShellRefused(
+                message,
+                "The original turn is no longer running.".into(),
+            ));
+        }
+        let sink = self.sink();
+        let backend = self.backend.clone();
+        let operation = uuid::Uuid::new_v4();
+        self.spawn(async move {
+            let command=message.command_body().trim().to_owned();
+            let update=match backend.shell(turn,operation,command,sink).await {
+                Ok(ShellOutcome::Finished|ShellOutcome::Cancelled)=>return Ok(None),
+                Ok(ShellOutcome::Rejected(why))=>TurnUpdate::ShellRefused(message,why),
+                Ok(ShellOutcome::Failed(why))=>TurnUpdate::Error(why),
+                Err(error)=>TurnUpdate::Error(format!("Could not confirm shell operation {operation}. Check the session before retrying. {error}")),
+            };
+            Ok(Some(AgentReply::Input(InputReply::Shell(turn.session_id,Box::new(update)))))
+        });
+        None
+    }
+
     pub(super) fn enqueue_input(
         &self,
         session: AgentSessionId,

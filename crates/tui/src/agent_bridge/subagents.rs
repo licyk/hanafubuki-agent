@@ -178,7 +178,7 @@ impl AgentBridge {
         let turn = running?;
         self.turn = Some(turn);
         self.turn_running = true;
-        Some(TurnUpdate::Started)
+        Some(TurnUpdate::Admitted(turn))
     }
 
     /// A followed session's turn the bridge did not start is its own once

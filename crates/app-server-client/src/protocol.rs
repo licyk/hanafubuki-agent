@@ -57,10 +57,10 @@ pub(crate) struct IncomingFrame {
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
-pub(crate) struct JsonRpcError {
-    pub(crate) code: Option<i64>,
-    pub(crate) message: String,
-    pub(crate) data: Option<Value>,
+pub struct JsonRpcError {
+    pub code: Option<i64>,
+    pub message: String,
+    pub data: Option<Value>,
 }
 
 impl std::fmt::Display for JsonRpcError {

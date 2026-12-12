@@ -454,6 +454,10 @@ impl AgentTurnPhase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTurnSnapshot {
+    /// The admission item for an independent user shell turn. Commands
+    /// inserted into a model turn are identified by their activities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standalone_shell_call_id: Option<String>,
     pub id: AgentTurnId,
     pub generation: AgentGeneration,
     pub phase: AgentTurnPhase,

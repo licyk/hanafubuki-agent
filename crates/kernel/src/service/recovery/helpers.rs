@@ -72,6 +72,7 @@ impl AgentService {
         // interrupted), so what it ran is not kept.
         let turn = runtime.turn.map(|turn| TurnRecord {
             shell_commands: Default::default(),
+            shell_operations: Default::default(),
             kind: TurnKind::Regular,
             id: turn.id,
             generation: turn.generation,

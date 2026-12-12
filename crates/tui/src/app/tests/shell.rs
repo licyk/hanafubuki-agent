@@ -133,16 +133,18 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
 #[test]
 fn a_message_waits_for_the_command_and_esc_stops_one() {
     let mut harness = Harness::start(vec![assistant_events("After the command.")]);
-    harness.type_and_submit("!sleep 2");
+    harness.type_and_submit(gated_command());
     harness.pump_until("the command to run", |harness| {
         harness.app.chat_widget.is_task_running()
     });
     // It reads no messages: this one waits, then starts its own turn.
     harness.type_and_submit("And now?");
+    harness.pump_until_screen_shows("Queued follow-up inputs");
+    release_commands(&harness);
     harness.pump_until_screen_shows("After the command.");
     harness.pump_until_turn_ends();
     let transcript = harness.transcript();
-    assert!(transcript.contains("You ran sleep 2"), "{transcript}");
+    assert!(transcript.contains("You ran echo gated"), "{transcript}");
     let bodies = harness.request_bodies();
     assert!(bodies[0].contains("<user_shell_command>"), "{}", bodies[0]);
 
@@ -187,4 +189,80 @@ fn an_active_shell_command_can_be_interrupted_after_the_model_answers() {
     harness.key(KeyCode::Esc);
     harness.pump_until_turn_ends();
     assert_eq!(harness.request_bodies().len(), 1);
+}
+
+fn gated_command() -> &'static str {
+    if cfg!(windows) {
+        "!echo gated; while (-not (Test-Path proceed)) { Start-Sleep -Milliseconds 100 }"
+    } else {
+        "!echo gated; while [ ! -e proceed ]; do sleep 0.1; done"
+    }
+}
+
+fn release_commands(h: &Harness) {
+    std::fs::write(h.home.path().join("project/proceed"), "").unwrap();
+}
+
+#[test]
+fn reopening_an_independent_command_reuses_the_live_row_and_waits_to_send() {
+    let mut h = Harness::owned(vec![assistant_events("First command ended.")]);
+    h.type_and_submit(gated_command());
+    h.pump_until_screen_shows("Running echo gated");
+    let id = h.app.bridge.session_id().unwrap();
+    let opened = h.app.bridge.open(id).unwrap();
+    assert!(opened.commands.standalone);
+    assert_eq!(opened.commands.calls.len(), 1);
+    let update = h
+        .app
+        .bridge
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .unwrap();
+    h.app.show_update(update);
+    h.pump_until_screen_shows("Running echo gated");
+    h.type_and_submit("Please continue");
+    h.pump_until_screen_shows("Queued follow-up inputs");
+    assert!(h.request_bodies().is_empty());
+    release_commands(&h);
+    h.pump_until_screen_shows("First command ended.");
+    h.pump_until_turn_ends();
+    let text = h.transcript();
+    assert_eq!(text.matches("You ran echo gated").count(), 1, "{text}");
+    assert!(!text.contains("Running echo gated"));
+    assert_eq!(h.request_bodies().len(), 1);
+}
+
+#[test]
+fn two_identical_insertions_survive_reopening_and_finish_separately() {
+    let mut h = Harness::owned(vec![
+        [HOLD.as_bytes(), &assistant_events("Held response.")].concat()
+    ]);
+    h.type_and_submit("Stay here");
+    h.pump_until("the held sampling request", |h| {
+        !h.server.requests().is_empty()
+    });
+    for _ in 0..2 {
+        h.type_and_submit(gated_command());
+    }
+    h.pump_until("both insertions", |h| {
+        h.screen().matches("Running echo gated").count() == 2
+    });
+    let id = h.app.bridge.session_id().unwrap();
+    let opened = h.app.bridge.open(id).unwrap();
+    assert!(!opened.commands.standalone);
+    assert_eq!(opened.commands.calls.len(), 2);
+    assert_ne!(opened.commands.calls[0].id, opened.commands.calls[1].id);
+    let update = h
+        .app
+        .bridge
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .unwrap();
+    h.app.show_update(update);
+    release_commands(&h);
+    h.pump_until("both results", |h| {
+        h.screen().matches("You ran echo gated").count() == 2
+    });
+    assert!(!h.screen().contains("Running echo gated"));
+    h.key(KeyCode::Esc);
+    h.pump_until_turn_ends();
+    assert_eq!(h.request_bodies().len(), 1);
 }

@@ -39,7 +39,7 @@ pub use mcp::McpOAuthBackend;
 mod settings;
 pub use settings::SettingsBackend;
 mod turns;
-pub use turns::TurnBackend;
+pub use turns::{ShellOutcome, TurnBackend};
 pub(crate) mod remote;
 
 #[cfg(test)]

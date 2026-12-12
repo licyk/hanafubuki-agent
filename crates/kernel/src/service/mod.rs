@@ -152,6 +152,7 @@ fn replace_history(record: &mut SessionRecord, history: Vec<AgentHistoryItem>) {
 #[derive(Clone)]
 struct TurnRecord {
     shell_commands: Arc<tokio::sync::RwLock<()>>,
+    shell_operations: std::collections::HashSet<uuid::Uuid>,
     kind: TurnKind,
     id: AgentTurnId,
     generation: AgentGeneration,

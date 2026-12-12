@@ -140,6 +140,17 @@ pub(crate) fn new_user_shell_command(call_id: String, shown: AgentToolCallDispla
 }
 
 impl ToolCallCell {
+    pub(crate) fn active_command_user(&self, id: &str) -> Option<bool> {
+        self.calls.iter().find_map(|shared| {
+            let call = shared.read();
+            (call.call_id == id
+                && call.name == EXEC_COMMAND
+                && call.outcome.is_none()
+                && call.is_running())
+            .then_some(call.by_user)
+        })
+    }
+
     pub(crate) fn set_command_script(&mut self, call_id: &str, script: String) {
         if let Some(mut call) = self.call_mut(call_id) {
             call.subject = Some(script);
@@ -231,10 +242,10 @@ impl ToolCallCell {
     }
 
     /// The call `call_id` started `ago`.
-    #[cfg(test)]
     pub(crate) fn started_ago(&mut self, call_id: &str, ago: std::time::Duration) {
         if let Some(mut call) = self.call_mut(call_id) {
-            call.start_time = Instant::now() - ago;
+            let now = Instant::now();
+            call.start_time = now.checked_sub(ago).unwrap_or(now);
         }
     }
 

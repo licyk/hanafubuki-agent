@@ -29,9 +29,15 @@ impl AgentService {
     pub async fn run_user_shell_command_in_turn(
         &self,
         turn: AgentTurnAccepted,
+        operation_id: Option<&str>,
         command: crate::AgentUserShellCommand,
         event_sink: &dyn AgentEventSink,
-    ) -> Result<(), AgentError> {
+    ) -> Result<String, AgentError> {
+        let operation = match operation_id {
+            Some(id) => uuid::Uuid::parse_str(id)
+                .map_err(|_| AgentError::InvalidInput("shell operationId must be a UUID".into()))?,
+            None => uuid::Uuid::now_v7(),
+        };
         let identity = TurnIdentity {
             session_id: turn.session_id,
             turn_id: turn.turn_id,
@@ -39,27 +45,37 @@ impl AgentService {
         };
         let cell = self.session(identity.session_id)?;
         let _running = {
-            let record = cell.lock_after_persistence().await?;
-            let turn = exact_turn_identity(&record, identity)?;
+            let mut record = cell.lock_after_persistence().await?;
+            let turn = crate::service::exact_turn_mut(&mut record, identity)?;
             if turn.phase.is_terminal() || turn.cancellation.is_cancelled() {
                 return Err(AgentError::TurnNotRunning);
             }
-            turn.shell_commands
+            let guard = turn
+                .shell_commands
                 .clone()
                 .try_read_owned()
-                .map_err(|_| AgentError::TurnNotRunning)?
+                .map_err(|_| AgentError::TurnNotRunning)?;
+            if !turn.shell_operations.insert(operation) {
+                return Err(AgentError::Protocol(
+                    "this shell operation has already been submitted".into(),
+                ));
+            }
+            guard
         };
-        self.run_user_shell_command(identity, command, true, event_sink)
-            .await
+        let call_id = format!("{USER_SHELL_CALL_PREFIX}{operation}");
+        self.run_user_shell_command(identity, command, Some(call_id.clone()), event_sink)
+            .await?;
+        Ok(call_id)
     }
 
     pub(in crate::service) async fn run_user_shell_command(
         &self,
         identity: TurnIdentity,
         command: crate::AgentUserShellCommand,
-        auxiliary: bool,
+        auxiliary_id: Option<String>,
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
+        let auxiliary = auxiliary_id.is_some();
         let (catalog_context, cancellation) = {
             let cell = self.session(identity.session_id)?;
             let record = cell.lock_after_persistence().await?;
@@ -83,11 +99,7 @@ impl AgentService {
         runtime.origin = hanafubuki_agent_contracts::ToolCallOrigin::User;
         let call = ModelToolCall {
             item_id: String::new(),
-            call_id: if auxiliary {
-                format!("{USER_SHELL_CALL_PREFIX}{}", uuid::Uuid::now_v7())
-            } else {
-                user_shell_call_id(identity.turn_id)
-            },
+            call_id: auxiliary_id.unwrap_or_else(|| user_shell_call_id(identity.turn_id)),
             namespace: None,
             name: EXEC_COMMAND.to_string(),
             arguments: json!({ "cmd": command.command, "workdir": command.workdir }),
@@ -145,6 +157,12 @@ impl AgentService {
             truncation.is_some(),
             started.elapsed(),
         );
+        if auxiliary {
+            self.commit_history(identity, &[item], event_sink).await?;
+        } else {
+            self.complete_user_shell_command(identity, item).await?;
+        }
+        // A snapshot without the running activity must already have the result.
         self.emit(
             identity,
             AgentEventKind::ToolExecutionFinished {
@@ -154,11 +172,6 @@ impl AgentService {
             event_sink,
         )
         .await?;
-        if auxiliary {
-            self.commit_history(identity, &[item], event_sink).await?;
-        } else {
-            self.complete_user_shell_command(identity, item).await?;
-        }
         self.emit(
             identity,
             AgentEventKind::ToolCompleted {

@@ -117,3 +117,33 @@ fn a_turn_finished_while_reading_history_is_not_finished_twice() {
     )));
     assert!(replay.accepts(&event(5, 2, json!({"type":"sampling_started","step":1}))));
 }
+
+#[test]
+fn refresh_replaces_only_the_running_shell_placeholder_and_keeps_its_completion() {
+    use super::super::resume::{RunningCommand, RunningCommands};
+    let turn = Some((1, 3));
+    let entries = ["complete", "active"].map(|id| ReplayedItem::UserShellCommand {
+        turn,
+        call_id: id.into(),
+        display: AgentToolCallDisplay {
+            group: None,
+            subject: Some("same".into()),
+            display: None,
+        },
+    });
+    let mut replay = Replay::at(2, 10, &entries, turn).with_running(&RunningCommands {
+        standalone: true,
+        calls: vec![RunningCommand {
+            id: "active".into(),
+            user: true,
+            subject: Some("same".into()),
+            started_at: 1,
+        }],
+    });
+    for id in ["complete", "active"] {
+        let started = json!({"type":"tool_started","name":"exec_command","callId":id,"presentation":{"action":"user_shell_command","subject":"same"}});
+        assert!(!replay.accepts(&event(3, 3, started)));
+        let completed = json!({"type":"tool_completed","callId":id,"isError":false});
+        assert_eq!(replay.accepts(&event(4, 3, completed)), id == "active");
+    }
+}

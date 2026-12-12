@@ -199,6 +199,7 @@ impl AgentService {
         };
         record.runtime.turn = Some(TurnRecord {
             shell_commands: Default::default(),
+            shell_operations: Default::default(),
             kind: opened.kind,
             id: turn_id,
             generation,

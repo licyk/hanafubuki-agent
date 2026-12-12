@@ -22,6 +22,7 @@ pub use event::{
     ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, PromptReceipt, RejectAll,
     RemoteConnection, RemoteEvent, ServerInfo,
 };
+pub use protocol::JsonRpcError;
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
 pub use service::RemoteAgentService;
 pub use tunnel::{TunnelPhase, TunnelState};

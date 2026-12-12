@@ -343,7 +343,11 @@ fn compact_shows_one_cell_and_a_resumed_session_replays_it_once() {
 fn a_message_typed_during_compact_waits_for_it_to_end() {
     let mut harness = Harness::start(vec![
         assistant_events("The answer is 42."),
-        assistant_events("The user asked for the answer."),
+        [
+            hanafubuki_agent::test_support::HOLD.as_bytes(),
+            &assistant_events("The user asked for the answer."),
+        ]
+        .concat(),
         assistant_events("Still here."),
     ]);
     harness.exchange("What is the answer?", "The answer is 42.");
@@ -357,16 +361,16 @@ fn a_message_typed_during_compact_waits_for_it_to_end() {
     // Queued, not sent: the compaction has not ended, so no turn of its own
     // was asked for.
     assert!(harness.app.chat_widget.is_compacting());
-    let requests = harness.server.requests().len();
-    std::thread::sleep(Duration::from_millis(100));
-    harness.app.draw(&mut harness.tui).unwrap();
+    harness.pump_until("the held compaction request", |h| {
+        h.server.requests().len() >= 2
+    });
+    let screen = harness.pump_until_screen_shows("Are you there?");
     assert_eq!(
         harness.server.requests().len(),
-        requests,
-        "the message must not start a turn: {}",
-        harness.transcript()
+        2,
+        "the message must not start a turn"
     );
-    let screen = harness.pump_until_screen_shows("Are you there?");
+    harness.server.hold.notify_one();
     assert!(screen.contains("Are you there?"), "{screen}");
 
     harness.pump_until("the queued message's turn", |harness| {

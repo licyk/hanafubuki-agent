@@ -28,7 +28,12 @@ impl ChatWidget {
             ));
             return;
         }
-        self.user_shell |= !self.bottom_pane.is_task_running();
+        if let Some(turn) = self.active_turn {
+            self.app_event_tx
+                .send(AppEvent::Op(Op::ShellInTurn { turn, message }));
+            return;
+        }
+        self.user_shell = true;
         self.welcome.dismiss();
         self.session_open = true;
         self.app_event_tx

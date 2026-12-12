@@ -23,22 +23,44 @@ impl AppServer {
         let agent = self.agent.clone();
         let sink = self.sink();
         self.spawn_work(id, async move {
-            let result = match turn {
-                Some(turn) => agent
-                    .run_user_shell_command_in_turn(turn, params.command, sink)
-                    .await
-                    .map(|()| turn),
-                None => {
+            use hanafubuki_agent::AgentError;
+            use hanafubuki_agent_app_server_protocol::{error, payload::SessionShellResult};
+            let (receipt, call_id) = match turn {
+                Some(turn) => {
+                    let call_id = agent
+                        .run_user_shell_operation(
+                            turn,
+                            params.operation_id.as_deref(),
+                            params.command,
+                            sink,
+                        )
+                        .await
+                        .map_err(|e| {
+                            let code = match e {
+                                AgentError::StaleGeneration
+                                | AgentError::TurnNotRunning
+                                | AgentError::InvalidInput(_) => error::INPUT_NOT_ACCEPTED,
+                                AgentError::Cancelled => error::OPERATION_CANCELLED,
+                                _ => error::INTERNAL_ERROR,
+                            };
+                            RpcError::new(code, e.to_string())
+                        })?;
+                    (turn, Some(call_id))
+                }
+                None => (
                     agent
                         .submit_user_shell_command_with_sink(session_id, params.command, sink)
                         .await
-                }
+                        .map_err(RpcError::internal)?,
+                    None,
+                ),
             };
-            result.map_err(RpcError::internal).and_then(|receipt| {
-                to_value(SessionPromptResult {
+            to_value(SessionShellResult {
+                turn: SessionPromptResult {
                     turn_id: receipt.turn_id.to_string(),
                     generation: receipt.generation.value(),
-                })
+                },
+                call_id,
             })
         })
     }

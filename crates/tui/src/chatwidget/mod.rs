@@ -90,6 +90,7 @@ pub(crate) struct ChatWidget {
     completed_plan: Option<hanafubuki_agent_session_types::AgentMessageId>,
     pending_completed_answer: Option<hanafubuki_agent_session_types::AgentMessageId>,
     assistant_message: Option<hanafubuki_agent_session_types::AgentMessageId>,
+    restored_commands: std::collections::HashSet<((u64, u64), String)>,
     running_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     executing_tools: Vec<(String, Arc<LiveCell<ToolCallCell>>)>,
     /// The calls that finished and wait for what they show
@@ -151,6 +152,7 @@ pub(crate) struct ChatWidget {
     async_questions: async_questions::Questions,
     /// A `!command` was sent and its turn has not ended.
     user_shell: bool,
+    active_turn: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     welcome: crate::welcome::Welcome,
 }
 
@@ -185,6 +187,7 @@ impl ChatWidget {
             pending_completed_answer: None,
             assistant_message: None,
             running_tools: Vec::new(),
+            restored_commands: Default::default(),
             executing_tools: Vec::new(),
             awaiting_display: Vec::new(),
             tool_group: None,
@@ -221,6 +224,7 @@ impl ChatWidget {
             acknowledging_inputs: Default::default(),
             async_questions: Default::default(),
             user_shell: false,
+            active_turn: None,
         }
     }
 

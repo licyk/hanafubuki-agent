@@ -127,6 +127,10 @@ pub(crate) enum TurnUpdate {
         candidates: Vec<crate::bottom_pane::mentions::Candidate>,
     },
     Started,
+    Admitted(AgentTurnAccepted),
+    ShellRefused(UserMessage, String),
+    CompactionRequested,
+    CompactionRefused(String),
     RestoreElapsed(u128),
     ReasoningStarted(AgentReasoningId),
     ReasoningDelta {
@@ -161,6 +165,10 @@ pub(crate) enum TurnUpdate {
         subject: Option<String>,
     },
     /// The call finished; what it shows follows as `ToolDisplayed`.
+    ToolExecutionFinished {
+        call_id: String,
+        is_error: bool,
+    },
     ToolCompleted {
         call_id: String,
         is_error: bool,
@@ -485,19 +493,9 @@ impl AgentBridge {
                     self.start_turn(session_id, Start::ShellCommand(command));
                     None
                 }
-                (Some(_), true) => {
-                    let Some(turn) = self.turn else {
-                        return Some(start::undelivered_command(&command));
-                    };
-                    let sink = self.sink();
-                    let backend = self.backend.clone();
-                    self.spawn(async move {
-                        backend.shell(turn, command, sink).await?;
-                        Ok(None)
-                    });
-                    None
-                }
+                (Some(_), true) => Some(start::undelivered_command(&command)),
             },
+            Op::ShellInTurn { turn, message } => self.insert_shell(turn, message),
             Op::Steer { id, message } => self.steer(Some(id), message),
             Op::EnsureSession => {
                 if self.session_id.is_none() {

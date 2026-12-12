@@ -108,3 +108,77 @@ fn only_elements_expand_even_with_an_identical_label_in_the_script() {
         ))]
     );
 }
+
+fn command(chat: &mut ChatWidget, id: &str, user_shell: bool) {
+    chat.handle_turn_update(TurnUpdate::ToolStarted {
+        call_id: id.to_owned(),
+        name: "exec_command".into(),
+        subject: Some("same command".into()),
+        user_shell,
+        group: None,
+    });
+}
+
+#[test]
+fn enter_waits_when_only_user_commands_run_and_steers_with_a_model_command() {
+    for model in [false, true] {
+        let (mut chat, events) = chat();
+        chat.handle_turn_update(TurnUpdate::Started);
+        command(&mut chat, "first", true);
+        command(&mut chat, "second", true);
+        if model {
+            command(&mut chat, "model", false);
+        }
+        chat.handle_turn_update(TurnUpdate::ToolCompleted {
+            call_id: "first".into(),
+            is_error: false,
+        });
+        chat.handle_paste("next".into());
+        chat.handle_key_event(key(KeyCode::Enter));
+        if model {
+            assert_eq!(drain(&events).1, [steer_op(0, "next")]);
+        } else {
+            queued_receipt(&events, "next", false);
+        }
+    }
+}
+
+#[test]
+fn a_pending_manual_compaction_holds_shell_and_text_and_releases_even_on_refusal() {
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::CompactionRequested);
+    chat.handle_paste("!pwd".into());
+    chat.handle_key_event(key(KeyCode::Enter));
+    chat.submit_user_message("and then".into());
+    assert!(drain(&events).1.is_empty());
+    chat.handle_turn_update(TurnUpdate::CompactionRefused("nothing to summarize".into()));
+    assert_eq!(drain(&events).1, [Op::UserShellCommand("pwd".into())]);
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
+    assert_eq!(drain(&events).1, [Op::UserInput("and then".into())]);
+}
+
+#[test]
+fn only_an_admitted_turn_accepts_an_immediate_insertion() {
+    use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
+    let turn = AgentTurnAccepted {
+        session_id: AgentSessionId::new(5),
+        turn_id: AgentTurnId::new(6),
+        generation: AgentGeneration::new(1),
+    };
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Admitted(turn));
+    chat.handle_paste("!pwd".into());
+    chat.handle_key_event(key(KeyCode::Enter));
+    let command = UserMessage::shell("pwd");
+    assert_eq!(
+        drain(&events).1,
+        [Op::ShellInTurn {
+            turn,
+            message: command.clone()
+        }]
+    );
+    chat.handle_turn_update(TurnUpdate::ShellRefused(command, "Turn ended.".into()));
+    assert!(drain(&events).1.is_empty());
+    assert_eq!(chat.composer_text(), "!pwd");
+}

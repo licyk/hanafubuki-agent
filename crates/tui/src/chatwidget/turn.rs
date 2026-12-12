@@ -31,7 +31,17 @@ impl ChatWidget {
         }
         match update {
             TurnUpdate::RestoreElapsed(started) => self.bottom_pane.restore_elapsed(started),
-            TurnUpdate::QueuedTurnStarted(row) => { self.apply_input_receipts(vec![row]); self.on_task_started(); },
+            TurnUpdate::QueuedTurnStarted(row) => self.queued_turn_started(row),
+            TurnUpdate::Admitted(turn) => {
+                if self.active_turn != Some(turn) {
+                    self.active_turn = Some(turn);
+                    self.on_task_started();
+                }
+            }
+            TurnUpdate::ShellRefused(message, reason) => {
+                self.bottom_pane.restore_draft(message);
+                self.add_error_message(format!("{reason} The command is back in the composer."));
+            }
             TurnUpdate::InputProgress(row) => self.apply_input_receipts(vec![row]),
             TurnUpdate::ServerInputs(rows) => self.server_receipts(rows),
             TurnUpdate::InputRecalled(id,message) => self.recalled_input(id,message),
@@ -85,18 +95,7 @@ impl ChatWidget {
                     self.run_command(&crate::commands::PLAN, |context| crate::commands::offer_plan(context, request, usage));
                 }
             }
-            TurnUpdate::PlanEntered(message, result) => match result {
-                Ok(()) => {
-                    self.mode = AgentSessionMode::Plan;
-                    if !message.text.is_empty() {
-                        self.send_user_message(message, true);
-                    }
-                }
-                Err(error) => {
-                    self.restore_plan_draft(message);
-                    self.add_error_message(error);
-                }
-            },
+            TurnUpdate::PlanEntered(message, result) => self.plan_entered(message, result),
             TurnUpdate::PatchPreview { call_id, preview } => self.on_patch_preview(call_id, preview),
             TurnUpdate::ToolStarted {
                 user_shell,
@@ -104,6 +103,11 @@ impl ChatWidget {
                 name,
                 subject, group,
             } => self.on_tool_started(call_id, name, subject, user_shell, group),
+            TurnUpdate::ToolExecutionFinished { call_id, is_error } => {
+                if let Some((_, cell)) = self.running_tools.iter().find(|(id, _)| *id == call_id) {
+                    cell.update(|call| call.complete(&call_id, is_error));
+                }
+            }
             TurnUpdate::ToolCompleted { call_id, is_error } => {
                 self.on_tool_completed(call_id, is_error)
             }
@@ -149,6 +153,11 @@ impl ChatWidget {
                 self.bottom_pane.update_status(header, None);
             }
             TurnUpdate::Work(work) => self.on_work(work),
+            TurnUpdate::CompactionRequested => self.set_compacting(true),
+            TurnUpdate::CompactionRefused(error) => {
+                self.add_error_message(format!("the conversation was not compacted. {error}"));
+                self.set_compacting(false);
+            }
             TurnUpdate::CompressionFailed(message) => {
                 let warning = format!(
                     "Context compression failed; this turn goes on with the full history: {message}"
@@ -266,6 +275,31 @@ impl ChatWidget {
         self.pending_completed_answer = None;
     }
 
+    fn queued_turn_started(&mut self, row: hanafubuki_agent_client_types::AgentInputReceipt) {
+        if let hanafubuki_agent_client_types::AgentInputState::Started { turn } = row.state {
+            self.active_turn = Some(turn);
+            self.user_shell = row.draft.as_ref().is_some_and(|draft| draft.shell);
+        }
+        self.apply_input_receipts(vec![row]);
+        self.on_task_started();
+    }
+
+    fn plan_entered(
+        &mut self,
+        message: crate::user_message::UserMessage,
+        result: Result<(), String>,
+    ) {
+        if let Err(error) = result {
+            self.restore_plan_draft(message);
+            self.add_error_message(error);
+            return;
+        }
+        self.mode = AgentSessionMode::Plan;
+        if !message.text.is_empty() {
+            self.send_user_message(message, true);
+        }
+    }
+
     pub(super) fn on_task_started(&mut self) {
         self.completed_plan = None;
         self.turn_tools = None;
@@ -349,7 +383,7 @@ impl ChatWidget {
     }
 
     /// Consecutive calls of the same group share an entry.
-    fn on_tool_started(
+    pub(super) fn on_tool_started(
         &mut self,
         call_id: String,
         name: String,
@@ -358,6 +392,14 @@ impl ChatWidget {
         group: Option<hanafubuki_agent_contracts::extensions::ToolGroupHint>,
     ) {
         self.had_work_activity = true;
+        if self
+            .running_tools
+            .iter()
+            .chain(&self.awaiting_display)
+            .any(|(id, _)| id == &call_id)
+        {
+            return;
+        }
         // The call a preview was of takes the preview's entry over: one
         // entry that was the patch being written and is the call from then
         // on, never a `Previewing` header left standing above it.
@@ -439,6 +481,9 @@ impl ChatWidget {
     /// The call keeps its place and shape, marked finished, until what it
     /// shows arrives.
     fn on_tool_completed(&mut self, call_id: String, is_error: bool) {
+        if self.awaiting_display.iter().any(|(id, _)| id == &call_id) {
+            return;
+        }
         let index = self.running_tools.iter().position(|(id, _)| *id == call_id);
         let cell = match index {
             Some(index) => self.running_tools.remove(index).1,
@@ -505,6 +550,7 @@ impl ChatWidget {
     }
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
+        self.active_turn = None;
         self.finish_message();
         self.finish_patch_preview();
         // A turn that failed mid-stream sends no completion: its thinking

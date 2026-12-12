@@ -139,13 +139,14 @@ impl AgentBridge {
                 let sink = self.sink();
                 let backend = self.backend.clone();
                 self.spawn(async move {
-                    backend
+                    let result = backend
                         .compact(session.id, session.generation, session.revision, sink)
-                        .await
-                        .map_err(|error| format!("the conversation was not compacted: {error}"))?;
-                    // The install's event showed it, as every install's does.
-                    Ok(None)
-                })
+                        .await;
+                    Ok(result.err().map(|error| {
+                        AgentReply::Update(Box::new(TurnUpdate::CompactionRefused(error)))
+                    }))
+                });
+                return Ok(Some(TurnUpdate::CompactionRequested));
             }
             AgentCommand::ListModels {
                 listing,
@@ -434,6 +435,7 @@ pub(super) async fn no_session(
             .unwrap_or_default(),
     };
     OpenedSession {
+        commands: Default::default(),
         replay: Default::default(),
         status: None,
         directory: None,

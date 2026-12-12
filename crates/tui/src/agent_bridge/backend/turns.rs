@@ -3,7 +3,7 @@ use super::Local;
 use super::{BackendFuture, Remote};
 use crate::user_message::UserMessage;
 use hanafubuki_agent_app_server_protocol::payload::{
-    SessionPromptResult, SessionShellParams, TurnIdentity,
+    SessionShellParams, SessionShellResult, TurnIdentity,
 };
 use hanafubuki_agent_app_server_protocol::plan::{ImplementPlanParams, PlanTarget};
 use hanafubuki_agent_app_server_protocol::{
@@ -14,6 +14,13 @@ use hanafubuki_agent_session_types::{
     AgentEventSink, AgentGeneration, AgentSessionId, AgentTurnAccepted, AgentTurnId,
 };
 use std::sync::Arc;
+
+pub enum ShellOutcome {
+    Finished,
+    Rejected(String),
+    Cancelled,
+    Failed(String),
+}
 
 pub trait TurnBackend {
     fn implement_plan(
@@ -62,9 +69,10 @@ pub trait TurnBackend {
     fn shell(
         &self,
         turn: AgentTurnAccepted,
+        operation: uuid::Uuid,
         command: String,
         sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted>;
+    ) -> BackendFuture<'_, ShellOutcome>;
 }
 #[cfg(test)]
 impl TurnBackend for Local {
@@ -195,14 +203,28 @@ impl TurnBackend for Local {
     fn shell(
         &self,
         turn: AgentTurnAccepted,
+        operation: uuid::Uuid,
         command: String,
         sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted> {
+    ) -> BackendFuture<'_, ShellOutcome> {
         Box::pin(async move {
-            self.agent
-                .run_user_shell_command_in_turn(turn, command, sink)
-                .await?;
-            Ok(turn)
+            use hanafubuki_agent::AgentError;
+            Ok(
+                match self
+                    .agent
+                    .run_user_shell_operation(turn, Some(&operation.to_string()), command, sink)
+                    .await
+                {
+                    Ok(_) => ShellOutcome::Finished,
+                    Err(
+                        error @ (AgentError::TurnNotRunning
+                        | AgentError::StaleGeneration
+                        | AgentError::InvalidInput(_)),
+                    ) => ShellOutcome::Rejected(error.to_string()),
+                    Err(AgentError::Cancelled) => ShellOutcome::Cancelled,
+                    Err(error) => ShellOutcome::Failed(error.to_string()),
+                },
+            )
         })
     }
 }
@@ -328,12 +350,14 @@ impl TurnBackend for Remote {
     fn shell(
         &self,
         turn: AgentTurnAccepted,
+        operation: uuid::Uuid,
         command: String,
         _sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, AgentTurnAccepted> {
+    ) -> BackendFuture<'_, ShellOutcome> {
         Box::pin(async move {
             let session_id = turn.session_id;
             let params = SessionShellParams {
+                operation_id: Some(operation.to_string()),
                 session_id: self.peer_of(session_id)?,
                 command,
                 turn: Some(TurnIdentity {
@@ -341,23 +365,29 @@ impl TurnBackend for Remote {
                     generation: turn.generation.value(),
                 }),
             };
-            let result: SessionPromptResult = self
+            use hanafubuki_agent_app_server_protocol::error;
+            let response = self
                 .service
-                .request(
-                    hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_SHELL,
-                    &params,
-                )
-                .await?;
-            Ok(AgentTurnAccepted {
-                session_id,
-                turn_id: AgentTurnId::new(
-                    result
-                        .turn_id
-                        .parse()
-                        .map_err(|_| "invalid turn id in server receipt")?,
-                ),
-                generation: AgentGeneration::new(result.generation),
-            })
+                .request_operation::<_, SessionShellResult>(method::METHOD_SESSION_SHELL, &params)
+                .await;
+            let result = match response {
+                Ok(Ok(receipt))
+                    if receipt.turn.turn_id == turn.turn_id.to_string()
+                        && receipt.turn.generation == turn.generation.value() =>
+                {
+                    ShellOutcome::Finished
+                }
+                Ok(Ok(_)) => return Err("the server confirmed a different turn".into()),
+                Ok(Err(e)) => match e.code {
+                    Some(
+                        error::INPUT_NOT_ACCEPTED | error::NOT_AUTHORIZED | error::INVALID_PARAMS,
+                    ) => ShellOutcome::Rejected(e.to_string()),
+                    Some(error::OPERATION_CANCELLED) => ShellOutcome::Cancelled,
+                    _ => ShellOutcome::Failed(e.to_string()),
+                },
+                Err(e) => return Err(e),
+            };
+            Ok(result)
         })
     }
 }

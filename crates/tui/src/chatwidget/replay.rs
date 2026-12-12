@@ -30,7 +30,14 @@ impl ChatWidget {
         self.server_inputs.clear();
         self.acknowledging_inputs.clear();
         self.reset_async_questions();
-        self.user_shell = false;
+        self.user_shell = opened.commands.standalone;
+        self.active_turn = opened.running;
+        self.restored_commands.clear();
+        if let Some(turn) = opened.running {
+            let key = (turn.session_id.value(), turn.turn_id.value());
+            self.restored_commands
+                .extend(opened.commands.calls.iter().map(|c| (key, c.id.clone())));
+        }
         self.sync_pending_input();
         if self.session_open {
             self.bottom_pane.discard_reports();
@@ -62,6 +69,7 @@ impl ChatWidget {
         self.plan_stream_controller = None;
         self.bottom_pane.dismiss_all_requests();
         self.bottom_pane.set_task_running(false);
+        self.set_compacting(false);
         self.transient_status = false;
         self.had_work_activity = false;
         if let Some(directory) = opened.directory {
@@ -112,6 +120,26 @@ impl ChatWidget {
                 .borrow()
                 .get(&(turn.session_id.value(), turn.turn_id.value()))
                 .cloned();
+            for command in opened.commands.calls {
+                let id = command.id;
+                self.on_tool_started(
+                    id.clone(),
+                    "exec_command".into(),
+                    command.subject,
+                    command.user,
+                    None,
+                );
+                if let Some((_, entry)) = self.running_tools.iter().find(|(call, _)| call == &id) {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis();
+                    let elapsed = now.saturating_sub(command.started_at);
+                    entry.update(|cell| {
+                        cell.started_ago(&id, std::time::Duration::from_millis(elapsed as u64))
+                    });
+                }
+            }
         }
         if let Some(work) = opened.work {
             if work.committed {
@@ -156,6 +184,21 @@ impl ChatWidget {
         let mut cells: Vec<Box<dyn HistoryCell>> = Vec::new();
         let mut tool_group: Option<ToolCallCell> = None;
         for item in items {
+            if let ReplayedItem::UserShellCommand {
+                turn: Some(key),
+                call_id,
+                ..
+            }
+            | ReplayedItem::Tool {
+                turn: Some(key),
+                call_id,
+                ..
+            } = &item
+            {
+                if self.restored_commands.contains(&(*key, call_id.clone())) {
+                    continue;
+                }
+            }
             let group = match &item {
                 ReplayedItem::Tool { name, group, .. } if self.preferences.group_tool_calls => {
                     ToolGroup::for_hint(name, *group)

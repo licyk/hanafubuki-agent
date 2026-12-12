@@ -89,7 +89,7 @@ impl AgentBridge {
                         return Some(TurnUpdate::QueuedTurnStarted(input));
                     }
                 }
-                TurnUpdate::Started
+                self.turn.map_or(TurnUpdate::Started, TurnUpdate::Admitted)
             }
             AgentEventKind::ReasoningStarted { reasoning_id, .. } => {
                 TurnUpdate::ReasoningStarted(reasoning_id)
@@ -148,6 +148,9 @@ impl AgentBridge {
                     group: presentation.group,
                     subject: presentation.subject,
                 }
+            }
+            AgentEventKind::ToolExecutionFinished { call_id, is_error } => {
+                TurnUpdate::ToolExecutionFinished { call_id, is_error }
             }
             AgentEventKind::ToolCompleted { call_id, is_error } => {
                 self.read_tool_display(event.session_id, event.turn_id, call_id.clone(), false);

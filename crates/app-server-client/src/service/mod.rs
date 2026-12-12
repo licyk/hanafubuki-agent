@@ -216,10 +216,26 @@ impl RemoteAgentService {
         method: &str,
         params: &P,
     ) -> Result<R, String> {
+        self.request_operation(method, params)
+            .await?
+            .map_err(|error| error.to_string())
+    }
+
+    /// A server reply (including rejection) is distinct from a lost or
+    /// unreadable response to an operation that might already have run.
+    pub async fn request_operation<P: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        params: &P,
+    ) -> Result<Result<R, crate::JsonRpcError>, String> {
         let (shared, writer) = self.handle()?;
         let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
-        let answer = connection::request(&shared, &writer, method, params, &self.config).await?;
-        serde_json::from_value(answer).map_err(|e| format!("invalid {method} result: {e}"))
+        match connection::request_frame(&shared, &writer, method, params, &self.config).await? {
+            Ok(answer) => serde_json::from_value(answer)
+                .map(Ok)
+                .map_err(|e| format!("invalid {method} result: {e}")),
+            Err(error) => Ok(Err(error)),
+        }
     }
 
     /// The server distinguishes an unavailable plugin from a failed read.

@@ -86,7 +86,7 @@ impl ChatWidget {
     }
 
     fn queue_command(&mut self, message: UserMessage) {
-        let running = self.bottom_pane.is_task_running();
+        let running = self.is_task_running();
         match self.input_queue.queue(message, running) {
             Submission::Start(queued) => self.run_queued(queued),
             Submission::Steer { .. } | Submission::Waits => {}
@@ -112,7 +112,15 @@ impl ChatWidget {
             self.open_setup();
             return false;
         }
-        if shell && (!queue || !message.images.is_empty()) {
+        let running = self.bottom_pane.is_task_running();
+        let wait = self.input_queue.in_review()
+            || self.plan_stream_controller.is_some()
+            || self.compacting;
+        let help = shell && message.command_body().trim().is_empty();
+        if shell
+            && (!message.images.is_empty()
+                || (!queue && (help || (running && self.active_turn.is_some() && !wait))))
+        {
             self.submit_shell_command(message);
             return true;
         }
@@ -122,17 +130,13 @@ impl ChatWidget {
             return false;
         }
         self.session_open = true;
-        let running = self.bottom_pane.is_task_running();
-        // A `!command` reads no messages: they wait for it.
-        if self
-            .input_queue
-            .queues_on_server(running, queue || self.user_shell)
-        {
+        let queue = queue || wait || self.user_shell || self.only_user_commands_running();
+        if !help && self.input_queue.queues_on_server(running, queue) {
             self.queue_on_server(message, shell);
             return true;
         }
-        let submission = if queue || self.user_shell {
-            self.input_queue.queue(message, running)
+        let submission = if queue || shell {
+            self.input_queue.queue(message, self.is_task_running())
         } else {
             self.input_queue.submit(message, running)
         };
@@ -143,6 +147,14 @@ impl ChatWidget {
         }
         self.sync_pending_input();
         true
+    }
+
+    fn only_user_commands_running(&self) -> bool {
+        let mut commands = self
+            .running_tools
+            .iter()
+            .filter_map(|(id, cell)| cell.cell().active_command_user(id));
+        commands.next() == Some(true) && commands.all(|by_user| by_user)
     }
 
     /// Runs the item the queue hands over: a turn starts with a message, a

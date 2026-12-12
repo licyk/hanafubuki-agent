@@ -63,6 +63,7 @@ pub(super) async fn present(
         )
     });
     super::replay::restore_latest_completion(&mut page.items, &runtime);
+    let commands = RunningCommands::from_snapshot(&runtime, &page.items);
     let session = OpenedSession {
         replay: super::replay::Replay::at(
             first,
@@ -73,7 +74,9 @@ pub(super) async fn present(
                 .as_ref()
                 .filter(|turn| !turn.phase.is_terminal())
                 .map(|turn| (session_id.value(), turn.id.value())),
-        ),
+        )
+        .with_running(&commands),
+        commands,
         status: Some(super::SessionStatus::initial(&runtime)),
         directory: None,
         running: runtime
@@ -242,4 +245,73 @@ pub(super) async fn apply_launch_options(
         }
     }
     Ok(())
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct RunningCommands {
+    pub(crate) standalone: bool,
+    pub(crate) calls: Vec<RunningCommand>,
+}
+
+#[derive(Debug)]
+pub(crate) struct RunningCommand {
+    pub(crate) id: String,
+    pub(crate) user: bool,
+    pub(crate) subject: Option<String>,
+    pub(crate) started_at: u128,
+}
+
+impl RunningCommands {
+    fn from_snapshot(
+        runtime: &AgentSessionRuntimeSnapshot,
+        entries: &[super::ReplayedItem],
+    ) -> Self {
+        use hanafubuki_agent_session_types::{AgentActivityKind, AgentTurnPhase};
+        let Some(turn) = runtime.turn.as_ref().filter(|t| !t.phase.is_terminal()) else {
+            return Self::default();
+        };
+        let mut calls: Vec<_> = runtime
+            .active_activities
+            .iter()
+            .filter(|activity| activity.kind == AgentActivityKind::ToolInvocation)
+            .filter_map(|activity| {
+                let user = match activity.presentation.action.as_str() {
+                    "user_shell_command" => true,
+                    "exec_command" => false,
+                    _ => return None,
+                };
+                Some(RunningCommand {
+                    id: activity.call_id.clone()?,
+                    user,
+                    subject: activity.presentation.subject.clone(),
+                    started_at: activity.started_at,
+                })
+            })
+            .collect();
+        // The opening command is committed at admission. Its first tool event
+        // moves the independent turn from Sampling to RunningTools.
+        if let Some(id) = &turn.standalone_shell_call_id {
+            if turn.phase == AgentTurnPhase::Sampling && !calls.iter().any(|c| &c.id == id) {
+                let subject = entries.iter().find_map(|item| match item {
+                    super::ReplayedItem::UserShellCommand {
+                        call_id, display, ..
+                    } if call_id == id => display.subject.clone(),
+                    _ => None,
+                });
+                calls.insert(
+                    0,
+                    RunningCommand {
+                        id: id.clone(),
+                        user: true,
+                        subject,
+                        started_at: turn.created_at,
+                    },
+                );
+            }
+        }
+        Self {
+            standalone: turn.standalone_shell_call_id.is_some(),
+            calls,
+        }
+    }
 }

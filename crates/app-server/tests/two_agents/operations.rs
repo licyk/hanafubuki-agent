@@ -4,7 +4,10 @@ use super::*;
 async fn user_shell_commands_run_in_the_served_workspace_with_and_without_an_active_turn() {
     use hanafubuki_agent_app_server_protocol::{
         method::METHOD_SESSION_SHELL,
-        payload::{FsRootsResult, SessionPromptResult, SessionShellParams, TurnIdentity},
+        payload::{
+            FsRootsResult, SessionPromptResult, SessionShellParams, SessionShellResult,
+            TurnIdentity,
+        },
     };
     let server = serve_responses(
         "server-shell",
@@ -30,6 +33,7 @@ async fn user_shell_commands_run_in_the_served_workspace_with_and_without_an_act
         .request(
             METHOD_SESSION_SHELL,
             &SessionShellParams {
+                operation_id: None,
                 session_id: session,
                 command: "echo standalone > standalone.txt".into(),
                 turn: None,
@@ -52,21 +56,31 @@ async fn user_shell_commands_run_in_the_served_workspace_with_and_without_an_act
     .unwrap();
     assert!(cwd.join("standalone.txt").is_file());
     let turn = client.prompt(session, "wait").await.unwrap();
-    let result: SessionPromptResult = client
-        .request(
-            METHOD_SESSION_SHELL,
-            &SessionShellParams {
-                session_id: session,
-                command: "echo concurrent > concurrent.txt".into(),
-                turn: Some(TurnIdentity {
-                    turn_id: turn.turn_id.clone(),
-                    generation: turn.generation,
-                }),
-            },
-        )
+    let operation = |id: &str| SessionShellParams {
+        session_id: session,
+        operation_id: Some(id.to_owned()),
+        command: "echo concurrent >> concurrent.txt".into(),
+        turn: Some(TurnIdentity {
+            turn_id: turn.turn_id.clone(),
+            generation: turn.generation,
+        }),
+    };
+    let first = operation("62aa3a2f-8a62-4bb7-b2c1-88b94ac9fa09");
+    let second = operation("f4f2210f-1e97-49ea-821d-c01ec2d3d073");
+    let run = |params| client.request::<_, SessionShellResult>(METHOD_SESSION_SHELL, params);
+    let (one, two) = tokio::try_join!(run(&first), run(&second)).unwrap();
+    for (receipt, request) in [(&one, &first), (&two, &second)] {
+        assert_eq!(receipt.turn.turn_id, turn.turn_id);
+        assert_eq!(
+            receipt.call_id.as_deref(),
+            Some(format!("user-shell-{}", request.operation_id.as_ref().unwrap()).as_str())
+        );
+    }
+    assert!(run(&first)
         .await
-        .unwrap();
-    assert_eq!(result.turn_id, turn.turn_id);
+        .unwrap_err()
+        .contains("already been submitted"));
+    assert!(one.call_id != two.call_id);
     assert!(cwd.join("concurrent.txt").is_file());
     client.cancel(session).await.unwrap();
     client.disconnect();

@@ -23,7 +23,7 @@ impl ChatWidget {
 
     pub(super) fn on_work(&mut self, work: WorkSnapshot) {
         let completed = work.completed_at.is_some();
-        if work.is_compaction() {
+        if work.is_compaction() && !self.bottom_pane.is_task_running() {
             self.set_compacting(!completed);
         }
         let cell = match self.work_entries.get(&work.id) {

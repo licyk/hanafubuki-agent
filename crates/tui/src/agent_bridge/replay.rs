@@ -15,6 +15,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 #[derive(Debug)]
 pub(crate) struct OpenedSession {
     pub(crate) replay: Replay,
+    pub(crate) commands: super::resume::RunningCommands,
     pub(crate) status: Option<Box<super::SessionStatus>>,
     pub(crate) directory: Option<String>,
     pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
@@ -200,6 +201,7 @@ struct ActiveReplay {
     turn: (u64, u64),
     messages: std::collections::BTreeSet<hanafubuki_agent_session_types::AgentMessageId>,
     calls: std::collections::BTreeSet<String>,
+    live: std::collections::BTreeSet<String>,
 }
 
 impl Replay {
@@ -228,7 +230,12 @@ impl Replay {
                     } if *owner == turn => {
                         active.messages.insert(*id);
                     }
-                    ReplayedItem::Tool {
+                    ReplayedItem::UserShellCommand {
+                        turn: Some(owner),
+                        call_id,
+                        ..
+                    }
+                    | ReplayedItem::Tool {
                         turn: Some(owner),
                         call_id,
                         ..
@@ -245,6 +252,16 @@ impl Replay {
             next,
             active,
         }
+    }
+
+    pub(super) fn with_running(mut self, commands: &super::resume::RunningCommands) -> Self {
+        if let Some(overlap) = self.active.as_mut() {
+            for command in &commands.calls {
+                overlap.calls.remove(&command.id);
+                overlap.live.insert(command.id.clone());
+            }
+        }
+        self
     }
 
     pub(super) fn accepts(&mut self, event: &hanafubuki_agent_session_types::AgentEvent) -> bool {
@@ -281,9 +298,12 @@ impl Replay {
             | ProposedPlanStarted { message_id, .. }
             | ProposedPlanDelta { message_id, .. }
             | ProposedPlanCompleted { message_id, .. } => !active.messages.contains(message_id),
-            ToolInputPreview { call_id, .. }
-            | ToolStarted { call_id, .. }
-            | ToolCompleted { call_id, .. } => !active.calls.contains(call_id),
+            ToolInputPreview { call_id, .. } | ToolStarted { call_id, .. } => {
+                !active.calls.contains(call_id) && !active.live.contains(call_id)
+            }
+            ToolExecutionFinished { call_id, .. } | ToolCompleted { call_id, .. } => {
+                !active.calls.contains(call_id)
+            }
             ExecutionProgress { .. } | AsyncQuestionsAsked { .. } | SteeringConsumed { .. } => true,
             _ => false,
         }

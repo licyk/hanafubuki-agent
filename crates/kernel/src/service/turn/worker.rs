@@ -182,7 +182,7 @@ impl AgentService {
         match kind {
             TurnKind::Regular => self.run_loop(identity, event_sink).await.map(Some),
             TurnKind::UserShellCommand(command) => self
-                .run_user_shell_command(identity, command, false, event_sink)
+                .run_user_shell_command(identity, command, None, event_sink)
                 .await
                 .map(|()| None),
         }

@@ -189,6 +189,10 @@ pub(crate) enum Op {
     /// A command the person typed after `!`, which runs as a turn of its
     /// own with no model.
     UserShellCommand(String),
+    ShellInTurn {
+        turn: hanafubuki_agent_session_types::AgentTurnAccepted,
+        message: UserMessage,
+    },
     /// A message that steers the running turn; `id` names it in the answer
     /// (`TurnUpdate::Steered`).
     Steer {

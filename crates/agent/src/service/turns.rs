@@ -258,11 +258,28 @@ impl AgentApplicationService {
         command: String,
         event_sink: Arc<dyn AgentEventSink>,
     ) -> Result<(), String> {
-        let command = self.user_shell_command(turn.session_id, command).await?;
-        self.core
-            .run_user_shell_command_in_turn(turn, command, event_sink.as_ref())
+        self.run_user_shell_operation(turn, None, command, event_sink)
             .await
+            .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    /// Execute one identified insertion. Its operation UUID is the suffix
+    /// of the call ID seen in events, snapshots and the committed item.
+    pub async fn run_user_shell_operation(
+        &self,
+        turn: AgentTurnAccepted,
+        operation: Option<&str>,
+        command: String,
+        event_sink: Arc<dyn AgentEventSink>,
+    ) -> Result<String, AgentError> {
+        let command = self
+            .user_shell_command(turn.session_id, command)
+            .await
+            .map_err(AgentError::InvalidInput)?;
+        self.core
+            .run_user_shell_command_in_turn(turn, operation, command, event_sink.as_ref())
+            .await
     }
 
     async fn user_shell_command(
