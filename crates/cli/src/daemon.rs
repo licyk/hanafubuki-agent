@@ -26,6 +26,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use crate::cli::{DaemonArgs, DaemonCommand};
 use crate::exit::Failure;
 
+/// Consumed by a socket child before starting the runtime or any tools.
+pub(crate) const READY_PIPE: &str = "HANAFUBUKI_AGENT_DAEMON_READY_PIPE";
+
 /// How long a daemon is given to answer one `initialize`.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long `start` waits for the daemon it launched to answer.
@@ -229,15 +232,20 @@ impl Instance {
                 .await
                 .map_err(|e| e.to_string())?;
         }
-        let lock = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(self.path.with_extension("start.lock"))
-            .map_err(|e| e.to_string())?;
-        lock.lock().map_err(|e| e.to_string())?;
-        Ok(lock)
+        let path = self.path.with_extension("start.lock");
+        tokio::task::spawn_blocking(move || {
+            let lock = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(path)?;
+            lock.lock()?;
+            Ok::<_, std::io::Error>(lock)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
     }
 
     async fn start(
@@ -286,7 +294,8 @@ impl Instance {
             .arg("--socket-path")
             .arg(&self.path)
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
+            .env(READY_PIPE, "1")
+            .stdout(std::process::Stdio::piped())
             .stderr(log);
         detach(&mut command);
         let mut history = crate::agent::HistoryProgress::start();
@@ -294,9 +303,28 @@ impl Instance {
         let mut child = command
             .spawn()
             .map_err(|e| format!("could not start daemon: {e}"))?;
+        let mut ready = child.stdout.take();
         let mut deadline = tokio::time::Instant::now() + START_TIMEOUT;
         loop {
+            // The byte only wakes the probe. An older binary may never write
+            // one and a closed pipe must not turn the fallback into a spin.
+            tokio::select! {
+                byte = async { ready.as_mut()?.read_u8().await.ok() }, if ready.is_some() => {
+                    ready = None;
+                    if byte == Some(1) {
+                        hanafubuki_agent::startup_timings::mark("daemon_ready");
+                    }
+                }
+                status = child.wait() => {
+                    let status = status.map_err(|e| e.to_string())?;
+                    return Err(format!("daemon exited with {status}; see {}", log_path.display()));
+                }
+                () = tokio::time::sleep(Duration::from_millis(100)) => {}
+            }
             if let Some((_, info)) = self.connect().await? {
+                if info.protocol == PROTOCOL_VERSION || announce {
+                    check_options(global, &info.instance, launch == Launch::Resume)?;
+                }
                 if announce {
                     println!(
                         "the daemon is listening at {} (pid {})",
@@ -305,12 +333,6 @@ impl Instance {
                     );
                 }
                 return Ok(info);
-            }
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                return Err(format!(
-                    "daemon exited with {status}; see {}",
-                    log_path.display()
-                ));
             }
             if tokio::time::Instant::now() >= deadline {
                 let storage = hanafubuki_agent::AgentStoragePaths::under(self.data_dir.clone());
@@ -323,7 +345,6 @@ impl Instance {
                 }
                 deadline = tokio::time::Instant::now() + START_TIMEOUT;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
 
@@ -359,18 +380,23 @@ impl Instance {
         drop(stream);
         // A pre-0.21.4 server can release the binding while it still owns
         // the sessions the new server needs to recover.
-        let lock = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(self.path.with_added_extension("lock"))
-            .map_err(|e| e.to_string())?;
-        lock.lock().map_err(|e| e.to_string())?;
+        let path = self.path.with_added_extension("lock");
         let storage = hanafubuki_agent::AgentStoragePaths::under(self.data_dir.clone());
-        hanafubuki_agent::AgentStartMarker::wait_for_daemon_shutdown(
-            &storage.start_marker_file,
-            info.instance.pid,
-        )
-        .map_err(|e| format!("cannot wait for the old daemon to release its sessions: {e}"))?;
+        tokio::task::spawn_blocking(move || {
+            let lock = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path)
+                .map_err(|e| e.to_string())?;
+            lock.lock().map_err(|e| e.to_string())?;
+            hanafubuki_agent::AgentStartMarker::wait_for_daemon_shutdown(
+                &storage.start_marker_file,
+                info.instance.pid,
+            )
+            .map_err(|e| format!("cannot wait for the old daemon to release its sessions: {e}"))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         if confirmed_pid.is_none() {
             println!("the daemon at {} stopped", self.path.display());
         }

@@ -56,15 +56,29 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
         }
     }
     let _cleanup = Cleanup(root.path());
+    let measurements = root.path().join("timings");
+    std::fs::File::create(&measurements).unwrap();
     let mut start = command(root.path(), "a", "start");
+    start.env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements);
     let first = start
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let second = command(root.path(), "a", "start").output().unwrap();
+    let second = command(root.path(), "a", "start")
+        .env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements)
+        .output()
+        .unwrap();
     let pid_a = pid(&text(first.wait_with_output().unwrap()));
     assert_eq!(pid_a, pid(&text(second)));
+    let measured = std::fs::read_to_string(measurements).unwrap();
+    for stage in ["spawn", "recover", "listening"] {
+        let count = measured
+            .lines()
+            .filter(|row| row.split_whitespace().last() == Some(stage))
+            .count();
+        assert_eq!(count, 1, "{measured}");
+    }
     let incompatible = command(root.path(), "a", "start")
         .arg("--safe-mode")
         .output()
@@ -85,4 +99,44 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
         pid_b,
         pid(&text(command(root.path(), "b", "status").output().unwrap()))
     );
+}
+
+#[test]
+fn a_socket_child_keeps_serving_when_the_launch_pipe_is_closed() {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let root = tempfile::Builder::new().prefix("hd").tempdir().unwrap();
+    let mut server = Command::new(env!("CARGO_BIN_EXE_hanafubuki-agent"))
+        .env("HANAFUBUKI_AGENT_HOME", root.path().join("config"))
+        .env("XDG_RUNTIME_DIR", root.path())
+        .env("HANAFUBUKI_AGENT_DAEMON_READY_PIPE", "1")
+        .arg("--data-dir")
+        .arg(root.path().join("a"))
+        .args(["app-server", "--transport", "socket"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(server.stdout.take());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let output = command(root.path(), "a", "status").output().unwrap();
+        if output.status.success() && String::from_utf8_lossy(&output.stdout).contains("(pid ") {
+            let stopping = command(root.path(), "a", "stop").output().unwrap();
+            text(stopping);
+            assert!(server.wait().unwrap().success());
+            assert_eq!(pid(&text(output)), server.id());
+            break;
+        }
+        if server.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+            let _ = server.kill();
+            let _ = server.wait();
+            panic!("the server did not survive the launcher: {output:?}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

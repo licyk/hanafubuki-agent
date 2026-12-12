@@ -21,6 +21,12 @@ use crate::exit::Failure;
 use hanafubuki_agent_app_server::{Routes, ServerBackground, ServerMaintenance};
 
 pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failure> {
+    // This entry point still runs on the single main thread. Keep both
+    // launch markers out of the environment inherited by tools.
+    let ready_pipe = std::env::var_os(crate::daemon::READY_PIPE).is_some();
+    let terminal_launch = std::env::var_os("HANAFUBUKI_TUI_LAUNCHED_DAEMON").is_some();
+    std::env::remove_var(crate::daemon::READY_PIPE);
+    std::env::remove_var("HANAFUBUKI_TUI_LAUNCHED_DAEMON");
     let (background, worker) = ServerBackground::channel();
     let host = hanafubuki_agent::AgentRuntimeHost {
         background,
@@ -29,7 +35,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     let standalone = Standalone::open(global, host)?;
     let instance = standalone.dirs.instance_id().map_err(Failure::new)?;
     let mut startup = crate::daemon::startup_options(global).map_err(Failure::new)?;
-    if std::env::var_os("HANAFUBUKI_TUI_LAUNCHED_DAEMON").is_some() {
+    if terminal_launch {
         startup.insert("terminalLaunch".into(), "1".into());
     }
 
@@ -55,11 +61,17 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                             .await
                             .map(|_| None)
                     }
-                    AppServerTransport::Socket => {
-                        socket(service, routes, instance, args, startup, maintenance)
-                            .await
-                            .map(Some)
-                    }
+                    AppServerTransport::Socket => socket(
+                        service,
+                        routes,
+                        instance,
+                        args,
+                        startup,
+                        maintenance,
+                        ready_pipe,
+                    )
+                    .await
+                    .map(Some),
                 }
             };
             tokio::select! {
@@ -150,6 +162,7 @@ async fn socket(
     args: AppServerArgs,
     startup: std::collections::BTreeMap<String, String>,
     maintenance: ServerMaintenance,
+    ready_pipe: bool,
 ) -> Result<hanafubuki_agent_app_server::transport::socket::Listening, String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
@@ -194,6 +207,12 @@ async fn socket(
     let bound = listening.path.clone();
     let settings = idle_settings(&idle_agent).await?;
     hanafubuki_agent::startup_timings::mark("listening");
+    if ready_pipe {
+        // The launching terminal can close before the daemon is ready.
+        use std::io::Write;
+        let mut pipe = std::io::stdout().lock();
+        let _ = pipe.write_all(&[1]).and_then(|()| pipe.flush());
+    }
     let idle_connections = listening.standing.clone();
     // A `shutdown` over the socket asks the process to end, but a turn that is
     // running is work somebody asked for: it finishes before the daemon does.
