@@ -23,9 +23,17 @@ The interface needs a terminal on both standard input and standard output; in a 
 
 ## Fullscreen and Scrollback [#modes]
 
+While the TUI connects or loads a conversation, you can type, edit and paste text at `›`. The startup line shows progress. Ctrl+C cancels startup and leaves an existing daemon and its work running.
+
+- **send when ready** appears for a new conversation once the TUI knows your key bindings. Press the indicated submit key to hold one ordinary message for sending. Keep typing to prepare a separate draft. Esc before handoff puts the pending message back with your edits.
+- Without that hint, keep editing and submit in the conversation. This includes `resume`, launches with a command-line prompt and text starting with `/` or `!`. The TUI waits for the conversation before running commands or attaching files.
+- A command-line prompt goes first. If setup leaves it in the composer, use Ctrl+R to recall the separate startup draft from this TUI's input history. If the [Provider setup](#setup) opens, pressing Esc twice returns to the composer. Setup never sends your draft for you.
+
 The regular CLI opens a terminal client and connects it to the private daemon for the selected data directory. An explicit `--connect` opens the named endpoint directly. Model selection, settings, files, tools and history belong to that endpoint.
 
 After updating the CLI, the TUI reads the running server’s version during connection. If the local daemon is older, the prompt shows both versions. Enter on **Keep using the running daemon** or Esc preserves the connection and any active tasks. Choose **Restart daemon with CLI …** to let active work finish, start the upgraded daemon, and reconnect to the same conversation. If the old protocol cannot open the chat, canceling exits the TUI and leaves the daemon running. Matching versions open the chat directly. An explicit remote connection reports version differences and leaves updates to the server host. **Force restart** opens another prompt with **Cancel** selected. Confirming interrupts work across all clients of this local daemon before restarting and reconnecting.
+
+Fullscreen opens without waiting for a cursor position report. Scrollback (including `--no-alt-screen`) needs the starting position on Unix. The TUI enables enhanced keys without waiting for a keyboard probe. The Shift+Enter hint appears once the terminal has delivered that key combination. Ctrl+J also inserts a newline.
 
 The interface shows the conversation one of two ways, chosen when it starts and kept until it quits:
 
@@ -774,7 +782,7 @@ hanafubuki-agent resume --last             # the latest session a turn ran in
 hanafubuki-agent resume 12 "Carry on"      # resume, then send a message
 ```
 
-The resume picker lists the sessions a turn ran in, the latest first: when each was last updated, the Git branch and the directory it was created in (when any session has them), and its title (the first message until the session is named). Child sessions are not listed. Type to search the titles; Up/Down and Page Up/Page Down move, Enter resumes, Esc goes back (at `resume`'s start, to the interface with no session), and Ctrl-C quits.
+The resume picker lists top-level sessions by last update, newest first. It includes sessions without a turn. `resume --last` skips those sessions. Each row shows the last update and title, with Git branch and directory when available. Type to search the titles; Up/Down and Page Up/Page Down move, Enter resumes, Esc goes back (at `resume`'s start, to the interface with no session), and Ctrl-C quits.
 
 - **Which sessions.** The list opens on `Directory`, the working directory where the interface started. Use Left or Right, or click a tab, to switch between `Directory` and `All workspaces`. As in `/tasks`, the active tab is bold and shown in reverse video. The other tab is dimmed. An empty directory listing prompts you to press Right to see every workspace.
 - **Which directory.** A resumed session works where it worked, not where the interface was launched: the session's directory is selected when its conversation opens, so its tools, its commands and their approvals all point at the tree it was about. `tui.resumeCwd` decides without asking — `"session"` always, `"current"` never — and unset asks once, when the two differ, the session's directory highlighted and Esc keeping the launch directory. Inside a run (`/resume`) the prompt is not shown, since the interface already owns the screen: an unset setting keeps the current directory there, and `/cd` moves.
@@ -1148,7 +1156,7 @@ When the interface starts (`hanafubuki-agent` and `hanafubuki-agent resume`; nev
 - A cached release appears in the first session header; a background check refreshes that header when its answer arrives. New, resumed and side conversations use the same current notice.
 - The command after it depends on how this copy was installed: `hanafubuki-agent update` for a released binary, `cargo install --locked hanafubuki-agent-cli` for one `cargo install` put in place, and `hanafubuki-agent update --check` otherwise, which says what to do ([update](/docs/cli-reference#update)).
 - Only a stable release counts, and only one newer than this version. A check that fails (no network, GitHub's rate limit, an answer it does not read) shows nothing and is made again at the next launch. A build from a checkout (`target/debug`, `target/release`, or `cargo install --path`) never checks.
-- The answer is kept in [`update-check.json`](/docs/data-directory#contents). A local check in Settings and `hanafubuki-agent update --check` refresh this cache immediately. A failed check keeps the previous cache.
+- The answer is kept in [`update-check.json`](/docs/data-directory#contents). A local check in Settings and `hanafubuki-agent update --check` refresh this cache immediately. A failed check keeps the previous cache. Only a due check prepares the update client and discovers its proxy, in the background. A late automatic check cannot overwrite a newer manual result.
 
 ### Updates and diagnostics in Settings [#maintenance]
 

@@ -64,6 +64,8 @@ On Windows, implicit daemon attachment requires non-elevated tokens for both pro
 
 The regular terminal starts or reuses the private socket for its data and configuration directories under a launch lock. The daemon has its own PID. Closing the terminal releases the connection. Active turns, accepted queue entries and managed background work participate in the shutdown and idle checks.
 
+A launcher checks for an existing instance under the launch lock. The child holds a separate lock during startup, so another terminal can wait for it if the first launcher exits early. Once listening, the child signals the launcher through a private pipe. The launcher still checks the instance over the socket and the client verifies the server during initialization. Polling also works with a daemon that sends no signal. Direct `--connect` sessions bypass local startup.
+
 A host on this machine should not start the Agent: it should connect to one that is already there. `hanafubuki-agent daemon start` keeps one process, reached at a control socket, and any number of hosts connect to it.
 
 ```sh
@@ -102,11 +104,11 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                                         |
 | `session/cancel`                                                  | `sessionId`, `turn?`                                                  | —                                                                                                          |
 | `session/events`                                                  | `sessionId`, `fromSequence?`                                          | the event batch                                                                                            |
-| `session/list`                                                    | `pageSize?`, `cursor?`, `lifecycle?`, `search?`, `cwd?`, `direction?` | the session page                                                                                           |
+| `session/list`                                                    | `pageSize?`, `cursor?`, `withTurns?`, `search?`, `cwd?`, `direction?` | the session page                                                                                           |
 | `session/fork`                                                    | `sessionId`, `beforeTurnId?`, `atHead?`                               | `sessionId`, `restoredPrompt?`                                                                             |
 | `session/archive` / `session/restore`                             | `sessionId`                                                           | —                                                                                                          |
 | `session/delete`                                                  | `sessionId`                                                           | —                                                                                                          |
-| `session/working-directory/get` / `session/working-directory/set` | `sessionId`, `path?`                                                  | `cwd`                                                                                                      |
+| `session/working-directory/get` / `session/working-directory/set` | `sessionId`, plus `path` and `additionalRoots?` on set                | `cwd`, plus `roots` on set                                                                                 |
 | `session/snapshot`                                                | `sessionId`                                                           | the session's snapshot                                                                                     |
 | `session/set-model`                                               | `sessionId`, `providerId`, `model`, `expected?`                       | Session snapshot                                                                                           |
 | `session/set-mode`                                                | `sessionId`, `mode`                                                   | the session's snapshot                                                                                     |
@@ -168,6 +170,12 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 `system/maintenance` requires management access. Its `action` is `checkUpdates`, `update` or `doctor`. The serving host chooses the installation and configuration. The reply keeps `output`, `code` and an optional `notice`. New servers can also send `update` with the installed and latest versions and installation details, or `checks` with a name, status and detail for each diagnostic. The running version comes from `initialize`. The Rust client waits for an installation to finish or the connection to close, even when installation exceeds the ordinary request timeout.
 
 For input that must survive a lost acknowledgement, submit the same `operationId` for the same input. The server owns the per-session queue, emits `session.inputChanged` and retains receipts for `session/input/list` until released. A client reconciles missed notifications against the receipt list. Images from the terminal are uploaded in session-bound chunks. Workspace image paths and export files resolve on the server.
+
+`session/list` includes empty sessions by default. Options also include `parent`, `lifecycle` and `includeProjects`. Set `withTurns: true` to select sessions with a recorded turn before pagination. Keep the filter fixed when following a cursor. Use `listSessions({ withTurns: true })` in TypeScript or `list_sessions(with_turns=True)` in Python. The TUI uses the filter for `resume --last` and can page past empty results on older servers.
+
+Pending approvals and questions belong to the controlling connection. Disconnecting cancels its local answer handlers. A subsequent controller answers requests reissued by the server.
+
+`resume ID` takes over the session directly. The TUI reads the recorded working directory from `session/working-directory/get` when needed. The server resolves the chosen `path` and any `additionalRoots` on its own host. The set response includes the effective roots, primary first. If an older server returns only `cwd`, clients can read the roots with `fs/roots` for that session.
 
 `history/open` reads a conversation without taking control. `session/resume` claims it, returns its journal cursor and identifies a truncated interval. Rebuild that view from persisted history and the current snapshot before following fresh events. Use the observed turn ID and generation for steering or cancellation and the observed generation and revision for a model change. The controller answers pending requests, including ones originating in child sessions.
 
