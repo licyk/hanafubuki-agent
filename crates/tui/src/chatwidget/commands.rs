@@ -92,6 +92,9 @@ impl ChatWidget {
         if self.bottom_pane.command_allowed(name) {
             return true;
         }
+        if self.bottom_pane.command_disabled(name) {
+            return false;
+        }
         let message = self
             .bottom_pane
             .composer
