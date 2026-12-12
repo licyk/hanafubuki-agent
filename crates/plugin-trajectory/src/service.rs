@@ -21,6 +21,7 @@ pub trait TrajectoryReadPort: Send + Sync {
 
 pub struct Facts {
     pub revision: AgentRevision,
+    pub end: Option<u64>,
     pub older: Option<String>,
     pub newer: Option<String>,
     pub live: Option<LiveTurn>,
@@ -164,6 +165,7 @@ fn project(facts: Facts, search: Option<&str>) -> TrajectoryPage {
     }
     TrajectoryPage {
         through_revision: facts.revision,
+        end_ordinal: facts.end,
         older_cursor: facts.older,
         newer_cursor: facts.newer,
         live: facts.live,

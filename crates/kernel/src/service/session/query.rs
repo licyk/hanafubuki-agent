@@ -157,6 +157,17 @@ impl AgentService {
         ))
     }
 
+    pub fn read_record_page(
+        &self,
+        request: &crate::trajectory::TrajectoryPageRequest,
+        local_only: bool,
+    ) -> Result<Option<crate::trajectory::records::RecordPage>, AgentError> {
+        self.inner
+            .history_store
+            .list_record_page(request, local_only)
+            .map_err(history_store_error)
+    }
+
     pub fn read_transcript_page(
         &self,
         request: AgentTranscriptPageRequest,

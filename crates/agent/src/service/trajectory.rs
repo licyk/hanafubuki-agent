@@ -46,6 +46,21 @@ impl TrajectoryReadPort for Reader {
     ) -> Result<Facts, AgentError> {
         let history = &request.history;
         let (side, live) = self.0.trajectory_state(history.session_id)?;
+        if let Some(page) = self.0.read_record_page(request, side)? {
+            let mut entries = Vec::new();
+            for record in page.records {
+                self.record(record, selected, &mut entries);
+            }
+            return Ok(Facts {
+                revision: page.revision,
+                end: Some(page.end),
+                older: page.older,
+                newer: page.newer,
+                live,
+                items_only: false,
+                entries,
+            });
+        }
         let mut page = self.0.read_transcript_page(history.clone())?;
         if history.direction == AgentHistorySortDirection::Descending {
             page.items.reverse();
@@ -68,6 +83,7 @@ impl TrajectoryReadPort for Reader {
             .collect();
         Ok(Facts {
             revision: page.through_revision,
+            end: None,
             older: page.older_cursor,
             newer: page.newer_cursor,
             live,
@@ -78,6 +94,68 @@ impl TrajectoryReadPort for Reader {
 }
 
 impl Reader {
+    fn record(
+        &self,
+        record: crate::trajectory::records::Record,
+        selected: Option<TrajectoryKey>,
+        entries: &mut Vec<Fact>,
+    ) {
+        let key = |position| TrajectoryKey {
+            source: record.source,
+            ordinal: record.ordinal,
+            position,
+        };
+        if let Some(sample) = record.header.response {
+            let mut row = TrajectoryRow::new(
+                key(0),
+                Some(sample.turn),
+                RowKind::Request,
+                format!("Step {}", sample.step),
+            );
+            row.step = Some(sample.step);
+            row.status = Some(RowStatus::Completed);
+            row.request = Some(Box::new(sample));
+            entries.push(Fact {
+                row,
+                input: String::new(),
+                output: String::new(),
+            });
+        }
+        let last = record.items.len() + 1;
+        for (i, item) in record.items.into_iter().enumerate() {
+            let key = key(i + 1);
+            if let Some(mut entry) = self.present(item, key, selected == Some(key)) {
+                if matches!(
+                    entry.row.kind,
+                    RowKind::Tool | RowKind::Result | RowKind::Selection | RowKind::Permission
+                ) {
+                    entry.row.step = record.header.step;
+                }
+                entries.push(entry);
+            }
+        }
+        if let Some((turn, phase, timing)) = record.header.ended {
+            let mut row = TrajectoryRow::new(
+                key(last),
+                Some(turn),
+                RowKind::TurnEnd,
+                format!("{phase:?}"),
+            );
+            row.status = Some(match phase {
+                crate::AgentTurnPhase::Completed => RowStatus::Completed,
+                crate::AgentTurnPhase::Cancelled => RowStatus::Cancelled,
+                crate::AgentTurnPhase::Failed => RowStatus::Failed,
+                _ => RowStatus::Interrupted,
+            });
+            row.timing = timing;
+            entries.push(Fact {
+                row,
+                input: String::new(),
+                output: String::new(),
+            });
+        }
+    }
+
     fn present(&self, item: AgentHistoryItem, key: TrajectoryKey, detail: bool) -> Option<Fact> {
         let mut input = String::new();
         let mut output = String::new();

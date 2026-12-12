@@ -320,6 +320,15 @@ impl AgentHistoryStore for SessionStores {
         self.durable.recent_user_messages(limit, before)
     }
 
+    fn list_record_page(
+        &self,
+        request: &crate::trajectory::TrajectoryPageRequest,
+        local_only: bool,
+    ) -> Result<Option<crate::trajectory::records::RecordPage>, AgentHistoryStoreError> {
+        self.store(request.history.session_id)
+            .list_record_page(request, local_only)
+    }
+
     fn list_items_page(
         &self,
         request: AgentTranscriptPageRequest,

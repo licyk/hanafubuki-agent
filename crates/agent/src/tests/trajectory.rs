@@ -52,3 +52,69 @@ async fn recorded_tool_step_survives_page_breaks_and_the_terminal_update() {
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_pages() {
+    use crate::trajectory::{RowKind, TrajectoryPageRequest};
+    let (service, paths) = service_with("trajectory-pages", |paths, _| {
+        copy_tree(&golden_path("history"), &agent_history_dir(paths));
+    });
+    let id = AgentSessionId::new(1);
+    service.open_session(id, 1).unwrap();
+    let all = service
+        .trajectory_page(TrajectoryPageRequest::latest(id, 100))
+        .await
+        .unwrap();
+    assert!(!all.items_only);
+    let mut query = TrajectoryPageRequest::latest(id, 1);
+    let mut rows = Vec::new();
+    let mut pages = 0;
+    loop {
+        let mut page = service.trajectory_page(query.clone()).await.unwrap();
+        pages += 1;
+        page.rows.extend(rows);
+        rows = page.rows;
+        query.history.through_revision = Some(page.through_revision);
+        query.history.cursor = page.older_cursor;
+        if query.history.cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(pages, 12);
+    let requests = rows
+        .iter()
+        .filter_map(|r| {
+            r.request.as_ref().map(|s| {
+                (
+                    r.key.ordinal,
+                    s.step,
+                    s.input(),
+                    s.cumulative_input,
+                    s.reported,
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        requests,
+        [
+            (4, 1, Some(9011), Some(9011), None),
+            (10, 2, Some(9066), Some(18077), None)
+        ]
+    );
+    assert_eq!(
+        rows.iter().map(|r| r.key).collect::<Vec<_>>(),
+        all.rows.iter().map(|r| r.key).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        rows.iter().filter(|r| r.kind == RowKind::Assistant).count(),
+        1
+    );
+    let answer = rows.iter().find(|r| r.kind == RowKind::Assistant).unwrap();
+    assert!(answer.timing.turn_completed_at_millis.is_some());
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

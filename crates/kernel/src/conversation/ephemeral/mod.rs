@@ -1,9 +1,14 @@
 use super::*;
+use crate::trajectory::records::{Header, Previous};
+mod records;
+use records::Frame;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct EphemeralAgentHistoryStore {
     next_session_id: parking_lot::Mutex<u64>,
+    frames: parking_lot::Mutex<HashMap<AgentSessionId, Vec<Frame>>>,
     sessions: parking_lot::Mutex<std::collections::HashMap<AgentSessionId, AgentRecoveredSession>>,
     fork_checkpoints: parking_lot::Mutex<
         std::collections::HashMap<
@@ -65,11 +70,16 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
     ) -> Result<(), AgentHistoryStoreError> {
         self.compression.lock().remove(&commit.runtime.id);
         self.add_link(&mut commit.runtime);
-        self.sessions.lock().insert(
+        let mut frame = Frame::commit(&commit, 0, Previous::default());
+        let mut sessions = self.sessions.lock();
+        let model_context = appended_items(commit.history_mutations);
+        frame.items.end = model_context.len();
+        self.frames.lock().insert(commit.runtime.id, vec![frame]);
+        sessions.insert(
             commit.runtime.id,
             AgentRecoveredSession {
                 runtime: commit.runtime,
-                model_context: appended_items(commit.history_mutations),
+                model_context,
             },
         );
         Ok(())
@@ -103,7 +113,18 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
                 .ok_or(AgentHistoryStoreError::NotFound {
                     session_id: commit.runtime.id,
                 })?;
+        let mut frame = Frame::commit(
+            &commit,
+            session.model_context.len(),
+            Previous::from_checkpoint(&session.runtime),
+        );
         apply_memory_mutations(&mut session.model_context, &commit.history_mutations);
+        frame.items.end = session.model_context.len();
+        self.frames
+            .lock()
+            .entry(commit.runtime.id)
+            .or_default()
+            .push(frame);
         session.runtime = commit.runtime;
         Ok(())
     }
@@ -116,7 +137,17 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
                 .ok_or(AgentHistoryStoreError::NotFound {
                     session_id: delta.session_id,
                 })?;
+        let start = session.model_context.len();
         apply_memory_mutations(&mut session.model_context, &delta.history_mutations);
+        self.frames
+            .lock()
+            .entry(delta.session_id)
+            .or_default()
+            .push(Frame {
+                revision: delta.session_revision,
+                header: Header::default(),
+                items: start..session.model_context.len(),
+            });
         Ok(())
     }
 
@@ -394,6 +425,15 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
         })
     }
 
+    fn list_record_page(
+        &self,
+        request: &crate::trajectory::TrajectoryPageRequest,
+        local_only: bool,
+    ) -> Result<Option<crate::trajectory::records::RecordPage>, AgentHistoryStoreError> {
+        let _ = local_only;
+        self.record_page(request).map(Some)
+    }
+
     fn list_items_page(
         &self,
         request: AgentTranscriptPageRequest,
@@ -476,6 +516,7 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
             .retain(|id, _| !session_ids.contains(id));
         for session_id in session_ids {
             sessions.remove(session_id);
+            self.frames.lock().remove(session_id);
         }
         self.attachments
             .lock()

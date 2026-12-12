@@ -4,5 +4,6 @@ mod fork_checkpoint;
 mod lineage;
 mod recent_messages;
 mod session;
+mod trajectory;
 mod transcript;
 mod turn_completion;

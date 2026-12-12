@@ -453,6 +453,17 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         self.recent_user_messages_inner(limit, before)
     }
 
+    fn list_record_page(
+        &self,
+        request: &hanafubuki_agent_kernel::trajectory::TrajectoryPageRequest,
+        local_only: bool,
+    ) -> Result<
+        Option<hanafubuki_agent_kernel::trajectory::records::RecordPage>,
+        AgentHistoryStoreError,
+    > {
+        self.record_page(request, local_only).map(Some)
+    }
+
     fn list_items_page(
         &self,
         request: AgentTranscriptPageRequest,

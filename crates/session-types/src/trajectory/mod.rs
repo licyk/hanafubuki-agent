@@ -1,9 +1,12 @@
 //! Read-only session analysis. Pages contain labels and measurements. A
 //! selected row is read again under the same history boundary for its text.
+pub mod records;
+mod request;
 use crate::{
     AgentHistoryItemId, AgentHistorySortDirection, AgentRevision, AgentSessionId,
     AgentTranscriptPageRequest, AgentTurnId, AgentTurnPhase, AgentTurnTiming,
 };
+pub use request::{RequestSample, RequestUsage};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -11,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub struct TrajectoryPageRequest {
     pub history: AgentTranscriptPageRequest,
     pub search: Option<String>,
+    /// The exclusive physical end of the leaf, including equal revisions.
+    pub end_ordinal: Option<u64>,
 }
 
 impl TrajectoryPageRequest {
@@ -24,6 +29,7 @@ impl TrajectoryPageRequest {
                 cursor: None,
             },
             search: None,
+            end_ordinal: None,
         }
     }
 }
@@ -70,6 +76,7 @@ pub struct TrajectoryDetail {
 #[serde(rename_all = "camelCase")]
 pub struct TrajectoryPage {
     pub through_revision: AgentRevision,
+    pub end_ordinal: Option<u64>,
     pub older_cursor: Option<String>,
     pub newer_cursor: Option<String>,
     pub recording: bool,
@@ -93,6 +100,7 @@ pub struct LiveTurn {
 #[serde(rename_all = "camelCase")]
 pub enum RowKind {
     Turn,
+    TurnEnd,
     User,
     Steering,
     Prompt,
@@ -141,6 +149,8 @@ pub struct TrajectoryRow {
     pub preview: String,
     #[serde(default)]
     pub timing: AgentTurnTiming,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Box<RequestSample>>,
     pub started_ms: Option<u64>,
     pub elapsed_ms: Option<u64>,
     #[serde(default)]
@@ -165,6 +175,7 @@ impl TrajectoryRow {
             status: None,
             preview: String::new(),
             timing: AgentTurnTiming::default(),
+            request: None,
             started_ms: None,
             elapsed_ms: None,
             truncated: false,

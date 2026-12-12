@@ -216,6 +216,17 @@ pub trait AgentHistoryStore: Send + Sync {
         let _ = (limit, before);
         Ok(Vec::new())
     }
+    /// Optional physical history. Stores with only transcript items return
+    /// None and the viewer falls back to the ordinary page API.
+    fn list_record_page(
+        &self,
+        request: &crate::trajectory::TrajectoryPageRequest,
+        local_only: bool,
+    ) -> Result<Option<crate::trajectory::records::RecordPage>, AgentHistoryStoreError> {
+        let _ = (request, local_only);
+        Ok(None)
+    }
+
     fn list_items_page(
         &self,
         request: AgentTranscriptPageRequest,

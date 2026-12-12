@@ -1,0 +1,232 @@
+//! Storage contract. These values are not wire or persistence formats.
+use super::{RequestSample, TrajectoryPageRequest};
+use crate::{
+    AgentHistoryItem, AgentHistoryMutation, AgentHistorySortDirection, AgentHistoryStoreError,
+    AgentModelUsage, AgentRevision, AgentSessionId, AgentTurnId, AgentTurnPhase, AgentTurnTiming,
+    ConversationItem, PersistedAgentRuntimeState, AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
+};
+use serde::{Deserialize, Serialize};
+use std::ops::Range;
+
+pub struct RecordPage {
+    pub revision: AgentRevision,
+    pub end: u64,
+    pub older: Option<String>,
+    pub newer: Option<String>,
+    pub records: Vec<Record>,
+}
+
+pub struct Record {
+    pub source: AgentSessionId,
+    pub ordinal: u64,
+    pub header: Header,
+    pub items: Vec<AgentHistoryItem>,
+}
+
+#[derive(Clone, Default)]
+pub struct Header {
+    pub step: Option<u32>,
+    pub response: Option<RequestSample>,
+    pub ended: Option<(AgentTurnId, AgentTurnPhase, AgentTurnTiming)>,
+}
+
+/// A response checkpoint may have simply retained the last reported
+/// prompt. Only an advance by this response's counters confirms attribution.
+#[derive(Clone, Copy, Default)]
+pub struct Previous {
+    usage: Option<AgentModelUsage>,
+    terminal: Option<AgentTurnId>,
+}
+
+impl Previous {
+    pub fn from_checkpoint(state: &PersistedAgentRuntimeState) -> Self {
+        Self {
+            usage: state.usage,
+            terminal: state
+                .turn
+                .as_ref()
+                .filter(|t| t.phase.is_terminal())
+                .map(|t| t.id),
+        }
+    }
+
+    pub fn observe(
+        &mut self,
+        state: &PersistedAgentRuntimeState,
+        changes: &[AgentHistoryMutation],
+    ) -> Header {
+        let previous = std::mem::replace(self, Self::from_checkpoint(state));
+        let Some(turn) = state.turn.as_ref() else {
+            return Header::default();
+        };
+        let mut header = Header::default();
+        if turn.phase.is_terminal() {
+            if previous.terminal != Some(turn.id) {
+                header.ended = Some((turn.id, turn.phase, turn.completion_timing()));
+            }
+            return header;
+        }
+        header.step = (turn.sampling_step > 0).then_some(turn.sampling_step);
+        let response = changes.iter().any(|m| {
+            let AgentHistoryMutation::AppendItem { item } = m else {
+                return false;
+            };
+            item.turn_id == Some(turn.id)
+                && matches!(
+                    item.content,
+                    ConversationItem::AssistantMessage { .. }
+                        | ConversationItem::ToolCall { .. }
+                        | ConversationItem::Reasoning { .. }
+                )
+        });
+        if turn.phase == AgentTurnPhase::Sampling && response {
+            let mut sample = RequestSample::new(
+                turn.id,
+                turn.generation,
+                turn.sampling_step,
+                &state.config,
+                state.context_window.window_id,
+            );
+            if let Some(u) = state.usage {
+                let input = u
+                    .cumulative_input_tokens
+                    .checked_sub(previous.usage.map_or(0, |p| p.cumulative_input_tokens));
+                let output = u
+                    .cumulative_output_tokens
+                    .checked_sub(previous.usage.map_or(0, |p| p.cumulative_output_tokens));
+                if (input != Some(0) || output != Some(0))
+                    && input == Some(u.last_response_input_tokens)
+                    && output == Some(u.last_response_output_tokens)
+                {
+                    sample.historical_usage(u);
+                }
+            }
+            header.response = Some(sample);
+        }
+        header
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cursor {
+    session: AgentSessionId,
+    revision: AgentRevision,
+    end: u64,
+    direction: AgentHistorySortDirection,
+    source: AgentSessionId,
+    ordinal: u64,
+    search: Option<String>,
+}
+
+/// Intersect the page with already authorized physical segments. The leaf
+/// end is fixed on the first read because a revision can span multiple commits.
+pub struct Window {
+    pub ranges: Vec<(AgentSessionId, Range<u64>)>,
+    pub page: RecordPage,
+}
+
+impl Window {
+    pub fn new(
+        request: &TrajectoryPageRequest,
+        revision: AgentRevision,
+        mut segments: Vec<(AgentSessionId, u64)>,
+    ) -> Result<Self, AgentHistoryStoreError> {
+        let invalid =
+            || AgentHistoryStoreError::InvalidCursor("invalid trajectory range or cursor".into());
+        let q = &request.history;
+        if !(1..=AGENT_TRANSCRIPT_PAGE_SIZE_MAX).contains(&q.page_size) {
+            return Err(invalid());
+        }
+        let cursor = q
+            .cursor
+            .as_ref()
+            .map(|s| serde_json::from_str::<Cursor>(s).map_err(|_| invalid()))
+            .transpose()?;
+        let (leaf, length) = segments.last_mut().ok_or_else(invalid)?;
+        let end = request
+            .end_ordinal
+            .or_else(|| cursor.as_ref().map(|c| c.end))
+            .unwrap_or(*length);
+        if *leaf != q.session_id
+            || end > *length
+            || q.through_revision.is_some_and(|r| r != revision)
+        {
+            return Err(invalid());
+        }
+        *length = end;
+        let mut total = 0u64;
+        let mut anchor = None;
+        for (source, length) in &segments {
+            if let Some(c) = &cursor {
+                if *source == c.source && c.ordinal < *length {
+                    anchor = Some(total + c.ordinal);
+                }
+            }
+            total = total.checked_add(*length).ok_or_else(invalid)?;
+        }
+        if let Some(c) = &cursor {
+            if c.session != q.session_id
+                || c.revision != revision
+                || c.end != end
+                || c.direction != q.direction
+                || c.search != request.search
+                || anchor.is_none()
+            {
+                return Err(invalid());
+            }
+        }
+        let size = q.page_size as u64;
+        let range = match q.direction {
+            AgentHistorySortDirection::Descending => {
+                let upper = anchor.unwrap_or(total);
+                upper.saturating_sub(size)..upper
+            }
+            AgentHistorySortDirection::Ascending => {
+                let lower = anchor.map_or(0, |v| v + 1);
+                lower..total.min(lower.saturating_add(size))
+            }
+        };
+        let mut offset = 0;
+        let mut ranges = Vec::new();
+        for (id, length) in segments {
+            let first = range.start.saturating_sub(offset);
+            let last = length.min(range.end.saturating_sub(offset));
+            if first < last {
+                ranges.push((id, first..last));
+            }
+            offset += length;
+        }
+        let encode = |source, ordinal, direction| {
+            serde_json::to_string(&Cursor {
+                session: q.session_id,
+                revision,
+                end,
+                direction,
+                source,
+                ordinal,
+                search: request.search.clone(),
+            })
+            .map_err(|e| AgentHistoryStoreError::InvalidCursor(e.to_string()))
+        };
+        let older = ranges
+            .first()
+            .filter(|_| range.start > 0)
+            .map(|(id, r)| encode(*id, r.start, AgentHistorySortDirection::Descending))
+            .transpose()?;
+        let newer = ranges
+            .last()
+            .filter(|_| range.end < total)
+            .map(|(id, r)| encode(*id, r.end - 1, AgentHistorySortDirection::Ascending))
+            .transpose()?;
+        Ok(Self {
+            ranges,
+            page: RecordPage {
+                revision,
+                end,
+                older,
+                newer,
+                records: Vec::new(),
+            },
+        })
+    }
+}
