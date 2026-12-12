@@ -84,10 +84,9 @@ impl FileAgentHistoryStore {
             store.initialize_database()?;
             if database_existed {
                 store.catch_up_pending_repairs()?;
-            } else {
-                store.catch_up_discovered_sessions()?;
             }
             if alone {
+                store.catch_up_discovered_sessions()?;
                 store.reconcile_session_locations()?;
                 store.validate_committed_attachments()?;
             }
@@ -105,10 +104,7 @@ impl FileAgentHistoryStore {
                 .map_err(AgentHistoryStoreError::Io)?;
             // The rebuild judges every session again.
             store.inner.projection_lag.lock().clear();
-            store.initialize_database()?;
-            store.catch_up_discovered_sessions()?;
-            store.reconcile_session_locations()?;
-            store.validate_committed_attachments()?;
+            initialize()?;
         }
         store.record_quarantined_references();
         if alone {

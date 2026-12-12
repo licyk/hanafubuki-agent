@@ -1,4 +1,4 @@
-use crate::store::jsonl::{read_complete_records, validate_record};
+use crate::store::jsonl::{read_complete_records, validate_record, CompleteRecords};
 use crate::store::*;
 
 impl FileAgentHistoryStore {
@@ -20,11 +20,21 @@ impl FileAgentHistoryStore {
             .map_err(database_error)?
             .unwrap_or((0, 0));
         let start_offset = from_i64(checkpoint.0, "projection byte offset")?;
-        let expected_ordinal = from_i64(checkpoint.1, "projection ordinal")?;
         let complete = read_complete_records(path, start_offset)?;
         if complete.records.is_empty() && complete.next_offset == start_offset {
             return Ok(());
         }
+        Self::project_records(&mut connection, session_id, path, checkpoint, complete)
+    }
+
+    pub(super) fn project_records(
+        connection: &mut Connection,
+        session_id: AgentSessionId,
+        path: &Path,
+        checkpoint: (i64, i64),
+        complete: CompleteRecords,
+    ) -> Result<(), AgentHistoryStoreError> {
+        let expected_ordinal = from_i64(checkpoint.1, "projection ordinal")?;
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(database_error)?;

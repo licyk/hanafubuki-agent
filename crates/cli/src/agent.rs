@@ -5,12 +5,13 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use hanafubuki_agent::logging;
 use hanafubuki_agent::{
-    panic, AgentDirs, AgentHandle, AgentRuntime, AgentRuntimeHost, AgentRuntimeOptions,
-    AgentStartOptions, ConfigOverrides, AGENT_SHUTDOWN_BUDGET,
+    panic, AgentAvailability, AgentDirs, AgentHandle, AgentRuntime, AgentRuntimeHost,
+    AgentRuntimeOptions, AgentStartOptions, AgentStoragePaths, ConfigOverrides,
+    AGENT_SHUTDOWN_BUDGET,
 };
 
 use crate::cli::GlobalArgs;
@@ -19,6 +20,27 @@ use crate::exit::Failure;
 /// How long a command waits for the Agent to start: recovery reads every
 /// session's index row, and the plugins start in turn.
 const START_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Only sample the index when a startup wait expires. A large history can
+/// take several waits to rebuild even while the server is making progress.
+pub(crate) struct HistoryProgress(SystemTime);
+
+impl HistoryProgress {
+    pub(crate) fn start() -> Self {
+        Self(SystemTime::now())
+    }
+
+    pub(crate) fn advanced(&mut self, storage: &AgentStoragePaths) -> bool {
+        if let Some(updated) = storage
+            .history_index_modified()
+            .filter(|time| *time > self.0)
+        {
+            self.0 = updated;
+            return true;
+        }
+        false
+    }
+}
 
 pub(crate) struct Standalone {
     /// Shared with the terminal interface, which moves its working
@@ -84,10 +106,16 @@ impl Standalone {
 
     /// Starts the Agent and waits until it runs.
     pub(crate) fn start(&self) -> Result<AgentHandle, Failure> {
+        let mut history = HistoryProgress::start();
         self.runtime.start();
-        self.runtime
-            .wait_until_started(START_TIMEOUT)
-            .map_err(|unavailable| Failure::new(unavailable.to_string()))
+        loop {
+            match self.runtime.wait_until_started(START_TIMEOUT) {
+                Err(error)
+                    if matches!(error.availability, AgentAvailability::Starting)
+                        && history.advanced(self.runtime.storage_paths()) => {}
+                result => return result.map_err(|error| Failure::new(error.to_string())),
+            }
+        }
     }
 
     pub(crate) fn shutdown(self) {
@@ -189,3 +217,6 @@ fn toml_string(text: &str) -> String {
     let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{escaped}\"")
 }
+
+#[cfg(test)]
+mod tests;

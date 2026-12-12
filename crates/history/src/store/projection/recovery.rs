@@ -2,11 +2,12 @@ use crate::store::jsonl::{
     collect_jsonl_files, read_complete_records, repair_partial_tail, session_id_from_rollout_path,
 };
 use crate::store::*;
+use hanafubuki_agent_foundation::paths::PathKey;
 use hanafubuki_agent_foundation::persistence::quarantine_file;
 
 impl FileAgentHistoryStore {
-    /// Rebuilds the index from every rollout under the active and archived
-    /// trees. A rollout that cannot be projected costs only its own session:
+    /// Finishes discovering rollouts under the active and archived trees.
+    /// A rollout that cannot be projected costs only its own session:
     /// one of another format is moved aside with its attachments
     /// ([`Self::quarantine_rollout`]); any other failure leaves the file in
     /// place and records a pending repair, so every later start retries and
@@ -15,19 +16,43 @@ impl FileAgentHistoryStore {
     pub(in crate::store) fn catch_up_discovered_sessions(
         &self,
     ) -> Result<(), AgentHistoryStoreError> {
+        // A rebuild commits one rollout at a time. An existing index can be
+        // incomplete after a process exits between those commits.
+        let mut connection = self.connection()?;
+        let finished: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM agent_store_state WHERE key = 'discovery_complete')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(database_error)?;
+        if finished {
+            return Ok(());
+        }
+        let indexed = indexed_rollouts(&connection)?;
         let mut paths = Vec::new();
         collect_jsonl_files(&self.inner.paths.active_sessions, &mut paths)?;
         collect_jsonl_files(&self.inner.paths.archived_sessions, &mut paths)?;
         paths.sort();
         for path in paths {
+            if indexed.contains(&PathKey::of(&path)) {
+                continue;
+            }
             let session_id = session_id_from_rollout_path(&path);
             let result = (|| {
+                ensure_scoped_path(&path, &self.inner.paths.root)?;
                 repair_partial_tail(&path)?;
                 let complete = read_complete_records(&path, 0)?;
                 let Some(first) = complete.records.first() else {
                     return Ok(());
                 };
-                self.materialize_path(first.record.session_id, &path)
+                Self::project_records(
+                    &mut connection,
+                    first.record.session_id,
+                    &path,
+                    (0, 0),
+                    complete,
+                )
             })();
             let error = match result {
                 Ok(()) => continue,
@@ -63,6 +88,12 @@ impl FileAgentHistoryStore {
                 .lock()
                 .insert(session_id, ProjectionLag::Refused(reason));
         }
+        connection
+            .execute(
+                "INSERT INTO agent_store_state(key, value) VALUES ('discovery_complete', 1)",
+                [],
+            )
+            .map_err(database_error)?;
         Ok(())
     }
 
@@ -260,4 +291,21 @@ ON CONFLICT(session_id) DO UPDATE SET
         self.inner.projection_lag.lock().remove(&session_id);
         Ok(())
     }
+}
+
+fn indexed_rollouts(connection: &Connection) -> Result<HashSet<PathKey>, AgentHistoryStoreError> {
+    let mut query = connection
+        .prepare(
+            "SELECT rollout_path FROM agent_sessions UNION ALL SELECT rollout_path FROM agent_projection_repairs",
+        )
+        .map_err(database_error)?;
+    let paths = query
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(database_error)?;
+    paths
+        .map(|path| {
+            path.map(|path| PathKey::of(Path::new(&path)))
+                .map_err(database_error)
+        })
+        .collect()
 }

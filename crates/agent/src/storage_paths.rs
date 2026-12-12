@@ -1,4 +1,8 @@
 use std::path::PathBuf;
+use std::time::SystemTime;
+
+use hanafubuki_agent_foundation::paths::system_form;
+use hanafubuki_agent_history::AgentHistoryPaths;
 
 /// The Agent's durable storage, under the data directory the host names. Its
 /// configuration is not here: it lives in the host's configuration directory
@@ -39,6 +43,18 @@ pub struct AgentStoragePaths {
 }
 
 impl AgentStoragePaths {
+    /// A history rebuild commits each session independently. SQLite may
+    /// still have those writes in the WAL when the launcher checks progress.
+    pub fn history_index_modified(&self) -> Option<SystemTime> {
+        let database = AgentHistoryPaths::under(self.history_root.clone()).sqlite_database;
+        let mut wal = database.as_os_str().to_owned();
+        wal.push("-wal");
+        [database, PathBuf::from(wal)]
+            .iter()
+            .filter_map(|path| std::fs::metadata(system_form(path)).ok()?.modified().ok())
+            .max()
+    }
+
     pub fn under(root: PathBuf) -> Self {
         Self {
             history_root: root.clone(),

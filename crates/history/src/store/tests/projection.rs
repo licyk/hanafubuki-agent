@@ -269,6 +269,57 @@ fn deleting_sqlite_rebuilds_the_projection_from_jsonl() {
 }
 
 #[test]
+fn reopening_an_incomplete_index_discovers_the_remaining_rollouts_once() {
+    let (directory, paths, workers, store) = open_store();
+    let partial = directory.path().join("partial.sqlite3");
+    let mut ids = Vec::new();
+    for text in ["indexed", "not yet indexed"] {
+        let id = store.allocate_session_id().unwrap();
+        ids.push(id);
+        let mut message = item(1, 0, text);
+        message.source_session_id = id;
+        store
+            .create_session(AgentConversationCommit {
+                runtime: runtime(id, 0, 2),
+                history_mutations: vec![AgentHistoryMutation::AppendItem { item: message }],
+            })
+            .unwrap();
+        store.shutdown_session(id).unwrap();
+        if ids.len() == 1 {
+            // Keep the state of a process that exited after the first
+            // rollout transaction, before discovery could finish.
+            let connection = store.connection().unwrap();
+            connection
+                .execute(
+                    "DELETE FROM agent_store_state WHERE key = 'discovery_complete'",
+                    [],
+                )
+                .unwrap();
+            connection
+                .execute("VACUUM INTO ?", [partial.to_str().unwrap()])
+                .unwrap();
+        }
+    }
+    assert!(workers
+        .shutdown(Instant::now() + Duration::from_secs(5))
+        .is_empty());
+    drop(store);
+    fs::copy(partial, &paths.sqlite_database).unwrap();
+
+    for _ in 0..2 {
+        let workers = BackgroundWorkerGroup::default();
+        let reopened = FileAgentHistoryStore::open(paths.clone(), workers.clone()).unwrap();
+        for id in &ids {
+            let items = reopened.load_latest_model_context(*id).unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].source_session_id, *id);
+        }
+        assert!(reopened.allocate_session_id().unwrap() > ids[1]);
+        assert!(reopened.load_recovery_candidates().unwrap().is_empty());
+    }
+}
+
+#[test]
 fn canonical_tool_output_truncation_survives_compaction_fork_and_sqlite_rebuild() {
     let (_temporary, paths, workers, store) = open_store();
     let parent = store.allocate_session_id().unwrap();

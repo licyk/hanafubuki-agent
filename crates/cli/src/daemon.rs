@@ -277,10 +277,11 @@ impl Instance {
             .stdout(std::process::Stdio::null())
             .stderr(log);
         detach(&mut command);
+        let mut history = crate::agent::HistoryProgress::start();
         let mut child = command
             .spawn()
             .map_err(|e| format!("could not start daemon: {e}"))?;
-        let deadline = tokio::time::Instant::now() + START_TIMEOUT;
+        let mut deadline = tokio::time::Instant::now() + START_TIMEOUT;
         loop {
             if let Some((_, info)) = self.connect().await? {
                 if announce {
@@ -299,11 +300,15 @@ impl Instance {
                 ));
             }
             if tokio::time::Instant::now() >= deadline {
-                return Err(format!(
-                    "daemon startup timed out at {}; see {}",
-                    self.path.display(),
-                    log_path.display()
-                ));
+                let storage = hanafubuki_agent::AgentStoragePaths::under(self.data_dir.clone());
+                if !history.advanced(&storage) {
+                    return Err(format!(
+                        "daemon startup timed out at {}; see {}",
+                        self.path.display(),
+                        log_path.display()
+                    ));
+                }
+                deadline = tokio::time::Instant::now() + START_TIMEOUT;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
