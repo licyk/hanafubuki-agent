@@ -144,7 +144,7 @@ pub(crate) struct ChatComposer {
     disabled_commands: Vec<&'static str>,
     /// In a second conversation (a side conversation, a subagent shown):
     /// the only commands it runs.
-    command_scope: Option<&'static [&'static str]>,
+    command_scope: Option<Vec<&'static str>>,
     /// Ctrl+R's search, while it is open.
     history_search: Option<HistorySearchSession>,
     /// Ctrl+G's editor has the draft.

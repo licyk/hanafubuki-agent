@@ -17,9 +17,9 @@ permissions |  | main | -
 approve |  | main | -
 setup-default-sandbox |  | main | -
 skills |  | main | -
-rename |  | main | -
+rename |  | main + side | -
 new |  | main | -
-archive |  | main | -
+archive |  | main + saved side | -
 delete |  | main | -
 resume |  | main | -
 fork |  | main | -

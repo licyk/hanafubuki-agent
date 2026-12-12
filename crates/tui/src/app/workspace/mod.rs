@@ -499,7 +499,12 @@ impl App {
         title: String,
     ) {
         self.hide_side_chat(tui);
-        let (id, parked) = self.new_parked();
+        let (id, mut parked) = self.new_parked();
+        if kind.is_chat() {
+            parked
+                .chat_widget
+                .allow_side_commands(kind == side_tabs::TabKind::Saved);
+        }
         self.workspace.zoomed = false;
         self.workspace.second = Some(Second {
             id,

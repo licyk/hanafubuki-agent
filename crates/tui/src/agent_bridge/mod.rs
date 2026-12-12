@@ -265,6 +265,10 @@ pub(crate) enum TurnUpdate {
     Mcp(McpReply),
     Skills(SkillCatalogSnapshot),
     Session(SessionReply),
+    RenameFailed {
+        title: String,
+        error: String,
+    },
     /// What `/warnings` and `/memories` asked for.
     Settings(SettingsReply),
     /// What the status line and the terminal title show of the session.
@@ -316,6 +320,7 @@ pub(crate) enum AgentReply {
     Failed(String),
     /// The session the interface now shows: one reopened, or none yet.
     SessionOpened(OpenedSession),
+    SessionLeft(AgentSessionId, Box<(OpenedSession, SessionReply)>),
     /// The session the first message (or a command) asked for exists.
     SessionCreated(AgentSessionId, Result<(), String>),
     SessionNotCreated(String),
@@ -621,6 +626,17 @@ impl AgentBridge {
             // A message waiting for the session started no turn.
             AgentReply::SessionNotCreated(message) => self.creation_failed(message),
             AgentReply::SessionOpened(opened) => Some(self.install_session(opened)),
+            AgentReply::SessionLeft(id, left) => {
+                if self.session_id != Some(id) {
+                    return None;
+                }
+                let (opened, reply) = *left;
+                self.app_event_tx
+                    .send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+                        TurnUpdate::Session(reply),
+                    ))));
+                Some(self.install_session(opened))
+            }
             AgentReply::Update(update) => match *update {
                 TurnUpdate::CommandScript(id, ..) if Some(id) != self.session_id => None,
                 TurnUpdate::Mentions { session_id, .. }

@@ -14,18 +14,22 @@ pub(super) static ARCHIVE: CommandSpec = CommandSpec {
     aliases: &[],
     description: "archive this session",
     inline_args: false,
-    during_task: false,
+    during_task: true,
     needs_session: false,
     dispatch: |context, _args| {
+        let subtitle = if context.task_running() {
+            "Archiving will stop the running turn and background terminals."
+        } else {
+            "Restore it later from the archived sessions in /resume."
+        };
         confirm(
             context,
             Confirmation {
                 title: "Archive this session?",
-                subtitle:
-                    "It leaves the list; the resume picker's archived sessions (Tab) restore it.",
+                subtitle,
                 no: "No, don't archive",
                 yes: "Yes, archive",
-                yes_description: "Archive this session and start a new one",
+                yes_description: "Stop any remaining work and archive this session",
                 call: SessionCall::Archive,
             },
         )

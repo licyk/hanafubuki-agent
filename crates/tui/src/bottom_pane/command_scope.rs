@@ -54,7 +54,7 @@ impl BottomPane {
     }
 
     /// Limits the commands the composer runs to `scope`.
-    pub(crate) fn set_command_scope(&mut self, scope: Option<&'static [&'static str]>) {
+    pub(crate) fn set_command_scope(&mut self, scope: Option<&[&'static str]>) {
         self.composer.set_command_scope(scope);
     }
 }

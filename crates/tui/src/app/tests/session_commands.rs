@@ -478,3 +478,73 @@ fn plan_command_and_proposal_picker_deliver_implementation_to_the_chosen_session
         }
     }
 }
+
+#[test]
+fn active_archive_keeps_work_on_no_and_waits_for_cancellation_on_yes() {
+    let mut h = Harness::start(vec![[
+        hanafubuki_agent::test_support::HOLD.as_bytes(),
+        &assistant_events("Late answer."),
+    ]
+    .concat()]);
+    h.type_and_submit("Active session");
+    h.pump_until("initial request", |h| !h.server.requests().is_empty());
+    let id = h.app.bridge.session_id().unwrap();
+    h.type_and_submit("/rename While working");
+    h.pump_until_screen_shows("Session renamed to");
+    assert_eq!(h.title(id).as_deref(), Some("While working"));
+    h.type_and_submit("/archive");
+    assert!(h.app.chat_widget.has_command_view("archive"));
+    h.pump_until_screen_shows("stop the running turn");
+    h.key(KeyCode::Enter);
+    assert_eq!(h.lifecycle(id), AgentSessionLifecycle::Available);
+    assert!(h.app.chat_widget.is_task_running());
+    assert_eq!(h.app.bridge.session_id(), Some(id));
+    h.type_and_submit("/archive");
+    h.confirm("Archive this session?");
+    h.pump_until_no_session();
+    h.pump_until_screen_shows("Session archived");
+    let session = h
+        .runtime
+        .slot()
+        .agent()
+        .unwrap()
+        .open_session(id, 1)
+        .unwrap()
+        .runtime;
+    assert_eq!(session.lifecycle, AgentSessionLifecycle::Archived);
+    assert_eq!(
+        session.turn.unwrap().phase,
+        hanafubuki_agent::AgentTurnPhase::Cancelled
+    );
+    assert!(!h.app.chat_widget.is_task_running());
+}
+
+#[test]
+fn new_chat_takes_a_name_without_clearing_terminal_history() {
+    let mut h = Harness::start(vec![
+        assistant_events("Original."),
+        assistant_events("Second."),
+    ]);
+    let first = h.exchange("First question", "Original.");
+    h.type_and_submit("/new 任务 2");
+    h.pump_until_no_session();
+    let second = h.exchange("Next question", "Second.");
+    assert_ne!(first, second);
+    assert_eq!(h.title(second).as_deref(), Some("任务 2"));
+}
+
+#[test]
+fn an_invalid_title_is_editable_after_the_server_refuses_it() {
+    let mut h = Harness::start(vec![assistant_events("Answer.")]);
+    let id = h.exchange("Question", "Answer.");
+    let original = h.title(id);
+    let draft = format!(
+        "/rename {}",
+        "长".repeat(hanafubuki_agent_session_types::AGENT_SESSION_TITLE_MAX_CHARS + 1)
+    );
+    h.app.chat_widget.set_composer_text(draft.clone());
+    h.key(KeyCode::Enter);
+    h.pump_until_screen_shows("title exceeds");
+    assert_eq!(h.app.chat_widget.composer_text(), draft);
+    assert_eq!(h.title(id), original);
+}

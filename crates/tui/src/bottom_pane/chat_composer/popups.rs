@@ -43,13 +43,14 @@ impl ChatComposer {
         !self.command_disabled(name)
             && self
                 .command_scope
+                .as_ref()
                 .is_none_or(|scope| scope.contains(&name) || name.contains(':'))
     }
 
     /// Limits the commands to `scope` (`None`: every command): the popup
     /// lists only those, and typing another says it is unavailable here.
-    pub(crate) fn set_command_scope(&mut self, scope: Option<&'static [&'static str]>) {
-        self.command_scope = scope;
+    pub(crate) fn set_command_scope(&mut self, scope: Option<&[&'static str]>) {
+        self.command_scope = scope.map(<[_]>::to_vec);
     }
 
     /// The commands the popup leaves out: those turned off, and those
@@ -63,7 +64,7 @@ impl ChatComposer {
         if !self.windows_setup {
             hidden.push("setup-default-sandbox".into());
         }
-        if let Some(scope) = self.command_scope {
+        if let Some(scope) = &self.command_scope {
             hidden.extend(
                 commands::choices()
                     .iter()
@@ -196,7 +197,7 @@ impl ChatComposer {
             .is_some_and(|held| held.name != command.name || !held.is_current())
         {
             Some("The selected command is no longer available.".into())
-        } else if self.command_scope.is_some_and(|scope| {
+        } else if self.command_scope.as_ref().is_some_and(|scope| {
             !scope.contains(&command.name.as_str()) && !command.name.contains(':')
         }) {
             Some(format!(

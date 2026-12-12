@@ -43,6 +43,11 @@ impl ChatWidget {
         transcript
     }
 
+    pub(crate) fn allow_side_commands(&mut self, saved: bool) {
+        self.bottom_pane
+            .set_command_scope(Some(&crate::commands::side_commands(saved)));
+    }
+
     /// A chat like this one, sending through `app_event_tx`.
     pub(crate) fn second(&self, app_event_tx: AppEventSender) -> ChatWidget {
         let mut chat = ChatWidget::new(ChatWidgetInit {

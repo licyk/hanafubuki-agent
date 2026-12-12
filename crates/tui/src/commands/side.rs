@@ -30,6 +30,15 @@ pub(crate) const SECOND_CONVERSATION_COMMANDS: &[&str] = &[
     "sidebar",
 ];
 
+pub(crate) fn side_commands(saved: bool) -> Vec<&'static str> {
+    let mut scope = SECOND_CONVERSATION_COMMANDS.to_vec();
+    scope.push("rename");
+    if saved {
+        scope.push("archive");
+    }
+    scope
+}
+
 pub(super) static SIDEBAR: CommandSpec = CommandSpec {
     name: "sidebar",
     aliases: &[],

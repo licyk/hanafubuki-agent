@@ -194,6 +194,9 @@ fn enter_steers_the_running_turn_which_reads_it_at_its_next_step() {
     ]);
     harness.type_and_submit("Start.");
     harness.pump_until_running();
+    harness.pump_until("the first request to be held", |h| {
+        h.server.requests().len() == 1
+    });
     harness.type_and_submit("Also check the tests.");
     harness.pump_until_steered();
     let waiting = harness.pump_until_screen_shows("Messages to be submitted after next tool call");
@@ -350,6 +353,10 @@ fn esc_interrupts_and_sends_the_waiting_steers_as_one_turn_which_can_be_edited()
     ]);
     harness.type_and_submit("Start.");
     harness.pump_until_running();
+    // A turn can be admitted before it has claimed the held response.
+    harness.pump_until("the first request to be held", |h| {
+        h.server.requests().len() == 1
+    });
     harness.type_and_submit("First steer.");
     harness.type_and_submit("Second steer.");
     harness.pump_until_screen_shows("↳ Second steer.");

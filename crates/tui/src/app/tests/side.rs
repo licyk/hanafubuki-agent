@@ -381,3 +381,43 @@ fn the_leader_closes_only_the_side_view_and_the_main_agent_can_continue() {
     assert_eq!(harness.session(), parent);
     assert_eq!(harness.answered("Continue main", "Main continued."), parent);
 }
+
+#[test]
+fn rename_and_archive_target_the_saved_side_even_while_it_is_running() {
+    let mut h = Harness::start(vec![
+        assistant_events("Main answer."),
+        [
+            hanafubuki_agent::test_support::HOLD.as_bytes(),
+            &assistant_events("Side answer."),
+        ]
+        .concat(),
+    ]);
+    let parent = h.answered("Parent", "Main answer.");
+    h.app.new_side_chat(&mut h.tui, true);
+    h.pump_until("saved side", |h| h.app.active_sidebar_chat().is_some());
+    let id = h.session();
+    h.type_and_submit("Side work");
+    h.pump_until("side request", |h| h.server.requests().len() == 2);
+    h.type_and_submit("/rename Side title");
+    assert!(h.app.chat_widget.composer_is_empty());
+    h.pump_until_screen_shows("Session renamed to");
+    let agent = h.runtime.slot().agent().unwrap();
+    assert_eq!(
+        agent.snapshot(id).unwrap().title.unwrap().value,
+        "Side title"
+    );
+    h.type_and_submit("/archive");
+    h.confirm("Archive this session?");
+    h.pump_until_screen_shows("Side conversation closed.");
+    assert_eq!(h.session(), parent);
+    assert_eq!(
+        agent.open_session(id, 1).unwrap().runtime.lifecycle,
+        hanafubuki_agent::AgentSessionLifecycle::Archived
+    );
+    let main = agent.snapshot(parent).unwrap();
+    assert_eq!(
+        main.lifecycle,
+        hanafubuki_agent::AgentSessionLifecycle::Available
+    );
+    assert_ne!(main.title.unwrap().value, "Side title");
+}

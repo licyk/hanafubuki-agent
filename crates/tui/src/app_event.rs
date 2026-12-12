@@ -335,6 +335,10 @@ impl AppEventSender {
         }
     }
 
+    pub(crate) fn is_second(&self) -> bool {
+        self.second.is_some()
+    }
+
     pub(crate) fn for_queued_command(&self, id: uuid::Uuid) -> Self {
         Self {
             queued: Some(Arc::new(QueuedCommand {

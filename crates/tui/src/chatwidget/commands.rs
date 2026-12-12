@@ -435,6 +435,10 @@ impl ChatWidget {
                 };
                 self.run_command(command, |context| commands::on_settings_reply(context, reply))
             }
+            TurnUpdate::RenameFailed { title, error } => {
+                self.add_error_message(error);
+                self.bottom_pane.restore_draft(crate::user_message::UserMessage::interactive(format!("/rename {title}")));
+            }
             TurnUpdate::Session(reply) => {
                 // `/cd` and `/worktree` moved: the header under the
                 // conversation names the new directory, and so does the

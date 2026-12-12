@@ -278,8 +278,16 @@ impl AgentBridge {
 
     pub(super) fn session_call(&mut self, call: SessionCall) -> Option<TurnUpdate> {
         let command = call.command();
-        self.run_session_call(call)
-            .unwrap_or_else(|error| Some(reply(SessionReply::Failed { command, error })))
+        let rename = match &call {
+            SessionCall::Rename(title) => Some(title.clone()),
+            _ => None,
+        };
+        self.run_session_call(call).unwrap_or_else(|error| {
+            Some(match rename {
+                Some(title) => TurnUpdate::RenameFailed { title, error },
+                None => reply(SessionReply::Failed { command, error }),
+            })
+        })
     }
 
     /// Runs `call`: what it found at once, or `None` when its answer comes
@@ -484,16 +492,32 @@ impl AgentBridge {
     /// `/new`); the command says so once it does.
     fn leave_session(&mut self, archive: bool) -> Result<(), String> {
         let session = self.current()?;
+        if archive && self.app_event_tx.is_second() {
+            if session.ephemeral
+                || session.origin != Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side)
+            {
+                return Err("Only saved side conversations can be archived here.".into());
+            }
+            self.close_side(session.id, true);
+            return Ok(());
+        }
+        if self.review_running() {
+            return Err("Cancel the active review with /review cancel before archiving.".into());
+        }
         // The session still exists here, so its preset is read before the
         // next one is made: the same rule `/new` and `/clear` follow.
         self.remember_permissions()?;
         let model = self.model.clone();
-        let app_event_tx = self.app_event_tx.clone();
         // The session is archived or deleted where it runs, then the
         // interface shows none, as `/new` does.
         let backend = self.backend.clone();
         self.spawn(async move {
             let done = if archive {
+                if let Some(turn) = session.turn.filter(|t| !t.phase.is_terminal()) {
+                    // The server acknowledges cancellation after the terminal state is durable.
+                    backend.cancel_turn(session.id, turn.id, turn.generation).await
+                        .map_err(|error| format!("The session was not archived because stopping the turn failed: {error}"))?;
+                }
                 backend
                     .archive_session(session.id)
                     .await
@@ -509,11 +533,7 @@ impl AgentBridge {
             match done {
                 Ok(done) => {
                     let opened = no_session(backend.as_ref(), model).await;
-                    app_event_tx.send(AppEvent::AgentReply(AgentReply::SessionOpened(opened)));
-                    app_event_tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(reply(
-                        done,
-                    )))));
-                    Ok(None)
+                    Ok(Some(AgentReply::SessionLeft(session.id, Box::new((opened, done)))))
                 }
                 Err(error) => {
                     let command = if archive { "archive" } else { "delete" };

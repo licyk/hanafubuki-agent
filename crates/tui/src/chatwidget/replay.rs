@@ -40,6 +40,9 @@ impl ChatWidget {
         }
         self.sync_pending_input();
         if self.session_open {
+            for command in ["archive", "delete", "rename"] {
+                self.bottom_pane.close_command_views(command);
+            }
             self.bottom_pane.discard_reports();
         }
         self.completed_plan = None;

@@ -205,6 +205,7 @@ impl ChatWidget {
             | TurnUpdate::MentionTasks { .. }
             | TurnUpdate::Skills(_)
             | TurnUpdate::Session(_)
+            | TurnUpdate::RenameFailed {..}
             | TurnUpdate::Review(_)
             | TurnUpdate::Goal(_)
             | TurnUpdate::Hooks(_)

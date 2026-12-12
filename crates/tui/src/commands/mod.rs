@@ -89,7 +89,7 @@ pub(crate) use presets::PRESETS;
 pub(crate) use providers::PROVIDERS;
 pub(crate) use review::REVIEW;
 pub(crate) use role::{show_role_choices, ROLE};
-pub(crate) use side::{side_event, SECOND_CONVERSATION_COMMANDS};
+pub(crate) use side::{side_commands, side_event, SECOND_CONVERSATION_COMMANDS};
 pub(crate) use subagents::SUBAGENTS;
 pub(crate) use theme::THEME;
 pub(crate) use warnings::{show_warnings, WARNINGS};

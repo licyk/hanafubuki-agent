@@ -129,6 +129,7 @@ fn availability_follows_the_spec() {
             "approve",
             "skills",
             "rename",
+            "archive",
             "compression",
             "review",
             "side",
@@ -260,8 +261,10 @@ fn command_spellings_and_settings_pages_keep_their_dispatch_owner() {
             "{} | {} | {} | {}",
             command.name,
             command.aliases.join(", "),
-            if SECOND_CONVERSATION_COMMANDS.contains(&command.name) {
+            if super::side::side_commands(false).contains(&command.name) {
                 "main + side"
+            } else if super::side::side_commands(true).contains(&command.name) {
+                "main + saved side"
             } else {
                 "main"
             },
