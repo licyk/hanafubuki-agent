@@ -127,6 +127,51 @@ fn a_non_apple_ssh_terminal_does_not_insert_the_second_reply_in_the_first_comman
     assert!(installed.model.requests().is_empty());
 }
 
+#[test]
+fn closing_a_launcher_during_recovery_leaves_one_boot_for_the_next_terminal() {
+    let installed = Installed::new();
+    let timings = installed.root.path().join("startup.txt");
+    std::fs::File::create(&timings).unwrap();
+    let env = [(
+        "HANAFUBUKI_AGENT_STARTUP_TIMINGS",
+        timings.to_str().unwrap(),
+    )];
+    let history = installed.home().join("history");
+    std::fs::create_dir_all(&history).unwrap();
+    let lock = std::fs::File::create(history.join(".startup.lock")).unwrap();
+    lock.lock().unwrap();
+    let count = |stage: &str| {
+        std::fs::read_to_string(&timings)
+            .unwrap()
+            .lines()
+            .filter(|line| line.split_whitespace().last() == Some(stage))
+            .count()
+    };
+    let mut first = installed.launch(Path::new(BINARY), &[], &env);
+    first.wait_for_screen("the detached daemon waiting for history", |_| {
+        count("history_open") == 1
+    });
+    first.send("\x03");
+    assert_eq!(first.exit_code(), 0);
+    let mut second = installed.launch(Path::new(BINARY), &[], &env);
+    second.wait_for_screen("the second launcher waiting for the same instance", |_| {
+        count("launch_lock_wait") == 2
+    });
+    second.send("draft");
+    second.wait_for("draft");
+    assert_eq!(count("listening"), 0);
+    drop(lock);
+    second.wait_for(INTERFACE);
+    second.wait_for("draft");
+    second.send("\x15");
+    second.submit("/quit");
+    assert_eq!(second.exit_code(), 0);
+    for stage in ["spawn", "history_open", "recover", "listening"] {
+        assert_eq!(count(stage), 1, "{stage}");
+    }
+    assert!(installed.model.requests().is_empty());
+}
+
 fn hold_launch(installed: &Installed) -> std::fs::File {
     let dirs = hanafubuki_agent::AgentDirs::resolve(Some(installed.home())).unwrap();
     hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory().unwrap();

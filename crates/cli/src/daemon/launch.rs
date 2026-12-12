@@ -81,29 +81,25 @@ impl Instance {
                 .await
                 .map_err(|e| e.to_string())?;
         }
-        let path = self.path.with_extension("start.lock");
-        let lock = tokio::task::spawn_blocking(move || {
-            std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .open(path)
+        let path = self.path.clone();
+        let (launcher, child) = tokio::task::spawn_blocking(move || {
+            let open = |extension: &str| {
+                std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(path.with_extension(extension))
+            };
+            std::io::Result::Ok((open("start.lock")?, open("boot.lock")?))
         })
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-        // A blocking lock abandoned on a Tokio worker holds up runtime
-        // shutdown. Only competing launchers need to yield and retry.
-        loop {
-            match lock.try_lock() {
-                Ok(()) => return Ok(lock),
-                Err(std::fs::TryLockError::WouldBlock) => {
-                    tokio::time::sleep(Duration::from_millis(10)).await
-                }
-                Err(std::fs::TryLockError::Error(error)) => return Err(error.to_string()),
-            }
-        }
+        wait_for_lock(&launcher).await?;
+        // A previous launcher may have exited before its child could listen.
+        wait_for_lock(&child).await?;
+        Ok(launcher)
     }
 
     pub(super) async fn start(
@@ -166,6 +162,7 @@ impl Instance {
         loop {
             // The byte only wakes the probe. An older binary may never write
             // one and a closed pipe must not turn the fallback into a spin.
+            let mut exited = None;
             tokio::select! {
                 byte = async { ready.as_mut()?.read_u8().await.ok() }, if ready.is_some() => {
                     ready = None;
@@ -174,8 +171,7 @@ impl Instance {
                     }
                 }
                 status = child.wait() => {
-                    let status = status.map_err(|e| e.to_string())?;
-                    return Err(format!("daemon exited with {status}; see {}", log_path.display()));
+                    exited = Some(status.map_err(|e| e.to_string())?);
                 }
                 () = tokio::time::sleep(Duration::from_millis(100)) => {}
             }
@@ -192,6 +188,12 @@ impl Instance {
                 }
                 return Ok(info);
             }
+            if let Some(status) = exited {
+                return Err(format!(
+                    "daemon exited with {status}; see {}",
+                    log_path.display()
+                ));
+            }
             if tokio::time::Instant::now() >= deadline {
                 let storage = hanafubuki_agent::AgentStoragePaths::under(self.data_dir.clone());
                 if !history.advanced(&storage) {
@@ -203,6 +205,20 @@ impl Instance {
                 }
                 deadline = tokio::time::Instant::now() + START_TIMEOUT;
             }
+        }
+    }
+}
+
+// A blocking lock abandoned on a Tokio worker holds up runtime shutdown.
+// Only competing launchers need to yield and retry.
+async fn wait_for_lock(lock: &std::fs::File) -> Result<(), String> {
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                tokio::time::sleep(Duration::from_millis(10)).await
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.to_string()),
         }
     }
 }

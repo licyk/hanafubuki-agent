@@ -27,6 +27,18 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     let terminal_launch = std::env::var_os("HANAFUBUKI_TUI_LAUNCHED_DAEMON").is_some();
     std::env::remove_var(crate::daemon::READY_PIPE);
     std::env::remove_var("HANAFUBUKI_TUI_LAUNCHED_DAEMON");
+    let boot = if ready_pipe && matches!(args.transport, AppServerTransport::Socket) {
+        if let Some(path) = &args.socket_path {
+            let Some(lock) = claim_boot(path).map_err(|e| Failure::new(e.to_string()))? else {
+                return Ok(());
+            };
+            Some(lock)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let (background, worker) = ServerBackground::channel();
     let host = hanafubuki_agent::AgentRuntimeHost {
         background,
@@ -68,7 +80,10 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                         args,
                         startup,
                         maintenance,
-                        ready_pipe,
+                        Ready {
+                            pipe: ready_pipe,
+                            boot,
+                        },
                     )
                     .await
                     .map(Some),
@@ -82,6 +97,29 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     });
     standalone.shutdown();
     result.map(drop)
+}
+
+struct Ready {
+    pipe: bool,
+    boot: Option<std::fs::File>,
+}
+
+/// The child owns recovery even if its launcher disappears. If two detached
+/// children reach this point together, the second waits for the first to
+/// listen and exits. Its launcher then probes the existing socket.
+fn claim_boot(path: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
+    let boot = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path.with_extension("boot.lock"))?;
+    match boot.try_lock() {
+        Ok(()) => Ok(Some(boot)),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            boot.lock()?;
+            Ok(None)
+        }
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
 }
 
 /// One connection over stdio, until the client closes it.
@@ -162,7 +200,7 @@ async fn socket(
     args: AppServerArgs,
     startup: std::collections::BTreeMap<String, String>,
     maintenance: ServerMaintenance,
-    ready_pipe: bool,
+    ready: Ready,
 ) -> Result<hanafubuki_agent_app_server::transport::socket::Listening, String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
@@ -207,7 +245,8 @@ async fn socket(
     let bound = listening.path.clone();
     let settings = idle_settings(&idle_agent).await?;
     hanafubuki_agent::startup_timings::mark("listening");
-    if ready_pipe {
+    drop(ready.boot);
+    if ready.pipe {
         // The launching terminal can close before the daemon is ready.
         use std::io::Write;
         let mut pipe = std::io::stdout().lock();
