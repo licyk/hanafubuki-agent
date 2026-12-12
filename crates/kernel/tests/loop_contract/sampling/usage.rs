@@ -178,3 +178,60 @@ async fn cache_figures_are_kept_per_response_and_summed() {
         ]
     );
 }
+
+#[tokio::test]
+async fn trajectory_distinguishes_missing_usage_from_zero_cache_and_repeated_totals() {
+    use hanafubuki_agent_kernel::test_support::{measurements, with_measurements};
+    use hanafubuki_agent_kernel::trajectory::Measurement;
+
+    let report = |cache_read_tokens, cache_write_tokens| {
+        Some(ModelUsage {
+            input_tokens: 1_200,
+            output_tokens: 25,
+            cache_read_tokens,
+            cache_write_tokens,
+        })
+    };
+    let reports = [
+        report(Some(900), None),
+        None,
+        report(Some(0), Some(0)),
+        report(None, Some(100)),
+        report(None, Some(100)),
+    ];
+    let model =
+        ScriptedEventModel::new(reports.map(|usage| assistant_events_with_usage("done", usage)));
+    let service = AgentService::new(
+        Arc::new(model),
+        with_measurements(FakeTools::new([]).await.registries()),
+    );
+    let id = service.create_session(config()).unwrap().id;
+    for _ in reports {
+        service.start_turn(id, "Next").await.unwrap();
+    }
+
+    let samples = measurements(&service, id);
+    assert_eq!(samples.len(), reports.len());
+    for (sample, expected) in samples.iter().zip(reports) {
+        let Measurement::Request(sample) = sample else {
+            panic!("expected a sampling attempt, got {sample:?}")
+        };
+        assert_eq!(
+            sample
+                .reported
+                .map(|u| (u.input, u.output, u.cache_read, u.cache_write)),
+            expected.map(|u| (
+                u.input_tokens,
+                u.output_tokens,
+                u.cache_read_tokens,
+                u.cache_write_tokens
+            )),
+        );
+        if expected.is_none() {
+            assert!(sample.estimated_input.is_some());
+            assert_eq!(sample.input(), sample.estimated_input);
+        } else {
+            assert_eq!(sample.input(), Some(1_200));
+        }
+    }
+}
