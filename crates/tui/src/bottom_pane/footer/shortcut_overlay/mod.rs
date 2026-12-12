@@ -25,11 +25,11 @@ struct ShortcutGuideKeys {
 }
 
 impl ShortcutGuideKeys {
-    fn current() -> Self {
+    fn current(vim: bool) -> Self {
         let keymap = keymap::current();
         let mut free = std::iter::once(KeyCode::Tab)
             .chain((1..=12).map(KeyCode::F))
-            .filter(|&code| keymap.available_in_guide(code))
+            .filter(|&code| keymap.available_in_guide(code, vim))
             .map(key_hint::plain);
         Self {
             view: free.next(),
@@ -90,7 +90,7 @@ pub(crate) enum ShortcutView {
 
 impl ShortcutView {
     pub(crate) fn handle_key(&mut self, event: KeyEvent, props: &FooterProps) -> bool {
-        if ShortcutGuideKeys::current()
+        if ShortcutGuideKeys::current(props.vim.is_some())
             .view
             .is_some_and(|key| key.is_press(event))
         {
@@ -142,7 +142,7 @@ impl ModifierLayers {
     }
 
     pub(super) fn handle_key(&mut self, event: KeyEvent, props: &FooterProps) -> bool {
-        if !ShortcutGuideKeys::current()
+        if !ShortcutGuideKeys::current(props.vim.is_some())
             .layer
             .is_some_and(|key| key.is_press(event))
         {
@@ -216,6 +216,21 @@ fn bindings(props: &FooterProps) -> [(&'static str, Vec<Entry>); 3] {
         bound(Action::Redo, "Redo"),
         bound(Action::Copy, "Copy"),
     ];
+    if props.vim.is_some() {
+        compose.extend([
+            Entry::key(key_hint::plain(K::Esc), "Normal mode"),
+            bound(Action::VimEnterInsert, "Insert mode"),
+            bound(Action::VimEnterReplaceMode, "Replace mode"),
+            bound(Action::VimStartDeleteOperator, "Delete"),
+            bound(Action::VimStartYankOperator, "Yank"),
+            bound(Action::VimStartChangeOperator, "Change"),
+            bound(Action::VimPasteAfter, "Put after"),
+            bound(Action::VimUndo, "Undo in Normal"),
+            bound(Action::VimRedo, "Redo in Normal"),
+            bound(Action::VimRepeatLastChange, "Repeat change"),
+            bound(Action::VimSearchForward, "Search draft"),
+        ]);
+    }
     if !props.second_conversation {
         let edit_previous = ShortcutHint::for_action(Action::EditPrevious).map(|hint| match hint {
             ShortcutHint::Single(key) => ShortcutHint::Chord {
@@ -244,6 +259,7 @@ fn bindings(props: &FooterProps) -> [(&'static str, Vec<Entry>); 3] {
             },
         ),
     ];
+    session.push(bound(Action::ToggleVimMode, "Toggle Vim"));
     if props.task_running {
         session.push(bound(
             Action::EditQueuedMessage,
@@ -362,7 +378,7 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
     let mut heading = Line::from("Keyboard shortcuts".bold());
     let footer = footer_lines(width_usize);
     let groups = bindings(props);
-    let keys = ShortcutGuideKeys::current();
+    let keys = ShortcutGuideKeys::current(props.vim.is_some());
 
     if let ShortcutView::Keyboard(layers) = view {
         let layer = layers.active();

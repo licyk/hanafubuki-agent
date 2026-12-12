@@ -282,3 +282,51 @@ fn external_answer_keeps_the_locally_edited_selection_as_an_inert_quote() {
     );
     assert!(drain(&events).1.is_empty());
 }
+
+#[test]
+fn vim_owns_pending_edits_search_and_escape_on_an_optional_answer() {
+    let (mut chat, events) = chat();
+    chat.set_composer_text("!main".into());
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "ask".into(),
+        vec![AgentAsyncQuestion {
+            title: "Command?".into(),
+            options: None,
+        }],
+    ));
+    let open = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT);
+    chat.handle_key_event(open);
+    chat.set_vim_enabled(true);
+    for ch in "!echo one".chars() {
+        chat.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert!(chat.async_questions.expanded());
+    assert!(screen(&chat, 100).contains("NORMAL"));
+    for ch in "gg/one".chars() {
+        chat.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    assert!(screen(&chat, 100).contains("/one"));
+    chat.handle_key_event(key(KeyCode::Enter));
+    chat.handle_key_event(key(KeyCode::Char('d')));
+    chat.handle_key_event(key(KeyCode::Enter));
+    assert!(chat.async_questions.expanded());
+    for ch in "cwtwo".chars() {
+        chat.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert!(chat.async_questions.expanded());
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert!(!chat.async_questions.expanded());
+    assert!(drain(&events).1.is_empty());
+    chat.handle_key_event(open);
+    chat.handle_key_event(key(KeyCode::Enter));
+    let ops = drain(&events).1;
+    let [Op::Steer { message, .. }] = ops.as_slice() else {
+        panic!("{ops:?}");
+    };
+    let reply = hanafubuki_agent::AgentAsyncQuestionReply::from_message(&message.text);
+    assert_eq!(reply[0].answer, "!echo two");
+    assert_eq!(chat.composer_text(), "!main");
+}

@@ -51,19 +51,21 @@ impl ChordState {
         contexts: &[Context],
         now: Instant,
     ) -> ChordStep {
-        self.feed_scope(keymap, event, contexts, now, false)
+        self.feed_scope(keymap, event, contexts, &[], now, false)
     }
 
     pub(crate) fn feed_question(
         &mut self,
         keymap: &Keymap,
         event: &KeyEvent,
+        vim: &[Context],
         now: Instant,
     ) -> ChordStep {
         self.feed_scope(
             keymap,
             event,
             &[Context::Chat, Context::Composer, Context::Editor],
+            vim,
             now,
             true,
         )
@@ -74,27 +76,32 @@ impl ChordState {
         keymap: &Keymap,
         event: &KeyEvent,
         contexts: &[Context],
+        vim: &[Context],
         now: Instant,
         question: bool,
     ) -> ChordStep {
         use super::resolve::Expanded;
         let chords = || {
-            keymap.chords_in(contexts).filter(|chord| {
-                !question
-                    || chord.action.spec().context == Context::Editor
-                    || matches!(
-                        chord.action,
-                        Action::EditQueuedMessage
-                            | Action::PromptStackBack
-                            | Action::SkipQuestion
-                            | Action::Submit
-                            | Action::Queue
-                            | Action::PasteImage
-                            | Action::Undo
-                            | Action::Redo
-                            | Action::InterruptTurn
-                    )
-            })
+            keymap
+                .chords_in(vim)
+                .chain(keymap.chords_in(contexts))
+                .filter(|chord| {
+                    !question
+                        || chord.action.spec().context.vim()
+                        || chord.action.spec().context == Context::Editor
+                        || matches!(
+                            chord.action,
+                            Action::EditQueuedMessage
+                                | Action::PromptStackBack
+                                | Action::SkipQuestion
+                                | Action::Submit
+                                | Action::Queue
+                                | Action::PasteImage
+                                | Action::Undo
+                                | Action::Redo
+                                | Action::InterruptTurn
+                        )
+                })
         };
         let extensions = || {
             keymap.extensions.iter().filter(|(name, _)| {

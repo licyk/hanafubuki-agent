@@ -22,6 +22,7 @@ impl ChatWidget {
     }
     pub(crate) fn set_vim_enabled(&mut self, enabled: bool) {
         self.bottom_pane.composer.set_vim_enabled(enabled);
+        self.async_questions.set_vim_enabled(enabled);
         self.request_redraw();
     }
 

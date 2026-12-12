@@ -609,3 +609,27 @@ fn guide_keys_follow_chords_extensions_and_the_current_layer() {
     );
     keymap::install(Keymap::default());
 }
+
+#[test]
+fn the_guide_uses_modal_bindings_only_when_vim_is_enabled() {
+    install(&[
+        ("vim_normal", "enter_insert", &["z"]),
+        ("global", "toggle_vim_mode", &["ctrl-q"]),
+    ]);
+    let normal = overlay_text(
+        FooterProps {
+            vim: Some("NORMAL"),
+            ..overlay()
+        },
+        140,
+    );
+    assert!(
+        normal.contains("z Insert mode") && normal.contains("ctrl + q Toggle Vim"),
+        "{normal}"
+    );
+    let ordinary = overlay_text(overlay(), 140);
+    assert!(
+        ordinary.contains("ctrl + q Toggle Vim") && !ordinary.contains("z Insert mode"),
+        "{ordinary}"
+    );
+}

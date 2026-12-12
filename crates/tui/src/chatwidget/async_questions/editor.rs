@@ -67,10 +67,19 @@ impl Editor {
         push(Action::SkipQuestion, "skip");
         push(Action::EditQueuedMessage, "next");
         push(Action::PromptStackBack, "previous");
-        if state.esc_back {
+        let free = state
+            .pending
+            .get(state.index)
+            .filter(|q| q.selected == q.options.len());
+        if free.is_some_and(|q| q.draft.editing()) {
+            hints.insert(0, "esc normal".into());
+        } else if state.esc_back {
             hints.insert(0, "esc back".into());
         } else {
             push(Action::InterruptTurn, "interrupt");
+        }
+        if let Some(label) = free.and_then(|q| q.draft.vim_label()) {
+            hints.insert(0, label.to_owned());
         }
         hints.push("pgup/pgdn scroll".into());
         crate::key_hint::hint_lines(&hints.join(" · "), width)
@@ -191,15 +200,6 @@ impl BottomPaneView for Editor {
         {
             return;
         }
-        let key =
-            match self
-                .chords
-                .feed_question(&keymap::current(), &key, std::time::Instant::now())
-            {
-                keymap::ChordStep::Pass => key,
-                keymap::ChordStep::Complete(token) => token,
-                _ => return,
-            };
         let mut state = self.state.borrow_mut();
         let i = state.index;
         self.other_shortcut = None;
@@ -209,6 +209,16 @@ impl BottomPaneView for Editor {
             return;
         };
         let free = q.selected == q.options.len();
+        let vim = if free { q.draft.vim_contexts() } else { &[] };
+        let now = std::time::Instant::now();
+        let key = match self
+            .chords
+            .feed_question(&keymap::current(), &key, vim, now)
+        {
+            keymap::ChordStep::Pass => key,
+            keymap::ChordStep::Complete(token) => token,
+            _ => return,
+        };
         if free && key.code == KeyCode::Esc && q.draft.cancel_edit() {
             return;
         }
@@ -216,6 +226,9 @@ impl BottomPaneView for Editor {
             && q.draft.paste_pending()
             && (keymap::matches(Action::Submit, &key) || keymap::matches(Action::Queue, &key))
         {
+            return;
+        }
+        if free && q.draft.vim_key(key, now) {
             return;
         }
         let next = q.selected.saturating_add(1) % (q.options.len() + 1);
@@ -433,7 +446,7 @@ impl Renderable for Editor {
         if !input.is_empty() {
             q.draft.render(input, buf);
         }
-        if q.selected == q.options.len() && q.draft.text().is_empty() {
+        if q.selected == q.options.len() && q.draft.text().is_empty() && !q.draft.query_open() {
             Line::from("Type your answer").dim().render(input, buf);
         }
         if area.height > 1 {

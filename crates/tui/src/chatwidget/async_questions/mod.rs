@@ -89,6 +89,11 @@ impl Questions {
         }
     }
 
+    pub(super) fn set_vim_enabled(&self, enabled: bool) {
+        for q in &mut self.0.borrow_mut().pending {
+            q.draft.set_vim_enabled(enabled);
+        }
+    }
     pub(super) fn set_esc_back(&self, enabled: bool) {
         self.0.borrow_mut().esc_back = enabled;
     }
@@ -157,7 +162,7 @@ impl ChatWidget {
                         .map(|s| strip_terminal_controls(s))
                         .collect(),
                     selected: 0,
-                    draft: InlineInput::new(self.app_event_tx.clone()),
+                    draft: InlineInput::new(self.app_event_tx.clone(), self.vim_enabled()),
                     expires,
                 });
             }

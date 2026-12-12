@@ -65,8 +65,12 @@ impl ChatComposer {
         }
         self.replace_selection();
         if self.prefix == Prefix::Inline {
-            self.textarea
-                .insert_str(&crate::text_formatting::strip_terminal_controls(&pasted));
+            let text = crate::text_formatting::strip_terminal_controls(&pasted);
+            if self.vim.enabled() && !self.vim.normal() {
+                self.vim_paste_text(&text);
+            } else {
+                self.textarea.insert_str(&text);
+            }
             return;
         }
         self.skill_completion_space = None;

@@ -9,6 +9,9 @@ use crate::keymap::{self, Action};
 
 impl ChatComposer {
     pub(super) fn can_navigate_history(&self) -> bool {
+        if self.prefix == super::Prefix::Inline {
+            return false;
+        }
         if self.prefix == super::Prefix::Shell {
             return self.history.should_handle_navigation(
                 &format!("!{}", self.textarea.text()),

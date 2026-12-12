@@ -231,14 +231,17 @@ impl Keymap {
 
     /// Help opens on an empty draft. Queue has no input to submit, but
     /// chord prefixes (including extensions) must retain their meaning.
-    pub(crate) fn available_in_guide(&self, code: KeyCode) -> bool {
+    pub(crate) fn available_in_guide(&self, code: KeyCode, vim: bool) -> bool {
         let event = KeyEvent::new(code, KeyModifiers::NONE);
         !ACTIONS.iter().any(|spec| {
             spec.context != Context::Agents
+                && (vim || !spec.context.vim())
                 && spec.action != Action::Queue
                 && self.matches(spec.action, &event)
         }) && !self.chords.iter().any(|chord| {
-            chord.action.spec().context != Context::Agents && chord.first.matches(&event)
+            chord.action.spec().context != Context::Agents
+                && (vim || !chord.action.spec().context.vim())
+                && chord.first.matches(&event)
         }) && !self.extensions.iter().any(|(_, binding)| match binding {
             resolve::Expanded::Key(key) | resolve::Expanded::Chord(key, _) => key.matches(&event),
         })
