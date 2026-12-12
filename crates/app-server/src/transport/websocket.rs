@@ -125,6 +125,11 @@ where
     F: Fn(Carrier) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
 {
+    // Deliver concurrent replies without waiting for an ACK of the
+    // previous small frame. This also covers clients using a relay.
+    if let Err(error) = stream.set_nodelay(true) {
+        log::debug!("could not enable TCP_NODELAY on the app-server connection: {error}");
+    }
     let socket = tokio_tungstenite::accept_hdr_async(stream, TokenCheck(options.auth.clone()))
         .await
         .map_err(|error| format!("the handshake failed: {error}"))?;

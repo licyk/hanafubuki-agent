@@ -160,8 +160,10 @@ pub(crate) async fn connect(
     }
     let request = request_for(url, config)?;
     let connector = crate::endpoint::connector(request.uri())?;
+    // Startup sends several small RPCs together. With Nagle enabled a
+    // later frame can wait for the peer's delayed ACK of the first.
     let (stream, _) =
-        tokio_tungstenite::connect_async_tls_with_config(request, None, false, connector)
+        tokio_tungstenite::connect_async_tls_with_config(request, None, true, connector)
             .await
             .map_err(|error| {
                 format!(
