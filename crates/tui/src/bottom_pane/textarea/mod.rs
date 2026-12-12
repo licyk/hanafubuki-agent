@@ -11,6 +11,7 @@ mod paste;
 mod register;
 pub(super) use register::Fragment;
 mod single_line;
+mod words;
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -221,7 +222,16 @@ impl TextArea {
         }
         let mut target = self.cursor_pos;
         for _ in 0..n {
-            target = self.prev_atomic_boundary(target);
+            // Thai input methods append marks independently. Backspace
+            // removes one mark, except inside a single atomic element.
+            target = match self.text[..target].char_indices().next_back() {
+                Some((start, '\u{0e31}' | '\u{0e34}'..='\u{0e3a}' | '\u{0e47}'..='\u{0e4e}'))
+                    if !self.elements.iter().any(|e| e.range.contains(&start)) =>
+                {
+                    start
+                }
+                _ => self.prev_atomic_boundary(target),
+            };
             if target == 0 {
                 break;
             }
@@ -604,48 +614,6 @@ impl TextArea {
             Ok(None) => self.text.len(),
             Err(_) => pos.saturating_add(1),
         }
-    }
-
-    pub(crate) fn beginning_of_previous_word(&self) -> usize {
-        let prefix = &self.text[..self.cursor_pos];
-        let Some((first_non_ws_idx, ch)) = prefix
-            .char_indices()
-            .rev()
-            .find(|&(_, ch)| !ch.is_whitespace())
-        else {
-            return 0;
-        };
-        let is_separator = is_word_separator(ch);
-        let mut start = first_non_ws_idx;
-        for (idx, ch) in prefix[..first_non_ws_idx].char_indices().rev() {
-            if ch.is_whitespace() || is_word_separator(ch) != is_separator {
-                start = idx + ch.len_utf8();
-                break;
-            }
-            start = idx;
-        }
-        self.adjust_pos_out_of_elements(start, true)
-    }
-
-    pub(crate) fn end_of_next_word(&self) -> usize {
-        let Some(first_non_ws) = self.text[self.cursor_pos..].find(|c: char| !c.is_whitespace())
-        else {
-            return self.text.len();
-        };
-        let word_start = self.cursor_pos + first_non_ws;
-        let mut iter = self.text[word_start..].char_indices();
-        let Some((_, first_ch)) = iter.next() else {
-            return word_start;
-        };
-        let is_separator = is_word_separator(first_ch);
-        let mut end = self.text.len();
-        for (idx, ch) in iter {
-            if ch.is_whitespace() || is_word_separator(ch) != is_separator {
-                end = word_start + idx;
-                break;
-            }
-        }
-        self.adjust_pos_out_of_elements(end, false)
     }
 
     fn adjust_pos_out_of_elements(&self, pos: usize, prefer_start: bool) -> usize {
