@@ -220,6 +220,43 @@ fn hidden_side_chats_finish_in_their_own_transcript_and_restore_their_drafts() {
 }
 
 #[test]
+fn an_unavailable_side_command_keeps_its_literal_argument_in_the_parent() {
+    let mut harness = Harness::start(Vec::new());
+    harness.type_and_submit("/btw !echo no");
+    harness.pump_until_screen_shows("'/side' is unavailable until the current conversation");
+    assert_eq!(harness.app.chat_widget.composer_text(), "/side !echo no");
+    assert!(harness.server.requests().is_empty());
+}
+
+#[test]
+fn a_late_side_error_only_returns_the_matching_held_message() {
+    let mut harness = Harness::start(Vec::new());
+    let id = uuid::Uuid::new_v4();
+    harness.app.chat_widget.opening_side = Some((id, Some("!keep literal".into())));
+    harness
+        .app
+        .chat_widget
+        .set_composer_message("new draft".into());
+    for request in [uuid::Uuid::new_v4(), id, id] {
+        harness.app.handle_event(
+            &mut harness.tui,
+            AppEvent::Workspace(crate::app::WorkspaceEvent::SideOpened {
+                request,
+                opened: Err("failed to open".into()),
+            }),
+        );
+        if request != id {
+            assert_eq!(harness.app.chat_widget.composer_text(), "new draft");
+        }
+    }
+    assert_eq!(
+        harness.app.chat_widget.composer_text(),
+        "/side !keep literal\nnew draft"
+    );
+    assert!(harness.server.requests().is_empty());
+}
+
+#[test]
 fn no_side_conversation_opens_while_a_review_runs() {
     let mut harness = Harness::start_timed(
         vec![
@@ -236,6 +273,7 @@ fn no_side_conversation_opens_while_a_review_runs() {
     });
     harness.type_and_submit("/side Quick one?");
     harness.pump_until_screen_shows("'/side' is unavailable while a review runs");
+    assert_eq!(harness.app.chat_widget.composer_text(), "/side Quick one?");
     harness.key(KeyCode::Esc);
 }
 

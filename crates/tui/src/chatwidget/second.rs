@@ -8,9 +8,35 @@ use crate::commands::SECOND_CONVERSATION_COMMANDS;
 use crate::tui::FrameRequester;
 
 impl ChatWidget {
+    pub(crate) fn return_side_message(
+        &mut self,
+        message: Option<crate::user_message::UserMessage>,
+    ) {
+        if let Some(mut message) = message {
+            message.prepend("/side ");
+            message.kind = crate::user_message::InputKind::Command;
+            self.bottom_pane.restore_draft(message);
+        }
+    }
+
+    pub(super) fn abandon_side_request(&mut self) {
+        if let Some((_, message)) = self.opening_side.take() {
+            self.return_side_message(message);
+        }
+    }
+
+    pub(crate) fn side_unavailable(&self) -> Option<&'static str> {
+        if self.opening_side.is_some() {
+            Some("A side conversation is already opening.")
+        } else {
+            self.bottom_pane.composer.access.notice()
+        }
+    }
+
     pub(crate) fn has_unsent_input(&self) -> bool {
         !self.composer_is_empty()
             || self.bottom_pane.is_in_paste_burst()
+            || self.opening_side.as_ref().is_some_and(|(_, m)| m.is_some())
             || self.has_pending_input()
     }
 

@@ -10,6 +10,7 @@ use ratatui::backend::Backend;
 use super::{App, Focus, Second};
 use crate::agent_bridge::{AgentReply, SidebarSession};
 use crate::tui::Tui;
+use crate::user_message::UserMessage;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TabKind {
@@ -97,12 +98,61 @@ impl App {
         tui: &mut Tui<B>,
         saved: bool,
     ) {
-        if self.workspace.opening_side {
-            return;
+        if let Err(error) = self.begin_opening_side(saved, None) {
+            self.side_open_error(tui, error);
         }
-        match self.main_bridge().open_side(None, saved) {
-            Ok(()) => self.workspace.opening_side = true,
-            Err(error) => self.side_open_error(tui, error),
+    }
+
+    fn main_chat_mut(&mut self) -> &mut crate::chatwidget::ChatWidget {
+        if let Some(child) = &mut self.workspace.child {
+            return &mut child.parked.chat_widget;
+        }
+        match &mut self.workspace.second {
+            Some(second) if second.focus == Focus::Second => &mut second.parked.chat_widget,
+            _ => &mut self.chat_widget,
+        }
+    }
+
+    pub(super) fn begin_opening_side(
+        &mut self,
+        saved: bool,
+        message: Option<UserMessage>,
+    ) -> Result<(), String> {
+        let request = uuid::Uuid::new_v4();
+        let result = if let Some(reason) = self.main_chat_mut().side_unavailable() {
+            Err(reason.to_owned())
+        } else {
+            self.main_bridge().open_side(request, saved)
+        };
+        if let Err(error) = result {
+            self.main_chat_mut().return_side_message(message);
+            return Err(error);
+        }
+        self.main_chat_mut().opening_side = Some((request, message));
+        Ok(())
+    }
+
+    pub(super) fn finish_opening_side<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        request: uuid::Uuid,
+        opened: Result<Box<crate::agent_bridge::OpenedSide>, String>,
+    ) {
+        let chat = self.main_chat_mut();
+        let Some((_, message)) = chat.opening_side.take_if(|(id, _)| *id == request) else {
+            if let Ok(side) = opened {
+                if let Some(session) = side.session.session_id.filter(|_| !side.saved) {
+                    self.main_bridge().close_side(session, false);
+                }
+            }
+            return;
+        };
+        match opened {
+            Ok(side) => self.side_opened(tui, *side, message),
+            Err(error) => {
+                chat.return_side_message(message);
+                self.side_open_error(tui, error);
+            }
         }
     }
 

@@ -147,6 +147,7 @@ pub(crate) struct ChatWidget {
     hooks_checked: bool,
     /// What the person sent that the conversation has not taken yet.
     pub(crate) file_search: crate::file_search::FileSearchManager,
+    pub(crate) opening_side: Option<(uuid::Uuid, Option<UserMessage>)>,
     input_queue: input_queue::InputQueue,
     server_inputs: Vec<server_inputs::Pending>,
     unresolved_inputs:
@@ -223,6 +224,7 @@ impl ChatWidget {
             model_override,
             hooks_checked: false,
             file_search: Default::default(),
+            opening_side: None,
             input_queue: input_queue::InputQueue::default(),
             server_inputs: Vec::new(),
             unresolved_inputs: Default::default(),

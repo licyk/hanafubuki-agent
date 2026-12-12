@@ -598,6 +598,7 @@ impl ChatWidget {
                         crate::bottom_pane::Access::Unavailable
                     });
                 self.set_compacting(false);
+                self.abandon_side_request();
                 self.input_queue.disconnected(previous);
                 Ending::Interrupted
             }

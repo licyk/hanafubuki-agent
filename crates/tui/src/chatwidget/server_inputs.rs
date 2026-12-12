@@ -78,6 +78,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn switch_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
+        self.abandon_side_request();
         self.finish_async_questions();
         let mut drafts = Vec::new();
         for mut input in self.server_inputs.drain(..) {

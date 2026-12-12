@@ -68,7 +68,7 @@ pub(crate) enum WorkspaceEvent {
     /// The Agent opened the side conversation (or why it did not).
     SideOpened {
         opened: Result<Box<OpenedSide>, String>,
-        message: Option<UserMessage>,
+        request: uuid::Uuid,
     },
     SideClosed {
         side: AgentSessionId,
@@ -191,8 +191,6 @@ pub(super) struct Workspace {
     closing_tabs: std::collections::BTreeSet<AgentSessionId>,
     child: Option<Child>,
     next_id: u64,
-    /// The side conversation is being opened.
-    opening_side: bool,
     /// The terminal width and sidebar columns last chosen by moving the divider.
     side_width: Option<(u16, u16)>,
     /// The side pane's share of its width as it slides open or shut.
@@ -326,12 +324,8 @@ impl App {
             WorkspaceEvent::Files(update) => self.workspace.sidebar.files.apply(*update),
             WorkspaceEvent::OpenSide(message) => self.open_side(tui, message),
             WorkspaceEvent::CloseSide => self.close_second(tui),
-            WorkspaceEvent::SideOpened { opened, message } => {
-                self.workspace.opening_side = false;
-                match opened {
-                    Ok(side) => self.side_opened(tui, *side, message),
-                    Err(error) => self.side_open_error(tui, error),
-                }
+            WorkspaceEvent::SideOpened { opened, request } => {
+                self.finish_opening_side(tui, request, opened);
             }
             WorkspaceEvent::SideClosed {
                 side,
@@ -439,14 +433,9 @@ impl App {
             }
             return;
         }
-        if self.workspace.opening_side {
-            return;
-        }
-        match self.main_bridge().open_side(message, false) {
-            Ok(()) => self.workspace.opening_side = true,
-            Err(error) => self
-                .chat_widget
-                .show_result("side", crate::history_cell::new_error_event(error)),
+        if let Err(error) = self.begin_opening_side(false, message) {
+            self.chat_widget
+                .show_result("side", crate::history_cell::new_error_event(error));
         }
     }
 
