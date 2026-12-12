@@ -285,7 +285,8 @@ fn first_message_waits_for_both_modes_and_a_failed_setup_reuses_the_created_sess
     runtime.block_on(async move {
         let (remote, mut peer, _sink) = connected().await;
         let (tx, events) = std::sync::mpsc::channel();
-        let mut bridge = AgentBridge::with_backend(io,None,None,AppEventSender::new(tx),remote.clone());
+        let mut bridge =
+            AgentBridge::with_backend(io, None, None, AppEventSender::new(tx), remote.clone());
         bridge.pending_permissions = (Some(AgentPermissionMode::Manual), Some(AgentSandboxMode::ReadOnly));
         let original = UserMessage::from_text("first message");
         assert!(bridge.submit(Op::UserInput(original.clone())).is_none());
@@ -562,4 +563,64 @@ async fn losing_session_control_notifies_the_local_session_owner() {
             matches!(next(&events),AppEvent::AgentReply(AgentReply::ControlLost(id)) if id == expected)
         );
     });
+}
+
+#[test]
+fn a_list_snapshot_cannot_remove_a_receipt_delivered_while_reattaching() {
+    use crate::agent_bridge::{AgentBridge, TurnUpdate};
+    let runtime = hanafubuki_agent_runtime::ContainedRuntime::start("receipt-race").unwrap();
+    let io = runtime.clone();
+    runtime
+        .block_on(async move {
+            let (remote, mut peer, updates) = connected().await;
+            let (tx, replies) = std::sync::mpsc::channel();
+            let mut bridge =
+                AgentBridge::with_backend(io, None, None, AppEventSender::new(tx), remote.clone());
+            let session = remote.local_id(93);
+            bridge.session_id = Some(session);
+            bridge.read_inputs(session);
+            let stale = peer.receive().await;
+            assert_eq!(stale["method"], method::METHOD_INPUT_LIST);
+            let row = json!({
+                "id": "queued",
+                "state": {"state": "queued"},
+                "draft": {"text": "echo once", "images": [], "shell": true}
+            });
+            peer.send(json!({
+                "jsonrpc": "2.0",
+                "method": method::METHOD_INPUT_CHANGED,
+                "params": {"sessionId": 93, "receipt": row}
+            }));
+            let AppEvent::AgentReply(update) = tokio::task::block_in_place(|| next(&updates))
+            else {
+                panic!("input change")
+            };
+            let Some(TurnUpdate::InputProgress(queued)) = bridge.reply(update) else {
+                panic!("new queued input")
+            };
+            assert_eq!(queued.id, "queued");
+            peer.answer(&stale, json!([]));
+            let read = move || {
+                let AppEvent::AgentReply(reply) = tokio::task::block_in_place(|| next(&replies))
+                else {
+                    panic!("receipt snapshot")
+                };
+                reply
+            };
+            assert!(
+                bridge.reply(read()).is_none(),
+                "stale snapshot would erase the newly queued input"
+            );
+            let current = peer.receive().await;
+            assert_eq!(current["method"], method::METHOD_INPUT_LIST);
+            peer.answer(&current, json!([row]));
+            let Some(TurnUpdate::ServerInputs(Ok(rows))) = bridge.reply(read()) else {
+                panic!("refreshed receipts")
+            };
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, "queued");
+            assert!(peer.from_client.try_recv().is_err());
+        })
+        .unwrap();
+    runtime.shutdown(Duration::from_secs(5)).unwrap();
 }

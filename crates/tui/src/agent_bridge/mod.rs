@@ -390,7 +390,7 @@ pub(crate) struct AgentBridge {
     creating: Option<Vec<Op>>,
     setup_failed: bool,
     pub(crate) app_event_tx: AppEventSender,
-    input_read: u64,
+    input_read: Option<inputs::InputRead>,
     followed_inputs: std::collections::BTreeMap<
         hanafubuki_agent_session_types::AgentTurnId,
         hanafubuki_agent_client_types::AgentInputReceipt,
@@ -620,7 +620,7 @@ impl AgentBridge {
             AgentReply::ReloadSession(session) => self.reload_session(session),
             AgentReply::ControlLost(id) if self.session_id != Some(id) => None,
             AgentReply::ConnectionLost | AgentReply::ControlLost(_) => {
-                self.input_read += 1;
+                self.input_read = None;
                 self.turn = None;
                 self.turn_running = false;
                 self.review = None;

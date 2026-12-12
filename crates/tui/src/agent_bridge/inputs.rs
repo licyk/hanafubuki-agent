@@ -3,6 +3,11 @@ use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::user_message::UserMessage;
 use hanafubuki_agent_session_types::AgentSessionId;
 
+pub(super) struct InputRead {
+    id: uuid::Uuid,
+    changed: bool,
+}
+
 pub(crate) enum InputReply {
     Shell(AgentSessionId, Box<TurnUpdate>),
     InputProgress(
@@ -11,7 +16,7 @@ pub(crate) enum InputReply {
     ),
     InputsRead {
         session: AgentSessionId,
-        read: u64,
+        read: uuid::Uuid,
         rows: Result<Vec<hanafubuki_agent_client_types::AgentInputReceipt>, String>,
     },
     Released(AgentSessionId, String, Result<(), String>),
@@ -38,6 +43,9 @@ impl AgentBridge {
                 if self.session_id != Some(session) {
                     return None;
                 }
+                if let Some(read) = &mut self.input_read {
+                    read.changed = true;
+                }
                 if let hanafubuki_agent_client_types::AgentInputState::Started { turn } =
                     &receipt.state
                 {
@@ -56,8 +64,20 @@ impl AgentBridge {
                 session,
                 read,
                 rows,
-            } => (self.input_read == read && self.session_id == Some(session))
-                .then_some(TurnUpdate::ServerInputs(rows)),
+            } => {
+                let pending = self.input_read.as_ref()?;
+                if pending.id != read || self.session_id != Some(session) {
+                    return None;
+                }
+                // The list has no event cursor. If a notification overtook
+                // it, absence from this snapshot cannot mean withdrawal.
+                if pending.changed {
+                    self.read_inputs(session);
+                    return None;
+                }
+                self.input_read = None;
+                Some(TurnUpdate::ServerInputs(rows))
+            }
             InputReply::Released(session, id, result) => {
                 if self.session_id != Some(session) {
                     return None;
@@ -178,8 +198,11 @@ impl AgentBridge {
         if self.session_id != Some(session) {
             return;
         }
-        self.input_read += 1;
-        let read = self.input_read;
+        let read = uuid::Uuid::new_v4();
+        self.input_read = Some(InputRead {
+            id: read,
+            changed: false,
+        });
         let backend = self.backend.clone();
         self.spawn(async move {
             let rows = backend.input_receipts(session).await;
