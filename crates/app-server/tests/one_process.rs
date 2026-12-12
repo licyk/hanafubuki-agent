@@ -221,8 +221,11 @@ impl Client {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn one_process_drives_a_real_turn_through_the_protocol() {
+    // Put the search term beyond both the row preview and the first
+    // detail chunk, with a multibyte character at the chunk boundary.
+    let answer = format!("{} The answer is 42.", "界".repeat(180_000));
     let server = hanafubuki_agent::test_support::FakeServer::start(vec![(
-        assistant_events("The answer is 42."),
+        assistant_events(&answer),
         Duration::ZERO,
     )])
     .await;
@@ -334,24 +337,46 @@ async fn one_process_drives_a_real_turn_through_the_protocol() {
         query.history.through_revision = Some(page.through_revision);
         query.end_ordinal = page.end_ordinal;
         if let Some(&key) = page.matches.first() {
-            let detail = TrajectoryDetailRequest {
+            let mut detail = TrajectoryDetailRequest {
                 page: query,
                 key,
                 section: DetailSection::Output,
                 offset: 0,
             };
-            let reply = client
+            let mut text = String::new();
+            loop {
+                let reply = client
+                    .call(
+                        method::METHOD_SESSION_TRAJECTORY_DETAIL,
+                        serde_json::to_value(&detail).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    reply,
+                    serde_json::to_value(service.trajectory_detail(detail.clone()).await.unwrap())
+                        .unwrap()
+                );
+                assert_eq!(reply["truncated"], false);
+                text.push_str(reply["text"].as_str().unwrap());
+                let Some(next) = reply["nextOffset"].as_u64() else {
+                    break;
+                };
+                assert!(next as usize > detail.offset);
+                assert_eq!(next as usize, text.len());
+                detail.offset = next as usize;
+            }
+            assert_ne!(detail.offset, 0, "the answer was split across frames");
+            assert_eq!(text, answer);
+            detail.offset = 1;
+            let error = client
                 .call(
                     method::METHOD_SESSION_TRAJECTORY_DETAIL,
                     serde_json::to_value(&detail).unwrap(),
                 )
                 .await
-                .unwrap();
-            assert_eq!(reply["text"], "The answer is 42.");
-            assert_eq!(
-                reply,
-                serde_json::to_value(service.trajectory_detail(detail).await.unwrap()).unwrap()
-            );
+                .unwrap_err();
+            assert!(error.contains("invalid detail offset"), "{error}");
             break;
         }
         query.history.cursor = page.older_cursor;
