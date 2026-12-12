@@ -97,6 +97,27 @@ pub(super) fn restore_latest_completion(
 }
 
 impl AgentBridge {
+    pub(super) fn install_session(&mut self, mut opened: OpenedSession) -> TurnUpdate {
+        self.replay = std::mem::take(&mut opened.replay);
+        if opened.session_id.is_some() {
+            self.pending_worktree = None;
+        }
+        self.admitting = None;
+        self.session_id = opened.session_id;
+        self.turn = opened.running;
+        self.turn_running = self.turn.is_some();
+        self.setup_failed = false;
+        if let Some(id) = opened.session_id {
+            self.read_inputs(id);
+        }
+        self.load_session_status(opened.status.clone());
+        // Its subagents may still work, and ask.
+        if !self.watch_only {
+            self.read_child_requests();
+        }
+        TurnUpdate::SessionOpened(opened)
+    }
+
     /// Read the original command for an abbreviated start, or the finished display.
     /// Project the matching history items just as replay does, including on a peer.
     pub(super) fn read_tool_display(

@@ -595,24 +595,7 @@ impl AgentBridge {
                 session_id,
                 request,
             } => approvals::show_question(self.session_id, session_id, *request),
-            AgentReply::Admission { operation, result } => {
-                if self.admitting != Some(operation) {
-                    return None;
-                }
-                self.admitting = None;
-                match result {
-                    Ok(turn) => {
-                        if self.turn_running {
-                            self.turn = Some(turn);
-                        }
-                        None
-                    }
-                    Err((error, draft)) => {
-                        self.turn_running = false;
-                        Some(TurnUpdate::Ended(TurnEnd::NotStarted { error, draft }))
-                    }
-                }
-            }
+            AgentReply::Admission { operation, result } => self.admission(operation, result),
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
             AgentReply::Input(reply) => self.input_reply(reply),
             AgentReply::ReloadSession(session) => self.reload_session(session),
@@ -628,26 +611,7 @@ impl AgentBridge {
             }
             // A message waiting for the session started no turn.
             AgentReply::SessionNotCreated(message) => self.creation_failed(message),
-            AgentReply::SessionOpened(mut opened) => {
-                self.replay = std::mem::take(&mut opened.replay);
-                if opened.session_id.is_some() {
-                    self.pending_worktree = None;
-                }
-                self.admitting = None;
-                self.session_id = opened.session_id;
-                self.turn = opened.running;
-                self.turn_running = self.turn.is_some();
-                self.setup_failed = false;
-                if let Some(id) = opened.session_id {
-                    self.read_inputs(id);
-                }
-                self.load_session_status(opened.status.clone());
-                // Its subagents may still work, and ask.
-                if !self.watch_only {
-                    self.read_child_requests();
-                }
-                Some(TurnUpdate::SessionOpened(opened))
-            }
+            AgentReply::SessionOpened(opened) => Some(self.install_session(opened)),
             AgentReply::Update(update) => match *update {
                 TurnUpdate::CommandScript(id, ..) if Some(id) != self.session_id => None,
                 TurnUpdate::Mentions { session_id, .. }

@@ -18,6 +18,32 @@ pub(super) enum Start {
 }
 
 impl AgentBridge {
+    pub(super) fn admission(
+        &mut self,
+        operation: uuid::Uuid,
+        result: Result<hanafubuki_agent_session_types::AgentTurnAccepted, (String, UserMessage)>,
+    ) -> Option<TurnUpdate> {
+        if self.admitting != Some(operation) {
+            return None;
+        }
+        self.admitting = None;
+        match result {
+            Ok(turn) => {
+                if self.turn_running {
+                    self.turn = Some(turn);
+                }
+                None
+            }
+            Err((error, draft)) => {
+                self.turn_running = false;
+                Some(TurnUpdate::Ended(super::TurnEnd::NotStarted {
+                    error,
+                    draft,
+                }))
+            }
+        }
+    }
+
     pub(super) fn enter_plan(
         &mut self,
         message: UserMessage,
