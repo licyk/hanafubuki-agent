@@ -45,6 +45,11 @@ impl ChatWidget {
             TurnUpdate::InputProgress(row) => self.apply_input_receipts(vec![row]),
             TurnUpdate::InputReleased(id, result) => self.released_input(id, result),
             TurnUpdate::InterruptResult(target, result) => self.interrupt_result(target, result),
+            TurnUpdate::Switching => self.bottom_pane.composer.set_access(crate::bottom_pane::Access::Switching),
+            TurnUpdate::SwitchFailed(why) => {
+                self.bottom_pane.composer.switch_failed();
+                self.add_error_message(why);
+            }
             TurnUpdate::ServerInputs(rows) => self.receipts_read(rows),
             TurnUpdate::InputRecalled(id,message) => self.recalled_input(id,message),
             TurnUpdate::InputError(id,error,confirmed_absent) => self.input_error(id,error,confirmed_absent),

@@ -121,6 +121,8 @@ pub(crate) enum TurnUpdate {
         hanafubuki_agent_session_types::AgentTurnAccepted,
         Result<(), String>,
     ),
+    Switching,
+    SwitchFailed(String),
     ServerInputs(Result<Vec<hanafubuki_agent_client_types::AgentInputReceipt>, String>),
     InputRecalled(String, UserMessage),
     InputError(String, String, bool),

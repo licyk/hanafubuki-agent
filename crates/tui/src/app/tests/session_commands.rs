@@ -612,3 +612,29 @@ fn a_new_chat_in_the_queue_leaves_its_tail_editable_in_the_original_session() {
     assert!(!h.app.chat_widget.has_pending_input());
     assert_eq!(h.server.requests().len(), 1);
 }
+
+#[test]
+fn a_chat_handoff_accepts_edits_but_enter_cannot_send_to_either_target() {
+    use crate::agent_bridge::SessionCall;
+    use crate::app_event::{AgentCommand, Op};
+    let mut h = Harness::owned(vec![assistant_events("Answered.")]);
+    let id = h.exchange("Original", "Answered.");
+    let change = h
+        .app
+        .bridge
+        .submit(Op::Command(AgentCommand::Session(SessionCall::Clear(None))));
+    if let Some(update) = change {
+        h.app.show_update(update);
+    }
+    h.type_draft("not yet");
+    h.key(KeyCode::Enter);
+    assert_eq!(h.app.chat_widget.composer_text(), "not yet");
+    h.pump_until_no_session();
+    assert!(h.app.chat_widget.composer_is_empty());
+    h.type_and_submit(&format!("/resume {}", id.value()));
+    h.pump_until("back to original", |h| {
+        h.app.bridge.session_id() == Some(id)
+    });
+    assert_eq!(h.app.chat_widget.composer_text(), "not yet");
+    assert_eq!(h.server.requests().len(), 1);
+}

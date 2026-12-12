@@ -345,7 +345,7 @@ impl AgentBridge {
                         no_session(backend.as_ref(), model).await,
                     )))
                 });
-                return Ok(None);
+                return Ok(Some(TurnUpdate::Switching));
             }
             SessionCall::ExportPath => {
                 let id = self.current_id()?;

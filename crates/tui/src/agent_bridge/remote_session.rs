@@ -53,49 +53,50 @@ impl AgentBridge {
                 self.backend.label()
             ))));
         }
-        if let Some(peer) = self.peers.iter().find(|p| p.url == target) {
-            let backend = peer.backend.clone();
-            let app_event_tx = self.app_event_tx.clone();
-            self.spawn_with(move |_| async move {
-                backend.reconnect().await?;
-                app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
-                    backend,
-                    reached: target,
-                }));
-                Ok(())
-            });
-            return None;
-        }
+        let existing = self
+            .peers
+            .iter()
+            .find(|p| p.url == target)
+            .map(|p| p.backend.clone());
         let launcher = self.local_daemon.clone();
         let app_event_tx = self.app_event_tx.clone();
         let profile = self.connection_profile.clone();
         let approvals = self.peer_approvals.clone();
         let questions = self.peer_questions.clone();
-        self.spawn_with(move |runtime| async move {
-            let config = match &target {
-                Some(url) => profile.for_endpoint(url, false),
-                None => {
-                    let launch = launcher.ok_or("this host has no local daemon")?;
-                    tokio::task::spawn_blocking(move || launch())
-                        .await
-                        .map_err(|e| e.to_string())??
+        let runtime = Arc::new(self.io.handle().clone());
+        self.spawn(async move {
+            let connect = async {
+                if let Some(backend) = existing {
+                    backend.reconnect().await?;
+                    return Ok::<_, String>(backend);
                 }
+                let config = match &target {
+                    Some(url) => profile.for_endpoint(url, false),
+                    None => {
+                        let launch = launcher.ok_or("this host has no local daemon")?;
+                        tokio::task::spawn_blocking(move || launch())
+                            .await
+                            .map_err(|e| e.to_string())??
+                    }
+                };
+                let remote =
+                    Remote::interactive(config, approvals, questions, app_event_tx.clone());
+                remote.client().connect().await?;
+                remote.start_events(app_event_tx, &runtime)?;
+                Ok(remote as Arc<dyn AgentBackend>)
             };
-            let remote = Remote::interactive(config, approvals, questions, app_event_tx.clone());
-            if let Err(error) = remote.client().connect().await {
-                app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(format!(
-                    "the peer was not reached: {error}"
-                ))));
-                return Ok(());
-            }
-            remote.start_events(app_event_tx.clone(), &runtime)?;
-            app_event_tx.send(AppEvent::AgentReply(AgentReply::RemoteConnected {
-                backend: remote,
-                reached: target,
-            }));
-            Ok(())
+            let reply = match connect.await {
+                Ok(backend) => AgentReply::RemoteConnected {
+                    backend,
+                    reached: target,
+                },
+                Err(why) => AgentReply::Update(Box::new(TurnUpdate::SwitchFailed(format!(
+                    "the peer was not reached: {why}"
+                )))),
+            };
+            Ok(Some(reply))
         });
-        None
+        Some(TurnUpdate::Switching)
     }
 }
 

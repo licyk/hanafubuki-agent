@@ -193,3 +193,25 @@ fn a_snapshot_only_settles_an_accepted_steer_for_the_matching_turn_and_generatio
             .any(|op| matches!(op, Op::UserInput(_) | Op::Steer { .. })));
     }
 }
+
+#[test]
+fn a_failed_switch_restores_the_previous_permission_without_submitting_the_draft() {
+    for offline in [false, true] {
+        let (mut chat, events) = chat();
+        if offline {
+            chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
+        }
+        chat.handle_turn_update(TurnUpdate::Switching);
+        chat.set_composer_text("draft".into());
+        chat.handle_key_event(key(KeyCode::Enter));
+        chat.handle_turn_update(TurnUpdate::SwitchFailed("not connected".into()));
+        assert_eq!(chat.composer_text(), "draft");
+        assert!(drain(&events).1.is_empty());
+        chat.handle_key_event(key(KeyCode::Enter));
+        if offline {
+            assert!(drain(&events).1.is_empty());
+        } else {
+            assert_eq!(drain(&events).1, [Op::UserInput("draft".into())]);
+        }
+    }
+}

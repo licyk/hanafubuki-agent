@@ -153,6 +153,11 @@ impl App {
                 .bind_input_target(self.bridge.input_target());
         }
         if connected {
+            if matches!(&update, Some(crate::agent_bridge::TurnUpdate::Error(_))) {
+                self.show_update(crate::agent_bridge::TurnUpdate::Ended(
+                    crate::agent_bridge::TurnEnd::ControlLost,
+                ));
+            }
             if self.resume_picker.take().is_some() {
                 self.leave_alt_screen(tui);
             }

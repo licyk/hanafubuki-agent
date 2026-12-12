@@ -101,6 +101,7 @@ const LARGE_PASTE_CHAR_THRESHOLD: usize = 1000;
 
 pub(crate) struct ChatComposer {
     pub(crate) access: Access,
+    before_switch: Option<Access>,
     prefix: Prefix,
     edits: edit_history::EditHistory,
     sessions: draft::Sessions,
@@ -197,6 +198,7 @@ impl ChatComposer {
     ) -> Self {
         Self {
             access: Access::Ready,
+            before_switch: None,
             prefix: Prefix::Normal,
             edits: Default::default(),
             sessions: Default::default(),

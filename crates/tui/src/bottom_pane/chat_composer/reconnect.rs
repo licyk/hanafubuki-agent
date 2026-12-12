@@ -9,6 +9,7 @@ pub(crate) enum Access {
     Disconnected,
     Unavailable,
     Syncing,
+    Switching,
 }
 
 impl Access {
@@ -21,6 +22,7 @@ impl Access {
             Self::Unavailable => {
                 Some("Session unavailable · /resume to take control or /new to start a chat")
             }
+            Self::Switching => Some("Switching sessions · edit only"),
             Self::Syncing => Some("Checking queued inputs…"),
         }
     }
@@ -28,7 +30,7 @@ impl Access {
     pub(crate) fn allows(self, name: &str) -> bool {
         self == Self::Ready
             || matches!(name, "exit" | "close")
-            || self != Self::Syncing
+            || !matches!(self, Self::Syncing | Self::Switching)
                 && (name == "remote"
                     || self == Self::Unavailable && matches!(name, "resume" | "new"))
     }
@@ -39,6 +41,7 @@ impl ChatComposer {
         if self.access == access {
             return;
         }
+        self.before_switch = (access == Access::Switching).then_some(self.access);
         self.access = access;
         let selected = match &self.active_popup {
             ActivePopup::Command(popup) => popup.selected_item(),
@@ -50,6 +53,12 @@ impl ChatComposer {
             if let Some(selected) = selected {
                 popup.restore_selection(selected);
             }
+        }
+    }
+
+    pub(crate) fn switch_failed(&mut self) {
+        if let Some(previous) = self.before_switch.take() {
+            self.set_access(previous);
         }
     }
 
