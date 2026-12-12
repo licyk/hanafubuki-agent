@@ -195,6 +195,10 @@ impl AgentsCenter {
         self.grouping = grouping;
     }
 
+    pub(crate) fn help_open(&self) -> bool {
+        self.mode == Mode::Help
+    }
+
     /// Whether a key types text here (a search or a rename), so that no
     /// chord waits on it.
     pub(crate) fn takes_text(&self) -> bool {

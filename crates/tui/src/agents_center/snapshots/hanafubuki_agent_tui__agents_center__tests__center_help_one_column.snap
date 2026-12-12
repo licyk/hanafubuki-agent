@@ -1,6 +1,6 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
-expression: "screen(&mut center, 30, 38)"
+expression: screen
 ---
   Agent command center  Grou
    All 0    Needs you 0    W
@@ -39,4 +39,4 @@ expression: "screen(&mut center, 30, 38)"
 
 
 
-  esc back
+  esc close help

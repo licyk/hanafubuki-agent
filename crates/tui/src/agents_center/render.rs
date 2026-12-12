@@ -190,7 +190,7 @@ impl AgentsCenter {
             Mode::Search(_) => vec![(enter, "open"), (esc, "clear the search")],
             Mode::Rename { .. } => vec![(enter, "rename"), (esc, "cancel")],
             Mode::Confirm(_) => vec![],
-            Mode::Help => vec![(esc, "back")],
+            Mode::Help => vec![(esc, "close help")],
         };
         let hints = hints
             .into_iter()

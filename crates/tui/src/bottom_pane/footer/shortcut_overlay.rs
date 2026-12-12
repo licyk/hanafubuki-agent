@@ -2,7 +2,7 @@
 
 //! The shortcuts `?` shows (Codex's `bottom_pane/shortcut_overlay.rs`):
 //! Compose, Session and Transcript, in three, two or one column by width
-//! (`shortcut_help`), then `/keymap customize`. Each key is the keymap's
+//! (`shortcut_help`), then `esc close` and `/keymap customize`. Each key is the keymap's
 //! in force, so a remapped action shows its new key and an unbound one, or
 //! one with only a chord, is left out. Open sidebar and Background tasks
 //! also show chords. `/`, `@`, `!`, Ctrl+C and PgUp/PgDn
@@ -187,6 +187,8 @@ pub(super) fn render(
 fn footer_lines(width: usize) -> Vec<Line<'static>> {
     word_wrap_lines(
         [Line::from(vec![
+            key_hint::plain(KeyCode::Esc).into(),
+            " close · ".dim(),
             "/keymap".fg(accent_color()),
             " customize".dim(),
         ])],

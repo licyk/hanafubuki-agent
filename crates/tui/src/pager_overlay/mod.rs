@@ -343,7 +343,7 @@ impl StaticOverlay {
         let line1 = Rect::new(area.x, area.y, area.width, 1);
         let line2 = Rect::new(area.x, area.y.saturating_add(1), area.width, 1);
         render_key_hints(line1, buf, PAGER_KEY_HINTS);
-        render_key_hints(line2, buf, &[(&[Action::Close], "to quit")]);
+        crate::key_hint::hint_line("esc close help").render(line2, buf);
     }
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
@@ -356,7 +356,14 @@ impl StaticOverlay {
 
     /// Handles a key; `viewport` is the screen the overlay is drawn on.
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent, viewport: Rect) {
-        if is_ctrl_c(&key_event) || keymap::matches(Action::Close, &key_event) {
+        if key_event.kind == ratatui::crossterm::event::KeyEventKind::Release {
+            return;
+        }
+        if key_event.code == KeyCode::Esc
+            || is_ctrl_c(&key_event)
+            || keymap::matches(Action::ShowShortcuts, &key_event)
+            || keymap::matches(Action::Close, &key_event)
+        {
             self.is_done = true;
         } else {
             self.view.handle_key_event(key_event, viewport);

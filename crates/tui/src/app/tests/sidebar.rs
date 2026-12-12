@@ -63,7 +63,8 @@ fn sidebar_mouse_reads_workspace_files_and_keyboard_returns_to_main_draft() {
         harness.key(KeyCode::Char('s'));
         harness.pump_until_screen_shows("Open in sidebar");
         click_text(&mut harness, "? help");
-        harness.pump_until_screen_shows("Sidebar help");
+        let help = harness.pump_until_screen_shows("Sidebar help");
+        assert!(help.contains("esc close help"), "{help}");
         harness.key(KeyCode::End);
         harness.pump_until_screen_shows("100%");
         harness.key(KeyCode::Esc);

@@ -1,6 +1,6 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
-expression: shown
+expression: screen
 ---
   Agent command center  Group: Status  g
    All 0    Needs you 0    Working 0    Ready 0    Inactive 0    Archived
@@ -27,4 +27,4 @@ expression: shown
 
 
 
-  esc back
+  esc close help

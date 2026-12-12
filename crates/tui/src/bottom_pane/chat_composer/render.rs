@@ -131,7 +131,7 @@ impl ChatComposer {
     /// `ComposerEmpty` iff empty, otherwise `ComposerHasDraft`. Transient
     /// modes (overlay, quit reminder) can override that base when their
     /// conditions are active.
-    pub(super) fn footer_mode(&self) -> FooterMode {
+    pub(in crate::bottom_pane) fn footer_mode(&self) -> FooterMode {
         let base_mode = if self.is_empty() {
             FooterMode::ComposerEmpty
         } else {

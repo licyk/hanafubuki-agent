@@ -41,6 +41,37 @@ impl Harness {
 }
 
 #[test]
+fn shortcut_help_consumes_keys_without_interrupting_an_active_turn() {
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let answer = [
+            hanafubuki_agent::test_support::HOLD.as_bytes(),
+            &assistant_events("Still running."),
+        ]
+        .concat();
+        let mut harness = Harness::start_with(vec![answer], true, mode);
+        harness.type_and_submit("Keep working.");
+        harness.pump_until("the model request", |h| {
+            h.app.chat_widget.is_task_running() && h.server.requests().len() == 1
+        });
+        harness.key(KeyCode::Char('?'));
+        let shown = harness.pump_until_screen_shows("Keyboard shortcuts");
+        assert!(shown.contains("esc close"), "{shown}");
+        harness.key(KeyCode::Char('x'));
+        harness.key(KeyCode::Enter);
+        harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);
+        harness.key(KeyCode::Esc);
+        harness.pump_until("help dismissed", |h| {
+            !h.screen().contains("Keyboard shortcuts")
+        });
+        assert!(harness.app.chat_widget.composer_text().is_empty());
+        assert!(harness.app.overlay.is_none());
+        harness.server.hold.notify_one();
+        harness.pump_until_screen_shows("Still running.");
+        assert_eq!(harness.server.requests().len(), 1);
+    }
+}
+
+#[test]
 fn shift_tab_switches_the_mode_in_both_presentations() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let mut harness = Harness::start_with(Vec::new(), true, mode);

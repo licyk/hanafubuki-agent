@@ -95,13 +95,17 @@ impl App {
         if self.mode.is_owned() && self.chat_widget.has_blocking_request() {
             self.workspace.center_dock.focused = false;
         }
-        if let Some(takes_text) = self
-            .workspace
-            .agents_mut()
-            .map(|center| center.takes_text())
-            .filter(|_| self.workspace.center_dock.focused && self.overlay.is_none())
-        {
-            let contexts: &[Context] = if takes_text { &[] } else { &AGENTS };
+        if matches!(self.overlay, Some(Overlay::Static(_))) {
+            return self.dispatch_key(tui, key);
+        }
+        let center_focused = self.workspace.center_dock.focused && self.overlay.is_none();
+        if let Some(center) = self.workspace.agents_mut().filter(|_| center_focused) {
+            if center.help_open() {
+                center.handle_key(key);
+                self.schedule_frame(Instant::now());
+                return true;
+            }
+            let contexts: &[Context] = if center.takes_text() { &[] } else { &AGENTS };
             return match self.feed_chord(key, contexts) {
                 Some(key) => self.handle_agents_key(tui, key),
                 None => true,
@@ -191,7 +195,10 @@ impl App {
             return true;
         }
         // An earlier message of a second conversation is not edited.
-        if !self.workspace.second_focused() && self.handle_backtrack_key(tui, key) {
+        if !matches!(self.overlay, Some(Overlay::Static(_)))
+            && !self.workspace.second_focused()
+            && self.handle_backtrack_key(tui, key)
+        {
             return true;
         }
         if let Some(overlay) = self.overlay.as_mut() {

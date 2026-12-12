@@ -1,6 +1,6 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
-expression: "screen(&mut center, 100, 24)"
+expression: screen
 ---
   Agent command center  Group: Status  g
    All 3    Needs you 1    Working 1    Ready 0    Inactive 1    Archived
@@ -25,4 +25,4 @@ expression: "screen(&mut center, 100, 24)"
 
 
 
-  esc back
+  esc close help

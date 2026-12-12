@@ -183,8 +183,15 @@ impl BottomPane {
     /// Whether the open view takes every key as it is (`/keymap`'s
     /// capture): no binding of the chat or the app applies.
     pub(crate) fn captures_keys(&self) -> bool {
-        self.active_view()
-            .is_some_and(BottomPaneView::captures_keys)
+        self.shortcut_help_open()
+            || self
+                .active_view()
+                .is_some_and(BottomPaneView::captures_keys)
+    }
+
+    pub(crate) fn shortcut_help_open(&self) -> bool {
+        self.view_stack.is_empty()
+            && self.composer.footer_mode() == footer::FooterMode::ShortcutOverlay
     }
 
     fn active_view(&self) -> Option<&dyn BottomPaneView> {
@@ -212,7 +219,7 @@ impl BottomPane {
         // popup.
         if keymap::matches(Action::InterruptTurn, &key_event)
             && self.is_task_running
-            && !self.composer.popup_active()
+            && self.no_modal_or_popup_active()
         {
             match &self.status {
                 Some(status) => status.interrupt(),
@@ -259,6 +266,9 @@ impl BottomPane {
     /// Pasted text goes to the open view (a command's form takes it, the
     /// modals take none), or to the composer.
     pub(crate) fn handle_paste(&mut self, pasted: String) {
+        if self.shortcut_help_open() {
+            return;
+        }
         let taken = match self.view_stack.last_mut() {
             Some(view) => view.handle_paste(pasted),
             None => self.composer.handle_paste(pasted),
@@ -510,7 +520,7 @@ impl BottomPane {
     }
 
     pub(crate) fn no_modal_or_popup_active(&self) -> bool {
-        self.view_stack.is_empty() && !self.composer.popup_active()
+        self.view_stack.is_empty() && !self.composer.popup_active() && !self.shortcut_help_open()
     }
 
     pub(crate) fn push_approval_request(&mut self, request: ApprovalRequest) {

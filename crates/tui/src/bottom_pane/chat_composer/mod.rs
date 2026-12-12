@@ -366,6 +366,17 @@ impl ChatComposer {
 
     /// Handle a key event coming from the main UI.
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        if self.footer_mode == FooterMode::ShortcutOverlay {
+            if key_event.kind == KeyEventKind::Press
+                && (key_event.code == KeyCode::Esc
+                    || keymap::matches(Action::ShowShortcuts, &key_event)
+                    || (key_event.code == KeyCode::Char('c')
+                        && key_event.modifiers.contains(KeyModifiers::CONTROL)))
+            {
+                self.footer_mode = FooterMode::ComposerEmpty;
+            }
+            return (InputResult::None, true);
+        }
         if key_event.kind != KeyEventKind::Release
             && !keymap::matches(Action::HistoryPrevious, &key_event)
             && !keymap::matches(Action::HistoryNext, &key_event)

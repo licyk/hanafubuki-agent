@@ -33,4 +33,4 @@ expression: terminal.backend()
 "                                      ctrl + home / ctrl + end       Top / latest                   "
 "                                      shift + ⌥ + , / shift + ⌥ + .  Top / latest                   "
 "                                                                                                    "
-"  /keymap customize                                                                                 "
+"  esc close · /keymap customize                                                                     "

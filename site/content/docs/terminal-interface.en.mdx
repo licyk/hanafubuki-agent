@@ -97,7 +97,7 @@ The composer has the usual Emacs-style editing keys: Ctrl-A/E for the start and 
 
 ### The shortcuts [#shortcuts]
 
-`?` on an empty composer shows the keys under it in three groups, side by side when the window is wide enough, else in two columns or one; `?` again hides them, and so does a key the composer takes (typing, Enter, the arrows). Each key is the one [the keymap](#keymap) gives its action now: a key you rebind shows as rebound, and an unbound action is left out. Most hints show single keys; Background tasks also shows its configured chord, `leader t` by default.
+`?` on an empty composer shows the keys under it in three groups, side by side when the window is wide enough, else in two columns or one. Press Esc or `?` again to close help. While help is open in the composer, sidebar or Command Center, it takes the keys. Esc closes help and leaves the active turn running. Each key is the one [the keymap](#keymap) gives its action now: a key you rebind shows as rebound, and an unbound action is left out. Most hints show single keys; Background tasks also shows its configured chord, `leader t` by default.
 
 ```text
   Keyboard shortcuts
@@ -113,7 +113,7 @@ The composer has the usual Emacs-style editing keys: Ctrl-A/E for the start and 
   esc esc   Edit last message    f4                 Inspect activity
                                  ctrl + c           Quit
 
-  /keymap customize
+  esc close · /keymap customize
 ```
 
 - **Compose**: `!` runs a shell command, Ctrl+V attaches the clipboard's image (`ctrl + alt + v` under WSL, whose terminal pastes text with Ctrl+V), Ctrl+G edits the draft in your editor and Ctrl+R searches the messages sent ([below](#composer)); the new line is Shift+Enter where the terminal reports it. **Session**: Tab says `Queue message` and Ctrl+C `Interrupt` while a turn runs. **Transcript**: the conversation's keys ([Reading the conversation](#reading)), in Fullscreen beside the composer, in Scrollback once Ctrl+T has opened the transcript.

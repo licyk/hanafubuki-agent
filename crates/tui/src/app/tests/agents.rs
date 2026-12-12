@@ -98,6 +98,16 @@ fn left_on_an_empty_composer_opens_the_command_center_in_both_presentations() {
 
         harness.open_agents();
         harness.pump_until_screen_shows("No sessions yet.");
+        harness.key(KeyCode::Char('?'));
+        let help = harness.pump_until_screen_shows("Task shortcuts");
+        assert!(help.contains("esc close help"), "{help}");
+        harness.key_with(
+            KeyCode::Char('x'),
+            ratatui::crossterm::event::KeyModifiers::CONTROL,
+        );
+        harness.key(KeyCode::Right);
+        harness.key(KeyCode::Esc);
+        harness.pump_until_screen_shows("No sessions yet.");
         harness.key(KeyCode::Esc);
         harness.pump_until("the center to close", |harness| {
             !harness.screen().contains(TITLE)

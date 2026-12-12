@@ -298,6 +298,10 @@ impl ChatWidget {
     }
 
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent) {
+        if self.bottom_pane.shortcut_help_open() {
+            self.bottom_pane.handle_key_event(key_event);
+            return;
+        }
         if key_event.kind == KeyEventKind::Press
             && key_event.modifiers.contains(KeyModifiers::CONTROL)
         {

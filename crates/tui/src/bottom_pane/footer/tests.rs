@@ -141,7 +141,10 @@ fn goal_stays_with_the_shortcut_overlay_footer_when_the_list_is_clipped() {
         for height in [height, 8] {
             let lines = rows(props, 80, height);
             let last = lines.last().unwrap();
-            assert!(last.starts_with("  /keymap customize"), "{lines:?}");
+            assert!(
+                last.starts_with("  esc close · /keymap customize"),
+                "{lines:?}"
+            );
             assert!(last.ends_with("Pursuing goal (0s)"), "{lines:?}");
             assert_eq!(
                 lines
@@ -400,7 +403,7 @@ fn the_shortcuts_cut_to_the_height_keep_the_keymap_footer() {
     let shown = rows(overlay(), 50, height);
     assert_eq!(shown.len(), usize::from(height));
     assert_eq!(shown[6].trim(), "… more: /keymap");
-    assert_eq!(shown[7].trim(), "/keymap customize");
+    assert_eq!(shown[7].trim(), "esc close · /keymap customize");
     assert!(footer_height(overlay(), 50) > height);
 }
 
