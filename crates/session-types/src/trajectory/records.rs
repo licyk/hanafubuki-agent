@@ -194,7 +194,14 @@ impl Window {
         let range = match q.direction {
             AgentHistorySortDirection::Descending => {
                 let upper = anchor.unwrap_or(total);
-                upper.saturating_sub(size)..upper
+                let mut lower = upper.saturating_sub(size);
+                if let Some(start) = request.from_ordinal.filter(|_| cursor.is_none()) {
+                    if start >= end {
+                        return Err(invalid());
+                    }
+                    lower = lower.max(total - end + start);
+                }
+                lower..upper
             }
             AgentHistorySortDirection::Ascending => {
                 let lower = anchor.map_or(0, |v| v + 1);

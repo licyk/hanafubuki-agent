@@ -25,6 +25,10 @@ pub struct TrajectoryPageRequest {
     pub search: Option<String>,
     /// The exclusive physical end of the leaf, including equal revisions.
     pub end_ordinal: Option<u64>,
+    /// Inclusive start in the leaf for an incremental tail read. Earlier
+    /// pages remain reachable using the returned cursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_ordinal: Option<u64>,
 }
 
 impl TrajectoryPageRequest {
@@ -39,6 +43,7 @@ impl TrajectoryPageRequest {
             },
             search: None,
             end_ordinal: None,
+            from_ordinal: None,
         }
     }
 }

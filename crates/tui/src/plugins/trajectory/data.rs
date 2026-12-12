@@ -23,10 +23,24 @@ impl View {
             return;
         }
         self.refresh = false;
-        self.load(
-            TrajectoryPageRequest::latest(self.client.session, PAGE),
-            Kind::Tail,
-        );
+        let mut query = TrajectoryPageRequest::latest(self.client.session, PAGE);
+        // Re-read the current step, including its pending calls and the
+        // last snapshot, instead of fetching the entire screen on each event.
+        if !self.items_only {
+            for entry in self.entries.iter().rev() {
+                if entry.row.key.source != self.client.session {
+                    break;
+                }
+                query.from_ordinal = Some(entry.row.key.ordinal);
+                if matches!(
+                    entry.row.kind,
+                    RowKind::TurnEnd | RowKind::Turn | RowKind::Request | RowKind::Shell
+                ) {
+                    break;
+                }
+            }
+        }
+        self.load(query, Kind::Tail);
     }
 
     pub(super) fn find(&mut self, text: String) {
@@ -93,6 +107,10 @@ impl View {
             self.live = page.live;
         }
         let key = self.key();
+        let inspecting = self
+            .detail
+            .as_ref()
+            .and_then(|d| Some((d.section, self.selected_entry()?.row.clone())));
         let mut query = read.query.query.clone();
         query.history.through_revision = Some(page.through_revision);
         query.end_ordinal = page.end_ordinal;
@@ -109,6 +127,7 @@ impl View {
             })
             .collect();
         let older = page.older_cursor.map(|cursor| {
+            query.from_ordinal = None;
             query.history.cursor = Some(cursor);
             query.history.page_size = PAGE;
             query
@@ -158,6 +177,16 @@ impl View {
         self.link();
         self.timeline.rebuild(&self.entries, self.live.as_ref());
         self.reindex(key);
+        if let Some((section, before)) = inspecting {
+            match self.selected_entry() {
+                Some(entry) if entry.row.key == before.key => {
+                    if before != entry.row {
+                        self.inspect(section, 0);
+                    }
+                }
+                _ => self.detail = None,
+            }
+        }
         self.search_page(page.matches);
     }
 }

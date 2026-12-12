@@ -110,6 +110,20 @@ async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_
         rows.iter().filter(|r| r.kind == RowKind::Assistant).count(),
         1
     );
+    let mut tail = TrajectoryPageRequest::latest(id, 100);
+    tail.from_ordinal = Some(10);
+    let recent = service.trajectory_page(tail.clone()).await.unwrap();
+    assert_eq!(recent.rows.first().unwrap().key.ordinal, 10);
+    assert!(recent.rows.iter().all(|r| r.key.ordinal >= 10));
+    tail.history.cursor = recent.older_cursor;
+    tail.history.through_revision = Some(recent.through_revision);
+    tail.end_ordinal = recent.end_ordinal;
+    let older = service.trajectory_page(tail.clone()).await.unwrap();
+    assert!(older.rows.iter().all(|r| r.key.ordinal < 10));
+    assert_eq!(older.rows.len() + recent.rows.len(), all.rows.len());
+    tail.history.cursor = None;
+    tail.from_ordinal = recent.end_ordinal;
+    assert!(service.trajectory_page(tail).await.is_err());
     let answer = rows.iter().find(|r| r.kind == RowKind::Assistant).unwrap();
     assert!(answer.timing.turn_completed_at_millis.is_some());
     assert_eq!(
