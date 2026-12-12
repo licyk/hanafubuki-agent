@@ -46,6 +46,7 @@ pub(crate) enum SessionCall {
     Export(ExportDestination),
     /// The session's last answer, for `/copy`.
     LastAnswer,
+    CopyAnswer,
     Recap,
     AdvisorManual(String),
     AdvisorStats,
@@ -115,6 +116,7 @@ pub(crate) enum SessionReply {
     ExportedText(String),
     ExportedFile(PathBuf),
     LastAnswer(Option<String>),
+    CopyAnswer(Option<String>),
     Recap(AgentRecap),
     AdvisorMessage(String),
     AdvisorStats(hanafubuki_agent_client_types::AdvisorStats),
@@ -193,7 +195,7 @@ impl SessionCall {
             Self::Fork(_) | Self::ForkHere(_) => "fork",
             Self::Clear(_) => "clear",
             Self::ExportPath | Self::Export(_) => "export",
-            Self::LastAnswer => "copy",
+            Self::LastAnswer | Self::CopyAnswer => "copy",
             Self::Recap => "recap",
             Self::AdvisorStats => "advisor-stats",
             Self::AdvisorManual(_) => "advisor-manual",
@@ -370,13 +372,18 @@ impl AgentBridge {
                 });
                 return Ok(None);
             }
-            SessionCall::LastAnswer => {
+            kind @ (SessionCall::LastAnswer | SessionCall::CopyAnswer) => {
+                let result = if kind == SessionCall::CopyAnswer {
+                    SessionReply::CopyAnswer
+                } else {
+                    SessionReply::LastAnswer
+                };
                 let Some(id) = self.session_id else {
-                    return Ok(Some(reply(SessionReply::LastAnswer(None))));
+                    return Ok(Some(reply(result(None))));
                 };
                 let backend = self.backend.clone();
                 self.spawn_session_call("copy", async move {
-                    backend.last_answer(id).await.map(SessionReply::LastAnswer)
+                    backend.last_answer(id).await.map(result)
                 });
                 return Ok(None);
             }

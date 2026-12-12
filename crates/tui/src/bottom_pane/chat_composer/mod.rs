@@ -366,6 +366,9 @@ impl ChatComposer {
 
     /// Handle a key event coming from the main UI.
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        if keymap::ignore_key(&key_event) {
+            return (InputResult::None, false);
+        }
         if !matches!(key_event.code, KeyCode::Char(_)) && key_event.kind != KeyEventKind::Release {
             self.skill_completion_space = None;
         }
@@ -409,12 +412,6 @@ impl ChatComposer {
 
     /// Handle key event when no popup is visible.
     fn handle_key_event_without_popup(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
-        if key_event.kind == KeyEventKind::Repeat
-            && (keymap::matches(Action::Queue, &key_event)
-                || keymap::matches(Action::Submit, &key_event))
-        {
-            return (InputResult::None, true);
-        }
         if self.prefix == Prefix::Shell
             && key_event.code == KeyCode::Esc
             && self.textarea.is_empty()

@@ -66,12 +66,18 @@ impl TextArea {
 
     /// Replace the textarea text and clear any existing text elements.
     pub fn set_text_clearing_elements(&mut self, text: &str) {
+        self.kill_buffer.clear();
+        self.replace_draft(text);
+    }
+
+    /// Composer submissions reset the draft but keep its local cut buffer.
+    /// Other fields, including secret entry, reset both together.
+    pub(crate) fn replace_draft(&mut self, text: &str) {
         self.text = text.to_string();
         self.elements.clear();
         self.cursor_pos = self.clamp_pos_to_char_boundary(self.cursor_pos.min(self.text.len()));
         self.wrap_cache.replace(None);
         self.preferred_col = None;
-        self.kill_buffer.clear();
         self.highlights.clear();
     }
 
@@ -247,6 +253,11 @@ impl TextArea {
         if let Some(range) = range {
             self.kill_range(range);
         }
+    }
+
+    fn kill_current_line(&mut self) {
+        let end = self.end_of_current_line();
+        self.kill_range(self.beginning_of_current_line()..(end + 1).min(self.text.len()));
     }
 
     pub fn yank(&mut self) {

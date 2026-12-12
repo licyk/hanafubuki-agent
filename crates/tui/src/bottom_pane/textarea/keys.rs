@@ -37,6 +37,8 @@ impl TextArea {
             self.kill_to_beginning_of_line();
         } else if pressed(Action::KillLineEnd) {
             self.kill_to_end_of_line();
+        } else if pressed(Action::KillLine) {
+            self.kill_current_line();
         } else if pressed(Action::Yank) {
             self.yank();
         } else if pressed(Action::MoveWordLeft) {

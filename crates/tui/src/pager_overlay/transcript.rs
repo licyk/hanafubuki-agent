@@ -2,7 +2,7 @@
 
 //! The terminal-mode transcript (`Ctrl+T`): the session's cells in the
 //! compact presentation, whose controls show an entry's details (a click on
-//! the control or the header, F4, Ctrl-O for every thinking), the live ones
+//! the control or the header, F4, the thinking shortcut for every thinking), the live ones
 //! changing in place among them, in a transcript view on
 //! the alternate screen; a second `Ctrl+T` shows them all in detail, a third
 //! closes it. The view does the scrolling, selection, search and copying;

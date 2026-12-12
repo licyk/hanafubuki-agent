@@ -150,7 +150,7 @@ impl ChatComposer {
     /// the history may hold them.
     pub(crate) fn set_message(&mut self, message: UserMessage) {
         self.history.cancel_pending_navigation();
-        self.textarea.set_text_clearing_elements("");
+        self.textarea.replace_draft("");
         self.pending_pastes.clear();
         self.images.clear();
         self.prefix = super::Prefix::Normal;

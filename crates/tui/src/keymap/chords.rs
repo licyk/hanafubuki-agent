@@ -61,7 +61,7 @@ impl ChordState {
         if let Some(pending) = self.pending.take() {
             let expired = !pending.leader && now.duration_since(pending.at) > CHORD_TIMEOUT;
             if !expired {
-                if event.kind == KeyEventKind::Release {
+                if event.kind != KeyEventKind::Press {
                     self.pending = Some(pending);
                     return ChordStep::Wait;
                 }

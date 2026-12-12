@@ -51,10 +51,10 @@ fn keymap_rebinds_ctrl_t_with_a_captured_key_and_refuses_a_conflict() {
     harness.pump_until_screen_shows("Replace with a key");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Press the new key now");
-    // Ctrl-O is chat.toggle_thinking's: refused, and the view stays.
-    harness.ctrl('o');
+    // Ctrl-R is reserved for history search.
+    harness.ctrl('r');
     let refused = harness.pump_until_screen_shows("is bound to both");
-    assert!(refused.contains("chat.toggle_thinking"), "{refused}");
+    assert!(refused.contains("composer.history_search"), "{refused}");
     // Ctrl-Y is the editor's yank.
     harness.ctrl('y');
     harness.pump_until_screen_shows("and editor.yank");
@@ -419,4 +419,28 @@ fn a_save_does_not_repeat_what_the_keymap_cannot_use() {
     harness.pump_until_screen_shows("Raw output off");
     let transcript = harness.transcript();
     assert!(!transcript.contains("no such action"), "{transcript}");
+}
+
+#[test]
+fn clearing_the_display_keeps_the_session_and_the_copy_action_skips_the_picker() {
+    let mut h = Harness::owned(vec![assistant_events("retained answer")]);
+    let id = h.exchange("question", "retained answer");
+    h.ctrl('l');
+    h.pump_until("empty display", |h| !h.screen().contains("retained answer"));
+    assert_eq!(h.app.bridge.session_id(), Some(id));
+    h.ctrl('o');
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let event = h
+            .events
+            .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+            .expect("copy of last answer");
+        if let crate::app_event::AppEvent::Command(crate::app_event::AppCommand::Copy(text)) =
+            &event
+        {
+            assert_eq!(text, "retained answer");
+            break;
+        }
+        assert!(h.app.handle_event(&mut h.tui, event));
+    }
 }

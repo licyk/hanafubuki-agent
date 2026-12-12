@@ -6,7 +6,7 @@
 //! activities and Enter shows or hides the focused one's details. A press
 //! on an activity's control row toggles it too, and so does a click on its
 //! header row: a press and a release on the same cell of the same header,
-//! so a drag that starts on a header still selects. Ctrl-O toggles every
+//! so a drag that starts on a header still selects. The thinking shortcut toggles every
 //! thinking at once. Copying and search read the full text whatever is
 //! disclosed. A live entry keeps its disclosure as it changes, through its
 //! completion.
@@ -545,7 +545,7 @@ impl TranscriptView {
         }
     }
 
-    /// Ctrl-O: expands every thinking among `cells`, or collapses them all
+    /// Expands every thinking among `cells`, or collapses them all
     /// when all are expanded; `false` when there is none. A reader keeps
     /// the entry at the top of the view; following stays following.
     pub(crate) fn toggle_thinking(&mut self, cells: &[Arc<dyn HistoryCell>]) -> bool {

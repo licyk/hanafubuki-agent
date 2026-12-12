@@ -88,6 +88,9 @@ impl App {
         tui: &mut Tui<B>,
         key: KeyEvent,
     ) -> bool {
+        if keymap::ignore_key(&key) {
+            return true;
+        }
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {
             let contexts: &[Context] =
@@ -122,6 +125,14 @@ impl App {
         }
         let center_focused = self.workspace.center_dock.focused && self.overlay.is_none();
         if let Some(center) = self.workspace.agents_mut().filter(|_| center_focused) {
+            if !center.takes_text()
+                && key.kind == ratatui::crossterm::event::KeyEventKind::Repeat
+                && keymap::ACTIONS.iter().any(|spec| {
+                    spec.context == Context::Agents && keymap::matches(spec.action, &key)
+                })
+            {
+                return true;
+            }
             if center.help_open() {
                 center.handle_key(key);
                 self.schedule_frame(Instant::now());

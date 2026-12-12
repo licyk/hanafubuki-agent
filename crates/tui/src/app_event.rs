@@ -170,7 +170,7 @@ pub(crate) enum AppCommand {
     },
     /// Hides the warning with this key (`Warning::key`) for the run.
     DismissWarning(String),
-    /// Ctrl-O: expands every thinking the conversation shows, or collapses
+    /// Expands every thinking the conversation shows, or collapses
     /// them all when all are expanded.
     ToggleThinking,
 }

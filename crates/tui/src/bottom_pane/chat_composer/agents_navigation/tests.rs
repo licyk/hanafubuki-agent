@@ -202,3 +202,26 @@ fn left_rebound_keeps_its_new_meaning() {
     press(&mut composer, KeyCode::Left);
     assert!(opened(&events));
 }
+
+#[test]
+fn repeats_do_not_complete_a_command_or_cross_the_help_overlay() {
+    use ratatui::crossterm::event::KeyEventKind;
+    let (mut composer, _) = new_composer();
+    let repeat = |code| KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat);
+    press(&mut composer, KeyCode::Char('?'));
+    composer.handle_key_event(repeat(KeyCode::Esc));
+    assert_eq!(
+        composer.footer_mode,
+        crate::bottom_pane::footer::FooterMode::ShortcutOverlay
+    );
+    press(&mut composer, KeyCode::Esc);
+    composer.set_text_content("/stat".into());
+    for code in [KeyCode::Tab, KeyCode::Enter, KeyCode::Esc] {
+        let (input, _) = composer.handle_key_event(repeat(code));
+        assert!(matches!(input, super::super::InputResult::None));
+        assert!(composer.popup_active());
+        assert_eq!(composer.textarea.text(), "/stat");
+    }
+    composer.handle_key_event(repeat(KeyCode::Backspace));
+    assert_eq!(composer.textarea.text(), "/sta");
+}

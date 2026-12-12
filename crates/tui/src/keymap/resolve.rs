@@ -48,7 +48,19 @@ pub(crate) fn resolve(
         bindings[Action::Leader as usize]
             .retain(|binding| prefix(binding).is_none_or(|key| !taken.contains(&key)));
     }
-    while let Some(conflict) = conflicts(&bindings).into_iter().next() {
+    let extension_prefixes = config
+        .get("composer")
+        .into_iter()
+        .flat_map(|values| values.iter())
+        .filter(|(name, _)| name.contains(':'))
+        .flat_map(|(_, keys)| keys)
+        .filter_map(|s| Binding::parse(s).ok().as_ref().and_then(prefix))
+        .collect::<Vec<_>>();
+    loop {
+        give_way(&mut bindings, &configured, &extension_prefixes);
+        let Some(conflict) = conflicts(&bindings).into_iter().next() else {
+            break;
+        };
         let Some(action) = [conflict.second, conflict.first]
             .into_iter()
             .flatten()
@@ -67,6 +79,43 @@ pub(crate) fn resolve(
         configured[action as usize] = false;
     }
     (bindings, configured, warnings)
+}
+
+/// Bindings added after the original catalogue must not invalidate saved
+/// shortcuts, including chord prefixes and plugin actions.
+pub(super) fn give_way(bindings: &mut Bindings, configured: &[bool], extensions: &[KeyStroke]) {
+    let mut taken = extensions.to_vec();
+    for spec in &ACTIONS {
+        if configured[spec.action as usize] && PATHS[0].contains(&spec.context) {
+            taken.extend(bindings[spec.action as usize].iter().filter_map(prefix));
+        }
+    }
+    for spec in &ACTIONS {
+        if configured[spec.action as usize] {
+            continue;
+        }
+        bindings[spec.action as usize].retain(|binding| {
+            let Binding::Key(key) = binding else {
+                return true;
+            };
+            let added = match spec.action {
+                Action::Copy
+                | Action::ClearTerminal
+                | Action::ToggleRawOutput
+                | Action::OpenWarnings => true,
+                Action::ReasoningUp
+                | Action::ReasoningDown
+                | Action::DeleteBackwardWord
+                | Action::DeleteForwardWord
+                | Action::KillLineStart => key.modifiers().intersects(
+                    ratatui::crossterm::event::KeyModifiers::SHIFT
+                        | ratatui::crossterm::event::KeyModifiers::SUPER,
+                ),
+                _ => false,
+            };
+            !added || !taken.contains(key)
+        });
+    }
 }
 
 /// Every action's default bindings.

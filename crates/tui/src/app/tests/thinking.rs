@@ -1,6 +1,6 @@
 //! Thinking entries on an emulated terminal, in both presentations: each
 //! collapsed under its control, a click on it or on its header showing or
-//! hiding its text, and Ctrl-O every thinking at once, an approval open or
+//! hiding its text, and a configured Ctrl-O every thinking at once, an approval open or
 //! not, and in Scrollback's transcript.
 
 use hanafubuki_agent::test_support::{
@@ -69,6 +69,7 @@ fn the_transcript_takes_ctrl_o_and_a_click_on_a_header() {
     harness.key_with(KeyCode::Char('t'), KeyModifiers::CONTROL);
     let pager = harness.pump_until_screen_shows("T R A N S C R I P T");
     assert!(!pager.contains("Weighing the question."), "{pager}");
+    crate::test_support::bind_key("chat", "toggle_thinking", "ctrl-o");
     harness.key_with(KeyCode::Char('o'), KeyModifiers::CONTROL);
     harness.pump_until_screen_shows("Weighing the question.");
     harness.click_on("• Thought · ");
@@ -82,6 +83,7 @@ fn the_transcript_takes_ctrl_o_and_a_click_on_a_header() {
 fn ctrl_o_shows_every_thought_then_hides_them() {
     for mode in MODES {
         let mut harness = thought(mode);
+        crate::test_support::bind_key("chat", "toggle_thinking", "ctrl-o");
         harness.key_with(KeyCode::Char('o'), KeyModifiers::CONTROL);
         let screen = harness.pump_until_screen_shows("Weighing the question.");
         assert!(screen.contains("− Hide details"), "{mode:?}:\n{screen}");
@@ -110,6 +112,7 @@ fn ctrl_o_reaches_the_thought_while_an_approval_waits() {
         );
         harness.type_and_submit("Run the command.");
         harness.pump_until_screen_shows("Yes, proceed");
+        crate::test_support::bind_key("chat", "toggle_thinking", "ctrl-o");
         harness.key_with(KeyCode::Char('o'), KeyModifiers::CONTROL);
         let screen = harness.pump_until_screen_shows("Run it first.");
         assert!(screen.contains("Yes, proceed"), "{mode:?}:\n{screen}");

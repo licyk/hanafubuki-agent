@@ -26,7 +26,7 @@ macro_rules! action {
 }
 
 /// Every action, in [`Action`]'s order.
-pub(crate) static ACTIONS: [ActionSpec; 82] = [
+pub(crate) static ACTIONS: [ActionSpec; 87] = [
     action!(
         Leader,
         Global,
@@ -157,12 +157,16 @@ pub(crate) static ACTIONS: [ActionSpec; 82] = [
         "Put the last queued message back in the composer",
         ["shift-left", "alt-up"]
     ),
+    action!(Copy, Chat, "copy", "Copy the selection or last answer", ["ctrl-o"]),
+    action!(ClearTerminal, Chat, "clear_terminal", "Clear the display and keep the session", ["ctrl-l"]),
+    action!(ToggleRawOutput, Chat, "toggle_raw_output", "Toggle raw output", ["alt-r"]),
+    action!(OpenWarnings, Chat, "open_warnings", "Open warnings", ["f2"]),
     action!(
         ToggleThinking,
         Chat,
         "toggle_thinking",
         "Expand or collapse every thinking",
-        ["ctrl-o"]
+        []
     ),
     action!(
         OpenPresets,
@@ -183,14 +187,14 @@ pub(crate) static ACTIONS: [ActionSpec; 82] = [
         Chat,
         "reasoning_down",
         "Lower the reasoning effort by a level",
-        ["alt-,"]
+        ["alt-,", "shift-down"]
     ),
     action!(
         ReasoningUp,
         Chat,
         "reasoning_up",
         "Raise the reasoning effort by a level",
-        ["alt-."]
+        ["alt-.", "shift-up"]
     ),
     action!(Submit, Composer, "submit", "Send the message", ["enter"]),
     action!(
@@ -276,8 +280,7 @@ pub(crate) static ACTIONS: [ActionSpec; 82] = [
             "ctrl-m",
             "enter",
             "shift-enter",
-            "alt-enter",
-            "ctrl-enter"
+            "alt-enter"
         ]
     ),
     action!(
@@ -349,15 +352,18 @@ pub(crate) static ACTIONS: [ActionSpec; 82] = [
         Editor,
         "delete_backward_word",
         "Delete the previous word",
-        ["alt-backspace", "ctrl-backspace", "ctrl-w", "ctrl-alt-h"]
+        ["alt-backspace", "ctrl-backspace", "ctrl-shift-backspace", "ctrl-w", "ctrl-alt-h"]
     ),
     action!(
         DeleteForwardWord,
         Editor,
         "delete_forward_word",
         "Delete the next word",
-        ["alt-delete", "ctrl-delete", "alt-d"]
+        ["alt-delete", "ctrl-delete", "ctrl-shift-delete", "alt-d"]
     ),
+    #[cfg(target_os = "macos")]
+    action!(KillLineStart, Editor,"kill_line_start","Delete to the line's start",["ctrl-u","super-backspace"]),
+    #[cfg(not(target_os = "macos"))]
     action!(
         KillLineStart,
         Editor,
@@ -372,6 +378,7 @@ pub(crate) static ACTIONS: [ActionSpec; 82] = [
         "Delete to the line's end",
         ["ctrl-k"]
     ),
+    action!(KillLine, Editor, "kill_line", "Cut the entire current line", []),
     action!(
         Yank,
         Editor,

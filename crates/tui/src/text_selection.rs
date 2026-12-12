@@ -70,9 +70,10 @@ pub(crate) fn click_count(
 /// its own).
 pub(crate) fn is_copy_key(key: KeyEvent) -> bool {
     let (code, modifiers) = crate::key_hint::normalize_key_parts(key.code, key.modifiers);
-    key.kind != KeyEventKind::Release
-        && ((code == KeyCode::Char('c')
-            && (matches!(modifiers, KeyModifiers::CONTROL | KeyModifiers::SUPER)
-                || modifiers == (KeyModifiers::CONTROL | KeyModifiers::SHIFT)))
+    key.kind == KeyEventKind::Press
+        && (crate::keymap::matches(crate::keymap::Action::Copy, &key)
+            || (code == KeyCode::Char('c')
+                && (matches!(modifiers, KeyModifiers::CONTROL | KeyModifiers::SUPER)
+                    || modifiers == (KeyModifiers::CONTROL | KeyModifiers::SHIFT)))
             || (code == KeyCode::Insert && modifiers == KeyModifiers::CONTROL))
 }

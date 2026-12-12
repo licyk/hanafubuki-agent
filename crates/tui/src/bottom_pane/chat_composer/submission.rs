@@ -91,7 +91,7 @@ impl ChatComposer {
         message.images = std::mem::take(&mut self.images);
         self.command = None;
         self.prefix = Prefix::Normal;
-        self.textarea.set_text_clearing_elements("");
+        self.textarea.replace_draft("");
         self.pending_pastes.clear();
         if !queue
             || message.kind != InputKind::Command

@@ -406,3 +406,13 @@ pub(crate) const MESSAGE_ID: hanafubuki_agent_session_types::AgentMessageId =
 pub(crate) fn message_delta(text: String) -> crate::agent_bridge::TurnUpdate {
     crate::agent_bridge::TurnUpdate::MessageDelta(MESSAGE_ID, text)
 }
+
+pub(crate) fn bind_key(context: &str, action: &str, key: &str) {
+    use std::collections::BTreeMap;
+    let (map, warnings) = crate::keymap::Keymap::resolve(&BTreeMap::from([(
+        context.into(),
+        BTreeMap::from([(action.into(), vec![key.into()])]),
+    )]));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    crate::keymap::install(map);
+}

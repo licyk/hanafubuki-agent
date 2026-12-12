@@ -272,6 +272,7 @@ fn thinking_changes_in_place_and_ctrl_o_is_left_to_the_transcript() {
         // Its control is in the conversation; the footer has no hint.
         assert!(!screen(&chat, 60).contains("ctrl + o"));
 
+        crate::test_support::bind_key("chat", "toggle_thinking", "ctrl-o");
         let ctrl_o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
         chat.handle_key_event(ctrl_o);
         assert!(other_events(&events)

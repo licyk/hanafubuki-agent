@@ -304,12 +304,16 @@ impl ChatWidget {
     }
 
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent) {
+        if keymap::ignore_key(&key_event) {
+            return;
+        }
         if self.bottom_pane.shortcut_help_open() {
             self.bottom_pane.handle_key_event(key_event);
             return;
         }
         if key_event.kind == KeyEventKind::Press
             && key_event.modifiers.contains(KeyModifiers::CONTROL)
+            && !crate::key_hint::is_altgr(key_event.modifiers)
         {
             match key_event.code {
                 KeyCode::Char(c) if c.eq_ignore_ascii_case(&'c') => {

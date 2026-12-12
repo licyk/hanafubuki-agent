@@ -1124,3 +1124,17 @@ fn a_wheel_turn_moves_the_cursor_a_row_at_a_time_and_stops_at_the_ends() {
     ta.wheel(true, 8);
     assert_eq!(ta.cursor(), 0);
 }
+
+#[test]
+fn a_word_killed_with_control_shift_survives_draft_submission() {
+    let mut area = TextArea::new();
+    area.insert_str("first e\u{301}clair");
+    area.input(KeyEvent::new(
+        KeyCode::Backspace,
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    ));
+    assert_eq!(area.text(), "first ");
+    area.replace_draft("");
+    area.yank();
+    assert_eq!(area.text(), "e\u{301}clair");
+}

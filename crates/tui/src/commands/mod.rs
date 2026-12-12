@@ -313,7 +313,7 @@ pub(crate) fn session_reply_command(reply: &SessionReply) -> Option<&'static Com
         SessionReply::ExportPath(_)
         | SessionReply::ExportedText(_)
         | SessionReply::ExportedFile(_) => &export::EXPORT,
-        SessionReply::LastAnswer(_) => &copy::COPY,
+        SessionReply::LastAnswer(_) | SessionReply::CopyAnswer(_) => &copy::COPY,
         SessionReply::AdvisorStats(_) => &advisor::STATS,
         SessionReply::Endpoint(_) => &remote::REMOTE,
         SessionReply::AdvisorMessage(_) => &advisor::ADVISOR,
@@ -351,6 +351,13 @@ pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionR
         SessionReply::ExportPath(_)
         | SessionReply::ExportedText(_)
         | SessionReply::ExportedFile(_) => export::on_reply(context, reply),
+        SessionReply::CopyAnswer(answer) => match answer.filter(|s| !s.trim().is_empty()) {
+            Some(text) => context.send(AppEvent::Command(crate::app_event::AppCommand::Copy(text))),
+            None => context.show_result(history_cell::new_info_event(
+                "There is no answer to copy yet".to_string(),
+                None,
+            )),
+        },
         SessionReply::LastAnswer(answer) => copy::on_reply(context, answer),
         SessionReply::AdvisorStats(s) => {
             context.show_result(history_cell::PlainHistoryCell::new(vec![

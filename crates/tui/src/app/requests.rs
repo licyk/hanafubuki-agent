@@ -2,7 +2,7 @@
 
 //! What the slash commands ask of the app itself: a copy to the clipboard
 //! (`/copy`, `/export`), select mode in the owned transcript, the cleared
-//! screen of `/clear`, a message `/init` submits, Ctrl-O's thinking, and
+//! screen of `/clear`, a message `/init` submits, thinking disclosure, and
 //! `/resume TEXT`'s lookup (Codex's `ClearUi`, `CopySelection` and
 //! `ResumeSessionByIdOrName` events).
 

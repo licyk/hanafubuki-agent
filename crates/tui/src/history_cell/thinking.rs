@@ -15,7 +15,7 @@ use crate::render::line_utils::prefix_lines;
 use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 
-/// What a thinking's activity id starts with, so Ctrl-O finds them all.
+/// What a thinking's activity id starts with, so the thinking shortcut finds them all.
 pub(crate) const THINKING_ACTIVITY: &str = "thinking:";
 
 #[derive(Debug)]
@@ -166,7 +166,7 @@ impl HistoryCell for ThinkingCell {
     }
 
     /// None before any text arrives, so a thinking without text has no
-    /// control and Ctrl-O leaves it alone.
+    /// control and the thinking shortcut leaves it alone.
     fn activity_ids(&self) -> Vec<String> {
         if self.has_text() {
             vec![self.activity_id.clone()]

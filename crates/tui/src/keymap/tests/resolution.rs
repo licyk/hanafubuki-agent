@@ -84,8 +84,12 @@ fn the_shortcut_actions_have_their_defaults_and_no_voice_key() {
         (Action::ExternalEditor, "composer.external_editor", "ctrl-g"),
         (Action::HistorySearch, "composer.history_search", "ctrl-r"),
         (Action::CycleMode, "chat.cycle_mode", "backtab"),
-        (Action::ReasoningDown, "chat.reasoning_down", "alt-,"),
-        (Action::ReasoningUp, "chat.reasoning_up", "alt-."),
+        (
+            Action::ReasoningDown,
+            "chat.reasoning_down",
+            "alt-,, shift-down",
+        ),
+        (Action::ReasoningUp, "chat.reasoning_up", "alt-., shift-up"),
         (Action::PreviousAgent, "composer.previous_agent", "alt-left"),
         (Action::NextAgent, "composer.next_agent", "alt-right"),
     ] {
@@ -198,7 +202,7 @@ fn a_conflict_keeps_the_defaults_of_the_action_that_caused_it() {
             .contains("`ctrl-t` is bound to both global.open_transcript and chat.toggle_thinking"),
         "{warnings:#?}"
     );
-    assert_eq!(keymap.label(Action::ToggleThinking), "ctrl-o");
+    assert_eq!(keymap.label(Action::ToggleThinking), "unbound");
     // Swapping two keys is no conflict once both are moved.
     let (keymap, warnings) = Keymap::resolve(&config(&[
         ("chat", "toggle_thinking", &["ctrl-t"]),
@@ -287,4 +291,36 @@ fn the_default_leader_yields_to_a_key_bound_to_it() {
             "ctrl-q p OpenPresets"
         ]
     );
+}
+
+#[test]
+fn new_defaults_respect_existing_key_chord_and_extension_assignments() {
+    let (map, warnings) = Keymap::resolve(&config(&[
+        ("chat", "toggle_thinking", &["ctrl-o"]),
+        ("chat", "open_presets", &["ctrl-l p"]),
+        ("global", "open_transcript", &["ctrl-7"]),
+        ("composer", "test:tool", &["alt-r", "f2 w"]),
+    ]));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(!map.matches(Action::ToggleSideConversation, &ctrl('7')));
+    assert!(map.matches(Action::ToggleSideConversation, &ctrl('_')));
+    assert!(map.matches(Action::ToggleThinking, &ctrl('o')));
+    assert_eq!(map.extension_bindings().count(), 2);
+    for action in [
+        Action::Copy,
+        Action::ClearTerminal,
+        Action::OpenWarnings,
+        Action::ToggleRawOutput,
+    ] {
+        assert_eq!(map.label(action), "unbound");
+    }
+    let map = Keymap::default();
+    assert!(!map.matches(
+        Action::InsertNewline,
+        &KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL)
+    ));
+    assert!(map.matches(
+        Action::ReasoningUp,
+        &KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT)
+    ));
 }

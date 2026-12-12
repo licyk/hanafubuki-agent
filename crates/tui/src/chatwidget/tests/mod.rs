@@ -371,9 +371,12 @@ fn ctrl_o_between_two_ctrl_c_does_not_quit() {
     chat.handle_key_event(ctrl('c'));
     let events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
     assert!(!events.iter().any(|event| matches!(event, AppEvent::Exit)));
-    assert!(events
-        .iter()
-        .any(|event| matches!(event, AppEvent::Command(AppCommand::ToggleThinking))));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        AppEvent::Op(crate::app_event::Op::Command(
+            crate::app_event::AgentCommand::Session(crate::agent_bridge::SessionCall::CopyAnswer)
+        ))
+    )));
 }
 
 // Each panic says whether it was raised in a contained region, where the

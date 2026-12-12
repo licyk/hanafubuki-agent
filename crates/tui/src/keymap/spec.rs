@@ -79,7 +79,10 @@ impl KeyStroke {
     /// The key `event` reports; `None` for a release or a key no string
     /// names.
     pub(crate) fn of(event: &KeyEvent) -> Option<Self> {
-        if event.kind == KeyEventKind::Release {
+        if event.kind == KeyEventKind::Release
+            || (key_hint::is_altgr(event.modifiers)
+                && matches!(event.code, KeyCode::Char(c) if !c.is_control()))
+        {
             return None;
         }
         Self::new(event.code, event.modifiers)
@@ -107,15 +110,6 @@ impl KeyStroke {
             return false;
         };
         if pressed == *self {
-            return true;
-        }
-        // Legacy terminals encode Ctrl+/ as the same control byte as Ctrl+_
-        // or Ctrl+7; enhanced keyboard protocols report the slash itself.
-        if self.code == KeyCodeOrd::Char('/')
-            && self.modifiers() == KeyModifiers::CONTROL
-            && pressed.modifiers() == KeyModifiers::CONTROL
-            && matches!(pressed.code, KeyCodeOrd::Char('_' | '7'))
-        {
             return true;
         }
         let chorded = self

@@ -86,6 +86,30 @@ pub(crate) fn matches(action: Action, event: &KeyEvent) -> bool {
     CURRENT.with(|current| current.borrow().matches(action, event))
 }
 
+/// Repeats may move or edit text, never submit a second time, dismiss
+/// the next dialog, or interrupt the task that a key just started.
+pub(crate) fn ignore_key(key: &KeyEvent) -> bool {
+    use ratatui::crossterm::event::KeyEventKind;
+    match key.kind {
+        KeyEventKind::Release => true,
+        KeyEventKind::Press => false,
+        KeyEventKind::Repeat => {
+            matches!(
+                key.code,
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Tab | KeyCode::BackTab
+            ) || (key.modifiers == KeyModifiers::CONTROL
+                && matches!(key.code, KeyCode::Char('c' | 'd')))
+                || ACTIONS.iter().any(|s| {
+                    !matches!(
+                        s.context,
+                        Context::Editor | Context::Pager | Context::Transcript | Context::Agents
+                    ) && !matches!(s.action, Action::HistoryPrevious | Action::HistoryNext)
+                        && matches(s.action, key)
+                })
+        }
+    }
+}
+
 impl Default for Keymap {
     fn default() -> Self {
         Self::resolve(&BTreeMap::new()).0
@@ -104,6 +128,26 @@ impl Keymap {
             .map(|saved| resolve::extension_keys(saved, &bindings, &mut warnings))
             .unwrap_or_default();
         let mut keymap = Self::from_bindings(bindings, configured);
+        // Legacy terminals use Ctrl+_ or Ctrl+7 for Ctrl+/. These are
+        // fallbacks only for the default shortcut, never for a rebinding.
+        let side = Action::ToggleSideConversation;
+        if !keymap.is_configured(side)
+            && keymap
+                .bindings(side)
+                .iter()
+                .any(|b| matches!(b,Binding::Key(k) if k.code() == KeyCode::Char('/')))
+        {
+            for c in ['_', '7'] {
+                let Some(key) = KeyStroke::new(KeyCode::Char(c), KeyModifiers::CONTROL) else {
+                    continue;
+                };
+                if !ACTIONS.iter().any(|s| actions::PATHS[0].contains(&s.context) && keymap.strokes[s.action as usize].contains(&key))
+                    && !keymap.chords_in(actions::PATHS[0]).any(|chord| chord.first == key)
+                    && !extensions.iter().any(|(_,binding)|matches!(binding, resolve::Expanded::Key(k) | resolve::Expanded::Chord(k,_) if *k==key)) {
+                    keymap.strokes[side as usize].push(key);
+                }
+            }
+        }
         keymap.extensions = extensions;
         (keymap, warnings)
     }
@@ -229,6 +273,9 @@ impl Keymap {
     pub(crate) fn with(&self, action: Action, bindings: Vec<Binding>) -> Vec<Vec<Binding>> {
         let mut all = self.bindings.clone();
         all[action as usize] = bindings;
+        let mut configured = self.configured.clone();
+        configured[action as usize] = true;
+        resolve::give_way(&mut all, &configured, &[]);
         all
     }
 }

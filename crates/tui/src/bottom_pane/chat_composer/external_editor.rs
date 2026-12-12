@@ -128,7 +128,7 @@ impl ChatComposer {
                 }
             }
         }
-        self.textarea.set_text_clearing_elements("");
+        self.textarea.replace_draft("");
         let mut copied = 0;
         for (range, held) in found {
             self.textarea.insert_str(&text[copied..range.start]);

@@ -12,7 +12,7 @@ use ratatui::crossterm::event::KeyEvent;
 
 use super::ChatWidget;
 use crate::agent_bridge::EffortCall;
-use crate::app_event::{AgentCommand, AppEvent, Op};
+use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
 use crate::commands;
 use crate::keymap::{self, Action};
 
@@ -21,6 +21,35 @@ impl ChatWidget {
     pub(super) fn handle_session_key(&mut self, key: &KeyEvent) -> bool {
         if !self.bottom_pane.no_modal_or_popup_active() {
             return false;
+        }
+        if keymap::matches(Action::Copy, key) && self.bottom_pane.command_allowed("copy") {
+            commands::send_session_call(
+                &self.app_event_tx,
+                crate::agent_bridge::SessionCall::CopyAnswer,
+            );
+            return true;
+        }
+        if keymap::matches(Action::OpenWarnings, key)
+            && self.bottom_pane.command_allowed("warnings")
+        {
+            self.dispatch_command(&commands::WARNINGS, String::new());
+            return true;
+        }
+        if keymap::matches(Action::ToggleRawOutput, key) && self.bottom_pane.command_allowed("raw")
+        {
+            self.app_event_tx.send(AppEvent::SetRawOutput(None));
+            return true;
+        }
+        if keymap::matches(Action::ClearTerminal, key) {
+            if self.bottom_pane.is_task_running() {
+                self.add_error_message(
+                    "Cannot clear the display while a task is in progress.".into(),
+                );
+            } else {
+                self.app_event_tx
+                    .send(AppEvent::Command(AppCommand::ClearScreen));
+            }
+            return true;
         }
         if keymap::matches(Action::CycleMode, key) && self.bottom_pane.command_allowed("mode") {
             self.cycle_mode();
