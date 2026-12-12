@@ -380,6 +380,14 @@ fn footer_snapshots() {
     );
 }
 
+#[test]
+fn an_exclusive_shift_enter_binding_is_visible_before_the_first_modified_key() {
+    install(&[("editor", "insert_newline", &["shift-enter"])]);
+    let shown = overlay_text(overlay(), 140);
+    assert!(shown.contains("shift + enter New line"), "{shown}");
+    install(&[]);
+}
+
 /// Three columns, two (Compose beside the other two), then one.
 #[test]
 fn the_shortcuts_flow_into_three_two_or_one_column() {

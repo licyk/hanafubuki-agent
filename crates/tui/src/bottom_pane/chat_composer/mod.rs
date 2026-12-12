@@ -366,6 +366,9 @@ impl ChatComposer {
 
     /// Handle a key event coming from the main UI.
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        if key_event.code == KeyCode::Enter && key_event.modifiers == KeyModifiers::SHIFT {
+            self.use_shift_enter_hint = true;
+        }
         if self.footer_mode == FooterMode::ShortcutOverlay {
             if key_event.kind == KeyEventKind::Press
                 && (key_event.code == KeyCode::Esc

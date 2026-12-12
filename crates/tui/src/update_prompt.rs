@@ -30,7 +30,7 @@ use crate::render::renderable::{Renderable, RenderableExt, RenderableItem};
 use crate::render::{Insets, RectExt};
 use crate::style::accent_color;
 use crate::terminal_hyperlinks::{mark_hyperlink_cells, paint_line, web_destination};
-use crate::tui::{self, InputReader, RestoreOnDrop, Tui};
+use crate::tui::{self, InputReader, Tui};
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
 /// What the prompt shows, worded by the command line.
@@ -66,8 +66,8 @@ const CHOICES: [TuiUpdateChoice; 3] = [
 /// be the terminal; the process's panic hook must be installed already.
 /// The terminal is restored and the screen cleared on return.
 pub fn update_prompt(prompt: TuiUpdatePrompt) -> Result<TuiUpdateChoice, String> {
-    let terminal = tui::init().map_err(|error| format!("the terminal: {error}"))?;
-    let restore = RestoreOnDrop;
+    let restore = tui::init().map_err(|error| format!("the terminal: {error}"))?;
+    let terminal = tui::terminal(false).map_err(|error| format!("the terminal: {error}"))?;
     let mut tui = Tui::new(terminal);
     let mut screen = UpdatePromptScreen::new(prompt);
     let chosen = (|| {

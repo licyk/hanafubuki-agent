@@ -65,3 +65,23 @@ fn cold_start_reaches_the_model_once_and_diagnostics_contain_only_timings() {
     assert!(!text.contains("private") && !text.contains("fixture-model"));
     assert!(!term.written().contains("history_open"));
 }
+
+#[test]
+fn only_inline_mode_queries_the_cursor_and_neither_waits_on_keyboard_support() {
+    for (mode, inline) in [("always", false), ("never", true)] {
+        let installed = Installed::new();
+        let mut term = installed.launch(
+            Path::new(BINARY),
+            &["-c", &format!("tui.alternateScreen={mode}")],
+            &[],
+        );
+        term.wait_for(INTERFACE);
+        term.submit("/quit");
+        assert_eq!(term.exit_code(), 0);
+        let bytes = term.written();
+        assert_eq!(bytes.contains("\x1b[6n"), inline);
+        assert!(!bytes.contains("\x1b[?u"));
+        assert!(bytes.contains("\x1b[>7u"));
+        assert!(bytes.contains("\x1b[<1u"));
+    }
+}

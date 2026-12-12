@@ -211,7 +211,10 @@ fn newline_key(props: &FooterProps<'_>) -> Option<KeyBinding> {
     if props.use_shift_enter_hint && keys.contains(&shift_enter) {
         Some(shift_enter)
     } else {
-        keys.into_iter().find(|key| *key != shift_enter)
+        keys.iter()
+            .copied()
+            .find(|key| *key != shift_enter)
+            .or_else(|| keys.first().copied())
     }
 }
 

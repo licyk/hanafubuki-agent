@@ -135,10 +135,19 @@ impl<B> Terminal<B>
 where
     B: Backend<Error = io::Error> + Write,
 {
-    /// Creates a new [`Terminal`] with the given [`Backend`] and [`TerminalOptions`].
     pub fn with_options(mut backend: B) -> io::Result<Self> {
-        let screen_size = backend.size()?;
         let cursor_pos = backend.get_cursor_position()?;
+        Self::empty(backend, cursor_pos)
+    }
+
+    /// The alternate screen saves and restores the real cursor. Keep the
+    /// main viewport empty so that leaving never clears the shell's screen.
+    pub(crate) fn fullscreen(backend: B) -> io::Result<Self> {
+        Self::empty(backend, Position::default())
+    }
+
+    fn empty(backend: B, cursor_pos: Position) -> io::Result<Self> {
+        let screen_size = backend.size()?;
         Ok(Self {
             backend,
             sidebar_image: None,

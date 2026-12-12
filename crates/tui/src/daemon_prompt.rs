@@ -119,8 +119,8 @@ fn recovery(
     pid: u32,
     allow_force: bool,
 ) -> Result<Option<DaemonRestart>, String> {
-    let terminal = crate::tui::init().map_err(|e| e.to_string())?;
-    let _restore = crate::tui::RestoreOnDrop;
+    let _restore = crate::tui::init().map_err(|e| e.to_string())?;
+    let terminal = crate::tui::terminal(false).map_err(|e| e.to_string())?;
     let mut tui = crate::tui::Tui::new(terminal);
     let (sender, actions) = channel();
     let mut view = ListSelectionView::new(

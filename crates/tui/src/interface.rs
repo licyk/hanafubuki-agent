@@ -22,7 +22,7 @@ use crate::cwd_prompt::{CwdChoice, CwdPrompt};
 use crate::history_cell::HistoryRenderMode;
 
 use crate::transcript_mode::TranscriptMode;
-use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
+use crate::tui::{self, FrameRequester, InputReader, Tui};
 
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
@@ -304,20 +304,20 @@ fn run_terminal(
         HistoryRenderMode::Rich
     };
     hanafubuki_agent_foundation::startup_timings::mark("terminal");
-    let terminal = tui::init().map_err(|error| format!("the terminal: {error}"))?;
-    let restore = RestoreOnDrop;
+    let restore = tui::init().map_err(|error| format!("the terminal: {error}"))?;
     // Asked while raw mode is on and before the input thread reads the
     // terminal: in canonical mode the reply waits for a newline, and once
     // the thread reads, the reply would be taken for keys.
     let mode = TranscriptMode::resolve(&preferences, options.no_alt_screen, || {
         crate::terminal_detection::probe_apple_terminal_over_ssh().unwrap_or(false)
     });
-    let enhanced_keys_supported = tui::enhanced_keys_supported();
+    let terminal =
+        tui::terminal(mode.is_owned()).map_err(|error| format!("the terminal: {error}"))?;
     let mut tui = Tui::new(terminal);
     let chat_widget = ChatWidget::new(ChatWidgetInit {
         app_event_tx: events.sender.clone(),
         frame_requester: FrameRequester::new(events.sender.clone()),
-        enhanced_keys_supported,
+        enhanced_keys_supported: false,
         directory,
         owned_transcript: mode.is_owned(),
         fullscreen_preference: preferences.fullscreen_transcript,

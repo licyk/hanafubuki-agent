@@ -27,9 +27,7 @@ use ratatui::crossterm::event::{
     DisableBracketedPaste, EnableBracketedPaste, PopKeyboardEnhancementFlags,
     PushKeyboardEnhancementFlags,
 };
-use ratatui::crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, supports_keyboard_enhancement,
-};
+use ratatui::crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::{Offset, Rect};
@@ -76,19 +74,21 @@ impl Drop for RestoreOnDrop {
     }
 }
 
-/// Enters the terminal's modes and opens the inline viewport at the
-/// cursor. Call it after the process's panic hook is installed: the hook
-/// this installs restores the terminal before it runs that one. The update
-/// prompt and then the interface each call it; the hook is installed once.
-pub(crate) fn init() -> Result<Terminal> {
-    set_modes()?;
+/// Install the restoration guard before any probe or viewport operation.
+pub(crate) fn init() -> Result<RestoreOnDrop> {
     set_panic_hook();
+    let restore = RestoreOnDrop;
+    set_modes()?;
+    Ok(restore)
+}
+
+pub(crate) fn terminal(owned: bool) -> Result<Terminal> {
     let backend = CrosstermBackend::new(stdout());
-    // The viewport opens at the cursor, which a terminal that does not
-    // answer the position query never gives; the modes go with the error.
-    CustomTerminal::with_options(backend).inspect_err(|_| {
-        let _ = restore();
-    })
+    if owned {
+        CustomTerminal::fullscreen(backend)
+    } else {
+        CustomTerminal::with_options(backend)
+    }
 }
 
 /// Restores the terminal on a panic that ends the process, before the
@@ -106,12 +106,6 @@ fn set_panic_hook() {
             hook(panic_info);
         }));
     });
-}
-
-/// Whether the terminal reports modified keys apart. Ask it before the
-/// input thread starts, so its reply is not read as input.
-pub(crate) fn enhanced_keys_supported() -> bool {
-    supports_keyboard_enhancement().unwrap_or(false)
 }
 
 /// The terminal with its inline viewport and the transcript lines waiting
