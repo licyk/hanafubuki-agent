@@ -13,6 +13,10 @@ use std::os::fd::AsRawFd;
 use std::os::unix::io::FromRawFd;
 use std::time::{Duration, Instant};
 
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use crate::app_event::{AppEvent, AppEventSender};
+
 /// How long the terminal has to answer; one that does not is left unknown.
 const TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -23,7 +27,7 @@ const QUERY: &[u8] = b"\x1b[?c\x1b[>c";
 /// Asks the terminal for its device attributes and returns what it said
 /// until both replies are in or the wait is over; `None` when there is no
 /// terminal to ask.
-pub(super) fn probe() -> Option<Vec<u8>> {
+pub(super) fn probe(sender: &AppEventSender) -> Option<bool> {
     let read = Reader::open()?;
     // Asked on the controlling terminal where there is one, as crossterm
     // asks its own queries; otherwise on standard output, which the
@@ -36,7 +40,9 @@ pub(super) fn probe() -> Option<Vec<u8>> {
         stdout.write_all(QUERY).ok()?;
         stdout.flush().ok()?;
     }
-    Some(read.reply())
+    let reply = read.reply();
+    forward_input(&reply, sender);
+    is_apple_terminal(&reply)
 }
 
 /// The stream the terminal's reply comes on, nonblocking while it is read.
@@ -88,13 +94,18 @@ impl Reader {
         let deadline = Instant::now() + TIMEOUT;
         let mut reply = Vec::new();
         let mut chunk = [0u8; 256];
-        while Instant::now() < deadline && !both_replies(&reply) {
+        while Instant::now() < deadline {
             if !self.readable(deadline) {
                 break;
             }
             match self.file.read(&mut chunk) {
                 Ok(0) => break,
-                Ok(count) => reply.extend_from_slice(&chunk[..count]),
+                Ok(count) => {
+                    reply.extend_from_slice(&chunk[..count]);
+                    if chunk[..count].contains(&b'c') && is_apple_terminal(&reply).is_some() {
+                        break;
+                    }
+                }
                 Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock) => continue,
                 Err(_) => break,
             }
@@ -137,44 +148,114 @@ impl Drop for Reader {
 /// terminal said, so it is skipped; a `c` after another CSI reply is text
 /// typed after it, not the reply's end.
 pub(super) fn is_apple_terminal(input: &[u8]) -> Option<bool> {
-    let primary = device_attributes(input, b"[?")?;
-    let secondary = device_attributes(input, b"[>")?;
-    Some(primary == b"1;2" && secondary == b"1;95;0")
-}
-
-fn device_attributes<'a>(input: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
-    let mut inside_paste = false;
-    for sequence in input.split(|byte| *byte == b'\x1b').skip(1) {
-        match sequence {
-            [b'[', b'2', b'0', b'0', b'~', ..] => inside_paste = true,
-            [b'[', b'2', b'0', b'1', b'~', ..] => inside_paste = false,
-            _ if !inside_paste => {
-                let Some(payload) = sequence.strip_prefix(prefix) else {
-                    continue;
-                };
-                let Some(end) = payload
-                    .iter()
-                    .take(64)
-                    .position(|byte| (0x40..=0x7e).contains(byte))
-                else {
-                    continue;
-                };
-                // The reply ends at `c`; another final byte is another
-                // reply, and the text after it was typed.
-                if payload[end] == b'c' {
-                    return Some(&payload[..end]);
-                }
-            }
+    let mut primary = None;
+    let mut secondary = None;
+    for (prefix, payload, _) in attributes(input) {
+        match prefix {
+            b'?' => primary = Some(payload),
+            b'>' => secondary = Some(payload),
             _ => {}
         }
     }
-    None
+    Some(primary? == b"1;2" && secondary? == b"1;95;0")
 }
 
-/// Whether both a primary and a secondary reply have arrived, so the wait
-/// can end early.
-fn both_replies(reply: &[u8]) -> bool {
-    device_attributes(reply, b"[?").is_some() && device_attributes(reply, b"[>").is_some()
+fn attributes(input: &[u8]) -> impl Iterator<Item = (u8, &[u8], std::ops::Range<usize>)> {
+    let mut inside_paste = false;
+    let mut offset = 0usize;
+    input
+        .split(|byte| *byte == b'\x1b')
+        .enumerate()
+        .filter_map(move |(index, sequence)| {
+            let start = offset.saturating_sub(1);
+            offset += sequence.len() + 1;
+            if index == 0 {
+                return None;
+            }
+            match sequence {
+                [b'[', b'2', b'0', b'0', b'~', ..] => inside_paste = true,
+                [b'[', b'2', b'0', b'1', b'~', ..] => inside_paste = false,
+                [b'[', prefix @ (b'?' | b'>'), payload @ ..] if !inside_paste => {
+                    let end = payload
+                        .iter()
+                        .position(|byte| (0x40..=0x7e).contains(byte))?;
+                    if payload[end] == b'c' {
+                        return Some((*prefix, &payload[..end], start..start + 4 + end));
+                    }
+                }
+                _ => {}
+            }
+            None
+        })
+}
+
+fn forward_input(input: &[u8], sender: &AppEventSender) {
+    let mut parser = termina::Parser::default();
+    let mut start = 0;
+    for (_, _, range) in attributes(input) {
+        parser.parse(&input[start..range.start], true);
+        start = range.end;
+    }
+    parser.parse(&input[start..], false);
+    while let Some(event) = parser.pop() {
+        match event {
+            termina::Event::Key(key) if key.kind != termina::event::KeyEventKind::Release => {
+                if let Some(code) = key_code(key.code) {
+                    sender.send(AppEvent::Key(KeyEvent::new(code, modifiers(key.modifiers))));
+                }
+            }
+            termina::Event::Paste(text) => sender.send(AppEvent::Paste(text)),
+            _ => {}
+        }
+    }
+}
+
+fn modifiers(input: termina::event::Modifiers) -> KeyModifiers {
+    use termina::event::Modifiers;
+    let mut result = KeyModifiers::empty();
+    for (source, target) in [
+        (Modifiers::SHIFT, KeyModifiers::SHIFT),
+        (Modifiers::CONTROL, KeyModifiers::CONTROL),
+        (Modifiers::ALT, KeyModifiers::ALT),
+        (Modifiers::SUPER, KeyModifiers::SUPER),
+        (Modifiers::HYPER, KeyModifiers::HYPER),
+        (Modifiers::META, KeyModifiers::META),
+    ] {
+        result.set(target, input.contains(source));
+    }
+    result
+}
+
+fn key_code(code: termina::event::KeyCode) -> Option<KeyCode> {
+    use termina::event::KeyCode as Key;
+    Some(match code {
+        Key::Char(c) => KeyCode::Char(c),
+        Key::Enter => KeyCode::Enter,
+        Key::Backspace => KeyCode::Backspace,
+        Key::Tab => KeyCode::Tab,
+        Key::Escape => KeyCode::Esc,
+        Key::Left => KeyCode::Left,
+        Key::Right => KeyCode::Right,
+        Key::Up => KeyCode::Up,
+        Key::Down => KeyCode::Down,
+        Key::Home => KeyCode::Home,
+        Key::End => KeyCode::End,
+        Key::BackTab => KeyCode::BackTab,
+        Key::PageUp => KeyCode::PageUp,
+        Key::PageDown => KeyCode::PageDown,
+        Key::Insert => KeyCode::Insert,
+        Key::Delete => KeyCode::Delete,
+        Key::KeypadBegin => KeyCode::KeypadBegin,
+        Key::CapsLock => KeyCode::CapsLock,
+        Key::ScrollLock => KeyCode::ScrollLock,
+        Key::NumLock => KeyCode::NumLock,
+        Key::PrintScreen => KeyCode::PrintScreen,
+        Key::Pause => KeyCode::Pause,
+        Key::Menu => KeyCode::Menu,
+        Key::Null => KeyCode::Null,
+        Key::Function(n) => KeyCode::F(n),
+        Key::Modifier(_) | Key::Media(_) => return None,
+    })
 }
 
 #[cfg(test)]

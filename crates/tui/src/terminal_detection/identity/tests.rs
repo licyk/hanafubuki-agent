@@ -59,3 +59,30 @@ fn identity_waits_for_complete_replies_and_ignores_pasted_signatures() {
     input.extend_from_slice(signature);
     assert_eq!(is_apple_terminal(&input), Some(true));
 }
+
+#[test]
+fn preserves_keys_paste_and_fragmented_text_in_input_order() {
+    use super::*;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let text = "中文\x1b[?1;2c\x1b[>1;95;0c";
+    let mut input = format!("字\x1b[D\x1b[200~{text}\x1b[201~").into_bytes();
+    let end = "末".as_bytes();
+    input.push(end[0]);
+    input.extend_from_slice(b"\x1b[?62c");
+    input.extend_from_slice(&end[1..]);
+    input.extend_from_slice(b"\x03\x1b[>0;1;0c\x1b");
+    assert_eq!(is_apple_terminal(&input), Some(false));
+    forward_input(&input, &AppEventSender::new(sender));
+    let key = |code, modifiers| {
+        assert!(
+            matches!(receiver.try_recv(), Ok(AppEvent::Key(k)) if k.code == code && k.modifiers == modifiers)
+        );
+    };
+    key(KeyCode::Char('字'), KeyModifiers::NONE);
+    key(KeyCode::Left, KeyModifiers::NONE);
+    assert!(matches!(receiver.try_recv(), Ok(AppEvent::Paste(paste)) if paste == text));
+    key(KeyCode::Char('末'), KeyModifiers::NONE);
+    key(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(receiver.try_recv().is_err());
+}

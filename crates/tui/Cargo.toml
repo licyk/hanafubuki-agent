@@ -82,6 +82,8 @@ winsplit = "0.1"
 # from a nonblocking duplicate of standard input, polled with a deadline.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+# Decode input interleaved with the SSH device-attributes probe.
+termina = "0.3"
 
 [dev-dependencies]
 hanafubuki-agent = { workspace = true, features = ["test-support"] }

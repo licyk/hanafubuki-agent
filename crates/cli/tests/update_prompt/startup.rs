@@ -85,3 +85,21 @@ fn only_inline_mode_queries_the_cursor_and_neither_waits_on_keyboard_support() {
         assert!(bytes.contains("\x1b[<1u"));
     }
 }
+
+#[test]
+fn ssh_and_inline_position_replies_keep_the_interleaved_draft() {
+    let installed = Installed::new();
+    let mut term = installed.launch(
+        Path::new(BINARY),
+        &["-c", "tui.alternateScreen=auto"],
+        &[("SSH_CONNECTION", "probe-input")],
+    );
+    term.wait_for(INTERFACE);
+    let bytes = term.written();
+    assert!(bytes.contains("\x1b[>c") && bytes.contains("\x1b[6n"));
+    term.wait_for("中文输入");
+    term.send("\x15");
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0);
+    assert!(installed.model.requests().is_empty());
+}

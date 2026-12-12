@@ -129,7 +129,18 @@ impl Installed {
         command.env(AGENT_HOME_ENV, self.home());
         command.env("HANAFUBUKI_AGENT_TEST_RELEASE_URL", self.release.api_url());
         command.env("TERM", "xterm-256color");
-        for variable in ["GITHUB_TOKEN", "HANAFUBUKI_AGENT_NO_UPDATE_CHECK"] {
+        for variable in [
+            "GITHUB_TOKEN",
+            "HANAFUBUKI_AGENT_NO_UPDATE_CHECK",
+            "TMUX",
+            "TMUX_PANE",
+            "SSH_CONNECTION",
+            "SSH_TTY",
+            "TERM_PROGRAM",
+            "ZELLIJ",
+            "ZELLIJ_SESSION_NAME",
+            "ZELLIJ_VERSION",
+        ] {
             command.env_remove(variable);
         }
         for (key, value) in environment {
@@ -176,6 +187,7 @@ impl Term {
                 pixel_height: 0,
             })
             .unwrap();
+        let interleave = command.get_env("SSH_CONNECTION") == Some("probe-input".as_ref());
         let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         let input = Arc::new(Mutex::new(pair.master.take_writer().unwrap()));
@@ -190,7 +202,7 @@ impl Term {
             let master = pair.master;
             std::thread::spawn(move || {
                 let _master = master;
-                answer_the_terminal(output, &input, &screen);
+                answer_the_terminal(output, &input, &screen, interleave);
             })
         };
         Self {
@@ -290,9 +302,10 @@ fn answer_the_terminal(
     mut output: Box<dyn Read + Send>,
     input: &Mutex<Box<dyn Write + Send>>,
     screen: &Mutex<Screen>,
+    interleave: bool,
 ) {
     let mut buffer = [0u8; 8192];
-    let (mut positions, mut attributes) = (0, 0);
+    let (mut positions, mut attributes, mut identifications) = (0, 0, 0);
     // A Linux master reads EIO once the process has ended.
     while let Ok(read) = output.read(&mut buffer) {
         if read == 0 {
@@ -302,8 +315,20 @@ fn answer_the_terminal(
         screen.parser.process(&buffer[..read]);
         screen.written.extend_from_slice(&buffer[..read]);
         let mut answers = String::new();
+        let asked = occurrences(&screen.written, b"\x1b[>c");
+        while identifications < asked {
+            if interleave {
+                answers.push_str("中\x1b[?1;2c\x1b[200~文\x1b[201~\x1b[>1;95;0c");
+            } else {
+                answers.push_str("\x1b[?62c\x1b[>0;1;0c");
+            }
+            identifications += 1;
+        }
         let asked = occurrences(&screen.written, b"\x1b[6n");
         while positions < asked {
+            if interleave {
+                answers.push_str("\x1b[200~输入\x1b[201~");
+            }
             let (row, column) = screen.parser.screen().cursor_position();
             answers.push_str(&format!("\x1b[{};{}R", row + 1, column + 1));
             positions += 1;

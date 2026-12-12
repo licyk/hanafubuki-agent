@@ -306,7 +306,7 @@ fn run_terminal(
     // terminal: in canonical mode the reply waits for a newline, and once
     // the thread reads, the reply would be taken for keys.
     let mode = TranscriptMode::resolve(&preferences, options.no_alt_screen, || {
-        crate::terminal_detection::probe_apple_terminal_over_ssh().unwrap_or(false)
+        crate::terminal_detection::probe_apple_terminal_over_ssh(&events.sender).unwrap_or(false)
     });
     let terminal =
         tui::terminal(mode.is_owned()).map_err(|error| format!("the terminal: {error}"))?;

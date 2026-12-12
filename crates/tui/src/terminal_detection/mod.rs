@@ -156,20 +156,23 @@ mod tests;
 /// the scrollback the interface writes on leaving it, which is why `auto`
 /// keeps the transcript off it there; every other terminal over SSH takes
 /// the alternate screen as it does locally. The reply is read with a
-/// deadline, before the input thread starts, so it is not taken for keys;
-/// what the terminal said beyond the reply is dropped: it was typed
-/// before the interface showed anything.
+/// deadline while the ordinary input reader is paused. Any interleaved
+/// keystrokes go to the same queue as ordinary input.
 #[cfg(unix)]
-pub(crate) fn probe_apple_terminal_over_ssh() -> Option<bool> {
+pub(crate) fn probe_apple_terminal_over_ssh(
+    sender: &crate::app_event::AppEventSender,
+) -> Option<bool> {
     if terminal_info().multiplexer.is_some() || !crate::transcript_mode::is_ssh_session() {
         return None;
     }
-    identity::probe().and_then(|reply| identity::is_apple_terminal(&reply))
+    identity::probe(sender)
 }
 
 /// Windows has no Terminal.app to recognize, and the console reports its
 /// own attributes; nothing is asked.
 #[cfg(not(unix))]
-pub(crate) fn probe_apple_terminal_over_ssh() -> Option<bool> {
+pub(crate) fn probe_apple_terminal_over_ssh(
+    _sender: &crate::app_event::AppEventSender,
+) -> Option<bool> {
     None
 }
