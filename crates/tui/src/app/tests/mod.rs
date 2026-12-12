@@ -702,41 +702,59 @@ fn each_step_writes_its_thought_before_its_call_or_answer() {
 
 #[test]
 fn in_fullscreen_a_tool_call_is_one_entry_in_every_frame_from_its_start() {
-    let mut harness = Harness::owned(vec![
-        command_call("echo in-place-output"),
-        assistant_events("The command ran."),
-    ]);
-    harness.type_and_submit("Run the command.");
-    harness.pump_until_screen_shows("Yes, proceed");
-    harness.key(KeyCode::Char('y'));
-    // The approval's decision names the command too.
-    let shows_call = |text: &str| {
-        text.contains("Running echo in-place-output") || text.contains("Ran echo in-place-output")
-    };
-    let calls = |harness: &Harness| {
-        harness
-            .app
-            .transcript_cells
-            .iter()
-            .filter(|cell| shows_call(&cell_text(cell.as_ref())))
-            .count()
-    };
-    let started = std::cell::Cell::new(false);
-    harness.pump_until("the answer", |harness| {
+    let labelled = String::from_utf8(assistant_events("The command ran.")).unwrap();
+    let unlabelled = labelled.replace(r#","phase":"final_answer""#, "");
+    for answer in [labelled, unlabelled] {
+        // Hold the provider after the message has streamed, before the turn succeeds.
+        let boundary = answer
+            .find(r#"data: {"type":"response.completed""#)
+            .unwrap();
+        let (message, completion) = answer.split_at(boundary);
+        let mut harness = Harness::owned(vec![
+            command_call("echo in-place-output"),
+            [message, hanafubuki_agent::test_support::HOLD, completion]
+                .concat()
+                .into_bytes(),
+        ]);
+        harness.type_and_submit("Run the command.");
+        harness.pump_until_screen_shows("Yes, proceed");
+        harness.key(KeyCode::Char('y'));
+        // The approval's decision names the command too.
+        let shows_call = |text: &str| {
+            text.contains("Running echo in-place-output")
+                || text.contains("Ran echo in-place-output")
+        };
+        let calls = |harness: &Harness| {
+            harness
+                .app
+                .transcript_cells
+                .iter()
+                .filter(|cell| shows_call(&cell_text(cell.as_ref())))
+                .count()
+        };
+        let started = std::cell::Cell::new(false);
+        harness.pump_until("the answer", |harness| {
+            let screen = harness.screen();
+            if started.get() {
+                assert!(shows_call(&screen), "a frame lost the call:\n{screen}");
+            }
+            started.set(shows_call(&screen));
+            assert!(calls(harness) <= 1, "{}", harness.transcript());
+            screen.contains("The command ran.")
+        });
         let screen = harness.screen();
-        if started.get() && !screen.contains("▸ Worked for") {
-            assert!(shows_call(&screen), "a frame lost the call:\n{screen}");
-        }
-        started.set(shows_call(&screen));
-        assert!(calls(harness) <= 1, "{}", harness.transcript());
-        screen.contains("The command ran.")
-    });
-    harness.unfold_tools();
-    harness.pump_until("the output", |harness| {
-        has_output_row(&harness.screen(), "in-place-output")
-    });
-    assert!(!harness.screen().contains("Running echo"));
-    assert_eq!(calls(&harness), 1);
+        assert!(
+            shows_call(&screen) && !screen.contains("▸ Worked for"),
+            "{screen}"
+        );
+        harness.server.hold.notify_one();
+        harness.unfold_tools();
+        harness.pump_until("the output", |harness| {
+            has_output_row(&harness.screen(), "in-place-output")
+        });
+        assert!(!harness.screen().contains("Running echo"));
+        assert_eq!(calls(&harness), 1);
+    }
 }
 
 /// Whether a row of `screen` is `output` alone, as a call's output row

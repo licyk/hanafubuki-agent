@@ -81,16 +81,12 @@ fn one_sampling_step_can_stream_its_final_answer_before_completing_its_commentar
     let (mut chat, events) = chat_in(true);
     let finding = AgentMessageId::new(1);
     let answer = AgentMessageId::new(2);
-    let commentary = Some(AgentMessagePhase::Commentary);
-    let final_phase = Some(AgentMessagePhase::FinalAnswer);
     for update in [
         TurnUpdate::Started,
-        TurnUpdate::AssistantPhase(finding, commentary, false),
         TurnUpdate::MessageDelta(finding, "Finding".into()),
-        TurnUpdate::AssistantPhase(answer, final_phase, false),
         TurnUpdate::MessageDelta(answer, "Answer".into()),
-        TurnUpdate::AssistantPhase(finding, commentary, true),
-        TurnUpdate::AssistantPhase(answer, final_phase, true),
+        TurnUpdate::MessageCompleted(finding),
+        TurnUpdate::MessageCompleted(answer),
         TurnUpdate::CompletedAnswer(answer, Default::default()),
         TurnUpdate::Ended(TurnEnd::Completed),
     ] {
@@ -120,60 +116,29 @@ fn one_sampling_step_can_stream_its_final_answer_before_completing_its_commentar
 }
 
 #[test]
-fn an_unlabelled_reply_reopens_when_work_continues_and_only_the_final_text_stays_outside() {
-    let (mut chat, _) = chat_in(true);
-    let first = AgentMessageId::new(1);
-    let tentative = AgentMessageId::new(2);
-    let answer = AgentMessageId::new(3);
-    chat.handle_turn_update(TurnUpdate::Started);
-    chat.handle_turn_update(TurnUpdate::AssistantPhase(
-        first,
-        Some(AgentMessagePhase::Commentary),
-        false,
-    ));
-    chat.handle_turn_update(TurnUpdate::MessageDelta(
-        first,
-        "Checking the configuration.".into(),
-    ));
-    let turn = chat.turn_details();
-    turn.mount();
-    assert!(!turn.active());
-
-    chat.handle_turn_update(TurnUpdate::AssistantPhase(tentative, None, false));
-    chat.handle_turn_update(TurnUpdate::MessageDelta(
-        tentative,
-        "One more check.".into(),
-    ));
-    assert!(turn.active());
-    assert!(chat.collecting_turn_details().is_some());
-    chat.handle_turn_update(TurnUpdate::AssistantPhase(
-        first,
-        Some(AgentMessagePhase::Commentary),
-        true,
-    ));
-    assert!(turn.active());
-    chat.handle_turn_update(TurnUpdate::ToolStarted {
-        call_id: "check".into(),
-        name: "read_file".into(),
-        user_shell: false,
-        group: None,
-        subject: None,
-    });
-    assert!(!turn.active());
-    chat.handle_turn_update(TurnUpdate::ToolCompleted {
-        call_id: "check".into(),
-        is_error: false,
-    });
-    chat.handle_turn_update(TurnUpdate::AssistantPhase(answer, None, false));
-    chat.handle_turn_update(TurnUpdate::MessageDelta(
-        answer,
-        "The configuration is valid.".into(),
-    ));
-    assert!(turn.active());
-    assert!(turn.message(tentative).parent().is_some());
-    assert!(turn.message(answer).parent().is_none());
-    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Interrupted));
-    assert!(!turn.active());
+fn a_turn_without_a_confirmed_answer_keeps_its_work_visible() {
+    for end in [
+        TurnEnd::Interrupted,
+        TurnEnd::Failed("Disconnected".into()),
+        TurnEnd::Completed,
+    ] {
+        let (mut chat, _) = chat_in(true);
+        let finding = AgentMessageId::new(1);
+        let plan = AgentMessageId::new(2);
+        chat.handle_turn_update(TurnUpdate::Started);
+        chat.handle_turn_update(TurnUpdate::MessageDelta(finding, "One more check.".into()));
+        chat.handle_turn_update(TurnUpdate::MessageCompleted(finding));
+        let turn = chat.turn_details();
+        turn.mount();
+        chat.handle_turn_update(TurnUpdate::PlanDelta(
+            plan,
+            "Inspect the configuration.".into(),
+        ));
+        chat.handle_turn_update(TurnUpdate::PlanCompleted(plan));
+        assert!(!turn.active());
+        chat.handle_turn_update(TurnUpdate::Ended(end));
+        assert!(!turn.active());
+    }
 }
 
 #[test]

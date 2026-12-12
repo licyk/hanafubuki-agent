@@ -1,5 +1,5 @@
 use crate::appearance::Appearance;
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use hanafubuki_agent::AgentTuiPreferences;
 use std::sync::mpsc::{channel, Receiver};
 
@@ -120,7 +120,7 @@ fn a_streamed_message_is_written_when_it_completes() {
     chat.handle_turn_update(message_delta("Hello, ".to_string()));
     chat.handle_turn_update(message_delta("world.".to_string()));
     assert!(drain(&events).0.is_empty());
-    chat.handle_turn_update(TurnUpdate::MessageCompleted);
+    chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
     assert_eq!(drain(&events).0, vec!["• Hello, world."]);
     assert!(!chat.bottom_pane.is_task_running());

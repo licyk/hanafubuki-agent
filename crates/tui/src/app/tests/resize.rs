@@ -7,7 +7,7 @@
 //! visible screen is compared; the rows a rewrite writes are tested on
 //! `TranscriptView::scrollback_lines`.
 
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use hanafubuki_agent::AgentToolDisplay;
 use ratatui::crossterm::event::KeyCode;
 
@@ -73,7 +73,7 @@ impl Harness {
         self.send(AppEvent::InsertHistoryCell(Box::new(prompt)));
         self.update(TurnUpdate::Started);
         self.stream(answer);
-        self.update(TurnUpdate::MessageCompleted);
+        self.update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         self.update(TurnUpdate::Ended(TurnEnd::Completed));
     }
 
@@ -154,7 +154,7 @@ fn a_resize_mid_stream_is_repaired_when_the_stream_ends() {
         resized.resize(40);
         resized.settle();
         resized.stream(rest);
-        resized.update(TurnUpdate::MessageCompleted);
+        resized.update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         resized.update(TurnUpdate::Ended(TurnEnd::Completed));
         // Scrollback's rewrite at the stream's end runs at the next frame.
         resized.drain();
@@ -304,7 +304,7 @@ fn a_reader_inside_a_streaming_answer_keeps_its_rows_when_it_is_consolidated() {
     harness.drain();
     assert!(!harness.app.transcript_view.is_following());
     let reading = harness.rows();
-    harness.update(TurnUpdate::MessageCompleted);
+    harness.update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     harness.update(TurnUpdate::Ended(TurnEnd::Completed));
     let last = harness.app.transcript_cells.last().unwrap();
     assert!(last.stream_id().is_none(), "consolidated");
@@ -333,7 +333,7 @@ fn a_selection_holds_through_a_resize_and_a_consolidation() {
     assert!(harness.app.transcript_view.has_active_interaction());
     harness.resize(40);
     harness.drain();
-    harness.update(TurnUpdate::MessageCompleted);
+    harness.update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     harness.update(TurnUpdate::Ended(TurnEnd::Completed));
     harness.resize(24);
     harness.drain();

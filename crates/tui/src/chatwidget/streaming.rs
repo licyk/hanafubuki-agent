@@ -29,9 +29,6 @@ impl ChatWidget {
         if self.assistant_message != Some(id) {
             self.finish_message();
             self.assistant_message = Some(id);
-            if self.unphased_message == Some(id) {
-                self.begin_final_answer(id);
-            }
         }
         self.restore_working_status();
         if self.stream_controller.is_none() {
@@ -61,9 +58,6 @@ impl ChatWidget {
         }
         self.restore_working_status();
         if self.plan_stream_controller.is_none() {
-            if self.unphased_message == Some(id) {
-                self.begin_final_answer(id);
-            }
             let mut plan = PlanStreamController::new(
                 self.stream_width(4),
                 self.directory.clone(),

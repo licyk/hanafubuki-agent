@@ -36,10 +36,9 @@ impl ChatWidget {
             self.bottom_pane.discard_reports();
         }
         self.completed_plan = None;
-        self.pending_final = false;
-        self.unphased_message = None;
         self.replay_turns.borrow_mut().clear();
         self.turn_tools = None;
+        self.pending_completed_answer = None;
         self.assistant_message = None;
         self.running_tools.clear();
         self.executing_tools.clear();
@@ -190,9 +189,7 @@ impl ChatWidget {
                     turn,
                     message_id: Some(message_id),
                 } => {
-                    let state = self.replayed_turn((source, turn));
-                    state.answer(message_id);
-                    state.finish();
+                    self.replayed_turn((source, turn)).finish(message_id);
                 }
                 ReplayedItem::FinalAnswer {
                     message_id: None, ..

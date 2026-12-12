@@ -6,7 +6,7 @@
 //! display leaving its source; and `tui.rendering.math` turned off in the
 //! settings center, the next answer's formulas shown as written.
 
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::test_support::assistant_events;
@@ -108,7 +108,7 @@ fn math_streams_without_rewriting_what_it_committed() {
             }
         }
         assert!(saw_source, "{mode:?}: the open display showed its source");
-        harness.turn_update(TurnUpdate::MessageCompleted);
+        harness.turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         harness.turn_update(TurnUpdate::Ended(TurnEnd::Completed));
         assert!(!harness.has_stream_tail(), "{mode:?}");
         let expected = plain(

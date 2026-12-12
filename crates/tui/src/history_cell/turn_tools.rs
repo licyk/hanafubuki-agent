@@ -24,7 +24,6 @@ struct Counts {
     answer: Option<AgentMessageId>,
     timing: AgentTurnTiming,
     revision: u64,
-    final_answer: bool,
     published: bool,
     mounted: bool,
 }
@@ -48,7 +47,7 @@ impl TurnTools {
             id,
         }
     }
-    pub(crate) fn answer(&self, id: AgentMessageId) {
+    pub(crate) fn finish(&self, id: AgentMessageId) {
         self.state.write().answer = Some(id);
     }
     pub(crate) fn set_timing(&self, timing: AgentTurnTiming) {
@@ -71,28 +70,16 @@ impl TurnTools {
     pub(crate) fn active(&self) -> bool {
         let state = self.state.read();
         self.enabled.load(Ordering::Relaxed)
-            && state.final_answer
+            && state.answer.is_some()
             && state.mounted
             && state.count() > 0
     }
     pub(crate) fn has_summary(&self) -> bool {
         let state = self.state.read();
-        self.enabled.load(Ordering::Relaxed) && state.final_answer && state.count() > 0
+        self.enabled.load(Ordering::Relaxed) && state.answer.is_some() && state.count() > 0
     }
     pub(crate) fn mount(&self) {
         self.state.write().mounted = true;
-    }
-    pub(crate) fn is_answer(&self, id: AgentMessageId) -> bool {
-        self.state.read().answer == Some(id)
-    }
-    pub(crate) fn reopen(&self) -> bool {
-        let mut state = self.state.write();
-        state.answer = None;
-        std::mem::take(&mut state.final_answer)
-    }
-    pub(crate) fn finish(self: &Arc<Self>) -> Option<TurnToolsSummary> {
-        self.state.write().final_answer = true;
-        self.marker()
     }
     pub(crate) fn marker(self: &Arc<Self>) -> Option<TurnToolsSummary> {
         let mut state = self.state.write();
@@ -220,7 +207,7 @@ impl HistoryCell for TurnToolsSummary {
     fn revision(&self) -> u64 {
         let s = self.0.state.read();
         (s.count() as u64 + s.revision) * 2
-            + u64::from(s.final_answer && self.0.enabled.load(Ordering::Relaxed))
+            + u64::from(s.answer.is_some() && self.0.enabled.load(Ordering::Relaxed))
     }
 }
 

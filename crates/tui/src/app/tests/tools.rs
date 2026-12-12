@@ -228,11 +228,10 @@ fn assert_numbered(harness: &Harness) {
 }
 
 #[test]
-fn many_finished_commands_fold_during_the_final_answer_and_the_arrow_toggles() {
+fn many_finished_commands_fold_on_turn_completion_and_the_arrow_toggles() {
     use crate::agent_bridge::TurnUpdate;
     use hanafubuki_agent::{
-        AgentExecutionProgressStatus, AgentMessageId, AgentMessagePhase, AgentToolCallDisplay,
-        AgentToolDisplay,
+        AgentExecutionProgressStatus, AgentMessageId, AgentToolCallDisplay, AgentToolDisplay,
     };
 
     for mode in [TranscriptMode::Owned, TranscriptMode::Terminal] {
@@ -282,14 +281,10 @@ fn many_finished_commands_fold_during_the_final_answer_and_the_arrow_toggles() {
             h.pump_until_screen_shows(&format!("Ran echo item-{n}"));
         }
         let answer = AgentMessageId::new(13);
-        let phase = (mode == TranscriptMode::Owned).then_some(AgentMessagePhase::FinalAnswer);
-        h.turn_update(TurnUpdate::AssistantPhase(answer, phase, false));
-        if phase.is_some() {
-            h.pump_until_screen_shows("▸ Worked for");
-        } else {
-            assert!(!h.screen().contains("▸ Worked for"));
-        }
         h.turn_update(TurnUpdate::MessageDelta(answer, "Final result.".into()));
+        h.turn_update(TurnUpdate::MessageCompleted(answer));
+        assert!(!h.screen().contains("▸ Worked for"));
+        h.turn_update(TurnUpdate::CompletedAnswer(answer, Default::default()));
         let folded = h.pump_until_screen_shows("▸ Worked for");
         assert!(!folded.contains("Ran echo"), "{folded}");
         h.click_on("▸ Worked for");
@@ -379,8 +374,8 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
             });
             if let Some(code) = exit {
                 if id == 38 {
-                    h.turn_update(TurnUpdate::AssistantPhase(answer, None, false));
                     h.turn_update(TurnUpdate::MessageDelta(answer, "Finished polling.".into()));
+                    h.turn_update(TurnUpdate::CompletedAnswer(answer, Default::default()));
                     assert!(!h.screen().contains("▸ Worked for"));
                 }
                 let origin = if id == 38 { "original" } else { "unrelated" };
@@ -422,7 +417,6 @@ fn collecting_a_terminal_settles_the_command_that_started_it() {
                 "{transcript}"
             );
         }
-        h.pump_until_screen_shows("▸ Worked for");
         h.unfold_tools();
         h.click_on("Ran commands");
         h.pump_until_screen_shows("▸ Ran run-tests");

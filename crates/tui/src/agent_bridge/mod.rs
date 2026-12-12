@@ -68,9 +68,9 @@ use std::sync::Arc;
 use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
 use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, ModelReasoningEffort};
 use hanafubuki_agent_session_types::{
-    AgentGoal, AgentMessageId, AgentMessagePhase, AgentReasoningId, AgentReasoningSnapshot,
-    AgentSessionContext, AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted,
-    AgentTurnTiming, AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
+    AgentGoal, AgentMessageId, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext,
+    AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted, AgentTurnTiming,
+    AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
 };
 use hanafubuki_agent_skills::SkillCatalogSnapshot;
 use tokio::sync::oneshot;
@@ -136,9 +136,7 @@ pub(crate) enum TurnUpdate {
     /// The turn's thinking time, for the status line.
     Reasoning(AgentReasoningSnapshot),
     MessageDelta(AgentMessageId, String),
-    #[cfg(test)]
-    MessageCompleted,
-    AssistantPhase(AgentMessageId, Option<AgentMessagePhase>, bool),
+    MessageCompleted(AgentMessageId),
     CompletedAnswer(AgentMessageId, AgentTurnTiming),
     PlanDelta(AgentMessageId, String),
     PlanCompleted(AgentMessageId),

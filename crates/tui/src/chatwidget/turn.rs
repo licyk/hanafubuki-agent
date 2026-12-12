@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent_session_types::{
-    AgentMessageId, AgentMessagePhase, AgentReasoningId, AgentToolCallDisplay,
-};
+use hanafubuki_agent_session_types::{AgentReasoningId, AgentToolCallDisplay};
 
 use super::input_queue::Ending;
 use super::ChatWidget;
@@ -58,14 +56,15 @@ impl ChatWidget {
             } => self.on_reasoning_completed(reasoning_id, duration_millis),
             TurnUpdate::Reasoning(reasoning) => self.bottom_pane.update_reasoning(&reasoning),
             TurnUpdate::MessageDelta(id, delta) => self.on_message_delta(id, delta),
-            TurnUpdate::AssistantPhase(id, phase, completed) => self.assistant_phase(id,phase,completed),
+            TurnUpdate::MessageCompleted(id) => {
+                if self.assistant_message == Some(id) {
+                    self.finish_message();
+                }
+            }
             TurnUpdate::CompletedAnswer(id, timing) => {
-                self.unphased_message = None;
                 if let Some(turn) = &self.turn_tools {
-                    turn.answer(id);
                     turn.set_timing(self.live_turn_timing(timing));
-                    self.pending_final = true;
-                    self.finish_turn_tools();
+                    self.pending_completed_answer = Some(id);
                 }
                 let offer = self.completed_plan.take() == Some(id)
                     && self.mode == AgentSessionMode::Plan
@@ -76,8 +75,6 @@ impl ChatWidget {
                     self.app_event_tx.send(AppEvent::Op(Op::Command(AgentCommand::ShowPlan(id))));
                 }
             }
-            #[cfg(test)]
-            TurnUpdate::MessageCompleted => self.finish_message(),
             TurnUpdate::PlanDelta(id, delta) => self.on_plan_delta(id, delta),
             TurnUpdate::PlanCompleted(id) => {
                 self.completed_plan = Some(id);
@@ -204,56 +201,7 @@ impl ChatWidget {
             | TurnUpdate::Subagents(_) => {}
             TurnUpdate::SessionStatus(_) => {}
         }
-        if self.pending_final {
-            self.finish_turn_tools();
-        }
-    }
-
-    fn assistant_phase(
-        &mut self,
-        id: AgentMessageId,
-        phase: Option<AgentMessagePhase>,
-        completed: bool,
-    ) {
-        match phase {
-            Some(AgentMessagePhase::FinalAnswer) => {
-                self.unphased_message = None;
-                self.begin_final_answer(id);
-            }
-            Some(AgentMessagePhase::Commentary)
-                if !completed
-                    || self
-                        .turn_tools
-                        .as_ref()
-                        .is_some_and(|turn| turn.is_answer(id))
-                    || self.unphased_message == Some(id) =>
-            {
-                self.reopen_turn_work();
-            }
-            None if !completed => {
-                self.reopen_turn_work();
-                self.unphased_message = Some(id);
-            }
-            _ => {}
-        }
-        if completed && self.assistant_message == Some(id) {
-            self.finish_message();
-        }
-    }
-
-    pub(super) fn begin_final_answer(&mut self, id: AgentMessageId) {
-        let turn = self.turn_details();
-        turn.answer(id);
-        turn.set_timing(self.live_turn_timing(Default::default()));
-        self.pending_final = true;
-    }
-
-    fn reopen_turn_work(&mut self) {
-        self.pending_final = false;
-        self.unphased_message = None;
-        if self.turn_tools.as_ref().is_some_and(|turn| turn.reopen()) {
-            self.request_redraw();
-        }
+        self.fold_completed_turn_if_settled();
     }
 
     fn live_turn_timing(
@@ -289,37 +237,39 @@ impl ChatWidget {
     }
 
     pub(crate) fn collecting_turn_details(&self) -> Option<&Arc<history_cell::TurnTools>> {
-        self.turn_tools.as_ref().filter(|turn| {
+        self.turn_tools.as_ref().filter(|_| {
             self.preferences.collapse_turn_details
-                && (self.is_task_running() || self.pending_final)
-                && (self.unphased_message.is_some() || !turn.active())
+                && (self.is_task_running() || self.pending_completed_answer.is_some())
         })
     }
 
-    pub(super) fn finish_turn_tools(&mut self) {
-        if self.running_tools.is_empty()
-            && !self.executing_tools.iter().any(|(_, cell)| {
-                cell.cell()
-                    .turn
-                    .as_ref()
-                    .zip(self.turn_tools.as_ref())
-                    .is_some_and(|(t, current)| Arc::ptr_eq(t, current))
-            })
-            && !self.bottom_pane.has_blocking_request()
-            && self.async_questions.summary() == 0
-        {
-            self.pending_final = false;
-            if let Some(summary) = self.turn_tools.as_ref().and_then(|turn| turn.finish()) {
-                self.add_to_history(summary);
+    pub(super) fn fold_completed_turn_if_settled(&mut self) {
+        let Some(answer) = self.pending_completed_answer else {
+            return;
+        };
+        if let Some(turn) = &self.turn_tools {
+            if !self.running_tools.is_empty()
+                || self.executing_tools.iter().any(|(_, cell)| {
+                    cell.cell()
+                        .turn
+                        .as_ref()
+                        .is_some_and(|owner| Arc::ptr_eq(owner, turn))
+                })
+                || self.bottom_pane.has_blocking_request()
+                || self.async_questions.summary() != 0
+            {
+                return;
             }
+            turn.finish(answer);
             self.request_redraw();
         }
+        self.pending_completed_answer = None;
     }
+
     pub(super) fn on_task_started(&mut self) {
         self.completed_plan = None;
-        self.pending_final = false;
-        self.unphased_message = None;
         self.turn_tools = None;
+        self.pending_completed_answer = None;
         self.assistant_message = None;
         self.welcome.dismiss();
         self.bottom_pane.clear_quit_shortcut_hint();
@@ -335,7 +285,6 @@ impl ChatWidget {
     }
 
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
-        self.reopen_turn_work();
         self.restore_working_status();
         let mut thinking = ThinkingCell::live(reasoning_id);
         thinking.turn = Some(self.turn_details().entry());
@@ -381,7 +330,6 @@ impl ChatWidget {
         if preview.files.is_empty() {
             return;
         }
-        self.reopen_turn_work();
         let cell = LiveCell::new(history_cell::PatchPreviewCell::new(
             call_id.clone(),
             preview,
@@ -425,7 +373,6 @@ impl ChatWidget {
             call = call.typed_by_user();
         }
         if !user_shell || !self.user_shell {
-            self.reopen_turn_work();
             call.turn = Some(match &taken {
                 Some((_, preview)) => preview.cell().turn.clone(),
                 None => self.turn_details().entry(),
@@ -558,9 +505,6 @@ impl ChatWidget {
     }
 
     fn on_turn_ended(&mut self, end: TurnEnd) {
-        if !matches!(end, TurnEnd::Completed) || self.unphased_message.is_some() {
-            self.reopen_turn_work();
-        }
         self.finish_message();
         self.finish_patch_preview();
         // A turn that failed mid-stream sends no completion: its thinking

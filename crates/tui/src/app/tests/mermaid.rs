@@ -6,7 +6,7 @@
 //! notice; and `tui.rendering.mermaid` turned off in the settings center,
 //! the next answer's fence shown as code.
 
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use std::time::{Duration, Instant};
 
 use hanafubuki_agent::test_support::assistant_events;
@@ -111,7 +111,7 @@ fn a_diagram_streams_without_rewriting_what_it_committed() {
             }
         }
         assert!(saw_code, "{mode:?}: the open fence showed its code");
-        harness.turn_update(TurnUpdate::MessageCompleted);
+        harness.turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         harness.turn_update(TurnUpdate::Ended(TurnEnd::Completed));
         assert!(!harness.has_stream_tail(), "{mode:?}");
         let expected = plain(

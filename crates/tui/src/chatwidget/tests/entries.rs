@@ -2,7 +2,7 @@
 //! in both presentations, that change in place; Scrollback's tail is told
 //! when each completes, so it may write it.
 
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use std::sync::Arc;
 
 use hanafubuki_agent::{AgentReasoningSnapshot, AgentToolCallDisplay, AgentToolDisplay};
@@ -313,7 +313,7 @@ fn the_status_line_adds_the_turns_thinking_time_and_the_separator_keeps_it() {
     tool_started(&mut chat, "call-1", "exec_command", Some("ls"));
     tool_completed(&mut chat, "call-1", "Cargo.toml");
     chat.handle_turn_update(message_delta("Done.".to_string()));
-    chat.handle_turn_update(TurnUpdate::MessageCompleted);
+    chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
     let (cells, _) = drain(&events);
     assert!(
@@ -337,7 +337,7 @@ fn progress_messages_keep_streaming_and_only_the_completed_turn_gets_a_time_summ
             tool_started(&mut chat, &call_id, "exec_command", Some("ls"));
             tool_completed(&mut chat, &call_id, "Cargo.toml");
             chat.handle_turn_update(message_delta(format!("Progress {step}.")));
-            chat.handle_turn_update(TurnUpdate::MessageCompleted);
+            chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
             transcript(&events, &mut entries);
             let text = texts(&entries);
             assert_eq!(text.last(), Some(&format!("• Progress {step}.")));
@@ -398,7 +398,7 @@ fn thinking_completes_before_the_answer_of_its_step() {
     think(&mut chat, 1, "First part.", 2_000);
     think(&mut chat, 2, "Second part.", 3_000);
     chat.handle_turn_update(message_delta("The answer.".to_string()));
-    chat.handle_turn_update(TurnUpdate::MessageCompleted);
+    chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
     assert_eq!(
         drain(&events).0,
@@ -484,7 +484,7 @@ fn an_entry_that_starts_while_a_message_streams_goes_in_its_place_at_once() {
         });
         tool_completed(&mut chat, "call-1", "fn main() {}");
         chat.handle_turn_update(message_delta("Found it.".to_string()));
-        chat.handle_turn_update(TurnUpdate::MessageCompleted);
+        chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
         assert_eq!(transcript(&events, &mut entries), !owned);
         let texts = texts(&entries);
@@ -865,7 +865,7 @@ fn a_finished_stream_hands_over_the_cell_of_its_markdown() {
     chat.handle_turn_update(message_delta("First **part**.\n".to_string()));
     tool_started(&mut chat, "call-1", "read_file", None);
     chat.handle_turn_update(message_delta("Second part.".to_string()));
-    chat.handle_turn_update(TurnUpdate::MessageCompleted);
+    chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     let mut streams = Vec::new();
     let mut consolidated = Vec::new();
     while let Ok(event) = events.try_recv() {

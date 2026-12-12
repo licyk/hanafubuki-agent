@@ -399,10 +399,10 @@ pub(crate) fn diff_gallery() -> AgentPatchPreview {
     ])
 }
 
+pub(crate) const MESSAGE_ID: hanafubuki_agent_session_types::AgentMessageId =
+    hanafubuki_agent_session_types::AgentMessageId::new(1);
+
 /// A delta in a fixture that streams a single assistant message.
 pub(crate) fn message_delta(text: String) -> crate::agent_bridge::TurnUpdate {
-    crate::agent_bridge::TurnUpdate::MessageDelta(
-        hanafubuki_agent_session_types::AgentMessageId::new(1),
-        text,
-    )
+    crate::agent_bridge::TurnUpdate::MessageDelta(MESSAGE_ID, text)
 }

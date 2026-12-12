@@ -3,7 +3,7 @@
 //! live after it, a burst is caught up at once, and its end, an interrupt
 //! or a resize leave the same rows as the whole answer would.
 
-use crate::test_support::message_delta;
+use crate::test_support::{message_delta, MESSAGE_ID};
 use std::sync::atomic::Ordering;
 
 use ratatui::text::Line;
@@ -119,7 +119,7 @@ fn a_long_answer_streams_without_rewriting_what_it_committed() {
             saw_table_arriving,
             "{mode:?}: the table showed while it arrived"
         );
-        harness.turn_update(TurnUpdate::MessageCompleted);
+        harness.turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
         harness.turn_update(TurnUpdate::Ended(TurnEnd::Completed));
         assert!(!harness.has_stream_tail(), "{mode:?}");
 
@@ -264,7 +264,7 @@ fn the_commit_animation_stops_when_a_stream_ends_with_rows_queued() {
         !chat.stream_queues_idle(),
         "three rows are queued, not committed"
     );
-    chat.handle_turn_update(TurnUpdate::MessageCompleted);
+    chat.handle_turn_update(TurnUpdate::MessageCompleted(MESSAGE_ID));
     // The animation as started, without its thread: the test sends the
     // tick itself.
     while let Ok(event) = harness.events.try_recv() {
