@@ -75,6 +75,7 @@ pub(crate) enum Launch {
 struct Instance {
     id: String,
     path: PathBuf,
+    data_dir: PathBuf,
 }
 
 pub(crate) struct DaemonIdentity {
@@ -156,7 +157,11 @@ impl Instance {
         let dirs = crate::agent::dirs(global)?;
         let id = dirs.instance_id().map_err(Failure::new)?;
         let path = socket::instance_socket_path(&id).map_err(Failure::new)?;
-        Ok(Self { id, path })
+        Ok(Self {
+            id,
+            path,
+            data_dir: dirs.data_dir,
+        })
     }
     async fn stop_for_launch(
         &self,
@@ -334,13 +339,20 @@ impl Instance {
             }
         }
         drop(stream);
-        // The socket binding is held until drain completes.
+        // A pre-0.21.4 server can release the binding while it still owns
+        // the sessions the new server needs to recover.
         let lock = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .open(self.path.with_added_extension("lock"))
             .map_err(|e| e.to_string())?;
         lock.lock().map_err(|e| e.to_string())?;
+        let storage = hanafubuki_agent::AgentStoragePaths::under(self.data_dir.clone());
+        hanafubuki_agent::AgentStartMarker::wait_for_daemon_shutdown(
+            &storage.start_marker_file,
+            info.instance.pid,
+        )
+        .map_err(|e| format!("cannot wait for the old daemon to release its sessions: {e}"))?;
         if confirmed_pid.is_none() {
             println!("the daemon at {} stopped", self.path.display());
         }

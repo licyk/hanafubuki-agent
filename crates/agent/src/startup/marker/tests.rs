@@ -25,6 +25,42 @@ fn crash(pid: u32, at_unix_millis: u64) -> CrashRecord {
 }
 
 #[test]
+fn a_daemon_handoff_waits_for_the_old_runtime_even_after_a_successful_start() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("start-marker.json");
+    let pid = std::process::id();
+    let marker = AgentStartMarker::new(file.clone());
+    marker.record_attempt().unwrap();
+    marker.finish();
+    assert!(marker.read_document().pending.is_empty());
+
+    // Another process sharing this directory remains running throughout.
+    let other = file.with_extension("owners").join(format!("{pid}0-1.lock"));
+    let _other = FileLock::exclusive(&other).unwrap();
+    let (started, ready) = mpsc::channel();
+    let (done, finished) = mpsc::channel();
+    let join = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        done.send(AgentStartMarker::wait_for_daemon_shutdown(&file, pid))
+            .unwrap();
+    });
+    ready.recv().unwrap();
+    assert!(matches!(
+        finished.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    drop(marker);
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    join.join().unwrap();
+}
+
+#[test]
 fn simultaneous_starts_do_not_count_as_crashes_or_clear_each_other() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("start-marker.json");

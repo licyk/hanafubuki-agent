@@ -4,10 +4,11 @@ use hanafubuki_agent_config::{write_atomic, FileAccess};
 use hanafubuki_agent_foundation::{
     file_lock::FileLock,
     panic::{read_crash_record, CrashRecord},
+    paths::system_form,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -76,6 +77,30 @@ pub struct AgentStartMarker {
 }
 
 impl AgentStartMarker {
+    /// Wait for the daemon identified by the local handshake to release its
+    /// runtime. Older daemons release their socket before shutting down the
+    /// Agent. Their start leases outlive session writers, even after the
+    /// successful start has been cleared from the marker document.
+    pub fn wait_for_daemon_shutdown(file: &Path, pid: u32) -> std::io::Result<()> {
+        let owners = file.with_extension("owners");
+        let entries = match std::fs::read_dir(system_form(&owners)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let prefix = format!("{pid}-");
+        for entry in entries {
+            let name = entry?.file_name();
+            if name
+                .to_str()
+                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".lock"))
+            {
+                drop(FileLock::exclusive(&owners.join(name))?);
+            }
+        }
+        Ok(())
+    }
+
     pub fn new(file: PathBuf) -> Self {
         Self {
             file,

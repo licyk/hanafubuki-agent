@@ -76,6 +76,8 @@ hanafubuki-agent daemon restart --force
 
 A normal restart waits for active work. The local socket accepts task closure during this wait. The explicit `--force` option requests `daemon/forceShutdown` to interrupt work and release the runtime before starting the installed version. For a legacy daemon without this method, the CLI checks the instance and kernel peer PID before terminating it directly. Unsaved work can be lost.
 
+When replacing an older local daemon, the CLI waits for that process to release its Agent runtime before starting the replacement. This also covers versions that closed the socket while still holding session locks. Other Agent processes can keep using the data directory.
+
 - **The socket is the access control.** It lives in a directory only this user can traverse (`0700`, and the socket itself `0600`), so a daemon asks for no token: nothing else can reach the path. `direct`, `relay` and `tunnel` are the modes for a peer across a machine; `socket` is the mode for one at a path.
 - **A turn outlives its client.** A host that disconnects does not stop the work; it reconnects and takes the session back over with `session/resume` (`/docs/app-server#authentication` covers the credential, which a socket does not need).
 - **`stop` ends the process, not the connection.** A server that served many connections would otherwise end the caller's and serve the next one as if nothing had happened.
