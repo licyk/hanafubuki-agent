@@ -124,7 +124,7 @@ pub(super) async fn present(
                 .is_some_and(|turn| !turn.phase.is_terminal())
         }),
         work,
-        session_id: Some(session_id),
+        target: crate::agent_bridge::InputTarget::Session(session_id),
         model: runtime.model.clone(),
         mode: runtime.mode,
         transcript: page.items,

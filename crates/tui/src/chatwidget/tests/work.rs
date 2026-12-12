@@ -70,7 +70,7 @@ fn reopening_failed_work_keeps_partial_text_and_completed_history_is_not_duplica
             directory: None,
             running: None,
             work: Some(snapshot.clone()),
-            session_id: Some(AgentSessionId::new(7)),
+            target: crate::agent_bridge::InputTarget::Session(AgentSessionId::new(7)),
             model: "fixture-model".to_string(),
             mode: hanafubuki_agent::AgentSessionMode::Default,
             transcript: if committed {

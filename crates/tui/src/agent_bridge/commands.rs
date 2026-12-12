@@ -431,7 +431,7 @@ pub(super) async fn no_session(
         directory: None,
         running: None,
         work: None,
-        session_id: None,
+        target: super::InputTarget::Welcome(None),
         model,
         mode: AgentSessionMode::Default,
         transcript: Vec::new(),

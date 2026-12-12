@@ -115,7 +115,6 @@ fn a_reconnected_turn_keeps_an_unread_steer_without_resending_it() {
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
     let mut opened = fixtures::opened(Some(turn.session_id));
     opened.running = Some(turn);
-    chat.switch_input_target(crate::agent_bridge::InputTarget::Session(turn.session_id));
     chat.handle_turn_update(TurnUpdate::SessionOpened(opened));
     chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(vec![])));
     assert!(chat.has_pending_input());
@@ -134,7 +133,7 @@ fn a_lost_queue_reply_with_no_recovered_receipt_is_returned_once_only_for_editin
     let turn = running_turn();
     let (mut chat, events) = chat();
     let target = crate::agent_bridge::InputTarget::Session(turn.session_id);
-    chat.bind_input_target(target.clone());
+    chat.bind_input_target(target);
     chat.handle_turn_update(TurnUpdate::Admitted(turn));
     chat.queue_user_message(UserMessage::shell("echo check"));
     let ops = drain(&events).1;
@@ -144,7 +143,6 @@ fn a_lost_queue_reply_with_no_recovered_receipt_is_returned_once_only_for_editin
     let id = id.clone();
     chat.handle_turn_update(TurnUpdate::InputError(id, "lost reply".into(), false));
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
-    chat.switch_input_target(target);
     chat.handle_turn_update(TurnUpdate::SessionOpened(fixtures::opened(Some(
         turn.session_id,
     ))));
@@ -179,7 +177,6 @@ fn a_snapshot_only_settles_an_accepted_steer_for_the_matching_turn_and_generatio
             last.generation = hanafubuki_agent_session_types::AgentGeneration::new(2);
         }
         opened.consumed = Some((last, 5));
-        chat.switch_input_target(crate::agent_bridge::InputTarget::Session(turn.session_id));
         chat.handle_turn_update(TurnUpdate::SessionOpened(opened));
         chat.handle_turn_update(TurnUpdate::ServerInputs(Ok(vec![])));
         assert!(!chat.has_pending_input());
@@ -214,4 +211,26 @@ fn a_failed_switch_restores_the_previous_permission_without_submitting_the_draft
             assert_eq!(drain(&events).1, [Op::UserInput("draft".into())]);
         }
     }
+}
+
+#[test]
+fn welcome_drafts_are_parked_by_endpoint_on_replay() {
+    let (mut chat, events) = chat();
+    let welcome = |endpoint: Option<&str>| {
+        let mut session = fixtures::opened(None);
+        session.target = crate::agent_bridge::InputTarget::Welcome(endpoint.map(str::to_owned));
+        TurnUpdate::SessionOpened(session)
+    };
+    chat.handle_turn_update(welcome(None));
+    drain(&events);
+    chat.set_composer_text("local".into());
+    chat.handle_turn_update(welcome(Some("ws://other")));
+    assert!(chat.composer_is_empty());
+    chat.set_composer_text("!pwd".into());
+    chat.handle_turn_update(welcome(None));
+    assert_eq!(chat.composer_text(), "local");
+    chat.handle_turn_update(welcome(Some("ws://other")));
+    assert_eq!(chat.composer_text(), "!pwd");
+    assert!(!chat.has_pending_input());
+    assert!(drain(&events).1.is_empty());
 }

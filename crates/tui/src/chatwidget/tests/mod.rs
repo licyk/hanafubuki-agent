@@ -180,7 +180,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
         directory: None,
         running: None,
         work: None,
-        session_id: Some(hanafubuki_agent::AgentSessionId::new(7)),
+        target: crate::agent_bridge::InputTarget::Session(hanafubuki_agent::AgentSessionId::new(7)),
         model: "fixture-model".to_string(),
         mode: hanafubuki_agent::AgentSessionMode::Plan,
         transcript: vec![

@@ -77,7 +77,7 @@ impl ChatWidget {
         self.bottom_pane.composer.bind_input_target(target);
     }
 
-    pub(crate) fn switch_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
+    pub(super) fn switch_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
         self.abandon_side_request();
         self.finish_async_questions();
         let mut drafts = Vec::new();

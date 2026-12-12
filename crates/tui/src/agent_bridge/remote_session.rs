@@ -23,10 +23,19 @@ use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
 use crate::commands::maintenance::ServerVersion;
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum InputTarget {
     Session(AgentSessionId),
     Welcome(Option<String>),
+}
+
+impl InputTarget {
+    pub(crate) fn session_id(&self) -> Option<AgentSessionId> {
+        match self {
+            Self::Session(id) => Some(*id),
+            Self::Welcome(_) => None,
+        }
+    }
 }
 
 impl AgentBridge {
@@ -261,7 +270,7 @@ impl AgentBridge {
             None => {
                 self.session_id = None;
                 match self.no_session() {
-                    Ok(opened) => TurnUpdate::SessionOpened(opened),
+                    Ok(opened) => self.install_session(opened),
                     Err(error) => TurnUpdate::Error(error),
                 }
             }

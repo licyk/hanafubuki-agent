@@ -20,7 +20,7 @@ pub(crate) struct OpenedSession {
     pub(crate) directory: Option<String>,
     pub(crate) consumed: Option<(hanafubuki_agent_session_types::AgentTurnAccepted, u64)>,
     pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
-    pub(crate) session_id: Option<AgentSessionId>,
+    pub(crate) target: super::InputTarget,
     pub(crate) work: Option<super::WorkSnapshot>,
     /// The session's model; with none yet, the one it will get.
     pub(crate) model: String,
@@ -101,16 +101,18 @@ pub(super) fn restore_latest_completion(
 impl AgentBridge {
     pub(super) fn install_session(&mut self, mut opened: OpenedSession) -> TurnUpdate {
         self.replay = std::mem::take(&mut opened.replay);
-        if opened.session_id.is_some() {
-            self.pending_worktree = None;
-        }
+        self.session_id = opened.target.session_id();
         self.admitting = None;
-        self.session_id = opened.session_id;
         self.turn = opened.running;
+        self.followed_inputs.clear();
+        self.last_followed_start = opened.running.map(|turn| turn.turn_id);
         self.turn_running = self.turn.is_some();
         self.setup_failed = false;
-        if let Some(id) = opened.session_id {
+        if let Some(id) = self.session_id {
+            self.pending_worktree = None;
             self.read_inputs(id);
+        } else {
+            opened.target = self.input_target();
         }
         self.load_session_status(opened.status.clone());
         // Its subagents may still work, and ask.

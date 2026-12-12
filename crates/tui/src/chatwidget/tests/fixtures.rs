@@ -38,7 +38,9 @@ pub(super) fn opened(
         directory: None,
         running: None,
         work: None,
-        session_id,
+        target: session_id
+            .map(crate::agent_bridge::InputTarget::Session)
+            .unwrap_or(crate::agent_bridge::InputTarget::Welcome(None)),
         model: "fixture-model".to_string(),
         mode: hanafubuki_agent::AgentSessionMode::Default,
         transcript: Vec::new(),

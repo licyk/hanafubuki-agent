@@ -468,8 +468,6 @@ impl App {
         if let TurnUpdate::SessionOpened(opened) = &update {
             self.deferred_history_lines.clear();
             self.chat_widget.reset_mention_search();
-            self.chat_widget
-                .switch_input_target(self.bridge.input_target());
             self.transcript_cells.clear();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());
             let history = if self.older_transcript.is_some() {

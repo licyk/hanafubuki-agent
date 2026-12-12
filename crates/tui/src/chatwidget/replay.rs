@@ -23,13 +23,15 @@ impl ChatWidget {
     /// running is gone with it, and so is what waited for it: a call
     /// waiting for its display will have none.
     pub(super) fn on_session_opened(&mut self, opened: OpenedSession) {
+        let session_id = opened.target.session_id();
+        self.switch_input_target(opened.target);
         self.welcome =
             crate::welcome::Welcome::new(opened.transcript.is_empty() && opened.older.is_none());
         self.welcome.configure(&self.preferences);
         if self.bottom_pane.composer.access.notice().is_some() || !self.server_inputs.is_empty() {
             self.bottom_pane
                 .composer
-                .set_access(if opened.session_id.is_some() {
+                .set_access(if session_id.is_some() {
                     crate::bottom_pane::Access::Syncing
                 } else {
                     crate::bottom_pane::Access::Ready
@@ -41,7 +43,7 @@ impl ChatWidget {
         self.reset_async_questions();
         self.user_shell = opened.commands.standalone;
         self.active_turn = opened.running;
-        let uncertain = opened.session_id.and_then(|session| {
+        let uncertain = session_id.and_then(|session| {
             self.input_queue
                 .reconcile_steering(session, opened.running, opened.consumed)
         });
@@ -93,7 +95,7 @@ impl ChatWidget {
             self.appearance.values_mut().directory = directory;
         }
         self.mode = opened.mode;
-        self.session_open = opened.session_id.is_some();
+        self.session_open = session_id.is_some();
         self.setup_needed = opened.setup_needed;
         let values = self.appearance.values_mut();
         values.model = opened.model.clone();

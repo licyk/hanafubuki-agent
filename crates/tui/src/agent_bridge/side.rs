@@ -133,7 +133,7 @@ impl AgentBridge {
                         directory: None,
                         running: None,
                         work: None,
-                        session_id: Some(snapshot.id),
+                        target: crate::agent_bridge::InputTarget::Session(snapshot.id),
                         model: snapshot.model,
                         mode: snapshot.mode,
                         // The history it inherits is the parent's, shown
@@ -259,7 +259,7 @@ impl AgentBridge {
 
     /// Shows `child` in this (second) bridge and follows its journal.
     pub(crate) fn show_child(&mut self, child: OpenedChild) -> Vec<TurnUpdate> {
-        let session_id = child.session.session_id;
+        let session_id = child.session.target.session_id();
         let mut updates = Vec::new();
         if let Some(update) = self.reply(super::AgentReply::SessionOpened(child.session)) {
             updates.push(update);

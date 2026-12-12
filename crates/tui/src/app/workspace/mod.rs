@@ -445,7 +445,7 @@ impl App {
         side: OpenedSide,
         message: Option<UserMessage>,
     ) {
-        let Some(session) = side.session.session_id else {
+        let Some(session) = side.session.target.session_id() else {
             return;
         };
         // The interface moved to another session meanwhile.

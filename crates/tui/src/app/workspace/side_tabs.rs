@@ -141,7 +141,7 @@ impl App {
         let chat = self.main_chat_mut();
         let Some((_, message)) = chat.opening_side.take_if(|(id, _)| *id == request) else {
             if let Ok(side) = opened {
-                if let Some(session) = side.session.session_id.filter(|_| !side.saved) {
+                if let Some(session) = side.session.target.session_id().filter(|_| !side.saved) {
                     self.main_bridge().close_side(session, false);
                 }
             }
