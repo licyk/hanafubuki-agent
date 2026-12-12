@@ -19,46 +19,32 @@ pub(crate) enum TranscriptMode {
 }
 
 impl TranscriptMode {
-    /// The mode `preferences` give, with `--no-alt-screen` (`no_alt_screen`)
-    /// and `terminal_app_over_ssh`, asked of the terminal
-    /// ([`crate::terminal_detection`]) only under `auto`, where its answer
-    /// decides: elsewhere the terminal is not asked, and one slow to answer
-    /// does not delay the start.
-    pub(crate) fn resolve(
+    /// Apply the launch overrides before the terminal thread needs a viewport.
+    pub(crate) fn requested(
         preferences: &AgentTuiPreferences,
         no_alt_screen: bool,
+    ) -> AgentAlternateScreen {
+        if preferences.fullscreen_transcript && !no_alt_screen {
+            preferences.alternate_screen
+        } else {
+            AgentAlternateScreen::Never
+        }
+    }
+
+    pub(crate) fn resolve(
+        setting: AgentAlternateScreen,
         terminal_app_over_ssh: impl FnOnce() -> bool,
     ) -> Self {
-        if preferences.fullscreen_transcript
-            && alternate_screen_allowed(
-                no_alt_screen,
-                preferences.alternate_screen,
-                terminal_app_over_ssh,
-            )
-        {
-            Self::Owned
-        } else {
-            Self::Terminal
+        match setting {
+            AgentAlternateScreen::Always => Self::Owned,
+            AgentAlternateScreen::Never => Self::Terminal,
+            AgentAlternateScreen::Auto if terminal_app_over_ssh() => Self::Terminal,
+            AgentAlternateScreen::Auto => Self::Owned,
         }
     }
 
     pub(crate) fn is_owned(self) -> bool {
         self == Self::Owned
-    }
-}
-
-fn alternate_screen_allowed(
-    no_alt_screen: bool,
-    setting: AgentAlternateScreen,
-    terminal_app_over_ssh: impl FnOnce() -> bool,
-) -> bool {
-    if no_alt_screen {
-        return false;
-    }
-    match setting {
-        AgentAlternateScreen::Always => true,
-        AgentAlternateScreen::Never => false,
-        AgentAlternateScreen::Auto => !terminal_app_over_ssh(),
     }
 }
 

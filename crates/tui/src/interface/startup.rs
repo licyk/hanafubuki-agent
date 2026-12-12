@@ -8,7 +8,7 @@ use crate::{DaemonRestart, TuiBackend};
 use hanafubuki_agent_app_server_client::{RemoteAgentService, RemoteConfig};
 use hanafubuki_agent_foundation::startup_timings;
 use hanafubuki_agent_runtime::ContainedRuntime;
-use hanafubuki_agent_settings_types::{AgentResumeCwd, AgentTuiPreferences};
+use hanafubuki_agent_settings_types::{AgentAlternateScreen, AgentResumeCwd};
 use hanafubuki_agent_ui_host::{PluginDef, UiHost};
 use std::future::Future;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use tokio::sync::oneshot;
 
 pub(crate) enum Change {
     Stage(&'static str),
-    Preferences(AgentTuiPreferences, bool),
+    Preferences(AgentAlternateScreen, crate::keymap::Keymap, bool),
     Daemon(String, u32, u32, oneshot::Sender<Option<DaemonRestart>>),
     Directory(String, String, oneshot::Sender<AgentResumeCwd>),
     Focus(bool),
@@ -107,9 +107,18 @@ impl TuiStartup {
         bridge.launch_instructions = options.instructions_file;
         bridge.set_launch_permission(options.permission);
         bridge.bind_requests(self.approvals.clone(), self.questions.clone());
+        let mut key_warnings = Vec::new();
         let mut prepared = bridge
             .prepare(options.resume, |prefs, known| {
-                self.send(Change::Preferences(prefs.clone(), known));
+                let screen =
+                    crate::transcript_mode::TranscriptMode::requested(prefs, options.no_alt_screen);
+                let (keymap, warnings) = crate::keymap::Keymap::resolve(&prefs.keymap);
+                self.send(Change::Preferences(
+                    screen,
+                    keymap,
+                    known && warnings.is_empty(),
+                ));
+                key_warnings = warnings;
             })
             .await
             .map_err(|e| match options.resume {
@@ -118,6 +127,7 @@ impl TuiStartup {
                 }
                 _ => format!("preparing the workspace: {e}"),
             })?;
+        prepared.warnings.extend(key_warnings);
         if let Some(workspace) = prepared.resumed.take() {
             let choice = match (
                 prepared.preferences.resume_cwd,

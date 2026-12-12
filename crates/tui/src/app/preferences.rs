@@ -300,15 +300,21 @@ impl App {
     /// the presets and the rest the commands read. Returns what of the
     /// keymap could not be used.
     pub(crate) fn apply_preferences(&mut self, preferences: AgentTuiPreferences) -> Vec<String> {
+        let (keymap, warnings) = Keymap::resolve(&preferences.keymap);
+        keymap::install(keymap);
+        self.chords.clear();
+        self.apply_mapped_preferences(preferences);
+        warnings
+    }
+
+    /// Startup installed the keymap before the first editable viewport.
+    pub(crate) fn apply_mapped_preferences(&mut self, preferences: AgentTuiPreferences) {
         if crate::commands::directory::set_preferences(
             &preferences.hidden_components,
             &preferences.command_aliases,
         ) {
             self.refresh_extension_views();
         }
-        let (keymap, warnings) = Keymap::resolve(&preferences.keymap);
-        keymap::install(keymap);
-        self.chords.clear();
         self.tail_mouse.setting = preferences.scrollback_mouse;
         if self.chat_widget.preferences().group_tool_calls != preferences.group_tool_calls {
             self.tail
@@ -323,7 +329,6 @@ impl App {
         }
         self.workspace.apply_display_preferences(&preferences);
         self.chat_widget.set_preferences(preferences);
-        warnings
     }
 }
 

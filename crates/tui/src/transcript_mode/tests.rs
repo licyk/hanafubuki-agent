@@ -17,11 +17,11 @@ fn preferences(fullscreen: bool, alternate_screen: AgentAlternateScreen) -> Agen
 fn the_defaults_own_the_transcript_except_for_terminal_app_over_ssh() {
     let defaults = AgentTuiPreferences::default();
     assert_eq!(
-        TranscriptMode::resolve(&defaults, false, || false),
+        TranscriptMode::resolve(TranscriptMode::requested(&defaults, false), || false),
         TranscriptMode::Owned
     );
     assert_eq!(
-        TranscriptMode::resolve(&defaults, false, || true),
+        TranscriptMode::resolve(TranscriptMode::requested(&defaults, false), || true),
         TranscriptMode::Terminal
     );
 }
@@ -42,9 +42,10 @@ fn every_restriction_falls_back_to_the_terminal() {
         (false, Auto, false, false, false),
     ];
     for (fullscreen, screen, no_alt_screen, terminal_app_over_ssh, owned) in cases {
-        let mode = TranscriptMode::resolve(&preferences(fullscreen, screen), no_alt_screen, || {
-            terminal_app_over_ssh
-        });
+        let mode = TranscriptMode::resolve(
+            TranscriptMode::requested(&preferences(fullscreen, screen), no_alt_screen),
+            || terminal_app_over_ssh,
+        );
         assert_eq!(
             mode.is_owned(),
             owned,
@@ -64,10 +65,13 @@ fn the_terminal_is_asked_only_under_auto() {
         (false, Auto, false, false),
     ] {
         let mut asked_count = 0;
-        TranscriptMode::resolve(&preferences(fullscreen, screen), no_alt_screen, || {
-            asked_count += 1;
-            false
-        });
+        TranscriptMode::resolve(
+            TranscriptMode::requested(&preferences(fullscreen, screen), no_alt_screen),
+            || {
+                asked_count += 1;
+                false
+            },
+        );
         assert_eq!(
             asked_count,
             usize::from(asked),

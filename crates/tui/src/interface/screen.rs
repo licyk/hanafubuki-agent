@@ -11,7 +11,7 @@ use crate::render::renderable::Renderable;
 use crate::transcript_mode::TranscriptMode;
 use crate::tui::{self, InputReader, Tui};
 use hanafubuki_agent_foundation::startup_timings;
-use hanafubuki_agent_settings_types::{AgentResumeCwd, AgentTuiPreferences};
+use hanafubuki_agent_settings_types::{AgentAlternateScreen, AgentResumeCwd};
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use std::io;
 use std::sync::mpsc::Receiver;
@@ -32,7 +32,6 @@ pub(super) struct Screen {
     prompt: Option<Prompt>,
     focused: bool,
     allow_send: bool,
-    no_alt: bool,
     restore: Option<tui::RestoreOnDrop>,
 }
 
@@ -62,7 +61,6 @@ impl Screen {
             prompt: None,
             focused: false,
             allow_send: options.prompt.is_none() && options.resume.is_none(),
-            no_alt: options.no_alt_screen,
             restore: Some(restore),
         };
         screen.draw().map_err(terminal_error)?;
@@ -101,11 +99,10 @@ impl Screen {
                         continue;
                     }
                     Change::Stage(stage) => self.stage = stage,
-                    Change::Preferences(preferences, known) => {
-                        self.open(ui, Some(&preferences)).map_err(terminal_error)?;
-                        let (keymap, warnings) = keymap::Keymap::resolve(&preferences.keymap);
-                        keymap::install(keymap);
-                        self.allow_send &= known && warnings.is_empty();
+                    Change::Preferences(screen, keys, can_submit) => {
+                        self.open(ui, Some(screen)).map_err(terminal_error)?;
+                        keymap::install(keys);
+                        self.allow_send &= can_submit;
                     }
                     Change::Daemon(version, protocol, pid, send) => {
                         self.open(ui, None).map_err(terminal_error)?;
@@ -144,17 +141,13 @@ impl Screen {
         }
     }
 
-    fn open(
-        &mut self,
-        ui: &TuiStartup,
-        preferences: Option<&AgentTuiPreferences>,
-    ) -> io::Result<()> {
+    fn open(&mut self, ui: &TuiStartup, screen: Option<AgentAlternateScreen>) -> io::Result<()> {
         self.line.clear()?;
         let input = self.input.as_mut().expect("startup owns the reader");
         startup_timings::mark("viewport");
         let mut paused = false;
-        let mode = match preferences {
-            Some(prefs) => TranscriptMode::resolve(prefs, self.no_alt, || {
+        let mode = match screen {
+            Some(setting) => TranscriptMode::resolve(setting, || {
                 crate::terminal_detection::probe_apple_terminal_over_ssh(&ui.sender, || {
                     input.pause();
                     paused = true;
@@ -174,7 +167,7 @@ impl Screen {
         }
         if mode.is_owned() {
             tui.enter_alt_screen(true)?;
-        } else if preferences.is_none() {
+        } else if screen.is_none() {
             tui.set_inline_mouse_capture(true)?;
         }
         self.viewport = Some((mode, tui));

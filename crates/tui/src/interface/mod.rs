@@ -292,7 +292,7 @@ fn run_app(
         tui_state,
     );
     app.maintenance.local_cli_version = options.local_cli_version;
-    warnings.extend(app.apply_preferences(preferences));
+    app.apply_mapped_preferences(preferences);
     if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
         app.show_update(update);
     }
