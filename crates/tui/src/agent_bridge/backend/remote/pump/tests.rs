@@ -233,3 +233,82 @@ async fn a_gap_in_a_takeover_is_read_from_the_snapshot_and_truncation_reloads() 
     };
     assert_eq!(event.sequence.value(), 11);
 }
+
+impl Peer {
+    fn answer(&self, request: &Value, result: Value) {
+        self.send(json!({"jsonrpc": "2.0", "id": request["id"], "result": result}));
+    }
+
+    fn fail(&self, request: &Value, message: &str) {
+        self.send(json!({"jsonrpc": "2.0", "id": request["id"], "error": {"code":-32603,"message":message}}));
+    }
+
+    async fn next_write(&mut self) -> Value {
+        loop {
+            let request = self.receive().await;
+            match request["method"].as_str().unwrap() {
+                method::METHOD_SESSION_CREATE
+                | method::METHOD_SESSION_SET_PERMISSION_MODE
+                | method::METHOD_SESSION_SET_SANDBOX_MODE
+                | method::METHOD_INPUT_SUBMIT => return request,
+                method::METHOD_SESSION_SNAPSHOT => panic!("a new session needs no extra snapshot"),
+                _ => {} // Keep status and defaults pending until the message is sent.
+            }
+        }
+    }
+}
+
+#[test]
+fn first_message_waits_for_both_modes_and_a_failed_setup_reuses_the_created_session() {
+    use crate::agent_bridge::{AgentBridge, TurnEnd, TurnUpdate};
+    use crate::app_event::Op;
+    use crate::UserMessage;
+    use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, AgentSandboxMode};
+
+    let runtime = hanafubuki_agent_runtime::ContainedRuntime::start("creation-test").unwrap();
+    let io = runtime.clone();
+    runtime.block_on(async move {
+        let (remote, mut peer, _sink) = connected().await;
+        let (tx, events) = std::sync::mpsc::channel();
+        let mut bridge = AgentBridge::with_backend(io,None,None,AppEventSender::new(tx),remote.clone());
+        bridge.pending_permissions = (Some(AgentPermissionMode::Manual), Some(AgentSandboxMode::ReadOnly));
+        let original = UserMessage::from_text("first message");
+        assert!(bridge.submit(Op::UserInput(original.clone())).is_none());
+        let create = peer.receive().await;
+        assert_eq!(create["method"], method::METHOD_SESSION_CREATE);
+        peer.answer(&create, json!({"sessionId": 29, "mode":"default"}));
+        for retry in [false, true] {
+            let sandbox = peer.next_write().await;
+            assert_eq!(sandbox["method"], method::METHOD_SESSION_SET_SANDBOX_MODE);
+            assert_eq!(sandbox["params"]["sessionId"],29);
+            peer.answer(&sandbox,json!({}));
+            let permission = peer.next_write().await;
+            assert_eq!(permission["method"], method::METHOD_SESSION_SET_PERMISSION_MODE);
+            assert_eq!(permission["params"]["sessionId"],29);
+            assert!(matches!(bridge.creating.as_deref(),Some([Op::UserInput(message)]) if message==&original));
+            if retry {
+                peer.answer(&permission,json!({}));
+            } else {
+                peer.fail(&permission,"permission denied");
+            }
+            let AppEvent::AgentReply(reply) = tokio::task::block_in_place(|| next(&events)) else { panic!("creation reply") };
+            let update = bridge.reply(reply);
+            assert_eq!(bridge.session_id(),Some(remote.local_id(29)));
+            if retry {
+                assert!(update.is_none());
+            } else {
+                let Some(TurnUpdate::Ended(TurnEnd::NotStarted{error, draft})) = update else {panic!("restore the draft")};
+                assert!(error.contains("Session 29") && error.contains("permission denied"));
+                assert_eq!(draft, original);
+                bridge.submit(Op::UserInput(draft));
+            }
+        }
+        let message = peer.next_write().await;
+        assert_eq!(message["method"],method::METHOD_INPUT_SUBMIT);
+        assert_eq!(message["params"]["sessionId"],29);
+        assert_eq!(message["params"]["waitForAdmission"],true);
+        assert!(message["params"].to_string().contains("first message"));
+        assert!(bridge.creating.is_none());
+    }).unwrap();
+    runtime.shutdown(Duration::from_secs(5)).unwrap();
+}

@@ -19,6 +19,10 @@ pub(crate) enum TurnEnd {
     Interrupted,
     Disconnected,
     Failed(String),
+    NotStarted {
+        error: String,
+        draft: crate::user_message::UserMessage,
+    },
 }
 use crate::app_event::{AppEvent, AppEventSender};
 

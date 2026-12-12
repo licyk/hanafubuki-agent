@@ -222,7 +222,7 @@ pub trait AgentBackend:
         model: Option<String>,
         roots: Option<Vec<String>>,
         instructions_file: Option<String>,
-    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
+    ) -> BackendFuture<'_, AgentSessionId>;
 
     /// The session's events after `after`, for a transcript the interface
     /// `session` switched to `model` on its own Provider.

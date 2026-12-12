@@ -227,6 +227,7 @@ impl AgentBridge {
         self.app_event_tx = self.app_event_tx.for_backend(&backend);
         self.backend = backend;
         self.creating = None;
+        self.setup_failed = false;
         self.pending_title = None;
         self.pending_permissions = (None, None);
         self.pending_worktree = None;

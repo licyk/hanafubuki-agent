@@ -561,6 +561,13 @@ impl ChatWidget {
                 ));
                 Ending::Interrupted
             }
+            TurnEnd::NotStarted { error, draft } => {
+                self.add_error_message(error);
+                self.input_queue.turn_ended(Ending::Interrupted);
+                self.advance_input_queue();
+                self.bottom_pane.restore_draft(draft);
+                return;
+            }
             TurnEnd::Failed(message) => {
                 self.add_to_history(history_cell::new_error_event(message));
                 Ending::Finished

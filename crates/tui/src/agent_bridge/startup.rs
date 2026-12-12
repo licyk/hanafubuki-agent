@@ -55,6 +55,7 @@ impl AgentBridge {
             pending_title: None,
             pending_permissions: (None, None),
             creating: None,
+            setup_failed: false,
             app_event_tx: app_event_tx.for_backend(&backend),
             turn: None,
             turn_running: false,

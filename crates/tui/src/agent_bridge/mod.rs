@@ -27,6 +27,7 @@ mod catalog;
 mod center_reads;
 mod children;
 mod commands;
+mod creation;
 mod edit;
 mod effort;
 mod events;
@@ -299,7 +300,7 @@ pub(crate) enum AgentReply {
     /// The session the interface now shows: one reopened, or none yet.
     SessionOpened(OpenedSession),
     /// The session the first message (or a command) asked for exists.
-    SessionCreated(AgentSessionId),
+    SessionCreated(AgentSessionId, Result<(), String>),
     SessionNotCreated(String),
     /// What a command found, for the chat to show as it is.
     Update(Box<TurnUpdate>),
@@ -360,6 +361,7 @@ pub(crate) struct AgentBridge {
     /// While a session is being created: what was asked meanwhile, in
     /// order, carried out once it exists.
     creating: Option<Vec<Op>>,
+    setup_failed: bool,
     pub(crate) app_event_tx: AppEventSender,
     input_read: u64,
     followed_inputs: std::collections::BTreeMap<
@@ -429,6 +431,18 @@ impl AgentBridge {
         }
         if let Some(waiting) = self.creating.as_mut().or(self.waking.as_mut()) {
             waiting.push(op);
+            return None;
+        }
+        if self.setup_failed
+            && matches!(
+                op,
+                Op::EnsureSession
+                    | Op::UserInput(_)
+                    | Op::QueueInput { .. }
+                    | Op::UserShellCommand(_)
+            )
+        {
+            self.create_session(vec![op]);
             return None;
         }
         match op {
@@ -598,21 +612,8 @@ impl AgentBridge {
                 self.turn_running = false;
                 Some(TurnUpdate::Ended(TurnEnd::Disconnected))
             }
-            AgentReply::SessionCreated(session_id) => {
-                if let Err(message) = self.apply_pending_permissions(session_id) {
-                    return self.reply(AgentReply::SessionNotCreated(message));
-                }
-                self.pending_remote_workspace = None;
-                self.session_id = Some(session_id);
-                self.replay = Default::default();
-                self.load_session_status(None);
-                for op in self.creating.take().unwrap_or_default() {
-                    if let Some(update) = self.submit(op) {
-                        self.app_event_tx
-                            .send(AppEvent::AgentReply(AgentReply::Update(Box::new(update))));
-                    }
-                }
-                None
+            AgentReply::SessionCreated(session_id, setup) => {
+                self.session_created(session_id, setup)
             }
             // A message waiting for the session started no turn.
             AgentReply::SessionNotCreated(message) => self.creation_failed(message),
@@ -624,6 +625,10 @@ impl AgentBridge {
                 self.session_id = opened.session_id;
                 self.turn = opened.running;
                 self.turn_running = self.turn.is_some();
+                self.setup_failed = false;
+                if let Some(id) = opened.session_id {
+                    self.read_inputs(id);
+                }
                 self.load_session_status(opened.status.clone());
                 // Its subagents may still work, and ask.
                 if !self.watch_only {

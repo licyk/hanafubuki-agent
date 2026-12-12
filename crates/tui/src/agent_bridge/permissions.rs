@@ -108,23 +108,6 @@ impl AgentBridge {
     pub(crate) fn set_launch_permission(&mut self, mode: Option<AgentPermissionMode>) {
         self.pending_permissions.0 = mode;
     }
-    pub(super) fn apply_pending_permissions(&self, id: AgentSessionId) -> Result<(), String> {
-        let (permission, sandbox) = self.pending_permissions;
-        if permission.is_none() && sandbox.is_none() {
-            return Ok(());
-        }
-        let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.io, move || async move {
-            if let Some(sandbox) = sandbox {
-                backend.set_sandbox_mode(id, sandbox).await?;
-            }
-            if let Some(permission) = permission {
-                backend.set_permission_mode(id, permission).await?;
-            }
-            Ok(())
-        })
-    }
-
     /// Sets the session's modes on the Agent that runs it, as the turn's own
     /// task does, so the caller stays off the Agent's runtime.
     fn set_modes(
@@ -136,18 +119,7 @@ impl AgentBridge {
     ) {
         let backend = self.backend.clone();
         self.spawn_session_call("permissions", async move {
-            if let Some(sandbox) = sandbox {
-                backend
-                    .set_sandbox_mode(id, sandbox)
-                    .await
-                    .map_err(|error| format!("the sandbox mode was not changed: {error}"))?;
-            }
-            if let Some(permission) = permission {
-                backend
-                    .set_permission_mode(id, permission)
-                    .await
-                    .map_err(|error| format!("the permission mode was not changed: {error}"))?;
-            }
+            apply_modes(backend.as_ref(), id, permission, sandbox).await?;
             Ok(reply)
         });
     }
@@ -256,3 +228,25 @@ impl AgentBridge {
 
 #[cfg(test)]
 mod tests;
+
+/// Apply the sandbox before the approval mode, both at creation and for presets.
+pub(super) async fn apply_modes(
+    backend: &dyn super::backend::AgentBackend,
+    id: AgentSessionId,
+    permission: Option<AgentPermissionMode>,
+    sandbox: Option<AgentSandboxMode>,
+) -> Result<(), String> {
+    if let Some(sandbox) = sandbox {
+        backend
+            .set_sandbox_mode(id, sandbox)
+            .await
+            .map_err(|error| format!("the sandbox mode was not changed: {error}"))?;
+    }
+    if let Some(permission) = permission {
+        backend
+            .set_permission_mode(id, permission)
+            .await
+            .map_err(|error| format!("the permission mode was not changed: {error}"))?;
+    }
+    Ok(())
+}

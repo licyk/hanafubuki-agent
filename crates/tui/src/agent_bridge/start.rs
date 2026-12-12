@@ -18,22 +18,6 @@ pub(super) enum Start {
 }
 
 impl AgentBridge {
-    pub(super) fn creation_failed(&mut self, error: String) -> Option<TurnUpdate> {
-        let waiting = self.not_created(&error).unwrap_or_default();
-        for op in waiting {
-            match op {
-                crate::app_event::Op::Command(crate::app_event::AgentCommand::EnterPlan(
-                    message,
-                )) => return Some(TurnUpdate::PlanEntered(message, Err(error))),
-                crate::app_event::Op::UserInput(_) | crate::app_event::Op::UserShellCommand(_) => {
-                    return Some(TurnUpdate::Ended(super::TurnEnd::Failed(error)))
-                }
-                _ => {}
-            }
-        }
-        Some(TurnUpdate::Error(error))
-    }
-
     pub(super) fn enter_plan(
         &mut self,
         message: UserMessage,

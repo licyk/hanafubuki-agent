@@ -1,7 +1,7 @@
 //! The slash commands that ask something of the Agent, each onto the
 //! facade's calls: no session (`/new`) or a reopened one, compaction, the
 //! model (and through `effort.rs` its reasoning effort) and the mode of the
-//! session, and what `/status`, `/context`, `/mcp` and `/skills` report; and the creation of the session the interface drives.
+//! session, and what `/status`, `/context`, `/mcp` and `/skills` report.
 //! A call that waits runs on the Agent's runtime; one that does not runs
 //! here.
 
@@ -11,14 +11,13 @@ use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
 use hanafubuki_agent_model_api::ModelMetadata;
 use hanafubuki_agent_session_types::{
     AgentHistorySortDirection, AgentSessionId, AgentSessionListRequest, AgentSessionMode,
-    AgentSessionPage, AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest,
-    AgentTranscriptPageRequest,
+    AgentSessionPage, AgentSessionRuntimeSnapshot, AgentTranscriptPageRequest,
 };
 
 use super::{
     setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem, TurnUpdate,
 };
-use crate::app_event::{AgentCommand, AppEvent, Op};
+use crate::app_event::{AgentCommand, AppEvent};
 
 /// How many of a reopened session's latest transcript items are replayed,
 /// and how many more each earlier page holds.
@@ -349,73 +348,6 @@ impl AgentBridge {
         self.io
             .block_on(async move { no_session(backend.as_ref(), model).await })
             .map_err(|failure| failure.to_string())
-    }
-
-    /// Creates the session the interface drives, bound to the worktree
-    /// `/worktree` moved into for it; `waiting` and what is asked until it
-    /// exists are carried out then.
-    pub(super) fn create_session(&mut self, waiting: Vec<Op>) {
-        self.creating = Some(waiting);
-        let backend = self.backend.clone();
-        let model = self.model.clone();
-        let role = self.role.clone();
-        let roots = self
-            .pending_remote_workspace
-            .as_ref()
-            .map(|p| vec![p.to_string_lossy().into_owned()])
-            .or_else(|| {
-                (!self.launch_roots.is_empty()).then(|| {
-                    self.launch_roots
-                        .iter()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .collect()
-                })
-            });
-        let title = self.pending_title.take();
-        let worktree = self.pending_worktree.take();
-        let instructions_file = self.launch_instructions.clone();
-        let app_event_tx = self.app_event_tx.clone();
-        self.io.handle().spawn(async move {
-            let reply = match backend
-                .create_session(
-                    AgentSessionMode::Default,
-                    role,
-                    model,
-                    roots,
-                    instructions_file,
-                )
-                .await
-            {
-                Ok(session) => {
-                    if let Some(title) = title {
-                        let request = AgentSessionTitleRenameRequest {
-                            session_id: session.id,
-                            generation: session.generation,
-                            revision: session.revision,
-                            title,
-                        };
-                        if let Err(error) = backend.rename_session(request).await {
-                            let failed = format!("the session was not named: {error}");
-                            app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(failed)));
-                        }
-                    }
-                    // The worktree is made where the session runs, which is
-                    // the peer's machine when one is driven.
-                    if let Some(path) = worktree {
-                        if let Err(error) = backend.worktree_bind(session.id, path.clone()).await {
-                            let failed = format!(
-                                "the session was not bound to the worktree {}: {error}",
-                                path.display()
-                            );
-                            app_event_tx.send(AppEvent::AgentReply(AgentReply::Failed(failed)));
-                        }
-                    }
-                    AgentReply::SessionCreated(session.id)
-                }
-                Err(message) => AgentReply::SessionNotCreated(message),
-            };
-            app_event_tx.send(AppEvent::AgentReply(reply));
-        });
     }
 
     /// `session_id` with its latest transcript, for the chat to replay.

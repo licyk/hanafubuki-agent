@@ -203,7 +203,7 @@ impl AgentBackend for Remote {
         model: Option<String>,
         roots: Option<Vec<String>>,
         instructions_file: Option<String>,
-    ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
+    ) -> BackendFuture<'_, AgentSessionId> {
         let mode = match mode {
             AgentSessionMode::Default => None,
             AgentSessionMode::Plan => Some("plan"),
@@ -221,12 +221,7 @@ impl AgentBackend for Remote {
                     },
                 )
                 .await?;
-            // The interface reads the session it made to fill its header, so
-            // the peer's summary is read back rather than guessed.
-            let snapshot = self.service.snapshot(peer).await?;
-            let mut snapshot: AgentSessionRuntimeSnapshot = decode(snapshot)?;
-            self.map_snapshot(&mut snapshot);
-            Ok(snapshot)
+            Ok(self.local_id(peer))
         })
     }
 
