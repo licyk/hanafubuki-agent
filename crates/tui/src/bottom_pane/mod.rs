@@ -290,7 +290,7 @@ impl BottomPane {
         self.request_redraw();
     }
 
-    pub(crate) fn on_recent_messages(&mut self, messages: Vec<String>) {
+    pub(crate) fn on_recent_messages(&mut self, messages: Vec<UserMessage>) {
         self.composer.on_recent_messages(messages);
         self.request_redraw();
     }

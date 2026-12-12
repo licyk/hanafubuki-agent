@@ -93,9 +93,22 @@ fn the_persons_messages_come_newest_first_each_once_bounded() {
             ),
             // An image alone has no text to find.
             user(session, 4, ""),
+            user(session, 5, "!cargo test"),
         ]
     });
 
+    use hanafubuki_agent_kernel::AgentRecentInput;
+    assert_eq!(
+        store.recent_user_inputs(2, None).unwrap(),
+        [
+            AgentRecentInput::Message {
+                text: "!cargo test".into()
+            },
+            AgentRecentInput::Shell {
+                command: "cargo test".into()
+            }
+        ]
+    );
     assert_eq!(
         store.recent_user_messages(10, None).unwrap(),
         [

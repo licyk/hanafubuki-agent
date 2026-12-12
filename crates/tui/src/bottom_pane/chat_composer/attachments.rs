@@ -125,10 +125,23 @@ impl ChatComposer {
     /// and its images.
     pub(super) fn draft_message(&self) -> UserMessage {
         UserMessage {
-            text: self.current_text_with_pending(),
-            kind: self.input_kind(),
             images: self.images.clone(),
+            ..self.expanded_message()
         }
+    }
+
+    pub(super) fn expanded_message(&self) -> UserMessage {
+        let (text, pastes) = self.textarea.expanded_text(&self.pending_pastes);
+        let mut message = UserMessage {
+            text,
+            pastes,
+            kind: self.input_kind(),
+            images: Vec::new(),
+        };
+        if message.kind == super::InputKind::Shell {
+            message.prepend("!");
+        }
+        message
     }
 
     /// Replaces the draft with `message`, its images attached, with the
@@ -152,7 +165,7 @@ impl ChatComposer {
         if !self.is_empty() {
             self.make_literal();
         } else if message.kind == super::InputKind::Shell {
-            message.text = message.command_body().to_owned();
+            message.keep_text(1..message.text.len());
             self.prefix = super::Prefix::Shell;
         } else if message.kind == super::InputKind::Message && message.text.starts_with('/') {
             self.prefix = super::Prefix::LiteralSlash;
@@ -163,11 +176,33 @@ impl ChatComposer {
             self.textarea
                 .replace_element_payload(&image_label(number), &image_label(number + count));
         }
-        let (mut text, mentions) = if message.kind == super::InputKind::Shell {
-            (message.text, Vec::new())
-        } else {
-            crate::mention_codec::decode(&message.text)
-        };
+        let mut text = String::new();
+        let mut mentions = Vec::new();
+        let mut pastes = Vec::new();
+        let mut copied = 0;
+        let end = message.text.len();
+        for range in message.pastes.into_iter().chain(std::iter::once(end..end)) {
+            let segment = &message.text[copied..range.start];
+            if message.kind == super::InputKind::Shell {
+                text.push_str(segment);
+            } else {
+                let (part, links) = crate::mention_codec::decode(segment);
+                for mut link in links {
+                    link.range = text.len() + link.range.start..text.len() + link.range.end;
+                    mentions.push(link);
+                }
+                text.push_str(&part);
+            }
+            if !range.is_empty() {
+                let paste = &message.text[range.clone()];
+                let label = self.next_large_paste_placeholder(paste.chars().count());
+                let start = text.len();
+                text.push_str(&label);
+                pastes.push(start..text.len());
+                self.pending_pastes.push((label, paste.into()));
+            }
+            copied = range.end;
+        }
         // An image its text does not name (sent by another host) still
         // shows.
         let named = label_ranges(&text, count);
@@ -182,6 +217,9 @@ impl ChatComposer {
         }
         self.textarea.insert_str_at(0, &text);
         for (range, _) in label_ranges(&text, count) {
+            self.textarea.mark_element(range);
+        }
+        for range in pastes {
             self.textarea.mark_element(range);
         }
         for mention in mentions {

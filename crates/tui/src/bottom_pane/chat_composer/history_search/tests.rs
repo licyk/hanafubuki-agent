@@ -40,7 +40,12 @@ fn composer_with(local: &[&str]) -> (ChatComposer, Receiver<AppEvent>) {
 /// Ctrl+R, then the stored messages read for it (newest first).
 fn open(composer: &mut ChatComposer, stored: &[&str]) {
     press(composer, ctrl('r'));
-    composer.on_recent_messages(stored.iter().map(|entry| entry.to_string()).collect());
+    composer.on_recent_messages(
+        stored
+            .iter()
+            .map(|entry| crate::user_message::UserMessage::stored(entry))
+            .collect(),
+    );
 }
 
 fn ctrl(c: char) -> KeyEvent {
@@ -186,7 +191,9 @@ fn a_search_waits_for_the_stored_messages() {
     type_query(&mut composer, "earlier");
     assert_eq!(status(&composer), Some(HistorySearchStatus::Searching));
     assert_eq!(text(&composer), "draft");
-    composer.on_recent_messages(vec!["an earlier message".to_string()]);
+    composer.on_recent_messages(vec![crate::user_message::UserMessage::stored(
+        "an earlier message",
+    )]);
     assert_eq!(status(&composer), Some(HistorySearchStatus::Match));
     assert_eq!(text(&composer), "an earlier message");
 
@@ -367,7 +374,11 @@ fn match_ranges_ignore_case_on_character_boundaries() {
 fn a_remapped_search_key_opens_it_and_steps() {
     let config = [(
         "composer".to_string(),
-        [("history_search".to_string(), vec!["f2".to_string()])].into(),
+        [
+            ("history_search".to_string(), vec!["f2".to_string()]),
+            ("history_search_forward".to_string(), vec!["f9".to_string()]),
+        ]
+        .into(),
     )]
     .into();
     let (remapped, warnings) = Keymap::resolve(&config);
@@ -381,7 +392,10 @@ fn a_remapped_search_key_opens_it_and_steps() {
     composer.on_recent_messages(Vec::new());
     type_query(&mut composer, "fir");
     press(&mut composer, key(KeyCode::F(2)));
+    press(&mut composer, ctrl('s'));
     let stepped = text(&composer).to_string();
+    press(&mut composer, key(KeyCode::F(9)));
+    assert_eq!(text(&composer), "fir");
     keymap::install(Keymap::default());
     assert!(!ctrl_r_opened);
     assert!(f2_opened);
@@ -397,7 +411,9 @@ fn search_snapshots() {
         type_query(&mut composer, "earlier");
         insta::assert_snapshot!(format!("searching_{width}"), render(&composer, width));
 
-        composer.on_recent_messages(vec!["an earlier message".to_string()]);
+        composer.on_recent_messages(vec![crate::user_message::UserMessage::stored(
+            "an earlier message",
+        )]);
         insta::assert_snapshot!(format!("match_{width}"), render(&composer, width));
 
         press(&mut composer, ctrl('u'));

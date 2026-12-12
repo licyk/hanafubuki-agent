@@ -239,8 +239,8 @@ impl AgentBackend for Local {
         &self,
         maximum: usize,
         after: Option<u128>,
-    ) -> BackendFuture<'_, Vec<String>> {
-        let messages = self.agent.recent_user_messages(maximum, after);
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentRecentInput>> {
+        let messages = self.agent.recent_user_inputs(maximum, after);
         Box::pin(async move { messages.map_err(|error| error.to_string()) })
     }
 

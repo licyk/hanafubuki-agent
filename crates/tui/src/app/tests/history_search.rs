@@ -52,7 +52,7 @@ fn an_earlier_run_is_found(mode: TranscriptMode) {
     );
     harness.control('u');
     harness.type_query("!ech");
-    harness.pump_until_screen_shows("› !echo earlier-marker");
+    harness.pump_until_screen_shows("! echo earlier-marker");
 
     // Up steps to an older match; there is none, and the match stays.
     harness.key(KeyCode::Up);

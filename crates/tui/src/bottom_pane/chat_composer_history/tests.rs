@@ -89,7 +89,12 @@ fn searchable(local: &[&str], stored: &[&str]) -> ChatComposerHistory {
     }
     assert!(history.begin_search());
     assert_eq!(
-        history.on_stored_read(stored.iter().map(|entry| entry.to_string()).collect()),
+        history.on_stored_read(
+            stored
+                .iter()
+                .map(|entry| crate::user_message::UserMessage::stored(entry))
+                .collect()
+        ),
         None
     );
     history
@@ -127,7 +132,10 @@ fn a_search_past_this_runs_matches_waits_for_the_stored_ones() {
     assert_eq!(history.search("echo", Older, true), found("echo local"));
     assert_eq!(history.search("echo", Older, false), Pending);
     assert_eq!(
-        history.on_stored_read(vec!["!echo stored".to_string(), "echo local".to_string()]),
+        history.on_stored_read(vec![
+            crate::user_message::UserMessage::stored("!echo stored"),
+            crate::user_message::UserMessage::stored("echo local")
+        ]),
         Some(found("!echo stored"))
     );
     assert_eq!(history.search("echo", Older, false), AtBoundary);
@@ -147,7 +155,9 @@ fn a_search_with_no_match_yet_waits_and_ends_with_none() {
     // A newer step before any match waits as well.
     assert_eq!(history.search("earlier", Newer, false), Pending);
     assert_eq!(
-        history.on_stored_read(vec!["an earlier message".to_string()]),
+        history.on_stored_read(vec![crate::user_message::UserMessage::stored(
+            "an earlier message"
+        )]),
         Some(found("an earlier message"))
     );
 }
@@ -169,4 +179,18 @@ fn mention_search_matches_the_visible_message_and_keeps_the_bound_target() {
         history.matches("$shared")[0].text,
         "Use [$shared](skill://system:hidden-id)"
     );
+}
+
+#[test]
+fn matching_a_command_and_a_literal_with_the_same_text_preserves_both_origins() {
+    let literal = UserMessage::from("!pwd");
+    let command = UserMessage::shell("pwd");
+    let mut history = ChatComposerHistory::new();
+    history.record_local_submission(literal.clone());
+    history.on_stored_read(vec![literal.clone(), command.clone()]);
+    assert_eq!(history.navigate_up(), Some(literal.clone()));
+    assert_eq!(history.navigate_up(), Some(command.clone()));
+    assert_eq!(history.navigate_up(), None);
+    assert_eq!(history.search("pwd", Older, true), Found(literal));
+    assert_eq!(history.search("pwd", Older, false), Found(command));
 }

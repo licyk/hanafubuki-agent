@@ -204,7 +204,7 @@ impl ChatComposer {
         }
         if command.name == "plan" && !args.is_empty() {
             let mut message = self.prepare_submission()?;
-            message.text = args;
+            message.keep_text(message.text.len() - args.len()..message.text.len());
             message.kind = super::InputKind::Message;
             return Some(InputResult::Plan(message));
         }

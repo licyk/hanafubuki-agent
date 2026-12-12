@@ -284,6 +284,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     composer.set_text_content("draft ".to_string());
     composer.attach_image(pasted(directory.path(), "draft.png"));
     composer.restore_draft(UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "waiting [Image #1] [Image #2]".to_string(),
         images: vec![
@@ -304,6 +305,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     // An image its text does not name (another host's message) still
     // shows.
     composer.set_message(UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "edited".to_string(),
         images: vec![pasted(directory.path(), "c.png")],
@@ -348,7 +350,9 @@ fn ctrl_r_shows_a_match_with_its_images_and_esc_gives_the_draft_back() {
     composer.set_text_content("mine ".to_string());
     composer.attach_image(pasted(directory.path(), "draft.png"));
     composer.handle_key_event(ctrl('r'));
-    composer.on_recent_messages(vec!["look again [Image #1]".to_string()]);
+    composer.on_recent_messages(vec![crate::user_message::UserMessage::stored(
+        "look again [Image #1]",
+    )]);
     for c in "look".chars() {
         composer.handle_key_event(key(KeyCode::Char(c)));
     }

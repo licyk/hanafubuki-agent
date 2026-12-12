@@ -452,7 +452,20 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         limit: usize,
         before: Option<u128>,
     ) -> Result<Vec<String>, AgentHistoryStoreError> {
-        self.recent_user_messages_inner(limit, before)
+        self.recent_user_messages_inner(
+            limit,
+            before,
+            hanafubuki_agent_kernel::AgentRecentInput::into_text,
+        )
+    }
+
+    /// Like `recent_user_messages`, preserving the origin of each input.
+    fn recent_user_inputs(
+        &self,
+        limit: usize,
+        before: Option<u128>,
+    ) -> Result<Vec<hanafubuki_agent_kernel::AgentRecentInput>, AgentHistoryStoreError> {
+        self.recent_user_messages_inner(limit, before, std::convert::identity)
     }
 
     fn list_record_page(

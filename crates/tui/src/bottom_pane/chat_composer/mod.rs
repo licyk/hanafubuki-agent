@@ -283,11 +283,7 @@ impl ChatComposer {
 
     /// The composer's text with the large pastes it stands for put back.
     pub(crate) fn current_text_with_pending(&self) -> String {
-        let mut text = self.textarea.expanded_text(&self.pending_pastes);
-        if self.prefix == Prefix::Shell {
-            text.insert(0, '!');
-        }
-        text
+        self.expanded_message().text
     }
 
     pub(crate) fn flush_paste_burst_if_due(&mut self) -> bool {

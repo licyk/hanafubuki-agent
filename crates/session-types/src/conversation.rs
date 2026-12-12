@@ -23,6 +23,24 @@ pub const AGENT_TRANSCRIPT_PAGE_SIZE_MAX: usize = 200;
 /// The most messages `AgentHistoryStore::recent_user_messages` returns.
 pub const RECENT_USER_MESSAGES_MAX: usize = 1_000;
 
+/// A recent input projected from its committed item. Only a recorded
+/// user command can restore shell mode.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum AgentRecentInput {
+    Message { text: String },
+    Shell { command: String },
+}
+
+impl AgentRecentInput {
+    pub fn into_text(self) -> String {
+        match self {
+            Self::Message { text } => text,
+            Self::Shell { command } => format!("!{command}"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",

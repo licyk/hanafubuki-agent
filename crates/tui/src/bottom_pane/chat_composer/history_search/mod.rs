@@ -81,9 +81,9 @@ impl ChatComposer {
         let ctrl = |c: char| key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char(c);
         if keymap::matches(Action::HistorySearch, &key) || key.code == KeyCode::Up {
             self.history_search_in_direction(HistorySearchDirection::Older);
-        } else if ctrl('s') || key.code == KeyCode::Down {
+        } else if keymap::matches(Action::HistorySearchForward, &key) || key.code == KeyCode::Down {
             self.history_search_in_direction(HistorySearchDirection::Newer);
-        } else if key.code == KeyCode::Esc || key.code == KeyCode::Char('\u{3}') {
+        } else if ctrl('c') || key.code == KeyCode::Esc || key.code == KeyCode::Char('\u{3}') {
             self.cancel_history_search();
         } else if key.code == KeyCode::Enter && key.modifiers == KeyModifiers::NONE {
             self.accept_history_search();

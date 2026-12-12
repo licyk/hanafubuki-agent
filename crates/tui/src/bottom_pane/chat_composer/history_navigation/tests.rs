@@ -22,7 +22,12 @@ fn press(composer: &mut ChatComposer, code: KeyCode) {
 }
 
 fn read(composer: &mut ChatComposer, entries: &[&str]) {
-    composer.on_recent_messages(entries.iter().map(|entry| entry.to_string()).collect());
+    composer.on_recent_messages(
+        entries
+            .iter()
+            .map(|entry| crate::user_message::UserMessage::stored(entry))
+            .collect(),
+    );
 }
 
 #[test]
@@ -279,4 +284,34 @@ fn empty_read_completes_navigation_and_release_events_do_not_step() {
         KeyEventKind::Repeat,
     ));
     assert_eq!(composer.textarea.text(), "older");
+}
+
+#[test]
+fn recalled_pastes_remain_atomic_and_merging_does_not_extend_a_script() {
+    let (mut composer, _) = composer(&["previous"]);
+    read(&mut composer, &[]);
+    let pasted = "中".repeat(1200);
+    composer.handle_paste("!echo ".into());
+    composer.handle_paste(pasted.clone());
+    press(&mut composer, KeyCode::Enter);
+    press(&mut composer, KeyCode::Up);
+    assert_eq!(composer.pending_pastes.len(), 1);
+    assert_eq!(
+        composer.current_text_with_pending(),
+        format!("!echo {pasted}")
+    );
+    press(&mut composer, KeyCode::Up);
+    assert_eq!(composer.current_text_with_pending(), "previous");
+    press(&mut composer, KeyCode::Down);
+    composer.restore_draft(crate::user_message::UserMessage::shell("pwd"));
+    assert_eq!(
+        composer.input_kind(),
+        crate::user_message::InputKind::Message
+    );
+    assert_eq!(
+        composer.current_text_with_pending(),
+        format!("!pwd\n!echo {pasted}")
+    );
+    press(&mut composer, KeyCode::Backspace);
+    assert_eq!(composer.current_text_with_pending(), "!pwd\n!echo ");
 }

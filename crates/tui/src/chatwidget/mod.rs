@@ -503,7 +503,7 @@ impl ChatWidget {
 
     /// What the person sent in the Agent's sessions, for the composer's
     /// history search.
-    pub(crate) fn apply_recent_messages(&mut self, messages: Vec<String>) {
+    pub(crate) fn apply_recent_messages(&mut self, messages: Vec<UserMessage>) {
         self.bottom_pane.on_recent_messages(messages);
     }
 

@@ -5,14 +5,15 @@
 //! and nothing of its session is refused.
 
 use crate::store::*;
-use hanafubuki_agent_kernel::RECENT_USER_MESSAGES_MAX;
+use hanafubuki_agent_kernel::{AgentRecentInput, RECENT_USER_MESSAGES_MAX};
 
 impl FileAgentHistoryStore {
-    pub(in crate::store) fn recent_user_messages_inner(
+    pub(in crate::store) fn recent_user_messages_inner<T: Eq + std::hash::Hash + Clone>(
         &self,
         limit: usize,
         before: Option<u128>,
-    ) -> Result<Vec<String>, AgentHistoryStoreError> {
+        project: impl Fn(AgentRecentInput) -> T,
+    ) -> Result<Vec<T>, AgentHistoryStoreError> {
         let limit = limit.min(RECENT_USER_MESSAGES_MAX);
         let before = before
             .map(|before| {
@@ -49,7 +50,8 @@ ORDER BY CAST(items.created_at AS INTEGER) DESC, items.session_id DESC,
             let encoded: String = row.get(0).map_err(database_error)?;
             let Some(text) = serde_json::from_str::<AgentHistoryItem>(&encoded)
                 .ok()
-                .and_then(|item| typed_text(item.content))
+                .and_then(|item| typed_input(item.content))
+                .map(&project)
             else {
                 continue;
             };
@@ -63,12 +65,17 @@ ORDER BY CAST(items.created_at AS INTEGER) DESC, items.session_id DESC,
 
 /// The text as the person typed it; none for a message with no text (an
 /// image alone).
-fn typed_text(content: ConversationItem) -> Option<String> {
-    let text = match content {
+fn typed_input(content: ConversationItem) -> Option<AgentRecentInput> {
+    match content {
         ConversationItem::UserMessage { text, .. }
-        | ConversationItem::SteeringMessage { text, .. } => text,
-        ConversationItem::UserShellCommand { command, .. } => format!("!{command}"),
-        _ => return None,
-    };
-    (!text.trim().is_empty()).then_some(text)
+        | ConversationItem::SteeringMessage { text, .. }
+            if !text.trim().is_empty() =>
+        {
+            Some(AgentRecentInput::Message { text })
+        }
+        ConversationItem::UserShellCommand { command, .. } => {
+            Some(AgentRecentInput::Shell { command })
+        }
+        _ => None,
+    }
 }

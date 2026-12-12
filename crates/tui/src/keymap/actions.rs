@@ -99,6 +99,7 @@ pub(crate) enum Action {
     PasteImage,
     ExternalEditor,
     HistorySearch,
+    HistorySearchForward,
     ShowShortcuts,
     PreviousAgent,
     NextAgent,
@@ -185,11 +186,12 @@ impl Action {
 /// it (one runs in a state the other does not), or the first hands the
 /// key on to the second when it does not apply (history, at the composer's
 /// first or last line, word motion on an empty composer).
-pub(crate) const SHARED_KEYS: [(Action, Action); 7] = [
+pub(crate) const SHARED_KEYS: [(Action, Action); 8] = [
     (Action::InterruptTurn, Action::EditPrevious),
     (Action::Submit, Action::InsertNewline),
     (Action::HistoryPrevious, Action::MoveUp),
     (Action::HistoryNext, Action::MoveDown),
+    (Action::HistorySearchForward, Action::Submit),
     (Action::OpenTranscript, Action::CloseTranscript),
     (Action::PreviousAgent, Action::MoveWordLeft),
     (Action::NextAgent, Action::MoveWordRight),

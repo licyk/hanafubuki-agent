@@ -2535,3 +2535,7 @@ reason = "Renders Agent trajectory spans onto terminal cells with hit targets."
 [[original]]
 path = "crates/tui/src/plugins/trajectory/timeline/tests.rs"
 reason = "Checks interval layout, navigation and selection against Agent trajectory rows."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/recent_messages/tests.rs"
+reason = "Tests the remote history protocol for source-aware composer recall."

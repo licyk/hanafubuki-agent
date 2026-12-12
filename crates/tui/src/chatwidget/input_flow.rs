@@ -64,7 +64,7 @@ impl ChatWidget {
     pub(super) fn restore_plan_draft(&mut self, mut message: UserMessage) {
         if !message.text.is_empty() {
             message.kind = InputKind::Command;
-            message.text.insert_str(0, "/plan ");
+            message.prepend("/plan ");
             self.bottom_pane.restore_draft(message);
         }
     }

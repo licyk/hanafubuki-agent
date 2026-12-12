@@ -370,20 +370,26 @@ impl TextArea {
         }
     }
 
-    pub(crate) fn expanded_text(&self, pastes: &[(String, String)]) -> String {
-        let mut text = self.text.clone();
-        for element in self.elements.iter().rev() {
+    pub(crate) fn expanded_text(&self, pastes: &[(String, String)]) -> (String, Vec<Range<usize>>) {
+        let mut text = String::with_capacity(self.text.len());
+        let mut copied = 0;
+        let mut ranges = Vec::with_capacity(pastes.len());
+        for element in &self.elements {
+            text.push_str(&self.text[copied..element.range.start]);
             let label = &self.text[element.range.clone()];
             if let Some(path) = &element.link {
-                text.replace_range(
-                    element.range.clone(),
-                    &crate::mention_codec::encode(label, path),
-                );
+                text.push_str(&crate::mention_codec::encode(label, path));
             } else if let Some((_, paste)) = pastes.iter().find(|(name, _)| name == label) {
-                text.replace_range(element.range.clone(), paste);
+                let start = text.len();
+                text.push_str(paste);
+                ranges.push(start..text.len());
+            } else {
+                text.push_str(label);
             }
+            copied = element.range.end;
         }
-        text
+        text.push_str(&self.text[copied..]);
+        (text, ranges)
     }
 
     fn find_element_containing(&self, pos: usize) -> Option<usize> {

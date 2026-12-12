@@ -99,6 +99,10 @@ impl ChatComposerHistory {
     }
 
     /// Newest-first offsets remain stable when the older stored entries arrive.
+    pub(super) fn set_recalled_text(&mut self, text: String) {
+        self.last_history_text = Some(text);
+    }
+
     pub fn navigate_up(&mut self) -> Option<UserMessage> {
         self.search = None;
         let index = self.history_cursor.map_or(0, |index| index + 1);
@@ -125,23 +129,20 @@ impl ChatComposerHistory {
             StoredHistory::Unread | StoredHistory::Reading => &[],
         };
         // The bounded read may already contain submissions from this run.
-        let local_texts: HashSet<&str> = self
+        let local_texts: HashSet<_> = self
             .local_history
             .iter()
-            .map(|entry| entry.text.as_str())
+            .map(|entry| (entry.kind, entry.text.as_str()))
             .collect();
         let entry = self
             .local_history
             .iter()
             .rev()
-            .cloned()
-            .chain(
-                stored
-                    .iter()
-                    .filter(|text| !text.is_empty() && !local_texts.contains(text.as_str()))
-                    .map(|text| UserMessage::stored(text)),
-            )
+            .chain(stored.iter().filter(|entry| {
+                !entry.text.is_empty() && !local_texts.contains(&(entry.kind, entry.text.as_str()))
+            }))
             .nth(index)?
+            .clone()
             .available();
         self.history_cursor = Some(index);
         self.last_history_text = Some(crate::mention_codec::display_text(&entry.text));
@@ -212,7 +213,7 @@ impl ChatComposerHistory {
 
     /// The stored messages, newest first, once read; a search waiting for
     /// them goes on, and its step is returned.
-    pub fn on_stored_read(&mut self, entries: Vec<String>) -> Option<HistorySearchResult> {
+    pub fn on_stored_read(&mut self, entries: Vec<UserMessage>) -> Option<HistorySearchResult> {
         self.stored = StoredHistory::Read(entries);
         let query = self.search.as_ref()?.query.clone();
         let matches = self.matches(&query);
@@ -223,7 +224,7 @@ impl ChatComposerHistory {
             .then(|| search.step(HistorySearchDirection::Older, false))
     }
 
-    /// Every entry holding `query` (ignoring case), each text once: this
+    /// Every entry holding `query` (ignoring case), each (kind, text) once: this
     /// run's newest first, then the stored ones.
     fn matches(&self, query: &str) -> Vec<UserMessage> {
         let query = query.to_lowercase();
@@ -232,20 +233,17 @@ impl ChatComposerHistory {
             StoredHistory::Unread | StoredHistory::Reading => &[],
         };
         let mut seen = HashSet::new();
-        let local = self
-            .local_history
+        self.local_history
             .iter()
             .rev()
-            .map(|entry| (&entry.text, Some(entry)));
-        local
-            .chain(stored.iter().map(|text| (text, None)))
-            .filter(|(text, _)| {
-                crate::mention_codec::display_text(text)
+            .chain(stored)
+            .filter(|entry| {
+                crate::mention_codec::display_text(&entry.text)
                     .to_lowercase()
                     .contains(&query)
             })
-            .filter(|(text, _)| seen.insert(text.as_str()))
-            .map(|(text, local)| local.cloned().unwrap_or_else(|| UserMessage::stored(text)))
+            .filter(|entry| seen.insert((entry.kind, entry.text.as_str())))
+            .cloned()
             .collect()
     }
 }
@@ -254,7 +252,7 @@ impl ChatComposerHistory {
 enum StoredHistory {
     Unread,
     Reading,
-    Read(Vec<String>),
+    Read(Vec<UserMessage>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

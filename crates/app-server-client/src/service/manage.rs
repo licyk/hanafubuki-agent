@@ -432,7 +432,7 @@ impl RemoteAgentService {
     ) -> Result<Value, String> {
         self.manage_call(
             protocol::method::METHOD_HISTORY_RECENT_MESSAGES,
-            serde_json::json!({ "maximum": maximum, "after": after }),
+            serde_json::json!({ "maximum": maximum, "after": after, "includeOrigin": true }),
         )
         .await
     }

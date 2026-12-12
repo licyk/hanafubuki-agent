@@ -397,8 +397,11 @@ pub struct SessionListSkillsParams {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecentMessagesParams {
+    /// Return typed entries when the client can restore shell intent.
+    #[serde(default)]
+    pub include_origin: bool,
     pub maximum: usize,
-    /// Only the messages after this time, in milliseconds since the epoch.
+    /// Existing wire name for an exclusive upper timestamp in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<u128>,
 }

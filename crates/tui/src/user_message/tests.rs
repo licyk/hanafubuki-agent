@@ -29,12 +29,14 @@ fn only_each_labels_first_appearance_within_the_images_is_its_image() {
 #[test]
 fn joined_messages_number_their_images_after_the_ones_before() {
     let first = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "see [Image #1]".to_string(),
         images: vec![file("a.png")],
     };
     let plain = UserMessage::from("no image");
     let second = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "[Image #2] beside [Image #1]; [Image #9] is text".to_string(),
         images: vec![file("b.png"), file("c.png")],
@@ -59,6 +61,7 @@ fn a_clipboard_image_whose_copy_is_gone_is_left_out_with_its_label() {
     std::fs::write(&kept, b"png").unwrap();
     let gone = directory.path().join("gone.png");
     let message = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "[Image #1] [Image #2] and [Image #3]".to_string(),
         images: vec![
@@ -73,6 +76,7 @@ fn a_clipboard_image_whose_copy_is_gone_is_left_out_with_its_label() {
     assert_eq!(available.images[1].name, "mine.png");
     // A file of the person's is never checked, nor dropped.
     let mine = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "[Image #1]".to_string(),
         images: vec![file("missing.png")],
@@ -92,6 +96,7 @@ fn a_stored_message_drops_every_image_label() {
 #[test]
 fn the_agent_reads_paths_and_attachments_and_the_transcript_names_them() {
     let message = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "[Image #1] [Image #2]".to_string(),
         images: vec![
@@ -122,6 +127,7 @@ fn removing_a_messages_copies_leaves_the_persons_files() {
     std::fs::write(&pasted, b"png").unwrap();
     std::fs::write(&mine, b"png").unwrap();
     let message = UserMessage {
+        pastes: Vec::new(),
         kind: Default::default(),
         text: "[Image #1] [Image #2]".to_string(),
         images: vec![

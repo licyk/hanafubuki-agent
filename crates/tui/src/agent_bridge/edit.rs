@@ -54,6 +54,7 @@ impl AgentBridge {
         Ok(EditedPrompt {
             opened,
             prompt: UserMessage {
+                pastes: Vec::new(),
                 kind: Default::default(),
                 text: edited.restored_prompt,
                 images,

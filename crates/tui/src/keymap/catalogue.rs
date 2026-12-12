@@ -26,7 +26,7 @@ macro_rules! action {
 }
 
 /// Every action, in [`Action`]'s order.
-pub(crate) static ACTIONS: [ActionSpec; 81] = [
+pub(crate) static ACTIONS: [ActionSpec; 82] = [
     action!(
         Leader,
         Global,
@@ -234,6 +234,13 @@ pub(crate) static ACTIONS: [ActionSpec; 81] = [
         "history_search",
         "Search the messages sent, this run's and earlier sessions'",
         ["ctrl-r"]
+    ),
+    action!(
+        HistorySearchForward,
+        Composer,
+        "history_search_forward",
+        "Find a newer match while searching input history",
+        ["ctrl-s"]
     ),
     action!(
         ShowShortcuts,

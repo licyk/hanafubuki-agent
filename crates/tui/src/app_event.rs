@@ -94,7 +94,7 @@ pub(crate) enum AppEvent {
     /// Agent's sessions.
     ReadRecentMessages,
     /// What was read, newest first (none when the read failed).
-    RecentMessagesRead(Vec<String>),
+    RecentMessagesRead(Vec<UserMessage>),
     /// Ctrl+G: edit the composer's draft in the external editor.
     ExternalEditor,
     Maintenance(crate::commands::maintenance::Event),

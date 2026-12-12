@@ -133,6 +133,18 @@ impl AgentService {
             .map_err(history_store_error)
     }
 
+    /// Like `recent_user_messages`, preserving the origin of each input.
+    pub fn recent_user_inputs(
+        &self,
+        limit: usize,
+        before: Option<u128>,
+    ) -> Result<Vec<crate::AgentRecentInput>, AgentError> {
+        self.inner
+            .history_store
+            .recent_user_inputs(limit, before)
+            .map_err(history_store_error)
+    }
+
     /// Read the presentation boundary and in-flight step without activating
     /// another session or refreshing model capabilities.
     pub fn trajectory_state(

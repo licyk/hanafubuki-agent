@@ -168,6 +168,15 @@ impl AgentApplicationService {
         self.core.recent_user_messages(limit, before)
     }
 
+    /// Like `recent_user_messages`, preserving the origin of each input.
+    pub fn recent_user_inputs(
+        &self,
+        limit: usize,
+        before: Option<u128>,
+    ) -> Result<Vec<crate::AgentRecentInput>, AgentError> {
+        self.core.recent_user_inputs(limit, before)
+    }
+
     pub fn read_transcript_page(
         &self,
         request: AgentTranscriptPageRequest,

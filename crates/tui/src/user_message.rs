@@ -16,7 +16,7 @@ use hanafubuki_agent_session_types::AgentImageAttachmentRef;
 
 /// Captured before expanding elements or trimming text. A restored message
 /// keeps its intent even when it has exactly the spelling of a command.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum InputKind {
     #[default]
     Message,
@@ -27,6 +27,8 @@ pub(crate) enum InputKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserMessage {
     pub(crate) kind: InputKind,
+    /// Expanded UTF-8 ranges for restoring atomic pastes locally.
+    pub(crate) pastes: Vec<Range<usize>>,
     pub text: String,
     pub images: Vec<MessageImage>,
 }
@@ -87,8 +89,13 @@ pub(crate) fn image_label(number: usize) -> String {
 /// Where the labels of a message with `count` images are in `text`, each
 /// label's first appearance, in the text's order, with its number.
 pub(crate) fn label_ranges(text: &str, count: usize) -> Vec<(Range<usize>, usize)> {
+    image_ranges(text, count, &[])
+}
+
+fn image_ranges(text: &str, count: usize, pastes: &[Range<usize>]) -> Vec<(Range<usize>, usize)> {
     let mut seen = vec![false; count];
     labels(text)
+        .filter(|(range, _)| !pastes.iter().any(|p| p.contains(&range.start)))
         .filter(|(_, number)| {
             (1..=count).contains(number) && !std::mem::replace(&mut seen[number - 1], true)
         })
@@ -148,6 +155,24 @@ impl UserMessage {
         self.text.strip_prefix('!').unwrap_or(&self.text)
     }
 
+    pub(crate) fn keep_text(&mut self, range: Range<usize>) {
+        self.pastes.retain_mut(|paste| {
+            paste.start = paste.start.saturating_sub(range.start);
+            paste.end = paste.end.min(range.end).saturating_sub(range.start);
+            paste.start < paste.end
+        });
+        self.text.truncate(range.end);
+        self.text.drain(..range.start);
+    }
+
+    pub(crate) fn prepend(&mut self, prefix: &str) {
+        self.text.insert_str(0, prefix);
+        for range in &mut self.pastes {
+            range.start += prefix.len();
+            range.end += prefix.len();
+        }
+    }
+
     /// A message read back from the history store, which keeps its text
     /// only: the labels of the images it had are dropped, so none is sent
     /// as text standing for an image that is not there.
@@ -159,7 +184,7 @@ impl UserMessage {
     /// ones before, its labels renumbered after theirs.
     pub(crate) fn join(messages: impl IntoIterator<Item = UserMessage>) -> Self {
         let mut joined = Self::default();
-        for (index, message) in messages.into_iter().enumerate() {
+        for (index, mut message) in messages.into_iter().enumerate() {
             joined.kind = if index == 0 {
                 message.kind
             } else {
@@ -169,9 +194,15 @@ impl UserMessage {
                 joined.text.push('\n');
             }
             let offset = joined.images.len();
-            joined
-                .text
-                .push_str(&message.renumbered(|number| Some(number + offset)));
+            message.renumber(|number| Some(number + offset));
+            let start = joined.text.len();
+            joined.pastes.extend(
+                message
+                    .pastes
+                    .into_iter()
+                    .map(|p| start + p.start..start + p.end),
+            );
+            joined.text.push_str(&message.text);
             joined.images.extend(message.images);
         }
         joined
@@ -180,7 +211,7 @@ impl UserMessage {
     /// The message with the clipboard images whose copy is gone (sent
     /// before, or deleted) left out, their labels with them, and the rest
     /// renumbered.
-    pub(crate) fn available(self) -> Self {
+    pub(crate) fn available(mut self) -> Self {
         let kept: Vec<bool> = self
             .images
             .iter()
@@ -202,28 +233,37 @@ impl UserMessage {
                 next
             }));
         }
-        let text = self.renumbered(|number| numbers[number - 1]);
-        let images = self
+        self.renumber(|number| numbers[number - 1]);
+        self.images = self
             .images
             .into_iter()
             .zip(kept)
             .filter_map(|(image, kept)| kept.then_some(image))
             .collect();
-        Self {
-            kind: self.kind,
-            text,
-            images,
-        }
+        self
     }
 
     /// The text with each image's label renumbered by `number`, or dropped
     /// where it gives none.
-    fn renumbered(&self, number: impl Fn(usize) -> Option<usize>) -> String {
-        replace_labels(
-            &self.text,
-            label_ranges(&self.text, self.images.len()),
-            number,
-        )
+    fn renumber(&mut self, number: impl Fn(usize) -> Option<usize>) {
+        if self.images.is_empty() {
+            return;
+        }
+        let labels = image_ranges(&self.text, self.images.len(), &self.pastes);
+        for (range, n) in labels.into_iter().rev() {
+            let label = number(n).map(image_label).unwrap_or_default();
+            let shift = label.len() as isize - range.len() as isize;
+            for p in self
+                .pastes
+                .iter_mut()
+                .rev()
+                .take_while(|p| p.start >= range.end)
+            {
+                p.start = p.start.saturating_add_signed(shift);
+                p.end = p.end.saturating_add_signed(shift);
+            }
+            self.text.replace_range(range, &label);
+        }
     }
 
     /// The images as the Agent reads them.

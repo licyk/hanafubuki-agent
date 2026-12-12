@@ -58,26 +58,21 @@ impl ChatComposer {
         if !queue && kind == InputKind::Command && self.reject_unrecognized_command() {
             return None;
         }
-        let text = self.current_text_with_pending().trim().to_owned();
-        if text.is_empty() && self.images.is_empty() {
+        let mut message = self.expanded_message();
+        let start = message.text.len() - message.text.trim_start().len();
+        let end = message.text.trim_end().len().max(start);
+        if start == end && self.images.is_empty() {
             return None;
         }
-        let message = UserMessage {
-            text,
-            kind: if !queue && kind == InputKind::Command {
-                InputKind::Message
-            } else {
-                kind
-            },
-            images: std::mem::take(&mut self.images),
-        };
+        message.keep_text(start..end);
+        message.images = std::mem::take(&mut self.images);
         self.prefix = Prefix::Normal;
         self.textarea.set_text_clearing_elements("");
         self.pending_pastes.clear();
-        self.history.record_local_submission(UserMessage {
-            kind,
-            ..message.clone()
-        });
+        self.history.record_local_submission(message.clone());
+        if !queue && kind == InputKind::Command {
+            message.kind = InputKind::Message;
+        }
         Some(message)
     }
 

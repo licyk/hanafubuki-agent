@@ -314,12 +314,19 @@ impl AppServer {
         to_value(page)
     }
 
-    /// The person's recent messages, for the `@` picker.
+    /// The composer's recent inputs. Older clients expect a list of strings.
     pub(super) fn history_recent_messages(
         &mut self,
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
         let params: RecentMessagesParams = decode(params)?;
+        if params.include_origin {
+            return to_value(
+                self.agent
+                    .recent_user_inputs(params.maximum, params.after)
+                    .map_err(|error| RpcError::internal(error.to_string()))?,
+            );
+        }
         let messages = self
             .agent
             .recent_user_messages(params.maximum, params.after)

@@ -35,13 +35,25 @@ impl ChatComposer {
             self.history.navigate_down()
         };
         if let Some(entry) = entry {
-            self.set_message(entry);
+            self.show_recalled(entry);
         }
         // At the oldest/newest boundary retain the draft and cursor.
         true
     }
 
-    pub(crate) fn on_recent_messages(&mut self, messages: Vec<String>) {
+    fn show_recalled(&mut self, entry: crate::user_message::UserMessage) {
+        self.set_message(entry);
+        let prefix = if self.prefix == super::Prefix::Shell {
+            "!"
+        } else {
+            ""
+        };
+        self.history
+            .set_recalled_text(format!("{prefix}{}", self.textarea.text()));
+        self.sync_popups();
+    }
+
+    pub(crate) fn on_recent_messages(&mut self, messages: Vec<crate::user_message::UserMessage>) {
         if self.is_in_paste_burst() || !self.can_navigate_history() {
             self.history.cancel_pending_navigation();
         }
@@ -49,7 +61,7 @@ impl ChatComposer {
             self.apply_history_search_result(result);
         }
         if let Some(entry) = self.history.resume_navigation() {
-            self.set_message(entry);
+            self.show_recalled(entry);
         }
     }
 }

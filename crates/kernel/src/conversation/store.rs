@@ -216,6 +216,20 @@ pub trait AgentHistoryStore: Send + Sync {
         let _ = (limit, before);
         Ok(Vec::new())
     }
+    /// Recent inputs distinguished by origin. A text-only index has no
+    /// evidence that a line beginning with `!` was executed.
+    fn recent_user_inputs(
+        &self,
+        limit: usize,
+        before: Option<u128>,
+    ) -> Result<Vec<AgentRecentInput>, AgentHistoryStoreError> {
+        self.recent_user_messages(limit, before).map(|messages| {
+            messages
+                .into_iter()
+                .map(|text| AgentRecentInput::Message { text })
+                .collect()
+        })
+    }
     /// Optional physical history. Stores with only transcript items return
     /// None and the viewer falls back to the ordinary page API.
     fn list_record_page(

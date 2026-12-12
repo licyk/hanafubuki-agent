@@ -320,6 +320,15 @@ impl AgentHistoryStore for SessionStores {
         self.durable.recent_user_messages(limit, before)
     }
 
+    /// Like `recent_user_messages`, preserving the origin of each input.
+    fn recent_user_inputs(
+        &self,
+        limit: usize,
+        before: Option<u128>,
+    ) -> Result<Vec<crate::AgentRecentInput>, AgentHistoryStoreError> {
+        self.durable.recent_user_inputs(limit, before)
+    }
+
     fn list_record_page(
         &self,
         request: &crate::trajectory::TrajectoryPageRequest,
