@@ -157,8 +157,15 @@ impl AgentService {
         )
         .await;
         drop(admission);
-        let Ok(invoked) = invoked else {
+        if invoked.is_err() {
             call_cancellation.cancel();
+        }
+        // A foreground command's full output can live only in its progress
+        // events. Publish what the handler reported before clients finalize
+        // its row. A yielded terminal may keep reporting after this point.
+        self.flush_execution_progress(&self.session(identity.session_id)?)
+            .await;
+        let Ok(invoked) = invoked else {
             if cancellation.is_cancelled() {
                 return Err(AgentError::Cancelled);
             }

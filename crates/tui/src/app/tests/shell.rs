@@ -263,8 +263,16 @@ fn two_identical_insertions_survive_reopening_and_finish_separately() {
         .unwrap();
     h.app.show_update(update);
     release_commands(&h);
-    h.pump_until("both results", |h| {
+    // A process can exit before the handler checkpoints its result. Reopen
+    // after both checkpoints to exercise recovery during the held sample.
+    let agent = h.runtime.slot().agent().unwrap();
+    h.pump_until("both results staged", |h| {
         h.screen().matches("You ran echo gated").count() == 2
+            && agent
+                .snapshot(id)
+                .unwrap()
+                .turn
+                .is_some_and(|t| t.pending_shell_call_ids.len() == 2)
     });
     assert!(!h.screen().contains("Running echo gated"));
     let opened = h.app.bridge.open(id).unwrap();

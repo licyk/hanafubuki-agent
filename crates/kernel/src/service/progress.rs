@@ -18,7 +18,8 @@
 //! is queued even then, so the queue holds at most its capacity plus those
 //! and one output after each.
 //!
-//! A turn awaits every update queued before its terminal commit
+//! A handler drains the updates queued when it returns before its finished
+//! event. A turn awaits every update queued before its terminal commit
 //! (`flush_execution_progress`), so what its calls reported is committed
 //! first. A dropped turn cannot await: updates still queued then are
 //! committed after its cancellation, still in order. The application's own

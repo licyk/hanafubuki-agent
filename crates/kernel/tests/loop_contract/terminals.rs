@@ -405,6 +405,40 @@ async fn a_command_that_ends_within_its_call_queues_nothing() {
     .await;
     assert_eq!(fixture.turn("list").await, "listed");
 
+    let events = fixture
+        .service
+        .events_since(fixture.session_id, None)
+        .unwrap()
+        .events;
+    let execution: Vec<_> = events
+        .iter()
+        .filter_map(|event| match &event.kind {
+            AgentEventKind::ExecutionProgress {
+                update: AgentToolProgressUpdate::ExecutionOutput { .. },
+                ..
+            } => Some("output"),
+            AgentEventKind::ExecutionProgress {
+                update:
+                    AgentToolProgressUpdate::ExecutionStatus {
+                        status: AgentExecutionProgressStatus::Exited,
+                        ..
+                    },
+                ..
+            } => Some("exit"),
+            AgentEventKind::ExecutionProgress {
+                update: AgentToolProgressUpdate::ExecutionDisposed { .. },
+                ..
+            } => Some("disposed"),
+            AgentEventKind::ToolExecutionFinished { .. } => Some("finished"),
+            AgentEventKind::ToolCompleted { .. } => Some("completed"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        execution,
+        ["output", "exit", "disposed", "finished", "completed"]
+    );
+
     assert!(fixture.queued().is_empty());
     assert!(fixture.fragments().is_empty());
     assert_eq!(fixture.service.background_terminals(fixture.session_id), 0);
