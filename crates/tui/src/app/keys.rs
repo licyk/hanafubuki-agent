@@ -163,6 +163,19 @@ impl App {
         let Some(key) = self.feed_chord(key, contexts, at) else {
             return true;
         };
+        if self.overlay.is_none()
+            && !self.workspace.sidebar.owns_input()
+            && self.chat_widget.selected_text(None).is_some()
+        {
+            if crate::text_selection::is_copy_key(key) {
+                return self.copy_composer_selection(None);
+            }
+            if key.code == ratatui::crossterm::event::KeyCode::Esc {
+                self.chat_widget.clear_selection();
+                self.schedule_frame(Instant::now());
+                return true;
+            }
+        }
         if contexts.is_empty() {
             self.chat_widget.handle_key_event_at(key, at);
             return true;

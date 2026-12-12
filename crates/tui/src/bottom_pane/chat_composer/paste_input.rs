@@ -57,6 +57,7 @@ impl ChatComposer {
         if self.paste_into_history_search(&pasted) {
             return;
         }
+        self.replace_selection();
         self.skill_completion_space = None;
         let line = self.textarea.text()[..self.textarea.cursor()]
             .rsplit('\n')
@@ -117,9 +118,14 @@ impl ChatComposer {
 
     fn insert_typed(&mut self, ch: char, now: Instant) {
         self.edit(
-            super::edit_history::Edit::Typing,
+            if self.textarea.selected().is_some() {
+                super::edit_history::Edit::Separate
+            } else {
+                super::edit_history::Edit::Typing
+            },
             self.paste_burst.last_typed_at().unwrap_or(now),
             |c| {
+                c.replace_selection();
                 c.consume_completion_space(ch);
                 c.insert_visible(&ch.to_string());
                 c.sync_popups();

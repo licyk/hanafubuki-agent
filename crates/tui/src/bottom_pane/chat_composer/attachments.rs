@@ -67,6 +67,7 @@ impl ChatComposer {
     }
 
     fn insert_image(&mut self, image: MessageImage) {
+        self.replace_selection();
         self.textarea
             .insert_element(&image_label(self.images.len() + 1));
         self.images.push(image);

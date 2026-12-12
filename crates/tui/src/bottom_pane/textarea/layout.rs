@@ -21,7 +21,10 @@ use super::{TextArea, TextAreaState, WrapCache};
 
 impl TextArea {
     pub fn desired_height(&self, width: u16) -> u16 {
-        self.wrapped_lines(width).len() as u16
+        self.wrapped_lines(width)
+            .len()
+            .try_into()
+            .unwrap_or(u16::MAX)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -36,11 +39,9 @@ impl TextArea {
         let i = Self::wrapped_line_index_by_start(&lines, self.cursor_pos)?;
         let ls = &lines[i];
         let col = self.text[ls.start..self.cursor_pos].width() as u16;
-        let screen_row = i
-            .saturating_sub(effective_scroll as usize)
-            .try_into()
-            .unwrap_or(0);
-        Some((area.x + col, area.y + screen_row))
+        let screen_row = i.checked_sub(effective_scroll)?;
+        (screen_row < usize::from(area.height))
+            .then(|| (area.x.saturating_add(col), area.y + screen_row as u16))
     }
 
     pub(super) fn current_display_col(&self) -> usize {
@@ -77,42 +78,6 @@ impl TextArea {
         }
         self.cursor_pos = line_end;
         self.cursor_pos = self.clamp_pos_to_nearest_boundary(self.cursor_pos);
-    }
-
-    /// Puts the cursor where `row` and `column` are drawn inside `area`, as
-    /// a click there asks, scrolled to the first row when it is above the
-    /// text.
-    pub fn cursor_at(&mut self, area: Rect, scroll: u16, row: u16, column: u16) {
-        if row < area.y || row >= area.bottom() || column < area.x {
-            return;
-        }
-        let (start, end) = {
-            let lines = self.wrapped_lines(area.width);
-            if lines.is_empty() {
-                return;
-            }
-            let index = (scroll as usize)
-                .saturating_add(row.saturating_sub(area.y) as usize)
-                .min(lines.len() - 1);
-            let line = &lines[index];
-            (line.start, line.end.saturating_sub(1))
-        };
-        let target = column.saturating_sub(area.x) as usize;
-        self.move_to_display_col_on_line(start, end.max(start), target);
-        self.preferred_col = None;
-    }
-
-    /// The cursor a wheel turn moves, `up` or down, a row at a time; the
-    /// text that does not scroll then is the row it moved over.
-    pub fn wheel(&mut self, up: bool, rows: usize) {
-        for _ in 0..rows {
-            if up {
-                self.move_cursor_up();
-            } else {
-                self.move_cursor_down();
-            }
-        }
-        self.preferred_col = None;
     }
 
     pub fn move_cursor_up(&mut self) {
@@ -277,20 +242,24 @@ impl TextArea {
         &self,
         area_height: u16,
         lines: &[Range<usize>],
-        current_scroll: u16,
-    ) -> u16 {
-        let total_lines = lines.len() as u16;
-        if area_height >= total_lines {
+        current_scroll: usize,
+    ) -> usize {
+        let area_height = usize::from(area_height);
+        let total_lines = lines.len();
+        if area_height == 0 || area_height >= total_lines {
             return 0;
         }
 
         // Where is the cursor within wrapped lines? Prefer assigning boundary positions
         // (where pos equals the start of a wrapped line) to that later line.
         let cursor_line_idx =
-            Self::wrapped_line_index_by_start(lines, self.cursor_pos).unwrap_or(0) as u16;
+            Self::wrapped_line_index_by_start(lines, self.cursor_pos).unwrap_or(0);
 
         let max_scroll = total_lines.saturating_sub(area_height);
         let mut scroll = current_scroll.min(max_scroll);
+        if self.mouse.scrolled {
+            return scroll;
+        }
 
         // Ensure cursor is visible within [scroll, scroll + area_height)
         if cursor_line_idx < scroll {
@@ -317,8 +286,8 @@ impl StatefulWidget for &TextArea {
         let scroll = self.effective_scroll(area.height, &lines, state.scroll);
         state.scroll = scroll;
 
-        let start = scroll as usize;
-        let end = (scroll + area.height).min(lines.len() as u16) as usize;
+        let start = scroll;
+        let end = (scroll + usize::from(area.height)).min(lines.len());
         self.render_lines(area, buf, &lines, start..end);
     }
 }
@@ -351,7 +320,7 @@ impl TextArea {
                 let style = Style::default().fg(Color::Cyan);
                 buf.set_string(area.x + x_off, y, styled, style);
             }
-            for range in &self.highlights {
+            for range in self.highlights.iter().chain(self.mouse.range.as_ref()) {
                 let start = range.start.max(line_range.start);
                 let end = range.end.min(line_range.end);
                 if start >= end {

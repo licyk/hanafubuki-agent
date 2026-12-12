@@ -394,13 +394,30 @@ impl super::BottomPane {
         self.composer.set_footer_hits_for_test(hits);
     }
 
+    pub(crate) fn selected_text(&self, point: Option<ratatui::layout::Position>) -> Option<&str> {
+        if !self.view_stack.is_empty()
+            || self.shortcut_help_open()
+            || self.composer.history_search_active()
+        {
+            return None;
+        }
+        self.composer.selected_text(point)
+    }
+
+    pub(crate) fn clear_selection(&mut self) -> bool {
+        self.composer.clear_selection()
+    }
+
     /// The composer's own pointer keys, taken before the footer's: a click
     /// in the text or a wheel turn there.
     pub(crate) fn handle_textarea_mouse(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> bool {
-        if self.view_stack.last().is_some() || self.composer.popup_active() {
+        if !self.view_stack.is_empty()
+            || self.composer.history_search_active()
+            || self.shortcut_help_open()
+        {
             return false;
         }
         self.composer.handle_textarea_mouse(mouse)

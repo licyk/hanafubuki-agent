@@ -55,12 +55,19 @@ impl CopyStatus {
 /// The interface's clipboard, which keeps the native one it wrote open.
 #[derive(Default)]
 pub(crate) struct Clipboard {
+    #[cfg(test)]
+    pub(crate) captured: Option<Vec<String>>,
     #[cfg(target_os = "linux")]
     _lease: Option<arboard::Clipboard>,
 }
 
 impl Clipboard {
     pub(crate) fn copy(&mut self, text: &str) -> Result<CopyStatus, String> {
+        #[cfg(test)]
+        if let Some(captured) = &mut self.captured {
+            captured.push(text.to_owned());
+            return Ok(CopyStatus::Confirmed);
+        }
         copy_with(
             text,
             is_ssh_session(),

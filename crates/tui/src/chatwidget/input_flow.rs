@@ -24,6 +24,14 @@ const REVIEW_HOLDS_MESSAGES: &str = "Messages sent during /review wait for it to
      Press Ctrl-C now to cancel the review.";
 
 impl ChatWidget {
+    pub(crate) fn selected_text(&self, point: Option<ratatui::layout::Position>) -> Option<&str> {
+        self.bottom_pane.selected_text(point)
+    }
+
+    pub(crate) fn clear_selection(&mut self) -> bool {
+        self.bottom_pane.clear_selection()
+    }
+
     /// Enter: sends `message` to the session, created by it when there is
     /// none; with no Provider or model set up yet, the message goes back to
     /// the composer and the setup opens.

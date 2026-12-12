@@ -192,6 +192,11 @@ impl ChatComposer {
             self.input_keeping_elements(key);
             return;
         };
+        let kind = if self.textarea.selected().is_some() {
+            Edit::Separate
+        } else {
+            kind
+        };
         self.edit(kind, now, |composer| composer.input_keeping_elements(key));
     }
 }

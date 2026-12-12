@@ -57,6 +57,7 @@ mod history_navigation;
 mod history_search;
 mod mention_syntax;
 mod mentions;
+mod mouse;
 mod paste_input;
 mod popups;
 mod register;
@@ -91,9 +92,6 @@ mod submission;
 /// If the pasted content exceeds this number of characters, replace it with a
 /// placeholder in the UI.
 const LARGE_PASTE_CHAR_THRESHOLD: usize = 1000;
-
-/// The rows one wheel turn moves the cursor in the composer.
-const COMPOSER_WHEEL_ROWS: usize = 3;
 
 pub(crate) struct ChatComposer {
     prefix: Prefix,
@@ -396,6 +394,12 @@ impl ChatComposer {
             }
             return (InputResult::None, true);
         }
+        if key_event.code == KeyCode::Esc
+            && !self.history_search_active()
+            && self.textarea.clear_selection()
+        {
+            return (InputResult::None, true);
+        }
         if self.handle_edit_history_key(key_event) {
             return (InputResult::None, true);
         }
@@ -483,6 +487,9 @@ impl ChatComposer {
     fn input_keeping_elements(&mut self, input: KeyEvent) {
         if keymap::matches(Action::Yank, &input) {
             self.paste_register(1);
+            return;
+        }
+        if self.edit_selection(input) {
             return;
         }
         let elements_before = (!self.pending_pastes.is_empty() || !self.images.is_empty())
@@ -593,35 +600,6 @@ impl ChatComposer {
             .iter()
             .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))
             .map(|(_, item)| *item)
-    }
-
-    /// The composer's own pointer keys: a click puts the cursor where the
-    /// click is, a wheel turn moves it a row at a time. `true` when one was
-    /// taken.
-    pub(crate) fn handle_textarea_mouse(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> bool {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        let textarea = self.textarea_area.get();
-        match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left)
-                if textarea.contains((mouse.column, mouse.row).into()) =>
-            {
-                let scroll = self.textarea_state.borrow().scroll;
-                self.textarea
-                    .cursor_at(textarea, scroll, mouse.row, mouse.column);
-                true
-            }
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-                if textarea.contains((mouse.column, mouse.row).into()) =>
-            {
-                self.textarea
-                    .wheel(mouse.kind == MouseEventKind::ScrollUp, COMPOSER_WHEEL_ROWS);
-                true
-            }
-            _ => false,
-        }
     }
 
     /// Records `hits` as where the footer's counts are, for a test of what a

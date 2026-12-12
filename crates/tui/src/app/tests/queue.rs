@@ -860,3 +860,70 @@ fn a_queued_plan_with_arguments_starts_its_own_turn_before_the_next_input() {
     assert_eq!(h.server.requests().len(), 3);
     assert!(!h.app.chat_widget.has_pending_input());
 }
+
+#[test]
+fn selection_intercepts_ctrl_c_and_escape_while_the_agent_works() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Drag, Up},
+    };
+    let mut harness = Harness::owned(vec![
+        [HOLD.as_bytes(), &assistant_events("Still running.")].concat()
+    ]);
+    harness.app.clipboard.captured = Some(Vec::new());
+    harness.type_and_submit("Start.");
+    harness.pump_until("the first request", |h| h.server.requests().len() == 1);
+    harness.app.handle_paste("selected tail".into());
+    harness.app.draw(&mut harness.tui).unwrap();
+    for code in [KeyCode::Esc, KeyCode::Char('c'), KeyCode::Char('o')] {
+        let screen = harness.screen();
+        let (row, col) = screen
+            .lines()
+            .enumerate()
+            .find_map(|(y, line)| {
+                line.find("selected").map(|i| {
+                    (
+                        y as u16,
+                        unicode_width::UnicodeWidthStr::width(&line[..i]) as u16,
+                    )
+                })
+            })
+            .unwrap();
+        for (kind, column) in [
+            (Down(Left), col),
+            (Drag(Left), col + 8),
+            (Up(Left), col + 8),
+        ] {
+            assert!(harness.app.handle_event(
+                &mut harness.tui,
+                AppEvent::Mouse(MouseEvent {
+                    kind,
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE
+                })
+            ));
+        }
+        assert_eq!(
+            harness.app.chat_widget.selected_text(None),
+            Some("selected"),
+            "{screen}"
+        );
+        if code == KeyCode::Esc {
+            harness.key(code);
+        } else {
+            harness.key_with(code, KeyModifiers::CONTROL);
+        }
+        assert!(harness.app.chat_widget.selected_text(None).is_none());
+        assert_eq!(harness.app.chat_widget.composer_text(), "selected tail");
+        assert!(harness.app.chat_widget.is_task_running());
+    }
+    assert_eq!(
+        harness.app.clipboard.captured.as_deref().unwrap(),
+        ["selected", "selected"]
+    );
+    harness.server.hold.notify_one();
+    harness.pump_until_turn_ends();
+    assert!(harness.transcript().contains("Still running."));
+}

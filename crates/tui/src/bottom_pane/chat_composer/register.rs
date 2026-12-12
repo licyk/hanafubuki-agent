@@ -71,6 +71,7 @@ impl ChatComposer {
                 ));
             }
         }
+        self.replace_selection();
         let at_start = self.textarea.cursor() == 0;
         let text = &register.fragment.text;
         for _ in 0..count {

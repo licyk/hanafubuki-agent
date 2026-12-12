@@ -6,6 +6,7 @@
 
 mod keys;
 mod layout;
+mod mouse;
 mod register;
 pub(super) use register::Fragment;
 mod single_line;
@@ -38,6 +39,7 @@ pub(crate) struct TextArea {
     single_line: bool,
     /// Byte ranges shown reversed and bold: what a history search matched.
     highlights: Vec<Range<usize>>,
+    mouse: mouse::MouseState,
 }
 
 #[derive(Debug, Clone)]
@@ -49,7 +51,7 @@ struct WrapCache {
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct TextAreaState {
     /// Index into wrapped lines of the first visible line.
-    pub(crate) scroll: u16,
+    pub(crate) scroll: usize,
 }
 
 impl TextArea {
@@ -63,6 +65,7 @@ impl TextArea {
             kill_buffer: None,
             single_line: false,
             highlights: Vec::new(),
+            mouse: Default::default(),
         }
     }
 
@@ -75,6 +78,7 @@ impl TextArea {
     /// Composer submissions reset the draft but keep its local cut buffer.
     /// Other fields, including secret entry, reset both together.
     pub(crate) fn replace_draft(&mut self, text: &str) {
+        self.mouse = Default::default();
         self.text = text.to_string();
         self.elements.clear();
         self.cursor_pos = self.clamp_pos_to_char_boundary(self.cursor_pos.min(self.text.len()));
@@ -93,6 +97,7 @@ impl TextArea {
             text: self.text.clone(),
             cursor_pos: self.cursor_pos,
             elements: self.elements.clone(),
+            mouse: self.mouse.snapshot(),
             ..Self::new()
         }
     }
@@ -121,6 +126,7 @@ impl TextArea {
     }
 
     pub fn insert_str_at(&mut self, pos: usize, text: &str) {
+        self.mouse = Default::default();
         let text = &*self.filter_line_breaks(text);
         let pos = self.clamp_pos_for_insertion(pos);
         self.text.insert_str(pos, text);
@@ -138,6 +144,7 @@ impl TextArea {
     }
 
     fn replace_range_raw(&mut self, range: std::ops::Range<usize>, text: &str) {
+        self.mouse = Default::default();
         assert!(range.start <= range.end);
         let start = range.start.clamp(0, self.text.len());
         let end = range.end.clamp(0, self.text.len());
@@ -175,6 +182,7 @@ impl TextArea {
     }
 
     pub fn set_cursor(&mut self, pos: usize) {
+        self.mouse = Default::default();
         self.cursor_pos = pos.clamp(0, self.text.len());
         self.cursor_pos = self.clamp_pos_to_nearest_boundary(self.cursor_pos);
         self.preferred_col = None;

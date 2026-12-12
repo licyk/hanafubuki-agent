@@ -77,6 +77,7 @@ impl ChatComposer {
 
     pub(crate) fn insert_str(&mut self, text: &str) {
         self.direct_edit(|c| {
+            c.replace_selection();
             c.insert_visible(text);
             c.sync_popups();
         });

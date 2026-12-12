@@ -7,6 +7,27 @@ use ratatui::{backend::Backend, crossterm::event::MouseEvent};
 use std::io::{self, Write};
 
 impl App {
+    pub(super) fn copy_composer_selection(
+        &mut self,
+        point: Option<ratatui::layout::Position>,
+    ) -> bool {
+        let Some(text) = self.chat_widget.selected_text(point) else {
+            return false;
+        };
+        let copied = self.clipboard.copy(text);
+        let message = match copied {
+            Ok(status) => status.message(text.chars().count()),
+            Err(ref error) => format!("Copy failed: {error}"),
+        };
+        if copied == Ok(crate::clipboard::CopyStatus::Confirmed) {
+            self.chat_widget.clear_selection();
+        }
+        let now = std::time::Instant::now();
+        self.copy_notice = Some((message, now + super::owned::COPY_NOTICE));
+        self.schedule_frame(now);
+        true
+    }
+
     pub(super) fn handle_mouse<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
@@ -65,6 +86,12 @@ impl App {
         }
         if self.overlay.is_none()
             && (self.sidebar_mouse(tui, mouse) || self.handle_workspace_mouse(mouse))
+        {
+            return;
+        }
+        if self.overlay.is_none()
+            && mouse.kind == MouseEventKind::Down(MouseButton::Right)
+            && self.copy_composer_selection(Some((mouse.column, mouse.row).into()))
         {
             return;
         }

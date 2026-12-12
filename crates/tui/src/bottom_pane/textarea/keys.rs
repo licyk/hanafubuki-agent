@@ -17,6 +17,7 @@ use crate::keymap::{self, Action};
 
 impl TextArea {
     pub fn input(&mut self, event: KeyEvent) {
+        self.mouse = Default::default();
         let keymap = keymap::current();
         let pressed = |action| keymap.matches(action, &event);
         if pressed(Action::InsertNewline) {
