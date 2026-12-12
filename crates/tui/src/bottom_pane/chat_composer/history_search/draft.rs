@@ -7,6 +7,7 @@
 //! interrupted with messages waiting) goes into the draft put aside, so Esc
 //! never loses it; taking the match drops the draft, as in Codex.
 
+use super::super::paste_input::PasteTarget;
 use super::ChatComposer;
 use crate::bottom_pane::textarea::TextArea;
 use crate::user_message::UserMessage;
@@ -47,7 +48,7 @@ impl ChatComposer {
             if !composer.textarea.is_empty() {
                 composer.textarea.insert_str("\n\n");
             }
-            composer.insert_paste(drafts.to_owned(), false);
+            composer.insert_paste(drafts.to_owned(), PasteTarget::Literal);
             composer.sync_popups();
         });
     }

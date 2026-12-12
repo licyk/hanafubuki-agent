@@ -663,3 +663,70 @@ fn repeated_vim_puts_keep_images_and_pastes_independent() {
     assert_eq!(c.images.len(), 3);
     assert_eq!(c.pending_pastes.len(), 3);
 }
+
+fn start_clipboard(
+    c: &mut ChatComposer,
+    events: &Receiver<AppEvent>,
+) -> crate::clipboard::reading::Slot {
+    c.handle_key_event(ctrl('v'));
+    events
+        .try_iter()
+        .find_map(|event| match event {
+            AppEvent::ReadPaste(job) => Some(job.slot),
+            _ => None,
+        })
+        .expect("clipboard read")
+}
+
+#[test]
+fn delayed_clipboard_text_stays_in_its_draft_behind_history_search() {
+    use crate::clipboard::reading::Read;
+    for preview in [false, true] {
+        let (mut c, events) = new_composer();
+        c.set_text_content("older".into());
+        submit(&mut c);
+        c.set_text_content("draft ".into());
+        let slot = start_clipboard(&mut c, &events);
+        c.handle_key_event(ctrl('r'));
+        assert!(c.history_search_active());
+        if preview {
+            c.handle_paste("old".to_owned());
+            assert_eq!(c.textarea.text(), "older");
+        }
+        slot.finish(Ok(Read::Text("new".into())));
+        c.finish_paste();
+        c.handle_key_event(key(KeyCode::Esc));
+        assert!(!c.history_search_active());
+        assert_eq!(c.textarea.text(), "draft new");
+    }
+}
+
+#[test]
+fn escape_leaves_the_search_before_cancelling_the_drafts_pending_paste() {
+    let (mut c, events) = new_composer();
+    let slot = start_clipboard(&mut c, &events);
+    c.handle_key_event(ctrl('r'));
+    c.handle_key_event(key(KeyCode::Esc));
+    assert!(!c.history_search_active());
+    assert!(c.paste_pending());
+    assert!(slot.result().is_none());
+}
+
+#[test]
+fn delayed_text_cannot_overwrite_edits_made_in_replace_mode() {
+    use crate::clipboard::reading::Read;
+    let (mut c, events) = new_composer();
+    c.set_text_content("中文".into());
+    c.set_vim_enabled(true);
+    c.textarea.set_cursor(0);
+    c.handle_key_event(key(KeyCode::Esc));
+    let slot = start_clipboard(&mut c, &events);
+    for ch in "RX".chars() {
+        c.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(c.textarea.text(), "X文");
+    slot.finish(Ok(Read::Text("before ".into())));
+    c.finish_paste();
+    assert_eq!(c.textarea.text(), "before X文");
+    assert_eq!(c.textarea.cursor(), "before X".len());
+}

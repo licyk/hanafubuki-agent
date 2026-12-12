@@ -4,7 +4,8 @@
 //! Text entry before a session and its commands are available.
 
 use super::draft::SavedDraft;
-use super::{ChatComposer, InputKind, InputResult, TextArea, LARGE_PASTE_CHAR_THRESHOLD};
+use super::paste_input::{normalize_paste, PasteTarget};
+use super::{ChatComposer, InputKind, InputResult, TextArea};
 use crate::app_event::AppEventSender;
 use crate::keymap::{self, Action};
 use crate::user_message::UserMessage;
@@ -79,7 +80,7 @@ impl StartupDraft {
             return;
         }
         self.editor
-            .direct_edit(|c| c.insert_paste(normalize_paste(&text), true));
+            .direct_edit(|c| c.insert_paste(normalize_paste(&text), PasteTarget::Cursor));
         self.editor.paste_burst.clear_after_explicit_paste();
     }
 
@@ -196,30 +197,6 @@ impl StartupDraft {
             target.sync_popups();
         }
         message
-    }
-}
-
-pub(super) fn normalize_paste(pasted: &str) -> String {
-    pasted.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-impl ChatComposer {
-    pub(super) fn insert_paste(&mut self, pasted: String, interactive: bool) {
-        let char_count = pasted.chars().count();
-        if char_count > LARGE_PASTE_CHAR_THRESHOLD {
-            self.finish_insert();
-            let placeholder = self.next_large_paste_placeholder(char_count);
-            self.textarea.insert_element(&placeholder);
-            self.pending_pastes.push((placeholder, pasted));
-        } else if !interactive || char_count <= 1 || !self.paste_image_path(&pasted) {
-            if interactive && self.vim.enabled() && !self.vim.normal() {
-                self.vim_paste_text(&pasted);
-            } else if interactive {
-                self.insert_visible(&pasted);
-            } else {
-                self.textarea.insert_str(&pasted);
-            }
-        }
     }
 }
 

@@ -1,5 +1,6 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
+use super::paste_input::{normalize_paste, PasteTarget};
 use super::{ChatComposer, Prefix};
 use crate::{
     app_event::AppEvent,
@@ -97,9 +98,9 @@ impl ChatComposer {
                         }
                     });
                 }
-                Ok(Read::Text(text)) => {
-                    self.insert_at_target(pending.range, |c| c.insert_pasted_text(text.clone()))
-                }
+                Ok(Read::Text(text)) => self.insert_at_target(pending.range, |c| {
+                    c.insert_pasted_text(normalize_paste(text), PasteTarget::Reserved)
+                }),
                 Err(why) if announce => self.report_slash_error(why.clone()),
                 Err(_) => {}
             }

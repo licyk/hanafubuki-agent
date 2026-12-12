@@ -2,12 +2,46 @@
 
 use std::time::Instant;
 
-use super::{ChatComposer, InputKind, InputResult, Prefix};
+use super::{ChatComposer, InputKind, InputResult, Prefix, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::bottom_pane::paste_burst::{CharDecision, FlushResult};
 use crate::key_hint::has_ctrl_or_alt;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PasteTarget {
+    Cursor,
+    // A clipboard read reserves a range before later key presses can
+    // change the active query, selection or Vim replacement mode.
+    Reserved,
+    Literal,
+}
+
+pub(super) fn normalize_paste(pasted: &str) -> String {
+    pasted.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 impl ChatComposer {
+    pub(super) fn insert_paste(&mut self, pasted: String, target: PasteTarget) {
+        let char_count = pasted.chars().count();
+        if char_count > LARGE_PASTE_CHAR_THRESHOLD {
+            self.finish_insert();
+            let placeholder = self.next_large_paste_placeholder(char_count);
+            self.textarea.insert_element(&placeholder);
+            self.pending_pastes.push((placeholder, pasted));
+        } else if target == PasteTarget::Literal
+            || char_count <= 1
+            || !self.paste_image_path(&pasted)
+        {
+            if target == PasteTarget::Cursor && self.vim.enabled() && !self.vim.normal() {
+                self.vim_paste_text(&pasted);
+            } else if target != PasteTarget::Literal {
+                self.insert_visible(&pasted);
+            } else {
+                self.textarea.insert_str(&pasted);
+            }
+        }
+    }
+
     pub(crate) fn set_disable_paste_burst(&mut self, disabled: bool) {
         if disabled != self.disable_paste_burst {
             self.flush_pending_paste();
@@ -49,24 +83,27 @@ impl ChatComposer {
     }
 
     fn apply_paste(&mut self, pasted: String) {
+        let pasted = normalize_paste(&pasted);
+        if self.paste_into_history_search(&pasted) {
+            return;
+        }
         if let Some(input) = self.vim.search.input.as_mut() {
             input.insert_str(&pasted);
             self.update_vim_matches();
             return;
         }
-        self.direct_edit(|c| c.insert_pasted_text(pasted));
+        self.direct_edit(|c| c.insert_pasted_text(pasted, PasteTarget::Cursor));
     }
 
-    pub(super) fn insert_pasted_text(&mut self, pasted: String) {
+    pub(super) fn insert_pasted_text(&mut self, mut pasted: String, target: PasteTarget) {
         self.history.cancel_pending_navigation();
-        let mut pasted = super::startup::normalize_paste(&pasted);
-        if self.paste_into_history_search(&pasted) {
-            return;
+        if target == PasteTarget::Reserved {
+            self.finish_insert();
         }
         self.replace_selection();
         if self.prefix == Prefix::Inline {
             let text = crate::text_formatting::strip_terminal_controls(&pasted);
-            if self.vim.enabled() && !self.vim.normal() {
+            if target == PasteTarget::Cursor && self.vim.enabled() && !self.vim.normal() {
                 self.vim_paste_text(&text);
             } else {
                 self.textarea.insert_str(&text);
@@ -89,7 +126,7 @@ impl ChatComposer {
                 .unwrap_or(&pasted)
                 .replace('\n', "\n> ");
         }
-        self.insert_paste(pasted, true);
+        self.insert_paste(pasted, target);
         if quote {
             self.textarea.insert_str("\n\n");
         }

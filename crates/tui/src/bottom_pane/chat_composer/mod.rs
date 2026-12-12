@@ -410,10 +410,14 @@ impl ChatComposer {
             }
             return (InputResult::None, true);
         }
-        if key_event.code == KeyCode::Esc
-            && !self.history_search_active()
-            && self.textarea.clear_selection()
-        {
+        if self.history_search_active() {
+            let result = self.handle_history_search_key(key_event);
+            if !self.history_search_active() {
+                self.sync_popups();
+            }
+            return result;
+        }
+        if key_event.code == KeyCode::Esc && self.textarea.clear_selection() {
             return (InputResult::None, true);
         }
         if self.paste_pending()
@@ -445,7 +449,6 @@ impl ChatComposer {
             return (InputResult::None, true);
         }
         let completion = self.popup_active()
-            && !self.history_search_active()
             && (keymap::matches(Action::Queue, &key_event)
                 || keymap::matches(Action::Submit, &key_event)
                 || key_event.code == KeyCode::Char('/'));
