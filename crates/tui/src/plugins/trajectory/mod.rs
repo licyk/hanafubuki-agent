@@ -40,6 +40,7 @@ pub(crate) fn plugin() -> PluginDef {
     )
 }
 
+#[derive(Clone)]
 pub(crate) struct Client {
     pub(crate) session: AgentSessionId,
     pub(crate) backend: Arc<dyn crate::TuiBackend>,
@@ -49,6 +50,7 @@ pub(crate) struct Client {
 
 pub(crate) enum Event {
     Open(Arc<Choice>),
+    ControlLost(AgentSessionId),
     Page(Uuid, Result<Option<TrajectoryPage>, String>),
     Detail(Uuid, Result<Option<Box<detail::Reply>>, String>),
 }
@@ -180,8 +182,13 @@ impl View {
         match event {
             Event::Page(id, result) => self.page_received(id, result),
             Event::Detail(id, result) => self.detail_received(id, result),
-            Event::Open(_) => {}
+            Event::ControlLost(id) if self.client.session == id => self.done = true,
+            Event::Open(_) | Event::ControlLost(_) => {}
         }
+    }
+
+    pub(crate) fn reload(&mut self) {
+        *self = Self::new(self.client.clone(), self.choice.clone());
     }
 
     pub(crate) fn invalidate(&mut self) {

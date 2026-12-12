@@ -228,3 +228,23 @@ fn trajectory_plot_hover_drag_zoom_and_keys_leave_the_list_and_chat_in_control()
         assert!(h.app.overlay.is_none());
     });
 }
+
+#[test]
+fn trajectory_drops_the_detail_when_another_client_takes_the_session() {
+    Harness::owned(vec![assistant_events("finished here")]).with_trajectory(|h| {
+        h.type_and_submit("original turn");
+        h.pump_until_screen_shows("finished here");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        h.key(KeyCode::Enter);
+        h.pump_until_screen_shows("Overview");
+        let id = h.app.bridge.session_id().unwrap();
+        h.send(AppEvent::Trajectory(Box::new(
+            trajectory::Event::ControlLost(id),
+        )));
+        assert!(h.app.overlay.is_none() && h.app.paused_trajectory.is_none());
+        h.pump_until_screen_shows("Another client took control");
+        assert_eq!(h.server.requests().len(), 1);
+    });
+}

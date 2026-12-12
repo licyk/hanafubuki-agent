@@ -232,6 +232,15 @@ pub(super) fn forward(
                             ));
                         }
                     }
+                    RemoteEvent::ControlLost { session_id } => {
+                        if let Ok(peer) = session_id.parse() {
+                            journal.consumed.remove(&peer);
+                            journal.held.remove(&peer);
+                            send(AppEvent::Trajectory(Box::new(
+                                crate::plugins::trajectory::Event::ControlLost(ids.local_id(peer)),
+                            )));
+                        }
+                    }
                     RemoteEvent::ServerShutdown { reason } => {
                         journal = Journal::default();
                         send(AppEvent::AgentStatusChanged);

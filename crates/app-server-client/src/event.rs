@@ -14,6 +14,10 @@ pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteEvent {
     ExtensionsChanged,
+    /// Another connection took over this session.
+    ControlLost {
+        session_id: String,
+    },
     /// `session.event`: the Agent reported something in `session_id`. Every
     /// event of every session this connection drives is reported, so a
     /// subscriber that follows one filters by [`Self::session_id`].
@@ -61,6 +65,7 @@ impl RemoteEvent {
     pub fn session_id(&self) -> Option<&str> {
         match self {
             Self::SessionEvent { session_id, .. }
+            | Self::ControlLost { session_id }
             | Self::InputChanged { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
@@ -177,6 +182,12 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
         protocol::method::METHOD_BACKGROUND_CHANGED => {
             let parsed: protocol::SessionIdParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::BackgroundChanged {
+                session_id: parsed.session_id.to_string(),
+            })
+        }
+        protocol::method::METHOD_SESSION_CONTROL_LOST => {
+            let parsed: protocol::SessionIdParams = serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::ControlLost {
                 session_id: parsed.session_id.to_string(),
             })
         }

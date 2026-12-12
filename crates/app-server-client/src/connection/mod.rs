@@ -495,6 +495,11 @@ fn handle_frame(
                 shared.driven.lock().advance(session_id, sequence);
             }
         }
+        if let RemoteEvent::ControlLost { session_id } = &event {
+            if let Ok(id) = session_id.parse() {
+                shared.driven.lock().forget(id);
+            }
+        }
         let _ = shared.events.send(event);
     }
 }

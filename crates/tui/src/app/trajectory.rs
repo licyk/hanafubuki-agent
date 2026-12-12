@@ -23,7 +23,11 @@ impl App {
             }
             event => {
                 if let Some(view) = self.trajectory_mut() {
+                    let lost = matches!(event,Event::ControlLost(id) if view.client.session==id);
                     view.receive(event);
+                    if lost {
+                        self.chat_widget.add_info_message("Another client took control of this session. Resume it to inspect the trajectory again.".into());
+                    }
                     self.schedule_frame(Instant::now());
                 }
             }
@@ -43,10 +47,12 @@ impl App {
         };
         match event {
             AppEvent::Agent(event) => view.observe(event),
-            AppEvent::AgentStatusChanged
-            | AppEvent::ExtensionsChanged
-            | AppEvent::AgentReply(crate::agent_bridge::AgentReply::ReloadSession(_)) => {
-                view.invalidate()
+            AppEvent::AgentStatusChanged => view.invalidate(),
+            AppEvent::ExtensionsChanged => view.reload(),
+            AppEvent::AgentReply(crate::agent_bridge::AgentReply::ReloadSession(id))
+                if *id == view.client.session =>
+            {
+                view.reload()
             }
             _ => return,
         }
@@ -69,7 +75,7 @@ impl App {
         }
         if let TurnUpdate::SessionOpened(_) = update {
             if let Some(view) = self.trajectory_mut() {
-                view.invalidate();
+                view.reload();
             }
         }
     }

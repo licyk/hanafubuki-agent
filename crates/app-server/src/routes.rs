@@ -70,7 +70,7 @@ impl Routes {
         {
             return;
         }
-        routes.insert(
+        let previous = routes.insert(
             session_id,
             Route {
                 outbound,
@@ -79,6 +79,12 @@ impl Routes {
                 delivered: BTreeSet::new(),
             },
         );
+        if let Some(previous) = previous {
+            let _ = previous.outbound.send(Frame::notification(
+                hanafubuki_agent_app_server_protocol::method::METHOD_SESSION_CONTROL_LOST,
+                Some(serde_json::json!({"sessionId":session_id})),
+            ));
+        }
     }
 
     pub(crate) fn follow_child(&self, child: u64, root: u64) {

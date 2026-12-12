@@ -127,6 +127,7 @@ pub const METHOD_DAEMON_FORCE_SHUTDOWN: &str = "daemon/forceShutdown";
 // Server to client: notifications, which are not answered.
 pub const METHOD_SESSION_EVENT: &str = "session.event";
 pub const METHOD_SESSION_STATUS: &str = "session.status";
+pub const METHOD_SESSION_CONTROL_LOST: &str = "session.controlLost";
 pub const METHOD_SERVER_SHUTDOWN: &str = "server.shutdown";
 pub const METHOD_MENTION_SEARCH: &str = "fs/mentionSearch";
 pub const METHOD_EXTENSIONS_LIST: &str = "extensions/list";
@@ -145,6 +146,7 @@ pub const METHOD_QUESTION_ASK: &str = "question/ask";
 pub const NOTIFICATIONS: &[&str] = &[
     METHOD_SESSION_EVENT,
     METHOD_SESSION_STATUS,
+    METHOD_SESSION_CONTROL_LOST,
     METHOD_SERVER_SHUTDOWN,
     METHOD_FS_CHANGED,
     METHOD_MENTION_MATCHES,

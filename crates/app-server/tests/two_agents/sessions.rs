@@ -561,7 +561,20 @@ async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
         .request::<_, TrajectoryPage>(PAGE, &forged)
         .await
         .is_err());
+    first.drive(id);
+    let mut events = first.subscribe().unwrap();
     other.resume(id).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            if let RemoteEvent::ControlLost { session_id } = events.recv().await.unwrap() {
+                assert_eq!(session_id, id.to_string());
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!first.driven_session_ids().contains(&id));
     assert!(first
         .request::<_, TrajectoryPage>(PAGE, &query)
         .await
