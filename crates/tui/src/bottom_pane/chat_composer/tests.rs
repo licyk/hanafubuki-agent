@@ -221,12 +221,14 @@ fn question_mark_does_not_toggle_during_paste_burst() {
     );
 
     // Force an active paste burst so this test doesn't depend on tight timing.
+    let now = Instant::now();
     composer
         .paste_burst
-        .begin_with_retro_grabbed(String::new(), Instant::now());
+        .begin_with_retro_grabbed(String::new(), now);
 
     for ch in ['h', 'i', '?', 't', 'h', 'e', 'r', 'e'] {
-        let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        let _ =
+            composer.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
     }
     assert!(composer.is_in_paste_burst());
     assert_eq!(composer.textarea.text(), "");
@@ -322,15 +324,20 @@ fn non_ascii_burst_buffers_enter_and_flushes_multiline() {
         "Ask Codex to do anything".to_string(),
     );
 
+    let now = Instant::now();
     composer
         .paste_burst
-        .begin_with_retro_grabbed(String::new(), Instant::now());
+        .begin_with_retro_grabbed(String::new(), now);
 
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('你'), KeyModifiers::NONE));
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('好'), KeyModifiers::NONE));
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('你'), KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('好'), KeyModifiers::NONE), now);
+    let _ = composer.handle_key_event_at(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE), now);
 
     assert!(composer.textarea.text().is_empty());
     let _ = flush_after_paste_burst(&mut composer);
@@ -353,16 +360,19 @@ fn non_ascii_burst_preserves_ideographic_space_and_ascii() {
         "Ask Codex to do anything".to_string(),
     );
 
+    let now = Instant::now();
     composer
         .paste_burst
-        .begin_with_retro_grabbed(String::new(), Instant::now());
+        .begin_with_retro_grabbed(String::new(), now);
 
     for ch in ['你', '　', '好'] {
-        let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        let _ =
+            composer.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
     }
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let _ = composer.handle_key_event_at(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), now);
     for ch in ['h', 'i'] {
-        let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        let _ =
+            composer.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
     }
 
     assert!(composer.textarea.text().is_empty());
@@ -400,9 +410,10 @@ fn non_ascii_burst_buffers_large_multiline_mixed_ascii_and_unicode() {
     );
 
     // Force an active burst so the test doesn't depend on timing heuristics.
+    let now = Instant::now();
     composer
         .paste_burst
-        .begin_with_retro_grabbed(String::new(), Instant::now());
+        .begin_with_retro_grabbed(String::new(), now);
 
     for ch in LARGE_MIXED_PAYLOAD.chars() {
         let code = if ch == '\n' {
@@ -410,7 +421,7 @@ fn non_ascii_burst_buffers_large_multiline_mixed_ascii_and_unicode() {
         } else {
             KeyCode::Char(ch)
         };
-        let _ = composer.handle_key_event(KeyEvent::new(code, KeyModifiers::NONE));
+        let _ = composer.handle_key_event_at(KeyEvent::new(code, KeyModifiers::NONE), now);
     }
 
     assert!(composer.textarea.text().is_empty());
@@ -464,9 +475,6 @@ fn ascii_burst_treats_enter_as_newline() {
     assert_eq!(composer.textarea.text(), "hi\nthere");
 }
 
-/// Behavior: even if Enter suppression would normally be active for a burst, Enter should
-/// still dispatch a built-in slash command when the first line begins with `/`.
-
 #[test]
 fn non_char_key_flushes_active_burst_before_input() {
     use ratatui::crossterm::event::KeyCode;
@@ -482,16 +490,19 @@ fn non_char_key_flushes_active_burst_before_input() {
 
     // Force an active burst so we can deterministically buffer characters without relying on
     // timing.
+    let now = Instant::now();
     composer
         .paste_burst
-        .begin_with_retro_grabbed(String::new(), Instant::now());
+        .begin_with_retro_grabbed(String::new(), now);
 
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE), now);
     assert!(composer.textarea.text().is_empty());
     assert!(composer.is_in_paste_burst());
 
-    let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    let _ = composer.handle_key_event_at(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE), now);
     assert_eq!(composer.textarea.text(), "hi");
     assert_eq!(composer.textarea.cursor(), 1);
     assert!(!composer.is_in_paste_burst());
