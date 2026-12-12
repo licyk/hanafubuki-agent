@@ -317,6 +317,7 @@ impl super::Workspace {
             }
             updated.agents_grouping = preferences.agents_grouping;
             updated.composer_stars = preferences.composer_stars;
+            updated.vim_mode_default = preferences.vim_mode_default;
             updated.question_esc_back = preferences.question_esc_back;
             updated.right_click_paste = preferences.right_click_paste;
             updated.copy_on_select = preferences.copy_on_select;

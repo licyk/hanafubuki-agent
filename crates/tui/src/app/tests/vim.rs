@@ -36,3 +36,34 @@ fn vim_toggles_locally_and_insert_escape_does_not_interrupt_work() {
     assert!(h.app.chat_widget.is_task_running());
     h.key(KeyCode::Esc);
 }
+
+#[test]
+fn changing_vim_defaults_preserves_drafts_and_unrelated_refreshes_keep_local_toggles() {
+    let mut h = Harness::start(Vec::new());
+    let mut preferences = h.app.chat_widget.preferences().clone();
+    assert!(!h.app.chat_widget.vim_enabled());
+    h.app.chat_widget.set_composer_text("draft".to_owned());
+    preferences.vim_mode_default = true;
+    h.app.apply_preferences(preferences.clone());
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('0'));
+    h.key(KeyCode::Char('x'));
+    assert_eq!(h.app.chat_widget.composer_text(), "raft");
+    preferences.vim_mode_default = false;
+    h.app.apply_preferences(preferences.clone());
+    assert!(!h.app.chat_widget.vim_enabled());
+    assert_eq!(h.app.chat_widget.composer_text(), "raft");
+    preferences
+        .keymap
+        .entry("global".into())
+        .or_default()
+        .insert("toggle_vim_mode".into(), vec!["ctrl-q".into()]);
+    h.app.apply_preferences(preferences.clone());
+    h.key_with(KeyCode::Char('q'), KeyModifiers::CONTROL);
+    h.pump_until("the local toggle", |h| h.app.chat_widget.vim_enabled());
+    preferences.composer_stars = !preferences.composer_stars;
+    h.app.apply_preferences(preferences);
+    assert!(h.app.chat_widget.vim_enabled());
+    assert_eq!(h.app.chat_widget.composer_text(), "raft");
+    assert!(h.server.requests().is_empty());
+}

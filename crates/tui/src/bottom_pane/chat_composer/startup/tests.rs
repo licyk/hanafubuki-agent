@@ -190,3 +190,27 @@ fn a_startup_image_probe_must_finish_before_submission() {
     assert!(ready.editor.paste_pending());
     assert_eq!(ready.text().0, "/tmp/picture.png");
 }
+
+#[test]
+fn a_startup_vim_change_and_the_insert_prefix_survive_handoff() {
+    let mut draft = editor();
+    draft.configure_editing(false, true);
+    draft.paste("one two".into());
+    let now = Instant::now();
+    draft.key(key(KeyCode::Esc), true, now);
+    for ch in "0dw".chars() {
+        draft.key(key(KeyCode::Char(ch)), true, now);
+    }
+    let mut ready = editor();
+    ready.configure_editing(false, true);
+    assert!(draft.install(&mut ready.editor, true).is_none());
+    assert_eq!(ready.text().0, "two");
+    ready.editor.handle_key_event(key(KeyCode::Char('u')));
+    assert_eq!(ready.text().0, "one two");
+    let mut shell = editor();
+    shell.configure_editing(false, true);
+    shell.key(key(KeyCode::Char('!')), true, now);
+    shell.paste("echo safe".into());
+    shell.key(key(KeyCode::Enter), true, now);
+    assert!(!shell.waiting());
+}

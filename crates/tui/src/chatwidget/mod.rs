@@ -456,6 +456,9 @@ impl ChatWidget {
             preferences.collapse_turn_details,
             std::sync::atomic::Ordering::Relaxed,
         );
+        if preferences.vim_mode_default != self.preferences.vim_mode_default {
+            self.set_vim_enabled(preferences.vim_mode_default);
+        }
         self.bottom_pane.composer.composer_stars = preferences.composer_stars;
         self.bottom_pane
             .composer

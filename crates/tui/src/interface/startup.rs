@@ -21,6 +21,7 @@ pub(crate) enum Change {
         keys: crate::keymap::Keymap,
         can_submit: bool,
         disable_paste_burst: bool,
+        vim: bool,
     },
     Daemon(String, u32, u32, oneshot::Sender<Option<DaemonRestart>>),
     Directory(String, String, oneshot::Sender<AgentResumeCwd>),
@@ -123,6 +124,7 @@ impl TuiStartup {
                     keys: keymap,
                     can_submit: known && warnings.is_empty(),
                     disable_paste_burst: prefs.disable_paste_burst,
+                    vim: prefs.vim_mode_default,
                 });
                 key_warnings = warnings;
             })

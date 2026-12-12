@@ -15,6 +15,7 @@ use std::time::Instant;
 
 pub(crate) struct StartupDraft {
     editor: ChatComposer,
+    chords: keymap::ChordState,
     pending: Option<SavedDraft>,
 }
 
@@ -23,6 +24,7 @@ impl StartupDraft {
         Self {
             editor: ChatComposer::new(true, sender, false, "Type a message".into()),
             pending: None,
+            chords: Default::default(),
         }
     }
 
@@ -36,6 +38,11 @@ impl StartupDraft {
             )
         } else {
             "ctrl+c quit".to_string()
+        };
+        let hint = if let Some(mode) = self.editor.vim.label() {
+            format!("{mode} · {hint}")
+        } else {
+            hint
         };
         self.editor
             .set_navigation_footer(Some(vec![crate::key_hint::hint_line(&hint)]));
@@ -51,7 +58,8 @@ impl StartupDraft {
         }
     }
 
-    pub(crate) fn set_disable_paste_burst(&mut self, disabled: bool) {
+    pub(crate) fn configure_editing(&mut self, disabled: bool, vim: bool) {
+        self.editor.set_vim_enabled(vim);
         self.editor.set_disable_paste_burst(disabled);
     }
 
@@ -67,13 +75,28 @@ impl StartupDraft {
     }
 
     pub(crate) fn paste(&mut self, text: String) {
+        if self.editor.vim.search.input.is_some() {
+            self.editor.handle_paste(text);
+            return;
+        }
         self.editor
             .direct_edit(|c| c.insert_paste(normalize_paste(&text), true));
         self.editor.paste_burst.clear_after_explicit_paste();
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent, can_submit: bool, now: Instant) {
-        if keymap::ignore_key(&key)
+        if keymap::ignore_key(&key) {
+            return;
+        }
+        let key = match self
+            .chords
+            .feed(&keymap::current(), &key, self.editor.vim_contexts(), now)
+        {
+            keymap::ChordStep::Pass => key,
+            keymap::ChordStep::Complete(key) => key,
+            _ => return,
+        };
+        if self.editor.vim_key(key, now)
             || self.editor.handle_edit_history_key(key)
             || self.editor.handle_paste_image_key(&key)
         {
@@ -86,7 +109,8 @@ impl StartupDraft {
                 self.cancel();
             }
         } else if keymap::matches(Action::Submit, &key) {
-            if !self.editor.disable_paste_burst
+            if !self.editor.vim.enabled()
+                && !self.editor.disable_paste_burst
                 && key.code == KeyCode::Enter
                 && burst.newline_should_insert_instead_of_submit(now)
             {
@@ -98,13 +122,16 @@ impl StartupDraft {
                 && self.can_confirm()
                 && !self.editor.current_text_with_pending().trim().is_empty()
             {
+                self.editor.finish_insert();
+                self.editor.vim.reset();
                 self.pending = Some(self.editor.take_draft(TextArea::new()));
                 self.editor.edits = Default::default();
             }
         } else {
             // Echo immediately while keeping the normal composer's protection
             // against Enter in a paste without terminal paste delimiters.
-            if !self.editor.disable_paste_burst
+            if !self.editor.vim.enabled()
+                && !self.editor.disable_paste_burst
                 && matches!(key.code, KeyCode::Char(_))
                 && !key
                     .modifiers
@@ -160,6 +187,10 @@ impl StartupDraft {
             }
             let draft = self.editor.take_draft(TextArea::new());
             target.put_draft(draft);
+            target.register = self.editor.register;
+            if target.vim.enabled() && self.editor.vim.enabled() {
+                target.vim = self.editor.vim;
+            }
             target.edits = self.editor.edits;
             target.large_paste_counters = self.editor.large_paste_counters;
             target.paste_burst = self.editor.paste_burst;

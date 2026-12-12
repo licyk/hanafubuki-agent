@@ -30,6 +30,7 @@ fn missing_preferences_are_the_defaults() {
             group_tool_calls: false,
             collapse_turn_details: true,
             composer_stars: true,
+            vim_mode_default: false,
             question_esc_back: true,
             right_click_paste: Default::default(),
             copy_on_select: Default::default(),
@@ -89,6 +90,7 @@ fn each_key_decodes_on_its_own_and_unknown_keys_are_ignored() {
             group_tool_calls: true,
             collapse_turn_details: false,
             composer_stars: true,
+            vim_mode_default: false,
             question_esc_back: true,
             right_click_paste: Default::default(),
             copy_on_select: Default::default(),
@@ -410,4 +412,24 @@ fn optional_question_escape_is_enabled_by_default_and_independently_settable() {
         .unwrap();
     let resolved = config.tui_preferences().unwrap();
     assert!(!resolved.question_esc_back && resolved.disable_paste_burst);
+}
+
+#[test]
+fn the_vim_default_round_trips_in_the_terminal_settings_registry() {
+    let (_root, config) = config_with("[tui]\nvimModeDefault = 'bad'\ndisablePasteBurst = true\n");
+    let default = config.tui_preferences().unwrap();
+    assert!(!default.vim_mode_default && default.disable_paste_burst);
+    config.set_user_value("tui.vimModeDefault", "true").unwrap();
+    let prefs = config.tui_preferences().unwrap();
+    assert!(prefs.disable_paste_burst);
+    assert!(prefs.vim_mode_default);
+    config
+        .write_values(&crate::SettingsWrite {
+            changes: vec![crate::SettingChange {
+                key: "tui.vimModeDefault".into(),
+                op: crate::SettingWriteOp::Reset,
+            }],
+        })
+        .unwrap();
+    assert_eq!(config.tui_preferences().unwrap(), default);
 }

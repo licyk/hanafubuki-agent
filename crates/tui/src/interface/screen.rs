@@ -104,13 +104,14 @@ impl Screen {
                         keys,
                         can_submit,
                         disable_paste_burst,
+                        vim,
                     } => {
                         self.open(ui, Some(screen)).map_err(terminal_error)?;
                         keymap::install(keys);
                         self.draft
                             .as_mut()
                             .expect("startup draft")
-                            .set_disable_paste_burst(disable_paste_burst);
+                            .configure_editing(disable_paste_burst, vim);
                         self.allow_send &= can_submit;
                     }
                     Change::Daemon(version, protocol, pid, send) => {

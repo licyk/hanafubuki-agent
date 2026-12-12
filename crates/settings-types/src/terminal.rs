@@ -32,6 +32,8 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    /// Start composers in Vim Insert mode. The local /vim toggle is transient.
+    pub vim_mode_default: bool,
     pub question_esc_back: bool,
     pub right_click_paste: AgentRightClickPaste,
     pub copy_on_select: AgentCopyOnSelect,
@@ -134,6 +136,7 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            vim_mode_default: false,
             question_esc_back: true,
             right_click_paste: AgentRightClickPaste::Auto,
             copy_on_select: AgentCopyOnSelect::Auto,
