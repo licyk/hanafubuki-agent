@@ -169,6 +169,9 @@ struct TurnRecord {
     budget_ledger: AgentTurnBudgetLedger,
     no_progress: AgentNoProgressState,
     pending_steering: VecDeque<AgentSteeringInput>,
+    // Some from the request snapshot until the step settles. Outside this
+    // interval command results can go straight into conversation history.
+    shell_results: Option<Vec<ConversationItem>>,
     next_steering_sequence: u64,
     last_consumed_steering_sequence: Option<AgentSteeringSequence>,
     model_session: Arc<dyn ModelSession>,

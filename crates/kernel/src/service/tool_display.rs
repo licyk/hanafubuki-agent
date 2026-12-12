@@ -35,6 +35,28 @@ impl AgentService {
         call_id: &str,
         through_revision: Option<AgentRevision>,
     ) -> Result<Option<(bool, AgentToolCallDisplay)>, AgentError> {
+        if through_revision.is_none()
+            && source_session_id.is_none_or(|source| source == session_id)
+            && super::tool_execution::is_user_shell_call_id(call_id)
+        {
+            if let Ok(cell) = self.session(session_id) {
+                let record = cell.lock_after_persistence_blocking()?;
+                if let Some(display) = record
+                    .runtime
+                    .turn
+                    .as_ref()
+                    .filter(|turn| turn_id.is_none_or(|id| turn.id == id))
+                    .and_then(|turn| turn.shell_results.as_ref())
+                    .and_then(|items| {
+                        items
+                            .iter()
+                            .find_map(|item| user_shell_command_display(item, call_id))
+                    })
+                {
+                    return Ok(Some((false, display)));
+                }
+            }
+        }
         let mut output = None;
         let mut images = Vec::new();
         let mut request = AgentTranscriptPageRequest {

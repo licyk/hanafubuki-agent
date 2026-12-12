@@ -458,6 +458,8 @@ pub struct AgentTurnSnapshot {
     /// inserted into a model turn are identified by their activities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standalone_shell_call_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_shell_call_ids: Vec<String>,
     pub id: AgentTurnId,
     pub generation: AgentGeneration,
     pub phase: AgentTurnPhase,

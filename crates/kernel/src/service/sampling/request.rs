@@ -181,6 +181,7 @@ impl AgentService {
                     return Err(AgentError::StaleRevision);
                 }
                 turn.sampling_step = step;
+                turn.shell_results.get_or_insert_with(Vec::new);
                 turn.phase = AgentTurnPhase::Sampling;
             }
             let mut world_state = crate::model::effective_world_state(&record.conversation.history);

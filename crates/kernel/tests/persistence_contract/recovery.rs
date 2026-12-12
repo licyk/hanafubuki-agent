@@ -222,6 +222,11 @@ fn startup_aborts_unfinished_review_and_pairs_committed_tool_call_without_replay
                 },
                 "noProgress": hanafubuki_agent_kernel::AgentNoProgressState::default(),
                 "pendingSteering": [],
+                "pendingShellResults": [
+                    {"type":"unknown_projection"},
+                    {"type":"user_message","text":"not a command result"},
+                    {"type":"user_shell_command","callId":"user-shell-early","command":"echo recovered","output":"recovered"}
+                ],
                 "nextSteeringSequence": 1,
                 "lastConsumedSteeringSequence": null,
                 "modelSessionGeneration": 1,
@@ -345,7 +350,20 @@ fn startup_aborts_unfinished_review_and_pairs_committed_tool_call_without_replay
         )
     ));
     let turn_elapsed = u64::try_from(turn.updated_at - turn.created_at).unwrap();
+    assert!(turn.pending_shell_call_ids.is_empty());
     let recovered = store.load_latest_model_context(session_id).unwrap();
+    assert!(matches!(&recovered.last().unwrap().content,
+        ConversationItem::UserShellCommand { call_id, output, .. }
+            if call_id == "user-shell-early" && output == "recovered"
+    ));
+    assert_eq!(recovered.len(), 6);
+    assert!(store
+        .load_runtime_state(session_id)
+        .unwrap()
+        .turn
+        .unwrap()
+        .pending_shell_results
+        .is_empty());
     assert_eq!(
         recovered
             .iter()

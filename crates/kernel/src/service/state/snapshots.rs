@@ -6,6 +6,18 @@ use crate::model::{
 use crate::service::SessionRecord;
 use hanafubuki_agent_model_api::ModelImageInputCapability;
 
+fn shell_call_ids(items: &[crate::model::ConversationItem]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            crate::model::ConversationItem::UserShellCommand { call_id, .. } => {
+                Some(call_id.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 pub(in crate::service) fn snapshot(
     session_id: AgentSessionId,
     record: &SessionRecord,
@@ -58,6 +70,9 @@ pub(in crate::service) fn snapshot(
         task_plan: record.runtime.task_plan.clone(),
         pending_user_input: record.runtime.pending_user_input.clone(),
         turn: record.runtime.turn.as_ref().map(|turn| AgentTurnSnapshot {
+            pending_shell_call_ids: shell_call_ids(
+                turn.shell_results.as_deref().unwrap_or_default(),
+            ),
             standalone_shell_call_id: matches!(
                 turn.kind,
                 crate::service::TurnKind::UserShellCommand(_)
@@ -141,6 +156,7 @@ pub(in crate::service) fn persisted_runtime_snapshot(
         pending_user_input: runtime.pending_user_input,
         turn: runtime.turn.map(|turn| AgentTurnSnapshot {
             standalone_shell_call_id: None,
+            pending_shell_call_ids: shell_call_ids(&turn.pending_shell_results),
             id: turn.id,
             generation: turn.generation,
             phase: turn.phase,

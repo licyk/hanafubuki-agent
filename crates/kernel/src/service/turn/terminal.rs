@@ -275,8 +275,11 @@ impl AgentService {
             }
         }
         record.conversation.measurements.end_turn(transition.phase);
-        let synthetic_outputs =
+        let mut synthetic_outputs =
             interrupted_tool_outputs(&history_contents(&record.conversation.history))?;
+        if let Some(results) = exact_turn_mut(record, identity)?.shell_results.take() {
+            synthetic_outputs.extend(results);
+        }
         let history_event = if synthetic_outputs.is_empty() {
             None
         } else {

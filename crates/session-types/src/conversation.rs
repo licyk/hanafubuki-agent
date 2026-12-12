@@ -71,10 +71,30 @@ pub struct PersistedAgentTurn {
     pub budget_ledger: AgentTurnBudgetLedger,
     pub no_progress: AgentNoProgressState,
     pub pending_steering: Vec<AgentSteeringInput>,
+    /// Completed user commands awaiting the response to an in-flight request.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "read_shell_results"
+    )]
+    pub pending_shell_results: Vec<ConversationItem>,
     pub next_steering_sequence: u64,
     pub last_consumed_steering_sequence: Option<AgentSteeringSequence>,
     pub model_session_generation: crate::AgentModelSessionGeneration,
     pub permission_mode: hanafubuki_agent_approval::AgentPermissionMode,
+}
+
+fn read_shell_results<'de, D: serde::Deserializer<'de>>(
+    source: D,
+) -> Result<Vec<ConversationItem>, D::Error> {
+    let serde_json::Value::Array(items) = serde_json::Value::deserialize(source)? else {
+        return Ok(Vec::new());
+    };
+    Ok(items
+        .into_iter()
+        .filter_map(|value| serde_json::from_value(value).ok())
+        .filter(|item| matches!(item, ConversationItem::UserShellCommand { .. }))
+        .collect())
 }
 
 impl PersistedAgentTurn {

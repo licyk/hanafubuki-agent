@@ -73,6 +73,7 @@ impl AgentService {
         let turn = runtime.turn.map(|turn| TurnRecord {
             shell_commands: Default::default(),
             shell_operations: Default::default(),
+            shell_results: Some(turn.pending_shell_results).filter(|items| !items.is_empty()),
             kind: TurnKind::Regular,
             id: turn.id,
             generation: turn.generation,

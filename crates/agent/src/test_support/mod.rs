@@ -41,3 +41,10 @@ pub use hanafubuki_agent_mcp::{McpApprovalPolicy, McpExposurePolicy};
 
 pub use hanafubuki_agent_foundation::oauth_callback::BrowserCallback;
 pub use hanafubuki_agent_mcp::test_support::oauth::{oauth_config, start_oauth_fixture};
+
+pub fn waiting_for_user_commands(
+    service: &crate::AgentApplicationService,
+    id: crate::AgentSessionId,
+) -> bool {
+    hanafubuki_agent_kernel::test_support::waiting_for_user_commands(&service.core, id)
+}

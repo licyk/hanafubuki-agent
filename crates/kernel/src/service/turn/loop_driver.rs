@@ -44,6 +44,8 @@ impl AgentService {
                     return Err(AgentError::ContextWindowExceededAfterCompaction { message });
                 }
                 Err(error @ AgentError::ProviderContextWindowExceeded { .. }) => {
+                    self.settle_shell_results(identity, true, event_sink)
+                        .await?;
                     if self
                         .compact_after_provider_context_error(
                             identity,
@@ -98,6 +100,13 @@ impl AgentService {
                 reasons.insert(AgentFollowUpReason::BackgroundEvents);
             }
 
+            if self
+                .settle_shell_results(identity, needs_follow_up, event_sink)
+                .await?
+            {
+                needs_follow_up = true;
+                reasons.insert(AgentFollowUpReason::PendingUserInput);
+            }
             if needs_follow_up {
                 let digest =
                     sampling_progress_digest(&assistant_messages, &progress_tool_calls, &reasons);
@@ -136,6 +145,16 @@ impl AgentService {
                     event_sink,
                 )
                 .await?;
+            let inserted = self
+                .settle_shell_results(identity, true, event_sink)
+                .await?;
+            if continuation_items.is_empty() && inserted {
+                reasons.insert(AgentFollowUpReason::PendingUserInput);
+                let digest =
+                    sampling_progress_digest(&assistant_messages, &progress_tool_calls, &reasons);
+                self.observe_follow_up_progress(identity, digest).await?;
+                continue;
+            }
             if continuation_items.is_empty() {
                 return Ok((final_answer_message_id, final_answer));
             }

@@ -81,3 +81,8 @@ pub fn measurements(
     }
     measurements
 }
+
+/// The model loop has settled and the turn is waiting for admitted commands.
+pub fn waiting_for_user_commands(service: &crate::AgentService, id: crate::AgentSessionId) -> bool {
+    service.waiting_for_user_commands(id).unwrap()
+}

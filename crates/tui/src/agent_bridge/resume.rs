@@ -63,6 +63,28 @@ pub(super) async fn present(
         )
     });
     super::replay::restore_latest_completion(&mut page.items, &runtime);
+    if let Some(turn) = &runtime.turn {
+        let owner = (session_id.value(), turn.id.value());
+        for call_id in &turn.pending_shell_call_ids {
+            if page.items.iter().any(|item| {
+                matches!(item,
+                super::ReplayedItem::UserShellCommand { call_id: id, turn: Some(origin), .. }
+                    if id == call_id && *origin == owner)
+            }) {
+                continue;
+            }
+            if let Some(display) = backend
+                .tool_display(session_id, Some(turn.id), call_id.clone())
+                .await?
+            {
+                page.items.push(super::ReplayedItem::UserShellCommand {
+                    turn: Some(owner),
+                    call_id: call_id.clone(),
+                    display,
+                });
+            }
+        }
+    }
     let commands = RunningCommands::from_snapshot(&runtime, &page.items);
     let session = OpenedSession {
         replay: super::replay::Replay::at(

@@ -126,6 +126,9 @@ fn interrupt_turn(record: &mut SessionRecord) -> Result<bool, AgentError> {
         .as_mut()
         .expect("active turn was checked");
     let recovered_steering = std::mem::take(&mut turn.pending_steering);
+    if let Some(results) = turn.shell_results.take() {
+        append_history(record, &results);
+    }
     let steering_items = steering_history_items(record, &recovered_steering);
     append_history(record, &steering_items);
     let turn = record

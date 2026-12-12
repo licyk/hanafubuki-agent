@@ -263,6 +263,7 @@ fn idle_session(
         budget_ledger: Default::default(),
         no_progress: Default::default(),
         pending_steering: Vec::new(),
+        pending_shell_results: Vec::new(),
         next_steering_sequence: 0,
         last_consumed_steering_sequence: None,
         model_session_generation: hanafubuki_agent_kernel::AgentModelSessionGeneration::new(0),

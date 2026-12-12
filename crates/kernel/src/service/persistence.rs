@@ -475,6 +475,7 @@ pub(super) fn conversation_commit(
                 budget_ledger: turn.budget_ledger,
                 no_progress: turn.no_progress,
                 pending_steering: turn.pending_steering.iter().cloned().collect(),
+                pending_shell_results: turn.shell_results.clone().unwrap_or_default(),
                 next_steering_sequence: turn.next_steering_sequence,
                 last_consumed_steering_sequence: turn.last_consumed_steering_sequence,
                 model_session_generation: turn.model_session_generation,

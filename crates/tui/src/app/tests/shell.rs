@@ -90,6 +90,7 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
                 [HOLD.as_bytes(), &assistant_events("Slow answer.")].concat(),
                 Duration::ZERO,
             ),
+            (assistant_events("Read injected result."), Duration::ZERO),
             (assistant_events("Both commands recorded."), Duration::ZERO),
         ],
         true,
@@ -122,12 +123,19 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
     harness.pump_until_screen_shows("You ran echo queued-marker");
     harness.pump_until_turn_ends();
     assert!(has_output_row(&harness.transcript(), "queued-marker"));
-    assert_eq!(harness.request_bodies().len(), 1);
+    let delivered = harness.request_bodies();
+    assert_eq!(delivered.len(), 2);
+    assert!(
+        delivered[1].find("Slow answer.").unwrap()
+            < delivered[1].find("<user_shell_command>").unwrap()
+    );
+    assert!(delivered[1].contains("echo immediate-marker"));
+    assert!(!delivered[1].contains("echo queued-marker"));
     harness.type_and_submit("What ran?");
     harness.pump_until_screen_shows("Both commands recorded.");
     let bodies = harness.request_bodies();
-    assert!(bodies[1].contains("echo immediate-marker"));
-    assert!(bodies[1].contains("echo queued-marker"));
+    assert_eq!(bodies[2].matches("<user_shell_command>").count(), 2);
+    assert!(bodies[2].contains("echo queued-marker"));
 }
 
 #[test]
@@ -234,7 +242,8 @@ fn reopening_an_independent_command_reuses_the_live_row_and_waits_to_send() {
 #[test]
 fn two_identical_insertions_survive_reopening_and_finish_separately() {
     let mut h = Harness::owned(vec![
-        [HOLD.as_bytes(), &assistant_events("Held response.")].concat()
+        [HOLD.as_bytes(), &assistant_events("Held response.")].concat(),
+        assistant_events("Received both results."),
     ]);
     h.type_and_submit("Stay here");
     h.pump_until("the held sampling request", |h| {
@@ -262,7 +271,109 @@ fn two_identical_insertions_survive_reopening_and_finish_separately() {
         h.screen().matches("You ran echo gated").count() == 2
     });
     assert!(!h.screen().contains("Running echo gated"));
+    let opened = h.app.bridge.open(id).unwrap();
+    assert!(opened.commands.calls.is_empty());
+    let update = h
+        .app
+        .bridge
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .unwrap();
+    h.app.show_update(update);
+    h.pump_until("both committed results after reconnect", |h| {
+        h.screen().matches("You ran echo gated").count() == 2
+    });
+    h.server.hold.notify_one();
+    h.pump_until_screen_shows("Received both results.");
+    h.pump_until_turn_ends();
+    let bodies = h.request_bodies();
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(bodies[1].matches("<user_shell_command>").count(), 2);
+    assert_eq!(h.transcript().matches("You ran echo gated").count(), 2);
+}
+
+#[test]
+fn a_late_result_after_the_answer_only_reaches_the_next_turn() {
+    let mut h = Harness::owned(vec![
+        [HOLD.as_bytes(), &assistant_events("Already done.")].concat(),
+        assistant_events("Saw late result."),
+    ]);
+    h.type_and_submit("Run the model");
+    h.pump_until("waiting model", |h| !h.server.requests().is_empty());
+    h.type_and_submit(gated_command());
+    h.pump_until_screen_shows("Running echo gated");
+    h.server.hold.notify_one();
+    h.pump_until_screen_shows("Already done.");
+    h.pump_until("the turn to close command admission", |h| {
+        hanafubuki_agent::test_support::waiting_for_user_commands(
+            &h.runtime.slot().agent().unwrap(),
+            h.app.bridge.session_id().unwrap(),
+        )
+    });
+    release_commands(&h);
+    h.pump_until_turn_ends();
+    assert_eq!(h.request_bodies().len(), 1);
+    h.type_and_submit("Check again");
+    h.pump_until_screen_shows("Saw late result.");
+    assert_eq!(
+        h.request_bodies()[1]
+            .matches("<user_shell_command>")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_cancelled_request_keeps_the_finished_command_without_sampling_again() {
+    let mut h = Harness::owned(vec![
+        [HOLD.as_bytes(), &assistant_events("Never sampled.")].concat()
+    ]);
+    h.type_and_submit("Wait");
+    h.pump_until("waiting model", |h| !h.server.requests().is_empty());
+    h.type_and_submit("!echo before-cancel");
+    h.pump_until_screen_shows("You ran echo before-cancel");
     h.key(KeyCode::Esc);
     h.pump_until_turn_ends();
     assert_eq!(h.request_bodies().len(), 1);
+    let opened = h
+        .app
+        .bridge
+        .open(h.app.bridge.session_id().unwrap())
+        .unwrap();
+    assert_eq!(
+        opened
+            .transcript
+            .iter()
+            .filter(|item| matches!(
+                item,
+                crate::agent_bridge::ReplayedItem::UserShellCommand { .. }
+            ))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_nonzero_insertion_uses_the_models_tool_follow_up() {
+    let mut h = Harness::owned(vec![
+        [HOLD.as_bytes(), &super::command_call("echo from-model")].concat(),
+        assistant_events("Both calls settled."),
+    ]);
+    h.type_and_submit("Check the command.");
+    h.pump_until("waiting model", |h| !h.server.requests().is_empty());
+    h.type_and_submit("!echo failing-insertion; exit 3");
+    h.pump_until_screen_shows("You ran echo failing-insertion");
+    h.server.hold.notify_one();
+    h.pump_until_screen_shows("Yes, proceed");
+    h.key(KeyCode::Char('y'));
+    h.pump_until_screen_shows("Both calls settled.");
+    h.pump_until_turn_ends();
+    let bodies = h.request_bodies();
+    assert_eq!(bodies.len(), 2);
+    let follow_up = &bodies[1];
+    assert_eq!(follow_up.matches("<user_shell_command>").count(), 1);
+    assert!(
+        follow_up.find("function_call_output").unwrap()
+            < follow_up.find("<user_shell_command>").unwrap()
+    );
+    assert!(follow_up.contains("failing-insertion; exit 3"));
 }

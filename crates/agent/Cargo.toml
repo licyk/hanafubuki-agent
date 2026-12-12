@@ -10,7 +10,7 @@ readme = "../../README.md"
 
 [features]
 # Fixtures for a host's integration tests (`test_support`).
-test-support = ["dep:axum", "dep:rmcp", "hanafubuki-agent-mcp/test-support"]
+test-support = ["dep:axum", "dep:rmcp", "hanafubuki-agent-mcp/test-support", "hanafubuki-agent-kernel/test-support"]
 
 [dependencies]
 hanafubuki-agent-client-types.workspace = true

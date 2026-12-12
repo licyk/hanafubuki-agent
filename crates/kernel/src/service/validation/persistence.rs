@@ -5,15 +5,22 @@ pub(in crate::service) fn validate_history_append(
     items: &[ConversationItem],
     limits: AgentHardLimits,
 ) -> Result<(), AgentError> {
+    let pending = record
+        .runtime
+        .turn
+        .as_ref()
+        .and_then(|t| t.shell_results.as_deref())
+        .unwrap_or_default();
     let item_count = record
         .conversation
         .history
         .len()
+        .saturating_add(pending.len())
         .saturating_add(items.len());
     if let Some(limit) = limits.maximum_history_items {
         enforce_size("history items", item_count, limit)?;
     }
-    let appended_bytes = items.iter().fold(0usize, |total, item| {
+    let appended_bytes = items.iter().chain(pending).fold(0usize, |total, item| {
         total.saturating_add(item.retained_bytes())
     });
     let history_bytes = record

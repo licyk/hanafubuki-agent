@@ -12,6 +12,7 @@ mod rejection;
 mod scheduler;
 mod search;
 mod shell_patch;
+mod shell_results;
 mod skills;
 mod user_shell;
 

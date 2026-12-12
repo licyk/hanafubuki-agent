@@ -6,9 +6,9 @@
 //! application stops) until the command's end writes what it did into it,
 //! as a permission review's item is completed in place. The model reads it
 //! from the next request on. During an active turn a completed command is
-//! appended to that turn instead.
+//! appended after the current sampling step for the model to read.
 //!
-//! No model is sampled. The model made no call, so neither a
+//! The model made no call, so neither a
 //! `ToolCall`/`ToolOutput` pair nor the tool-lifecycle hooks of a model's
 //! call are part of it; its events are a call's (`tool_started`, its
 //! execution progress, `tool_execution_finished`, `tool_completed`), so an
@@ -157,21 +157,17 @@ impl AgentService {
             truncation.is_some(),
             started.elapsed(),
         );
+        let finished = AgentEventKind::ToolExecutionFinished {
+            call_id: call.call_id.clone(),
+            is_error,
+        };
         if auxiliary {
-            self.commit_history(identity, &[item], event_sink).await?;
+            self.finish_inserted_shell(identity, item, finished, event_sink)
+                .await?;
         } else {
             self.complete_user_shell_command(identity, item).await?;
+            self.emit(identity, finished, event_sink).await?;
         }
-        // A snapshot without the running activity must already have the result.
-        self.emit(
-            identity,
-            AgentEventKind::ToolExecutionFinished {
-                call_id: call.call_id.clone(),
-                is_error,
-            },
-            event_sink,
-        )
-        .await?;
         self.emit(
             identity,
             AgentEventKind::ToolCompleted {

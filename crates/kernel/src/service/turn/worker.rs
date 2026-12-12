@@ -215,3 +215,17 @@ impl AgentService {
             .is_ok()
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+impl AgentService {
+    pub(crate) fn waiting_for_user_commands(
+        &self,
+        id: crate::AgentSessionId,
+    ) -> Result<bool, AgentError> {
+        let cell = self.session(id)?;
+        let record = cell.lock_after_persistence_blocking()?;
+        Ok(record.runtime.turn.as_ref().is_some_and(|turn| {
+            !turn.phase.is_terminal() && turn.shell_commands.try_read().is_err()
+        }))
+    }
+}
