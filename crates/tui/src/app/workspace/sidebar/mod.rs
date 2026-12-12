@@ -175,6 +175,7 @@ impl Sidebar {
             ..layout.screen
         };
         if let Some(close) = self.close.as_mut() {
+            Clear.render(pane, buf);
             close.buttons = close.paint(pane, buf);
             return None;
         }
@@ -259,49 +260,14 @@ impl Sidebar {
 
 impl ConfirmClose {
     fn paint(&self, area: Rect, buf: &mut Buffer) -> [Rect; 2] {
-        Clear.render(area, buf);
-        if area.width < 3 || area.height < 3 {
-            return Default::default();
-        }
-        let body = area.inner(ratatui::layout::Margin::new(1, 0));
-        let lines = textwrap::wrap(&self.message, usize::from(body.width));
-        let offset = lines.len() + 2;
-        let accept = if self.archive { " Archive " } else { " Close " };
-        if body.width < 10 + accept.len() as u16 || offset >= usize::from(area.height) {
-            Line::from("Resize to review · Esc to cancel").render(body, buf);
-            return Default::default();
-        }
-        for (line, row) in lines.into_iter().zip(body.rows().skip(1)) {
-            Line::from(line).render(row, buf);
-        }
-        let y = area.y + offset as u16;
-        let buttons = [
-            Rect::new(body.x, y, 8, 1),
-            Rect::new(body.x + 10, y, accept.len() as u16, 1),
-        ];
-        for (index, (label, button)) in [" Cancel ", accept].into_iter().zip(buttons).enumerate() {
-            let line = Line::from(label);
-            if self.confirm == (index == 1) {
-                line.style(crate::style::selection_style())
-            } else {
-                line
-            }
-            .render(button, buf);
-        }
-        if let Some(footer) = body.rows().nth(offset + 2) {
-            use crate::footer_hint::{shortcut, HintLine};
-            HintLine::new(
-                [
-                    shortcut("←/→", "choose"),
-                    shortcut("Enter", "confirm"),
-                    shortcut("Esc", "cancel"),
-                ],
-                footer.width,
-            )
-            .line
-            .render(footer, buf);
-        }
-        buttons
+        crate::confirmation::paint(
+            area,
+            buf,
+            &self.message,
+            "",
+            ["Cancel", if self.archive { "Archive" } else { "Close" }],
+            self.confirm,
+        )
     }
 }
 

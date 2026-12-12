@@ -28,7 +28,7 @@ impl AppServer {
         let params: SideCloseParams = decode(params)?;
         let id = self.known(params.session_id)?;
         let agent = self.agent.clone();
-        self.spawn_work(request, async move {
+        self.spawn_cleanup(request, async move {
             let result: Result<(), hanafubuki_agent::AgentError> = async {
                 agent.close_side_conversation(id).await?;
                 if params.archive {

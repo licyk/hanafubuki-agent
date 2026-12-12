@@ -1,7 +1,7 @@
 //! The pointer, as the settings center takes it (Codex's center has none):
 //! the wheel moves the selection, a click on a tab shows that filter, a
 //! click on a session or on a child in the details pane selects it, and a
-//! click on the one selected opens it. A search, a rename, a confirmation
+//! click on the one selected opens it. A search, a rename
 //! leave it be; in shortcut help the wheel scrolls the help text.
 
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
@@ -14,6 +14,23 @@ const WHEEL_ROWS: usize = 3;
 
 impl AgentsCenter {
     pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> Option<CenterAction> {
+        if let Mode::Confirm(confirm) = &mut self.mode {
+            use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+            match mouse.kind {
+                MouseEventKind::ScrollUp => confirm.accept = false,
+                MouseEventKind::ScrollDown => confirm.accept = true,
+                MouseEventKind::Down(MouseButton::Left) => {
+                    let index =
+                        self.layout.confirmation.iter().position(|rect| {
+                            rect.contains(Position::new(mouse.column, mouse.row))
+                        })?;
+                    confirm.accept = index == 1;
+                    return self.confirm_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                }
+                _ => {}
+            }
+            return None;
+        }
         if self.mode == Mode::Help {
             match mouse.kind {
                 MouseEventKind::ScrollUp => {

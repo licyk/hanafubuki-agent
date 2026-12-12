@@ -176,7 +176,11 @@ impl Tasks {
                             selected_start = lines.len();
                         }
                         let t = &terminal.terminal;
-                        let state = format!("{:?}", t.status).to_lowercase();
+                        let state = if t.cleanup_required {
+                            "cleanup required".to_string()
+                        } else {
+                            format!("{:?}", t.status).to_lowercase()
+                        };
                         let marker = if self.selected == index { "›" } else { " " };
                         let owner = terminal
                             .owner_title
@@ -238,12 +242,21 @@ impl Tasks {
             .scroll((self.detail_scroll, 0))
             .block(Block::default().borders(Borders::LEFT).title(" Details "))
             .render(body[1], buffer);
-        self.render_actions(areas[7], buffer, hints);
-        self.render_confirmation(area, buffer);
+        if self.confirmation.is_some() {
+            self.render_confirmation(area, buffer);
+        } else {
+            self.render_actions(areas[7], buffer, hints);
+        }
     }
 
     fn render_actions(&self, area: Rect, buffer: &mut Buffer, hints: Vec<HintLine>) {
-        Paragraph::new(self.error.clone().unwrap_or_else(|| self.wake_line())).render(area, buffer);
+        Paragraph::new(
+            self.action_error
+                .clone()
+                .or_else(|| self.error.clone())
+                .unwrap_or_else(|| self.wake_line()),
+        )
+        .render(area, buffer);
         let mut actions = ACTIONS.iter();
         for (y, hint) in (area.y.saturating_add(1)..area.bottom()).zip(hints) {
             hint.line
@@ -261,43 +274,22 @@ impl Tasks {
 
     fn render_confirmation(&self, area: Rect, buffer: &mut Buffer) {
         if let Some(confirm) = &self.confirmation {
-            let width = area.width.min(72);
-            let height = area.height.min(7);
-            let modal = Rect::new(
-                area.x + (area.width - width) / 2,
-                area.y + (area.height - height) / 2,
-                width,
-                height,
+            let buttons = crate::confirmation::paint(
+                area,
+                buffer,
+                &confirm.question,
+                "",
+                ["No, keep running", "Yes, close"],
+                confirm.accepted,
             );
-            Clear.render(modal, buffer);
-            let block = Block::bordered().title(" Confirm ");
-            let inner = block.inner(modal);
-            block.render(modal, buffer);
-            let [question, choices, help] = Layout::vertical([
-                Constraint::Min(1),
-                Constraint::Length(1),
-                Constraint::Length(1),
-            ])
-            .areas(inner);
-            Paragraph::new(confirm.question.as_str())
-                .wrap(Wrap { trim: false })
-                .render(question, buffer);
-            self.hits.borrow_mut().clear();
-            let [no, yes] =
-                Layout::horizontal([Constraint::Max(21), Constraint::Min(0)]).areas(choices);
-            for (rect, label, active, key) in [
-                (no, "No, keep running", !confirm.accepted, 'n'),
-                (yes, "Yes, close", confirm.accepted, 'y'),
-            ] {
-                let marker = if active { "› " } else { "  " };
-                Paragraph::new(format!("{marker}{label}")).render(rect, buffer);
-                self.hits.borrow_mut().push((
-                    rect,
-                    super::Target::Key(ratatui::crossterm::event::KeyCode::Char(key)),
-                ));
-            }
-            crate::key_hint::hint_line("tab choose · enter confirm · esc cancel")
-                .render(help, buffer);
+            let mut hits = self.hits.borrow_mut();
+            hits.clear();
+            hits.extend(
+                buttons
+                    .into_iter()
+                    .zip(['n', 'y'])
+                    .map(|(rect, key)| (rect, Target::Key(KeyCode::Char(key)))),
+            );
         }
     }
 

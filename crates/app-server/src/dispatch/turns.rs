@@ -80,6 +80,24 @@ impl AppServer {
                     .ok_or_else(|| RpcError::internal("the server is draining"))
             })
             .transpose()?;
+        self.spawn_admitted(id, admission, work)
+    }
+
+    pub(super) fn spawn_cleanup(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        work: impl std::future::Future<Output = Result<Value, RpcError>> + Send + 'static,
+    ) -> Result<(), RpcError> {
+        let admission = self.shutdown.as_ref().map(|stop| stop.admit_cleanup());
+        self.spawn_admitted(id, admission, work)
+    }
+
+    fn spawn_admitted(
+        &self,
+        id: hanafubuki_agent_app_server_protocol::RequestId,
+        admission: Option<crate::shutdown::Admission>,
+        work: impl std::future::Future<Output = Result<Value, RpcError>> + Send + 'static,
+    ) -> Result<(), RpcError> {
         let outbound = self
             .outbound
             .clone()

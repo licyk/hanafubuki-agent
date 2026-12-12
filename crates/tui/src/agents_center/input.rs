@@ -292,7 +292,7 @@ impl AgentsCenter {
         None
     }
 
-    fn confirm_key(&mut self, key: KeyEvent) -> Option<CenterAction> {
+    pub(super) fn confirm_key(&mut self, key: KeyEvent) -> Option<CenterAction> {
         let Mode::Confirm(confirm) = &mut self.mode else {
             return None;
         };

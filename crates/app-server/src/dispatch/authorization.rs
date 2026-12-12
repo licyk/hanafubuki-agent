@@ -5,6 +5,7 @@ pub(super) fn requires_management(name: &str) -> bool {
     matches!(
         name,
         METHOD_SHUTDOWN
+            | METHOD_DAEMON_FORCE_SHUTDOWN
             | METHOD_EXTENSIONS_INVOKE
             | METHOD_EXTENSIONS_LIST
             | METHOD_SETTINGS_SECRET

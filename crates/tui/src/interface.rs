@@ -26,7 +26,11 @@ use crate::tui::{self, FrameRequester, InputReader, RestoreOnDrop, Tui};
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
 
-pub(crate) type RestartLocalDaemon = Arc<dyn Fn(u32) -> Result<(), String> + Send + Sync>;
+#[derive(Clone)]
+pub(crate) struct RestartLocalDaemon {
+    pub(crate) run: Arc<dyn Fn(u32, crate::DaemonRestart) -> Result<(), String> + Send + Sync>,
+    pub(crate) allow_force: bool,
+}
 
 /// Events and interactive requests delivered to this terminal client.
 pub struct TuiEvents {
@@ -89,7 +93,21 @@ impl TuiEvents {
         &mut self,
         restart: impl Fn(u32) -> Result<(), String> + Send + Sync + 'static,
     ) {
-        self.restart_local_daemon = Some(Arc::new(restart));
+        self.restart_local_daemon = Some(RestartLocalDaemon {
+            run: Arc::new(move |pid, _| restart(pid)),
+            allow_force: false,
+        });
+    }
+
+    /// Installs a local restart operation that also supports confirmed interruptions.
+    pub fn on_local_daemon_restart_with_mode(
+        &mut self,
+        restart: impl Fn(u32, crate::DaemonRestart) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        self.restart_local_daemon = Some(RestartLocalDaemon {
+            run: Arc::new(restart),
+            allow_force: true,
+        });
     }
 
     /// Builds a client whose approval and question requests reach this terminal.

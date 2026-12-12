@@ -19,6 +19,7 @@ mod chatwidget;
 mod clipboard;
 mod color;
 mod commands;
+mod confirmation;
 mod custom_terminal;
 mod cwd_prompt;
 mod daemon_prompt;
@@ -77,7 +78,7 @@ pub use agent_bridge::backend::{
     AgentBackend as TuiBackend, BackendFuture as TuiBackendFuture, ReviewRun as TuiReviewRun,
     TurnBackend as TuiTurnBackend,
 };
-pub use daemon_prompt::confirm_daemon_recovery;
+pub use daemon_prompt::{confirm_daemon_recovery, daemon_recovery_choice, DaemonRestart};
 pub use interface::{
     run, run_with_plugins, TuiClient, TuiEvents, TuiExitSession, TuiLocalDaemon, TuiOptions,
     TuiResume,

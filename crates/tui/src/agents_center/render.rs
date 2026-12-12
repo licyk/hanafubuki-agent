@@ -18,7 +18,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget, Wrap};
+use ratatui::widgets::{Clear, Widget};
 
 use super::details::{DETAILS_FROM, DETAILS_WIDTH};
 use super::grouping::{self, HeadingKey};
@@ -105,7 +105,7 @@ impl AgentsCenter {
             self.render_list(body, buf, now);
         }
         if let Mode::Confirm(confirm) = &self.mode {
-            render_confirm(confirm, area, buf);
+            self.layout.confirmation = render_confirm(confirm, area, buf);
         }
     }
 
@@ -189,7 +189,7 @@ impl AgentsCenter {
             }
             Mode::Search(_) => vec![(enter, "open"), (esc, "clear the search")],
             Mode::Rename { .. } => vec![(enter, "rename"), (esc, "cancel")],
-            Mode::Confirm(_) => vec![(enter, "choose"), (esc, "cancel")],
+            Mode::Confirm(_) => vec![],
             Mode::Help => vec![(esc, "back")],
         };
         let hints = hints
@@ -423,7 +423,7 @@ pub(super) fn status_look(status: Status) -> (&'static str, Span<'static>, Style
     (status.label(), Span::styled(dot, style), style)
 }
 
-fn render_confirm(confirm: &Confirm, area: Rect, buf: &mut Buffer) {
+fn render_confirm(confirm: &Confirm, area: Rect, buf: &mut Buffer) -> [Rect; 2] {
     let (question, about, label) = if confirm.delete {
         (
             format!("Permanently delete “{}”?", confirm.title),
@@ -438,33 +438,14 @@ fn render_confirm(confirm: &Confirm, area: Rect, buf: &mut Buffer) {
             "Archive the session and its children",
         )
     };
-    let width = area.width.min(64);
-    let height = area.height.min(9);
-    let modal = Rect::new(
-        area.x + (area.width - width) / 2,
-        area.y + (area.height - height) / 2,
-        width,
-        height,
-    );
-    Clear.render(modal, buf);
-    let choice = |chosen: bool, text: &'static str| {
-        if chosen {
-            Line::from(vec!["› ".bold(), text.bold()])
-        } else {
-            Line::from(format!("  {text}"))
-        }
-    };
-    let lines = vec![
-        Line::from(question.bold()),
-        Line::from(about.dim()),
-        Line::default(),
-        choice(!confirm.accept, "Cancel"),
-        choice(confirm.accept, label),
-    ];
-    Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .block(Block::default().borders(Borders::ALL).dim())
-        .render(modal, buf);
+    crate::confirmation::paint(
+        area,
+        buf,
+        &question,
+        about,
+        ["Cancel", label],
+        confirm.accept,
+    )
 }
 
 /// Every key of the center: the fixed ones, then the keymap's `agents`

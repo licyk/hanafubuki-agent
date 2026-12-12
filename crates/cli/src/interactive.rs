@@ -54,8 +54,15 @@ pub(crate) fn run(
     }
     let mut events = TuiEvents::new();
     let restart_args = global.clone();
-    events.on_local_daemon_restart(move |pid| {
-        crate::daemon::local_target(&restart_args, crate::daemon::Launch::Restart(pid)).map(|_| ())
+    events.on_local_daemon_restart_with_mode(move |pid, mode| {
+        crate::daemon::local_target(
+            &restart_args,
+            crate::daemon::Launch::Restart {
+                pid,
+                force: mode == hanafubuki_agent_tui::DaemonRestart::Force,
+            },
+        )
+        .map(|_| ())
     });
     let dirs = crate::agent::dirs(global)?;
     let config = AgentConfig::layered(
@@ -113,18 +120,21 @@ pub(crate) fn run(
                         hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION
                     )));
                 }
-                if !hanafubuki_agent_tui::confirm_daemon_recovery(
+                let Some(mode) = hanafubuki_agent_tui::daemon_recovery_choice(
                     &peer.version,
                     peer.protocol,
                     peer.instance.pid,
                 )
                 .map_err(Failure::new)?
-                {
+                else {
                     return Ok(SUCCESS);
-                }
+                };
                 crate::daemon::local_target(
                     global,
-                    crate::daemon::Launch::Restart(peer.instance.pid),
+                    crate::daemon::Launch::Restart {
+                        pid: peer.instance.pid,
+                        force: mode == hanafubuki_agent_tui::DaemonRestart::Force,
+                    },
                 )
                 .map_err(Failure::new)?;
             }

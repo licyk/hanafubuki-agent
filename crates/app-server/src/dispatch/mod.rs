@@ -75,7 +75,7 @@ pub struct AppServer {
     /// leave by the carrier, so the server does not take one before it.
     outbound: Option<UnboundedSender<Frame>>,
     /// Set once the client asks the server to stop.
-    stop: bool,
+    stop: Option<crate::shutdown::Stop>,
     /// The whole process's stop, when this connection is one of many: asking
     /// this connection to stop ends it, and asking the process ends all of
     /// them.
@@ -130,7 +130,7 @@ impl AppServer {
             mention_searches: Default::default(),
             capabilities: ClientCapabilities::default(),
             outbound: None,
-            stop: false,
+            stop: None,
             shutdown,
             watches: std::collections::BTreeMap::new(),
             routes,
@@ -183,18 +183,18 @@ impl AppServer {
                     }
                 }
             }
-            if self.stop {
+            if self.stop.is_some() {
                 break;
             }
         }
         self.extension_calls.cancel();
-        if self.stop {
+        if let Some(stop) = self.stop {
             if let Some(outbound) = &self.outbound {
                 let _ = outbound.send(Frame::notification(method::METHOD_SERVER_SHUTDOWN, None));
             }
             let _ = carrier_task.await;
             if let Some(signal) = &self.shutdown {
-                signal.notify();
+                signal.request(stop);
             }
         } else {
             carrier_task.abort();
@@ -378,7 +378,7 @@ impl AppServer {
             method::METHOD_SESSION_WORKING_DIRECTORY_SET => self.set_working_directory(params),
             method::METHOD_APPROVAL_ANSWER => self.answer_approval(params),
             method::METHOD_QUESTION_ANSWER => self.answer_question(params),
-            method::METHOD_SHUTDOWN => self.shutdown(),
+            method::METHOD_SHUTDOWN | method::METHOD_DAEMON_FORCE_SHUTDOWN => self.shutdown(method),
             method::METHOD_PLUGINS_STATUS => self.plugins_status(),
             method::METHOD_SKILLS_LIST => self.skills_list(params),
             method::METHOD_MCP_SNAPSHOT => self.mcp_snapshot().await,
@@ -536,8 +536,15 @@ impl AppServer {
         self.settle_question(params)
     }
 
-    fn shutdown(&mut self) -> Result<Value, RpcError> {
-        self.stop = true;
+    fn shutdown(&mut self, method: &str) -> Result<Value, RpcError> {
+        use crate::shutdown::Stop;
+        self.stop = Some(if method == method::METHOD_SHUTDOWN {
+            Stop::Graceful
+        } else if self.shutdown.as_ref().is_some_and(|signal| signal.local) {
+            Stop::Forced
+        } else {
+            return Err(RpcError::method_not_found(method));
+        });
         Ok(Value::Object(serde_json::Map::new()))
     }
 

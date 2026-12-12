@@ -226,7 +226,11 @@ pub(crate) enum DaemonCommand {
     /// Asks the running daemon to stop; a turn in flight is not interrupted.
     Stop,
     /// Stops the daemon and starts it again.
-    Restart,
+    Restart {
+        /// Interrupt active sessions and background tasks instead of waiting.
+        #[arg(long)]
+        force: bool,
+    },
     /// Reports whether a daemon is running, and what it is.
     Status,
 }

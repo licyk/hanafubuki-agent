@@ -71,7 +71,10 @@ hanafubuki-agent daemon start     # 幂等：已在跑就直说
 hanafubuki-agent daemon status    # 经由 socket 问一次 initialize
 hanafubuki-agent daemon stop      # 请进程结束；正在跑的回合不会被打断
 hanafubuki-agent daemon restart
+hanafubuki-agent daemon restart --force
 ```
+
+普通重启会等待正在执行的工作结束，等待期间仍可通过本地 socket 关闭任务。显式指定 `--force` 会通过 `daemon/forceShutdown` 中断工作并释放运行时，然后启动已安装的版本。旧版后台不支持此方法时，CLI 核对实例和内核报告的连接进程 PID 后直接终止旧进程。未保存的工作可能丢失。
 
 - **socket 本身就是访问控制。** 它待在一个只有本用户能穿过的目录里（`0700`，socket 本身 `0600`），所以守护进程不要求 token：没有别的东西能到达这个路径。`direct`、`relay`、`tunnel` 是跨机器对端的方式，`socket` 是同机路径的方式。
 - **回合比它的客户端活得久。** 宿主断开不会停止工作；它重新连上并用 `session/resume` 把会话接回来（凭据见[鉴权](/docs/app-server#authentication)，socket 不需要它）。

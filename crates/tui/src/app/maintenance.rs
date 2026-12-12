@@ -6,7 +6,15 @@ use ratatui::text::Line;
 impl App {
     pub(crate) fn show_server_version(&mut self) {
         if let Some((server, local, pid)) = self.bridge.server_version() {
-            self.chat_widget.show_server_version(&server, local, pid);
+            self.chat_widget.show_server_version(
+                &server,
+                local,
+                pid,
+                self.bridge
+                    .restart_local_daemon
+                    .as_ref()
+                    .is_some_and(|restart| restart.allow_force),
+            );
         }
     }
 

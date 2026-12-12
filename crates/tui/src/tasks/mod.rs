@@ -65,6 +65,7 @@ pub(crate) struct Tasks {
     pub(crate) loading: bool,
     pub(crate) refresh_pending: bool,
     pub(crate) error: Option<String>,
+    pub(crate) action_error: Option<String>,
 }
 
 impl Tasks {
@@ -81,13 +82,31 @@ impl Tasks {
             loading: false,
             refresh_pending: false,
             error: None,
+            action_error: None,
         }
     }
 
     pub(crate) fn ingest(&mut self, result: Result<TaskView, String>) {
         self.loading = false;
         match result {
-            Ok(view) => {
+            Ok(mut view) => {
+                // Completed executions can retain unread output for a later write_stdin.
+                view.tasks.terminals.retain(|row| {
+                    !row.terminal.status.is_terminal() || row.terminal.cleanup_required
+                });
+                if let Some(Confirmation {
+                    action: TaskAction::CloseTerminal(target),
+                    ..
+                }) = &self.confirmation
+                {
+                    if !view.tasks.terminals.iter().any(|row| {
+                        row.owner == target.owner
+                            && row.terminal.execution_id == target.terminal.execution_id
+                            && row.terminal.generation == target.terminal.generation
+                    }) {
+                        self.confirmation = None;
+                    }
+                }
                 self.view = Some(view);
                 self.error = None;
             }

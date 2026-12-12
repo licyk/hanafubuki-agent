@@ -1,21 +1,19 @@
 ---
 source: crates/tui/src/agents_center/tests.rs
-assertion_line: 549
 expression: "screen(&mut center, 100, 16)"
 ---
   Agent command center  Group: Status  g
    All 3    Needs you 1    Working 1    Ready 0    Inactive 1    Archived
   ────────────────────────────────────────────────────────────────────────────────────────────────
-      Sessions    ┌──────────────────────────────────────────────────────────────┐
-  Needs input  1  │Permanently delete “Fix the login form”?                      │
-  › ● Fix the logi│Its history and its children's are deleted. This cannot be    │
-      Needs input │undone.                                                       │
-                  │                                                              │
-  Working  1      │› Cancel                                                      │
-    ● Port the com│  Delete the session and its children                         │
-      Working     │                                                              │
-                  └──────────────────────────────────────────────────────────────┘
+      Sessions
+  Needs input   Permanently delete “Fix the login form”?
+  › ● Fix the   Its history and its children's are deleted. This cannot be undone.
+      Needs in
+
+  Working  1    › Cancel
+    ● Port the    Delete the session and its children
+      Working   ↑/↓ choose · enter confirm · esc cancel
+
   Inactive  1                                             │ /work/app
     ○ Explain the codebase                                │
       Inactive                                            │ Subagents and reviews  1
-  enter choose · esc cancel

@@ -116,6 +116,7 @@ struct Confirm {
 /// Where the last frame drew what the mouse reaches.
 #[derive(Clone, Debug, Default)]
 struct ScreenLayout {
+    confirmation: [Rect; 2],
     extensions: Rect,
     tabs: Vec<(Rect, Filter)>,
     /// The session rows.

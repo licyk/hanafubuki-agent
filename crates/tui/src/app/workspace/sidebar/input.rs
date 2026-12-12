@@ -225,7 +225,12 @@ impl App {
         if let Some(close) = self.workspace.sidebar.close.as_mut() {
             match key.code {
                 KeyCode::Esc => self.workspace.sidebar.close = None,
-                KeyCode::Tab | KeyCode::Left | KeyCode::Right => close.confirm = !close.confirm,
+                KeyCode::Tab
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::BackTab => close.confirm = !close.confirm,
                 KeyCode::Enter => self.confirm_close(tui),
                 _ => {}
             }

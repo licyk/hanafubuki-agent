@@ -42,11 +42,14 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
             match args.command {
                 DaemonCommand::Status => instance.status().await,
                 command => {
-                    let _lock = instance.launch_lock().await?;
-                    if matches!(command, DaemonCommand::Stop | DaemonCommand::Restart) {
-                        instance.stop(None).await?;
-                    }
-                    if matches!(command, DaemonCommand::Start | DaemonCommand::Restart) {
+                    let _lock = match command {
+                        DaemonCommand::Restart { force } => {
+                            instance.stop_for_launch(None, force).await?
+                        }
+                        DaemonCommand::Stop => instance.stop_for_launch(None, false).await?,
+                        _ => instance.launch_lock().await?,
+                    };
+                    if !matches!(command, DaemonCommand::Stop) {
                         instance.start(global, Launch::Command).await?;
                     }
                     Ok(())
@@ -59,7 +62,10 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Launch {
     #[cfg(feature = "tui")]
-    Restart(u32),
+    Restart {
+        pid: u32,
+        force: bool,
+    },
     Command,
     #[cfg(feature = "tui")]
     Terminal,
@@ -94,10 +100,10 @@ pub(crate) fn local_target(
         .build()
         .map_err(|e| e.to_string())?;
     let peer = runtime.block_on(async {
-        let _lock = instance.launch_lock().await?;
-        if let Launch::Restart(pid) = mode {
-            instance.stop(Some(pid)).await?;
-        }
+        let _lock = match mode {
+            Launch::Restart { pid, force } => instance.stop_for_launch(Some(pid), force).await?,
+            _ => instance.launch_lock().await?,
+        };
         instance.start(global, mode).await
     })?;
     Ok((
@@ -152,6 +158,22 @@ impl Instance {
         let path = socket::instance_socket_path(&id).map_err(Failure::new)?;
         Ok(Self { id, path })
     }
+    async fn stop_for_launch(
+        &self,
+        pid: Option<u32>,
+        force: bool,
+    ) -> Result<std::fs::File, String> {
+        // An existing graceful restart can hold the launch lock while waiting for work.
+        if force {
+            self.stop(pid, true).await?;
+        }
+        let lock = self.launch_lock().await?;
+        if !force {
+            self.stop(pid, false).await?;
+        }
+        Ok(lock)
+    }
+
     async fn launch_lock(&self) -> Result<std::fs::File, String> {
         #[cfg(unix)]
         hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory()
@@ -282,7 +304,7 @@ impl Instance {
         }
     }
 
-    async fn stop(&self, confirmed_pid: Option<u32>) -> Result<(), String> {
+    async fn stop(&self, confirmed_pid: Option<u32>, force: bool) -> Result<(), String> {
         let Some((mut stream, info)) = self.connect().await? else {
             if confirmed_pid.is_none() {
                 println!("no daemon is running at {}", self.path.display());
@@ -294,11 +316,23 @@ impl Instance {
         }
         let frame = Frame::request(
             RequestId::Number(2),
-            "shutdown",
+            if force {
+                hanafubuki_agent_app_server_protocol::method::METHOD_DAEMON_FORCE_SHUTDOWN
+            } else {
+                "shutdown"
+            },
             Some(serde_json::json!({})),
         );
         send(&mut stream, frame).await?;
-        // The process may close this connection before its final frame is flushed.
+        if force {
+            if let Err(error) = response(&mut stream).await? {
+                if error.code != hanafubuki_agent_app_server_protocol::error::METHOD_NOT_FOUND {
+                    return Err(error.message);
+                }
+                interrupt_legacy(&stream, info.instance.pid)
+                    .map_err(|e| format!("cannot interrupt the old daemon: {e}"))?;
+            }
+        }
         drop(stream);
         // The socket binding is held until drain completes.
         let lock = std::fs::OpenOptions::new()
@@ -380,6 +414,35 @@ impl Instance {
     }
 }
 
+// Older daemons only drain. Never signal a PID based on a handshake alone.
+fn interrupt_legacy(stream: &UnixStream, pid: u32) -> std::io::Result<()> {
+    if pid <= 1 || pid == std::process::id() || stream.peer_pid()? != pid {
+        return Err(std::io::Error::other(
+            "daemon PID does not match the socket peer",
+        ));
+    }
+    #[cfg(unix)]
+    if unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+        };
+        let raw = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+        if raw.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+        if unsafe { TerminateProcess(process.as_raw_handle(), 1) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 async fn send(stream: &mut UnixStream, frame: Frame) -> Result<(), String> {
     let line = frame.to_line().map_err(|e| e.to_string())?;
     stream
@@ -418,6 +481,15 @@ async fn initialize(
         Some(serde_json::json!({"protocolVersion":protocol})),
     );
     send(stream, frame).await?;
+    match response(stream).await? {
+        Ok(value) => serde_json::from_value(value)
+            .map(Ok)
+            .map_err(|e| e.to_string()),
+        Err(error) => Ok(Err(error)),
+    }
+}
+
+async fn response(stream: &mut UnixStream) -> Result<Result<serde_json::Value, RpcError>, String> {
     let deadline = tokio::time::Instant::now() + PROBE_TIMEOUT;
     let mut decoder = LineDecoder::new();
     let mut buffer = vec![0u8; 64 * 1024];
@@ -433,11 +505,7 @@ async fn initialize(
                     if let Some(error) = error {
                         return Ok(Err(error));
                     }
-                    let value =
-                        result.ok_or("the daemon answered without an initialization result")?;
-                    return serde_json::from_value(value)
-                        .map(Ok)
-                        .map_err(|e| e.to_string());
+                    return Ok(Ok(result.ok_or("the daemon answered without a result")?));
                 }
             }
         } else {

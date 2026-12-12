@@ -121,6 +121,8 @@ pub const METHOD_GOAL_RESUME: &str = "goal/resume";
 pub const METHOD_MANAGEMENT_APPLY: &str = "management/apply";
 pub const METHOD_MAINTENANCE: &str = "system/maintenance";
 pub const METHOD_SHUTDOWN: &str = "shutdown";
+/// Interrupt work on the local daemon only.
+pub const METHOD_DAEMON_FORCE_SHUTDOWN: &str = "daemon/forceShutdown";
 
 // Server to client: notifications, which are not answered.
 pub const METHOD_SESSION_EVENT: &str = "session.event";

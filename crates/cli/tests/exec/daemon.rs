@@ -129,3 +129,52 @@ fn shell_patch_runs_in_the_servers_workdir_under_patch_approval() {
     assert!(!home.cwd.join("result").exists());
     assert_eq!(std::fs::read(client_result).unwrap(), b"client copy");
 }
+
+#[test]
+fn force_restart_interrupts_an_in_flight_turn_and_serves_again() {
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let model = Model::start(vec![
+        [HOLD.as_bytes(), &assistant_events("Old reply.")].concat(),
+        assistant_events("New daemon ready."),
+    ]);
+    let home = Home::new().with_provider(&model.server.base_url);
+    home.run(&["daemon", "start"]).expect(0);
+    let previous = home.run(&["daemon", "status"]).expect(0).stdout();
+    let mut turn = home
+        .command()
+        .args(["exec", "Wait."])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while model.request_count() == 0 {
+        assert!(turn.try_wait().unwrap().is_none());
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let mut restart = home
+        .command()
+        .args(["daemon", "restart", "--force"])
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(45);
+    while restart.try_wait().unwrap().is_none() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let restarted = restart.try_wait().unwrap();
+    model.server.hold.notify_one();
+    let interrupted = turn.wait().unwrap();
+    let current = home.run(&["daemon", "status"]);
+    let next = home.run(&["exec", "Continue."]);
+    home.run(&["daemon", "stop"]).expect(0);
+    assert!(restarted
+        .expect("restart waited for model output")
+        .success());
+    assert!(!interrupted.success());
+    assert_ne!(previous, current.expect(0).stdout());
+    assert!(next.expect(0).stdout().contains("New daemon ready."));
+}

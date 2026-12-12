@@ -10,19 +10,17 @@ Terminals · 1/1
 
 › #12 cargo test --workspace · running · 3m02s · check_tests│ Details
     Running tests                                           │cargo test --workspace
-    test first ... ok   ┌ Confirm ─────────────────────────────────────────────────────────────┐
-    test second ... ok  │Close terminal #12? Its agent is told it was stopped.                 │
-                        │                                                                      │
-                        │                                                                      │
-                        │› No, keep running     Yes, close                                     │
-                        │tab choose · enter confirm · esc cancel                               │
-                        └──────────────────────────────────────────────────────────────────────┘
+    test first ... ok
+    test second ... ok    Close terminal #12? Its agent is told it was stopped.
+
+
+                          › No, keep running
+                            Yes, close
+                          ↑/↓ choose · enter confirm · esc cancel
+
                                                             │
                                                             │
                                                             │
                                                             │
                                                             │
                                                             │
-                                                            │
-wake: on
-← agents · → terminals · tab switch section · enter inspect · x close · X stop terminals · r resume · esc return

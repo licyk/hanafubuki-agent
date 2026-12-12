@@ -10,9 +10,12 @@ impl Tasks {
         if let Some(confirm) = &mut self.confirmation {
             match key.code {
                 KeyCode::Esc | KeyCode::Char('n') => self.confirmation = None,
-                KeyCode::Left | KeyCode::Right | KeyCode::Tab => {
-                    confirm.accepted = !confirm.accepted
-                }
+                KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::BackTab
+                | KeyCode::Tab => confirm.accepted = !confirm.accepted,
                 KeyCode::Char('y') => return self.confirmation.take().map(|c| c.action),
                 KeyCode::Enter if confirm.accepted => {
                     return self.confirmation.take().map(|c| c.action)

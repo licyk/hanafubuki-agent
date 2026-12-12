@@ -361,6 +361,21 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
         .unwrap();
     assert_eq!(running.len(), 1);
     assert_eq!(running[0].command, command);
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_BACKGROUND_CONTROL, METHOD_DAEMON_FORCE_SHUTDOWN,
+    };
+    assert!(second
+        .request::<_, serde_json::Value>(METHOD_DAEMON_FORCE_SHUTDOWN, &serde_json::json!({}))
+        .await
+        .is_err());
+    assert!(!server.shutdown.is_forced());
+    server.shutdown.notify();
+    let resume = serde_json::json!({"sessionId":session,"action":{"type":"resume"}});
+    assert!(second
+        .request::<_, serde_json::Value>(METHOD_BACKGROUND_CONTROL, &resume)
+        .await
+        .unwrap_err()
+        .contains("draining"));
     let outcome: AgentBackgroundTerminalStopOutcome = second
         .request(METHOD_BACKGROUND_STOP_TERMINALS, &params)
         .await
@@ -431,6 +446,7 @@ async fn task_details_and_controls_follow_the_parent_session_tree() {
         .await
         .unwrap_err()
         .contains("another conversation"));
+    server.shutdown.notify();
     close.session_id = root;
     controller
         .request::<_, ()>(METHOD_BACKGROUND_CONTROL, &close)

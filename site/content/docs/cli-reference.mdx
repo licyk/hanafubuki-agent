@@ -243,6 +243,8 @@ apply_patch < edit.patch
 
 ## 哪些命令会启动 Agent [#agent-start]
 
+运行 `hanafubuki-agent daemon restart` 会等工作结束后重启。添加 `--force` 将直接中断本机该后台的所有活动轮次和后台任务，命令行不会再询问确认。
+
 交互命令复用 daemon。本机 daemon 已运行时，`exec`、会话操作及在线管理命令均调用该实例，包括 Provider 与 MCP 修改、插件、Skills、记忆、配置写入和 `doctor --online`。未运行 daemon 时，这些命令可通过独立门面工作。`config get/path/edit`、`roles` 及离线 `doctor` 可直接读取本机配置。`update` 作用于 CLI 的安装。TUI 中的远程维护由所连服务器的维护处理器执行。
 
 socket 或 WebSocket 客户端断开后服务继续运行。专用的 stdio app-server 则随宿主管道关闭而结束。见[守护进程与载体](/docs/app-server#daemon)。

@@ -255,6 +255,8 @@ File operations run in order. You can delete and then add the same path, or dele
 
 ## Which commands start the Agent [#agent-start]
 
+Use `hanafubuki-agent daemon restart` to wait for work to finish and restart. Add `--force` to interrupt all active turns and background tasks on this local daemon without a prompt.
+
 Interactive commands reuse the daemon. With a local daemon running, `exec`, session operations and online administration use its live service. This includes Provider and MCP changes, plugins, Skills, memory, configuration writes and `doctor --online`. Without a daemon these commands can run through the standalone facade. `config get/path/edit`, `roles` and offline `doctor` can read the local configuration without starting an Agent. `update` acts on the CLI installation. Remote maintenance in the TUI runs through the connected server’s maintenance handler.
 
 A socket or WebSocket client can detach while the service continues. For a dedicated stdio app-server, closing the host pipe ends the server. See [Daemon and carriers](/docs/app-server#daemon).

@@ -41,21 +41,24 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
             let background = worker.run(service.clone(), routes.clone());
             let serving = async move {
                 match args.transport {
-                    AppServerTransport::Stdio => {
-                        serve(
-                            service,
-                            routes,
-                            instance,
-                            maintenance,
-                            hanafubuki_agent_app_server::transport::stdio::carrier(),
-                        )
-                        .await
-                    }
+                    AppServerTransport::Stdio => serve(
+                        service,
+                        routes,
+                        instance,
+                        maintenance,
+                        hanafubuki_agent_app_server::transport::stdio::carrier(),
+                    )
+                    .await
+                    .map(|_| None),
                     AppServerTransport::Websocket => {
-                        websocket(service, routes, instance, args, maintenance).await
+                        websocket(service, routes, instance, args, maintenance)
+                            .await
+                            .map(|_| None)
                     }
                     AppServerTransport::Socket => {
-                        socket(service, routes, instance, args, startup, maintenance).await
+                        socket(service, routes, instance, args, startup, maintenance)
+                            .await
+                            .map(Some)
                     }
                 }
             };
@@ -66,7 +69,7 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
         })
     });
     standalone.shutdown();
-    result
+    result.map(drop)
 }
 
 /// One connection over stdio, until the client closes it.
@@ -147,7 +150,7 @@ async fn socket(
     args: AppServerArgs,
     startup: std::collections::BTreeMap<String, String>,
     maintenance: ServerMaintenance,
-) -> Result<(), String> {
+) -> Result<hanafubuki_agent_app_server::transport::socket::Listening, String> {
     // What the idle check reads: the Agent (for a turn still running) and how
     // many connections stand.
     let idle_agent = service.clone();
@@ -164,7 +167,7 @@ async fn socket(
     // A host that asks the daemon to stop ends the process, not only its own
     // connection: the next connection would otherwise be served as if
     // nothing had happened.
-    let shutdown = hanafubuki_agent_app_server::ShutdownSignal::new();
+    let shutdown = hanafubuki_agent_app_server::ShutdownSignal::local_daemon();
     let stopping = shutdown.clone();
     let listening = hanafubuki_agent_app_server::transport::socket::listen(path, move |carrier| {
         let service = service.clone();
@@ -215,8 +218,8 @@ async fn socket(
     // The rendezvous path is a socket, not a record: a daemon that is gone
     // leaves nothing behind for the next one to trip over.
     let _ = std::fs::remove_file(&bound);
-    listening.stop();
-    Ok(())
+    listening.stop_accepting();
+    Ok(listening)
 }
 
 async fn drain(
@@ -224,7 +227,7 @@ async fn drain(
     agent: &AgentApplicationService,
 ) {
     signal.wait().await;
-    while signal.admitting_work() || agent.has_active_work() {
+    while !signal.is_forced() && (signal.admitting_work() || agent.has_active_work()) {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }

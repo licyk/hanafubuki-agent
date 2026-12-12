@@ -5,13 +5,24 @@ use crate::render::renderable::Renderable;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::sync::mpsc::channel;
 
-pub(crate) fn choices(server: &str, protocol: Option<u32>, pid: u32) -> SelectionViewParams {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaemonRestart {
+    Graceful,
+    Force,
+}
+
+pub(crate) fn choices(
+    server: &str,
+    protocol: Option<u32>,
+    pid: u32,
+    allow_force: bool,
+) -> SelectionViewParams {
     let cli = env!("CARGO_PKG_VERSION");
     let (message, keep) = match protocol {
         Some(version) => (format!("Protocol {version} cannot serve this TUI. Restart waits for active work to finish."), "Leave the daemon running and exit"),
         None => ("The daemon waits for active work to finish, then restarts and reconnects this TUI.".into(), "Keep using the running daemon"),
     };
-    SelectionViewParams {
+    let mut prompt = SelectionViewParams {
         title: Some(format!("Local daemon {server} · CLI {cli}")),
         subtitle: Some(message),
         items: vec![
@@ -23,7 +34,46 @@ pub(crate) fn choices(server: &str, protocol: Option<u32>, pid: u32) -> Selectio
             SelectionItem {
                 name: format!("Restart daemon with CLI {cli}"),
                 actions: vec![Box::new(move |tx| {
-                    tx.send(AppEvent::RestartLocalDaemon(pid))
+                    tx.send(AppEvent::RestartLocalDaemon(pid, DaemonRestart::Graceful))
+                })],
+                dismiss_on_select: true,
+                ..Default::default()
+            },
+        ],
+        footer_hint: Some(crate::key_hint::hint_line(
+            "↑/↓ select · enter confirm · esc cancel",
+        )),
+        ..Default::default()
+    };
+    if allow_force {
+        prompt.items.push(SelectionItem {
+            name: format!("Force restart with CLI {cli} and interrupt active work…"),
+            actions: vec![Box::new(move |tx| {
+                tx.send(AppEvent::ConfirmForceRestart(pid))
+            })],
+            dismiss_on_select: true,
+            ..Default::default()
+        });
+    }
+    prompt
+}
+
+pub(crate) fn force_confirmation(pid: u32) -> SelectionViewParams {
+    SelectionViewParams {
+        title: Some("Force restart the local daemon?".into()),
+        subtitle: Some(
+            "This interrupts active turns and background terminals for all connected clients. Unsaved work may be lost.".into(),
+        ),
+        items: vec![
+            SelectionItem {
+                name: "Cancel".into(),
+                dismiss_on_select: true,
+                ..Default::default()
+            },
+            SelectionItem {
+                name: "Interrupt all work, restart and reconnect".into(),
+                actions: vec![Box::new(move |tx| {
+                    tx.send(AppEvent::RestartLocalDaemon(pid, DaemonRestart::Force))
                 })],
                 dismiss_on_select: true,
                 ..Default::default()
@@ -38,18 +88,36 @@ pub(crate) fn choices(server: &str, protocol: Option<u32>, pid: u32) -> Selectio
 
 /// Asks before replacing an older local daemon whose protocol cannot open the chat.
 pub fn confirm_daemon_recovery(server: &str, protocol: u32, pid: u32) -> Result<bool, String> {
+    recovery(server, protocol, pid, false).map(|choice| choice.is_some())
+}
+
+/// Only returns Force after a second explicit selection.
+pub fn daemon_recovery_choice(
+    server: &str,
+    protocol: u32,
+    pid: u32,
+) -> Result<Option<DaemonRestart>, String> {
+    recovery(server, protocol, pid, true)
+}
+
+fn recovery(
+    server: &str,
+    protocol: u32,
+    pid: u32,
+    allow_force: bool,
+) -> Result<Option<DaemonRestart>, String> {
     let terminal = crate::tui::init().map_err(|e| e.to_string())?;
     let _restore = crate::tui::RestoreOnDrop;
     let mut tui = crate::tui::Tui::new(terminal);
     let (sender, actions) = channel();
     let mut view = ListSelectionView::new(
-        choices(server, Some(protocol), pid),
-        AppEventSender::new(sender),
+        choices(server, Some(protocol), pid, allow_force),
+        AppEventSender::new(sender.clone()),
     );
-    let choice = (|| -> std::io::Result<bool> {
+    let choice = (|| -> std::io::Result<Option<DaemonRestart>> {
         tui.set_inline_mouse_capture(true)?;
         crate::tui::discard_input();
-        while !view.is_complete() {
+        loop {
             tui.draw(u16::MAX, |frame| {
                 view.render(frame.area(), frame.buffer_mut())
             })?;
@@ -58,7 +126,7 @@ pub fn confirm_daemon_recovery(server: &str, protocol: u32, pid: u32) -> Result<
                     if k.modifiers.contains(KeyModifiers::CONTROL)
                         && matches!(k.code, KeyCode::Char('c' | 'd'))
                     {
-                        break;
+                        return Ok(None);
                     }
                     view.handle_key_event(k);
                 }
@@ -69,10 +137,24 @@ pub fn confirm_daemon_recovery(server: &str, protocol: u32, pid: u32) -> Result<
                 }
                 _ => {}
             }
+            if view.is_complete() {
+                match actions.try_iter().find(|event| {
+                    matches!(
+                        event,
+                        AppEvent::ConfirmForceRestart(_) | AppEvent::RestartLocalDaemon(..)
+                    )
+                }) {
+                    Some(AppEvent::ConfirmForceRestart(pid)) => {
+                        view = ListSelectionView::new(
+                            force_confirmation(pid),
+                            AppEventSender::new(sender.clone()),
+                        )
+                    }
+                    Some(AppEvent::RestartLocalDaemon(_, mode)) => return Ok(Some(mode)),
+                    _ => return Ok(None),
+                }
+            }
         }
-        Ok(actions
-            .try_iter()
-            .any(|event| matches!(event, AppEvent::RestartLocalDaemon(_))))
     })();
     let left = tui.leave();
     choice

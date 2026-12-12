@@ -141,7 +141,7 @@ impl AgentBridge {
 
     /// Sends the session's status to the chat, beside the update being
     /// handled.
-    pub(super) fn send_session_status(&self) {
+    pub(crate) fn send_session_status(&self) {
         if let Some(update) = self.session_status() {
             self.app_event_tx
                 .send(AppEvent::AgentReply(AgentReply::Update(Box::new(update))));

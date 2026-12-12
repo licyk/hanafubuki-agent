@@ -164,7 +164,7 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     let (y, row) = before
         .lines()
         .enumerate()
-        .find(|(_, row)| row.contains("No, keep running"))
+        .find(|(_, row)| row.contains("Yes, close"))
         .unwrap();
     let column = |line: &str, label: &str| line[..line.find(label).unwrap()].chars().count() as u16;
     let x = column(row, "Yes, close");
@@ -173,10 +173,11 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     let selected = after.lines().nth(y).unwrap();
     assert!(selected.contains("› Yes, close"));
     assert_eq!(column(selected, "Yes, close"), x);
-    assert_eq!(
-        column(selected, "No, keep running"),
-        column(row, "No, keep running")
-    );
+    assert!(after
+        .lines()
+        .nth(y - 1)
+        .unwrap()
+        .contains("No, keep running"));
     assert!(matches!(
         tasks.mouse(pointer(
             MouseEventKind::Down(MouseButton::Left),
@@ -253,4 +254,28 @@ fn wrapped_footer_keys_are_highlighted_and_each_visible_hint_remains_clickable()
             Some(TaskAction::Leave)
         ));
     }
+}
+
+#[test]
+fn retained_output_is_not_a_live_terminal_and_stale_confirmation_is_dismissed() {
+    let mut tasks = fixture();
+    press(&mut tasks, KeyCode::Right);
+    press(&mut tasks, KeyCode::Char('x'));
+    assert!(tasks.confirmation.is_some());
+    let mut view = tasks.view.clone().unwrap();
+    let mut ended = view.tasks.terminals[0].clone();
+    ended.terminal.status = serde_json::from_value(serde_json::json!("exited")).unwrap();
+    view.tasks.terminals.extend(vec![ended.clone(); 3]);
+    tasks.ingest(Ok(view));
+    assert_eq!(tasks.view.as_ref().unwrap().tasks.terminals.len(), 1);
+    let mut view = tasks.view.clone().unwrap();
+    view.tasks.terminals = vec![ended.clone()];
+    tasks.ingest(Ok(view));
+    assert!(tasks.view.as_ref().unwrap().tasks.terminals.is_empty());
+    assert!(tasks.confirmation.is_none());
+    let mut view = tasks.view.clone().unwrap();
+    ended.terminal.cleanup_required = true;
+    view.tasks.terminals.push(ended);
+    tasks.ingest(Ok(view));
+    assert_eq!(tasks.view.unwrap().tasks.terminals.len(), 1);
 }

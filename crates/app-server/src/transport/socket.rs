@@ -37,6 +37,11 @@ impl Listening {
     /// Stops accepting; a connection already served ends when its client
     /// closes it.
     pub fn stop(self) {
+        self.stop_accepting();
+    }
+
+    /// Keep the binding lock until the runtime finishes releasing its data directory.
+    pub fn stop_accepting(&self) {
         self.accepting.abort();
     }
 }

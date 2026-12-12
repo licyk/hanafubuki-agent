@@ -323,7 +323,16 @@ fn reviewing_a_side_tab_close_keeps_its_focus_and_draft_when_cancelled() {
             .map(|(_, right)| right.trim().to_owned())
     };
     assert_eq!(sidebar(frame.lines().next().unwrap()).as_deref(), Some(""));
-    assert!(frame.contains("discard unsent input"), "{frame}");
+    let content = frame
+        .lines()
+        .filter_map(sidebar)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(content.contains("discard unsent input"), "{frame}");
+    assert!(
+        content.contains("› Cancel") && content.contains("esc cancel"),
+        "{frame}"
+    );
     h.key(KeyCode::Esc);
     h.pump_until_screen_shows("Done.");
     assert_eq!(h.session(), side);
@@ -333,7 +342,7 @@ fn reviewing_a_side_tab_close_keeps_its_focus_and_draft_when_cancelled() {
     let (row, line) = frame
         .lines()
         .enumerate()
-        .find(|(_, line)| line.contains("Cancel"))
+        .find(|(_, line)| sidebar(line).as_deref() == Some("Close"))
         .unwrap();
     let close_column = line.find(" Close").unwrap();
     h.click(line[..close_column].chars().count() as u16 + 2, row as u16);

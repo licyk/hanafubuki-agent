@@ -23,13 +23,19 @@ impl AppServer {
         > = decode(params)?;
         let root = self.known(params.session_id)?;
         let agent = self.agent.clone();
-        self.spawn_work(id, async move {
+        let resume = matches!(params.action, hanafubuki_agent::AgentTaskAction::Resume);
+        let work = async move {
             agent
                 .control_task(root, params.action)
                 .await
                 .map_err(|e| RpcError::internal(e.to_string()))?;
             Ok(Value::Null)
-        })
+        };
+        if resume {
+            self.spawn_work(id, work)
+        } else {
+            self.spawn_cleanup(id, work)
+        }
     }
 
     pub(super) fn terminals(&self, params: Option<Value>) -> Result<Value, RpcError> {
@@ -50,7 +56,7 @@ impl AppServer {
         let params: SessionIdParams = decode(params)?;
         let session = self.known(params.session_id)?;
         let agent = self.agent.clone();
-        self.spawn_work(id, async move {
+        self.spawn_cleanup(id, async move {
             let outcome = tokio::task::spawn_blocking(move || {
                 agent.stop_background_terminals_confirmed(session)
             })

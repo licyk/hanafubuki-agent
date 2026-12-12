@@ -228,8 +228,9 @@ impl App {
         event: AppEvent,
     ) -> bool {
         match event {
-            AppEvent::RestartLocalDaemon(pid) => {
-                self.bridge.restart_daemon(pid);
+            AppEvent::ConfirmForceRestart(pid) => self.chat_widget.confirm_force_restart(pid),
+            AppEvent::RestartLocalDaemon(pid, mode) => {
+                self.bridge.restart_daemon(pid, mode);
             }
             AppEvent::UiCommandsChanged => {
                 crate::commands::directory::refresh();

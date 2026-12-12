@@ -97,7 +97,7 @@ impl AgentBridge {
         Some((server.version, local, restart_pid))
     }
 
-    pub(crate) fn restart_daemon(&self, pid: u32) {
+    pub(crate) fn restart_daemon(&self, pid: u32, mode: crate::DaemonRestart) {
         let Some(restart) = self.restart_local_daemon.clone() else {
             return;
         };
@@ -107,15 +107,24 @@ impl AgentBridge {
         let sender = self.app_event_tx.clone();
         let backend = self.backend.clone();
         sender.send(AppEvent::AgentReply(AgentReply::Update(Box::new(
-            TurnUpdate::Notice("Restarting the local daemon when active work finishes…".into()),
+            TurnUpdate::Notice(
+                match mode {
+                    crate::DaemonRestart::Graceful => {
+                        "Restarting the local daemon when active work finishes…"
+                    }
+                    crate::DaemonRestart::Force => {
+                        "Interrupting active work and restarting the local daemon…"
+                    }
+                }
+                .into(),
+            ),
         ))));
         self.spawn_with(move |_| async move {
-            // Drop the old reader before shutdown. Reconnect otherwise may reuse its
-            // cached handshake while the old socket's final frames are still in flight.
-            backend.disconnect();
-            tokio::task::spawn_blocking(move || restart(pid))
+            tokio::task::spawn_blocking(move || (restart.run)(pid, mode))
                 .await
                 .map_err(|e| e.to_string())??;
+            // Keep task controls connected during drain, then discard the old handshake.
+            backend.disconnect();
             backend.reconnect().await?;
             let version = backend
                 .server_info()

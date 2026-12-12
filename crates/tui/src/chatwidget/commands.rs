@@ -22,7 +22,13 @@ use crate::history_cell;
 use crate::settings_center::PageOverride;
 
 impl ChatWidget {
-    pub(crate) fn show_server_version(&mut self, server: &str, local: bool, pid: Option<u32>) {
+    pub(crate) fn show_server_version(
+        &mut self,
+        server: &str,
+        local: bool,
+        pid: Option<u32>,
+        allow_force: bool,
+    ) {
         let cli = env!("CARGO_PKG_VERSION");
         if server == cli {
             return;
@@ -41,13 +47,19 @@ impl ChatWidget {
             if let Some(pid) = pid {
                 self.bottom_pane.show_command_selection_view(
                     "remote",
-                    crate::daemon_prompt::choices(server, None, pid),
+                    crate::daemon_prompt::choices(server, None, pid, allow_force),
                 );
                 self.request_redraw();
             } else {
                 self.add_info_message(format!("Local daemon {server} · CLI {cli}. Restart the daemon on its host to use the current CLI."));
             }
         }
+    }
+
+    pub(crate) fn confirm_force_restart(&mut self, pid: u32) {
+        self.bottom_pane
+            .show_command_selection_view("remote", crate::daemon_prompt::force_confirmation(pid));
+        self.request_redraw();
     }
 
     pub(crate) fn apply_mention_usage(&mut self, recent: &[String]) {

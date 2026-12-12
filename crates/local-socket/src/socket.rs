@@ -60,6 +60,22 @@ pub struct UnixStream {
 }
 
 impl UnixStream {
+    /// The peer process reported by the kernel for this connected socket.
+    pub fn peer_pid(&self) -> IoResult<u32> {
+        #[cfg(windows)]
+        {
+            self.inner.peer_pid()
+        }
+        #[cfg(unix)]
+        {
+            self.inner
+                .peer_cred()?
+                .pid()
+                .and_then(|pid| u32::try_from(pid).ok())
+                .ok_or_else(|| std::io::Error::other("socket peer PID unavailable"))
+        }
+    }
+
     /// Requires the Windows peer to belong to the current user, with neither
     /// process elevated. Call before sending any application data.
     #[cfg(windows)]

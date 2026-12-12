@@ -44,16 +44,15 @@ impl App {
                 }
             }
             TasksEvent::Done { root, result } => {
+                self.bridge.send_session_status();
                 if let Some(tasks) = self
                     .workspace
                     .tasks
                     .as_mut()
                     .filter(|tasks| tasks.root == root)
                 {
-                    match result {
-                        Ok(()) => self.refresh_tasks(root),
-                        Err(error) => tasks.error = Some(error),
-                    }
+                    tasks.action_error = result.err();
+                    self.refresh_tasks(root);
                 }
             }
         }

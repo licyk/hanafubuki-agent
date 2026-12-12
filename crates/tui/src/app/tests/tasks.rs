@@ -79,6 +79,8 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.pump_until("the terminal is disposed", |_| {
             agent.list_background_terminals(root).unwrap().is_empty()
         });
+        harness.pump_until_screen_shows("Terminals · 0/0");
+        assert!(!harness.screen().contains(command));
         harness.key(KeyCode::Esc);
         harness.pump_until("the terminal's wake answer", |h| {
             h.transcript().contains("The terminal was stopped.")

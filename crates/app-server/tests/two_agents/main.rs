@@ -24,6 +24,7 @@ use hanafubuki_agent_plugin_remote::{
 
 /// A served Agent: what listens, and the Agents behind it.
 struct Served {
+    shutdown: Arc<hanafubuki_agent_app_server::ShutdownSignal>,
     address: std::net::SocketAddr,
     listening: hanafubuki_agent_app_server::transport::websocket::Listening,
     service: hanafubuki_agent::AgentApplicationService,
@@ -74,17 +75,20 @@ async fn serve_with_host(
     let serving = Arc::new(service.clone());
     let routes = Arc::new(hanafubuki_agent_app_server::Routes::new());
     let next = std::sync::atomic::AtomicU64::new(1);
+    let shutdown = hanafubuki_agent_app_server::ShutdownSignal::new();
+    let stopping = shutdown.clone();
     let listening = listen(
         WebSocketOptions::new(
             ([127, 0, 0, 1], 0).into(),
             hanafubuki_agent_websocket_auth::WebsocketAuthPolicy::capability_token("token"),
         ),
         move |carrier| {
+            let shutdown = stopping.clone();
             let serving = serving.clone();
             let routes = routes.clone();
             let connection = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             async move {
-                let mut server = AppServer::over(
+                let mut server = AppServer::over_process(
                     serving,
                     AppServerOptions {
                         server: ServerInfo {
@@ -94,6 +98,7 @@ async fn serve_with_host(
                     },
                     routes,
                     connection,
+                    Some(shutdown),
                 );
                 server.serve(carrier).await
             }
@@ -103,6 +108,7 @@ async fn serve_with_host(
     .expect("the port is bound");
     let address = listening.address;
     Served {
+        shutdown,
         address,
         listening,
         service,
