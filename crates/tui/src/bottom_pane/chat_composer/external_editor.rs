@@ -55,6 +55,14 @@ impl ChatComposer {
     fn import_edit(&mut self, text: String) {
         let text = text.replace("\r\n", "\n");
         let old = self.current_text_with_pending();
+        // Plain text alone cannot distinguish a handwritten image label
+        // from the placeholder it duplicates. Keep all original anchors.
+        if text
+            .strip_prefix(&old)
+            .is_some_and(|tail| tail.trim().is_empty())
+        {
+            return;
+        }
         let shell =
             text.starts_with('!') && (self.prefix == super::Prefix::Shell || !old.starts_with('!'));
         let (text, mentions) = if shell {

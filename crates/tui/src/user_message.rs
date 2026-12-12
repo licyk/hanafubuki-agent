@@ -4,8 +4,9 @@
 //! image stands in the text as its label, `[Image #N]`, numbered from 1 in
 //! the order of `images` (Codex's `local_image_label_text`): the model
 //! reads the text with its labels, then the images in that order, so
-//! "compare [Image #2] with [Image #1]" names them. Only a label's first
-//! appearance is its image's; a later one, or one past the images, is text.
+//! "compare [Image #2] with [Image #1]" names them. Local messages keep
+//! exact element positions. Without them a received message uses the first
+//! occurrence of each label.
 
 use std::ops::Range;
 use std::path::PathBuf;
@@ -29,10 +30,22 @@ pub struct UserMessage {
     pub(crate) kind: InputKind,
     /// Keep the registration selected by the user across queueing and recall.
     pub(crate) command: Option<std::sync::Arc<crate::commands::Choice>>,
-    /// Expanded UTF-8 ranges for restoring atomic pastes locally.
-    pub(crate) pastes: Vec<Range<usize>>,
+    /// Original elements in expanded UTF-8 text, in text order.
+    pub(crate) elements: Vec<InlineElement>,
     pub text: String,
     pub images: Vec<MessageImage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InlineElement {
+    pub(crate) range: Range<usize>,
+    pub(crate) kind: InlineKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlineKind {
+    Paste,
+    Image(usize),
 }
 
 /// An image a message carries.
@@ -94,13 +107,8 @@ pub(crate) fn image_label(number: usize) -> String {
 /// Where the labels of a message with `count` images are in `text`, each
 /// label's first appearance, in the text's order, with its number.
 pub(crate) fn label_ranges(text: &str, count: usize) -> Vec<(Range<usize>, usize)> {
-    image_ranges(text, count, &[])
-}
-
-fn image_ranges(text: &str, count: usize, pastes: &[Range<usize>]) -> Vec<(Range<usize>, usize)> {
     let mut seen = vec![false; count];
     labels(text)
-        .filter(|(range, _)| !pastes.iter().any(|p| p.contains(&range.start)))
         .filter(|(_, number)| {
             (1..=count).contains(number) && !std::mem::replace(&mut seen[number - 1], true)
         })
@@ -148,6 +156,28 @@ impl UserMessage {
         }
     }
 
+    /// Only the editor knows which label was inserted as an attachment.
+    /// Reconstruct that information once for messages from other clients.
+    pub(crate) fn received(text: String, images: Vec<MessageImage>) -> Self {
+        let elements = if images.is_empty() {
+            Vec::new()
+        } else {
+            label_ranges(&text, images.len())
+                .into_iter()
+                .map(|(range, number)| InlineElement {
+                    range,
+                    kind: InlineKind::Image(number),
+                })
+                .collect()
+        };
+        Self {
+            text,
+            images,
+            elements,
+            ..Self::default()
+        }
+    }
+
     /// Only for an explicit command line, e.g. running an input preset.
     pub(crate) fn interactive(text: String) -> Self {
         let kind = match text.as_bytes().first() {
@@ -180,10 +210,11 @@ impl UserMessage {
     }
 
     pub(crate) fn keep_text(&mut self, range: Range<usize>) {
-        self.pastes.retain_mut(|paste| {
-            paste.start = paste.start.saturating_sub(range.start);
-            paste.end = paste.end.min(range.end).saturating_sub(range.start);
-            paste.start < paste.end
+        self.elements.retain_mut(|element| {
+            let part = &mut element.range;
+            part.start = part.start.saturating_sub(range.start);
+            part.end = part.end.min(range.end).saturating_sub(range.start);
+            part.start < part.end
         });
         self.text.truncate(range.end);
         self.text.drain(..range.start);
@@ -191,9 +222,9 @@ impl UserMessage {
 
     pub(crate) fn prepend(&mut self, prefix: &str) {
         self.text.insert_str(0, prefix);
-        for range in &mut self.pastes {
-            range.start += prefix.len();
-            range.end += prefix.len();
+        for element in &mut self.elements {
+            element.range.start += prefix.len();
+            element.range.end += prefix.len();
         }
     }
 
@@ -225,12 +256,13 @@ impl UserMessage {
             let offset = joined.images.len();
             message.renumber(|number| Some(number + offset));
             let start = joined.text.len();
-            joined.pastes.extend(
-                message
-                    .pastes
-                    .into_iter()
-                    .map(|p| start + p.start..start + p.end),
-            );
+            joined
+                .elements
+                .extend(message.elements.into_iter().map(|mut element| {
+                    element.range.start += start;
+                    element.range.end += start;
+                    element
+                }));
             joined.text.push_str(&message.text);
             joined.images.extend(message.images);
         }
@@ -277,21 +309,26 @@ impl UserMessage {
         if self.images.is_empty() {
             return;
         }
-        let labels = image_ranges(&self.text, self.images.len(), &self.pastes);
-        for (range, n) in labels.into_iter().rev() {
-            let label = number(n).map(image_label).unwrap_or_default();
-            let shift = label.len() as isize - range.len() as isize;
-            for p in self
-                .pastes
-                .iter_mut()
-                .rev()
-                .take_while(|p| p.start >= range.end)
-            {
-                p.start = p.start.saturating_add_signed(shift);
-                p.end = p.end.saturating_add_signed(shift);
+        let mut shift = 0;
+        self.elements.retain_mut(|element| {
+            let range = &mut element.range;
+            range.start = range.start.saturating_add_signed(shift);
+            range.end = range.end.saturating_add_signed(shift);
+            let InlineKind::Image(old) = element.kind else {
+                return true;
+            };
+            let new = number(old);
+            if new == Some(old) {
+                return true;
             }
-            self.text.replace_range(range, &label);
-        }
+            let label = new.map(image_label).unwrap_or_default();
+            shift += label.len() as isize - range.len() as isize;
+            self.text.replace_range(range.clone(), &label);
+            range.end = range.start + label.len();
+            let Some(new) = new else { return false };
+            element.kind = InlineKind::Image(new);
+            true
+        });
     }
 
     /// The images as the Agent reads them.

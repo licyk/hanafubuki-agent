@@ -20,13 +20,7 @@ fn pasted(directory: &Path, name: &str) -> MessageImage {
 }
 
 fn with_image(text: &str, image: MessageImage) -> UserMessage {
-    UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: text.to_string(),
-        images: vec![image],
-    }
+    UserMessage::received(text.to_string(), vec![image])
 }
 
 fn copy_exists(image: &MessageImage) -> bool {

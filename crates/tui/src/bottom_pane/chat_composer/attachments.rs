@@ -16,7 +16,7 @@ use ratatui::crossterm::event::{KeyEvent, KeyEventKind};
 use super::ChatComposer;
 use crate::key_hint::is_altgr;
 use crate::keymap::{self, Action};
-use crate::user_message::{image_label, label_ranges, MessageImage, UserMessage};
+use crate::user_message::{image_label, InlineKind, MessageImage, UserMessage};
 
 impl ChatComposer {
     /// Takes Ctrl+V's key, whether or not it asks for the clipboard now.
@@ -100,10 +100,12 @@ impl ChatComposer {
     }
 
     pub(super) fn expanded_message(&self) -> UserMessage {
-        let (text, pastes) = self.textarea.expanded_text(&self.pending_pastes);
+        let (text, elements) = self
+            .textarea
+            .expanded_text(&self.pending_pastes, self.images.len());
         let mut message = UserMessage {
             text,
-            pastes,
+            elements,
             kind: self.input_kind(),
             command: self.command.clone(),
             images: Vec::new(),
@@ -157,11 +159,16 @@ impl ChatComposer {
         }
         let mut text = String::new();
         let mut mentions = Vec::new();
-        let mut pastes = Vec::new();
+        let mut atoms = Vec::new();
+        let mut named = vec![false; count];
         let mut copied = 0;
-        let end = message.text.len();
-        for range in message.pastes.into_iter().chain(std::iter::once(end..end)) {
-            let segment = &message.text[copied..range.start];
+        let mut elements = message.elements.into_iter();
+        loop {
+            let next = elements.next();
+            let end = next
+                .as_ref()
+                .map_or(message.text.len(), |part| part.range.start);
+            let segment = &message.text[copied..end];
             if message.kind == super::InputKind::Shell {
                 text.push_str(segment);
             } else {
@@ -172,35 +179,39 @@ impl ChatComposer {
                 }
                 text.push_str(&part);
             }
-            if !range.is_empty() {
-                let paste = &message.text[range.clone()];
-                let label = self.next_large_paste_placeholder(paste.chars().count());
-                let start = text.len();
-                text.push_str(&label);
-                pastes.push(start..text.len());
-                self.pending_pastes.push((label, paste.into()));
+            let Some(element) = next else { break };
+            copied = element.range.end;
+            let original = &message.text[element.range];
+            let start = text.len();
+            match element.kind {
+                InlineKind::Paste => {
+                    let label = self.next_large_paste_placeholder(original.chars().count());
+                    text.push_str(&label);
+                    self.pending_pastes.push((label, original.into()));
+                }
+                InlineKind::Image(number) => {
+                    text.push_str(original);
+                    named[number - 1] = true;
+                }
             }
-            copied = range.end;
+            atoms.push(start..text.len());
         }
-        // An image its text does not name (sent by another host) still
-        // shows.
-        let named = label_ranges(&text, count);
-        for number in (1..=count).filter(|number| {
-            !message.images[*number - 1].is_attachment() && !named.iter().any(|(_, n)| n == number)
-        }) {
-            if !text.is_empty() {
-                text.push(' ');
+        // Unlabelled session attachments have their own selectable rows.
+        for (index, image) in message.images.iter().enumerate() {
+            if !image.is_attachment() && !named[index] {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                let start = text.len();
+                text.push_str(&image_label(index + 1));
+                atoms.push(start..text.len());
             }
-            text.push_str(&image_label(number));
         }
         if !self.textarea.is_empty() && !text.is_empty() {
             text.push('\n');
         }
         self.textarea.insert_str_at(0, &text);
-        for (range, _) in label_ranges(&text, count) {
-            self.textarea.mark_element(range);
-        }
-        for range in pastes {
+        for range in atoms {
             self.textarea.mark_element(range);
         }
         for mention in mentions {

@@ -404,28 +404,23 @@ impl ChatWidget {
 }
 
 fn message(draft: AgentInputDraft) -> UserMessage {
-    UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        text: draft.text,
-        kind: if draft.shell {
-            crate::user_message::InputKind::Shell
-        } else {
-            Default::default()
-        },
-        images: draft
-            .images
-            .into_iter()
-            .filter_map(|img| {
-                let source = match img.attachment {
-                    Some(a) => ImageSource::Attachment(a),
-                    None => ImageSource::Workspace(img.path?.into()),
-                };
-                Some(MessageImage {
-                    source,
-                    name: img.display_name,
-                })
+    let images = draft
+        .images
+        .into_iter()
+        .filter_map(|img| {
+            let source = match img.attachment {
+                Some(a) => ImageSource::Attachment(a),
+                None => ImageSource::Workspace(img.path?.into()),
+            };
+            Some(MessageImage {
+                source,
+                name: img.display_name,
             })
-            .collect(),
+        })
+        .collect();
+    let mut message = UserMessage::received(draft.text, images);
+    if draft.shell {
+        message.kind = crate::user_message::InputKind::Shell;
     }
+    message
 }

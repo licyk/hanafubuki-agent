@@ -53,13 +53,7 @@ impl AgentBridge {
             .collect();
         Ok(EditedPrompt {
             opened,
-            prompt: UserMessage {
-                pastes: Vec::new(),
-                command: None,
-                kind: Default::default(),
-                text: edited.restored_prompt,
-                images,
-            },
+            prompt: UserMessage::received(edited.restored_prompt, images),
         })
     }
 

@@ -432,10 +432,15 @@ impl TextArea {
         }
     }
 
-    pub(crate) fn expanded_text(&self, pastes: &[(String, String)]) -> (String, Vec<Range<usize>>) {
+    pub(crate) fn expanded_text(
+        &self,
+        pastes: &[(String, String)],
+        image_count: usize,
+    ) -> (String, Vec<crate::user_message::InlineElement>) {
+        use crate::user_message::{InlineElement, InlineKind};
         let mut text = String::with_capacity(self.text.len());
         let mut copied = 0;
-        let mut ranges = Vec::with_capacity(pastes.len());
+        let mut ranges = Vec::with_capacity(pastes.len() + image_count);
         for element in &self.elements {
             text.push_str(&self.text[copied..element.range.start]);
             let label = &self.text[element.range.clone()];
@@ -444,9 +449,24 @@ impl TextArea {
             } else if let Some((_, paste)) = pastes.iter().find(|(name, _)| name == label) {
                 let start = text.len();
                 text.push_str(paste);
-                ranges.push(start..text.len());
+                ranges.push(InlineElement {
+                    range: start..text.len(),
+                    kind: InlineKind::Paste,
+                });
             } else {
+                let start = text.len();
                 text.push_str(label);
+                if let Some(number) = label
+                    .strip_prefix("[Image #")
+                    .and_then(|s| s.strip_suffix(']'))
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|n| (1..=image_count).contains(n))
+                {
+                    ranges.push(InlineElement {
+                        range: start..text.len(),
+                        kind: InlineKind::Image(number),
+                    });
+                }
             }
             copied = element.range.end;
         }

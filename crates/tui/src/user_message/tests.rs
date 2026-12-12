@@ -28,21 +28,12 @@ fn only_each_labels_first_appearance_within_the_images_is_its_image() {
 
 #[test]
 fn joined_messages_number_their_images_after_the_ones_before() {
-    let first = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "see [Image #1]".to_string(),
-        images: vec![file("a.png")],
-    };
+    let first = UserMessage::received("see [Image #1]".to_string(), vec![file("a.png")]);
     let plain = UserMessage::from("no image");
-    let second = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "[Image #2] beside [Image #1]; [Image #9] is text".to_string(),
-        images: vec![file("b.png"), file("c.png")],
-    };
+    let second = UserMessage::received(
+        "[Image #2] beside [Image #1]; [Image #9] is text".to_string(),
+        vec![file("b.png"), file("c.png")],
+    );
     let joined = UserMessage::join([first, plain, second]);
     assert_eq!(
         joined.text,
@@ -62,29 +53,20 @@ fn a_clipboard_image_whose_copy_is_gone_is_left_out_with_its_label() {
     let kept = directory.path().join("kept.png");
     std::fs::write(&kept, b"png").unwrap();
     let gone = directory.path().join("gone.png");
-    let message = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "[Image #1] [Image #2] and [Image #3]".to_string(),
-        images: vec![
+    let message = UserMessage::received(
+        "[Image #1] [Image #2] and [Image #3]".to_string(),
+        vec![
             image(ImageSource::pasted(gone), "gone.png"),
             image(ImageSource::pasted(kept.clone()), "kept.png"),
             file("mine.png"),
         ],
-    };
+    );
     let available = message.available();
     assert_eq!(available.text, " [Image #1] and [Image #2]");
     assert!(matches!(&available.images[0].source,ImageSource::Pasted(file) if file.path == kept));
     assert_eq!(available.images[1].name, "mine.png");
     // A file of the person's is never checked, nor dropped.
-    let mine = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "[Image #1]".to_string(),
-        images: vec![file("missing.png")],
-    };
+    let mine = UserMessage::received("[Image #1]".to_string(), vec![file("missing.png")]);
     assert_eq!(mine.clone().available(), mine);
 }
 
@@ -99,19 +81,16 @@ fn a_stored_message_drops_every_image_label() {
 
 #[test]
 fn the_agent_reads_paths_and_attachments_and_the_transcript_names_them() {
-    let message = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "[Image #1] [Image #2]".to_string(),
-        images: vec![
+    let message = UserMessage::received(
+        "[Image #1] [Image #2]".to_string(),
+        vec![
             image(
                 ImageSource::File(PathBuf::from("/tmp/clipboard-1.png")),
                 "clipboard-1.png",
             ),
             file("shot.jpg"),
         ],
-    };
+    );
     let inputs = message.request_images();
     assert_eq!(inputs.len(), 2);
     assert_eq!(inputs[0].path.as_deref(), Some("/tmp/clipboard-1.png"));
@@ -131,16 +110,13 @@ fn removing_a_messages_copies_leaves_the_persons_files() {
     let mine = directory.path().join("mine.png");
     std::fs::write(&pasted, b"png").unwrap();
     std::fs::write(&mine, b"png").unwrap();
-    let message = UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "[Image #1] [Image #2]".to_string(),
-        images: vec![
+    let message = UserMessage::received(
+        "[Image #1] [Image #2]".to_string(),
+        vec![
             image(ImageSource::pasted(pasted.clone()), "clipboard-1.png"),
             image(ImageSource::File(mine.clone()), "mine.png"),
         ],
-    };
+    );
     let in_history = message.clone();
     drop(message);
     assert!(pasted.exists());

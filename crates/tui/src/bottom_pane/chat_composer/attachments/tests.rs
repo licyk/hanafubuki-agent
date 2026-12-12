@@ -302,16 +302,13 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     let (mut composer, _events) = new_composer();
     composer.set_text_content("draft ".to_string());
     composer.attach_image(pasted(directory.path(), "draft.png"));
-    composer.restore_draft(UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "waiting [Image #1] [Image #2]".to_string(),
-        images: vec![
+    composer.restore_draft(UserMessage::received(
+        "waiting [Image #1] [Image #2]".to_string(),
+        vec![
             pasted(directory.path(), "a.png"),
             pasted(directory.path(), "b.png"),
         ],
-    });
+    ));
     assert_eq!(
         composer.textarea.text(),
         "waiting [Image #1] [Image #2]\ndraft [Image #3]"
@@ -324,13 +321,10 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
 
     // An image its text does not name (another host's message) still
     // shows.
-    composer.set_message(UserMessage {
-        pastes: Vec::new(),
-        command: None,
-        kind: Default::default(),
-        text: "edited".to_string(),
-        images: vec![pasted(directory.path(), "c.png")],
-    });
+    composer.set_message(UserMessage::received(
+        "edited".to_string(),
+        vec![pasted(directory.path(), "c.png")],
+    ));
     assert_eq!(composer.textarea.text(), "edited [Image #1]");
     assert_eq!(composer.textarea.element_payloads(), ["[Image #1]"]);
 }
@@ -729,4 +723,58 @@ fn delayed_text_cannot_overwrite_edits_made_in_replace_mode() {
     c.finish_paste();
     assert_eq!(c.textarea.text(), "before X文");
     assert_eq!(c.textarea.cursor(), "before X".len());
+}
+
+#[test]
+fn a_handwritten_label_cannot_claim_an_images_position_on_recall_or_join() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut c, _events) = new_composer();
+    c.set_text_content("literal [Image #1] and real ".into());
+    c.attach_image(pasted(directory.path(), "second.png"));
+    let sent = submit(&mut c);
+    c.handle_key_event(key(KeyCode::Up));
+    let label = "[Image #1]";
+    let pos = "literal [Image #1] and real ".len();
+    assert_eq!(
+        c.textarea.text_element_ranges().collect::<Vec<_>>(),
+        vec![pos..pos + label.len()]
+    );
+    c.apply_external_edit(format!("{}\n", c.current_text_with_pending()));
+    assert_eq!(
+        c.textarea.text_element_ranges().collect::<Vec<_>>(),
+        vec![pos..pos + label.len()]
+    );
+    c.set_text_content("first ".into());
+    c.attach_image(pasted(directory.path(), "first.png"));
+    let first = submit(&mut c);
+    c.set_message(UserMessage::join([first, sent]));
+    assert_eq!(
+        c.current_text_with_pending(),
+        "first [Image #1]\nliteral [Image #1] and real [Image #2]"
+    );
+    c.handle_key_event(key(KeyCode::Backspace));
+    assert_eq!(
+        c.current_text_with_pending(),
+        "first [Image #1]\nliteral [Image #1] and real "
+    );
+    assert_eq!(names(&c.images), ["first.png"]);
+}
+
+#[test]
+fn losing_a_temporary_image_keeps_a_paste_and_the_next_label_at_their_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut c, _events) = new_composer();
+    c.attach_image(pasted(directory.path(), "lost.png"));
+    let large = format!("{} [Image #2]", "字".repeat(1100));
+    c.handle_paste(large.clone());
+    c.attach_image(pasted(directory.path(), "kept.png"));
+    let first = submit(&mut c);
+    std::fs::remove_file(directory.path().join("lost.png")).unwrap();
+    c.set_message(first);
+    assert_eq!(c.current_text_with_pending(), format!("{large}[Image #1]"));
+    assert_eq!(names(&c.images), ["kept.png"]);
+    assert_eq!(c.pending_pastes.len(), 1);
+    c.handle_key_event(key(KeyCode::Backspace));
+    assert!(c.images.is_empty());
+    assert_eq!(c.current_text_with_pending(), large);
 }
