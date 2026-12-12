@@ -6,6 +6,7 @@ use crate::{
     ConversationItem, PersistedAgentRuntimeState, AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::ops::Range;
 
 pub struct RecordPage {
@@ -122,7 +123,7 @@ struct Cursor {
     direction: AgentHistorySortDirection,
     source: AgentSessionId,
     ordinal: u64,
-    search: Option<String>,
+    search: Option<[u8; 32]>,
 }
 
 /// Intersect the page with already authorized physical segments. The leaf
@@ -144,6 +145,11 @@ impl Window {
         if !(1..=AGENT_TRANSCRIPT_PAGE_SIZE_MAX).contains(&q.page_size) {
             return Err(invalid());
         }
+        // Bind the query without echoing the entire search text in both cursors.
+        let search = request
+            .search
+            .as_ref()
+            .map(|text| Sha256::digest(text.as_bytes()).into());
         let cursor = q
             .cursor
             .as_ref()
@@ -176,7 +182,7 @@ impl Window {
                 || c.revision != revision
                 || c.end != end
                 || c.direction != q.direction
-                || c.search != request.search
+                || c.search != search
                 || anchor.is_none()
             {
                 return Err(invalid());
@@ -211,7 +217,7 @@ impl Window {
                 direction,
                 source,
                 ordinal,
-                search: request.search.clone(),
+                search,
             })
             .map_err(|e| AgentHistoryStoreError::InvalidCursor(e.to_string()))
         };

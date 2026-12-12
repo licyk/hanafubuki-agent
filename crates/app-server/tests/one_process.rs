@@ -312,6 +312,52 @@ async fn one_process_drives_a_real_turn_through_the_protocol() {
         }
     }
     assert!(saw_text, "the client saw the turn's answer arrive");
+    assert_eq!(initialized["trajectory"], true);
+    use hanafubuki_agent::trajectory::{
+        DetailSection, TrajectoryDetailRequest, TrajectoryPage, TrajectoryPageRequest,
+    };
+    let mut query =
+        TrajectoryPageRequest::latest(hanafubuki_agent::AgentSessionId::new(created.session_id), 1);
+    query.search = Some("answer is 42".into());
+    loop {
+        let page: TrajectoryPage = serde_json::from_value(
+            client
+                .call(
+                    method::METHOD_SESSION_TRAJECTORY_PAGE,
+                    serde_json::to_value(&query).unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(page, service.trajectory_page(query.clone()).await.unwrap());
+        query.history.through_revision = Some(page.through_revision);
+        query.end_ordinal = page.end_ordinal;
+        if let Some(&key) = page.matches.first() {
+            let detail = TrajectoryDetailRequest {
+                page: query,
+                key,
+                section: DetailSection::Output,
+                offset: 0,
+            };
+            let reply = client
+                .call(
+                    method::METHOD_SESSION_TRAJECTORY_DETAIL,
+                    serde_json::to_value(&detail).unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(reply["text"], "The answer is 42.");
+            assert_eq!(
+                reply,
+                serde_json::to_value(service.trajectory_detail(detail).await.unwrap()).unwrap()
+            );
+            break;
+        }
+        query.history.cursor = page.older_cursor;
+        assert!(query.history.cursor.is_some());
+    }
+    assert_eq!(server.requests().len(), 1);
 
     client
         .call(method::METHOD_SHUTDOWN, serde_json::json!({}))

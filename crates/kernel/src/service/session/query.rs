@@ -166,7 +166,10 @@ impl AgentService {
         self.inner
             .history_store
             .list_record_page(request, local_only)
-            .map_err(history_store_error)
+            .map_err(|e| match e {
+                AgentHistoryStoreError::InvalidCursor(message) => AgentError::InvalidInput(message),
+                error => history_store_error(error),
+            })
     }
 
     pub fn read_transcript_page(

@@ -6,8 +6,20 @@ use hanafubuki_agent_app_server_protocol::{
     payload::{AdvisorActiveParams, AdvisorConsultParams, SessionIdParams},
 };
 use hanafubuki_agent_client_types::{AdvisorAnswer, AgentSessionStatusView};
+use hanafubuki_agent_session_types::trajectory::{
+    TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPage, TrajectoryPageRequest,
+};
 use hanafubuki_agent_session_types::AgentSessionId;
 pub trait SessionFeatures {
+    fn supports_trajectory(&self) -> bool;
+    fn trajectory_page(
+        &self,
+        request: TrajectoryPageRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryPage>>;
+    fn trajectory_detail(
+        &self,
+        request: TrajectoryDetailRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryDetail>>;
     fn session_status_view(&self, id: AgentSessionId) -> BackendFuture<'_, AgentSessionStatusView>;
     fn suggest_title(&self, id: AgentSessionId) -> BackendFuture<'_, String>;
     fn consult_advisor(
@@ -19,6 +31,22 @@ pub trait SessionFeatures {
 }
 #[cfg(test)]
 impl SessionFeatures for Local {
+    fn supports_trajectory(&self) -> bool {
+        true
+    }
+
+    fn trajectory_page(
+        &self,
+        request: TrajectoryPageRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryPage>> {
+        Box::pin(async move { local_feature(self.agent.trajectory_page(request).await) })
+    }
+    fn trajectory_detail(
+        &self,
+        request: TrajectoryDetailRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryDetail>> {
+        Box::pin(async move { local_feature(self.agent.trajectory_detail(request).await) })
+    }
     fn session_status_view(&self, id: AgentSessionId) -> BackendFuture<'_, AgentSessionStatusView> {
         Box::pin(async move {
             self.agent
@@ -55,7 +83,72 @@ impl SessionFeatures for Local {
         })
     }
 }
+#[cfg(test)]
+fn local_feature<T>(
+    result: Result<T, hanafubuki_agent_session_types::AgentError>,
+) -> Result<Option<T>, String> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(hanafubuki_agent_session_types::AgentError::FeatureUnavailable { .. }) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 impl SessionFeatures for Remote {
+    fn supports_trajectory(&self) -> bool {
+        self.service
+            .server()
+            .is_some_and(|server| server.trajectory)
+    }
+
+    fn trajectory_page(
+        &self,
+        mut request: TrajectoryPageRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryPage>> {
+        Box::pin(async move {
+            request.history.session_id =
+                AgentSessionId::new(self.peer_of(request.history.session_id)?);
+            let mut page: Option<TrajectoryPage> = self
+                .service
+                .request_feature(method::METHOD_SESSION_TRAJECTORY_PAGE, &request)
+                .await?;
+            if let Some(page) = &mut page {
+                for row in &mut page.rows {
+                    row.key.source = self.local_id(row.key.source.value());
+                    row.child_session = row.child_session.map(|id| self.local_id(id).value());
+                    for image in &mut row.images {
+                        image.source_session_id = self.local_id(image.source_session_id.value());
+                    }
+                }
+                for key in &mut page.matches {
+                    key.source = self.local_id(key.source.value());
+                }
+            }
+            Ok(page)
+        })
+    }
+
+    fn trajectory_detail(
+        &self,
+        mut request: TrajectoryDetailRequest,
+    ) -> BackendFuture<'_, Option<TrajectoryDetail>> {
+        Box::pin(async move {
+            request.page.history.session_id =
+                AgentSessionId::new(self.peer_of(request.page.history.session_id)?);
+            request.key.source = AgentSessionId::new(self.peer_of(request.key.source)?);
+            let mut detail: Option<TrajectoryDetail> = self
+                .service
+                .request_feature(method::METHOD_SESSION_TRAJECTORY_DETAIL, &request)
+                .await?;
+            if let Some(detail) = &mut detail {
+                if detail.key != request.key {
+                    return Err("The server returned another trajectory entry.".into());
+                }
+                detail.key.source = self.local_id(detail.key.source.value());
+            }
+            Ok(detail)
+        })
+    }
     fn session_status_view(&self, id: AgentSessionId) -> BackendFuture<'_, AgentSessionStatusView> {
         Box::pin(async move {
             let mut view: AgentSessionStatusView = self

@@ -25,6 +25,9 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ClientCapabilities, ClientInfo, InitializeParams, InitializeResult,
 };
 
+mod requests;
+pub(crate) use requests::{request, request_frame};
+
 type RpcReply = Result<Value, protocol::JsonRpcError>;
 type ReplySender = oneshot::Sender<Result<RpcReply, String>>;
 
@@ -332,6 +335,7 @@ async fn initialize(
         ));
     }
     Ok(ServerInfo {
+        trajectory: initialized.trajectory,
         rich_history: initialized.rich_history,
         extensions: initialized.extensions,
         instance: initialized.instance,
@@ -391,71 +395,6 @@ fn request_for(
     builder
         .body(())
         .map_err(|error| format!("invalid WebSocket request: {error}"))
-}
-
-/// Sends a request and waits for its answer.
-pub(crate) async fn request(
-    shared: &Arc<Shared>,
-    writer: &Writer,
-    method: &str,
-    params: Value,
-    config: &RemoteConfig,
-) -> Result<Value, String> {
-    request_frame(shared, writer, method, params, config)
-        .await?
-        .map_err(|error| error.to_string())
-}
-
-async fn request_frame(
-    shared: &Arc<Shared>,
-    writer: &Writer,
-    method: &str,
-    params: Value,
-    config: &RemoteConfig,
-) -> Result<RpcReply, String> {
-    if let Some(reason) = shared.closed_reason() {
-        return Err(format!("the peer connection is closed: {reason}"));
-    }
-    let wait_for_work = matches!(
-        method,
-        protocol::method::METHOD_SESSION_COMPACT
-            | protocol::method::METHOD_SESSION_RECAP
-            | protocol::method::METHOD_ADVISOR_CONSULT
-            | protocol::method::METHOD_SESSION_TITLE_SUGGEST
-            | protocol::method::METHOD_REVIEW_START
-            | protocol::method::METHOD_REVIEW_CANCEL
-    ) || (method == protocol::method::METHOD_MAINTENANCE
-        && params
-            .get("action")
-            .is_some_and(|action| action == "update"))
-        || (method == protocol::method::METHOD_SESSION_SHELL
-            && params.get("turn").is_some_and(|turn| !turn.is_null()));
-    let id = shared.next_request_id();
-    let (sender, receiver) = oneshot::channel();
-    shared.requests.lock().insert(id, sender);
-    if let Err(error) = writer
-        .send(serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
-    {
-        shared.requests.lock().remove(&id);
-        return Err(error);
-    }
-    if wait_for_work {
-        return receiver
-            .await
-            .map_err(|_| format!("the {method} request was abandoned"))?;
-    }
-    let timeout = Duration::from_secs(config.request_timeout_seconds.max(1));
-    match tokio::time::timeout(timeout, receiver).await {
-        Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err(format!("the {method} request was abandoned")),
-        Err(_) => {
-            shared.requests.lock().remove(&id);
-            Err(format!(
-                "the {method} request timed out after {} s",
-                config.request_timeout_seconds
-            ))
-        }
-    }
 }
 
 /// Reads frames until the peer closes or the plugin stops, answering what it

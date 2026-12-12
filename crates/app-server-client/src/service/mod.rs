@@ -222,6 +222,28 @@ impl RemoteAgentService {
         serde_json::from_value(answer).map_err(|e| format!("invalid {method} result: {e}"))
     }
 
+    /// The server distinguishes an unavailable plugin from a failed read.
+    pub async fn request_feature<P: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        params: &P,
+    ) -> Result<Option<R>, String> {
+        let (shared, writer) = self.handle()?;
+        let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
+        match connection::request_frame(&shared, &writer, method, params, &self.config).await? {
+            Ok(answer) => serde_json::from_value(answer)
+                .map(Some)
+                .map_err(|e| format!("invalid {method} result: {e}")),
+            Err(error)
+                if error.code
+                    == Some(hanafubuki_agent_app_server_protocol::error::FEATURE_UNAVAILABLE) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     /// Queues text as a prompt in `session_id` and returns the server's
     /// receipt. The turn's progress arrives as [`Self::subscribe`] events.
     pub async fn prompt(&self, session_id: u64, text: &str) -> Result<PromptReceipt, String> {

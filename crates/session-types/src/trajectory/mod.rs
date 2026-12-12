@@ -44,17 +44,32 @@ impl TrajectoryPageRequest {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct TrajectoryKey {
     pub source: AgentSessionId,
     pub ordinal: u64,
     pub position: usize,
 }
 
+// Only the client-supplied selector is strict. Returned keys can gain
+// additional descriptive fields without breaking an older terminal.
+#[derive(Deserialize)]
+#[serde(
+    remote = "TrajectoryKey",
+    rename_all = "camelCase",
+    deny_unknown_fields
+)]
+struct RequestedKey {
+    source: AgentSessionId,
+    ordinal: u64,
+    position: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TrajectoryDetailRequest {
     pub page: TrajectoryPageRequest,
+    #[serde(deserialize_with = "RequestedKey::deserialize")]
     pub key: TrajectoryKey,
     #[serde(default)]
     pub section: DetailSection,
@@ -90,6 +105,10 @@ pub struct TrajectoryDetail {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrajectoryPage {
+    /// Reuse this physical record count when reading a detail from this page.
+    pub page_size: usize,
+    #[serde(default)]
+    pub record_omitted: bool,
     pub through_revision: AgentRevision,
     pub end_ordinal: Option<u64>,
     pub older_cursor: Option<String>,

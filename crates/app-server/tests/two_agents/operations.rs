@@ -493,6 +493,18 @@ async fn anonymous_connections_cannot_administer_the_instance() {
     .unwrap();
     let anonymous = client(listener.address);
     anonymous.connect().await.unwrap();
+    let session = anonymous.create_session(None, None).await.unwrap();
+    let page: hanafubuki_agent::trajectory::TrajectoryPage = anonymous
+        .request(
+            METHOD_SESSION_TRAJECTORY_PAGE,
+            &hanafubuki_agent::trajectory::TrajectoryPageRequest::latest(
+                hanafubuki_agent::AgentSessionId::new(session),
+                10,
+            ),
+        )
+        .await
+        .unwrap();
+    assert!(page.recording);
     for method in [
         METHOD_SHUTDOWN,
         METHOD_SETTINGS_ACTION,

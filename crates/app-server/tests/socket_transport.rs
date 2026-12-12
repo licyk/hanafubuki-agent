@@ -76,6 +76,9 @@ async fn a_host_reaches_the_server_over_a_socket_and_is_answered() {
     let answer: serde_json::Value =
         serde_json::from_slice(&buffer[..read]).expect("the answer is one frame");
     assert_eq!(answer["result"]["serverInfo"]["name"], "hanafubuki-agent");
+    let legacy: hanafubuki_agent_app_server_protocol::InitializeResult =
+        serde_json::from_value(answer["result"].clone()).unwrap();
+    assert!(!legacy.trajectory);
 
     listening.stop();
     let _ = std::fs::remove_dir_all(&directory);
@@ -188,4 +191,64 @@ async fn another_listener_cannot_replace_the_live_rendezvous() {
     drop(stream);
     first.stop();
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_socket_advertises_trajectory_and_reports_plugin_availability_separately() {
+    use hanafubuki_agent::{
+        test_support::{configure_test_provider, service_with_host, shutdown_service, test_host},
+        trajectory::{TrajectoryPage, TrajectoryPageRequest},
+        AgentCancellationToken, AgentSessionId, RemoteAgentService, RemoteConfig, RemoteMode,
+    };
+    use hanafubuki_agent_app_server::{AppServer, AppServerOptions};
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_SESSION_TRAJECTORY_PAGE, ServerInfo,
+    };
+    use std::sync::Arc;
+    let (service, _paths, _config) =
+        service_with_host("trajectory-socket", test_host, |_, config| {
+            configure_test_provider(config, "http://127.0.0.1:1", None);
+            config.set_plugin_disabled("trajectory", true).unwrap();
+        });
+    service.start_plugins().await;
+    let agent = Arc::new(service.clone());
+    let root = tempfile::tempdir().unwrap();
+    let socket = root.path().join("agent.sock");
+    let listening = listen(socket.clone(), move |carrier| {
+        let agent = agent.clone();
+        async move {
+            AppServer::new(
+                agent,
+                AppServerOptions {
+                    server: ServerInfo {
+                        name: "agent".into(),
+                        version: "test".into(),
+                    },
+                },
+            )
+            .serve(carrier)
+            .await
+        }
+    })
+    .await
+    .unwrap();
+    let client = RemoteAgentService::rejecting(
+        RemoteConfig {
+            mode: RemoteMode::Socket,
+            url: socket.to_string_lossy().into(),
+            ..Default::default()
+        },
+        AgentCancellationToken::default(),
+    );
+    assert!(client.connect().await.unwrap().server.trajectory);
+    let id = client.create_session(None, None).await.unwrap();
+    let query = TrajectoryPageRequest::latest(AgentSessionId::new(id), 1);
+    let disabled: Option<TrajectoryPage> = client
+        .request_feature(METHOD_SESSION_TRAJECTORY_PAGE, &query)
+        .await
+        .unwrap();
+    assert!(disabled.is_none());
+    client.disconnect();
+    listening.stop();
+    shutdown_service(service).await;
 }

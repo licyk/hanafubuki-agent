@@ -50,6 +50,10 @@ pub struct ClientCapabilities {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
+    /// Supports the read-only session trajectory methods. Plugin availability
+    /// is checked on each call and may change without a reconnect.
+    #[serde(default)]
+    pub trajectory: bool,
     #[serde(default)]
     pub rich_history: bool,
     #[serde(default)]

@@ -513,3 +513,80 @@ async fn a_remote_fresh_implementation_claims_the_committed_plan_once() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
+    use hanafubuki_agent::{
+        trajectory::{
+            DetailSection, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPage,
+            TrajectoryPageRequest,
+        },
+        AgentSessionId,
+    };
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_SESSION_TRAJECTORY_DETAIL as DETAIL, METHOD_SESSION_TRAJECTORY_PAGE as PAGE,
+    };
+    let server = served("trajectory-control", &["Visible answer."]).await;
+    let first = client(server.address);
+    let other = client(server.address);
+    assert!(first.connect().await.unwrap().server.trajectory);
+    other.connect().await.unwrap();
+    let id = first.create_session(None, None).await.unwrap();
+    let other_id = other.create_session(None, None).await.unwrap();
+    drive(&first, id, "original").await;
+    let mut query = TrajectoryPageRequest::latest(AgentSessionId::new(id), 32);
+    let page: TrajectoryPage = first.request(PAGE, &query).await.unwrap();
+    query.history.through_revision = Some(page.through_revision);
+    query.end_ordinal = page.end_ordinal;
+    let key = page
+        .rows
+        .iter()
+        .find(|r| r.preview == "Visible answer.")
+        .unwrap()
+        .key;
+    let mut detail = TrajectoryDetailRequest {
+        page: query.clone(),
+        key,
+        section: DetailSection::Output,
+        offset: 0,
+    };
+    assert!(other
+        .request::<_, TrajectoryDetail>(DETAIL, &detail)
+        .await
+        .unwrap_err()
+        .contains("does not drive"));
+    let mut forged = serde_json::to_value(&query).unwrap();
+    forged["history"]["admin"] = true.into();
+    assert!(first
+        .request::<_, TrajectoryPage>(PAGE, &forged)
+        .await
+        .is_err());
+    other.resume(id).await.unwrap();
+    assert!(first
+        .request::<_, TrajectoryPage>(PAGE, &query)
+        .await
+        .unwrap_err()
+        .contains("does not drive"));
+    assert!(first
+        .request::<_, TrajectoryDetail>(DETAIL, &detail)
+        .await
+        .is_err());
+    assert_eq!(
+        other
+            .request::<_, TrajectoryDetail>(DETAIL, &detail)
+            .await
+            .unwrap()
+            .text,
+        "Visible answer."
+    );
+    detail.key.source = AgentSessionId::new(other_id);
+    assert!(other
+        .request::<_, TrajectoryDetail>(DETAIL, &detail)
+        .await
+        .is_err());
+    assert_eq!(server._model.requests().len(), 1);
+    first.disconnect();
+    other.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

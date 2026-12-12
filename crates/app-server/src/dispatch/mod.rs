@@ -17,6 +17,7 @@ mod session_settings;
 mod sessions;
 mod settings;
 mod side;
+mod trajectory;
 mod transcript;
 mod turns;
 
@@ -249,6 +250,9 @@ impl AppServer {
             | method::METHOD_ADVISOR_ACTIVE
             | method::METHOD_SESSION_TITLE_SUGGEST => {
                 self.session_feature(id.clone(), &method, params)
+            }
+            method::METHOD_SESSION_TRAJECTORY_PAGE | method::METHOD_SESSION_TRAJECTORY_DETAIL => {
+                self.trajectory(id.clone(), &method, params)
             }
             method::METHOD_EXTENSIONS_INVOKE => self.invoke_extension(id.clone(), params),
             method::METHOD_MANAGEMENT_APPLY => self.apply_management(id.clone(), params),
@@ -497,6 +501,7 @@ impl AppServer {
         }
         self.capabilities = params.capabilities;
         to_value(InitializeResult {
+            trajectory: true,
             rich_history: self.capabilities.rich_history,
             extensions: self.management && self.capabilities.extensions,
             platform: std::env::consts::OS.into(),

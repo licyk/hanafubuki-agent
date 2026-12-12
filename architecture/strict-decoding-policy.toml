@@ -66,7 +66,7 @@ reason = "Identifies the visible history range or row requested by the trajector
 
 [[types]]
 path = "crates/session-types/src/trajectory/mod.rs"
-type = "TrajectoryKey"
+type = "RequestedKey"
 category = "ipc-request"
 reason = "Identifies the visible history range or row requested by the trajectory viewer."
 

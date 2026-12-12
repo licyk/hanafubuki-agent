@@ -159,3 +159,6 @@ pub const REQUESTS_FROM_SERVER: &[&str] = &[METHOD_APPROVAL_REQUEST, METHOD_QUES
 pub const METHOD_DIAGNOSTICS_WARNINGS: &str = "diagnostics/warnings";
 
 pub const METHOD_SESSION_CONTEXT: &str = "session/context";
+
+pub const METHOD_SESSION_TRAJECTORY_PAGE: &str = "session/trajectory-page";
+pub const METHOD_SESSION_TRAJECTORY_DETAIL: &str = "session/trajectory-detail";

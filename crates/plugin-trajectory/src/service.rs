@@ -91,7 +91,12 @@ impl TrajectoryService {
         self.blocking
             .run("trajectory page", move || {
                 let facts = reader.read(&request, None)?;
-                Ok(project(facts, request.search.as_deref(), recording))
+                Ok(project(
+                    facts,
+                    request.search.as_deref(),
+                    recording,
+                    request.history.page_size,
+                ))
             })
             .await
             .map_err(|e| AgentError::Internal(e.to_string()))?
@@ -177,7 +182,12 @@ impl TrajectoryService {
     }
 }
 
-fn project(facts: Facts, search: Option<&str>, recording: bool) -> TrajectoryPage {
+fn project(
+    facts: Facts,
+    search: Option<&str>,
+    recording: bool,
+    page_size: usize,
+) -> TrajectoryPage {
     let needle = search
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -241,6 +251,8 @@ fn project(facts: Facts, search: Option<&str>, recording: bool) -> TrajectoryPag
         rows.push(row);
     }
     TrajectoryPage {
+        page_size,
+        record_omitted: false,
         through_revision: facts.revision,
         end_ordinal: facts.end,
         older_cursor: facts.older,

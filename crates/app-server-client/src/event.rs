@@ -86,6 +86,7 @@ pub struct PromptReceipt {
 /// What the peer said it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerInfo {
+    pub trajectory: bool,
     pub rich_history: bool,
     pub extensions: bool,
     pub platform: String,
