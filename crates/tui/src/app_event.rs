@@ -96,6 +96,7 @@ pub(crate) enum AppEvent {
     PasteImage,
     /// `/resume`: the sessions to pick from.
     OpenResumePicker,
+    ResumePickerReply(uuid::Uuid, crate::resume_picker::Reply),
     /// `/raw`: on, off, or (`None`) toggled.
     SetRawOutput(Option<bool>),
     /// What a slash command asks of the app itself.

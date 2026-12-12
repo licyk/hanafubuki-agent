@@ -9,16 +9,17 @@
 //! and searches what it loaded under a scan cap. Here the pages come from
 //! the facade's session list, which is cursor-paged and searches titles
 //! itself: the app loads a page whenever the picker asks for one
-//! ([`ResumePicker::page_request`]), synchronously. A session's title is
+//! ([`ResumePicker::page_request`]), one request at a time. A session's title is
 //! its first message until the Agent names it, so the conversation column
-//! shows the title. Sessions no turn ran in are left out, and so are child
-//! sessions (the list is the top level's). Tab switches to the archived
+//! shows the title. The list includes empty top-level sessions. Tab switches to the archived
 //! sessions; Ctrl+A archives the selected session, or restores it there
 //! (Codex's `resume_picker/archive.rs`), which the app carries out
 //! ([`ResumePicker::take_archive_request`]). Enter on an archived session
 //! restores it too, where Codex also resumes it.
 
 mod filter_tabs;
+mod loading;
+pub(crate) use loading::{Reply, Request};
 mod lookup;
 
 use chrono::{DateTime, Utc};
@@ -96,6 +97,8 @@ struct Row {
 
 pub(crate) struct ResumePicker {
     rows: Vec<Row>,
+    pending: Option<loading::Pending>,
+    resolve_directory: bool,
     /// Whether the first page of the current query was read.
     loaded: bool,
     next_cursor: Option<String>,
@@ -137,6 +140,8 @@ impl ResumePicker {
         };
         Self {
             rows: Vec::new(),
+            pending: None,
+            resolve_directory: false,
             loaded: false,
             next_cursor: None,
             error: None,
@@ -212,8 +217,11 @@ impl ResumePicker {
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 return Some(SessionSelection::Exit);
             }
+            KeyCode::Enter if self.writing() => return None,
             KeyCode::Char('a') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.request_archive();
+                if !self.writing() {
+                    self.request_archive();
+                }
             }
             KeyCode::Tab => {
                 self.archived = !self.archived;
@@ -277,69 +285,6 @@ impl ResumePicker {
         None
     }
 
-    /// The page the picker needs next: the first one of its query, or the
-    /// next one while the selection nears the end of what is loaded or the
-    /// rows do not fill the list. `None` when nothing more is needed.
-    pub(crate) fn page_request(&self) -> Option<AgentSessionListRequest> {
-        if self.error.is_some() {
-            return None;
-        }
-        let cursor = if self.loaded {
-            let cursor = self.next_cursor.clone()?;
-            let remaining = self.rows.len().saturating_sub(self.selected + 1);
-            let unfilled = self.rows.len() < self.view_rows.unwrap_or(PAGE_SIZE);
-            if remaining > LOAD_NEAR_THRESHOLD && !unfilled {
-                return None;
-            }
-            Some(cursor)
-        } else {
-            None
-        };
-        let lifecycle = if self.archived {
-            AgentSessionLifecycle::Archived
-        } else {
-            AgentSessionLifecycle::Available
-        };
-        Some(AgentSessionListRequest {
-            page_size: PAGE_SIZE,
-            cursor,
-            lifecycle,
-            search: (!self.query.is_empty()).then(|| self.query.clone()),
-            cwd: match self.filter {
-                SessionFilter::Cwd => self.filter_cwd.clone(),
-                SessionFilter::All => None,
-            },
-            ..AgentSessionListRequest::default()
-        })
-    }
-
-    pub(crate) fn ingest_page(&mut self, page: Result<AgentSessionPage, String>) {
-        let page = match page {
-            Ok(page) => page,
-            Err(error) => {
-                self.error = Some(error);
-                return;
-            }
-        };
-        self.loaded = true;
-        self.next_cursor = page.next_cursor;
-        self.rows.extend(page.sessions.into_iter().map(|session| {
-            Row {
-                session_id: session.session_id,
-                preview: session
-                    .title
-                    .map(|title| title.value)
-                    .unwrap_or_else(|| "(untitled)".to_string()),
-                updated_at: i64::try_from(session.updated_at)
-                    .ok()
-                    .and_then(DateTime::from_timestamp_millis),
-                cwd: session.cwd,
-                branch: session.branch,
-            }
-        }));
-        self.ensure_selected_visible();
-    }
-
     /// The archiving the person asked for, once: the app carries it out
     /// and hands back how it went ([`Self::archive_done`]).
     pub(crate) fn take_archive_request(&mut self) -> Option<ArchiveRequest> {
@@ -388,6 +333,9 @@ impl ResumePicker {
 
     /// The list read again from its first page.
     fn start_over(&mut self) {
+        if let Some(pending) = &mut self.pending {
+            pending.stale = true;
+        }
         self.rows.clear();
         self.loaded = false;
         self.next_cursor = None;
@@ -567,6 +515,9 @@ impl ResumePicker {
     fn render_empty_state_line(&self) -> Line<'static> {
         if let Some(error) = &self.error {
             return vec![Span::from(error.clone()).red()].into();
+        }
+        if !self.loaded && self.pending.is_some() {
+            return vec!["Loading sessions…".dim()].into();
         }
         if !self.query.is_empty() {
             return vec!["No results for your search".italic().dim()].into();

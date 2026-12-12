@@ -276,6 +276,9 @@ impl App {
                 );
                 let update = self.bridge.reply(reply);
                 if connected {
+                    if self.resume_picker.take().is_some() {
+                        self.leave_alt_screen(tui);
+                    }
                     self.maintenance.snapshot = Default::default();
                     crate::commands::directory::reset_peer(true);
                     self.bridge.refresh_extensions();
@@ -367,6 +370,13 @@ impl App {
             AppEvent::Maintenance(event) => return self.handle_maintenance(tui, event),
             AppEvent::PasteImage => self.paste_image(paste_image::PasteTrigger::Key),
             AppEvent::OpenResumePicker => self.open_resume_picker(tui, false),
+            AppEvent::ResumePickerReply(token, reply) => {
+                if let Some(picker) = self.resume_picker.as_mut() {
+                    picker.receive(token, reply);
+                    self.load_picker_pages();
+                    self.schedule_frame(Instant::now());
+                }
+            }
             AppEvent::StartCommitAnimation => self.start_commit_animation(),
             AppEvent::CommitTick => {
                 self.chat_widget.on_commit_tick();
@@ -392,6 +402,13 @@ impl App {
     /// What a reply or a request led to, for the chat; a session opened
     /// replaces the transcript, which starts with its header.
     pub(crate) fn show_update(&mut self, update: TurnUpdate) {
+        if let Some(picker) = self.resume_picker.as_mut() {
+            if matches!(&update, TurnUpdate::SessionOpened(_))
+                || matches!(&update, TurnUpdate::Session(reply) if reply.working_directory().is_some())
+            {
+                picker.workspace_changed(self.bridge.session_id());
+            }
+        }
         self.update_sidebar_agents(&update);
         if matches!(&update, TurnUpdate::Session(reply) if reply.working_directory().is_some()) {
             self.file_search.clear();
@@ -501,11 +518,7 @@ impl App {
         tui: &mut Tui<B>,
         at_startup: bool,
     ) {
-        let picker = ResumePicker::new(
-            at_startup,
-            self.bridge.session_id(),
-            self.bridge.workspace_cwd(),
-        );
+        let picker = self.bridge.picker(at_startup);
         self.show_resume_picker(tui, picker);
     }
 
@@ -520,17 +533,13 @@ impl App {
         self.schedule_frame(Instant::now());
     }
 
-    /// Carries out the archiving the picker asks for, and reads the pages
-    /// it asks for.
     fn load_picker_pages(&mut self) {
-        let Some(picker) = self.resume_picker.as_mut() else {
-            return;
-        };
-        if let Some(request) = picker.take_archive_request() {
-            picker.archive_done(request.session_id, self.bridge.set_archived(request));
-        }
-        while let Some(request) = picker.page_request() {
-            picker.ingest_page(self.bridge.list_sessions(request));
+        if let Some((token, request)) = self
+            .resume_picker
+            .as_mut()
+            .and_then(ResumePicker::next_request)
+        {
+            self.bridge.load_picker(token, request);
         }
     }
 
@@ -625,10 +634,7 @@ impl App {
             })?;
             // The list's height is known once it is drawn; a list it
             // leaves unfilled asks for more.
-            if picker.page_request().is_some() {
-                self.load_picker_pages();
-                self.schedule_frame(Instant::now());
-            }
+            self.load_picker_pages();
             return Ok(());
         }
         if self.draw_tasks(tui)? || self.draw_agents_center(tui)? {

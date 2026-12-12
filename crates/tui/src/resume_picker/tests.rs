@@ -411,3 +411,58 @@ fn a_long_directory_keeps_its_end() {
     assert!(shortened.ends_with("long-repository-name"), "{shortened}");
     assert_eq!(shorten_directory("/srv/app"), "/srv/app");
 }
+
+#[test]
+fn a_slow_page_cannot_cross_a_filter_change_or_a_new_picker() {
+    let mut picker = ResumePicker::new(true, None, Some("/work".into()));
+    let (first, _) = picker.next_request().unwrap();
+    for code in [
+        KeyCode::Right,
+        KeyCode::Tab,
+        KeyCode::Char('a'),
+        KeyCode::Char('b'),
+    ] {
+        picker.handle_key(key(code));
+        assert!(picker.next_request().is_none());
+    }
+    picker.receive(first, Reply::Page(Err("stale error".into())));
+    let (current, Request::Page(query)) = picker.next_request().unwrap() else {
+        panic!("the latest query is missing")
+    };
+    assert_eq!(query.search.as_deref(), Some("ab"));
+    assert_eq!(query.lifecycle, AgentSessionLifecycle::Archived);
+    assert_eq!(query.cwd, None);
+    assert_eq!(query.cursor, None);
+    let mut reopened = ResumePicker::new(true, None, Some("/work".into()));
+    let (next, _) = reopened.next_request().unwrap();
+    reopened.receive(current, Reply::Page(Err("closed".into())));
+    assert!(reopened.error.is_none());
+    assert!(reopened.next_request().is_none());
+    reopened.receive(
+        next,
+        Reply::Page(Ok(AgentSessionPage {
+            sessions: vec![],
+            next_cursor: Some("more".to_string()),
+        })),
+    );
+    assert!(
+        matches!(reopened.next_request(), Some((_,Request::Page(q))) if q.cursor.as_deref()==Some("more"))
+    );
+}
+
+#[test]
+fn a_pending_archive_is_sent_once_and_refreshes_the_current_filter() {
+    let mut picker = picker_with(rows(2), 5);
+    let archive = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
+    picker.handle_key(archive);
+    let (id, Request::Archive(change)) = picker.next_request().unwrap() else {
+        panic!()
+    };
+    picker.handle_key(archive);
+    picker.handle_key(key(KeyCode::Tab));
+    assert!(picker.next_request().is_none());
+    picker.receive(id, Reply::Archived(change, Ok(())));
+    assert!(
+        matches!(picker.next_request(), Some((_,Request::Page(q))) if q.lifecycle == AgentSessionLifecycle::Archived)
+    );
+}

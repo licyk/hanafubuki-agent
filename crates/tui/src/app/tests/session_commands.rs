@@ -92,8 +92,8 @@ fn rename_names_the_session_and_resume_finds_it_by_title_or_id() {
 
     // No session has this title: the picker searches for it.
     harness.type_and_submit("/resume nothing like it");
-    let picker = harness.pump_until_screen_shows("Search: nothing like it");
-    assert!(picker.contains("No results for your search"), "{picker}");
+    let picker = harness.pump_until_screen_shows("No results for your search");
+    assert!(picker.contains("Search: nothing like it"), "{picker}");
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn the_picker_archives_with_ctrl_a_and_restores_from_the_archived_list() {
     let current = harness.exchange("New question", "New answer.");
 
     harness.type_and_submit("/resume");
-    harness.pump_until_screen_shows("Resume a previous session");
+    harness.wait_for_picker();
     // The latest first: the session shown is not archived from here.
     harness.key_with(KeyCode::Char('a'), KeyModifiers::CONTROL);
     harness.pump_until_screen_shows("Use /archive to archive the current session");
@@ -179,8 +179,8 @@ fn the_picker_archives_with_ctrl_a_and_restores_from_the_archived_list() {
     assert_eq!(harness.lifecycle(old), AgentSessionLifecycle::Archived);
 
     harness.key(KeyCode::Tab);
-    let archived = harness.pump_until_screen_shows("Archived sessions");
-    assert!(archived.contains("Old question"), "{archived}");
+    let archived = harness.pump_until_screen_shows("Old question");
+    assert!(archived.contains("Archived sessions"), "{archived}");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Session restored");
     assert_eq!(harness.lifecycle(old), AgentSessionLifecycle::Available);

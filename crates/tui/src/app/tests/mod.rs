@@ -293,6 +293,14 @@ impl Harness {
         assert!(self.app.handle_event(&mut self.tui, event));
     }
 
+    fn wait_for_picker(&mut self) -> String {
+        self.pump_until("the first resume page", |harness| {
+            let screen = harness.screen();
+            screen.contains("Resume a previous session") && !screen.contains("Loading sessions")
+        });
+        self.screen()
+    }
+
     /// Runs the app loop's steps until the screen shows `text`.
     fn pump_until_screen_shows(&mut self, text: &str) -> String {
         self.pump_until(&format!("the screen to show {text:?}"), |harness| {
@@ -557,7 +565,7 @@ fn a_finished_session_is_resumed_from_the_picker_and_its_transcript_replayed() {
     assert!(!harness.transcript().contains("The answer is 42."));
 
     harness.type_and_submit("/resume");
-    let picker = harness.pump_until_screen_shows("Resume a previous session");
+    let picker = harness.wait_for_picker();
     // `/new` created no session, so only the finished one is listed.
     assert!(picker.contains("What is the answer?"), "{picker}");
     harness.key(KeyCode::Enter);
@@ -587,7 +595,7 @@ fn a_resumed_session_replays_its_tool_calls_with_their_output() {
         harness.app.bridge.session_id().is_none()
     });
     harness.type_and_submit("/resume");
-    let picker = harness.pump_until_screen_shows("Resume a previous session");
+    let picker = harness.wait_for_picker();
     assert!(picker.contains("Run the command."), "{picker}");
     harness.key(KeyCode::Enter);
     harness.pump_until("the resumed transcript", |harness| {
@@ -640,7 +648,7 @@ fn a_resumed_session_replays_its_thinking() {
         harness.app.bridge.session_id().is_none()
     });
     harness.type_and_submit("/resume");
-    harness.pump_until_screen_shows("Resume a previous session");
+    harness.wait_for_picker();
     harness.key(KeyCode::Enter);
     harness.pump_until("the resumed transcript", |harness| {
         harness.transcript().contains("The answer is 42.")
@@ -958,7 +966,7 @@ fn a_resumed_session_loads_its_earlier_pages_into_the_owned_transcript() {
     // ones as the view, which has room for them, asks for them.
     harness.app.bridge.set_page_size(2);
     harness.type_and_submit("/resume");
-    harness.pump_until_screen_shows("Resume a previous session");
+    harness.wait_for_picker();
     harness.key(KeyCode::Enter);
     harness.pump_until("every page", |harness| {
         let transcript = harness.transcript();

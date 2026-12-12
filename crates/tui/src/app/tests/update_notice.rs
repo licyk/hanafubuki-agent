@@ -183,7 +183,7 @@ fn new_and_resumed_conversations_keep_the_update_in_their_headers() {
         harness.pump_until_screen_shows(FULL);
         assert!(harness.screen().contains(FULL), "{}", harness.screen());
         harness.type_and_submit("/resume");
-        harness.pump_until_screen_shows("Resume a previous session");
+        harness.wait_for_picker();
         harness.key(KeyCode::Enter);
         harness.pump_until_screen_shows("Hi.");
         assert!(harness.screen().contains(FULL), "{}", harness.screen());

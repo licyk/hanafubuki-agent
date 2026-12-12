@@ -133,7 +133,7 @@ fn an_applied_patch_shows_numbered_tinted_rows_live_and_after_resume() {
                 harness.app.bridge.session_id().is_none()
             });
             harness.type_and_submit("/resume");
-            harness.pump_until_screen_shows("Resume a previous session");
+            harness.wait_for_picker();
             harness.key(KeyCode::Enter);
             harness.pump_until("the resumed transcript", |harness| {
                 harness.transcript().contains("Patched.")

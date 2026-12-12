@@ -574,16 +574,50 @@ impl AgentBridge {
     /// generation and revision as they are now.
     pub(crate) fn set_archived(&self, request: ArchiveRequest) -> Result<(), String> {
         let backend = self.backend.clone();
-        let id = request.session_id;
-        let archive = request.archive;
         super::workspace::block_on_backend(&self.io, move || async move {
-            backend.load_session(id, 1).await?;
-            if archive {
-                backend.archive_session(id).await
-            } else {
-                backend.restore_session(id).await
-            }
+            archive(backend.as_ref(), request).await
         })
+    }
+
+    pub(crate) fn picker(&self, startup: bool) -> crate::resume_picker::ResumePicker {
+        use crate::resume_picker::ResumePicker;
+        if self.session_id.is_none() {
+            if let Some(root) = self
+                .pending_remote_workspace
+                .as_ref()
+                .or_else(|| self.launch_roots.first())
+            {
+                return ResumePicker::new(startup, None, Some(root.display().to_string()));
+            }
+        }
+        ResumePicker::new(startup, self.session_id, None).resolve_directory()
+    }
+
+    pub(crate) fn load_picker(&self, token: uuid::Uuid, request: crate::resume_picker::Request) {
+        use crate::resume_picker::{Reply, Request};
+        let backend = self.backend.clone();
+        let session = self.session_id;
+        let sender = self.app_event_tx.for_backend(&backend);
+        self.io.handle().spawn(async move {
+            let reply = match request {
+                Request::Directory => Reply::Directory(
+                    backend
+                        .workspace_roots(session)
+                        .await
+                        .map(|roots| roots.first().map(|root| root.display().to_string())),
+                ),
+                Request::Page(query) => Reply::Page(
+                    backend
+                        .list_sessions(query)
+                        .await
+                        .map_err(|error| format!("the sessions were not listed: {error}")),
+                ),
+                Request::Archive(change) => {
+                    Reply::Archived(change, archive(backend.as_ref(), change).await)
+                }
+            };
+            sender.send(AppEvent::ResumePickerReply(token, reply));
+        });
     }
 
     pub(super) fn current_id(&self) -> Result<AgentSessionId, String> {
@@ -608,4 +642,17 @@ impl AgentBridge {
 
 pub(super) fn reply(reply: SessionReply) -> TurnUpdate {
     TurnUpdate::Session(reply)
+}
+
+async fn archive(
+    backend: &dyn super::backend::AgentBackend,
+    request: ArchiveRequest,
+) -> Result<(), String> {
+    let id = request.session_id;
+    backend.load_session(id, 1).await?;
+    if request.archive {
+        backend.archive_session(id).await
+    } else {
+        backend.restore_session(id).await
+    }
 }

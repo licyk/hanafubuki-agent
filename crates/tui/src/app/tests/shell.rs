@@ -66,7 +66,7 @@ fn a_shell_command_runs_without_the_model_and_the_next_message_carries_it() {
         harness.app.bridge.session_id().is_none()
     });
     harness.type_and_submit("/resume");
-    harness.pump_until_screen_shows("Resume a previous session");
+    harness.wait_for_picker();
     harness.key(KeyCode::Enter);
     harness.pump_until("the resumed transcript", |harness| {
         harness.transcript().contains("It printed the marker.")

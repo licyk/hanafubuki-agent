@@ -14,7 +14,7 @@ use ratatui::backend::Backend;
 use super::{new_view, App};
 use crate::app_event::{AgentCommand, AppCommand, AppEvent, Op};
 use crate::history_cell;
-use crate::resume_picker::{find_session_by_title, ResumePicker};
+use crate::resume_picker::find_session_by_title;
 use crate::transcript_view::TranscriptHistoryState;
 use crate::tui::Tui;
 use crate::user_message::UserMessage;
@@ -118,9 +118,7 @@ impl App {
                 .app_event_tx
                 .send(AppEvent::Op(Op::Command(AgentCommand::Resume(session_id)))),
             Ok(None) => {
-                let picker =
-                    ResumePicker::new(false, self.bridge.session_id(), self.bridge.workspace_cwd())
-                        .with_query(text);
+                let picker = self.bridge.picker(false).with_query(text);
                 self.show_resume_picker(tui, picker);
             }
             Err(error) => {

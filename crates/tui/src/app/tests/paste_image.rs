@@ -284,7 +284,7 @@ fn a_resumed_session_shows_its_messages_images() {
         harness.app.bridge.session_id().is_none()
     });
     harness.type_and_submit("/resume");
-    harness.pump_until_screen_shows("Resume a previous session");
+    harness.wait_for_picker();
     harness.key(KeyCode::Enter);
     harness.pump_until("the resumed transcript", |harness| {
         harness.transcript().contains("Seen.")

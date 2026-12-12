@@ -58,7 +58,7 @@ impl Harness {
             harness.app.bridge.session_id().is_none()
         });
         self.type_and_submit("/resume");
-        self.pump_until_screen_shows("Resume a previous session");
+        self.wait_for_picker();
         self.key(KeyCode::Enter);
         let shown = shown.to_string();
         self.pump_until("the resumed transcript", move |harness| {
