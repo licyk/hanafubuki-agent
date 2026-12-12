@@ -240,8 +240,14 @@ impl TranscriptOverlay {
         self.view.collect_hover_targets(targets, false);
     }
 
-    pub(crate) fn handle_mouse(&mut self, event: MouseEvent) -> Option<ViewAction> {
-        self.view.handle_mouse(event, &self.cells)
+    pub(crate) fn handle_mouse(
+        &mut self,
+        event: MouseEvent,
+        settings: crate::text_selection::MouseSettings,
+        clipboard: &mut crate::clipboard::Clipboard,
+    ) -> Option<ViewAction> {
+        self.view
+            .mouse_with_settings(event, &self.cells, settings, clipboard)
     }
 
     /// A paste goes into the search query while it is edited.

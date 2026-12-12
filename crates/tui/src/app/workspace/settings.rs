@@ -306,6 +306,9 @@ impl super::Workspace {
             }
             updated.agents_grouping = preferences.agents_grouping;
             updated.composer_stars = preferences.composer_stars;
+            updated.copy_on_select = preferences.copy_on_select;
+            updated.copy_on_select_clear_selection = preferences.copy_on_select_clear_selection;
+            updated.mouse_scroll_speed = preferences.mouse_scroll_speed;
             updated.disable_paste_burst = preferences.disable_paste_burst;
             updated.group_tool_calls = preferences.group_tool_calls;
             updated.collapse_turn_details = preferences.collapse_turn_details;

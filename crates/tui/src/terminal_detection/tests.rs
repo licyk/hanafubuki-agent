@@ -96,3 +96,12 @@ fn multiplexers_are_told_by_their_variables() {
         Some("screen-256color")
     );
 }
+
+#[test]
+fn selection_uses_the_copy_shortcut_only_when_it_reaches_the_tui() {
+    let terminal = super::detect(|key| (key == "TERM_PROGRAM").then(|| "ghostty".to_owned()));
+    assert!(!super::forwards_copy_shortcut(&terminal, Some("1.1.9")));
+    assert!(super::forwards_copy_shortcut(&terminal, Some("1.2.0")));
+    let mux = super::detect(|key| matches!(key, "TMUX" | "WT_SESSION").then(|| "yes".to_owned()));
+    assert!(!super::forwards_copy_shortcut(&mux, None));
+}

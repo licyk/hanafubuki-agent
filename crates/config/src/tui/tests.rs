@@ -30,6 +30,9 @@ fn missing_preferences_are_the_defaults() {
             group_tool_calls: false,
             collapse_turn_details: true,
             composer_stars: true,
+            copy_on_select: Default::default(),
+            copy_on_select_clear_selection: false,
+            mouse_scroll_speed: Default::default(),
             disable_paste_burst: false,
             hidden_components: Vec::new(),
             command_aliases: Vec::new(),
@@ -84,6 +87,9 @@ fn each_key_decodes_on_its_own_and_unknown_keys_are_ignored() {
             group_tool_calls: true,
             collapse_turn_details: false,
             composer_stars: true,
+            copy_on_select: Default::default(),
+            copy_on_select_clear_selection: false,
+            mouse_scroll_speed: Default::default(),
             disable_paste_burst: false,
             hidden_components: Vec::new(),
             command_aliases: Vec::new(),
@@ -369,5 +375,23 @@ fn tool_display_switches_round_trip_independently_through_the_registry() {
                 (group, collapse)
             );
         }
+    }
+}
+
+#[test]
+fn mouse_choices_are_independent_and_speeds_can_be_fractional() {
+    use crate::AgentCopyOnSelect;
+    for (speed, expected) in [
+        ("0.4", 0.4),
+        ("12", 12.0),
+        ("0", 1.0),
+        ("-0.5", 1.0),
+        ("\"x\"", 1.0),
+    ] {
+        let (_root,config)=config_with(&format!("[tui]\nmouseScrollSpeed = {speed}\ncopyOnSelect = 'always'\ncopyOnSelectClearSelection = true\n"));
+        let tui = config.tui_preferences().unwrap();
+        assert_eq!(tui.copy_on_select, AgentCopyOnSelect::Always);
+        assert!(tui.copy_on_select_clear_selection);
+        assert_eq!(tui.mouse_scroll_speed.rows(), expected);
     }
 }

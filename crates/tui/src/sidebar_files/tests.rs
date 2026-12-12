@@ -46,7 +46,11 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
         row: area.y + row as u16,
         modifiers: KeyModifiers::NONE,
     };
-    doc.mouse(pointer(MouseEventKind::Down(MouseButton::Left)));
+    doc.mouse(
+        pointer(MouseEventKind::Down(MouseButton::Left)),
+        Default::default(),
+        &mut Default::default(),
+    );
     let target = FileTarget::Document {
         path: "other file.rs".into(),
         line: Some(Location {
@@ -55,7 +59,11 @@ async fn linked_document_reflows_and_jumps_to_source_after_click_or_tab() {
         }),
     };
     assert_eq!(
-        doc.mouse(pointer(MouseEventKind::Up(MouseButton::Left))),
+        doc.mouse(
+            pointer(MouseEventKind::Up(MouseButton::Left)),
+            Default::default(),
+            &mut Default::default()
+        ),
         Some(target.clone())
     );
     doc.key(KeyEvent::from(KeyCode::Tab));

@@ -871,6 +871,7 @@ fn selection_intercepts_ctrl_c_and_escape_while_the_agent_works() {
     let mut harness = Harness::owned(vec![
         [HOLD.as_bytes(), &assistant_events("Still running.")].concat()
     ]);
+    harness.app.forwards_copy = true;
     harness.app.clipboard.captured = Some(Vec::new());
     harness.type_and_submit("Start.");
     harness.pump_until("the first request", |h| h.server.requests().len() == 1);

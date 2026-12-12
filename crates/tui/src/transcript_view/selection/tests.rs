@@ -271,8 +271,5 @@ fn dragging_past_the_edge_scrolls_until_the_pointer_comes_back() {
     assert!(!view.tick_selection(&cells));
     view.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), 3, 3), &cells);
     // The pointer held the fourth row after the wheel moved the view.
-    assert_eq!(
-        view.selected_text(&cells).as_deref(),
-        Some(" 21\nrow 22\nrow 23\n")
-    );
+    assert_eq!(view.selected_text(&cells).as_deref(), Some(" 23\n"));
 }

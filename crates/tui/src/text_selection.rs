@@ -3,11 +3,35 @@
 //! The selection gestures views share and the text units they select;
 //! each view does its own hit testing and keeps its own state.
 
+use hanafubuki_agent_settings_types::{
+    AgentCopyOnSelect, AgentMouseScrollSpeed, AgentTuiPreferences,
+};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use unicode_segmentation::UnicodeSegmentation;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct MouseSettings {
+    pub(crate) speed: AgentMouseScrollSpeed,
+    pub(crate) copy: bool,
+    pub(crate) clear: bool,
+}
+
+impl MouseSettings {
+    pub(crate) fn new(prefs: &AgentTuiPreferences, forwards_copy: bool) -> Self {
+        Self {
+            speed: prefs.mouse_scroll_speed,
+            copy: match prefs.copy_on_select {
+                AgentCopyOnSelect::Auto => !forwards_copy,
+                AgentCopyOnSelect::Always => true,
+                AgentCopyOnSelect::Never => false,
+            },
+            clear: prefs.copy_on_select_clear_selection,
+        }
+    }
+}
 
 /// How long two clicks at one cell may be apart to count as one gesture.
 const MULTI_CLICK: Duration = Duration::from_millis(400);

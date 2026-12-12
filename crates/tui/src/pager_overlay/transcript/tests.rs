@@ -167,12 +167,16 @@ fn a_click_on_a_control_shows_an_entrys_details_in_the_compact_transcript() {
         MouseEventKind::Down(MouseButton::Left),
         MouseEventKind::Up(MouseButton::Left),
     ] {
-        overlay.handle_mouse(MouseEvent {
-            kind,
-            column: u16::try_from(column).unwrap(),
-            row: u16::try_from(row).unwrap(),
-            modifiers: KeyModifiers::NONE,
-        });
+        overlay.handle_mouse(
+            MouseEvent {
+                kind,
+                column: u16::try_from(column).unwrap(),
+                row: u16::try_from(row).unwrap(),
+                modifiers: KeyModifiers::NONE,
+            },
+            Default::default(),
+            &mut Default::default(),
+        );
     }
     let screen = draw(&mut overlay, &mut terminal);
     assert!(screen.contains("out-10"), "{screen}");

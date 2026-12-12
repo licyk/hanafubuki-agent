@@ -96,6 +96,8 @@ pub(crate) struct TranscriptView {
     tail_visible: bool,
     /// The last entry and its revision when last synced.
     last_tail: Option<(EntryKey, u64)>,
+    mouse_scroll_speed: hanafubuki_agent_settings_types::AgentMouseScrollSpeed,
+    pending_wheel: f64,
     last_click: Option<(Instant, u16, u16, u8)>,
     disclosure: disclosure::Disclosure,
     /// The entry drawn reversed, unless a selection or a search shows.
@@ -129,6 +131,8 @@ impl Default for TranscriptView {
             tail_visible: true,
             last_tail: None,
             last_click: None,
+            mouse_scroll_speed: Default::default(),
+            pending_wheel: 0.0,
             disclosure: disclosure::Disclosure::default(),
             highlight: None,
             leading_separator: false,

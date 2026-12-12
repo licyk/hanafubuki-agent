@@ -460,10 +460,14 @@ impl App {
             match sidebar.page.clone() {
                 Some(Page::Chooser) if wheel != 0 => sidebar.chooser.scroll(wheel),
                 Some(Page::Document(path)) => {
-                    if let Some(path) =
-                        self.with_sidebar_files(|files, b| files.mouse(&path, mouse, b))
-                    {
-                        self.enter_panel(tui, Page::Document(path))
+                    let settings = self.mouse_settings();
+                    if let Some((document, target)) = self.workspace.sidebar.files.mouse(
+                        &path,
+                        mouse,
+                        settings,
+                        &mut self.clipboard,
+                    ) {
+                        self.main_bridge().follow_document_link(document, target);
                     }
                 }
                 _ => {}

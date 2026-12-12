@@ -32,6 +32,9 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    pub copy_on_select: AgentCopyOnSelect,
+    pub copy_on_select_clear_selection: bool,
+    pub mouse_scroll_speed: AgentMouseScrollSpeed,
     pub disable_paste_burst: bool,
     pub hidden_components: Vec<String>,
     pub command_aliases: Vec<String>,
@@ -129,6 +132,9 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            copy_on_select: AgentCopyOnSelect::Auto,
+            copy_on_select_clear_selection: false,
+            mouse_scroll_speed: Default::default(),
             disable_paste_burst: false,
             hidden_components: Vec::new(),
             command_aliases: Vec::new(),
@@ -251,6 +257,46 @@ pub enum AgentAlternateScreen {
     Auto,
     Always,
     Never,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentCopyOnSelect {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+/// Positive, finite transcript rows per mouse wheel event.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "f64")]
+pub struct AgentMouseScrollSpeed(f64);
+
+// Construction excludes NaN.
+impl Eq for AgentMouseScrollSpeed {}
+
+impl Default for AgentMouseScrollSpeed {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
+impl TryFrom<f64> for AgentMouseScrollSpeed {
+    type Error = &'static str;
+    fn try_from(rows: f64) -> Result<Self, Self::Error> {
+        if rows > 0.0 && rows.is_finite() {
+            Ok(Self(rows))
+        } else {
+            Err("expected a finite positive scroll speed")
+        }
+    }
+}
+
+impl AgentMouseScrollSpeed {
+    pub fn rows(self) -> f64 {
+        self.0
+    }
 }
 
 /// When Scrollback takes the mouse, which also takes the wheel from the

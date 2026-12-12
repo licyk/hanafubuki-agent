@@ -7,6 +7,12 @@ use ratatui::{backend::Backend, crossterm::event::MouseEvent};
 use std::io::{self, Write};
 
 impl App {
+    pub(super) fn mouse_settings(&self) -> crate::text_selection::MouseSettings {
+        crate::text_selection::MouseSettings::new(
+            self.chat_widget.preferences(),
+            self.forwards_copy,
+        )
+    }
     pub(super) fn copy_composer_selection(
         &mut self,
         point: Option<ratatui::layout::Position>,
@@ -99,18 +105,26 @@ impl App {
             && self.resume_picker.is_none()
             && self.chat_widget.handle_picker_mouse(mouse)
         {
+            if mouse.kind == MouseEventKind::Up(MouseButton::Left) && self.mouse_settings().copy {
+                if let Some(text) = self.chat_widget.selected_text(None) {
+                    let _ = self.clipboard.copy(text);
+                }
+            }
             return;
         }
         if !self.mode.is_owned() && !self.alt_screen_open() {
             return self.handle_tail_mouse(mouse);
         }
         let owned = self.using_owned_view();
+        let settings = self.mouse_settings();
         let action = match self.overlay.as_mut() {
-            Some(Overlay::Transcript(transcript)) => transcript.handle_mouse(mouse),
+            Some(Overlay::Transcript(transcript)) => {
+                transcript.handle_mouse(mouse, settings, &mut self.clipboard)
+            }
             Some(Overlay::Static(_) | Overlay::Trajectory(_)) => None,
             None if self.resume_picker.is_none() && owned => self
                 .transcript_view
-                .handle_mouse(mouse, &self.transcript_cells),
+                .mouse_with_settings(mouse, &self.transcript_cells, settings, &mut self.clipboard),
             None => None,
         };
         if let Some(action) = action {

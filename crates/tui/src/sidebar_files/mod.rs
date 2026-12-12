@@ -302,12 +302,12 @@ impl SidebarFiles {
         &mut self,
         path: &Path,
         mouse: MouseEvent,
-        bridge: &AgentBridge,
-    ) -> Option<PathBuf> {
+        settings: crate::text_selection::MouseSettings,
+        clipboard: &mut crate::clipboard::Clipboard,
+    ) -> Option<(PathBuf, FileTarget)> {
         let doc = self.doc_mut(path)?;
-        let target = doc.mouse(mouse)?;
-        bridge.follow_document_link(doc.canonical.clone(), target);
-        None
+        let target = doc.mouse(mouse, settings, clipboard)?;
+        Some((doc.canonical.clone(), target))
     }
     pub(crate) fn cursor(&self, path: &Path) -> Option<ratatui::layout::Position> {
         self.documents

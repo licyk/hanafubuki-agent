@@ -6,9 +6,10 @@ pub use catalog::{
 };
 mod terminal;
 pub use terminal::{
-    AgentAgentsGrouping, AgentAlternateScreen, AgentResumeCwd, AgentScrollbackMouse,
-    AgentStatusLineOverflow, AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch,
-    AgentTuiPreset, AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
+    AgentAgentsGrouping, AgentAlternateScreen, AgentCopyOnSelect, AgentMouseScrollSpeed,
+    AgentResumeCwd, AgentScrollbackMouse, AgentStatusLineOverflow, AgentStatusLinePlace,
+    AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset, AgentTuiRendering,
+    AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
 };
 mod model;
 pub use model::{

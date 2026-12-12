@@ -415,7 +415,7 @@ fn a_tool_call_changes_in_place_and_keeps_its_disclosure_as_it_changes() {
 }
 
 #[test]
-fn the_wheel_scrolls_three_rows() {
+fn the_wheel_defaults_to_one_row() {
     let cells = [cell(
         (1..=20)
             .map(|row| format!("row {row}\n"))
@@ -426,7 +426,7 @@ fn the_wheel_scrolls_three_rows() {
     view.handle_mouse(mouse(MouseEventKind::ScrollUp, 0, 0), &cells);
     assert_eq!(
         text(&render(&mut view, &cells, 20, 4)),
-        "row 14\nrow 15\nrow 16\nrow 17"
+        "row 16\nrow 17\nrow 18\nrow 19"
     );
     view.handle_mouse(mouse(MouseEventKind::ScrollDown, 0, 0), &cells);
     assert!(view.is_following());
@@ -454,4 +454,79 @@ fn a_selection_keeps_a_live_entry_below_the_view_as_it_was() {
     view.extend_selection(19, 1);
     let selected = view.selected_text(&cells).unwrap_or_default();
     assert!(selected.ends_with("live two"), "{selected:?}");
+}
+
+#[test]
+fn fractional_scroll_restarts_when_direction_or_preference_changes() {
+    let cells = [cell("a\nb\nc\nd\ne\nf")];
+    let mut view = TranscriptView::default();
+    let mut clipboard = crate::clipboard::Clipboard::default();
+    let mut settings = crate::text_selection::MouseSettings {
+        speed: 0.5.try_into().unwrap(),
+        ..Default::default()
+    };
+    render(&mut view, &cells, 10, 2);
+    for kind in [
+        MouseEventKind::ScrollUp,
+        MouseEventKind::ScrollDown,
+        MouseEventKind::ScrollUp,
+    ] {
+        view.mouse_with_settings(mouse(kind, 0, 0), &cells, settings, &mut clipboard);
+        assert!(view.is_following());
+    }
+    view.mouse_with_settings(
+        mouse(MouseEventKind::ScrollUp, 0, 0),
+        &cells,
+        settings,
+        &mut clipboard,
+    );
+    assert_eq!(text(&render(&mut view, &cells, 10, 2)), "d\ne");
+    settings.speed = 2.0.try_into().unwrap();
+    view.mouse_with_settings(
+        mouse(MouseEventKind::ScrollUp, 0, 0),
+        &cells,
+        settings,
+        &mut clipboard,
+    );
+    assert_eq!(text(&render(&mut view, &cells, 10, 2)), "b\nc");
+}
+
+#[test]
+fn only_successful_enabled_auto_copy_can_clear_a_read_only_selection() {
+    use hanafubuki_agent_settings_types::{
+        AgentCopyOnSelect::{Always, Auto, Never},
+        AgentTuiPreferences,
+    };
+    for (mode, forwards, clear, copied) in [
+        (Auto, true, true, false),
+        (Auto, false, true, true),
+        (Always, true, false, true),
+        (Never, false, true, false),
+    ] {
+        let cells = [cell("select this")];
+        let mut view = TranscriptView::default();
+        let mut clipboard = crate::clipboard::Clipboard::default();
+        clipboard.captured = Some(Vec::new());
+        let prefs = AgentTuiPreferences {
+            copy_on_select: mode,
+            copy_on_select_clear_selection: clear,
+            ..Default::default()
+        };
+        let settings = crate::text_selection::MouseSettings::new(&prefs, forwards);
+        render(&mut view, &cells, 20, 1);
+        for (kind, col) in [
+            (MouseEventKind::Down(MouseButton::Left), 0),
+            (MouseEventKind::Drag(MouseButton::Left), 6),
+            (MouseEventKind::Up(MouseButton::Left), 6),
+        ] {
+            view.mouse_with_settings(mouse(kind, col, 0), &cells, settings, &mut clipboard);
+        }
+        let captures = clipboard.captured.unwrap();
+        if copied {
+            assert_eq!(captures, ["select"]);
+        } else {
+            assert!(captures.is_empty());
+        }
+        assert_eq!(view.has_selection_range(), !(copied && clear));
+    }
 }

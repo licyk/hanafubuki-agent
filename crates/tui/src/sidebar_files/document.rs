@@ -457,7 +457,12 @@ impl Document {
         None
     }
 
-    pub(super) fn mouse(&mut self, mouse: MouseEvent) -> Option<FileTarget> {
+    pub(super) fn mouse(
+        &mut self,
+        mouse: MouseEvent,
+        settings: crate::text_selection::MouseSettings,
+        clipboard: &mut crate::clipboard::Clipboard,
+    ) -> Option<FileTarget> {
         let State::Text { cells, .. } = &self.content else {
             return None;
         };
@@ -490,7 +495,11 @@ impl Document {
             }
             _ => {}
         }
-        copy_action(&self.tx, self.reader.handle_mouse(mouse, cells));
+        copy_action(
+            &self.tx,
+            self.reader
+                .mouse_with_settings(mouse, cells, settings, clipboard),
+        );
 
         None
     }

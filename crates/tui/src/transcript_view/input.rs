@@ -18,9 +18,6 @@ use crate::key_hint::normalize_key_parts;
 use crate::keymap::{self, Action};
 use crate::text_selection::{click_count, is_copy_key};
 
-/// The rows one wheel step scrolls.
-const WHEEL_ROWS: isize = 3;
-
 /// What the caller does after the view took an event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ViewAction {
@@ -159,6 +156,51 @@ impl TranscriptView {
             .or(Some(ViewAction::Changed))
     }
 
+    pub(crate) fn mouse_with_settings(
+        &mut self,
+        event: MouseEvent,
+        cells: &[Arc<dyn HistoryCell>],
+        settings: crate::text_selection::MouseSettings,
+        clipboard: &mut crate::clipboard::Clipboard,
+    ) -> Option<ViewAction> {
+        if self.mouse_scroll_speed != settings.speed {
+            self.mouse_scroll_speed = settings.speed;
+            self.pending_wheel = 0.0;
+        }
+        let release = settings.copy
+            && event.kind == MouseEventKind::Up(MouseButton::Left)
+            && self.selection.as_ref().is_some_and(|s| s.dragging);
+        let action = self.handle_mouse(event, cells);
+        if release {
+            if let Some(text) = self.selected_text(cells) {
+                if clipboard.copy(&text) == Ok(crate::clipboard::CopyStatus::Confirmed)
+                    && settings.clear
+                {
+                    self.end_selection(cells);
+                }
+            }
+        }
+        action
+    }
+
+    fn wheel(&mut self, cells: &[Arc<dyn HistoryCell>], up: bool) {
+        let direction = if up { -1.0 } else { 1.0 };
+        if self.pending_wheel.signum() != direction {
+            self.pending_wheel = 0.0;
+        }
+        self.pending_wheel += direction * self.mouse_scroll_speed.rows();
+        // Repeated decimal increments can land just short of a whole row.
+        let nearest = self.pending_wheel.round();
+        if nearest != 0.0 && (nearest - self.pending_wheel).abs() < 1e-9 {
+            self.pending_wheel = nearest;
+        }
+        let rows = self.pending_wheel as isize;
+        self.pending_wheel = self.pending_wheel.fract();
+        if rows != 0 {
+            self.scroll(cells, rows);
+        }
+    }
+
     pub(crate) fn handle_mouse(
         &mut self,
         event: MouseEvent,
@@ -215,8 +257,9 @@ impl TranscriptView {
             }
         }
         match event.kind {
-            MouseEventKind::ScrollUp => self.scroll(cells, -WHEEL_ROWS),
-            MouseEventKind::ScrollDown => self.scroll(cells, WHEEL_ROWS),
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                self.wheel(cells, event.kind == MouseEventKind::ScrollUp)
+            }
             MouseEventKind::Down(MouseButton::Right) if inside => {
                 return self
                     .selected_text(cells)

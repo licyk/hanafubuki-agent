@@ -49,6 +49,19 @@ pub(crate) struct TerminalInfo {
     pub(crate) term: Option<String>,
 }
 
+pub(crate) fn forwards_copy_shortcut(terminal: &TerminalInfo, version: Option<&str>) -> bool {
+    terminal.multiplexer.is_none()
+        && match terminal.name {
+            TerminalName::Ghostty => version
+                .and_then(|v| semver::Version::parse(v).ok())
+                .is_some_and(|v| v >= semver::Version::new(1, 2, 0)),
+            TerminalName::WindowsTerminal => true,
+            TerminalName::Kitty => cfg!(target_os = "macos"),
+            TerminalName::VsCode => cfg!(windows),
+            _ => false,
+        }
+}
+
 /// The terminal of this process's environment.
 pub(crate) fn terminal_info() -> TerminalInfo {
     detect(|name| std::env::var(name).ok())
