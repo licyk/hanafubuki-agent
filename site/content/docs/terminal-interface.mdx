@@ -1146,7 +1146,19 @@ yank = []
 - 缓存中已有的新版本在首个会话信息框中显示；后台检查收到结果后刷新该信息框。新建、恢复和旁支对话使用同一个当前更新提示。
 - 后面的命令取决于这个副本的安装方式：发布的二进制文件是 `hanafubuki-agent update`，用 `cargo install` 安装的是 `cargo install --locked hanafubuki-agent-cli`，其他情况是 `hanafubuki-agent update --check`，它会说明该怎么做（[update](/docs/cli-reference#update)）。
 - 只有稳定版本、且比当前版本新的才算。检查失败（没有网络、GitHub 的速率限制、读不懂的回答）时什么也不显示，下次启动时再检查。从源码检出构建的副本（`target/debug`、`target/release` 或 `cargo install --path`）从不检查。
-- 回答保存在 [`update-check.json`](/docs/data-directory#contents) 中。设置中的 **Check for updates** 和 `hanafubuki-agent update --check` 会立即刷新同一个缓存，不受 20 小时间隔限制。设置中检查成功后，返回主界面即可看到信息框更新，下次启动也能根据新缓存显示更新询问。检查失败时保留原缓存。
+- 结果保存在 [`update-check.json`](/docs/data-directory#contents) 中。在设置里检查本地更新和运行 `hanafubuki-agent update --check` 都会立即刷新这份缓存。检查失败时保留原缓存。
+
+### 设置中的更新与诊断 [#maintenance]
+
+用 `/maintenance` 或 `/config maintenance` 打开 **Advanced → Updates and diagnostics**。页首显示 TUI 版本和本地 daemon 或远程服务正在运行的版本。用 ↑/↓ 选择后按 Enter，也可以直接点击操作。窗口较窄时，当前选项的说明会移到列表下方。
+
+- **Check for updates** 将服务器磁盘上的可执行文件与最新发布版本比较。发现更新后可直接从结果页进入安装确认。需要手动更新的安装方式会显示操作说明。本地检查成功时会同步会话信息框，安装后旧的更新提示会消失。
+- **Install latest version** 先要求确认，默认选中 **Cancel**。安装期间 TUI、服务端和现有任务继续运行。可以按 Esc 离开，在同一连接上重新打开页面查看进度或结果。
+- **Run diagnostics (doctor)** 展示服务端各项检查以及通过、失败、跳过的数量。滚轮或 Page Up/Down 翻页，`y` 复制完整报告，`r` 重新检查或重试失败的操作，Esc 返回。重试安装仍需确认。
+
+本地磁盘上的 CLI 版本较新时，可以选 **Restart TUI** 重新打开主会话。请先保存草稿。重开不会再次发送启动时的提示词。新版 TUI 默认保留旧 daemon，也可选择重启后台并自动重连。这两步均可延后，稍后回到此页继续。设置页中的 **Restart when idle** 会等待工作结束。**Force restart** 需另行确认，会中断所有客户端在该后台运行的任务。在设置页取消强制重启确认时，返回上一级并选中 **Keep running**。发起重启的 TUI 自动重连，其他本地客户端可用 `/remote local` 重新连接。
+
+远程连接的检查、安装和诊断均在服务端执行。请在服务端主机上重启服务，然后重新连接。客户端的安装文件保持不变。
 
 ### 启动时的更新提示 [#update-prompt]
 

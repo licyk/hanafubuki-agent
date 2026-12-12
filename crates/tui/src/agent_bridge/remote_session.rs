@@ -21,6 +21,7 @@ use hanafubuki_agent_session_types::AgentSessionId;
 use super::backend::{AgentBackend, Remote};
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
+use crate::commands::maintenance::ServerVersion;
 
 impl AgentBridge {
     /// Drives the peer `url` names, or this machine's Agent again for
@@ -87,14 +88,45 @@ impl AgentBridge {
 }
 
 impl AgentBridge {
-    pub(crate) fn server_version(&self) -> Option<(String, bool, Option<u32>)> {
+    pub(crate) fn server_version(&self) -> Option<ServerVersion> {
         let server = self.backend.server_info()?;
         let local = self.active_endpoint.is_none() && self.local_daemon.is_some();
-        let restart_pid = server
-            .instance
-            .filter(|_| local && self.restart_local_daemon.is_some())
-            .map(|instance| instance.pid);
-        Some((server.version, local, restart_pid))
+        let restart = self.restart_local_daemon.as_ref().filter(|_| local);
+        Some(ServerVersion {
+            version: server.version,
+            local,
+            restart_pid: server
+                .instance
+                .filter(|_| restart.is_some())
+                .map(|instance| instance.pid),
+            allow_force: restart.is_some_and(|restart| restart.allow_force),
+        })
+    }
+
+    pub(crate) fn maintenance(
+        &self,
+        action: crate::TuiMaintenanceAction,
+        local_version: Option<crate::TuiLocalCliVersion>,
+    ) {
+        let backend = self.backend.clone();
+        let tx = self.app_event_tx.untagged().for_backend(&backend);
+        self.spawn_with(move |_| async move {
+            let report = backend.maintenance(action).await.map(Arc::new);
+            // A private daemon may have been launched from a different installation.
+            let version = match local_version {
+                Some(probe) if report.as_ref().is_ok_and(|report| report.code == 0) => {
+                    tokio::task::spawn_blocking(move || probe())
+                        .await
+                        .ok()
+                        .flatten()
+                }
+                _ => None,
+            };
+            tx.send(AppEvent::Maintenance(
+                crate::commands::maintenance::Event::Finished(action, report, version),
+            ));
+            Ok(())
+        });
     }
 
     pub(crate) fn restart_daemon(&self, pid: u32, mode: crate::DaemonRestart) {
@@ -229,26 +261,10 @@ impl AgentBridge {
     /// read back into the view, and what the turn is doing now is what the
     /// status line shows. When the peer no longer has the session, the
     /// interface says so instead of showing a conversation it cannot follow.
-    pub(super) fn reconnected(&mut self, session_id: AgentSessionId) -> TurnUpdate {
-        let backend = self.backend.clone();
-        let reconnected = super::workspace::block_on_backend(&self.io, move || async move {
-            backend.reconnect().await
-        });
+    fn reconnected(&mut self, session_id: AgentSessionId) -> TurnUpdate {
         let label = self.backend.label();
-        let failure = |error: String| {
-            TurnUpdate::Error(format!(
-                "driving {label}, but the session was not taken back over: {error}"
-            ))
-        };
-        if let Err(error) = reconnected {
-            self.session_id = None;
-            return failure(error);
-        }
-        self.session_id = Some(session_id);
-        self.load_session_status();
-        if !self.watch_only {
-            self.read_child_requests();
-        }
+        // The socket is connected, but only session/resume inside open gives
+        // it ownership. SessionOpened then loads input receipts and status.
         match self.open(session_id) {
             Ok(opened) => {
                 self.reply(AgentReply::SessionOpened(opened))
@@ -258,7 +274,9 @@ impl AgentBridge {
             }
             Err(error) => {
                 self.session_id = None;
-                failure(error)
+                TurnUpdate::Error(format!(
+                    "driving {label}, but the session was not taken back over: {error}"
+                ))
             }
         }
     }

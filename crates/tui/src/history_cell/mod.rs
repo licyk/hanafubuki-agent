@@ -343,9 +343,8 @@ impl SessionHeaderHistoryCell {
         }
     }
 
-    pub(crate) fn set_update_notice(&self, notice: TuiUpdateNotice) {
-        self.content
-            .update(|header| header.update_notice = Some(notice));
+    pub(crate) fn set_update_notice(&self, notice: Option<TuiUpdateNotice>) {
+        self.content.update(|header| header.update_notice = notice);
     }
 
     /// The model the session runs from now on, which the header under the

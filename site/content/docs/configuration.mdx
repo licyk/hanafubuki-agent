@@ -80,7 +80,7 @@ error: `memory.maxUnusedDays` cannot take this value: it is between 1 and 3650
 - **Profiles / Configuration layers**：显式选择配置档、用户或已信任的当前项目；表单包含角色覆盖和已注册的已安装插件设置，隐藏密钥值、保留未知存储字段，并说明保存路径与优先级。坏字段会告警，不隐藏有效字段；无效的新提交整组拒绝。
 - **Providers / Model overrides**：测试连通性，按 Provider 或模型覆盖条目清理学习到的模型信息，保留手动覆盖。
 - **Sandbox status and repair**：显示可用状态或失败原因；Windows 上可显式初始化／修复提升沙箱。UAC 异步执行，成功后才保存设置。
-- **Updates and diagnostics**（也可用 `/maintenance`）：显示当前版本、检查更新、安装最新版或运行 doctor。操作由独立 CLI 负责；终端报告显示后按 Enter 返回 TUI。更新后需重启 Agent。
+- **[Updates and diagnostics](/docs/terminal-interface#maintenance)**（也可用 `/maintenance`）显示 TUI 和服务端版本，可在当前连接的服务器上检查更新、安装最新版本或运行离线诊断。进度、结果和重启选项都在设置页中显示。
 
 ## 编辑文件 [#edit]
 

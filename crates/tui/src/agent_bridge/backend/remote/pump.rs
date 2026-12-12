@@ -62,6 +62,7 @@ pub(crate) fn forward(
                         }
                     }
                     RemoteEvent::ServerShutdown { reason } => {
+                        consumed.clear();
                         send(AppEvent::AgentStatusChanged);
                         let reason =
                             reason.map_or_else(String::new, |reason| format!(" ({reason})"));
@@ -72,8 +73,11 @@ pub(crate) fn forward(
                         Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
                     },
                     RemoteEvent::ConnectionLost { .. } => {
+                        // A replacement daemon can reuse the session id but
+                        // starts a fresh event journal. Resume reloads history.
+                        consumed.clear();
                         send(AppEvent::ExtensionsOffline);
-                        disconnected(&send, "connection to the server lost. Use /remote with the same endpoint to reconnect and check the session.".into());
+                        disconnected(&send, "Connection lost. Reconnect with /remote local or /remote <endpoint> to check the session.".into());
                     }
                     _ => {}
                 }

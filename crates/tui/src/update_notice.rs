@@ -4,8 +4,8 @@
 //! banner). The command line finds the release,
 //! words the action for its installation and hands both over as text,
 //! from its cache at launch ([`crate::TuiOptions::update_notice`]) or from
-//! its check when that ends ([`TuiUpdateNotifier`]); the interface only
-//! draws it, for the rest of the run.
+//! its check when that ends ([`TuiUpdateNotifier`]). Local maintenance
+//! refreshes it or clears it once the installation is current.
 
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -30,7 +30,9 @@ impl TuiUpdateNotifier {
 
     pub fn notify(&self, notice: TuiUpdateNotice) {
         self.sender
-            .send(AppEvent::Appearance(AppearanceEvent::UpdateNotice(notice)));
+            .send(AppEvent::Appearance(AppearanceEvent::UpdateNotice(Some(
+                notice,
+            ))));
     }
 }
 

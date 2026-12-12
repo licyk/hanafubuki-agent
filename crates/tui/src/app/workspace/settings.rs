@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use ratatui::widgets::Widget;
 
 use super::{SettingsPageAction, WorkspaceEvent};
 use crate::agent_bridge::CatalogReply;
@@ -133,7 +134,24 @@ impl App {
             let mut cursor = center.cursor();
             if let (Some(body), Some(command)) = (hosted, center.hosted_command()) {
                 if let Some(view) = chat.command_view(command) {
-                    let height = view.desired_height(body.width).min(body.height);
+                    let hints = crate::key_hint::hint_lines(view.settings_hint(), body.width);
+                    let footer = hints
+                        .len()
+                        .min(body.height.saturating_sub(3).max(1) as usize)
+                        .min(body.height.saturating_sub(1) as usize);
+                    for (offset, hint) in hints.iter().rev().take(footer).enumerate() {
+                        hint.render(
+                            ratatui::layout::Rect {
+                                y: body.bottom() - 1 - offset as u16,
+                                height: 1,
+                                ..body
+                            },
+                            frame.buffer_mut(),
+                        );
+                    }
+                    let height = view
+                        .desired_height(body.width)
+                        .min(body.height - footer as u16);
                     let body = ratatui::layout::Rect { height, ..body };
                     view.render(body, frame.buffer_mut());
                     cursor = view.cursor_pos(body);

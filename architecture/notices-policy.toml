@@ -767,6 +767,14 @@ path = "crates/tui/src/agent_bridge/model_list.rs"
 reason = "/model's calls onto the facade: what it shows at once, then one listing per Provider, each answer numbered by its list."
 
 [[original]]
+path = "crates/tui/src/commands/maintenance/render.rs"
+reason = "Settings rows for this Agent's server diagnostics, installed versions and separate TUI and daemon restart choices."
+
+[[original]]
+path = "crates/tui/src/commands/maintenance/tests.rs"
+reason = "Tests the Agent's maintenance reports, page layout and restart actions."
+
+[[original]]
 path = "crates/tui/src/commands/model/view.rs"
 reason = "/model's list over the Agent's per-Provider listings: the pinned session's model, a section per Provider, the retry of a failed one and the detail line."
 

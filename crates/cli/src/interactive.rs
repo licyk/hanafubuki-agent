@@ -2,14 +2,17 @@
 //! interface, on a terminal.
 
 use std::io::IsTerminal;
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
 
 use hanafubuki_agent::{AgentConfig, AgentSessionId, ConfigLayers};
 use hanafubuki_agent_tui::{TuiEvents, TuiOptions, TuiResume};
+use hanafubuki_agent_update::Installation;
 
 use crate::cli::GlobalArgs;
 use crate::exit::{Failure, SUCCESS};
 use crate::update_check::{self, AtLaunch};
-use std::sync::Arc;
 
 /// `resume [ID] [PROMPT]`, `resume --last [PROMPT]`: with neither an id nor
 /// `--last`, the interface opens on the resume picker.
@@ -53,6 +56,11 @@ pub(crate) fn run(
         return Err(Failure::usage("set --safe-mode, --log-level and -c on the server at startup; --connect uses its running configuration"));
     }
     let mut events = TuiEvents::new();
+    let installation = Installation::current().ok();
+    let executable = installation
+        .as_ref()
+        .map(|i| i.executable().system().to_owned());
+    let restart_path = executable.clone();
     let restart_args = global.clone();
     events.on_local_daemon_restart_with_mode(move |pid, mode| {
         crate::daemon::local_target(
@@ -61,6 +69,7 @@ pub(crate) fn run(
                 pid,
                 force: mode == hanafubuki_agent_tui::DaemonRestart::Force,
             },
+            restart_path.as_deref(),
         )
         .map(|_| ())
     });
@@ -81,8 +90,9 @@ pub(crate) fn run(
         Some("configured") => Some(profile.url.clone()),
         other => other.map(str::to_owned),
     };
-    let update_notice = if endpoint.is_none() {
+    let update_notice = if let Some(local) = installation.as_ref().filter(|_| endpoint.is_none()) {
         match update_check::at_launch(
+            local.clone(),
             &config,
             &dirs.data_dir,
             events.update_notifier(),
@@ -95,9 +105,14 @@ pub(crate) fn run(
         None
     };
     let launch_args = global.clone();
+    let launch_path = executable.clone();
     let local: hanafubuki_agent_tui::TuiLocalDaemon = Arc::new(move || {
-        crate::daemon::local_target(&launch_args, crate::daemon::Launch::Terminal)
-            .map(|(config, _)| config)
+        crate::daemon::local_target(
+            &launch_args,
+            crate::daemon::Launch::Terminal,
+            launch_path.as_deref(),
+        )
+        .map(|(config, _)| config)
     });
     let target = match &endpoint {
         Some(url) => profile.for_endpoint(url, true),
@@ -107,7 +122,8 @@ pub(crate) fn run(
             } else {
                 crate::daemon::Launch::Terminal
             };
-            let (target, peer) = crate::daemon::local_target(global, mode).map_err(Failure::new)?;
+            let (target, peer) = crate::daemon::local_target(global, mode, executable.as_deref())
+                .map_err(Failure::new)?;
             if peer.protocol != hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION {
                 let cli = hanafubuki_agent_update::current_version();
                 if !hanafubuki_agent_update::Version::parse(&peer.version)
@@ -135,6 +151,7 @@ pub(crate) fn run(
                         pid: peer.instance.pid,
                         force: mode == hanafubuki_agent_tui::DaemonRestart::Force,
                     },
+                    executable.as_deref(),
                 )
                 .map_err(Failure::new)?;
             }
@@ -163,6 +180,15 @@ pub(crate) fn run(
         connection_profile: profile,
         endpoint,
         local_daemon: Some(local),
+        local_cli_version: installation.map(|installation| {
+            Arc::new(move || {
+                installation
+                    .installed_version()
+                    .ok()
+                    .flatten()
+                    .map(|v| v.to_string())
+            }) as hanafubuki_agent_tui::TuiLocalCliVersion
+        }),
         workspace_roots: roots,
         instructions_file: global
             .instructions_file
@@ -183,7 +209,14 @@ pub(crate) fn run(
     drop(service);
     io.shutdown(std::time::Duration::from_secs(2))
         .map_err(Failure::new)?;
-    if let Some(session) = result.map_err(Failure::new)? {
+    let exit = result.map_err(Failure::new)?;
+    if exit.restart_tui {
+        let path = executable
+            .as_deref()
+            .ok_or_else(|| Failure::new("the local CLI path is unavailable"))?;
+        return relaunch(path, global, exit.session.map(|s| s.session_id));
+    }
+    if let Some(session) = exit.session {
         let data_dir = global.data_dir.as_ref().map(|_| dirs.data_dir.as_path());
         if let Some(hint) = resume_hint(Some(session.session_id), data_dir) {
             print!("{hint}");
@@ -194,6 +227,56 @@ pub(crate) fn run(
         }
     }
     Ok(SUCCESS)
+}
+
+fn relaunch_command(path: &Path, global: &GlobalArgs, session: Option<AgentSessionId>) -> Command {
+    let mut command = Command::new(path);
+    let mut launch = global.clone();
+    if session.is_some() {
+        // Reapplying launch-time overrides could undo changes made in the session.
+        launch.instructions_file = None;
+        launch.permission_mode = None;
+    }
+    crate::daemon::launch_args(&mut command, &launch);
+    if global.no_alt_screen {
+        command.arg("--no-alt-screen");
+    }
+    if let Some(session) = session {
+        command.arg("resume").arg(session.value().to_string());
+    } else {
+        if let Some(model) = &global.model {
+            command.arg("--model").arg(model);
+        }
+        if let Some(role) = &global.role {
+            command.arg("--role").arg(role);
+        }
+    }
+    command
+}
+
+fn relaunch(
+    path: &Path,
+    global: &GlobalArgs,
+    session: Option<AgentSessionId>,
+) -> Result<u8, Failure> {
+    let mut command = relaunch_command(path, global, session);
+    let failure = |error| {
+        let hint = resume_hint(session, global.data_dir.as_deref()).unwrap_or_default();
+        Failure::new(format!("could not reopen the updated TUI: {error}\n{hint}"))
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(failure(command.exec()))
+    }
+    #[cfg(not(unix))]
+    {
+        let status = command.status().map_err(failure)?;
+        Ok(status
+            .code()
+            .and_then(|v| u8::try_from(v).ok())
+            .unwrap_or(crate::exit::FAILURE))
+    }
 }
 
 fn invocation_roots(global: &GlobalArgs, remote: bool) -> Result<Vec<std::path::PathBuf>, Failure> {

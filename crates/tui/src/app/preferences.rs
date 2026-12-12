@@ -261,7 +261,7 @@ impl App {
 
     /// What a page of the settings center saved, said in the center too
     /// while it is open over the transcript.
-    fn report_to_settings(&mut self, outcome: Result<String, String>) {
+    pub(super) fn report_to_settings(&mut self, outcome: Result<String, String>) {
         if let Some(center) = self.workspace.settings_mut() {
             center.report(outcome);
         } else {

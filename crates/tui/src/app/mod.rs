@@ -79,6 +79,7 @@ const LIVE_TICK: Duration = Duration::from_millis(50);
 pub(crate) struct App {
     pub(crate) chat_widget: ChatWidget,
     pub(crate) bridge: AgentBridge,
+    pub(crate) maintenance: maintenance::Maintenance,
     pub(crate) app_event_tx: AppEventSender,
     file_search: FileSearchManager,
     /// The session's cells as committed: the owned transcript's entries,
@@ -136,6 +137,7 @@ impl App {
         Self {
             chat_widget,
             bridge,
+            maintenance: Default::default(),
             file_search: FileSearchManager::default(),
             app_event_tx,
             transcript_cells: Vec::new(),
@@ -274,6 +276,7 @@ impl App {
                 );
                 let update = self.bridge.reply(reply);
                 if connected {
+                    self.maintenance.snapshot = Default::default();
                     crate::commands::directory::reset_peer(true);
                     self.bridge.refresh_extensions();
                     self.reload_server_preferences();
@@ -361,7 +364,7 @@ impl App {
                 self.chat_widget.apply_recent_messages(messages)
             }
             AppEvent::ExternalEditor => self.edit_in_external_editor(tui),
-            AppEvent::Maintenance(action) => self.run_maintenance(action),
+            AppEvent::Maintenance(event) => return self.handle_maintenance(tui, event),
             AppEvent::PasteImage => self.paste_image(paste_image::PasteTrigger::Key),
             AppEvent::OpenResumePicker => self.open_resume_picker(tui, false),
             AppEvent::StartCommitAnimation => self.start_commit_animation(),

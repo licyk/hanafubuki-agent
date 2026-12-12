@@ -66,7 +66,30 @@ fn a_notice_from_the_check_updates_the_header_without_occupying_the_footer() {
         assert!(update_row < harness.composer_row(), "{screen}");
         assert_ne!(Some(update_row), harness.row_of(STATUS), "{screen}");
         assert_eq!(screen.matches(SHORT).count(), 1, "{screen}");
+        harness
+            .app
+            .apply_appearance(AppearanceEvent::UpdateNotice(None));
+        harness.pump_until("the refreshed header", |h| {
+            h.row_of("directory:").is_some() && h.row_of(SHORT).is_none()
+        });
     }
+}
+
+#[test]
+fn a_daemon_disconnect_after_a_completed_turn_does_not_report_an_interruption() {
+    use crate::agent_bridge::{AgentReply, TurnUpdate};
+    use crate::app_event::AppEvent;
+
+    let mut harness = Harness::start(vec![assistant_events("Finished normally.")]);
+    harness.answered("Hello.", "Finished normally.");
+    let tx = harness.app.app_event_tx.clone();
+    tx.send(AppEvent::AgentReply(AgentReply::ConnectionLost));
+    tx.send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+        TurnUpdate::Notice("Server disconnected.".into()),
+    ))));
+    let screen = harness.pump_until_screen_shows("Server disconnected.");
+    assert!(screen.contains("Finished normally."), "{screen}");
+    assert!(!screen.contains("Conversation interrupted"), "{screen}");
 }
 
 #[test]
@@ -75,7 +98,7 @@ fn a_notice_from_the_cache_is_in_the_first_session_header() {
     // What the interface's entry does with `TuiOptions::update_notice`.
     harness
         .app
-        .apply_appearance(AppearanceEvent::UpdateNotice(notice("0.3.0")));
+        .apply_appearance(AppearanceEvent::UpdateNotice(Some(notice("0.3.0"))));
     harness.pump_until_screen_shows("directory:");
     assert!(harness.screen().contains(FULL), "{}", harness.screen());
 }

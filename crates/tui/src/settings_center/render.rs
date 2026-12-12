@@ -154,10 +154,15 @@ impl SettingsCenter {
         let (breadcrumbs, last_row) = self.render_breadcrumbs(catalog, line(y), buf);
         layout.breadcrumbs = breadcrumbs;
         y = last_row;
-        let notice = word_wrap_lines(
+        let mut notice = word_wrap_lines(
             [notice_line(&self.notice, self.editor_error())],
             usize::from(area.width),
         );
+        if matches!(self.pages[top], Page::Hosted { .. }) {
+            // Leave room for the question, the choices and the footer.
+            let space = area.bottom().saturating_sub(last_row + 1);
+            notice.truncate(usize::from(space.saturating_sub(4)));
+        }
         for (offset, text) in notice.iter().enumerate() {
             text.render(line(y + 1 + offset as u16), buf);
         }
@@ -166,11 +171,16 @@ impl SettingsCenter {
         let items = self.list_items(top);
         let (view, mut list, hint, empty) = match &self.pages[top] {
             Page::Hosted { .. } => {
-                crate::key_hint::hint_line("esc back").render(line(bottom), buf);
+                let notice_rows = if matches!(self.notice, Notice::Ready) {
+                    0
+                } else {
+                    notice.len() as u16
+                };
+                y = last_row + 1 + notice_rows + u16::from(area.height >= 16);
                 self.layout = layout;
                 return Some(Rect {
                     y,
-                    height: bottom.saturating_sub(y),
+                    height: area.bottom().saturating_sub(y),
                     ..area
                 });
             }

@@ -77,7 +77,7 @@ impl ChatWidget {
             HEADER_VERSION,
         );
         if let Some(notice) = self.appearance.update_notice() {
-            header.set_update_notice(notice.clone());
+            header.set_update_notice(Some(notice.clone()));
         }
         self.add_to_history(header.clone());
         self.session_header = Some(header);

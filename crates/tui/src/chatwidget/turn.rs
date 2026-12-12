@@ -544,6 +544,8 @@ impl ChatWidget {
         let user_shell = std::mem::take(&mut self.user_shell);
         let ending = match end {
             TurnEnd::Completed => Ending::Finished,
+            // Losing the stream says nothing about the outcome on the server.
+            TurnEnd::Disconnected => Ending::Interrupted,
             // The command's entry shows it was stopped; there is no model
             // to tell.
             TurnEnd::Interrupted if user_shell => Ending::Interrupted,

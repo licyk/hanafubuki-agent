@@ -27,7 +27,7 @@ pub(crate) mod hooks;
 mod init;
 mod keymap;
 mod leave;
-mod maintenance;
+pub(crate) mod maintenance;
 pub(crate) mod mcp;
 mod memories;
 mod mode;
@@ -260,6 +260,7 @@ pub(crate) fn send_step(
 /// What the Agent answered a command's call, for the command's view.
 #[derive(Debug)]
 pub(crate) enum CommandReply {
+    Maintenance(Box<maintenance::Snapshot>),
     Report(uuid::Uuid, Vec<crate::report_view::ReportPage>),
     ProviderModels(ProviderModels),
     /// What `/model`'s listing heard.

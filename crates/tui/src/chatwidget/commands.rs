@@ -22,6 +22,13 @@ use crate::history_cell;
 use crate::settings_center::PageOverride;
 
 impl ChatWidget {
+    pub(crate) fn maintenance_snapshot(&mut self, snapshot: commands::maintenance::Snapshot) {
+        self.bottom_pane.offer_command_reply(
+            commands::maintenance::MAINTENANCE.name,
+            commands::CommandReply::Maintenance(Box::new(snapshot)),
+        );
+    }
+
     pub(crate) fn show_server_version(
         &mut self,
         server: &str,
@@ -29,7 +36,7 @@ impl ChatWidget {
         pid: Option<u32>,
         allow_force: bool,
     ) {
-        let cli = env!("CARGO_PKG_VERSION");
+        let cli = commands::maintenance::TUI_VERSION;
         if server == cli {
             return;
         }
@@ -39,11 +46,7 @@ impl ChatWidget {
             ));
             return;
         }
-        let older = semver::Version::parse(server)
-            .ok()
-            .zip(semver::Version::parse(cli).ok())
-            .is_some_and(|(peer, cli)| peer.cmp_precedence(&cli).is_lt());
-        if older {
+        if commands::maintenance::newer(cli, server) {
             if let Some(pid) = pid {
                 self.bottom_pane.show_command_selection_view(
                     "remote",

@@ -594,14 +594,11 @@ impl AgentBridge {
             AgentReply::Input(reply) => self.input_reply(reply),
             AgentReply::ReloadSession(session) => self.reload_session(session),
             AgentReply::ConnectionLost => {
-                // The turn is still running on the peer, but this side cannot
-                // follow it any more. Ending it here is what stops the
-                // interface waiting — the "Working …" line, and the commands a
-                // running turn refuses, `/remote` above all — so the session
-                // can be taken back over. Nothing is cancelled on the peer.
+                // Stop the local working indicator and allow /remote. The
+                // session may still be running or already finished on the peer.
                 self.turn = None;
                 self.turn_running = false;
-                Some(TurnUpdate::Ended(TurnEnd::Interrupted))
+                Some(TurnUpdate::Ended(TurnEnd::Disconnected))
             }
             AgentReply::SessionCreated(session_id) => {
                 if let Err(message) = self.apply_pending_permissions(session_id) {

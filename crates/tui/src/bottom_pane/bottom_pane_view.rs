@@ -10,6 +10,11 @@ use crate::render::renderable::Renderable;
 
 /// Trait implemented by every view that can be shown in the bottom pane.
 pub(crate) trait BottomPaneView: Renderable {
+    /// The shared footer when this view is a page in Settings.
+    fn settings_hint(&self) -> &'static str {
+        "esc back"
+    }
+
     fn pointer_key(
         &mut self,
         _mouse: ratatui::crossterm::event::MouseEvent,

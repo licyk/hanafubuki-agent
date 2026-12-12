@@ -49,6 +49,18 @@ impl ModuleView {
 }
 
 impl BottomPaneView for ModuleView {
+    fn next_deadline(&self) -> Option<std::time::Instant> {
+        self.guard.run(None, || self.view.next_deadline())
+    }
+
+    fn on_deadline(&mut self) -> bool {
+        self.guard.run(false, || self.view.on_deadline())
+    }
+
+    fn settings_hint(&self) -> &'static str {
+        self.guard.run("esc back", || self.view.settings_hint())
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

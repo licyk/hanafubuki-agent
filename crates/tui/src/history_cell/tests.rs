@@ -112,10 +112,10 @@ fn session_header_wraps_the_update_and_keeps_it_in_raw_output() {
         "/home/someone/project".to_string(),
         "0.1.0",
     );
-    cell.set_update_notice(crate::update_notice::TuiUpdateNotice {
+    cell.set_update_notice(Some(crate::update_notice::TuiUpdateNotice {
         version: "0.3.0".to_string(),
         action: "cargo install --locked hanafubuki-agent-cli".to_string(),
-    });
+    }));
     for width in [80, 36, 20] {
         let lines = cell.display_lines(width);
         assert!(lines.iter().all(|line| line.width() <= width as usize));

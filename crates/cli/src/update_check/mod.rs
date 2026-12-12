@@ -45,15 +45,13 @@ pub(crate) enum AtLaunch {
 /// is off, the prompt (not when a prompt argument was given), the notice
 /// the cache holds, and the check started when it is due.
 pub(crate) fn at_launch(
+    installation: Installation,
     config: &hanafubuki_agent::AgentConfig,
     data_dir: &Path,
     notifier: TuiUpdateNotifier,
     prompt_argument: bool,
 ) -> AtLaunch {
     let Ok(settings) = config.standalone_settings() else {
-        return AtLaunch::Interface(None);
-    };
-    let Ok(installation) = Installation::current() else {
         return AtLaunch::Interface(None);
     };
     let allowed = allowed(

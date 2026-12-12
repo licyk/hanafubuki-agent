@@ -3,12 +3,26 @@ use crate::app_event::{AppEvent, AppEventSender};
 use crate::bottom_pane::{BottomPaneView, ListSelectionView, SelectionItem, SelectionViewParams};
 use crate::render::renderable::Renderable;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::style::Stylize;
+use ratatui::text::Line;
+use ratatui::widgets::{Paragraph, Wrap};
 use std::sync::mpsc::channel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DaemonRestart {
     Graceful,
     Force,
+}
+
+pub(crate) const WAIT_FOR_WORK: &str =
+    "Restart waits for active work to finish, then reconnects this TUI.";
+pub(crate) const FORCE_WARNING: &str = "This interrupts active turns and background terminals for all connected clients. Unsaved work may be lost.";
+
+fn header(title: String, message: String) -> Box<dyn Renderable> {
+    Box::new(
+        Paragraph::new(vec![Line::from(title.bold()), Line::from(message.dim())])
+            .wrap(Wrap { trim: true }),
+    )
 }
 
 pub(crate) fn choices(
@@ -20,11 +34,10 @@ pub(crate) fn choices(
     let cli = env!("CARGO_PKG_VERSION");
     let (message, keep) = match protocol {
         Some(version) => (format!("Protocol {version} cannot serve this TUI. Restart waits for active work to finish."), "Leave the daemon running and exit"),
-        None => ("The daemon waits for active work to finish, then restarts and reconnects this TUI.".into(), "Keep using the running daemon"),
+        None => (WAIT_FOR_WORK.into(), "Keep using the running daemon"),
     };
     let mut prompt = SelectionViewParams {
-        title: Some(format!("Local daemon {server} · CLI {cli}")),
-        subtitle: Some(message),
+        header: header(format!("Local daemon {server} · CLI {cli}"), message),
         items: vec![
             SelectionItem {
                 name: keep.into(),
@@ -60,9 +73,9 @@ pub(crate) fn choices(
 
 pub(crate) fn force_confirmation(pid: u32) -> SelectionViewParams {
     SelectionViewParams {
-        title: Some("Force restart the local daemon?".into()),
-        subtitle: Some(
-            "This interrupts active turns and background terminals for all connected clients. Unsaved work may be lost.".into(),
+        header: header(
+            "Force restart the local daemon?".into(),
+            FORCE_WARNING.into(),
         ),
         items: vec![
             SelectionItem {

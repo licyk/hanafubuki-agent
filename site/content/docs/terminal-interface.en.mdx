@@ -1148,7 +1148,19 @@ When the interface starts (`hanafubuki-agent` and `hanafubuki-agent resume`; nev
 - A cached release appears in the first session header; a background check refreshes that header when its answer arrives. New, resumed and side conversations use the same current notice.
 - The command after it depends on how this copy was installed: `hanafubuki-agent update` for a released binary, `cargo install --locked hanafubuki-agent-cli` for one `cargo install` put in place, and `hanafubuki-agent update --check` otherwise, which says what to do ([update](/docs/cli-reference#update)).
 - Only a stable release counts, and only one newer than this version. A check that fails (no network, GitHub's rate limit, an answer it does not read) shows nothing and is made again at the next launch. A build from a checkout (`target/debug`, `target/release`, or `cargo install --path`) never checks.
-- The answer is kept in [`update-check.json`](/docs/data-directory#contents). **Check for updates** in Settings and `hanafubuki-agent update --check` refresh this same cache immediately, without waiting for the 20-hour interval. A successful check in Settings also refreshes the running interface’s header when you return; the next launch can offer the update prompt. A failed check keeps the previous cache.
+- The answer is kept in [`update-check.json`](/docs/data-directory#contents). A local check in Settings and `hanafubuki-agent update --check` refresh this cache immediately. A failed check keeps the previous cache.
+
+### Updates and diagnostics in Settings [#maintenance]
+
+Open **Advanced → Updates and diagnostics** with `/maintenance` or `/config maintenance`. The page shows the TUI version and the running version of the local daemon or remote server. Select a row with ↑/↓ and Enter, or click it. Narrow windows show the selected action’s description underneath the list.
+
+- **Check for updates** compares the server executable on disk with the latest release. An available update can be installed from the result, or the page explains how to update a managed build. A successful local check refreshes the session header. Installing clears the old notice.
+- **Install latest version** asks for confirmation with **Cancel** selected. Installation leaves the TUI, server and active tasks running. Esc can leave the page during the operation. Reopen it on the same connection to see progress or the result.
+- **Run diagnostics (doctor)** shows the server’s checks, grouped by outcome in the summary. Use the wheel or Page Up/Down to read the report, `y` to copy the whole report, `r` to rerun a check or retry a failure, and Esc to return. Retrying an installation asks for confirmation again.
+
+When the local CLI on disk is newer, **Restart TUI** offers to reopen the main conversation. Save drafts first. The original prompt is never submitted again. The new TUI offers to keep the old daemon (default) or restart it and reconnect. You can defer either step and return here later. In Settings, **Restart when idle** waits for work to finish. **Force restart** needs separate confirmation and interrupts work across clients. Cancelling this confirmation in Settings returns to **Keep running**. The TUI that requested the restart reconnects automatically. Other local clients can rejoin with `/remote local`.
+
+With a remote connection, checking, installing and diagnosing all run on the server. Restart the service on its host and reconnect. The client installation stays unchanged.
 
 ### The prompt at launch [#update-prompt]
 

@@ -13,6 +13,8 @@
 //! whatever its environment says.
 #![cfg(all(unix, debug_assertions, feature = "tui"))]
 
+mod maintenance;
+
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -919,10 +921,12 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     resumed.close_to_composer("Composition");
     resumed.submit("/maintenance");
     resumed.wait_for("Run diagnostics (doctor)");
+    assert!(resumed.contents().contains("Remote server"));
     resumed.send("\x1b[B\x1b[B\r");
-    resumed.wait_for("esc close");
+    resumed.wait_for("passed ·");
     resumed.send("\x1b[F");
-    resumed.wait_for("Exit code");
+    resumed.wait_for("use doctor --online");
+    assert!(!resumed.contents().contains("esc close"));
     assert!(resumed
         .written()
         .contains(&host.root.path().display().to_string()));

@@ -4,70 +4,100 @@ use hanafubuki_agent_app_server_client::{CarrierMessage, RemoteAgentService};
 use hanafubuki_agent_app_server_protocol::{error::PROTOCOL_VERSION, method};
 use serde_json::{json, Value};
 use std::time::Duration;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_order() {
+struct Peer {
+    to_client: UnboundedSender<CarrierMessage>,
+    from_client: UnboundedReceiver<CarrierMessage>,
+}
+
+impl Peer {
+    async fn connect(remote: &Remote) -> Self {
+        let (to_client, incoming) = unbounded_channel();
+        let (outgoing, from_client) = unbounded_channel::<CarrierMessage>();
+        let mut peer = Peer {
+            to_client,
+            from_client,
+        };
+        let handshake = async {
+            let request = peer.receive().await;
+            peer.send(json!({
+                "jsonrpc": "2.0",
+                "id": request["id"],
+                "result": {
+                    "serverInfo": {"name": "agent", "version": env!("CARGO_PKG_VERSION")},
+                    "protocolVersion": PROTOCOL_VERSION,
+                }
+            }));
+        };
+        let (connected, ()) = tokio::join!(
+            remote.service.connect_over(incoming, outgoing, "test"),
+            handshake
+        );
+        connected.unwrap();
+        peer
+    }
+
+    async fn receive(&mut self) -> Value {
+        let frame = tokio::time::timeout(Duration::from_secs(5), self.from_client.recv())
+            .await
+            .expect("client request")
+            .unwrap();
+        serde_json::from_str(frame.to_text().unwrap()).unwrap()
+    }
+
+    fn send(&self, frame: Value) {
+        self.to_client
+            .send(CarrierMessage::text(format!("{frame}\n")))
+            .unwrap();
+    }
+
+    fn notify(&self, sequence: u64) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "method": method::METHOD_SESSION_EVENT,
+            "params": {"sessionId": 1, "event": event(sequence)},
+        }));
+    }
+}
+
+fn event(sequence: u64) -> Value {
+    json!({
+        "sessionId": 1, "turnId": 1, "generation": 1, "sequence": sequence,
+        "kind": {"type": "sampling_started", "step": sequence},
+    })
+}
+
+async fn connected() -> (Arc<Remote>, Peer, std::sync::mpsc::Receiver<AppEvent>) {
     let remote = Arc::new(Remote::new(Arc::new(RemoteAgentService::rejecting(
         Default::default(),
         Default::default(),
     ))));
-    let (to_client, incoming) = unbounded_channel();
-    let (outgoing, mut from_client) = unbounded_channel::<CarrierMessage>();
-    let send = |frame: Value| {
-        to_client
-            .send(CarrierMessage::text(format!("{frame}\n")))
-            .unwrap()
-    };
-    let receive =
-        |frame: CarrierMessage| serde_json::from_str::<Value>(frame.to_text().unwrap()).unwrap();
-    let handshake = async {
-        let request = receive(from_client.recv().await.unwrap());
-        send(json!({
-            "jsonrpc": "2.0",
-            "id": request["id"],
-            "result": {
-                "serverInfo": {"name": "agent", "version": env!("CARGO_PKG_VERSION")},
-                "protocolVersion": PROTOCOL_VERSION,
-            }
-        }));
-    };
-    let (connected, ()) = tokio::join!(
-        remote.service.connect_over(incoming, outgoing, "test"),
-        handshake
-    );
-    connected.unwrap();
+    let peer = Peer::connect(&remote).await;
     let (ui, events) = std::sync::mpsc::channel();
     remote
         .start_events(AppEventSender::new(ui), &tokio::runtime::Handle::current())
         .unwrap();
+    (remote, peer, events)
+}
 
-    let event = |sequence: u64| {
-        json!({
-            "sessionId": 1, "turnId": 1, "generation": 1, "sequence": sequence,
-            "kind": {"type": "sampling_started", "step": sequence},
-        })
+fn next(events: &std::sync::mpsc::Receiver<AppEvent>) -> AppEvent {
+    let AppEvent::Peer(_, message) = events.recv_timeout(Duration::from_secs(5)).unwrap() else {
+        panic!("expected a peer event");
     };
-    let notify = |sequence| {
-        send(json!({
-            "jsonrpc": "2.0",
-            "method": method::METHOD_SESSION_EVENT,
-            "params": {"sessionId": 1, "event": event(sequence)},
-        }))
-    };
+    *message
+}
 
-    notify(39);
-    notify(41);
-    notify(40);
-    let request = receive(
-        tokio::time::timeout(Duration::from_secs(5), from_client.recv())
-            .await
-            .expect("the gap should trigger a journal read")
-            .unwrap(),
-    );
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_order() {
+    let (remote, mut peer, events) = connected().await;
+    peer.notify(39);
+    peer.notify(41);
+    peer.notify(40);
+    let request = peer.receive().await;
     assert_eq!(request["method"], method::METHOD_SESSION_EVENTS);
     assert_eq!(request["params"], json!({"sessionId":1,"fromSequence":39}));
-    send(json!({
+    peer.send(json!({
         "jsonrpc": "2.0",
         "id": request["id"],
         "result": {
@@ -77,18 +107,40 @@ async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_orde
             "truncated": false,
         }
     }));
-    notify(42);
+    peer.notify(42);
 
     let local = remote.local_id(1);
     for expected in 39..=42 {
-        let AppEvent::Peer(_, message) = events.recv_timeout(Duration::from_secs(5)).unwrap()
-        else {
-            panic!("expected the peer's event");
-        };
-        let AppEvent::Agent(event) = *message else {
-            panic!("expected a session event")
+        let AppEvent::Agent(event) = next(&events) else {
+            panic!("expected a session event");
         };
         assert_eq!(event.session_id, local);
         assert_eq!(event.sequence.value(), expected);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replacement_daemon_reuses_the_session_id_but_starts_a_fresh_journal() {
+    let (remote, old, events) = connected().await;
+    old.notify(42);
+    let AppEvent::Agent(previous) = next(&events) else {
+        panic!("expected an event from the old daemon");
+    };
+    drop(old);
+    while !matches!(
+        next(&events),
+        AppEvent::AgentReply(AgentReply::ConnectionLost)
+    ) {}
+    let replacement = Peer::connect(&remote).await;
+    replacement.notify(1);
+    replacement.notify(2);
+    for expected in 1..=2 {
+        let resumed = loop {
+            if let AppEvent::Agent(event) = next(&events) {
+                break event;
+            }
+        };
+        assert_eq!(resumed.session_id, previous.session_id);
+        assert_eq!(resumed.sequence.value(), expected);
     }
 }

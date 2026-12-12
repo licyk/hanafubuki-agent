@@ -80,8 +80,8 @@ pub use agent_bridge::backend::{
 };
 pub use daemon_prompt::{confirm_daemon_recovery, daemon_recovery_choice, DaemonRestart};
 pub use interface::{
-    run, run_with_plugins, TuiClient, TuiEvents, TuiExitSession, TuiLocalDaemon, TuiOptions,
-    TuiResume,
+    run, run_with_plugins, TuiClient, TuiEvents, TuiExit, TuiExitSession, TuiLocalCliVersion,
+    TuiLocalDaemon, TuiOptions, TuiResume,
 };
 pub use update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 pub use update_prompt::{update_prompt, TuiUpdateChoice, TuiUpdatePrompt};

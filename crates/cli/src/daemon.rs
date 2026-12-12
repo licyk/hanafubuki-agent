@@ -10,7 +10,7 @@
 //! is the access control — a daemon needs no token because nothing but this
 //! user can reach the path.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hanafubuki_agent_app_server::transport::socket;
@@ -50,7 +50,7 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
                         _ => instance.launch_lock().await?,
                     };
                     if !matches!(command, DaemonCommand::Stop) {
-                        instance.start(global, Launch::Command).await?;
+                        instance.start(global, Launch::Command, None).await?;
                     }
                     Ok(())
                 }
@@ -89,6 +89,7 @@ pub(crate) struct DaemonIdentity {
 pub(crate) fn local_target(
     global: &crate::cli::GlobalArgs,
     mode: Launch,
+    executable: Option<&Path>,
 ) -> Result<(hanafubuki_agent::RemoteConfig, DaemonIdentity), String> {
     let mut launch = global.clone();
     launch.instructions_file = None;
@@ -105,7 +106,7 @@ pub(crate) fn local_target(
             Launch::Restart { pid, force } => instance.stop_for_launch(Some(pid), force).await?,
             _ => instance.launch_lock().await?,
         };
-        instance.start(global, mode).await
+        instance.start(global, mode, executable).await
     })?;
     Ok((
         hanafubuki_agent::RemoteConfig {
@@ -150,6 +151,42 @@ pub(crate) fn client_runtime() -> Result<tokio::runtime::Runtime, Failure> {
         .enable_all()
         .build()
         .map_err(|e| Failure::new(e.to_string()))
+}
+
+/// Arguments shared by daemon startup and reopening the TUI after an update.
+pub(crate) fn launch_args(command: &mut std::process::Command, global: &crate::cli::GlobalArgs) {
+    if let Some(dir) = &global.data_dir {
+        command.arg("--data-dir").arg(dir);
+    }
+    if let Some(profile) = &global.profile {
+        command.arg("--profile").arg(profile);
+    }
+    for setting in &global.overrides {
+        command.arg("--config").arg(setting);
+    }
+    if let Some(level) = global.log_level {
+        command
+            .arg("--log-level")
+            .arg(format!("{level:?}").to_lowercase());
+    }
+    if let Some(mode) = global.permission_mode {
+        use clap::ValueEnum;
+        command
+            .arg("--permission-mode")
+            .arg(mode.to_possible_value().unwrap().get_name());
+    }
+    if let Some(dir) = &global.cd {
+        command.arg("--cd").arg(dir);
+    }
+    for dir in &global.add_dirs {
+        command.arg("--add-dir").arg(dir);
+    }
+    if let Some(file) = &global.instructions_file {
+        command.arg("--instructions-file").arg(file);
+    }
+    if global.safe_mode {
+        command.arg("--safe-mode");
+    }
 }
 
 impl Instance {
@@ -205,6 +242,7 @@ impl Instance {
         &self,
         global: &crate::cli::GlobalArgs,
         launch: Launch,
+        executable: Option<&Path>,
     ) -> Result<DaemonIdentity, String> {
         let announce = launch == Launch::Command;
         #[cfg(windows)]
@@ -224,43 +262,15 @@ impl Instance {
             }
             return Ok(info);
         }
-        let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+        let executable = match executable {
+            Some(path) => path.to_owned(),
+            None => std::env::current_exe().map_err(|e| e.to_string())?,
+        };
         let mut command = tokio::process::Command::new(executable);
         if !announce {
             command.env("HANAFUBUKI_TUI_LAUNCHED_DAEMON", "1");
         }
-        if let Some(dir) = &global.data_dir {
-            command.arg("--data-dir").arg(dir);
-        }
-        if let Some(profile) = &global.profile {
-            command.arg("--profile").arg(profile);
-        }
-        for setting in &global.overrides {
-            command.arg("--config").arg(setting);
-        }
-        if let Some(level) = global.log_level {
-            command
-                .arg("--log-level")
-                .arg(format!("{level:?}").to_lowercase());
-        }
-        if let Some(mode) = global.permission_mode {
-            use clap::ValueEnum;
-            command
-                .arg("--permission-mode")
-                .arg(mode.to_possible_value().unwrap().get_name());
-        }
-        if let Some(dir) = &global.cd {
-            command.arg("--cd").arg(dir);
-        }
-        for dir in &global.add_dirs {
-            command.arg("--add-dir").arg(dir);
-        }
-        if let Some(file) = &global.instructions_file {
-            command.arg("--instructions-file").arg(file);
-        }
-        if global.safe_mode {
-            command.arg("--safe-mode");
-        }
+        launch_args(command.as_std_mut(), global);
         let log_path = self.path.with_extension("log");
         let log = std::fs::OpenOptions::new()
             .create(true)

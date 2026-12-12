@@ -91,7 +91,7 @@ pub(crate) enum AppEvent {
     RecentMessagesRead(Vec<String>),
     /// Ctrl+G: edit the composer's draft in the external editor.
     ExternalEditor,
-    Maintenance(crate::TuiMaintenanceAction),
+    Maintenance(crate::commands::maintenance::Event),
     /// Ctrl+V: attach the clipboard's image to the composer's draft.
     PasteImage,
     /// `/resume`: the sessions to pick from.

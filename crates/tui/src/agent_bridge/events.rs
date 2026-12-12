@@ -17,6 +17,7 @@ use super::{AgentBridge, TurnUpdate};
 pub(crate) enum TurnEnd {
     Completed,
     Interrupted,
+    Disconnected,
     Failed(String),
 }
 use crate::app_event::{AppEvent, AppEventSender};

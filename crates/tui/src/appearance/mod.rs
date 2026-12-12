@@ -63,8 +63,8 @@ pub(crate) enum AppearanceEvent {
     /// The title setup shows `Some` items in the title while it is open;
     /// `None` puts the title's own items back.
     PreviewTerminalTitle(Option<Vec<TerminalTitleItem>>),
-    /// A newer release, which the session header shows for the rest of the run.
-    UpdateNotice(TuiUpdateNotice),
+    /// Set or clear the session header's update notice.
+    UpdateNotice(Option<TuiUpdateNotice>),
 }
 
 /// One count the footer's right side shows, and what a click on it opens.
@@ -300,7 +300,7 @@ impl Appearance {
                 self.title_preview = None;
             }
             AppearanceEvent::PreviewTerminalTitle(items) => self.title_preview = items,
-            AppearanceEvent::UpdateNotice(notice) => self.update_notice = Some(notice),
+            AppearanceEvent::UpdateNotice(notice) => self.update_notice = notice,
         }
     }
 

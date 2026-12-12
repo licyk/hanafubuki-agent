@@ -77,14 +77,15 @@ impl App {
         }
     }
 
-    /// Copies `text` and says so in the transcript.
+    /// Keep the outcome where the copy was requested, including inside Settings.
     fn copy_text(&mut self, text: &str) {
-        let cell = match self.clipboard.copy(text) {
-            Ok(status) => history_cell::new_info_event(status.message(text.chars().count()), None),
-            Err(error) => history_cell::new_error_event(format!("Copy failed: {error}")),
-        };
-        self.app_event_tx
-            .send(AppEvent::InsertHistoryCell(Box::new(cell)));
+        let outcome = self
+            .clipboard
+            .copy(text)
+            .map(|status| status.message(text.chars().count()))
+            .map_err(|error| format!("Copy failed: {error}"));
+        self.report_to_settings(outcome);
+        self.schedule_frame(Instant::now());
     }
 
     /// Clears what the session showed: the terminal's scrollback and

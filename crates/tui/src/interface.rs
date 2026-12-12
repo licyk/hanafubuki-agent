@@ -157,6 +157,9 @@ pub struct TuiOptions {
     pub connection_profile: hanafubuki_agent_app_server_client::RemoteConfig,
     pub endpoint: Option<String>,
     pub local_daemon: Option<TuiLocalDaemon>,
+    /// The CLI can reopen this terminal using its own installation. Its probe
+    /// runs off the input loop, only when driving the private local daemon.
+    pub local_cli_version: Option<TuiLocalCliVersion>,
     pub workspace_roots: Vec<std::path::PathBuf>,
     pub instructions_file: Option<String>,
     pub permission: Option<hanafubuki_agent_foundation::agent_settings::AgentPermissionMode>,
@@ -166,9 +169,18 @@ pub struct TuiOptions {
 pub type TuiLocalDaemon =
     Arc<dyn Fn() -> Result<hanafubuki_agent_app_server_client::RemoteConfig, String> + Send + Sync>;
 
+/// The version currently installed at the invoking CLI’s path.
+pub type TuiLocalCliVersion = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 pub struct TuiExitSession {
     pub session_id: AgentSessionId,
     pub endpoint: Option<String>,
+}
+
+pub struct TuiExit {
+    pub session: Option<TuiExitSession>,
+    /// Explicitly requested after verifying a newer local CLI on disk.
+    pub restart_tui: bool,
 }
 
 /// Which session `hanafubuki-agent resume` reopens.
@@ -184,14 +196,13 @@ pub enum TuiResume {
 /// Runs the interface on the started Agent until the person quits. Standard
 /// input and output must be the terminal; the process's panic hook must be
 /// installed already (the interface's own restores the terminal before it).
-/// The terminal is restored on return. Returns the main session to resume, or
-/// `None` if the interface exits without an open session.
+/// The terminal is restored before returning the exit action and main session.
 pub fn run(
     events: TuiEvents,
     io: &hanafubuki_agent_runtime::ContainedRuntime,
     backend: Arc<dyn crate::TuiBackend>,
     options: TuiOptions,
-) -> Result<Option<TuiExitSession>, String> {
+) -> Result<TuiExit, String> {
     run_with_plugins(events, io, backend, options, Vec::new())
 }
 
@@ -201,7 +212,7 @@ pub fn run_with_plugins(
     backend: Arc<dyn crate::TuiBackend>,
     options: TuiOptions,
     plugins: Vec<hanafubuki_agent_ui_host::PluginDef>,
-) -> Result<Option<TuiExitSession>, String> {
+) -> Result<TuiExit, String> {
     let host = Arc::new(
         io.block_on(hanafubuki_agent_ui_host::UiHost::start(
             crate::commands::directory::builtin_plugin(),
@@ -233,7 +244,7 @@ fn run_terminal(
     io: &hanafubuki_agent_runtime::ContainedRuntime,
     backend: Arc<dyn crate::TuiBackend>,
     options: TuiOptions,
-) -> Result<Option<TuiExitSession>, String> {
+) -> Result<TuiExit, String> {
     let mut bridge = AgentBridge::with_backend(
         io.clone(),
         options.model.clone(),
@@ -319,6 +330,7 @@ fn run_terminal(
         render_mode,
         tui_state,
     );
+    app.maintenance.local_cli_version = options.local_cli_version;
     if mode.is_owned() {
         app.enter_owned_screen(&mut tui)
             .map_err(|error| format!("the terminal's alternate screen: {error}"))?;
@@ -328,7 +340,7 @@ fn run_terminal(
         app.show_update(update);
     }
     if let Some(notice) = options.update_notice {
-        app.apply_appearance(AppearanceEvent::UpdateNotice(notice));
+        app.apply_appearance(AppearanceEvent::UpdateNotice(Some(notice)));
     }
     let config_warnings = app.bridge.config_warnings();
     app.chat_widget
@@ -360,9 +372,14 @@ fn run_terminal(
     result
         .and(left)
         .map_err(|error| format!("the terminal: {error}"))?;
-    app.main_session_id()
+    let session = app
+        .main_session_id()
         .map(|id| app.bridge.exit_session(id))
-        .transpose()
+        .transpose()?;
+    Ok(TuiExit {
+        session,
+        restart_tui: app.maintenance.restart_tui,
+    })
 }
 
 fn resumed_session(

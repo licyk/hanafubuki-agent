@@ -456,6 +456,8 @@ The guest host ([Code plugins](/docs/architecture#code-plugins)) in detail.
 
 `hanafubuki-agent update` ([update](/docs/cli-reference#update)) is the CLI's, over the crate `hanafubuki-agent-update`, which no other crate links: the facade, and so a host embedding the Agent, has none of it. The executable is resolved once, when the command starts: once another process has replaced the file, Linux reads this process's own path as `PATH (deleted)`.
 
+The interactive CLI and serving process each retain their own executable path at startup. After replacement, the server checks the file at its original path. The client separately probes its own local CLI before offering a relaunch. It never executes a path from the server’s report. When a daemon restarts, the event pump discards its old journal cursor. The new connection resumes the session before requesting status and input receipts, since event numbering can start again at one.
+
 For a released binary, in order, everything before the last step leaving the installed file as it is:
 
 1. The latest release is looked up and compared by semver precedence (build metadata ignored); only a stable release newer than this build is installed, or with `--force` the same version. This target's archive must be listed with a SHA-256 digest.
