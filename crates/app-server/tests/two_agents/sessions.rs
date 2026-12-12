@@ -20,6 +20,14 @@ async fn a_chunked_image_is_stored_and_sent_by_the_served_session() {
         .unwrap();
     assert_eq!(image.source_session_id, session);
     assert_eq!((image.width, image.height), (1, 1));
+    let preview = client.preview_image(session, image.clone()).await.unwrap();
+    let bytes = STANDARD
+        .decode(preview.strip_prefix("data:image/png;base64,").unwrap())
+        .unwrap();
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    let other = client.create_session(None, None).await.unwrap();
+    assert!(client.preview_image(other, image.clone()).await.is_err());
+    client.drive(session);
     let mut events = client.subscribe().unwrap();
     let _: SessionPromptResult = client
         .request(

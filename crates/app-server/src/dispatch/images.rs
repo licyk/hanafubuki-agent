@@ -6,7 +6,9 @@ use hanafubuki_agent::{
     MAXIMUM_SOURCE_IMAGES_BYTES, MAXIMUM_SOURCE_IMAGE_BYTES,
 };
 use hanafubuki_agent_app_server_protocol::{
-    images::{ImageChunk, ImageChunkResult, ImageDetail, ImageInput},
+    images::{
+        ImageAttachment, ImageChunk, ImageChunkResult, ImageDetail, ImageInput, ImagePreviewParams,
+    },
     RpcError,
 };
 
@@ -100,8 +102,7 @@ pub(super) fn input(image: ImageInput) -> Result<DesktopAgentImageInput, RpcErro
         ImageInput::Attachment { attachment } => {
             let display_name = attachment.display_name.clone();
             let detail = detail(attachment.detail);
-            let reference = serde_json::from_value(super::to_value(attachment)?)
-                .map_err(|err| RpcError::invalid_params("attachment", err.to_string()))?;
+            let reference = attachment_ref(attachment)?;
             DesktopAgentImageInput {
                 path: None,
                 attachment: Some(reference),
@@ -112,7 +113,27 @@ pub(super) fn input(image: ImageInput) -> Result<DesktopAgentImageInput, RpcErro
     })
 }
 
+fn attachment_ref(
+    attachment: ImageAttachment,
+) -> Result<hanafubuki_agent::AgentImageAttachmentRef, RpcError> {
+    serde_json::from_value(super::to_value(attachment)?)
+        .map_err(|err| RpcError::invalid_params("attachment", err.to_string()))
+}
+
 impl super::AppServer {
+    pub(super) fn image_preview(
+        &self,
+        params: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, RpcError> {
+        let req: ImagePreviewParams = super::decode(params)?;
+        let session = self.known(req.session_id)?;
+        let preview = self
+            .agent
+            .read_image_preview(session, attachment_ref(req.attachment)?)
+            .map_err(RpcError::internal)?;
+        super::to_value(preview.data_url)
+    }
+
     pub(super) fn image_chunk(
         &mut self,
         params: Option<serde_json::Value>,

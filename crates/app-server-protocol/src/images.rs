@@ -49,6 +49,13 @@ pub enum ImageInput {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ImagePreviewParams {
+    pub session_id: u64,
+    pub attachment: ImageAttachment,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImageChunk {
     pub session_id: u64,
     pub upload_id: Option<u64>,

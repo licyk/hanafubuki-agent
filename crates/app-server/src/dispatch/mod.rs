@@ -317,6 +317,7 @@ impl AppServer {
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
             method::METHOD_EXTENSIONS_LIST => self.list_extensions(params).await,
+            method::METHOD_SESSION_IMAGE_PREVIEW => self.image_preview(params),
             method::METHOD_SESSION_IMAGE_CHUNK => self.image_chunk(params),
             method::METHOD_SESSION_EXPORT
             | method::METHOD_SESSION_EXPORT_PATH

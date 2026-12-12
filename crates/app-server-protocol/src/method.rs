@@ -6,6 +6,7 @@ pub const METHOD_INITIALIZE: &str = "initialize";
 pub const METHOD_SESSION_CREATE: &str = "session/create";
 pub const METHOD_SESSION_RESUME: &str = "session/resume";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
+pub const METHOD_SESSION_IMAGE_PREVIEW: &str = "session/image-preview";
 pub const METHOD_SESSION_IMAGE_CHUNK: &str = "session/image-chunk";
 pub const METHOD_SESSION_EXPORT: &str = "session/export";
 pub const METHOD_SESSION_EXPORT_FILE: &str = "session/export-file";
