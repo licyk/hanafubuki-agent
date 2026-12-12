@@ -497,7 +497,7 @@ impl<'a> CommandContext<'a> {
     /// Shows a list to pick from over the composer, as this command's view.
     pub(crate) fn show_selection_view(&mut self, params: SelectionViewParams) {
         self.bottom_pane
-            .show_command_selection_view(self.command.name, params);
+            .show_selection_via(self.command.name, params, self.app_event_tx());
     }
 
     /// A sender for the views this command shows.

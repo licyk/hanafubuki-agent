@@ -156,7 +156,16 @@ impl super::BottomPane {
         command: &'static str,
         params: super::SelectionViewParams,
     ) {
-        let view = super::ListSelectionView::new(params, self.app_event_tx.for_selection());
+        self.show_selection_via(command, params, self.app_event_tx.for_selection());
+    }
+
+    pub(crate) fn show_selection_via(
+        &mut self,
+        command: &'static str,
+        params: super::SelectionViewParams,
+        tx: crate::app_event::AppEventSender,
+    ) {
+        let view = super::ListSelectionView::new(params, tx);
         self.push_view(Box::new(ModuleView::new(
             command,
             Box::new(view),

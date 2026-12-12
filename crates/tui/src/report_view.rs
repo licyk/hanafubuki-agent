@@ -94,7 +94,7 @@ impl ReportView {
             complete: false,
             request: None,
             extension: None,
-            tx,
+            tx: tx.unqueued(),
         }
     }
     pub(crate) fn pending(title: &str, id: uuid::Uuid, tx: AppEventSender) -> Self {

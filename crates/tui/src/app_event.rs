@@ -70,6 +70,8 @@ pub(crate) enum AppEvent {
     InsertHistoryCell(Box<dyn HistoryCell>),
     TurnNote(crate::history_cell::PlainHistoryCell),
     SelectionAction(Box<AppEvent>),
+    QueuedAction(Arc<QueuedCommand>, Box<AppEvent>),
+    CommandSettled(uuid::Uuid),
     ReportReply(&'static str, uuid::Uuid, AgentReply),
     CommandReport(&'static str, Box<dyn HistoryCell>),
     /// An entry that changes in place, at its start: the transcript shows
@@ -267,6 +269,20 @@ pub(crate) enum AgentCommand {
     Subagents(SubagentsCall),
 }
 
+/// A queued command follows its selection and asynchronous replies. Dropping
+/// the last sender wakes the original conversation on success or cancellation.
+#[derive(Debug)]
+pub(crate) struct QueuedCommand {
+    pub(crate) id: uuid::Uuid,
+    sender: AppEventSender,
+}
+
+impl Drop for QueuedCommand {
+    fn drop(&mut self) {
+        self.sender.send(AppEvent::CommandSettled(self.id));
+    }
+}
+
 /// The app loop's channel, as the widgets and the Agent's sinks hold it.
 #[derive(Clone, Debug)]
 pub(crate) struct AppEventSender {
@@ -275,6 +291,7 @@ pub(crate) struct AppEventSender {
     /// [`AppEvent::Second`].
     second: Option<u64>,
     pub(crate) from_selection: bool,
+    pub(crate) queued: Option<Arc<QueuedCommand>>,
     report: Option<(&'static str, uuid::Uuid)>,
     peer: Option<std::sync::Weak<dyn crate::TuiBackend>>,
 }
@@ -285,6 +302,7 @@ impl AppEventSender {
             app_event_tx,
             peer: None,
             from_selection: false,
+            queued: None,
             report: None,
             second: None,
         }
@@ -318,6 +336,23 @@ impl AppEventSender {
         }
     }
 
+    pub(crate) fn for_queued_command(&self, id: uuid::Uuid) -> Self {
+        Self {
+            queued: Some(Arc::new(QueuedCommand {
+                id,
+                sender: self.clone(),
+            })),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn unqueued(&self) -> Self {
+        Self {
+            queued: None,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn for_selection(&self) -> Self {
         Self {
             from_selection: true,
@@ -337,6 +372,7 @@ impl AppEventSender {
         Self {
             app_event_tx: self.app_event_tx.clone(),
             from_selection: self.from_selection,
+            queued: None,
             report: self.report,
             peer: self.peer.clone(),
             second: Some(id),
@@ -348,6 +384,7 @@ impl AppEventSender {
         Self {
             app_event_tx: self.app_event_tx.clone(),
             from_selection: self.from_selection,
+            queued: None,
             report: self.report,
             peer: self.peer.clone(),
             second: None,
@@ -357,6 +394,21 @@ impl AppEventSender {
     /// Sends an event to the app loop; once the loop is gone, nothing
     /// listens and the event is dropped.
     pub(crate) fn send(&self, event: AppEvent) {
+        let scoped = matches!(
+            &event,
+            AppEvent::Op(_)
+                | AppEvent::AgentReply(_)
+                | AppEvent::CommandStep(_)
+                | AppEvent::Command(_)
+                | AppEvent::UiCommand(..)
+                | AppEvent::ExtensionSelection(..)
+                | AppEvent::ExtensionResult(..)
+        ) && !matches!(
+            &event,
+            AppEvent::Op(Op::Command(
+                AgentCommand::ListModels { .. } | AgentCommand::ReadReport(..)
+            ))
+        );
         let event = match (self.report, event) {
             (Some((name, id)), AppEvent::AgentReply(reply)) => {
                 AppEvent::ReportReply(name, id, reply)
@@ -371,6 +423,10 @@ impl AppEventSender {
                 | AppEvent::CommandStep(_)),
             ) if self.from_selection => AppEvent::SelectionAction(Box::new(event)),
             (_, event) => event,
+        };
+        let event = match self.queued.as_ref().filter(|_| scoped) {
+            Some(command) => AppEvent::QueuedAction(command.clone(), Box::new(event)),
+            None => event,
         };
         let event = match self.second {
             Some(id) => AppEvent::Second(id, Box::new(event)),

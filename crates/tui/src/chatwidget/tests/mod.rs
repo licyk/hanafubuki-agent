@@ -836,13 +836,8 @@ fn tab_queues_a_slash_command_and_dispatches_it_after_the_turn() {
     assert!(screen(&chat, 80).contains("↳ /mode"));
 
     chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
-    let errors = drain(&events).0;
-    assert!(
-        errors
-            .iter()
-            .any(|cell| cell.contains("'/mode' is disabled while a task is in progress")),
-        "the command was run, not sent as a message: {errors:?}"
-    );
+    assert!(chat.has_command_view("mode"));
+    assert!(drain(&events).1.is_empty());
 }
 
 #[test]

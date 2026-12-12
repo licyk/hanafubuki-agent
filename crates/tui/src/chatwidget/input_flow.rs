@@ -130,6 +130,11 @@ impl ChatWidget {
             return false;
         }
         self.session_open = true;
+        if self.app_event_tx.queued.is_some() && !running && !wait && !shell {
+            self.input_queue.starting();
+            self.start_turn(message);
+            return true;
+        }
         let queue = queue || wait || self.user_shell || self.only_user_commands_running();
         if !help && self.input_queue.queues_on_server(running, queue) {
             self.queue_on_server(message);
@@ -161,6 +166,34 @@ impl ChatWidget {
     /// `!` command runs, and a `/` command dispatches — each once nothing
     /// else runs, which is what leaving the queue means.
     fn run_queued(&mut self, message: UserMessage) {
+        if message.kind == InputKind::Command
+            || message.kind == InputKind::Shell && message.command_body().trim().is_empty()
+        {
+            let id = self.input_queue.begin_command();
+            let tx = self.app_event_tx.for_queued_command(id);
+            let old = std::mem::replace(&mut self.app_event_tx, tx);
+            self.dispatch_queued(message);
+            self.app_event_tx = old;
+        } else {
+            self.dispatch_queued(message);
+        }
+    }
+
+    pub(crate) fn command_settled(&mut self, id: uuid::Uuid) {
+        self.input_queue.command_settled(id);
+    }
+
+    pub(crate) fn resume_after_command(&mut self) {
+        if (self.no_modal_or_popup_active() || self.report_open())
+            && self
+                .input_queue
+                .resume_after_command(self.is_task_running())
+        {
+            self.advance_input_queue();
+        }
+    }
+
+    fn dispatch_queued(&mut self, message: UserMessage) {
         match message.kind {
             InputKind::Message => self.start_turn(message),
             InputKind::Shell => self.submit_shell_command(message),
@@ -186,10 +219,10 @@ impl ChatWidget {
                         ),
                     ),
                     // A slash in the name is a path, and a message after all.
-                    crate::commands::ParsedInput::Message => self.start_turn(UserMessage {
-                        kind: InputKind::Message,
-                        ..message
-                    }),
+                    crate::commands::ParsedInput::Message => {
+                        self.input_queue.starting();
+                        self.start_turn(UserMessage { kind: InputKind::Message, ..message });
+                    }
                 }
             }
         }

@@ -33,7 +33,7 @@ impl AgentBridge {
     pub(super) fn sink(&self) -> Arc<dyn AgentEventSink> {
         match self.following {
             Some(_) => Arc::new(DiscardSink),
-            None => Arc::new(EventSink(self.app_event_tx.clone())),
+            None => Arc::new(EventSink(self.app_event_tx.unqueued())),
         }
     }
 

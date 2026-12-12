@@ -720,3 +720,136 @@ fn esc_resends_the_unread_steer_before_running_the_returned_shell_once() {
     assert_eq!(h.app.chat_widget.composer_text(), "current draft");
     assert_eq!(h.server.requests().len(), 2);
 }
+
+#[test]
+fn a_queued_model_picker_orders_the_messages_on_both_sides_of_selection() {
+    enum Pick {
+        Cancel,
+        Confirm,
+        RemovedProvider,
+    }
+    for pick in [Pick::Cancel, Pick::Confirm, Pick::RemovedProvider] {
+        let mut h = Harness::timed(vec![
+            held(assistant_events("Initial answer.")),
+            now(assistant_events("Completed A.")),
+            now(br#"{"data":[{"id":"alternate-model"}]}"#.to_vec()),
+            now(assistant_events("Completed B.")),
+        ]);
+        h.type_and_submit("Hold");
+        h.pump_until("initial request", |h| !h.server.requests().is_empty());
+        h.type_and_queue("Message A");
+        h.pump_until_screen_shows("Queued follow-up inputs");
+        h.type_and_queue("/model ");
+        h.type_and_queue("Message B");
+        h.pump_until_screen_shows("↳ Message B");
+        let id = h.app.bridge.session_id().unwrap();
+        assert_eq!(
+            h.runtime.slot().agent().unwrap().input_receipts(id).len(),
+            1
+        );
+        h.server.hold.notify_one();
+        h.pump_until_screen_shows("alternate-model");
+        assert!(h.transcript().contains("Completed A."));
+        assert!(!h.transcript().contains("Message B"));
+        if !matches!(pick, Pick::Cancel) {
+            h.key(KeyCode::Down);
+            h.key(KeyCode::Enter);
+        } else {
+            h.key(KeyCode::Esc);
+        }
+        if matches!(pick, Pick::RemovedProvider) {
+            // Simulate a stale provider in the chosen row. Keep the actual
+            // queue, server validation and error delivery in the loop.
+            let mut removed = false;
+            while !removed {
+                let mut event = h.events.try_recv().unwrap();
+                if let AppEvent::QueuedAction(_, inner) = &mut event {
+                    if let AppEvent::SelectionAction(action) = inner.as_mut() {
+                        if let AppEvent::Op(crate::app_event::Op::Command(
+                            crate::app_event::AgentCommand::SetModel { provider_id, .. },
+                        )) = action.as_mut()
+                        {
+                            *provider_id = "removed-provider".into();
+                            removed = true;
+                        }
+                    }
+                }
+                assert!(h.app.handle_event(&mut h.tui, event));
+            }
+        }
+        h.pump_until_transcript_shows("Completed B.");
+        if matches!(pick, Pick::RemovedProvider) {
+            h.assert_in_order(&["the model was not changed", "Message B", "Completed B."]);
+        }
+        h.pump_until_turn_ends();
+        let submitted: Vec<_> = h
+            .server
+            .requests()
+            .iter()
+            .filter_map(|r| serde_json::from_slice::<serde_json::Value>(&r.body).ok())
+            .filter(|body| body.get("model").is_some())
+            .collect();
+        assert_eq!(submitted.len(), 3);
+        assert_eq!(submitted[1]["model"], "fixture-model");
+        assert_eq!(
+            submitted[2]["model"],
+            if matches!(pick, Pick::Confirm) {
+                "alternate-model"
+            } else {
+                "fixture-model"
+            }
+        );
+        assert!(!h.app.chat_widget.has_pending_input());
+    }
+}
+
+#[test]
+fn local_help_unknown_and_status_do_not_block_later_work() {
+    let mut h = Harness::timed(vec![
+        held(assistant_events("Initial answer.")),
+        now(assistant_events("Allowed.")),
+    ]);
+    h.type_and_submit("Wait");
+    h.pump_until("initial request", |h| !h.server.requests().is_empty());
+    h.type_and_queue("!");
+    h.type_and_queue("/unknown-command");
+    h.type_and_queue("/stat");
+    assert_eq!(h.app.chat_widget.composer_text(), "/status ");
+    h.key(KeyCode::Tab);
+    h.type_and_queue("Then this.");
+    h.pump_until_screen_shows("↳ Then this.");
+    h.server.hold.notify_one();
+    h.pump_until_transcript_shows("Allowed.");
+    h.pump_until_turn_ends();
+    assert_eq!(h.server.requests().len(), 2);
+    assert!(h
+        .transcript()
+        .contains("Unrecognized command '/unknown-command'"));
+    assert!(!h.app.chat_widget.has_pending_input());
+}
+
+#[test]
+fn a_queued_plan_with_arguments_starts_its_own_turn_before_the_next_input() {
+    let mut h = Harness::timed(vec![
+        held(assistant_events("First done.")),
+        now(assistant_events("Plan drafted.")),
+        now(assistant_events("Last done.")),
+    ]);
+    h.type_and_submit("Start");
+    h.pump_until("initial request", |h| !h.server.requests().is_empty());
+    h.type_and_queue("/plan Investigate");
+    h.type_and_queue("After plan");
+    h.pump_until_screen_shows("↳ After plan");
+    h.server.hold.notify_one();
+    h.pump_until_transcript_shows("Last done.");
+    h.pump_until_turn_ends();
+    h.assert_in_order(&[
+        "First done.",
+        "Investigate",
+        "Plan drafted.",
+        "After plan",
+        "Last done.",
+    ]);
+    assert_eq!(h.server.requests().len(), 3);
+    assert!(!h.app.chat_widget.has_pending_input());
+}

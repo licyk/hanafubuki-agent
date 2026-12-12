@@ -65,6 +65,8 @@ pub(super) struct InputQueue {
     ended: Option<Ending>,
     next_id: u64,
     interrupt: Option<Interrupt>,
+    command: Option<uuid::Uuid>,
+    waiting_for_view: bool,
     steer_hint_drawn: bool,
     just_consumed: bool,
 }
@@ -157,6 +159,8 @@ impl InputQueue {
         if running
             || self.review
             || self.pending_start
+            || self.command.is_some()
+            || self.waiting_for_view
             || self.ended.is_some()
             || !self.queued.is_empty()
         {
@@ -284,6 +288,36 @@ impl InputQueue {
         EscAction::Interrupt
     }
 
+    pub(super) fn begin_command(&mut self) -> uuid::Uuid {
+        let id = uuid::Uuid::new_v4();
+        self.pending_start = false;
+        self.command = Some(id);
+        id
+    }
+
+    pub(super) fn command_settled(&mut self, id: uuid::Uuid) {
+        if self.command == Some(id) {
+            self.command = None;
+            self.waiting_for_view = true;
+        }
+    }
+
+    pub(super) fn resume_after_command(&mut self, running: bool) -> bool {
+        if !std::mem::take(&mut self.waiting_for_view)
+            || self.pending_start
+            || running
+            || self.review
+        {
+            return false;
+        }
+        self.ended.get_or_insert(Ending::Finished);
+        true
+    }
+
+    pub(super) fn starting(&mut self) {
+        self.pending_start = true;
+    }
+
     pub(super) fn ending(&self) -> Option<Ending> {
         self.ended
     }
@@ -366,6 +400,8 @@ impl InputQueue {
     /// answer.
     pub(super) fn settle(&mut self) -> Option<Settled> {
         if self.interrupt.is_some()
+            || self.command.is_some()
+            || self.waiting_for_view
             || self
                 .steers
                 .iter()
@@ -448,6 +484,8 @@ impl InputQueue {
     /// earlier message waits for it.
     pub(super) fn is_busy(&self) -> bool {
         self.pending_start
+            || self.command.is_some()
+            || self.waiting_for_view
             || self.ended.is_some()
             || !(self.steers.is_empty() && self.held.is_empty() && self.queued.is_empty())
     }

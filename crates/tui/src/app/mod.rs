@@ -224,6 +224,7 @@ impl App {
         };
         self.sync_second(tui);
         self.sync_sidebar_parent(tui);
+        self.resume_queued_input();
         keep_running
     }
 
@@ -327,6 +328,24 @@ impl App {
                     self.show_update(update);
                 }
             }
+            AppEvent::QueuedAction(command, event) => {
+                let old_bridge = self.bridge.app_event_tx.queued.replace(command.clone());
+                let old_chat = self
+                    .chat_widget
+                    .app_event_tx
+                    .queued
+                    .replace(command.clone());
+                let old_app = self.app_event_tx.queued.replace(command);
+                let result = self.handle_here(tui, *event);
+                self.app_event_tx.queued = old_app;
+                self.chat_widget.app_event_tx.queued = old_chat;
+                self.bridge.app_event_tx.queued = old_bridge;
+                return result;
+            }
+            AppEvent::CommandSettled(id) => {
+                self.chat_widget.command_settled(id);
+                self.resume_queued_input();
+            }
             AppEvent::SelectionAction(event) => {
                 let bridge_scope =
                     std::mem::replace(&mut self.bridge.app_event_tx.from_selection, true);
@@ -410,6 +429,12 @@ impl App {
         }
         self.sync_trajectory(tui);
         true
+    }
+
+    fn resume_queued_input(&mut self) {
+        if self.workspace.tasks.is_none() && !self.alt_screen_open() {
+            self.chat_widget.resume_after_command();
+        }
     }
 
     /// What a reply or a request led to, for the chat; a session opened

@@ -145,6 +145,8 @@ impl App {
             | AppEvent::AgentBackground(_)
             | AppEvent::Op(_)
             | AppEvent::SelectionAction(_)
+            | AppEvent::QueuedAction(..)
+            | AppEvent::CommandSettled(_)
             | AppEvent::UiCommand(..)
             | AppEvent::ExtensionResult(..)
             | AppEvent::ReportReply(..)

@@ -116,7 +116,8 @@ impl ChatWidget {
     /// end, which the transcript is told.
     pub(super) fn refuses_during_task(&mut self, command: &CommandSpec) -> bool {
         let refused = !command.during_task
-            && (self.bottom_pane.is_task_running() || self.has_pending_input());
+            && (self.is_task_running()
+                || (self.app_event_tx.queued.is_none() && self.has_pending_input()));
         if refused {
             let message = format!(
                 "'/{}' is disabled while a task is in progress.",
