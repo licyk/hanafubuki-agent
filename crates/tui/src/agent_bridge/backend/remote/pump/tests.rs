@@ -177,3 +177,59 @@ fn startup_sends_independent_reads_together_and_does_not_wait_for_marks() {
     }).unwrap();
     runtime.shutdown(Duration::from_secs(5)).unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_takeover_replays_the_batch_after_the_snapshot_and_merges_live_notifications() {
+    let (remote, peer, events) = connected().await;
+    let opening = remote.opening(1);
+    peer.notify(40);
+    peer.notify(43);
+    peer.notify(42);
+    // A second session continues to flow while the first waits for resume.
+    let mut other = event(1);
+    other["sessionId"] = json!(2);
+    peer.send(
+        json!({"jsonrpc":"2.0","method":method::METHOD_SESSION_EVENT,
+        "params":{"sessionId":2,"event":other}}),
+    );
+    let AppEvent::Agent(other) = next(&events) else {
+        panic!("expected the unrelated notification")
+    };
+    assert_eq!(other.session_id, remote.local_id(2));
+    opening.resume(
+        41,
+        json!({"events":[event(40),event(41),event(42)],"nextSequence":43}),
+    );
+    peer.notify(42);
+    peer.notify(44);
+    for sequence in 41..=44 {
+        let AppEvent::Agent(row) = next(&events) else {
+            panic!("expected a session event")
+        };
+        assert_eq!(row.session_id, remote.local_id(1));
+        assert_eq!(row.sequence.value(), sequence);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_gap_in_a_takeover_is_read_from_the_snapshot_and_truncation_reloads() {
+    let (remote, mut peer, events) = connected().await;
+    let opening = remote.opening(1);
+    opening.resume(8, json!({"events":[],"nextSequence":11}));
+    let req = peer.receive().await;
+    assert_eq!(req["method"], method::METHOD_SESSION_EVENTS);
+    assert_eq!(req["params"]["fromSequence"], 7);
+    peer.send(json!({"jsonrpc":"2.0","id":req["id"],"result":{
+        "events":[],"nextSequence":11,"oldestAvailableSequence":11,"truncated":true}}));
+    let AppEvent::AgentReply(AgentReply::ReloadSession(session)) = next(&events) else {
+        panic!("expected a reload")
+    };
+    assert_eq!(session, remote.local_id(1));
+    let cancelled = remote.opening(1);
+    peer.notify(11);
+    drop(cancelled);
+    let AppEvent::Agent(event) = next(&events) else {
+        panic!("expected the buffered notification")
+    };
+    assert_eq!(event.sequence.value(), 11);
+}

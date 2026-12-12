@@ -16,6 +16,13 @@ pub trait ResumeBackend {
         session: AgentSessionId,
         page_size: usize,
     ) -> BackendFuture<'_, LoadedSession>;
+    fn load_for_display(
+        &self,
+        session: AgentSessionId,
+        page_size: usize,
+    ) -> BackendFuture<'_, LoadedSession> {
+        self.load_session(session, page_size)
+    }
     fn session_cwd(&self, session: AgentSessionId) -> BackendFuture<'_, Option<String>>;
     fn resume_workspace(
         &self,
@@ -76,14 +83,15 @@ impl ResumeBackend for super::Local {
     }
 }
 
-impl ResumeBackend for Remote {
-    fn load_session(
+impl Remote {
+    fn resume_session(
         &self,
         id: AgentSessionId,
-        _page_size: usize,
+        display: bool,
     ) -> BackendFuture<'_, LoadedSession> {
         Box::pin(async move {
             let peer = self.peer_of(id)?;
+            let opening = display.then(|| self.opening(peer));
             let mut answer = self.service.resume_from(peer, None).await?;
             let has_model = answer
                 .get("hasModel")
@@ -107,8 +115,28 @@ impl ResumeBackend for Remote {
                 // snapshot. Read just the missing state without taking it twice.
                 None => self.read_snapshot(id).await?,
             };
+            if let Some(opening) = opening {
+                opening.resume(runtime.next_event_sequence.value(), answer);
+            }
             Ok(LoadedSession { runtime, has_model })
         })
+    }
+}
+impl ResumeBackend for Remote {
+    fn load_session(
+        &self,
+        id: AgentSessionId,
+        _page_size: usize,
+    ) -> BackendFuture<'_, LoadedSession> {
+        self.resume_session(id, false)
+    }
+
+    fn load_for_display(
+        &self,
+        id: AgentSessionId,
+        _page_size: usize,
+    ) -> BackendFuture<'_, LoadedSession> {
+        self.resume_session(id, true)
     }
 
     fn session_cwd(&self, id: AgentSessionId) -> BackendFuture<'_, Option<String>> {

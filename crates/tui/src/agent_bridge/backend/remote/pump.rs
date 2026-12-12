@@ -12,25 +12,196 @@ use hanafubuki_agent_session_types::{AgentEvent, AgentEventBatch};
 
 use super::Remote;
 
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use uuid::Uuid;
+
+// Session events can precede the resume response. Only the event pump owns
+// the displayed cursor. The client's reconnect cursor also includes events
+// in the answer that the UI has not processed yet.
+pub(super) enum Takeover {
+    Begin(u64, Uuid),
+    End(u64, Uuid, Option<ResumeBatch>),
+}
+
+pub(super) struct ResumeBatch {
+    first: u64,
+    next: u64,
+    events: Vec<AgentEvent>,
+}
+
+#[derive(Default)]
+struct Held {
+    token: Uuid,
+    events: BTreeMap<u64, AgentEvent>,
+    lagged: bool,
+}
+
+pub(in crate::agent_bridge::backend) struct Opening<'a> {
+    tx: Option<&'a UnboundedSender<Takeover>>,
+    peer: u64,
+    token: Uuid,
+}
+
+impl Remote {
+    pub(in crate::agent_bridge::backend) fn opening(&self, peer: u64) -> Opening<'_> {
+        let token = Uuid::new_v4();
+        let tx = self.takeovers.get();
+        if let Some(tx) = tx {
+            let _ = tx.send(Takeover::Begin(peer, token));
+        }
+        Opening { tx, peer, token }
+    }
+}
+
+impl Opening<'_> {
+    pub(in crate::agent_bridge::backend) fn resume(
+        mut self,
+        first: u64,
+        mut answer: serde_json::Value,
+    ) {
+        let Some(tx) = self.tx.take() else { return };
+        let next = answer
+            .get("nextSequence")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(first);
+        let mut events = Vec::new();
+        if next > first {
+            if let Some(rows) = answer
+                .get_mut("events")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                for row in rows {
+                    if row
+                        .get("sequence")
+                        .and_then(serde_json::Value::as_u64)
+                        .is_some_and(|s| s >= first)
+                    {
+                        if let Ok(event) = serde_json::from_value::<AgentEvent>(row.take()) {
+                            if event.session_id.value() == self.peer {
+                                events.push(event);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let _ = tx.send(Takeover::End(
+            self.peer,
+            self.token,
+            Some(ResumeBatch {
+                first,
+                next,
+                events,
+            }),
+        ));
+    }
+}
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        if let Some(tx) = self.tx {
+            let _ = tx.send(Takeover::End(self.peer, self.token, None));
+        }
+    }
+}
+
+#[derive(Default)]
+struct Journal {
+    consumed: BTreeMap<u64, u64>,
+    held: BTreeMap<u64, Held>,
+}
+
+impl Journal {
+    async fn change(&mut self, remote: &Remote, command: Takeover, send: &impl Fn(AppEvent)) {
+        let (peer, token, batch) = match command {
+            Takeover::Begin(peer, token) => {
+                self.held.entry(peer).or_default().token = token;
+                return;
+            }
+            Takeover::End(peer, token, batch) => (peer, token, batch),
+        };
+        let std::collections::btree_map::Entry::Occupied(entry) = self.held.entry(peer) else {
+            return;
+        };
+        if entry.get().token != token {
+            return;
+        }
+        let mut held = entry.remove();
+        let next = if let Some(batch) = batch {
+            self.consumed.insert(peer, batch.first.saturating_sub(1));
+            for event in batch.events {
+                held.events.insert(event.sequence.value(), event);
+            }
+            Some(batch.next)
+        } else {
+            None
+        };
+        for event in held.events.into_values() {
+            self.push(remote, event, send).await;
+        }
+        if held.lagged || next.is_some_and(|end| self.consumed[&peer].saturating_add(1) < end) {
+            catch_up(remote, peer, &mut self.consumed, send).await;
+        }
+    }
+
+    async fn push(&mut self, remote: &Remote, event: AgentEvent, send: &impl Fn(AppEvent)) {
+        let peer = event.session_id.value();
+        if let Some(pending) = self.held.get_mut(&peer) {
+            pending.events.insert(event.sequence.value(), event);
+            return;
+        }
+        if self
+            .consumed
+            .get(&peer)
+            .is_some_and(|last| event.sequence.value() > last.saturating_add(1))
+        {
+            catch_up(remote, peer, &mut self.consumed, send).await;
+            if event.sequence.value() > self.consumed[&peer].saturating_add(1) {
+                send(AppEvent::AgentReply(AgentReply::ReloadSession(
+                    remote.local_id(peer),
+                )));
+                return;
+            }
+        }
+        deliver(remote, &mut self.consumed, event, send);
+    }
+}
+
 /// Puts the peer's events into the interface's own event channel, with the
 /// local id of the session each belongs to.
-pub(crate) fn forward(
+pub(super) fn forward(
     mut events: tokio::sync::broadcast::Receiver<RemoteEvent>,
     ids: Arc<Remote>,
     sender: crate::app_event::AppEventSender,
 ) {
+    let (tx, mut changes) = unbounded_channel();
+    if ids.takeovers.set(tx).is_err() {
+        return;
+    }
     tokio::spawn(async move {
         let backend: Arc<dyn super::AgentBackend> = ids.clone();
         let sender = sender.untagged().for_backend(&backend);
         let send = |event| sender.send(event);
-        let mut consumed = BTreeMap::new();
+        let mut journal = Journal::default();
         loop {
-            let event = match events.recv().await {
+            let incoming = tokio::select! {
+                biased;
+                Some(change) = changes.recv() => {
+                    journal.change(&ids,change,&send).await;
+                    continue;
+                }
+                incoming = events.recv()=>incoming,
+            };
+            let event = match incoming {
                 Ok(event) => event,
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     for peer in ids.service.driven_session_ids() {
-                        catch_up(&ids, peer, &mut consumed, &send).await;
+                        if let Some(pending) = journal.held.get_mut(&peer) {
+                            pending.lagged = true;
+                        } else {
+                            catch_up(&ids, peer, &mut journal.consumed, &send).await;
+                        }
                     }
                     continue;
                 }
@@ -62,7 +233,7 @@ pub(crate) fn forward(
                         }
                     }
                     RemoteEvent::ServerShutdown { reason } => {
-                        consumed.clear();
+                        journal = Journal::default();
                         send(AppEvent::AgentStatusChanged);
                         let reason =
                             reason.map_or_else(String::new, |reason| format!(" ({reason})"));
@@ -75,7 +246,7 @@ pub(crate) fn forward(
                     RemoteEvent::ConnectionLost { .. } => {
                         // A replacement daemon can reuse the session id but
                         // starts a fresh event journal. Resume reloads history.
-                        consumed.clear();
+                        journal = Journal::default();
                         send(AppEvent::ExtensionsOffline);
                         disconnected(&send, "Connection lost. Reconnect with /remote local or /remote <endpoint> to check the session.".into());
                     }
@@ -90,15 +261,7 @@ pub(crate) fn forward(
                 continue;
             };
             if event.session_id.value() == peer {
-                // Monitor and turn workers can publish in a different order
-                // from their commits. Read the gap before advancing the cursor.
-                if consumed
-                    .get(&peer)
-                    .is_some_and(|last| event.sequence.value() > last.saturating_add(1))
-                {
-                    catch_up(&ids, peer, &mut consumed, &send).await;
-                }
-                deliver(&ids, &mut consumed, event, &send);
+                journal.push(&ids, event, &send).await;
             }
         }
     });

@@ -450,7 +450,7 @@ impl AgentBridge {
         let backend = self.backend.clone();
         let page_size = self.page_size;
         super::workspace::block_on_backend(&self.io, move || async move {
-            let loaded = backend.load_session(session_id, page_size).await?;
+            let loaded = backend.load_for_display(session_id, page_size).await?;
             super::resume::present(backend.as_ref(), loaded, page_size).await
         })
     }

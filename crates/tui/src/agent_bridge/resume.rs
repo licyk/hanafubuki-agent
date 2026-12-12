@@ -87,7 +87,7 @@ pub(crate) async fn read(
     page_size: usize,
     mode: impl std::future::Future<Output = Option<AgentResumeCwd>>,
 ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot, ResumeWorkspace), String> {
-    let loaded = backend.load_session(id, page_size).await?;
+    let loaded = backend.load_for_display(id, page_size).await?;
     let recorded = async {
         if mode.await == Some(AgentResumeCwd::Current) {
             return Ok(None);

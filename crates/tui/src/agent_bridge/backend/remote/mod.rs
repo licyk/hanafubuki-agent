@@ -27,7 +27,7 @@ mod files;
 mod ids;
 mod images;
 mod pump;
-pub(crate) use pump::forward;
+use pump::forward;
 
 /// A backend over a connection the host already made: it subscribes to the
 /// connection's events and hands them into `events`' loop, which is what the
@@ -49,6 +49,7 @@ pub(crate) struct Remote {
     pub(super) service: Arc<RemoteAgentService>,
     /// This interface's id for each of the peer's.
     ids: Mutex<Ids>,
+    takeovers: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<pump::Takeover>>,
 }
 
 impl Remote {
