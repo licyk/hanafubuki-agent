@@ -104,12 +104,6 @@ pub(crate) fn patch_document(patch: &AgentTuiPreferencesPatch) -> Map<String, Va
 }
 
 pub(crate) fn section() -> SettingsSection {
-    let choice = |values: &[(&str, &str)]| SettingKind::Choice {
-        values: values
-            .iter()
-            .map(|(value, label)| SettingChoice::new(*value, *label))
-            .collect(),
-    };
     let items = || SettingKind::TextList {
         maximum_items: None,
         maximum_item_chars: None,
@@ -133,12 +127,7 @@ pub(crate) fn section() -> SettingsSection {
         apply: SettingApply::NextLaunch,
         ..spec
     };
-    SettingsSection::new(
-        TUI,
-        "Terminal interface",
-        SettingsGroup::Interface,
-        10,
-        vec![
+    let mut settings = vec![
             at_launch(described(
                 SettingSpec::new(
                     "tui.fullscreenTranscript",
@@ -205,49 +194,9 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The syntax highlighting theme; unset, the default",
             ),
-            described(
-                SettingSpec::new("tui.composerStars", "Composer stars", SettingKind::Boolean),
-                "Animate stars while the input box is empty",
-            ),
-            described(
-                SettingSpec::new("tui.vimModeDefault", "Vim editing by default", SettingKind::Boolean),
-                "Start in Vim Insert mode. /vim toggles editing for this TUI.",
-            ),
-            described(
-                SettingSpec::new("tui.disablePasteBurst", "Disable paste burst detection", SettingKind::Boolean),
-                "Treat rapid key sequences as typing. Bracketed pastes still work.",
-            ),
-            described(
-                SettingSpec::new("tui.mouseScrollSpeed", "Transcript scroll speed", SettingKind::Number {
-                    minimum: Some(f64::from_bits(1)),
-                    maximum: None,
-                }),
-                "Rows per wheel event in the transcript. Positive fractions slow scrolling.",
-            ),
-            described(
-                SettingSpec::new("tui.copyOnSelectClearSelection", "Clear after automatic copy", SettingKind::Boolean),
-                "Clear read-only selections after a confirmed automatic copy. Drafts stay selected.",
-            ),
-            described(
-                SettingSpec::new("tui.copyOnSelect", "Copy on selection", choice(&[
-                    ("auto", "Automatic"),
-                    ("always", "Always"),
-                    ("never", "Never"),
-                ])),
-                "Automatically copy mouse selections when the terminal takes the copy shortcut, always, or never.",
-            ),
-            described(
-                SettingSpec::new("tui.rightClickPaste", "Right-click paste", choice(&[
-                    ("auto", "Automatic"),
-                    ("on", "On"),
-                    ("off", "Off"),
-                ])),
-                "Paste in fullscreen when the terminal delegates right clicks to the application.",
-            ),
-            described(
-                SettingSpec::new("tui.questionEscBack", "Esc returns from optional questions", SettingKind::Boolean),
-                "Keep answers and return to the prompt on Esc. When off, the interrupt shortcut also applies in optional questions.",
-            ),
+    ];
+    settings.extend(input_settings());
+    settings.extend([
             described(
                 SettingSpec::new("tui.welcomeEnabled", "Welcome mascot", SettingKind::Boolean),
                 "Show Hana in empty new conversations",
@@ -332,8 +281,71 @@ pub(crate) fn section() -> SettingsSection {
                 "Short names for slash commands, written as short=owner:command",
             ),
             described(SettingSpec::new("tui.hiddenComponents","Hidden extension components",items()),"Owner-qualified extension IDs to hide from menus and command completion"),
-        ],
+    ]);
+    SettingsSection::new(
+        TUI,
+        "Terminal interface",
+        SettingsGroup::Interface,
+        10,
+        settings,
     )
+}
+
+fn input_settings() -> [SettingSpec; 8] {
+    [
+            described(
+                SettingSpec::new("tui.composerStars", "Composer stars", SettingKind::Boolean),
+                "Animate stars while the input box is empty",
+            ),
+            described(
+                SettingSpec::new("tui.vimModeDefault", "Vim editing by default", SettingKind::Boolean),
+                "Start in Vim Insert mode. /vim toggles editing for this TUI.",
+            ),
+            described(
+                SettingSpec::new("tui.disablePasteBurst", "Disable paste burst detection", SettingKind::Boolean),
+                "Treat rapid key sequences as typing. Bracketed pastes still work.",
+            ),
+            described(
+                SettingSpec::new("tui.mouseScrollSpeed", "Transcript scroll speed", SettingKind::Number {
+                    minimum: Some(f64::from_bits(1)),
+                    maximum: None,
+                }),
+                "Rows per wheel event in the transcript. Positive fractions slow scrolling.",
+            ),
+            described(
+                SettingSpec::new("tui.copyOnSelectClearSelection", "Clear after automatic copy", SettingKind::Boolean),
+                "Clear read-only selections after a confirmed automatic copy. Drafts stay selected.",
+            ),
+            described(
+                SettingSpec::new("tui.copyOnSelect", "Copy on selection", choice(&[
+                    ("auto", "Automatic"),
+                    ("always", "Always"),
+                    ("never", "Never"),
+                ])),
+                "Automatically copy mouse selections when the terminal takes the copy shortcut, always, or never.",
+            ),
+            described(
+                SettingSpec::new("tui.rightClickPaste", "Right-click paste", choice(&[
+                    ("auto", "Automatic"),
+                    ("on", "On"),
+                    ("off", "Off"),
+                ])),
+                "Paste in fullscreen when the terminal delegates right clicks to the application.",
+            ),
+            described(
+                SettingSpec::new("tui.questionEscBack", "Esc returns from optional questions", SettingKind::Boolean),
+                "Keep answers and return to the prompt on Esc. When off, the interrupt shortcut also applies in optional questions.",
+            ),
+    ]
+}
+
+fn choice(values: &[(&str, &str)]) -> SettingKind {
+    SettingKind::Choice {
+        values: values
+            .iter()
+            .map(|(value, label)| SettingChoice::new(*value, *label))
+            .collect(),
+    }
 }
 
 /// The `[tui]` table, each setting read by its spec and each keymap entry
