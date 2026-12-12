@@ -2431,3 +2431,39 @@ reason = "Selects whether to keep or restart this project's versioned local daem
 [[original]]
 path = "crates/tui/src/chatwidget/tests/daemon.rs"
 reason = "Exercises this project's daemon handshake notice and restart confirmation."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/resume.rs"
+reason = "Maps this server's session takeover, workspace roots and presented history calls to the host and remote backends."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/creation.rs"
+reason = "Prepares the Agent session with its title, worktree and initial permissions before processing the queued first operation."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/resume.rs"
+reason = "Reconciles the Agent's live snapshots and durable history revisions and applies launcher overrides to the resumed session."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/status/tests.rs"
+reason = "Exercises coalescing and replacement of this Agent's asynchronous session status reads."
+
+[[original]]
+path = "crates/tui/src/bottom_pane/chat_composer/startup/tests.rs"
+reason = "Checks draft handoff across this Agent's provider setup and launch prompt handling."
+
+[[original]]
+path = "crates/tui/src/interface/line.rs"
+reason = "An editable row at the shell cursor before the server chooses an inline or owned transcript."
+
+[[original]]
+path = "crates/tui/src/interface/line/tests.rs"
+reason = "Verifies the temporary row's clipping and erasure on a simulated terminal."
+
+[[original]]
+path = "crates/tui/src/interface/screen.rs"
+reason = "Coordinates daemon recovery and directory choices with this interface's shared input queue and terminal modes."
+
+[[original]]
+path = "crates/tui/src/interface/startup.rs"
+reason = "Coordinates the CLI connection, UI plugin host, client subscription and session preparation on the Agent runtime."

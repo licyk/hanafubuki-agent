@@ -1,3 +1,6 @@
+// Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
+// Modified from OpenAI Codex 57a808a392 (Apache-2.0).
+
 //! Text entry before a session and its commands are available.
 
 use super::history_search::SavedDraft;

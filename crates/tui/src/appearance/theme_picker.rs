@@ -197,9 +197,7 @@ impl BottomPaneView for ThemePicker {
         if self.is_complete() {
             return None;
         }
-        let Some((_, current, tx)) = self.loading.take_if(|(request, ..)| *request == id) else {
-            return None;
-        };
+        let (_, current, tx) = self.loading.take_if(|(request, ..)| *request == id)?;
         match result {
             Ok(catalog) => {
                 crate::render::highlight::cache_themes(Some(catalog));

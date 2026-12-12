@@ -128,7 +128,7 @@ impl SessionStatus {
             permission_mode: None,
             goal: None,
             git_branch: None,
-            compression: snapshot.compression.clone(),
+            compression: snapshot.compression,
             role: snapshot.role.clone(),
             images_refused: None,
             tree_background: None,

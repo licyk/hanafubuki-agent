@@ -1,3 +1,6 @@
+// Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
+// Modified from OpenAI Codex 57a808a392 (Apache-2.0).
+
 //! A picker has one outstanding request. Changing the query invalidates
 //! that read without queuing every intermediate search on the server.
 
