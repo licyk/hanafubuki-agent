@@ -80,7 +80,7 @@ impl ChatWidget {
                 Delivery::Sending | Delivery::Unsent | Delivery::Uncertain => &mut preview.sending,
                 _ => &mut preview.queued,
             };
-            group.push(crate::user_message::display_text(&input.message.text));
+            group.push(input.message.queue_text());
         }
         if self.input_queue.in_review() {
             preview.held.extend(local);

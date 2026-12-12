@@ -51,7 +51,7 @@ impl ChatComposerHistory {
     /// Record a message submitted by the user in the current session so it can
     /// be recalled later.
     pub fn record_local_submission(&mut self, message: UserMessage) {
-        if message.text.is_empty() {
+        if message.is_empty() {
             return;
         }
 
@@ -139,7 +139,7 @@ impl ChatComposerHistory {
             .iter()
             .rev()
             .chain(stored.iter().filter(|entry| {
-                !entry.text.is_empty() && !local_texts.contains(&(entry.kind, entry.text.as_str()))
+                !entry.is_empty() && !local_texts.contains(&(entry.kind, entry.text.as_str()))
             }))
             .nth(index)?
             .clone()

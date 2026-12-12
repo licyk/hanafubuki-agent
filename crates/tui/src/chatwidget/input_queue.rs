@@ -491,7 +491,7 @@ impl InputQueue {
     }
 
     pub(super) fn preview(&self) -> PendingInput {
-        let text = |message: &UserMessage| crate::user_message::display_text(&message.text);
+        let text = UserMessage::queue_text;
         PendingInput {
             steers: self
                 .steers

@@ -128,6 +128,18 @@ impl From<&str> for UserMessage {
 }
 
 impl UserMessage {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.images.is_empty() && self.text.trim().is_empty()
+    }
+
+    pub(crate) fn queue_text(&self) -> String {
+        if self.text.is_empty() && !self.images.is_empty() {
+            "[Image]".into()
+        } else {
+            display_text(&self.text)
+        }
+    }
+
     /// A message with no image.
     pub(crate) fn from_text(text: impl Into<String>) -> Self {
         Self {

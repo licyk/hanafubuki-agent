@@ -429,3 +429,39 @@ fn a_clipboard_image_requested_during_startup_stays_editable_until_confirmed() {
     h.pump_until_screen_shows("Startup image.");
     assert_eq!(png_data_urls(&h.request_body(0)), 1);
 }
+
+#[test]
+fn an_image_without_inline_text_survives_submission_recall_and_fork() {
+    use crate::user_message::{ImageSource, MessageImage, UserMessage};
+    let mut h = Harness::owned(vec![
+        assistant_events("No text."),
+        assistant_events("Sent again."),
+    ]);
+    let path = h.home.path().join("first.png");
+    image::RgbImage::from_pixel(3, 2, image::Rgb([250u8, 10, 10]))
+        .save(&path)
+        .unwrap();
+    h.app.chat_widget.submit_user_message(UserMessage {
+        images: vec![MessageImage {
+            source: ImageSource::File(path),
+            name: "first.png".into(),
+        }],
+        ..Default::default()
+    });
+    assert!(h.app.chat_widget.has_pending_input() || h.app.chat_widget.is_task_running());
+    h.pump_until_screen_shows("No text.");
+    h.pump_until_turn_ends();
+    assert_eq!(png_data_urls(&h.request_body(0)), 1);
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Enter);
+    h.pump_until_screen_shows("the original is archived");
+    assert!(!h.app.chat_widget.composer_is_empty());
+    h.send_after_a_pause();
+    h.pump_until_screen_shows("Sent again.");
+    assert_eq!(png_data_urls(&h.request_body(1)), 1);
+    h.pump_until_turn_ends();
+    h.key(KeyCode::Up);
+    assert!(!h.app.chat_widget.composer_is_empty());
+    assert!(h.composer_text().is_empty());
+}

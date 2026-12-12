@@ -54,13 +54,13 @@ impl AgentBridge {
             Err(error) => return Ok(Some(TurnUpdate::PlanEntered(message, Err(error)))),
         };
         if session.mode == AgentSessionMode::Plan
-            && message.text.is_empty()
+            && message.is_empty()
             && session.implementable_plan.is_some()
         {
             return self.offer_plan(session);
         }
         let backend = self.backend.clone();
-        let has_task = !message.text.is_empty();
+        let has_task = !message.is_empty();
         let result = super::workspace::block_on_backend(&self.io, move || async move {
             if has_task && session.model.is_empty() {
                 return Err("Choose a model to plan this task.".into());

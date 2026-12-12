@@ -104,7 +104,7 @@ impl ChatWidget {
                     return;
                 }
                 match spec.name {
-                    "plan" if !args.text.is_empty() => self.enter_plan(args),
+                    "plan" if !args.is_empty() => self.enter_plan(args),
                     "side" => self
                         .app_event_tx
                         .send(AppEvent::Workspace(commands::side_event(args))),

@@ -81,7 +81,7 @@ impl ChatWidget {
     }
 
     pub(super) fn restore_plan_draft(&mut self, mut message: UserMessage) {
-        if !message.text.is_empty() {
+        if !message.is_empty() {
             message.kind = InputKind::Command;
             message.prepend("/plan ");
             self.bottom_pane.restore_draft(message);
@@ -111,7 +111,7 @@ impl ChatWidget {
 
     pub(super) fn send_user_message(&mut self, message: UserMessage, queue: bool) -> bool {
         let shell = message.kind == InputKind::Shell;
-        if message.text.trim().is_empty() {
+        if message.is_empty() {
             return false;
         }
         // A Provider is the one absence with nothing to do here: the message

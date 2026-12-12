@@ -299,7 +299,7 @@ impl ChatWidget {
             return;
         }
         self.mode = AgentSessionMode::Plan;
-        if !message.text.is_empty() {
+        if !message.is_empty() {
             self.send_user_message(message, true);
         }
     }
