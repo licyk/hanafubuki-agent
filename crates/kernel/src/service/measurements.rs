@@ -70,6 +70,10 @@ impl Measurements {
     pub(super) fn start(&mut self, mut sample: RequestSample) -> Arc<OutputClock> {
         if let Some((when, mut retry)) = self.previous_failure.take() {
             retry.wait_ms = when.elapsed().as_millis() as u64;
+            retry.step_offset_ms = retry
+                .step_offset_ms
+                .filter(|_| retry.step == sample.step)
+                .map(|elapsed| elapsed.saturating_add(retry.wait_ms));
             sample.retry = Some(retry);
         }
         let clock = Arc::new(OutputClock::start());
@@ -112,6 +116,14 @@ impl Measurements {
                     attempt,
                     reason,
                     wait_ms: 0,
+                    step_offset_ms: sample.elapsed_ms.map(|elapsed| {
+                        elapsed.saturating_add(
+                            sample
+                                .retry
+                                .and_then(|r| r.step_offset_ms)
+                                .unwrap_or_default(),
+                        )
+                    }),
                 },
             ));
         }

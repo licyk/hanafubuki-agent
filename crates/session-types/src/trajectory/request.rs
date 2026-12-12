@@ -30,6 +30,13 @@ pub struct RetryLink {
     /// Actual time between the failed attempt and the next dispatch,
     /// including any re-planning, fallback or compaction.
     pub wait_ms: u64,
+    /// Elapsed from the first dispatch of the same step to this dispatch.
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub step_offset_ms: Option<u64>,
 }
 
 /// Counters from a single response. Cache reads and writes are included in input.

@@ -143,6 +143,10 @@ async fn response_stream_retry_reuses_turn_session_without_duplicate_history() {
     assert_eq!(retry.step, first.step);
     assert_eq!(Some(retry.attempt), first.attempt);
     assert_eq!(retry.reason, RequestFailure::Stream);
+    assert_eq!(
+        retry.step_offset_ms,
+        Some(first.elapsed_ms.unwrap() + retry.wait_ms)
+    );
 }
 
 #[tokio::test]

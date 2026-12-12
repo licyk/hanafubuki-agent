@@ -188,6 +188,20 @@ fn request_metrics(
                 duration(retry.wait_ms)
             ),
         ));
+        if let Some(offset) = retry.step_offset_ms {
+            if let Some(first) = r.first_output_ms {
+                out.push(metric(
+                    "Step to first output",
+                    duration(offset.saturating_add(first)),
+                ));
+            }
+            if let Some(elapsed) = r.elapsed_ms {
+                out.push(metric(
+                    "Step incl. retries",
+                    duration(offset.saturating_add(elapsed)),
+                ));
+            }
+        }
     }
     out.push(heading("This request · tokens"));
     let counts = |input, output| format!("{} in · {} out", number(input), number(output));
