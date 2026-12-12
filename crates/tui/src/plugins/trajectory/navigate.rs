@@ -217,12 +217,14 @@ impl View {
                     RowKind::Tool
                 };
                 other.kind == kind && other.call_id.as_ref() == Some(&call.call_id)
-            } else if let Some(id) = current.terminal_id {
-                other.terminal_id == Some(id)
+            } else if let Some(origin) = &current.terminal_origin {
+                other.key.source == current.key.source
                     && other.kind == RowKind::Tool
-                    && other.call_id != current.call_id
+                    && other.call_id.as_ref() == Some(origin)
+                    && other.terminal_id == current.terminal_id
             } else {
-                other.kind == RowKind::Tool
+                other.key.source == current.key.source
+                    && other.kind == RowKind::Tool
                     && other.turn == current.turn
                     && other.call_id.is_some()
                     && other.call_id == current.call_id

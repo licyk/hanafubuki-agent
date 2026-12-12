@@ -392,9 +392,16 @@ async fn a_poll_that_sees_the_end_is_not_told_it_again() {
     })
     .to_string();
     let wait = exec_arguments(&waits_for(&go), 500);
+    let short =
+        json!({"session_id": "1", "chars": "", "yield_time_ms": 100, "max_output_bytes": 32768})
+            .to_string();
     let server = FakeServer::start(vec![
         (
             tool_calls_events(&[("call-wait", "exec_command", wait.as_str())]),
+            Duration::ZERO,
+        ),
+        (
+            tool_calls_events(&[("call-short", "write_stdin", short.as_str())]),
             Duration::ZERO,
         ),
         (
@@ -423,11 +430,43 @@ async fn a_poll_that_sees_the_end_is_not_told_it_again() {
     ended(&service, turn).await;
 
     let requests = server.requests();
-    assert_eq!(requests.len(), 3);
-    let polled = call_output(&server, 2, "call-poll");
+    assert_eq!(requests.len(), 4);
+    let polled = call_output(&server, 3, "call-poll");
     assert_eq!(polled["exitCode"], 3, "{polled}");
-    let after_poll = body(&server, 2);
+    let after_poll = body(&server, 3);
     assert!(!after_poll.contains("Terminal session 1"), "{after_poll}");
+    use crate::trajectory::{RowKind, TrajectoryPageRequest};
+    let page = service
+        .trajectory_page(TrajectoryPageRequest::latest(session_id, 100))
+        .await
+        .unwrap();
+    let exit = page
+        .rows
+        .iter()
+        .find(|row| row.kind == RowKind::Result && row.call_id.as_deref() == Some("call-poll"))
+        .unwrap();
+    assert_eq!(exit.terminal_exit_code, Some(3));
+    assert_eq!(exit.terminal_origin.as_deref(), Some("call-wait"));
+    let terminal = page
+        .rows
+        .iter()
+        .filter(|r| r.kind == RowKind::Tool)
+        .map(|r| {
+            (
+                r.call_id.as_deref(),
+                r.terminal_id,
+                r.terminal_origin.as_deref(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        terminal,
+        [
+            (Some("call-wait"), Some(1), None),
+            (Some("call-short"), Some(1), Some("call-wait")),
+            (Some("call-poll"), Some(1), Some("call-wait")),
+        ]
+    );
     settled(&service, &woken).await;
     assert_eq!(woken.woken(session_id), 0);
     let status = service.background_status(session_id).unwrap();

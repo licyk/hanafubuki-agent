@@ -242,6 +242,18 @@ impl Reader {
                 ) {
                     entry.row.step = record.header.step;
                 }
+                if let Some(terminal) = entry
+                    .row
+                    .terminal_id
+                    .filter(|_| entry.row.kind == RowKind::Tool)
+                {
+                    entry.row.terminal_origin = record
+                        .header
+                        .terminal_origins
+                        .iter()
+                        .find(|(id, _)| *id == terminal)
+                        .map(|(_, call)| call.clone());
+                }
                 if entry.row.kind == RowKind::Turn {
                     entry.row.started_ms = record
                         .header
@@ -369,10 +381,12 @@ impl Reader {
                 ..
             } => {
                 row.provider = Some(provider_id.as_str().to_string());
-                if matches!(name.as_str(), "write_stdin" | "resize_execution") {
+                if namespace.is_none()
+                    && matches!(name.as_str(), "write_stdin" | "resize_execution")
+                {
                     row.terminal_id = arguments
                         .get("session_id")
-                        .and_then(serde_json::Value::as_u64);
+                        .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()));
                 }
                 row.call_id = Some(call_id);
                 let display =
@@ -400,6 +414,10 @@ impl Reader {
                 if let Some(data) = hanafubuki_agent_contracts::structured_output(&result) {
                     if data.get("type").and_then(|v| v.as_str()) == Some("unified_exec") {
                         row.terminal_id = data.get("sessionId").and_then(|v| v.as_u64());
+                        row.terminal_exit_code = data
+                            .get("exitCode")
+                            .and_then(|v| v.as_i64())
+                            .and_then(|code| i32::try_from(code).ok());
                         row.truncated |= data
                             .get("truncated")
                             .and_then(|v| v.as_bool())

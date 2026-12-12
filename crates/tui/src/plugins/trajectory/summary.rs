@@ -94,6 +94,10 @@ pub(super) fn short(row: &TrajectoryRow) -> Line<'static> {
         if let Some(id) = row.terminal_id {
             line.push_span(format!("  terminal {id}"));
         }
+        if let Some(code) = row.terminal_exit_code {
+            let exit = format!("  exit {code}");
+            line.push_span(if code == 0 { exit.dim() } else { exit.red() });
+        }
         if let Some(id) = row.child_session {
             line.push_span(format!("  agent {id}"));
         }

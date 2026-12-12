@@ -31,6 +31,7 @@ pub struct Header {
     pub compaction: Option<Box<super::CompactionInfo>>,
     pub step: Option<u32>,
     pub response: Option<RequestSample>,
+    pub terminal_origins: Vec<(u64, String)>,
     pub ended: Option<(AgentTurnId, AgentTurnPhase, AgentTurnTiming)>,
 }
 
@@ -89,6 +90,20 @@ impl Previous {
                         | ConversationItem::Reasoning { .. }
                 )
         });
+        if response {
+            header.terminal_origins = state
+                .activities
+                .iter()
+                .rev()
+                .filter_map(|activity| {
+                    let execution = activity.execution.as_ref()?;
+                    Some((
+                        execution.execution_id,
+                        execution.initiating_call_id.clone()?,
+                    ))
+                })
+                .collect();
+        }
         if turn.phase == AgentTurnPhase::Sampling && response {
             let mut sample = RequestSample::new(
                 turn.id,

@@ -323,6 +323,10 @@ impl View {
                 if let Some(id) = row.terminal_id {
                     line.push_span(format!("  terminal {id}").dim());
                 }
+                if let Some(code) = row.terminal_exit_code {
+                    let exit = format!("  exit {code}");
+                    line.push_span(if code == 0 { exit.dim() } else { exit.red() });
+                }
                 if let Some(id) = row.child_session {
                     line.push_span(format!("  agent {id}").dim());
                 }

@@ -219,6 +219,10 @@ pub struct TrajectoryRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_exit_code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_session: Option<u64>,
     pub started_ms: Option<u64>,
     pub elapsed_ms: Option<u64>,
@@ -246,6 +250,9 @@ impl TrajectoryRow {
         self.truncated = result.truncated;
         self.tool.clone_from(&result.tool);
         self.terminal_id = result.terminal_id.or(self.terminal_id);
+        result.terminal_id = self.terminal_id;
+        result.terminal_origin.clone_from(&self.terminal_origin);
+        self.terminal_exit_code = result.terminal_exit_code;
         self.child_session = result.child_session;
         result.step = result.step.or(self.step);
         result.provider.clone_from(&self.provider);
@@ -276,6 +283,8 @@ impl TrajectoryRow {
             provider: None,
             images: Vec::new(),
             terminal_id: None,
+            terminal_origin: None,
+            terminal_exit_code: None,
             child_session: None,
             started_ms: None,
             elapsed_ms: None,
