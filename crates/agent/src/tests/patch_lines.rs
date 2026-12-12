@@ -59,6 +59,15 @@ async fn an_applied_patch_numbers_its_diff_without_telling_the_model() {
         "one\ntwo\nTHREE\n3\nfour\nfive\nsix\nSEVEN\n"
     );
 
+    let mut query = crate::trajectory::TrajectoryPageRequest::latest(session.id, 48);
+    query.search = Some("+SEVEN".into());
+    let page = service.trajectory_page(query).await.unwrap();
+    assert!(
+        page.rows
+            .iter()
+            .any(|row| row.kind == crate::trajectory::RowKind::Tool
+                && page.matches.contains(&row.key))
+    );
     // The model reads the result as before: the files it changed.
     let requests = server.requests();
     assert_eq!(requests.len(), 2);

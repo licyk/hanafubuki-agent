@@ -118,6 +118,29 @@ async fn unified_exec_completes_only_after_manual_exact_approval() {
     );
     assert!(!encoded_output.contains("executorId"));
     assert!(!encoded_output.contains("receipt"));
+    use crate::trajectory::{RowKind, TrajectoryPageRequest};
+    for size in [1, 48] {
+        for (term, expected) in [("approved-agent-command", true), ("exitCode", false)] {
+            let mut query = TrajectoryPageRequest::latest(session_id, size);
+            query.search = Some(term.to_owned());
+            let mut checked = false;
+            loop {
+                let page = service.trajectory_page(query.clone()).await.unwrap();
+                for row in page.rows.iter().filter(|row| row.kind == RowKind::Result) {
+                    checked = true;
+                    assert_eq!(page.matches.contains(&row.key), expected);
+                    assert!(row.preview.is_empty());
+                }
+                query.history.through_revision = Some(page.through_revision);
+                query.end_ordinal = page.end_ordinal;
+                query.history.cursor = page.older_cursor;
+                if query.history.cursor.is_none() {
+                    break;
+                }
+            }
+            assert!(checked);
+        }
+    }
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
         []

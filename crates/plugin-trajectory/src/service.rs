@@ -213,7 +213,7 @@ fn project(
                 matches.push(row.key);
             }
         }
-        if row.preview.is_empty() {
+        if row.preview.is_empty() && row.kind != RowKind::Result {
             let text = if input.is_empty() { &output } else { &input };
             // A single terminal line. Full text is reserved for detail.
             row.preview = text

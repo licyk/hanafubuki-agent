@@ -67,10 +67,28 @@ impl TrajectoryReadPort for Reader {
     ) -> Result<Facts, AgentError> {
         let history = &request.history;
         let (side, live) = self.0.trajectory_state(history.session_id)?;
+        let searching = selected.is_none()
+            && request
+                .search
+                .as_ref()
+                .is_some_and(|s| !s.trim().is_empty());
         if let Some(page) = self.0.read_record_page(request, side)? {
+            let search = searching.then(|| {
+                self.search_text(
+                    page.records
+                        .iter()
+                        .flat_map(|r| r.items.iter().map(move |item| (r.header.step, item))),
+                )
+            });
             let mut entries = Vec::new();
             for record in page.records {
-                self.record(record, selected, request.search.is_some(), &mut entries);
+                self.record(record, &mut entries);
+            }
+            if let Some(search) = search {
+                let mut anchored = request.clone();
+                anchored.history.through_revision = Some(page.revision);
+                anchored.end_ordinal = Some(page.end);
+                self.attach_search(&anchored, &mut entries, search)?;
             }
             return Ok(Facts {
                 revision: page.revision,
@@ -90,8 +108,9 @@ impl TrajectoryReadPort for Reader {
             page.items
                 .retain(|i| i.source_session_id == history.session_id);
         }
-        let searching = request.search.is_some();
-        let entries = page
+        let search =
+            searching.then(|| self.search_text(page.items.iter().map(|item| (None, item))));
+        let mut entries: Vec<_> = page
             .items
             .into_iter()
             .filter_map(|item| {
@@ -100,9 +119,14 @@ impl TrajectoryReadPort for Reader {
                     ordinal: item.logical_order,
                     position: 0,
                 };
-                self.present(item, key, searching || selected == Some(key))
+                self.present(item, key)
             })
             .collect();
+        if let Some(search) = search {
+            let mut anchored = request.clone();
+            anchored.history.through_revision = Some(page.through_revision);
+            self.attach_search(&anchored, &mut entries, search)?;
+        }
         Ok(Facts {
             revision: page.through_revision,
             end: None,
@@ -116,13 +140,7 @@ impl TrajectoryReadPort for Reader {
 }
 
 impl Reader {
-    fn record(
-        &self,
-        record: crate::trajectory::records::Record,
-        selected: Option<TrajectoryKey>,
-        searching: bool,
-        entries: &mut Vec<Fact>,
-    ) {
+    fn record(&self, record: crate::trajectory::records::Record, entries: &mut Vec<Fact>) {
         let key = |position| TrajectoryKey {
             source: record.source,
             ordinal: record.ordinal,
@@ -210,7 +228,7 @@ impl Reader {
         let last = record.items.len() + item_offset;
         for (i, item) in record.items.into_iter().enumerate() {
             let key = key(i + item_offset);
-            if let Some(mut entry) = self.present(item, key, searching || selected == Some(key)) {
+            if let Some(mut entry) = self.present(item, key) {
                 if matches!(
                     entry.row.kind,
                     RowKind::Tool | RowKind::Result | RowKind::Selection | RowKind::Permission
@@ -265,7 +283,7 @@ impl Reader {
         }
     }
 
-    fn present(&self, item: AgentHistoryItem, key: TrajectoryKey, detail: bool) -> Option<Fact> {
+    fn present(&self, item: AgentHistoryItem, key: TrajectoryKey) -> Option<Fact> {
         let mut input = String::new();
         let mut output = String::new();
         let mut row = TrajectoryRow::new(key, item.turn_id, RowKind::Unknown, "");
@@ -384,9 +402,6 @@ impl Reader {
                         .get("agent_id")
                         .and_then(|v| v.as_str())
                         .and_then(|v| v.parse().ok());
-                }
-                if detail {
-                    output = tools::display_text(&crate::AgentToolDisplay::fallback(&result));
                 }
                 (RowKind::Result, "Tool result".into())
             }

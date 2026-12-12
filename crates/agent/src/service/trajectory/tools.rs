@@ -28,7 +28,12 @@ impl Reader {
                     call_id,
                     query.history.through_revision,
                 )?;
-                return Ok(saved.map(|(_, display)| display));
+                if let Some((_, display)) = saved {
+                    entry.input = display.subject.clone().unwrap_or_default();
+                    set_output(entry, &display);
+                    return Ok(Some(display));
+                }
+                return Ok(None);
             };
             let mut boundary = false;
             for record in page.records {
@@ -112,35 +117,138 @@ impl Reader {
         // Tool presenters choose the user-facing arguments. Do not export
         // raw handler arguments, which may contain private options.
         entry.input = display.subject.clone().unwrap_or_default();
-        if namespace.is_none() && name == "apply_patch" {
-            if let Some(patch) = args
-                .get("input")
-                .or_else(|| args.get("patch"))
-                .and_then(serde_json::Value::as_str)
-            {
-                entry.input = patch.into();
-            }
+        if let Some(patch) = patch_input(namespace.as_deref(), &name, &args) {
+            entry.input = patch.to_owned();
         }
         if let Some((_, _, images, truncation)) = output {
             display = display.with_image_attachments(&images);
             entry.row.truncated |= truncation.is_some();
         }
-        if let Some(view) = display.display.as_ref() {
-            entry.output = display_text(view);
-            if let AgentToolDisplay::Command { truncated, .. }
-            | AgentToolDisplay::FileRead { truncated, .. }
-            | AgentToolDisplay::Listing { truncated, .. }
-            | AgentToolDisplay::Search { truncated, .. }
-            | AgentToolDisplay::WebPage { truncated, .. } = view
-            {
-                entry.row.truncated |= *truncated;
-            }
-        }
+        set_output(entry, &display);
         Ok(Some(display))
     }
 }
 
-pub(super) fn display_text(display: &AgentToolDisplay) -> String {
+fn set_output(entry: &mut Fact, display: &AgentToolCallDisplay) {
+    if let Some(view) = display.display.as_ref() {
+        entry.output = display_text(view);
+        if let AgentToolDisplay::Command { truncated, .. }
+        | AgentToolDisplay::FileRead { truncated, .. }
+        | AgentToolDisplay::Listing { truncated, .. }
+        | AgentToolDisplay::Search { truncated, .. }
+        | AgentToolDisplay::WebPage { truncated, .. } = view
+        {
+            entry.row.truncated |= *truncated;
+        }
+    }
+}
+fn patch_input<'a>(
+    namespace: Option<&str>,
+    name: &str,
+    args: &'a serde_json::Value,
+) -> Option<&'a str> {
+    if namespace.is_some() || name != "apply_patch" {
+        return None;
+    }
+    args.get("input")
+        .or_else(|| args.get("patch"))
+        .and_then(serde_json::Value::as_str)
+}
+
+type SearchText = std::collections::HashMap<
+    (
+        crate::AgentSessionId,
+        hanafubuki_agent_kernel::AgentHistoryItemId,
+    ),
+    String,
+>;
+
+impl Reader {
+    /// Use the same presenter for search as for a selected result. Pair in
+    /// memory while the page is available. Only an orphan at a page break
+    /// needs the neighboring record lookup.
+    pub(super) fn search_text<'a>(
+        &self,
+        items: impl Iterator<Item = (Option<u32>, &'a AgentHistoryItem)>,
+    ) -> SearchText {
+        let mut calls = std::collections::HashMap::new();
+        let mut texts = SearchText::new();
+        for (step, item) in items {
+            let key = (item.source_session_id, item.item_id);
+            let call_key = |id: &'a String| (item.source_session_id, item.turn_id, id.as_str());
+            match &item.content {
+                ConversationItem::ToolCall {
+                    namespace,
+                    name,
+                    arguments,
+                    call_id,
+                    ..
+                } => {
+                    if let Some(text) = patch_input(namespace.as_deref(), name, arguments) {
+                        texts.insert(key, text.to_string());
+                    }
+                    calls.insert(call_key(call_id), (step, namespace, name, arguments));
+                }
+                ConversationItem::ToolOutput {
+                    call_id,
+                    output,
+                    display_metadata,
+                    images,
+                    ..
+                } => {
+                    if let Some((origin, namespace, name, arguments)) =
+                        calls.remove(&call_key(call_id))
+                    {
+                        if step.zip(origin).is_some_and(|(a, b)| a != b) {
+                            continue;
+                        }
+                        let shown = self
+                            .0
+                            .present_transcript_call(
+                                namespace.as_deref(),
+                                name,
+                                arguments,
+                                Some((output, display_metadata)),
+                            )
+                            .with_image_attachments(images);
+                        if let Some(display) = shown.display {
+                            texts.insert(key, display_text(&display));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        texts
+    }
+
+    pub(super) fn attach_search(
+        &self,
+        request: &TrajectoryPageRequest,
+        entries: &mut [Fact],
+        mut search: SearchText,
+    ) -> Result<(), AgentError> {
+        for entry in entries {
+            if let Some(text) = entry
+                .row
+                .item_id
+                .and_then(|id| search.remove(&(entry.row.key.source, id)))
+            {
+                if entry.row.kind == RowKind::Tool {
+                    entry.input = text;
+                } else {
+                    entry.output = text;
+                }
+            } else if entry.row.kind == RowKind::Result {
+                self.tool_detail(request, entry)?;
+                entry.input.clear();
+            }
+        }
+        Ok(())
+    }
+}
+
+fn display_text(display: &AgentToolDisplay) -> String {
     match display {
         AgentToolDisplay::Command { output, .. } => output.clone(),
         AgentToolDisplay::FileRead { text, .. }
