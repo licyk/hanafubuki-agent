@@ -2,9 +2,7 @@
 
 use std::time::Duration;
 
-use super::{
-    dispose_executor, read_executor_output, start_executor, terminate_executor, ExecutorManager,
-};
+use super::{access::session_output, dispose_executor, start_executor, ExecutorManager};
 use crate::executor::model::{ExecutorOutput, ExecutorStartRequest, ExecutorStatus};
 
 /// The final outcome of a blocking one-shot run.
@@ -27,19 +25,12 @@ pub fn run_and_wait(
 ) -> Result<RunOutcome, String> {
     let info = start_executor(manager, request)?;
     let id = info.executor_id;
-    // Take a session reference under the registry lock, then let the waiter
-    // signal after both output readers have drained.
-    if !manager.get(&id)?.wait_for_completion(wait) {
-        if let Err(error) = terminate_executor(manager, &id) {
-            log::warn!("terminate timed-out executor {id} failed: {error}");
-        }
-    }
-    let outcome = outcome_from(&read_executor_output(manager, &id, Some(0), None)?);
-
-    if let Err(error) = dispose_executor(manager, &id) {
-        log::warn!("dispose executor {id} after run_and_wait failed: {error}");
-    }
-    Ok(outcome)
+    let session = manager.get(&id)?;
+    session.wait_for_completion(wait);
+    // Disposal also stops a timed-out run. Read from the retained session
+    // only once the waiter has confirmed exit and drained the readers.
+    dispose_executor(manager, &id)?;
+    Ok(outcome_from(&session_output(&session, Some(0), None)))
 }
 
 fn outcome_from(out: &ExecutorOutput) -> RunOutcome {

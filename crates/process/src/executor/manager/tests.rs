@@ -122,7 +122,10 @@ fn one_shot_waits_for_the_readers_and_disposes_a_timed_out_command() {
         assert_eq!(executor_registry_counts(&manager), (0, 0, 0));
     }
     let outcome = run("exec sleep 30", Duration::ZERO);
-    assert!(outcome.status.is_terminal());
+    assert_eq!(
+        outcome.status,
+        crate::executor::model::ExecutorStatus::Cancelled
+    );
     assert_eq!(executor_registry_counts(&manager), (0, 0, 0));
 }
 

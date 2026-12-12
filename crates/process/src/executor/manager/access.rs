@@ -68,8 +68,8 @@ pub fn read_reserved_executor_output(
     from_offset: Option<u64>,
     max_bytes: Option<usize>,
 ) -> Result<ExecutorOutput, String> {
-    get_reserved_session(manager, receipt.process_id(), receipt.owner_id())?;
-    read_executor_output(manager, receipt.process_id(), from_offset, max_bytes)
+    let session = get_reserved_session(manager, receipt.process_id(), receipt.owner_id())?;
+    Ok(session_output(&session, from_offset, max_bytes))
 }
 
 pub fn get_executor_info(
@@ -86,6 +86,14 @@ pub fn read_executor_output(
     max_bytes: Option<usize>,
 ) -> Result<ExecutorOutput, String> {
     let session = manager.get(executor_id)?;
+    Ok(session_output(&session, from_offset, max_bytes))
+}
+
+pub(super) fn session_output(
+    session: &ExecutorSession,
+    from_offset: Option<u64>,
+    max_bytes: Option<usize>,
+) -> ExecutorOutput {
     let (status, exit_code) = {
         let inner = session.inner.lock();
         (inner.status, inner.exit_code)
@@ -96,8 +104,8 @@ pub fn read_executor_output(
         output.read_from(from_offset.unwrap_or(0), max_bytes);
     let (terminal_size, resizes) = output.terminal_sizes(start_offset, next_offset);
     drop(output);
-    Ok(ExecutorOutput {
-        executor_id: executor_id.to_string(),
+    ExecutorOutput {
+        executor_id: session.executor_id.clone(),
         status,
         exit_code,
         chunks,
@@ -106,7 +114,7 @@ pub fn read_executor_output(
         truncated,
         terminal_size,
         resizes,
-    })
+    }
 }
 
 pub fn write_executor_stdin(
