@@ -81,8 +81,23 @@ impl AgentBridge {
         });
     }
 
+    pub(crate) fn read_startup_warnings(&self, id: uuid::Uuid, local: Vec<String>) {
+        let backend = self.backend.clone();
+        let events = self.app_event_tx.clone();
+        self.io.handle().spawn(async move {
+            let warnings = backend
+                .warnings(true)
+                .await
+                .unwrap_or_else(|error| vec![Warning::new(WarningSource::Configuration, error)]);
+            events.send(crate::app_event::AppEvent::Workspace(
+                crate::app::WorkspaceEvent::StartupWarnings(id, local, warnings),
+            ));
+        });
+    }
+
     /// What the configuration's reads found, at once: for the count the
     /// interface shows at start.
+    #[cfg(test)]
     pub(crate) fn config_warnings(&self) -> Vec<Warning> {
         let backend = self.backend.clone();
         super::workspace::block_on_backend(

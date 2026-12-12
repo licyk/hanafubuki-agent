@@ -355,6 +355,12 @@ pub(super) fn shadowed(
 }
 
 impl App {
+    pub(crate) fn read_startup_details(&self, warnings: Vec<String>) {
+        self.bridge.refresh_extensions();
+        self.bridge
+            .read_startup_warnings(self.tui_state.id, warnings);
+    }
+
     pub(super) fn reload_server_preferences(&mut self) {
         let preferences = self.bridge.tui_preferences();
         let warning = self.bridge.configure_themes(preferences.theme.as_deref());

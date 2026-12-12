@@ -144,3 +144,36 @@ async fn a_replacement_daemon_reuses_the_session_id_but_starts_a_fresh_journal()
         assert_eq!(resumed.sequence.value(), expected);
     }
 }
+
+#[test]
+fn startup_sends_independent_reads_together_and_does_not_wait_for_marks() {
+    use hanafubuki_agent_settings_types::{AgentProviderRegistrySettings, AgentTuiPreferences};
+    let runtime = hanafubuki_agent_runtime::ContainedRuntime::start("startup-test").unwrap();
+    let io = runtime.clone();
+    runtime.block_on(async move {
+        let (remote, mut peer, _events) = connected().await;
+        let (tx,_events) = std::sync::mpsc::channel();
+        let bridge = crate::agent_bridge::AgentBridge::with_backend(io,None,None,AppEventSender::new(tx),remote);
+        let preparing = tokio::spawn(bridge.prepare(None));
+        let mut pending = std::collections::BTreeMap::new();
+        for _ in 0..4 {
+            let req=peer.receive().await;
+            pending.insert(req["method"].as_str().unwrap().to_owned(),req["id"].clone());
+        }
+        for (method,result) in [
+            (method::METHOD_PROVIDERS_REGISTRY,json!(AgentProviderRegistrySettings::default())),
+            (method::METHOD_FS_ROOTS,json!({"roots":["/peer"]})),
+            (method::METHOD_TUI_PREFERENCES,json!(AgentTuiPreferences::default())),
+        ] {
+            peer.send(json!({"jsonrpc":"2.0","id":pending.remove(method).unwrap(),"result":result}));
+        }
+        let id = pending.remove(method::METHOD_INTERFACE_STATE).unwrap();
+        let prepared=tokio::time::timeout(Duration::from_secs(5),preparing).await.unwrap().unwrap().unwrap();
+        assert_eq!(prepared.launch, [std::path::PathBuf::from("/peer")]);
+        assert!(prepared.themes.unwrap().is_none());
+        assert!(prepared.opened.setup_needed.provider);
+        assert!(!prepared.tui_state.ready);
+        peer.send(json!({"jsonrpc":"2.0","id":id,"result":hanafubuki_agent_client_types::AgentInterfaceState::default()}));
+    }).unwrap();
+    runtime.shutdown(Duration::from_secs(5)).unwrap();
+}

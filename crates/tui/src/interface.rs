@@ -9,7 +9,7 @@ use std::io::IsTerminal;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
-use hanafubuki_agent_session_types::{AgentSessionId, AgentSessionListRequest};
+use hanafubuki_agent_session_types::AgentSessionId;
 use hanafubuki_agent_settings_types::AgentResumeCwd;
 use ratatui::crossterm::event::{self, Event};
 
@@ -265,26 +265,23 @@ fn run_terminal(
     bridge.set_launch_permission(options.permission);
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
-    let tui_state = bridge.interface_state();
-    bridge.refresh_extensions();
-    hanafubuki_agent_foundation::startup_timings::mark("preferences");
-    let preferences = bridge.tui_preferences();
+    let crate::agent_bridge::Prepared {
+        bridge,
+        preferences,
+        launch,
+        mut opened,
+        resumed,
+        tui_state,
+        themes,
+        mut warnings,
+    } = io
+        .block_on(bridge.prepare(options.resume))
+        .map_err(|e| e.to_string())??;
     let mode_on_resume = preferences.resume_cwd;
-    let launch = bridge.workspace_roots();
     let directory = launch
         .first()
         .map(|p| p.display().to_string())
         .unwrap_or(options.directory);
-    let (mut opened, resumed) = match resumed_session(&bridge, options.resume)? {
-        Some(id) => {
-            let (opened, snapshot, workspace) = bridge.read_resume(id, mode_on_resume)?;
-            (
-                bridge.apply_launch_options(opened, snapshot, options.model)?,
-                Some(workspace),
-            )
-        }
-        None => (bridge.no_session()?, None),
-    };
     crate::markdown_render::preferences::set(preferences.rendering);
     crate::markdown_render::preferences::set_web_link_display(
         crate::markdown_render::WebLinkDisplay::for_terminal(
@@ -293,8 +290,10 @@ fn run_terminal(
             std::env::var_os("STY").is_some(),
         ),
     );
-    let theme_warning = bridge.configure_themes(preferences.theme.as_deref());
-    let (appearance, mut warnings) = Appearance::new(&preferences, directory.clone());
+    let theme_warning =
+        crate::render::highlight::configure_theme(preferences.theme.as_deref(), themes);
+    let (appearance, appearance_warnings) = Appearance::new(&preferences, directory.clone());
+    warnings.extend(appearance_warnings);
     warnings.extend(theme_warning);
     let render_mode = if preferences.raw_output {
         HistoryRenderMode::Raw
@@ -351,9 +350,7 @@ fn run_terminal(
     if let Some(notice) = options.update_notice {
         app.apply_appearance(AppearanceEvent::UpdateNotice(Some(notice)));
     }
-    let config_warnings = app.bridge.config_warnings();
-    app.chat_widget
-        .add_startup_warnings(warnings, config_warnings);
+    app.read_startup_details(warnings);
     tui.set_input(
         InputReader::start(events.sender.clone())
             .map_err(|error| format!("the terminal's input: {error}"))?,
@@ -388,33 +385,6 @@ fn run_terminal(
         session,
         restart_tui: app.maintenance.restart_tui,
     })
-}
-
-fn resumed_session(
-    bridge: &AgentBridge,
-    resume: Option<TuiResume>,
-) -> Result<Option<AgentSessionId>, String> {
-    match resume {
-        Some(TuiResume::Session(id)) => Ok(Some(bridge.display_session_id(id.value()))),
-        Some(TuiResume::Last) => {
-            let mut request = AgentSessionListRequest {
-                with_turns: true,
-                ..Default::default()
-            };
-            loop {
-                let page = bridge.list_sessions(request.clone())?;
-                if let Some(session) = page.sessions.iter().find(|s| s.latest_turn_phase.is_some())
-                {
-                    return Ok(Some(session.session_id));
-                }
-                let Some(cursor) = page.next_cursor else {
-                    return Ok(None);
-                };
-                request.cursor = Some(cursor);
-            }
-        }
-        Some(TuiResume::Picker) | None => Ok(None),
-    }
 }
 
 fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io::Write>(

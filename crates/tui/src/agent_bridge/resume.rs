@@ -85,11 +85,11 @@ pub(crate) async fn read(
     backend: &dyn AgentBackend,
     id: AgentSessionId,
     page_size: usize,
-    mode: Option<AgentResumeCwd>,
+    mode: impl std::future::Future<Output = Option<AgentResumeCwd>>,
 ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot, ResumeWorkspace), String> {
     let loaded = backend.load_session(id, page_size).await?;
     let recorded = async {
-        if mode == Some(AgentResumeCwd::Current) {
+        if mode.await == Some(AgentResumeCwd::Current) {
             return Ok(None);
         }
         backend.session_cwd(id).await
@@ -149,7 +149,7 @@ impl AgentBridge {
         let backend = self.backend.clone();
         let page_size = self.page_size;
         block_on_backend(&self.io, move || async move {
-            read(backend.as_ref(), id, page_size, mode).await
+            read(backend.as_ref(), id, page_size, std::future::ready(mode)).await
         })
     }
 
@@ -164,31 +164,32 @@ impl AgentBridge {
             workspace.select(backend.as_ref(), roots, choice).await
         })
     }
+}
 
-    pub(crate) fn apply_launch_options(
-        &self,
-        mut opened: OpenedSession,
-        mut snapshot: AgentSessionRuntimeSnapshot,
-        model: Option<String>,
-    ) -> Result<OpenedSession, String> {
-        let session_id = snapshot.id;
-        if let Some(file) = self.launch_instructions.clone() {
-            let backend = self.backend.clone();
-            snapshot = super::workspace::block_on_backend(&self.io, move || async move {
-                backend.set_instructions_file(snapshot, file).await
-            })?;
-        }
-        if let Some(model) = model {
-            let backend = self.backend.clone();
-            let changed = super::workspace::block_on_backend(&self.io, move || async move {
-                backend
-                    .set_session_model(snapshot.provider_id.clone(), snapshot, model)
-                    .await
-            })?;
-            opened.model = changed.model;
-            opened.setup_needed.model = opened.model.is_empty();
-        }
-        self.apply_pending_permissions(session_id)?;
-        Ok(opened)
+pub(super) async fn apply_launch_options(
+    backend: &dyn AgentBackend,
+    opened: &mut OpenedSession,
+    mut snapshot: AgentSessionRuntimeSnapshot,
+    instructions: Option<String>,
+    model: Option<String>,
+    permission: Option<hanafubuki_agent_foundation::agent_settings::AgentPermissionMode>,
+) -> Result<(), String> {
+    if let Some(file) = instructions {
+        snapshot = backend.set_instructions_file(snapshot, file).await?;
     }
+    if let Some(model) = model {
+        snapshot = backend
+            .set_session_model(snapshot.provider_id.clone(), snapshot, model)
+            .await?;
+        opened.model.clone_from(&snapshot.model);
+        opened.setup_needed.model = opened.model.is_empty();
+        opened.status = Some(super::SessionStatus::initial(&snapshot));
+    }
+    if let Some(mode) = permission {
+        backend.set_permission_mode(snapshot.id, mode).await?;
+        if let Some(status) = &mut opened.status {
+            status.permission_mode = Some(mode);
+        }
+    }
+    Ok(())
 }

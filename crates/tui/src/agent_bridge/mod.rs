@@ -100,6 +100,7 @@ pub(crate) use sessions::{ExportDestination, SessionCall, SessionReply};
 pub(crate) use settings::{MemoriesState, SettingsCall, SettingsReply, Warning, WarningSource};
 pub(crate) use side::{OpenedSide, SidebarSession};
 use start::Start;
+pub(crate) use startup::Prepared;
 pub(crate) use status::{SessionStatus, UsageSummary};
 pub(crate) use steering::SteerOutcome;
 pub(crate) use subagents::{NavigationAgent, SubagentsCall, SubagentsReply};

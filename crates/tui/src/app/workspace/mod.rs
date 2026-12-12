@@ -118,6 +118,7 @@ pub(crate) enum WorkspaceEvent {
     /// What a read of the command center found, or its watch saw.
     AgentsCenter(Box<CenterRead>),
     /// `tui-state.json` was not written.
+    StartupWarnings(uuid::Uuid, Vec<String>, Vec<crate::agent_bridge::Warning>),
     TuiStateLoaded(
         uuid::Uuid,
         Box<hanafubuki_agent_client_types::AgentInterfaceState>,
@@ -408,6 +409,11 @@ impl App {
             WorkspaceEvent::Settings(reply) => self.settings_reply(tui, *reply),
             WorkspaceEvent::SettingsPageCheck(check) => self.check_settings_page(check),
             WorkspaceEvent::AgentsCenter(read) => self.center_read(*read),
+            WorkspaceEvent::StartupWarnings(id, local, config) => {
+                if id == self.tui_state.id {
+                    self.chat_widget.add_startup_warnings(local, config);
+                }
+            }
             WorkspaceEvent::TuiStateLoaded(id, state) => {
                 if id == self.tui_state.id {
                     self.install_interface_state(*state);
