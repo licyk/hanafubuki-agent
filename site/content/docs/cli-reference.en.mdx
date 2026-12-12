@@ -173,6 +173,8 @@ See [Memory](/docs/memory).
 
 `-p` reads the profile's roles as well. Both list the roles of the installed plugins that are on ([Plugins' roles](/docs/roles#plugins)), none with `--safe-mode`; neither starts the Agent, and the plugins are read without writing anything to their directory. A session takes a role with the global `--role NAME`, or with `/role NAME` in the terminal interface. See [Roles](/docs/roles).
 
+Use `hanafubuki-agent --cd /path/to/workspace roles show reviewer` to check a [role prompt file](/docs/roles#prompt-files) from the same working directory as the Agent. The `instructions` line shows the merged text. A missing, unreadable or blank file in the configured role or its ancestors produces a warning on standard error and the role uses its inline fallback. Run this check on the server when using a remote TUI.
+
 ## doctor [#doctor]
 
 | Command           | Does                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -233,13 +235,13 @@ It exits with 0 when it updated or there was nothing to install, and with 1 when
 
 ## app-server [#app-server]
 
-| Command                                        | Does                                                                                                                     |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `app-server`                                   | Serves this Agent to another application over standard input and output: frames on stdout, diagnostics on stderr         |
-| `app-server --transport websocket --port 8765` | The same frames as text over a WebSocket on a loopback port                                                              |
-| `--token-env NAME`                             | The variable the connection's token is read from; without it, and without `--allow-anonymous`, the server does not start |
-| `--allow-anonymous`                            | Serves anyone who can reach the port, with no token                                                                      |
-| `--max-connections N`                          | How many connections stand at once (16 by default); a further one is refused before its handshake                        |
+| Command                                                                        | Does                                                                                                                     |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `app-server`                                                                   | Serves this Agent to another application over standard input and output: frames on stdout, diagnostics on stderr         |
+| `app-server --transport websocket --bind 127.0.0.1:8765 --token-env APP_TOKEN` | The same frames as text over a WebSocket on a loopback port                                                              |
+| `--token-env NAME`                                                             | The variable the connection's token is read from; without it, and without `--allow-anonymous`, the server does not start |
+| `--allow-anonymous`                                                            | Serves anyone who can reach the port, with no token                                                                      |
+| `--max-connections N`                                                          | How many connections stand at once (16 by default); a further one is refused before its handshake                        |
 
 It serves the same Agent every command starts and registers no tool, so the model never sees it. What it speaks, and how a client drives it, is [Being driven](/docs/app-server).
 

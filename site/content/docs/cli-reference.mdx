@@ -173,6 +173,8 @@ hanafubuki-agent exec [选项] [提示词|-]
 
 `-p` 会同时读取配置档的角色。两个命令都列出开启的已安装插件的角色（[插件的角色](/docs/roles#plugins)），`--safe-mode` 时不列出；两个命令都不启动 Agent，读取插件时也不向它们的目录写入任何东西。会话用全局的 `--role 名字` 或终端界面中的 `/role 名字` 取得角色。见[角色](/docs/roles)。
 
+使用 `hanafubuki-agent --cd /path/to/workspace roles show reviewer` 可从与 Agent 相同的工作目录检查[角色提示词文件](/docs/roles#prompt-files)。`instructions` 显示合并后的文本。如果配置的角色或其祖先的文件缺失、不可读或内容为空，命令会将警告输出到标准错误，对应角色会使用内联回退文本。使用远程 TUI 时，请在服务器上执行这条检查命令。
+
 ## doctor [#doctor]
 
 | 命令              | 作用                                                                                                                                                                                                                                                                                                               |
