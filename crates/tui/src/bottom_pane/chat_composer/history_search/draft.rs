@@ -11,8 +11,8 @@ use super::ChatComposer;
 use crate::bottom_pane::textarea::TextArea;
 use crate::user_message::{MessageImage, UserMessage};
 
-pub(super) struct SavedDraft {
-    textarea: TextArea,
+pub(in crate::bottom_pane::chat_composer) struct SavedDraft {
+    pub(in crate::bottom_pane::chat_composer) textarea: TextArea,
     pending_pastes: Vec<(String, String)>,
     images: Vec<MessageImage>,
 }
@@ -84,7 +84,10 @@ impl ChatComposer {
 
     /// The draft shown, `textarea` in its place, its pastes and images
     /// taken with it.
-    fn take_draft(&mut self, textarea: TextArea) -> SavedDraft {
+    pub(in crate::bottom_pane::chat_composer) fn take_draft(
+        &mut self,
+        textarea: TextArea,
+    ) -> SavedDraft {
         SavedDraft {
             textarea: std::mem::replace(&mut self.textarea, textarea),
             pending_pastes: std::mem::take(&mut self.pending_pastes),
@@ -92,7 +95,7 @@ impl ChatComposer {
         }
     }
 
-    fn put_draft(&mut self, draft: SavedDraft) {
+    pub(in crate::bottom_pane::chat_composer) fn put_draft(&mut self, draft: SavedDraft) {
         self.textarea = draft.textarea;
         self.pending_pastes = draft.pending_pastes;
         self.images = draft.images;

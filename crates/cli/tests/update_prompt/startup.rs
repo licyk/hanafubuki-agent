@@ -103,3 +103,81 @@ fn ssh_and_inline_position_replies_keep_the_interleaved_draft() {
     assert_eq!(term.exit_code(), 0);
     assert!(installed.model.requests().is_empty());
 }
+
+fn hold_launch(installed: &Installed) -> std::fs::File {
+    let dirs = hanafubuki_agent::AgentDirs::resolve(Some(installed.home())).unwrap();
+    hanafubuki_agent_local_socket::prepare_shared_daemon_socket_directory().unwrap();
+    let socket = hanafubuki_agent_app_server::transport::socket::instance_socket_path(
+        &dirs.instance_id().unwrap(),
+    )
+    .unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(socket.with_extension("start.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+#[test]
+fn while_another_launcher_owns_the_lock_the_editor_can_cancel_without_starting_a_server() {
+    let installed = Installed::new();
+    let _blocked = hold_launch(&installed);
+    let mut term = installed.launch(Path::new(BINARY), &[], &[]);
+    term.wait_for("Starting local daemon");
+    term.send("\x1b[200~中稿\x1b[201~\x1b[D文\r");
+    term.wait_for("中文稿");
+    term.send("\x03");
+    assert_eq!(term.exit_code(), 0);
+    assert!(!installed.agent_started());
+    assert!(installed.model.requests().is_empty());
+    let bytes = term.written();
+    assert!(bytes.contains("\x1b[?2004l") && bytes.contains("\x1b[<1u"));
+    assert!(!bytes.contains("\x1b[?1049h"));
+}
+
+#[test]
+fn early_enter_before_keymap_does_not_send_and_cli_prompt_precedes_the_draft() {
+    for arguments in [&[][..], &["Prompt from CLI"][..]] {
+        let installed = Installed::new();
+        let blocked = hold_launch(&installed);
+        let mut term = installed.launch(Path::new(BINARY), arguments, &[]);
+        term.wait_for("Starting local daemon");
+        term.submit("private draft");
+        term.wait_for("private draft");
+        assert!(installed.model.requests().is_empty());
+        drop(blocked);
+        if arguments.is_empty() {
+            term.wait_for(INTERFACE);
+        } else {
+            term.wait_for("Done.");
+        }
+        term.wait_for("private draft");
+        term.send("\x15");
+        term.submit("/quit");
+        assert_eq!(term.exit_code(), 0);
+        let requests = installed.model.requests();
+        assert_eq!(requests.len(), arguments.len());
+        if let Some(request) = requests.first() {
+            let body = String::from_utf8_lossy(&request.body);
+            assert!(body.contains("Prompt from CLI") && !body.contains("private draft"));
+        }
+    }
+}
+
+#[test]
+fn a_multiplexer_over_ssh_skips_device_identification() {
+    let installed = Installed::new();
+    let mut term = installed.launch(
+        Path::new(BINARY),
+        &[],
+        &[("SSH_CONNECTION", "probe-input"), ("TMUX", "test")],
+    );
+    term.wait_for(INTERFACE);
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0);
+    assert!(!term.written().contains("\x1b[>c"));
+}

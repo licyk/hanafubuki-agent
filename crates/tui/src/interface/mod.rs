@@ -10,19 +10,21 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
 use hanafubuki_agent_session_types::AgentSessionId;
-use hanafubuki_agent_settings_types::AgentResumeCwd;
-use ratatui::crossterm::event::{self, Event};
+mod line;
+mod screen;
+mod startup;
+pub(crate) use startup::Change;
+pub use startup::{run_connecting, TuiStartup};
 
-use crate::agent_bridge::{AgentBridge, AgentReply};
+use crate::agent_bridge::AgentReply;
 use crate::app::App;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::chatwidget::{ChatWidget, ChatWidgetInit};
-use crate::cwd_prompt::{CwdChoice, CwdPrompt};
 use crate::history_cell::HistoryRenderMode;
 
 use crate::transcript_mode::TranscriptMode;
-use crate::tui::{self, FrameRequester, InputReader, Tui};
+use crate::tui::{FrameRequester, Tui};
 
 use crate::update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 use crate::user_message::UserMessage;
@@ -215,69 +217,40 @@ pub fn run_with_plugins(
     options: TuiOptions,
     plugins: Vec<hanafubuki_agent_ui_host::PluginDef>,
 ) -> Result<TuiExit, String> {
-    let host = Arc::new(
-        io.block_on(hanafubuki_agent_ui_host::UiHost::start(
-            crate::commands::directory::builtin_plugin(),
-            plugins,
-            options.safe_mode,
-        ))
-        .map_err(|e| e.to_string())??,
-    );
-    let mut changes = host.subscribe();
-    let _installed = crate::commands::directory::install(host.clone());
-    let sender = events.sender();
-    let watch = io.handle().spawn(async move {
-        while changes.changed().await.is_ok() {
-            sender.send(AppEvent::UiCommandsChanged);
-        }
-    });
-    let result = run_terminal(events, io, backend, options);
-    watch.abort();
-    io.block_on(async move {
-        host.shutdown(std::time::Instant::now() + hanafubuki_agent_host::PLUGIN_STOP_BOUND)
-            .await
+    startup::run(events, io, options, plugins, move |_| async move {
+        Ok(Some(startup::Connected::existing(backend)))
     })
-    .map_err(|e| e.to_string())??;
-    result
 }
 
-fn run_terminal(
-    events: TuiEvents,
-    io: &hanafubuki_agent_runtime::ContainedRuntime,
-    backend: Arc<dyn crate::TuiBackend>,
+impl TuiExit {
+    fn cancelled() -> Self {
+        Self {
+            session: None,
+            restart_tui: false,
+        }
+    }
+}
+
+fn run_app(
+    events: &TuiEvents,
     options: TuiOptions,
+    prepared: crate::agent_bridge::Prepared,
+    mode: TranscriptMode,
+    tui: &mut Tui,
+    draft: crate::bottom_pane::StartupDraft,
+    queued: Vec<AppEvent>,
 ) -> Result<TuiExit, String> {
-    let mut bridge = AgentBridge::with_backend(
-        io.clone(),
-        options.model.clone(),
-        options.role.clone(),
-        events.sender.clone(),
-        backend,
-    );
-    bridge.configure_connection(
-        options.connection_profile,
-        options.endpoint,
-        options.local_daemon,
-        options.workspace_roots,
-    );
-    bridge.restart_local_daemon = events.restart_local_daemon.clone();
-    bridge.launch_instructions = options.instructions_file;
-    bridge.set_launch_permission(options.permission);
-    bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     let crate::agent_bridge::Prepared {
         bridge,
         preferences,
         launch,
-        mut opened,
-        resumed,
+        opened,
         tui_state,
         themes,
         mut warnings,
-    } = io
-        .block_on(bridge.prepare(options.resume))
-        .map_err(|e| e.to_string())??;
-    let mode_on_resume = preferences.resume_cwd;
+        ..
+    } = prepared;
     let directory = launch
         .first()
         .map(|p| p.display().to_string())
@@ -300,17 +273,6 @@ fn run_terminal(
     } else {
         HistoryRenderMode::Rich
     };
-    hanafubuki_agent_foundation::startup_timings::mark("terminal");
-    let restore = tui::init().map_err(|error| format!("the terminal: {error}"))?;
-    // Asked while raw mode is on and before the input thread reads the
-    // terminal: in canonical mode the reply waits for a newline, and once
-    // the thread reads, the reply would be taken for keys.
-    let mode = TranscriptMode::resolve(&preferences, options.no_alt_screen, || {
-        crate::terminal_detection::probe_apple_terminal_over_ssh(&events.sender).unwrap_or(false)
-    });
-    let terminal =
-        tui::terminal(mode.is_owned()).map_err(|error| format!("the terminal: {error}"))?;
-    let mut tui = Tui::new(terminal);
     let chat_widget = ChatWidget::new(ChatWidgetInit {
         app_event_tx: events.sender.clone(),
         frame_requester: FrameRequester::new(events.sender.clone()),
@@ -330,20 +292,7 @@ fn run_terminal(
         tui_state,
     );
     app.maintenance.local_cli_version = options.local_cli_version;
-    if mode.is_owned() {
-        app.enter_owned_screen(&mut tui)
-            .map_err(|error| format!("the terminal's alternate screen: {error}"))?;
-    }
     warnings.extend(app.apply_preferences(preferences));
-    if let Some(workspace) = resumed {
-        let choice = match (mode_on_resume, workspace.choice(&launch)) {
-            (Some(mode), _) => mode,
-            (None, Some((current, saved))) => ask_resume_cwd(&mut tui, current, saved)?,
-            (None, None) => AgentResumeCwd::Session,
-        };
-        let chosen = app.bridge.choose_workspace(workspace, launch, choice)?;
-        opened.directory = chosen.first().map(|p| p.display().to_string());
-    }
     if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
         app.show_update(update);
     }
@@ -351,32 +300,26 @@ fn run_terminal(
         app.apply_appearance(AppearanceEvent::UpdateNotice(Some(notice)));
     }
     app.read_startup_details(warnings);
-    tui.set_input(
-        InputReader::start(events.sender.clone())
-            .map_err(|error| format!("the terminal's input: {error}"))?,
-    );
-    hanafubuki_agent_foundation::startup_timings::mark("editor_ready");
+    for event in queued {
+        if !app.handle_event(tui, event) {
+            return Ok(TuiExit::cancelled());
+        }
+    }
+    let ordinary = options.resume.is_none() && options.prompt.is_none();
+    if options.resume == Some(TuiResume::Picker) {
+        app.open_resume_picker(tui, true);
+    }
+    app.show_server_version();
     hanafubuki_agent_foundation::startup_timings::mark("submit_ready");
     if let Some(prompt) = options.prompt {
         app.chat_widget
             .submit_user_message(UserMessage::from_text(prompt));
     }
-    if options.resume == Some(TuiResume::Picker) {
-        app.open_resume_picker(&mut tui, true);
-    }
-    app.show_server_version();
-    let result = app.run(&mut tui, &events.receiver);
+    app.chat_widget.take_startup_draft(draft, ordinary);
+    let result = app.run(tui, &events.receiver);
     app.save_state_on_exit();
-    app.restore_terminal_title(&mut tui);
-    tui.stop_input();
-    if mode.is_owned() {
-        let _ = tui.leave_alt_screen();
-    }
-    let left = tui.leave();
-    drop(restore);
-    result
-        .and(left)
-        .map_err(|error| format!("the terminal: {error}"))?;
+    app.restore_terminal_title(tui);
+    result.map_err(|error| format!("the terminal: {error}"))?;
     let session = app
         .main_session_id()
         .map(|id| app.bridge.exit_session(id))
@@ -385,25 +328,4 @@ fn run_terminal(
         session,
         restart_tui: app.maintenance.restart_tui,
     })
-}
-
-fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io::Write>(
-    tui: &mut Tui<B>,
-    current: String,
-    recorded: String,
-) -> Result<AgentResumeCwd, String> {
-    let mut prompt = CwdPrompt::new(current, recorded);
-    loop {
-        tui.draw(u16::MAX, |frame| {
-            prompt.render(frame.area(), frame.buffer_mut());
-        })
-        .map_err(|error| error.to_string())?;
-        if let Event::Key(key) = event::read().map_err(|error| error.to_string())? {
-            match prompt.handle_key(key) {
-                Some(Some(CwdChoice::Session)) => return Ok(AgentResumeCwd::Session),
-                Some(_) => return Ok(AgentResumeCwd::Current),
-                None => {}
-            }
-        }
-    }
 }

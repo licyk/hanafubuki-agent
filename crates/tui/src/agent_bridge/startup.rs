@@ -95,7 +95,11 @@ pub(crate) struct Prepared {
 }
 
 impl AgentBridge {
-    pub(crate) async fn prepare(mut self, entry: Option<TuiResume>) -> Result<Prepared, String> {
+    pub(crate) async fn prepare(
+        mut self,
+        entry: Option<TuiResume>,
+        on_preferences: impl FnOnce(&AgentTuiPreferences, bool),
+    ) -> Result<Prepared, String> {
         let backend = self.backend.clone();
         let backend = backend.as_ref();
         let tui_state = self.interface_state();
@@ -106,6 +110,7 @@ impl AgentBridge {
                 Ok(prefs) => (prefs, Vec::new()),
                 Err(error) => (AgentTuiPreferences::default(), vec![error]),
             };
+            on_preferences(&prefs, warnings.is_empty());
             let _ = send_mode.send(prefs.resume_cwd);
             let themes = settings::startup_themes(backend, prefs.theme.as_deref()).await;
             (prefs, themes, warnings)

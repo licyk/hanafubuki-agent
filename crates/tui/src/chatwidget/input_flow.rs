@@ -31,6 +31,21 @@ impl ChatWidget {
         self.send_user_message(message.into(), false);
     }
 
+    pub(crate) fn take_startup_draft(
+        &mut self,
+        draft: crate::bottom_pane::StartupDraft,
+        submit: bool,
+    ) {
+        let submit = submit
+            && !self.setup_needed.provider
+            && !self.session_open
+            && !self.is_task_running()
+            && self.no_modal_or_popup_active();
+        if let Some(message) = draft.install(&mut self.bottom_pane.composer, submit) {
+            self.submit_user_message(message);
+        }
+    }
+
     /// Tab while a turn runs: `message` waits for the turns before it.
     pub(super) fn queue_user_message(&mut self, message: impl Into<Queued>) {
         let queued = message.into();

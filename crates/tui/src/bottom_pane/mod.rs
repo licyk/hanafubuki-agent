@@ -70,6 +70,7 @@ pub(crate) use actions::ActionButtons;
 use approval_overlay::ApprovalOverlay;
 pub(crate) use bottom_pane_view::BottomPaneView;
 use chat_composer::ChatComposer;
+pub(crate) use chat_composer::StartupDraft;
 pub(crate) use footer::{FooterSides, Overflow};
 pub(crate) use form::{FieldId, FormEvent, FormItem, FormView, TextField};
 pub(crate) use list_selection_view::{ListSelectionView, SelectionItem, SelectionViewParams};

@@ -48,7 +48,8 @@ impl InputReader {
         self.spawn()
     }
 
-    fn spawn(&mut self) -> std::io::Result<()> {
+    /// Continue after a startup query, preserving any input still queued by the terminal.
+    pub(crate) fn spawn(&mut self) -> std::io::Result<()> {
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let app_event_tx = self.app_event_tx.clone();

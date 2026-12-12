@@ -30,6 +30,7 @@ use crate::history_cell::HistoryCell;
 use crate::streaming::controller::{Consolidation, StreamUpdate};
 
 pub(crate) enum AppEvent {
+    Startup(Box<crate::interface::Change>),
     Peer(Arc<dyn crate::TuiBackend>, Box<AppEvent>),
     UiCommandsChanged,
     ConfirmForceRestart(u32),

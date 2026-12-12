@@ -47,6 +47,7 @@ pub(super) const COPY_NOTICE: Duration = Duration::from_secs(3);
 
 impl App {
     /// Takes the alternate screen for the run, the pointer with it.
+    #[cfg(test)]
     pub(crate) fn enter_owned_screen<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,

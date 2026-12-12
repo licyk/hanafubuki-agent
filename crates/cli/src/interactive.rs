@@ -116,55 +116,11 @@ pub(crate) fn run(
         )
         .map(|(config, _)| config)
     });
-    let target = match &endpoint {
-        Some(url) => profile.for_endpoint(url, true),
-        None => {
-            let mode = if matches!(resume, Some(TuiResume::Session(_))) {
-                crate::daemon::Launch::Resume
-            } else {
-                crate::daemon::Launch::Terminal
-            };
-            let (target, peer) = crate::daemon::local_target(global, mode, executable.as_deref())
-                .map_err(Failure::new)?;
-            if peer.protocol != hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION {
-                let cli = hanafubuki_agent_update::current_version();
-                if !hanafubuki_agent_update::Version::parse(&peer.version)
-                    .is_ok_and(|v| v.cmp_precedence(&cli).is_lt())
-                {
-                    return Err(Failure::new(format!(
-                        "Local daemon {} uses protocol {}; CLI {cli} requires protocol {}.",
-                        peer.version,
-                        peer.protocol,
-                        hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION
-                    )));
-                }
-                let Some(mode) = hanafubuki_agent_tui::daemon_recovery_choice(
-                    &peer.version,
-                    peer.protocol,
-                    peer.instance.pid,
-                )
-                .map_err(Failure::new)?
-                else {
-                    return Ok(SUCCESS);
-                };
-                crate::daemon::local_target(
-                    global,
-                    crate::daemon::Launch::Restart {
-                        pid: peer.instance.pid,
-                        force: mode == hanafubuki_agent_tui::DaemonRestart::Force,
-                    },
-                    executable.as_deref(),
-                )
-                .map_err(Failure::new)?;
-            }
-            target
-        }
-    };
+    let remote = endpoint.as_ref().map(|url| profile.for_endpoint(url, true));
+    let args = global.clone();
+    let target_path = executable.clone();
     let io =
         hanafubuki_agent_runtime::ContainedRuntime::start("terminal-io").map_err(Failure::new)?;
-    let client = events.client(target);
-    let service = client.service();
-    let backend = client.connect(&events, &io).map_err(Failure::new)?;
     let roots = invocation_roots(global, endpoint.is_some())?;
     let directory = roots
         .first()
@@ -206,9 +162,12 @@ pub(crate) fn run(
             }
         }),
     };
-    let result = hanafubuki_agent_tui::run(events, &io, backend, options);
-    service.stop();
-    drop(service);
+    let result = hanafubuki_agent_tui::run_connecting(events, &io, options, move |ui| async move {
+        if let Some(remote) = remote {
+            return Ok(Some(remote));
+        }
+        terminal_daemon(&args, resume, target_path.as_deref(), ui).await
+    });
     io.shutdown(std::time::Duration::from_secs(2))
         .map_err(Failure::new)?;
     let exit = result.map_err(Failure::new)?;
@@ -229,6 +188,45 @@ pub(crate) fn run(
         }
     }
     Ok(SUCCESS)
+}
+
+async fn terminal_daemon(
+    global: &GlobalArgs,
+    resume: Option<TuiResume>,
+    executable: Option<&Path>,
+    ui: hanafubuki_agent_tui::TuiStartup,
+) -> Result<Option<hanafubuki_agent::RemoteConfig>, String> {
+    use crate::daemon::{terminal_target, Launch};
+    use hanafubuki_agent_app_server_protocol::error::PROTOCOL_VERSION;
+    let mode = if matches!(resume, Some(TuiResume::Session(_))) {
+        Launch::Resume
+    } else {
+        Launch::Terminal
+    };
+    let (target, peer) = terminal_target(global, mode, executable)
+        .await
+        .map_err(|e| format!("starting the local daemon: {e}"))?;
+    if peer.protocol == PROTOCOL_VERSION {
+        return Ok(Some(target));
+    }
+    let cli = hanafubuki_agent_update::current_version();
+    if !hanafubuki_agent_update::Version::parse(&peer.version)
+        .is_ok_and(|v| v.cmp_precedence(&cli).is_lt())
+    {
+        return Err(format!(
+            "Local daemon {} uses protocol {}; CLI {cli} requires protocol {PROTOCOL_VERSION}.",
+            peer.version, peer.protocol
+        ));
+    }
+    let pid = peer.instance.pid;
+    let Some(mode) = ui.daemon_choice(peer.version, peer.protocol, pid).await? else {
+        return Ok(None);
+    };
+    let force = mode == hanafubuki_agent_tui::DaemonRestart::Force;
+    terminal_target(global, Launch::Restart { pid, force }, executable)
+        .await
+        .map(|(config, _)| Some(config))
+        .map_err(|e| format!("restarting the local daemon: {e}"))
 }
 
 fn relaunch_command(path: &Path, global: &GlobalArgs, session: Option<AgentSessionId>) -> Command {

@@ -79,10 +79,10 @@ pub use agent_bridge::backend::{
     LoadedSession as TuiLoadedSession, ResumeBackend as TuiResumeBackend,
     ReviewRun as TuiReviewRun, TurnBackend as TuiTurnBackend,
 };
-pub use daemon_prompt::{confirm_daemon_recovery, daemon_recovery_choice, DaemonRestart};
+pub use daemon_prompt::DaemonRestart;
 pub use interface::{
-    run, run_with_plugins, TuiClient, TuiEvents, TuiExit, TuiExitSession, TuiLocalCliVersion,
-    TuiLocalDaemon, TuiOptions, TuiResume,
+    run, run_connecting, run_with_plugins, TuiClient, TuiEvents, TuiExit, TuiExitSession,
+    TuiLocalCliVersion, TuiLocalDaemon, TuiOptions, TuiResume, TuiStartup,
 };
 pub use update_notice::{TuiUpdateNotice, TuiUpdateNotifier};
 pub use update_prompt::{update_prompt, TuiUpdateChoice, TuiUpdatePrompt};

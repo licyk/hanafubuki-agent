@@ -161,10 +161,12 @@ mod tests;
 #[cfg(unix)]
 pub(crate) fn probe_apple_terminal_over_ssh(
     sender: &crate::app_event::AppEventSender,
+    pause: impl FnOnce(),
 ) -> Option<bool> {
     if terminal_info().multiplexer.is_some() || !crate::transcript_mode::is_ssh_session() {
         return None;
     }
+    pause();
     identity::probe(sender)
 }
 
@@ -173,6 +175,7 @@ pub(crate) fn probe_apple_terminal_over_ssh(
 #[cfg(not(unix))]
 pub(crate) fn probe_apple_terminal_over_ssh(
     _sender: &crate::app_event::AppEventSender,
+    _pause: impl FnOnce(),
 ) -> Option<bool> {
     None
 }

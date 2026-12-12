@@ -34,7 +34,7 @@ use crate::bottom_pane::footer::reset_mode_after_activity;
 use crate::key_hint::{self, has_ctrl_or_alt};
 use crate::keymap::{self, Action};
 use crate::ui_consts::FOOTER_INDENT_COLS;
-use draft::SavedDraft;
+pub(super) use draft::SavedDraft;
 
 const PROMPT: &str = "reverse-i-search: ";
 

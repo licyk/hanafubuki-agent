@@ -206,16 +206,13 @@ impl AgentBridge {
         (!self.launch_roots.is_empty()).then(|| self.launch_roots.clone())
     }
 
-    pub(crate) fn choose_workspace(
+    pub(crate) async fn choose_workspace(
         &self,
         workspace: ResumeWorkspace,
         roots: Vec<PathBuf>,
         choice: AgentResumeCwd,
     ) -> Result<Vec<PathBuf>, String> {
-        let backend = self.backend.clone();
-        block_on_backend(&self.io, move || async move {
-            workspace.select(backend.as_ref(), roots, choice).await
-        })
+        workspace.select(self.backend.as_ref(), roots, choice).await
     }
 }
 

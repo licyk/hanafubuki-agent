@@ -58,6 +58,8 @@ mod mentions;
 mod popups;
 mod render;
 mod stars;
+mod startup;
+pub(crate) use startup::StartupDraft;
 
 use super::chat_composer_history::ChatComposerHistory;
 use super::command_popup::CommandPopup;
@@ -235,18 +237,11 @@ impl ChatComposer {
     /// the next user Enter key.
     pub fn handle_paste(&mut self, pasted: String) -> bool {
         self.history.cancel_pending_navigation();
-        let pasted = pasted.replace("\r\n", "\n").replace('\r', "\n");
+        let pasted = startup::normalize_paste(&pasted);
         if self.paste_into_history_search(&pasted) {
             return true;
         }
-        let char_count = pasted.chars().count();
-        if char_count > LARGE_PASTE_CHAR_THRESHOLD {
-            let placeholder = self.next_large_paste_placeholder(char_count);
-            self.textarea.insert_element(&placeholder);
-            self.pending_pastes.push((placeholder, pasted));
-        } else if char_count <= 1 || !self.paste_image_path(&pasted) {
-            self.textarea.insert_str(&pasted);
-        }
+        self.insert_paste(pasted, true);
         // Explicit paste events should not trigger Enter suppression.
         self.paste_burst.clear_after_explicit_paste();
         self.sync_popups();

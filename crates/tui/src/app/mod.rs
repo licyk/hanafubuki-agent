@@ -234,6 +234,7 @@ impl App {
             AppEvent::RestartLocalDaemon(pid, mode) => {
                 self.bridge.restart_daemon(pid, mode);
             }
+            AppEvent::Startup(_) => {}
             AppEvent::UiCommandsChanged => {
                 crate::commands::directory::refresh();
                 self.refresh_extension_views();

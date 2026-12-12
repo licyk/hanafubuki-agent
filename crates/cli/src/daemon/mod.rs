@@ -87,7 +87,7 @@ pub(crate) struct DaemonIdentity {
 
 mod launch;
 #[cfg(feature = "tui")]
-pub(crate) use launch::local_target;
+pub(crate) use launch::{local_target, terminal_target};
 
 /// The running daemon for this invocation. Headless commands retain their embedded
 /// host when that workspace has no server.

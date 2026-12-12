@@ -58,9 +58,6 @@ fn run(args: Args) -> Result<(), String> {
     let events = TuiEvents::new();
     let io = ContainedRuntime::start("terminal-io")?;
     let profile = RemoteConfig::default().for_endpoint(&args.connect, true);
-    let client = events.client(profile.clone());
-    let service = client.service();
-    let backend = client.connect(&events, &io)?;
     let options = TuiOptions {
         prompt: args.prompt,
         model: args.model,
@@ -77,11 +74,13 @@ fn run(args: Args) -> Result<(), String> {
             .map(|id| TuiResume::Session(AgentSessionId::new(id)))
             .or(args.last.then_some(TuiResume::Last)),
         no_alt_screen: args.no_alt_screen,
-        connection_profile: profile,
+        connection_profile: profile.clone(),
         endpoint: Some(args.connect),
         ..Default::default()
     };
-    let result = hanafubuki_agent_tui::run(events, &io, backend, options);
-    service.stop();
+    let result = hanafubuki_agent_tui::run_connecting(events, &io, options, move |_| async move {
+        Ok(Some(profile))
+    });
+    io.shutdown(std::time::Duration::from_secs(2))?;
     result.map(|_| ())
 }

@@ -154,7 +154,7 @@ fn startup_sends_independent_reads_together_and_does_not_wait_for_marks() {
         let (remote, mut peer, _events) = connected().await;
         let (tx,_events) = std::sync::mpsc::channel();
         let bridge = crate::agent_bridge::AgentBridge::with_backend(io,None,None,AppEventSender::new(tx),remote);
-        let preparing = tokio::spawn(bridge.prepare(None));
+        let preparing = tokio::spawn(bridge.prepare(None, |_, _| {}));
         let mut pending = std::collections::BTreeMap::new();
         for _ in 0..4 {
             let req=peer.receive().await;

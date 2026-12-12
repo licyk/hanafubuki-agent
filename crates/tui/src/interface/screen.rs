@@ -1,0 +1,310 @@
+//! A single terminal owner from the first keystroke through shutdown.
+use super::line::Line;
+use super::{Change, TuiEvents, TuiExit, TuiOptions, TuiResume, TuiStartup};
+use crate::agent_bridge::Prepared;
+use crate::app_event::AppEvent;
+use crate::bottom_pane::StartupDraft;
+use crate::cwd_prompt::{CwdChoice, CwdPrompt};
+use crate::daemon_prompt::{DaemonRestart, Decision, Recovery};
+use crate::keymap;
+use crate::render::renderable::Renderable;
+use crate::transcript_mode::TranscriptMode;
+use crate::tui::{self, InputReader, Tui};
+use hanafubuki_agent_foundation::startup_timings;
+use hanafubuki_agent_settings_types::{AgentResumeCwd, AgentTuiPreferences};
+use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+use std::io;
+use std::sync::mpsc::Receiver;
+use tokio::sync::oneshot;
+
+enum Prompt {
+    Daemon(Box<Recovery>, oneshot::Sender<Option<DaemonRestart>>),
+    Directory(CwdPrompt, oneshot::Sender<AgentResumeCwd>),
+}
+
+pub(super) struct Screen {
+    line: Line,
+    stage: &'static str,
+    viewport: Option<(TranscriptMode, Tui)>,
+    input: Option<InputReader>,
+    draft: Option<StartupDraft>,
+    queued: Vec<AppEvent>,
+    prompt: Option<Prompt>,
+    focused: bool,
+    allow_send: bool,
+    no_alt: bool,
+    restore: Option<tui::RestoreOnDrop>,
+}
+
+fn terminal_error(e: io::Error) -> String {
+    format!("the terminal: {e}")
+}
+
+impl Screen {
+    pub(super) fn new(ui: &TuiStartup, options: &TuiOptions) -> Result<Self, String> {
+        startup_timings::mark("terminal");
+        let restore = tui::init().map_err(terminal_error)?;
+        let input = InputReader::start(ui.sender.clone()).map_err(terminal_error)?;
+        let stage = match options.resume {
+            Some(TuiResume::Picker) => "Loading sessions",
+            Some(_) => "Resuming session",
+            None if options.endpoint.is_some() => "Connecting to the server",
+            None if options.local_daemon.is_some() => "Starting local daemon",
+            _ => "Preparing workspace",
+        };
+        let mut screen = Self {
+            line: Line::default(),
+            stage,
+            viewport: None,
+            input: Some(input),
+            draft: Some(StartupDraft::new(ui.sender.clone())),
+            queued: Vec::new(),
+            prompt: None,
+            focused: false,
+            allow_send: options.prompt.is_none() && options.resume.is_none(),
+            no_alt: options.no_alt_screen,
+            restore: Some(restore),
+        };
+        screen.draw().map_err(terminal_error)?;
+        startup_timings::mark("editor_ready");
+        Ok(screen)
+    }
+
+    pub(super) fn wait(
+        &mut self,
+        ui: &TuiStartup,
+        events: &Receiver<AppEvent>,
+    ) -> Result<bool, String> {
+        let mut finished = 0;
+        loop {
+            let event = events.recv().map_err(|_| "the terminal input was closed")?;
+            match event {
+                AppEvent::Startup(change) => match *change {
+                    Change::Finished => {
+                        finished += 1;
+                        if finished == 2 {
+                            // Drain keys already queued by the probes before a setup or
+                            // version choice can acquire focus.
+                            ui.send(Change::Handoff);
+                        }
+                        continue;
+                    }
+                    Change::HostFailed => return Ok(false),
+                    Change::Handoff => return Ok(true),
+                    Change::Focus => {
+                        self.focused = true;
+                        continue;
+                    }
+                    Change::Stage(stage) => self.stage = stage,
+                    Change::Preferences(preferences, known) => {
+                        self.open(ui, Some(&preferences)).map_err(terminal_error)?;
+                        let (keymap, warnings) = keymap::Keymap::resolve(&preferences.keymap);
+                        keymap::install(keymap);
+                        self.allow_send &= known && warnings.is_empty();
+                    }
+                    Change::Daemon(version, protocol, pid, send) => {
+                        self.open(ui, None).map_err(terminal_error)?;
+                        self.prompt = Some(Prompt::Daemon(
+                            Box::new(Recovery::new(version, protocol, pid)),
+                            send,
+                        ));
+                        self.focused = false;
+                    }
+                    Change::Directory(current, saved, send) => {
+                        self.prompt = Some(Prompt::Directory(CwdPrompt::new(current, saved), send));
+                        self.focused = false;
+                    }
+                },
+                AppEvent::Key(k)
+                    if k.modifiers.contains(KeyModifiers::CONTROL)
+                        && (k.code == KeyCode::Char('c')
+                            || (k.code == KeyCode::Char('d')
+                                && self.draft.as_ref().is_none_or(|d| d.text().0.is_empty()))) =>
+                {
+                    return Ok(false)
+                }
+                AppEvent::Key(_) | AppEvent::Paste(_) | AppEvent::Mouse(_) => {
+                    self.input(event).map_err(terminal_error)?;
+                }
+                AppEvent::Redraw => {}
+                other => {
+                    self.queued.push(other);
+                    continue;
+                }
+            }
+            self.draw().map_err(terminal_error)?;
+            if !self.focused && self.viewport.is_some() {
+                ui.send(Change::Focus);
+            }
+        }
+    }
+
+    fn open(
+        &mut self,
+        ui: &TuiStartup,
+        preferences: Option<&AgentTuiPreferences>,
+    ) -> io::Result<()> {
+        self.line.clear()?;
+        let input = self.input.as_mut().expect("startup owns the reader");
+        let mut paused = false;
+        let mode = match preferences {
+            Some(prefs) => TranscriptMode::resolve(prefs, self.no_alt, || {
+                crate::terminal_detection::probe_apple_terminal_over_ssh(&ui.sender, || {
+                    input.pause();
+                    paused = true;
+                })
+                .unwrap_or(false)
+            }),
+            None => TranscriptMode::Terminal,
+        };
+        if !mode.is_owned() && !paused {
+            input.pause();
+            paused = true;
+        }
+        let mut tui = Tui::new(tui::terminal(mode.is_owned())?);
+        if paused {
+            input.spawn()?;
+        }
+        if mode.is_owned() {
+            tui.enter_alt_screen(true)?;
+        } else if preferences.is_none() {
+            tui.set_inline_mouse_capture(true)?;
+        }
+        self.viewport = Some((mode, tui));
+        self.focused = false;
+        Ok(())
+    }
+
+    fn input(&mut self, event: AppEvent) -> io::Result<()> {
+        let draft = self.draft.as_mut().expect("startup draft");
+        if !self.focused || self.prompt.is_none() {
+            match event {
+                AppEvent::Key(key) => draft.key(key, self.focused && self.allow_send),
+                AppEvent::Paste(text) => draft.paste(text),
+                _ => {}
+            }
+            return Ok(());
+        }
+        match self.prompt.take().expect("active choice") {
+            Prompt::Directory(mut prompt, send) => {
+                if let AppEvent::Key(key) = event {
+                    if let Some(choice) = prompt.handle_key(key) {
+                        let _ = send.send(match choice {
+                            Some(CwdChoice::Session) => AgentResumeCwd::Session,
+                            _ => AgentResumeCwd::Current,
+                        });
+                        return Ok(());
+                    }
+                }
+                self.prompt = Some(Prompt::Directory(prompt, send));
+            }
+            Prompt::Daemon(mut prompt, send) => {
+                match prompt.input(event) {
+                    Decision::Done(mode) => {
+                        self.leave_viewport()?;
+                        let _ = send.send(mode);
+                        return Ok(());
+                    }
+                    Decision::Refocus => self.focused = false,
+                    Decision::Waiting => {}
+                }
+                self.prompt = Some(Prompt::Daemon(prompt, send));
+            }
+        }
+        Ok(())
+    }
+
+    fn draw(&mut self) -> io::Result<()> {
+        let draft = self.draft.as_ref().expect("startup draft");
+        let Some((mode, tui)) = self.viewport.as_mut() else {
+            return self.line.draw(self.stage, draft.text());
+        };
+        if let Some(prompt) = &self.prompt {
+            return tui.draw(u16::MAX, |frame| {
+                let area = frame.area();
+                match prompt {
+                    Prompt::Daemon(prompt, _) => prompt.view.render(area, frame.buffer_mut()),
+                    Prompt::Directory(prompt, _) => prompt.render(area, frame.buffer_mut()),
+                }
+            });
+        }
+        let editor = draft.editor();
+        let width = tui.terminal.size()?.width;
+        let height = editor.desired_height(width).saturating_add(1);
+        let hint = if draft.waiting() {
+            "Waiting to send · esc cancel · ctrl+c quit".to_owned()
+        } else {
+            format!("{}… · ctrl+c quit", self.stage)
+        };
+        tui.draw(if mode.is_owned() { u16::MAX } else { height }, |frame| {
+            let mut area = frame.area();
+            area.y = area.bottom().saturating_sub(height).max(area.y);
+            area.height = height.min(area.height);
+            ratatui::widgets::Widget::render(
+                crate::key_hint::hint_line(&hint),
+                area,
+                frame.buffer_mut(),
+            );
+            area.y = area.y.saturating_add(1);
+            area.height = area.height.saturating_sub(1);
+            editor.render(area, frame.buffer_mut());
+            if let Some(cursor) = editor.cursor_pos(area) {
+                frame.set_cursor_position(cursor);
+            }
+        })
+    }
+
+    pub(super) fn run(
+        &mut self,
+        events: &TuiEvents,
+        options: TuiOptions,
+        prepared: Prepared,
+    ) -> Result<TuiExit, String> {
+        let (mode, tui) = self
+            .viewport
+            .as_mut()
+            .ok_or("terminal preferences missing")?;
+        tui.set_input(self.input.take().expect("reader moves to the app once"));
+        let draft = self.draft.take().expect("draft moves to the app once");
+        let result = super::run_app(
+            events,
+            options,
+            prepared,
+            *mode,
+            tui,
+            draft,
+            std::mem::take(&mut self.queued),
+        );
+        let left = self.leave_viewport().map_err(terminal_error);
+        let exit = result?;
+        left?;
+        Ok(exit)
+    }
+
+    fn leave_viewport(&mut self) -> io::Result<()> {
+        if let Some((mode, mut tui)) = self.viewport.take() {
+            tui.stop_input();
+            if mode.is_owned() {
+                let _ = tui.leave_alt_screen();
+            } else {
+                tui.set_inline_mouse_capture(false)?;
+            }
+            tui.leave()?;
+        }
+        self.focused = false;
+        Ok(())
+    }
+
+    pub(super) fn close(&mut self) {
+        self.input.take();
+        let _ = self.leave_viewport();
+        let _ = self.line.clear();
+        self.restore.take();
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
