@@ -47,6 +47,7 @@ pub(super) async fn present(
     });
     super::replay::restore_latest_completion(&mut page.items, &runtime);
     let session = OpenedSession {
+        status: Some(super::SessionStatus::initial(&runtime)),
         directory: None,
         running: runtime
             .turn

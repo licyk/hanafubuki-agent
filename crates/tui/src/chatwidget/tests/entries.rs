@@ -429,18 +429,28 @@ fn a_turn_that_ends_while_thinking_completes_the_thinking_so_far() {
     assert!(!screen(&chat, 60).contains("Thinking"));
 }
 
-#[test]
-fn a_replayed_reasoning_item_is_a_completed_cell() {
-    let (mut chat, events) = chat();
-    drain(&events);
+fn replay(chat: &mut ChatWidget, transcript: Vec<ReplayedItem>) {
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+        status: None,
         directory: None,
         running: None,
         work: None,
         session_id: Some(hanafubuki_agent::AgentSessionId::new(7)),
         model: "fixture-model".to_string(),
         mode: hanafubuki_agent::AgentSessionMode::Default,
-        transcript: vec![
+        transcript,
+        older: None,
+        setup_needed: Default::default(),
+    }));
+}
+
+#[test]
+fn a_replayed_reasoning_item_is_a_completed_cell() {
+    let (mut chat, events) = chat();
+    drain(&events);
+    replay(
+        &mut chat,
+        vec![
             ReplayedItem::User {
                 text: "Why?".to_string(),
                 images: Vec::new(),
@@ -455,9 +465,7 @@ fn a_replayed_reasoning_item_is_a_completed_cell() {
             },
             replayed_assistant("Here is why."),
         ],
-        older: None,
-        setup_needed: Default::default(),
-    }));
+    );
     let (cells, _) = drain(&events);
     assert_eq!(cells[2], "• Thought · 12.0s", "{cells:?}");
     assert_eq!(cells[3], "• Here is why.", "{cells:?}");
@@ -746,22 +754,15 @@ fn a_replayed_run_of_exploring_calls_is_one_entry_as_it_was_live() {
         is_error: false,
         display: None,
     };
-    chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
-        directory: None,
-        running: None,
-        work: None,
-        session_id: Some(hanafubuki_agent::AgentSessionId::new(7)),
-        model: "fixture-model".to_string(),
-        mode: hanafubuki_agent::AgentSessionMode::Default,
-        transcript: vec![
+    replay(
+        &mut chat,
+        vec![
             tool("read-1", "read_file", "a.rs"),
             tool("read-2", "read_file", "b.rs"),
             tool("exec-1", "exec_command", "ls"),
             tool("search-1", "search_text", "\"x\" in src"),
         ],
-        older: None,
-        setup_needed: Default::default(),
-    }));
+    );
     let (cells, _) = drain(&events);
     assert_eq!(
         cells[1..],

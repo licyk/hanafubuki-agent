@@ -189,7 +189,10 @@ impl AgentBridge {
             // `HistoryCommitted` already refreshed the status line.
             AgentEventKind::ContextCompressed { .. } => return None,
             AgentEventKind::HistoryCommitted { .. }
-            | AgentEventKind::SessionTitleUpdated { .. } => return self.session_status(),
+            | AgentEventKind::SessionTitleUpdated { .. } => {
+                self.send_session_status();
+                return None;
+            }
             AgentEventKind::SessionGoalUpdated { goal } => return self.goal_updated(goal),
             AgentEventKind::ModelRetryScheduled {
                 current_retry,
@@ -220,7 +223,7 @@ impl AgentBridge {
     }
 
     fn execution_progress(
-        &self,
+        &mut self,
         call_id: Option<String>,
         update: AgentToolProgressUpdate,
         execution: Option<AgentExecutionActivityRef>,
@@ -241,9 +244,6 @@ impl AgentBridge {
             } => {
                 let origin = execution.and_then(|e| e.initiating_call_id).or(call_id);
                 if status.is_terminal() && !self.turn_running {
-                    if origin.is_none() {
-                        return self.session_status();
-                    }
                     self.send_session_status();
                 }
                 (origin?, status, exit_code)

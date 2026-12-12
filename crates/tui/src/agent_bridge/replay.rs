@@ -14,6 +14,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 /// session yet (at the start, after `/new`), which the next message creates.
 #[derive(Debug)]
 pub(crate) struct OpenedSession {
+    pub(crate) status: Option<Box<super::SessionStatus>>,
     pub(crate) directory: Option<String>,
     pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     pub(crate) session_id: Option<AgentSessionId>,

@@ -69,8 +69,8 @@ use std::sync::Arc;
 use hanafubuki_agent_approval::{ApprovalRequest, ApprovalRequestId};
 use hanafubuki_agent_foundation::agent_settings::{AgentPermissionMode, ModelReasoningEffort};
 use hanafubuki_agent_session_types::{
-    AgentGoal, AgentMessageId, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext,
-    AgentSessionId, AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted, AgentTurnTiming,
+    AgentMessageId, AgentReasoningId, AgentReasoningSnapshot, AgentSessionContext, AgentSessionId,
+    AgentSessionMode, AgentToolCallDisplay, AgentTurnAccepted, AgentTurnTiming,
     AgentUserInputRequest, AgentUserInputRequestId, AgentWakeTurnAccepted,
 };
 use hanafubuki_agent_skills::SkillCatalogSnapshot;
@@ -302,12 +302,7 @@ pub(crate) enum AgentReply {
     SessionNotCreated(String),
     /// What a command found, for the chat to show as it is.
     Update(Box<TurnUpdate>),
-    /// What the session's status reads once, at open.
-    StatusLoaded {
-        session_id: AgentSessionId,
-        permission_mode: Option<AgentPermissionMode>,
-        goal: Option<AgentGoal>,
-    },
+    Status(status::Read),
     /// The review that ran ended.
     ReviewEnded(ReviewEnd),
     /// The working directory moved into a new worktree (`/worktree`).
@@ -607,7 +602,7 @@ impl AgentBridge {
                 }
                 self.pending_remote_workspace = None;
                 self.session_id = Some(session_id);
-                self.load_session_status();
+                self.load_session_status(None);
                 for op in self.creating.take().unwrap_or_default() {
                     if let Some(update) = self.submit(op) {
                         self.app_event_tx
@@ -625,7 +620,7 @@ impl AgentBridge {
                 self.session_id = opened.session_id;
                 self.turn = opened.running;
                 self.turn_running = self.turn.is_some();
-                self.load_session_status();
+                self.load_session_status(opened.status.clone());
                 // Its subagents may still work, and ask.
                 if !self.watch_only {
                     self.read_child_requests();
@@ -676,11 +671,7 @@ impl AgentBridge {
                 }
                 update => Some(update),
             },
-            AgentReply::StatusLoaded {
-                session_id,
-                permission_mode,
-                goal,
-            } => self.status_loaded(session_id, permission_mode, goal),
+            AgentReply::Status(read) => self.status_loaded(read),
             AgentReply::ReviewEnded(end) => self.review_ended(end),
             // The interface has moved to another session since.
             AgentReply::ToolDisplayed { session_id, .. } if Some(session_id) != self.session_id => {

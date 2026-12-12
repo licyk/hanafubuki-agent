@@ -14,7 +14,8 @@ use hanafubuki_agent_session_types::{
 };
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
-use crate::app_event::AppEvent;
+use hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot;
+use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SessionStatus {
@@ -62,30 +63,26 @@ pub(crate) struct UsageSummary {
     pub(crate) cache_reported: bool,
 }
 
-/// What is read once per session and kept: the configured permission
-/// mode, and the goal (which its events then carry).
 #[derive(Default)]
 pub(super) struct StatusCache {
-    session_id: Option<AgentSessionId>,
-    /// The session's own mode, once something read or wrote it.
+    open: Uuid,
+    reading: bool,
+    dirty: bool,
+    latest: Option<Box<SessionStatus>>,
     pub(super) permission_mode: Option<AgentPermissionMode>,
     goal: Option<AgentGoal>,
+    goal_changed: bool,
 }
 
-impl AgentBridge {
-    /// The session's status now; `None` with no session, or when it cannot
-    /// be read (the line keeps what it shows).
-    pub(super) fn session_status(&self) -> Option<TurnUpdate> {
-        let session_id = self.session_id?;
-        let backend = self.backend.clone();
-        let view = super::workspace::block_on_backend(&self.io, move || async move {
-            backend.session_status_view(session_id).await
-        })
-        .ok()?;
-        let snapshot = view.session;
+pub(crate) enum Read {
+    View(Uuid, Option<Box<SessionStatus>>),
+    Defaults(Uuid, Option<AgentPermissionMode>, Option<AgentGoal>),
+}
+
+impl SessionStatus {
+    pub(super) fn initial(snapshot: &AgentSessionRuntimeSnapshot) -> Box<Self> {
+        let session_id = snapshot.id;
         let selected = snapshot.selected_model();
-        let cache = Some(&self.status).filter(|cache| cache.session_id == Some(session_id));
-        let permission_mode = cache.and_then(|cache| cache.permission_mode);
         let task_progress = snapshot.task_plan.as_ref().map(|plan| {
             let done = plan
                 .plan
@@ -94,8 +91,8 @@ impl AgentBridge {
                 .count();
             (done, plan.plan.len())
         });
-        Some(TurnUpdate::SessionStatus(Box::new(SessionStatus {
-            advisor: view.advisor,
+        Box::new(Self {
+            advisor: None,
             session_id,
             agent_label: match snapshot.origin {
                 Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side) => {
@@ -111,12 +108,12 @@ impl AgentBridge {
                 ),
                 _ => "Main agent".to_string(),
             },
-            title: snapshot.title.map(|title| title.value),
+            title: snapshot.title.as_ref().map(|title| title.value.clone()),
             model: selected.model,
             reasoning_effort: selected
                 .reasoning_effort
                 .map(|effort| effort.as_str().to_string()),
-            usage: snapshot.usage.map(|usage| UsageSummary {
+            usage: snapshot.usage.as_ref().map(|usage| UsageSummary {
                 input_tokens: usage.cumulative_input_tokens,
                 output_tokens: usage.cumulative_output_tokens,
                 context: usage
@@ -128,31 +125,90 @@ impl AgentBridge {
                 cache_reported: usage.cache_reporting_responses > 0,
             }),
             task_progress,
-            permission_mode,
-            goal: cache.and_then(|cache| cache.goal.clone()),
-            git_branch: view.git_branch,
-            compression: snapshot.compression,
-            role: snapshot.role,
-            images_refused: view.images_refused,
-            tree_background: view.tree_background,
-            background: view.background,
-        })))
+            permission_mode: None,
+            goal: None,
+            git_branch: None,
+            compression: snapshot.compression.clone(),
+            role: snapshot.role.clone(),
+            images_refused: None,
+            tree_background: None,
+            background: None,
+        })
+    }
+}
+
+impl StatusCache {
+    fn update(&mut self) -> Option<TurnUpdate> {
+        let latest = self.latest.as_mut()?;
+        latest.permission_mode = self.permission_mode;
+        latest.goal.clone_from(&self.goal);
+        Some(TurnUpdate::SessionStatus(latest.clone()))
     }
 
-    /// Sends the session's status to the chat, beside the update being
-    /// handled.
-    pub(crate) fn send_session_status(&self) {
-        if let Some(update) = self.session_status() {
-            self.app_event_tx
-                .send(AppEvent::AgentReply(AgentReply::Update(Box::new(update))));
+    fn begin(&mut self) -> Option<Uuid> {
+        if self.reading {
+            self.dirty = true;
+            return None;
         }
+        self.reading = true;
+        Some(self.open)
     }
 
-    /// A session opened: its status now, then the configured permission
-    /// mode and the goal, read off the loop. A failed read leaves them out.
-    pub(super) fn load_session_status(&mut self) {
+    fn accept(&mut self, read: Read) -> Option<TurnUpdate> {
+        match read {
+            Read::View(open, status) if self.open == open => {
+                self.reading = false;
+                if self.dirty {
+                    return None;
+                }
+                self.latest = Some(status?);
+            }
+            Read::Defaults(open, mode, goal) if self.open == open => {
+                self.permission_mode = self.permission_mode.or(mode);
+                if !self.goal_changed {
+                    self.goal = goal;
+                }
+            }
+            _ => return None,
+        }
+        self.update()
+    }
+}
+
+impl AgentBridge {
+    /// Commits can arrive in bursts. While a read runs, coalesce them into
+    /// one follow-up without painting the superseded response.
+    pub(crate) fn send_session_status(&mut self) {
+        let Some(session_id) = self.session_id else {
+            return;
+        };
+        let Some(open) = self.status.begin() else {
+            return;
+        };
+        let backend = self.backend.clone();
+        self.spawn(async move {
+            let status = backend
+                .session_status_view(session_id)
+                .await
+                .ok()
+                .map(|view| {
+                    let mut status = SessionStatus::initial(&view.session);
+                    status.advisor = view.advisor;
+                    status.git_branch = view.git_branch;
+                    status.images_refused = view.images_refused;
+                    status.tree_background = view.tree_background;
+                    status.background = view.background;
+                    status
+                });
+            Ok(Some(AgentReply::Status(Read::View(open, status))))
+        });
+    }
+
+    pub(super) fn load_session_status(&mut self, latest: Option<Box<SessionStatus>>) {
+        let open = Uuid::new_v4();
         self.status = StatusCache {
-            session_id: self.session_id,
+            open,
+            latest,
             ..StatusCache::default()
         };
         let Some(session_id) = self.session_id else {
@@ -162,39 +218,29 @@ impl AgentBridge {
         self.send_session_status();
         let backend = self.backend.clone();
         self.spawn(async move {
-            let permission_mode = backend
-                .settings_view()
-                .await
-                .ok()
-                .map(|view| view.permission_mode);
-            let goal = backend.goal(session_id).await.ok().flatten();
-            Ok(Some(AgentReply::StatusLoaded {
-                session_id,
-                permission_mode,
-                goal,
-            }))
+            let (settings, goal) = tokio::join!(backend.settings_view(), backend.goal(session_id));
+            Ok(Some(AgentReply::Status(Read::Defaults(
+                open,
+                settings.ok().map(|view| view.permission_mode),
+                goal.ok().flatten(),
+            ))))
         });
     }
 
-    /// What `load_session_status` read, kept when the session is still
-    /// the one shown.
-    pub(super) fn status_loaded(
-        &mut self,
-        session_id: AgentSessionId,
-        permission_mode: Option<AgentPermissionMode>,
-        goal: Option<AgentGoal>,
-    ) -> Option<TurnUpdate> {
-        if self.status.session_id != Some(session_id) {
-            return None;
+    pub(super) fn status_loaded(&mut self, read: Read) -> Option<TurnUpdate> {
+        let update = self.status.accept(read);
+        if !self.status.reading && std::mem::take(&mut self.status.dirty) {
+            self.send_session_status();
         }
-        self.status.permission_mode = permission_mode;
-        self.status.goal = goal;
-        self.session_status()
+        update
     }
 
-    /// The goal's event: set, changed or (`None`) cleared.
     pub(super) fn goal_updated(&mut self, goal: Option<AgentGoal>) -> Option<TurnUpdate> {
+        self.status.goal_changed = true;
         self.status.goal = goal;
-        self.session_status()
+        self.status.update()
     }
 }
+
+#[cfg(test)]
+mod tests;

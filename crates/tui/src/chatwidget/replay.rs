@@ -73,7 +73,8 @@ impl ChatWidget {
         self.setup_needed = opened.setup_needed;
         let values = self.appearance.values_mut();
         values.model = opened.model.clone();
-        values.status = None;
+        values.status = opened.status.map(|status| *status);
+        self.bottom_pane.set_waiting(None);
         self.sync_status_line();
         let header = history_cell::SessionHeaderHistoryCell::new(
             opened.model,

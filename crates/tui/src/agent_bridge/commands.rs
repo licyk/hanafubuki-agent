@@ -513,6 +513,7 @@ pub(super) async fn no_session(
             .unwrap_or_default(),
     };
     OpenedSession {
+        status: None,
         directory: None,
         running: None,
         work: None,
