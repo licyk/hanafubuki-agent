@@ -96,9 +96,11 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 
 | Method                                                            | Params                                                                | Result                                                                                                     |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`                                                   |
+| `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`, `trajectory?`, `trajectoryEnabled?`              |
 | `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                                               |
 | `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel`                   |
+| `session/trajectory-page`                                         | `history`, `search?`, `endOrdinal?`, `fromOrdinal?`                   | [Trajectory page](#trajectory)                                                                             |
+| `session/trajectory-detail`                                       | `page`, `key`, `section?`, `offset?`                                  | [Trajectory detail](#trajectory)                                                                           |
 | `session/prompt`                                                  | `sessionId`, `contentBlocks`, `timeZone?`                             | `turnId`, `generation`                                                                                     |
 | `session/implement-plan`                                          | `sessionId`, `generation`, `revision`, `messageId`, `target`          | `sessionId`, `turnId`, `generation`                                                                        |
 | `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                                         |
@@ -193,16 +195,36 @@ The terminal interface takes the same view. `/remote` reuses the backend of a pe
 
 The server routes live events to the current controller. If it disconnects during a turn, the server continues writing committed items to history and retaining recent events in the session journal. The next controller can resume from its cursor and receive subsequent streaming deltas.
 
+### Session trajectory [#trajectory]
+
+Set `capabilities.trajectory = true` in `initialize` to receive `trajectory/changed`. The result's `trajectory` indicates support for the methods below. `trajectoryEnabled` gives current availability. Treat either missing flag as `false` on an older server. A disabled plugin returns `-32013` until it becomes available again.
+
+Both methods are read-only and require control of the session. They need no management access and never resume or take over a session. On `session.controlLost` discard that session's pages and pending reads. A source in a row key locates a visible lineage segment and grants no other session access. Changing recording settings requires management access.
+
+**`session/trajectory-page`** accepts these initial `params`.
+
+```json
+{ "history": { "sessionId": 1, "pageSize": 48, "direction": "descending" } }
+```
+
+- `history.pageSize` counts physical records, from 1 to 200. Each record can produce zero or more `rows`, always in reading order. `recording` reports current recording policy, `itemsOnly` indicates a store limited to conversation items and `live` describes current activity. Pass `search` alongside `history` to receive matching row keys for this page in `matches`.
+- To continue, preserve the search and copy `throughRevision` to `history.throughRevision` and `endOrdinal` to the top level. Set `history.cursor` to `olderCursor` with direction `descending` or `newerCursor` with `ascending`. Check cursors even on empty pages. A descending query without a cursor can use top-level `fromOrdinal` to refresh the tail from that record in the current session, inclusive.
+- The server can reduce the page size to fit the encoded response. It can omit fields from an oversized record and sets `recordOmitted` if it must skip that entire record. An invalid cursor or boundary returns `-32602`. Start with a fresh page.
+
+**`session/trajectory-detail`** takes the original query in `page` with `history.pageSize`, `history.throughRevision` and `endOrdinal` set to the returned values. Copy the row's `{ source, ordinal, position }` into `key`. The default `section` is `overview`. Other choices are `input`, `output`, `changes` and `{ "image": 0 }` for the row's first image. Read text from byte `offset` (default 0) and follow `nextOffset` until absent or null. `truncated` describes truncation at the source. Optional `display` and `image` carry a tool presentation and an image preview respectively.
+
 ### Server to client [#notifications]
 
 The server also emits `background.changed`, `session.inputChanged` and `fs.mentionMatches` for task updates, input receipts and asynchronous mention searches.
 
-| Notification      | Params                                   |
-| ----------------- | ---------------------------------------- |
-| `fs.changed`      | `watchId`, `changedPaths`                |
-| `session.event`   | `sessionId`, `event`                     |
-| `session.status`  | `sessionId`, `status` (`idle`/`running`) |
-| `server.shutdown` | `reason?`                                |
+| Notification          | Params                                                   |
+| --------------------- | -------------------------------------------------------- |
+| `fs.changed`          | `watchId`, `changedPaths`                                |
+| `session.event`       | `sessionId`, `event`                                     |
+| `session.status`      | `sessionId`, `status` (`idle`/`running`)                 |
+| `session.controlLost` | `sessionId` when another connection takes control        |
+| `trajectory/changed`  | `enabled` on availability changes for subscribed clients |
+| `server.shutdown`     | `reason?`                                                |
 
 `event` is the `AgentEvent` `exec --json` writes, unchanged: the envelope (`sessionId`, `turnId`, `generation`, `sequence`, `activity`) and `kind`, whose `type` discriminates it (`/docs/json-events`). A client that already reads that stream reads this one.
 

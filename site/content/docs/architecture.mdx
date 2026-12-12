@@ -24,7 +24,7 @@ Agent 是一个**内核**（`hanafubuki-agent-kernel`），拥有会话、轮次
 | 领域       | `approval`、`skills`、`web-search`、`model-api`、`workspace-fs`、`execution`、`mcp`、`memory`、`worktree`、`hooks`、`sandbox`、`compression`、`packages` | 各自独立、可单独测试的能力                                                                                                                 |
 | 插件 API   | `contracts`                                                                                                                                              | 注册表与扩展点契约；重新导出 `host` 的注册与故障机制，插件只依赖它                                                                         |
 | 内核与历史 | `kernel`、`history`                                                                                                                                      | 会话、轮次循环、工具规划与流水线、请求组装、世界状态、压缩与分层压缩、审批流程、恢复；JSONL 历史与 SQLite 索引                             |
-| 插件       | `plugin-web`、`plugin-workspace-fs`、`plugin-execution`、`plugin-mcp`、`plugin-worktree`、`plugin-hooks`、`plugin-packages`                              | 每个把一个领域 crate 绑定到扩展点，或作为服务提供给门面的调用；`plugin-packages` 是访客宿主，在进程外或以 WebAssembly 运行已安装插件的代码 |
+| 插件       | `plugin-web`、`plugin-workspace-fs`、`plugin-execution`、`plugin-mcp`、`plugin-worktree`、`plugin-hooks`、`plugin-packages`、`plugin-trajectory`         | 每个把一个领域 crate 绑定到扩展点，或作为服务提供给门面的调用；`plugin-packages` 是访客宿主，在进程外或以 WebAssembly 运行已安装插件的代码 |
 | 配置       | `config`                                                                                                                                                 | Agent 自己的配置（`AgentConfig`）：三个 TOML 文件，独立模式下分层                                                                          |
 | 门面       | `hanafubuki-agent`（`crates/agent`）                                                                                                                     | 组合：插件宿主与清单、Agent 自己的插件、槽位、服务 API、宿主接口、独立运行时、数据目录锁、日志                                             |
 | 接口       | `app-server-protocol`、`app-server-client`、`app-server`、`tui`、`update`、`cli`                                                                         | 共享协议、客户端传输、服务端分派、终端展示、版本更新和独立启动入口                                                                         |
@@ -36,6 +36,12 @@ Agent 是一个**内核**（`hanafubuki-agent-kernel`），拥有会话、轮次
 - **内核和插件只在契约中相遇。** 内核不依赖插件，插件不依赖内核、组合或其他插件。内核不注入任何插件可以替换的东西，所以替换插件从不重启内核，也不丢失会话。
 - **模型 API 只是线路。** 它把 `ModelInputItem::ContextFragment { role, kind, content }` 原样发送，`kind` 只是标签。段的包装文字属于拥有它的插件；`check-model-api-context` 检查模型 API 的源码不出现任何上下文段类型。
 - **Agent 不知道宿主的领域。** 宿主的东西（在 Hanafubuki 里是实例、任务中心、界面上下文、它那部分指令）通过宿主接口到达 Agent。
+
+## 会话轨迹 [#trajectory]
+
+轨迹有两个 Kardia 注册入口。每个 Agent 实例通过 `plugin-trajectory` 注册一个只读服务。每个终端通过 `tui::plugins::trajectory` 向自己的 `UiHost` 注册一条命令。两个入口各自随宿主启停，共用服务端的一个插件开关。`session-types::trajectory` 定义共享的请求、结果和持久化测量类型。无终端的服务器和[嵌入宿主](/docs/embedding#trajectory)都能查询，终端的生产依赖里没有核心和后端插件。
+
+核心随原有提交保存[可选测量](/docs/internals#trajectory)。门面提供会话状态、可见历史页和工具展示结果，插件在阻塞工作线程上组合轨迹。服务器握手携带可用状态，启动时无需预读历史或再请求一次插件列表。终端打开视图后才取尾页，按会话事件合并刷新，流式增量只更新界面。断开终端不影响后台任务和记录。
 
 ## 插件宿主 [#the-plugin-host]
 

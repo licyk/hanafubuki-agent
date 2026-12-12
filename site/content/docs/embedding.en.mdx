@@ -633,6 +633,8 @@ Some features are served by a plugin row, and the service API reaches them per c
 | Call                                                | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Its row     |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | `recap_session(session_id)`                         | `AgentRecap { summary, next_action }`: a catch-up on the session from its latest exchanges                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `recap`     |
+| `trajectory_page(request)`                          | A [trajectory page](#trajectory) as `TrajectoryPage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `trajectory_detail(request)`                        | `TrajectoryDetail` for the selected row of the same page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `suggest_session_title(session_id)`                 | a title for the conversation as it stands, for the user to accept or edit before `rename_session`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `titles`    |
 | `goal(session_id)`                                  | the session's [goal](/docs/sessions#goals), `Option<AgentGoal>`: `objective`, `status` (`AgentGoalStatus`), `origin` (`AgentGoalOrigin`: `User`, `Model`), `token_budget`, `time_budget_seconds`, `tokens_used`, `time_used_seconds`, `created_at` and `updated_at` (milliseconds)                                                                                                                                                                                                                                                                                                                              | `goal`      |
 | `set_goal(session_id, objective, budgets)`          | a new active goal with `AgentGoalBudgets { token_budget, time_budget_seconds }`, replacing the session's; `InvalidInput` for a blank objective, one over `MAXIMUM_GOAL_OBJECTIVE_CHARS` (4,000), a zero budget or a temporary session                                                                                                                                                                                                                                                                                                                                                                           | `goal`      |
@@ -656,6 +658,47 @@ The first two ask the session's model, outside the session's conversation, and c
 A review is a durable child session (origin `Review`), listed among its parent's children as soon as `start_review` creates it, which is how an interface finds the session to show or to `cancel_review` while the call waits. `start_review` is refused (`InvalidInput`) for a session that has had no turn, a blank custom request, or a base branch outside a Git repository; a review that is interrupted or fails tells the parent so and returns the error. The parent's note is a `ContinuationContext` of provider `agent` and hook `review-exit`; if the parent runs a turn or a compaction when the review ends, the call waits for it to end. `AgentReviewTarget` is a tagged object (`{"type": "baseBranch", "branch": "main"}`) that rejects unknown fields.
 
 A sub-agent is a durable child session (origin `Subagent`); its full history and event journal remain its own. Turns driven by the subagents plugin forward only `TurnStarted`, approval and question requests and resolutions, and terminal events through `AgentBackgroundEvent::Child { root, session_id, event }` (`event` is boxed). Resolve requests on the child using the event’s session, turn and generation. Streamed output is not forwarded; read it from `events_since` when showing that child. A turn the user starts directly uses the sink supplied to `submit_turn_with_sink`.
+
+## Reading a session trajectory [#trajectory]
+
+Use an open session ID. `AgentApplicationService::trajectory_available()` can guide discovery. Each call looks up the current service and returns `AgentError::FeatureUnavailable` if the plugin is unavailable. The host controls its frontend's access to sessions. This example reads the first overview chunk for the last visible row, skipping pages that contain only checkpoints.
+
+```rust
+use hanafubuki_agent::{
+    trajectory::{DetailSection, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPageRequest},
+    AgentApplicationService, AgentError, AgentSessionId,
+};
+
+pub async fn inspect_tail(
+    agent: &AgentApplicationService,
+    session_id: AgentSessionId,
+) -> Result<Option<TrajectoryDetail>, AgentError> {
+    let mut query = TrajectoryPageRequest::latest(session_id, 48);
+    loop {
+        let page = agent.trajectory_page(query.clone()).await?;
+        query.history.through_revision = Some(page.through_revision);
+        query.history.page_size = page.page_size;
+        query.end_ordinal = page.end_ordinal;
+        if let Some(row) = page.rows.last() {
+            let request = TrajectoryDetailRequest {
+                page: query,
+                key: row.key,
+                section: DetailSection::Overview,
+                offset: 0,
+            };
+            return agent.trajectory_detail(request).await.map(Some);
+        }
+        let Some(cursor) = page.older_cursor else {
+            return Ok(None);
+        };
+        query.history.cursor = Some(cursor);
+    }
+}
+```
+
+Keep the original query and returned boundaries. Use `next_offset` to read more of the same section. `DetailSection::Changes` compares requests or context changes. `DetailSection::Image(0)` reads the selected row's first image. A custom store offering only item pagination returns `items_only = true`. Implement `AgentHistoryStore::list_record_page` to supply per-request measurements. The [server protocol](/docs/app-server#trajectory) describes the page and detail fields.
+
+Library-only hosts need no terminal dependencies. When embedding a terminal, `hanafubuki_agent_tui::run_with_plugins` registers the bundled trajectory entry alongside the host's plugins. Leave that command out of the host's own list.
 
 ## Installed plugins [#installed-plugins]
 

@@ -622,6 +622,8 @@ impl AgentEventSink for PrintEvents {
 | 调用                                                | 返回                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 所属的行    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | `recap_session(session_id)`                         | `AgentRecap { summary, next_action }`：根据会话最近的往来生成的概要                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `recap`     |
+| `trajectory_page(request)`                          | [轨迹页](#trajectory)，返回 `TrajectoryPage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `trajectory_detail(request)`                        | 同一页面内选中行的 `TrajectoryDetail`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `suggest_session_title(session_id)`                 | 对话当前的标题建议，用户在 `rename_session` 之前接受或编辑它                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `titles`    |
 | `goal(session_id)`                                  | 会话的[目标](/docs/sessions#goals)，`Option<AgentGoal>`：`objective`、`status`（`AgentGoalStatus`）、`origin`（`AgentGoalOrigin`：`User`、`Model`）、`token_budget`、`time_budget_seconds`、`tokens_used`、`time_used_seconds`、`created_at` 和 `updated_at`（毫秒）                                                                                                                                                                                                                                                                                                            | `goal`      |
 | `set_goal(session_id, objective, budgets)`          | 带 `AgentGoalBudgets { token_budget, time_budget_seconds }` 的新活动目标，替换会话现有的目标；目标内容为空、超过 `MAXIMUM_GOAL_OBJECTIVE_CHARS`（4,000）、预算为零或会话是临时会话时返回 `InvalidInput`                                                                                                                                                                                                                                                                                                                                                                         | `goal`      |
@@ -645,6 +647,47 @@ impl AgentEventSink for PrintEvents {
 评审是持久的子会话（来源 `Review`），`start_review` 一创建它，它就列在父会话的子会话中，界面借此在调用等待期间找到要显示或要 `cancel_review` 的会话。没有过回合的会话、空白的自定义请求，或 Git 仓库之外的基础分支，`start_review` 返回 `InvalidInput`；被中断或失败的评审会告知父会话并返回错误。父会话收到的说明是提供者 `agent`、钩子 `review-exit` 的 `ContinuationContext`；评审结束时父会话若正在运行回合或压缩，调用会等它结束。`AgentReviewTarget` 是带标签的对象（`{"type": "baseBranch", "branch": "main"}`），拒绝未知字段。
 
 子代理是持久的子会话（来源 `Subagent`）；完整历史和事件日志仍属于它自己。由 subagents 插件驱动的回合只通过 `AgentBackgroundEvent::Child { root, session_id, event }` 转发 `TurnStarted`、审批和问题的请求及解决事件、回合结束事件（`event` 使用 Box）。用事件中的会话、回合和 generation 在子代理上回答请求。流式输出不转发；显示子代理时通过 `events_since` 读取。用户直接开始的回合使用传给 `submit_turn_with_sink` 的 sink。
+
+## 读取会话轨迹 [#trajectory]
+
+使用已打开的会话 ID。`AgentApplicationService::trajectory_available()` 可用于决定是否显示入口。每次调用都会重新解析服务，插件不可用时返回 `AgentError::FeatureUnavailable`。宿主负责校验前端对会话的访问权。以下示例读取最后一个可见条目的概览首块，跳过只有检查点的空页。
+
+```rust
+use hanafubuki_agent::{
+    trajectory::{DetailSection, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPageRequest},
+    AgentApplicationService, AgentError, AgentSessionId,
+};
+
+pub async fn inspect_tail(
+    agent: &AgentApplicationService,
+    session_id: AgentSessionId,
+) -> Result<Option<TrajectoryDetail>, AgentError> {
+    let mut query = TrajectoryPageRequest::latest(session_id, 48);
+    loop {
+        let page = agent.trajectory_page(query.clone()).await?;
+        query.history.through_revision = Some(page.through_revision);
+        query.history.page_size = page.page_size;
+        query.end_ordinal = page.end_ordinal;
+        if let Some(row) = page.rows.last() {
+            let request = TrajectoryDetailRequest {
+                page: query,
+                key: row.key,
+                section: DetailSection::Overview,
+                offset: 0,
+            };
+            return agent.trajectory_detail(request).await.map(Some);
+        }
+        let Some(cursor) = page.older_cursor else {
+            return Ok(None);
+        };
+        query.history.cursor = Some(cursor);
+    }
+}
+```
+
+传入原页的查询和返回的边界，按 `next_offset` 继续读取相同分区。`DetailSection::Changes` 比较前后请求或上下文变化，`DetailSection::Image(0)` 读取所选条目的第一张图片。只实现条目分页的自定义历史存储会得到 `items_only = true`，实现 `AgentHistoryStore::list_record_page` 后可以提供逐次测量。完整字段语义见[服务端协议](/docs/app-server#trajectory)。
+
+只嵌入库时无需终端依赖。启动终端时，`hanafubuki_agent_tui::run_with_plugins` 会将内置轨迹入口与宿主传入的插件一起注册。宿主无需再注册同名命令。
 
 ## 已安装的插件 [#installed-plugins]
 

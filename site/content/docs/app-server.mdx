@@ -96,9 +96,11 @@ hanafubuki-agent daemon restart --force
 
 | 方法                                                              | 参数                                                                  | 结果                                                                                     |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`                                 |
+| `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`、[轨迹标志](#trajectory)        |
 | `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                             |
 | `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel` |
+| `session/trajectory-page`                                         | `history`、`search?`、`endOrdinal?`、`fromOrdinal?`                   | [轨迹页](#trajectory)                                                                    |
+| `session/trajectory-detail`                                       | `page`、`key`、`section?`、`offset?`                                  | [轨迹详情](#trajectory)                                                                  |
 | `session/prompt`                                                  | `sessionId`、`contentBlocks`、`timeZone?`                             | `turnId`、`generation`                                                                   |
 | `session/implement-plan`                                          | `sessionId`、`generation`、`revision`、`messageId`、`target`          | `sessionId`、`turnId`、`generation`                                                      |
 | `session/steer`                                                   | `sessionId`, `text`, `images?`, `turn?`                               | `accepted`, `sequence`, `revision`                                                       |
@@ -193,16 +195,36 @@ hanafubuki-agent daemon restart --force
 
 服务端把实时事件发给当前控制连接。连接在回合中断开后，服务器继续将已提交的对话项写入历史，并在会话事件日志中保留最近的事件。下一个控制连接可从其游标恢复，再接收后续的流式增量。
 
+### 会话轨迹 [#trajectory]
+
+客户端在 `initialize` 中声明 `capabilities.trajectory = true` 即可接收 `trajectory/changed`。初始化结果中的 `trajectory` 表示支持以下方法，`trajectoryEnabled` 表示当前可用。旧服务端缺省时两者均按 `false` 处理。停用插件后查询返回 `-32013`，重新启用即可再次查询。
+
+两个方法均为只读，要求连接已持有该会话，无需管理权限。查询不会恢复会话或取得控制权。收到 `session.controlLost` 后清理该会话的页面和在途请求。行键中的来源只标识可见血缘内的位置，无法用于访问另一会话。更改记录设置需要管理权限。
+
+**`session/trajectory-page`** 的首个请求可以只传以下 `params`。
+
+```json
+{ "history": { "sessionId": 1, "pageSize": 48, "direction": "descending" } }
+```
+
+- `history.pageSize` 取 1 到 200，按物理记录分页。`rows` 始终按阅读顺序排列，一个记录可能对应零行或多行。`recording` 表示当前的记录策略，`itemsOnly` 表示仅能读取会话条目，`live` 是当前活动快照。可在 `history` 同级传 `search`，`matches` 返回本页的命中行键。
+- 续读时保留搜索词，将返回的 `throughRevision` 放到 `history.throughRevision`，`endOrdinal` 放到顶层。向前翻页时将 `history.cursor` 设为 `olderCursor`，方向用 `descending`。向后翻页时使用 `newerCursor` 和 `ascending`。即使本页为空也要检查游标。无游标的降序查询可用顶层 `fromOrdinal` 指定当前会话尾段内的起始记录，包含该记录。
+- 服务端根据实际编码长度减小页大小。单条记录仍过大时会省略部分字段，整条跳过时 `recordOmitted` 为 `true`。无效游标或边界返回 `-32602`，从新页重新定位。
+
+**`session/trajectory-detail`** 的 `page` 使用产生该行的查询，将 `history.pageSize`、`history.throughRevision` 和 `endOrdinal` 更新为返回值。`key` 原样传入该行的 `{ source, ordinal, position }`。`section` 默认为 `overview`，另可选 `input`、`output`、`changes` 或 `{ "image": 0 }`，图片序号从该行的第一张开始。文本从字节偏移 `offset`（默认 0）开始，沿 `nextOffset` 续读至空。`truncated` 表示源内容已截断。`display` 和 `image` 分别携带可选的工具展示和图片预览。
+
 ### 服务端 → 客户端 [#notifications]
 
 服务还会发送 `background.changed`、`session.inputChanged` 和 `fs.mentionMatches`，分别用于后台任务变化、输入回执及异步提及搜索。
 
-| 通知              | 载荷                                      |
-| ----------------- | ----------------------------------------- |
-| `fs.changed`      | `watchId`、`changedPaths`                 |
-| `session.event`   | `sessionId`、`event`                      |
-| `session.status`  | `sessionId`、`status`（`idle`/`running`） |
-| `server.shutdown` | `reason?`                                 |
+| 通知                  | 载荷                                      |
+| --------------------- | ----------------------------------------- |
+| `fs.changed`          | `watchId`、`changedPaths`                 |
+| `session.event`       | `sessionId`、`event`                      |
+| `session.status`      | `sessionId`、`status`（`idle`/`running`） |
+| `session.controlLost` | `sessionId`，另一个连接已接管会话         |
+| `trajectory/changed`  | `enabled`，已订阅连接收到的可用状态变化   |
+| `server.shutdown`     | `reason?`                                 |
 
 `event` 就是 `exec --json` 写出的那个 `AgentEvent`，一字不改：信封（`sessionId`、`turnId`、`generation`、`sequence`、`activity`）加上 `kind`，由 `kind.type` 判别（[JSON 事件](/docs/json-events)）。已经会读那条流的客户端也会读这条。
 
