@@ -47,6 +47,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         }
         self.hover = Default::default();
         let inline_mouse = std::mem::take(&mut self.inline_mouse_capture);
+        let _ = self.terminal.set_insert_cursor(false);
         let backend = self.terminal.backend_mut();
         // Off whatever the shared record of the pointer says.
         let _ = execute!(backend, DisableMouseCapture);

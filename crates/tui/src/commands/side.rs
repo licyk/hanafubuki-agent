@@ -20,7 +20,6 @@ pub(crate) const SECOND_CONVERSATION_COMMANDS: &[&str] = &[
     "tasks",
     "export",
     "raw",
-    "vim",
     "diff",
     "mention",
     "status",

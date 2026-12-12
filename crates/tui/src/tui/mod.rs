@@ -162,6 +162,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         self.hover = Default::default();
         self.inline_mouse_capture = false;
         self.alt_mouse_capture = capture_mouse;
+        self.terminal.set_insert_cursor(false)?;
         let entered = ALTERNATE_SCREEN.enter(self.terminal.backend_mut(), capture_mouse);
         if let Ok(size) = self.terminal.size() {
             self.alt_saved_viewport = Some(self.terminal.viewport_area);
@@ -176,6 +177,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     pub(crate) fn leave_alt_screen(&mut self) -> Result<()> {
         self.hover = Default::default();
         self.terminal.clear_sidebar_image()?;
+        self.terminal.set_insert_cursor(false)?;
         let left = ALTERNATE_SCREEN.leave(self.terminal.backend_mut());
         if let Some(saved) = self.alt_saved_viewport.take() {
             self.terminal.set_viewport_area(saved);

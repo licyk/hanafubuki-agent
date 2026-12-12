@@ -34,6 +34,9 @@ impl InlineInput {
     pub(crate) fn vim_key(&mut self, key: KeyEvent, now: std::time::Instant) -> bool {
         self.0.vim_key(key, now)
     }
+    pub(crate) fn insert_cursor(&self) -> bool {
+        self.0.insert_cursor()
+    }
     pub(crate) fn vim_label(&self) -> Option<&'static str> {
         self.0.vim.label()
     }

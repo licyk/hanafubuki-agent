@@ -54,6 +54,7 @@ pub struct Frame<'a> {
     /// If `None`, the cursor is hidden and its position is controlled by the backend. If `Some((x,
     /// y))`, the cursor is shown and placed at `(x, y)` after the call to `Terminal::draw()`.
     pub(crate) cursor_position: Option<Position>,
+    pub(crate) insert_cursor: bool,
 
     /// The area of the viewport
     pub(crate) viewport_area: Rect,
@@ -109,6 +110,7 @@ where
     current: usize,
     /// Whether the cursor is currently hidden
     pub hidden_cursor: bool,
+    insert_cursor: bool,
     /// Area of the viewport
     pub viewport_area: Rect,
     /// Last known size of the terminal. Used to detect if the internal buffers have to be resized.
@@ -124,6 +126,10 @@ where
 {
     fn drop(&mut self) {
         let _ = self.clear_sidebar_image();
+        if self.insert_cursor {
+            let _ = self.set_insert_cursor(false);
+            let _ = Backend::flush(&mut self.backend);
+        }
         // Attempt to restore the cursor state
         if self.hidden_cursor {
             let _ = self.show_cursor();
@@ -154,10 +160,25 @@ where
             buffers: [Buffer::empty(Rect::ZERO), Buffer::empty(Rect::ZERO)],
             current: 0,
             hidden_cursor: false,
+            insert_cursor: false,
             viewport_area: Rect::new(0, cursor_pos.y, 0, 0),
             last_known_screen_size: screen_size,
             last_known_cursor_pos: cursor_pos,
         })
+    }
+
+    pub(crate) fn set_insert_cursor(&mut self, insert: bool) -> io::Result<()> {
+        use ratatui::crossterm::cursor::SetCursorStyle;
+        if self.insert_cursor != insert {
+            let style = if insert {
+                SetCursorStyle::SteadyBar
+            } else {
+                SetCursorStyle::DefaultUserShape
+            };
+            queue!(self.backend, style)?;
+            self.insert_cursor = insert;
+        }
+        Ok(())
     }
 
     /// Get a Frame object which provides a consistent view into the terminal state for rendering.
@@ -165,6 +186,7 @@ where
         Frame {
             hover_targets: Vec::new(),
             cursor_position: None,
+            insert_cursor: false,
             sidebar_image: None,
             viewport_area: self.viewport_area,
             buffer: self.current_buffer_mut(),
@@ -324,6 +346,7 @@ where
         // stdout first. But we also can't keep the frame around, since it holds a &mut to
         // Buffer. Thus, we're taking the important data out of the Frame and dropping it.
         let cursor_position = frame.cursor_position;
+        let insert_cursor = frame.insert_cursor && cursor_position.is_some();
         let image = frame.sidebar_image.take();
         if let Some(image) = &image {
             image.reserve(frame.buffer);
@@ -346,6 +369,7 @@ where
             }
         }
 
+        self.set_insert_cursor(insert_cursor)?;
         match cursor_position {
             None => self.hide_cursor()?,
             Some(position) => {

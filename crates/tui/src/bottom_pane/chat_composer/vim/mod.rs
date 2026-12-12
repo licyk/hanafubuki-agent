@@ -159,6 +159,10 @@ impl Vim {
 }
 
 impl ChatComposer {
+    pub(crate) fn insert_cursor(&self) -> bool {
+        self.vim.enabled && self.vim.mode == Mode::Insert
+    }
+
     pub(crate) fn vim_enabled(&self) -> bool {
         self.vim.enabled
     }

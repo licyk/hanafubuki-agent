@@ -263,6 +263,7 @@ impl Screen {
             editor.render(area, frame.buffer_mut());
             if let Some(cursor) = editor.cursor_pos(area) {
                 frame.set_cursor_position(cursor);
+                frame.insert_cursor = editor.insert_cursor();
             }
         })
     }

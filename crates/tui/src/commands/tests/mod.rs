@@ -152,7 +152,6 @@ fn availability_follows_the_spec() {
             "raw",
             "statusline",
             "title",
-            "vim",
             "presets",
             "warnings",
             "ps",

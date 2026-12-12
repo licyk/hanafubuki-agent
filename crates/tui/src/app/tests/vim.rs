@@ -12,10 +12,10 @@ fn vim_toggles_locally_and_insert_escape_does_not_interrupt_work() {
         true,
         crate::transcript_mode::TranscriptMode::Terminal,
     );
-    h.type_and_submit("start");
-    h.pump_until("first request", |h| h.server.requests().len() == 1);
     h.type_and_submit("/vim");
     h.pump_until_screen_shows("INSERT");
+    h.type_and_submit("start");
+    h.pump_until("first request", |h| h.server.requests().len() == 1);
     for c in "one two".chars() {
         h.key(KeyCode::Char(c));
     }
@@ -66,4 +66,26 @@ fn changing_vim_defaults_preserves_drafts_and_unrelated_refreshes_keep_local_tog
     assert!(h.app.chat_widget.vim_enabled());
     assert_eq!(h.app.chat_widget.composer_text(), "raft");
     assert!(h.server.requests().is_empty());
+}
+
+#[test]
+fn vim_uses_a_bar_only_in_the_active_insert_editor() {
+    for start in [Harness::start, Harness::owned] {
+        let mut h = start(Vec::new());
+        let mut draw = |code: Option<KeyCode>, enable: bool| {
+            if enable {
+                h.app.chat_widget.set_vim_enabled(true);
+            }
+            if let Some(code) = code {
+                h.key(code);
+            }
+            h.app.draw(&mut h.tui).unwrap();
+            h.tui.terminal.backend_mut().take_written()
+        };
+        assert!(!draw(None, false).contains("\x1b[6 q"));
+        assert!(draw(None, true).contains("\x1b[6 q"));
+        assert!(!draw(None, false).contains("\x1b[6 q"));
+        assert!(draw(Some(KeyCode::Esc), false).contains("\x1b[0 q"));
+        assert!(!draw(Some(KeyCode::Char('R')), false).contains("\x1b[6 q"));
+    }
 }

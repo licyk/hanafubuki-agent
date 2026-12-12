@@ -17,6 +17,15 @@ use crate::commands;
 use crate::keymap::{self, Action};
 
 impl ChatWidget {
+    pub(crate) fn insert_cursor(&self) -> bool {
+        if self.bottom_pane.composer_focused() {
+            self.bottom_pane.composer.insert_cursor()
+        } else {
+            self.with_question_input(|editor| editor.insert_cursor())
+                .unwrap_or(false)
+        }
+    }
+
     pub(crate) fn vim_enabled(&self) -> bool {
         self.bottom_pane.composer.vim_enabled()
     }

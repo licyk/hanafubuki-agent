@@ -25,7 +25,7 @@ pub(super) static VIM: CommandSpec = CommandSpec {
     aliases: &[],
     description: "toggle Vim editing for this TUI",
     inline_args: false,
-    during_task: true,
+    during_task: false,
     needs_session: false,
     dispatch: |context, _| {
         context.send(crate::app_event::AppEvent::Command(

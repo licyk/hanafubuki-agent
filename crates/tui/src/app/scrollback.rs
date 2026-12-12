@@ -382,6 +382,7 @@ impl App {
             );
             if let Some((x, y)) = chat_widget.cursor_pos(chat_area) {
                 frame.set_cursor_position((x, y));
+                frame.insert_cursor = chat_widget.insert_cursor();
             }
         })?;
         if self.chat_widget.has_live_entries() {

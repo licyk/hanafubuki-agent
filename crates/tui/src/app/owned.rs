@@ -232,6 +232,10 @@ impl App {
             };
             if let Some((x, y)) = cursor.filter(|_| layout.hud.is_none() && !center_focused) {
                 frame.set_cursor_position((x, y));
+                frame.insert_cursor = !sidebar.owns_input()
+                    && !watch_only
+                    && !view.has_active_interaction()
+                    && chat_widget.insert_cursor();
             }
         })?;
         self.workspace.center_dock.toggle = center_toggle;

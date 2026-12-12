@@ -7,7 +7,6 @@ use super::draft::SavedDraft;
 use super::{ChatComposer, InputKind, InputResult, TextArea, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::app_event::AppEventSender;
 use crate::keymap::{self, Action};
-use crate::render::renderable::Renderable;
 use crate::user_message::UserMessage;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::borrow::Cow;
@@ -28,7 +27,7 @@ impl StartupDraft {
         }
     }
 
-    pub(crate) fn editor(&mut self, can_submit: bool) -> &dyn Renderable {
+    pub(crate) fn editor(&mut self, can_submit: bool) -> &ChatComposer {
         let hint = if self.waiting() {
             "esc cancel · ctrl+c quit".to_string()
         } else if can_submit && self.can_confirm() {
