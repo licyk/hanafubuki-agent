@@ -95,3 +95,55 @@ impl ChatComposer {
         current
     }
 }
+
+use super::{edit_history::EditHistory, ChatComposerHistory};
+use crate::agent_bridge::InputTarget;
+
+#[derive(Default)]
+pub(super) struct Sessions {
+    current: Option<InputTarget>,
+    parked: std::collections::HashMap<InputTarget, Parked>,
+}
+
+struct Parked {
+    draft: SavedDraft,
+    edits: EditHistory,
+    history: ChatComposerHistory,
+}
+
+impl ChatComposer {
+    // A newly created session owns the draft being edited on its welcome screen.
+    pub(crate) fn bind_input_target(&mut self, target: InputTarget) {
+        self.sessions.current = Some(target);
+    }
+
+    pub(crate) fn switch_input_target(&mut self, target: InputTarget) {
+        let Some(old) = self.sessions.current.replace(target.clone()) else {
+            return;
+        };
+        if old == target {
+            return;
+        }
+        self.flush_pending_paste();
+        self.cancel_history_search();
+        self.history.leave_session();
+        let parked = Parked {
+            draft: self.take_draft(TextArea::new()),
+            edits: std::mem::take(&mut self.edits),
+            history: std::mem::replace(&mut self.history, ChatComposerHistory::new()),
+        };
+        self.sessions.parked.insert(old, parked);
+        self.attachment_rows = Default::default();
+        self.active_popup = super::ActivePopup::None;
+        self.dismissed_command = None;
+        self.dismissed_mention_token = None;
+        self.textarea_state = Default::default();
+        if let Some(parked) = self.sessions.parked.remove(&target) {
+            self.history = parked.history;
+            self.edits = parked.edits;
+            self.edits.separate();
+            self.put_draft(parked.draft);
+        }
+        self.sync_popups();
+    }
+}

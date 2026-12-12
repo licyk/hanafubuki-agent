@@ -548,3 +548,67 @@ fn an_invalid_title_is_editable_after_the_server_refuses_it() {
     assert_eq!(h.app.chat_widget.composer_text(), draft);
     assert_eq!(h.title(id), original);
 }
+
+#[test]
+fn switching_sessions_parks_the_typed_draft_cursor_and_undo_in_the_right_session() {
+    use crate::agent_bridge::AgentReply;
+    let mut h = Harness::owned(vec![
+        assistant_events("First."),
+        assistant_events("Second."),
+    ]);
+    let one = h.exchange("One?", "First.");
+    h.type_and_submit("/new");
+    h.pump_until_no_session();
+    let two = h.exchange("Two?", "Second.");
+    h.type_draft("!printf two");
+    h.key(KeyCode::Left);
+    let resume = |h: &mut Harness, id| {
+        let opened = h.app.bridge.open(id).unwrap();
+        let update = h
+            .app
+            .bridge
+            .reply(AgentReply::SessionOpened(opened))
+            .unwrap();
+        h.app.show_update(update);
+    };
+    resume(&mut h, one);
+    assert!(h.app.chat_widget.composer_is_empty());
+    h.type_draft("first draft");
+    h.key_with(KeyCode::Char('r'), KeyModifiers::CONTROL);
+    resume(&mut h, two);
+    assert_eq!(h.app.chat_widget.composer_text(), "!printf two");
+    h.type_draft("X");
+    assert_eq!(h.app.chat_widget.composer_text(), "!printf twXo");
+    h.key(KeyCode::F(7));
+    assert_eq!(h.app.chat_widget.composer_text(), "!printf two");
+    resume(&mut h, one);
+    assert_eq!(h.app.chat_widget.composer_text(), "first draft");
+    assert_eq!(h.server.requests().len(), 2);
+}
+
+#[test]
+fn a_new_chat_in_the_queue_leaves_its_tail_editable_in_the_original_session() {
+    use hanafubuki_agent::test_support::HOLD;
+    let mut h = Harness::owned(vec![
+        [HOLD.as_bytes(), &assistant_events("First done.")].concat()
+    ]);
+    h.type_and_submit("Hold first.");
+    h.pump_until("first request", |h| !h.server.requests().is_empty());
+    let first = h.app.bridge.session_id().unwrap();
+    for text in ["/new ", "Only in the original"] {
+        h.type_draft(text);
+        h.key(KeyCode::Tab);
+    }
+    h.pump_until_screen_shows("Only in the original");
+    h.server.hold.notify_one();
+    h.pump_until_no_session();
+    assert!(h.app.chat_widget.composer_is_empty());
+    assert!(!h.app.chat_widget.has_pending_input());
+    h.type_and_submit(&format!("/resume {}", first.value()));
+    h.pump_until("return to the first session", |h| {
+        h.app.bridge.session_id() == Some(first)
+    });
+    assert_eq!(h.app.chat_widget.composer_text(), "Only in the original");
+    assert!(!h.app.chat_widget.has_pending_input());
+    assert_eq!(h.server.requests().len(), 1);
+}

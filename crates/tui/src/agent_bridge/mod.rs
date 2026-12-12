@@ -48,6 +48,7 @@ mod providers;
 mod recent_messages;
 mod recovery;
 mod remote_session;
+pub(crate) use remote_session::InputTarget;
 mod replay;
 pub(crate) mod resume;
 mod review;

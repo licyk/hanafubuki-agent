@@ -24,6 +24,25 @@ enum Delivery {
 }
 
 impl ChatWidget {
+    pub(crate) fn bind_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
+        self.bottom_pane.composer.bind_input_target(target);
+    }
+
+    pub(crate) fn switch_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
+        self.finish_async_questions();
+        let drafts: Vec<_> = self
+            .server_inputs
+            .drain(..)
+            .filter(|p| matches!(p.delivery, Delivery::Unsent | Delivery::Returned))
+            .map(|p| p.message)
+            .chain(self.input_queue.unsent())
+            .collect();
+        if !drafts.is_empty() {
+            self.bottom_pane.restore_draft(UserMessage::join(drafts));
+        }
+        self.bottom_pane.composer.switch_input_target(target);
+    }
+
     pub(super) fn queue_on_server(&mut self, message: UserMessage) {
         self.server_inputs.push(Pending {
             id: uuid::Uuid::new_v4().to_string(),

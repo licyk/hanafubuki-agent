@@ -365,6 +365,18 @@ impl InputQueue {
         true
     }
 
+    pub(super) fn unsent(&mut self) -> impl Iterator<Item = UserMessage> + '_ {
+        self.held
+            .drain(..)
+            .chain(
+                self.steers
+                    .drain(..)
+                    .filter(|s| s.state == SteerState::Waiting)
+                    .map(|s| s.message),
+            )
+            .chain(self.queued.drain(..))
+    }
+
     pub(super) fn reset(&mut self) {
         // Late receipts must not refer to a new conversation's first steer.
         *self = Self {

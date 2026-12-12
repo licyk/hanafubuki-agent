@@ -292,7 +292,12 @@ impl App {
                     reply,
                     crate::agent_bridge::AgentReply::RemoteConnected { .. }
                 );
+                let created = matches!(&reply, crate::agent_bridge::AgentReply::SessionCreated(..));
                 let update = self.bridge.reply(reply);
+                if created {
+                    self.chat_widget
+                        .bind_input_target(self.bridge.input_target());
+                }
                 if connected {
                     if self.resume_picker.take().is_some() {
                         self.leave_alt_screen(tui);
@@ -492,6 +497,8 @@ impl App {
         if let TurnUpdate::SessionOpened(opened) = &update {
             self.deferred_history_lines.clear();
             self.chat_widget.reset_mention_search();
+            self.chat_widget
+                .switch_input_target(self.bridge.input_target());
             self.transcript_cells.clear();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());
             let history = if self.older_transcript.is_some() {

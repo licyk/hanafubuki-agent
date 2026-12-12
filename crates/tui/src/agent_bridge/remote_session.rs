@@ -23,7 +23,19 @@ use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::AppEvent;
 use crate::commands::maintenance::ServerVersion;
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum InputTarget {
+    Session(AgentSessionId),
+    Welcome(Option<String>),
+}
+
 impl AgentBridge {
+    pub(crate) fn input_target(&self) -> InputTarget {
+        self.session_id
+            .map(InputTarget::Session)
+            .unwrap_or_else(|| InputTarget::Welcome(self.active_endpoint.clone()))
+    }
+
     /// Drives the peer `url` names, or this machine's Agent again for
     /// `local`; with no argument, says which Agent is being driven.
     pub(super) fn remote(&mut self, url: Option<String>) -> Option<TurnUpdate> {

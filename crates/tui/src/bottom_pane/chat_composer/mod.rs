@@ -100,6 +100,7 @@ const LARGE_PASTE_CHAR_THRESHOLD: usize = 1000;
 pub(crate) struct ChatComposer {
     prefix: Prefix,
     edits: edit_history::EditHistory,
+    sessions: draft::Sessions,
     command: Option<std::sync::Arc<crate::commands::Choice>>,
     pub(crate) has_pending_input: bool,
     pub(crate) queue_on_enter: std::cell::Cell<bool>,
@@ -194,6 +195,7 @@ impl ChatComposer {
         Self {
             prefix: Prefix::Normal,
             edits: Default::default(),
+            sessions: Default::default(),
             command: None,
             has_pending_input: false,
             queue_on_enter: Default::default(),

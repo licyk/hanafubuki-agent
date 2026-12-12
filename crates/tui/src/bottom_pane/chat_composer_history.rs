@@ -68,6 +68,11 @@ impl ChatComposerHistory {
         self.local_history.push(message);
     }
 
+    pub(super) fn leave_session(&mut self) {
+        self.reset_navigation();
+        self.stored = StoredHistory::Unread;
+    }
+
     /// Reset navigation tracking so the next Up key resumes from the latest entry.
     pub fn reset_navigation(&mut self) {
         self.history_cursor = None;
