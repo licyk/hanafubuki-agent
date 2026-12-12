@@ -80,6 +80,7 @@ pub use hanafubuki_agent_model_api::{
     ModelToolEncoding, ModelToolSpec, ModelUsage, ModelUserContent, ModelsDevCatalog, Sourced,
     MODELS_DEV_URL,
 };
+pub use hanafubuki_agent_session_types::trajectory;
 pub use hanafubuki_agent_skills::{SkillId, SkillScope};
 pub use hanafubuki_agent_tool_contracts::{
     ToolCatalogRevision as AgentToolCatalogRevision, ToolExecutionClass as AgentToolExecutionClass,

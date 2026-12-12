@@ -62,6 +62,7 @@ mod themes;
 pub use interface_state::{AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
 mod file_references;
 mod presentation;
+mod trajectory;
 pub use file_references::{AgentFileReference, AgentFileReferencePage, AgentItemFileReferences};
 pub use presentation::{AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview};
 mod project_group;
@@ -489,6 +490,7 @@ impl AgentApplicationService {
                     skills: prepared.skills.clone(),
                     mcp_application: mcp_application.clone(),
                     titles: AgentTitleApplication::new(core.clone(), config.clone()),
+                    trajectory: Arc::new(trajectory::Reader(core.clone())),
                     conversations: crate::conversation_reader::AgentConversationReader::new(
                         core.clone(),
                         config.clone(),

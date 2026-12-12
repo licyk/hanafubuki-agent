@@ -1,0 +1,173 @@
+//! Read-only session analysis. Pages contain labels and measurements. A
+//! selected row is read again under the same history boundary for its text.
+use crate::{
+    AgentHistoryItemId, AgentHistorySortDirection, AgentRevision, AgentSessionId,
+    AgentTranscriptPageRequest, AgentTurnId, AgentTurnPhase, AgentTurnTiming,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrajectoryPageRequest {
+    pub history: AgentTranscriptPageRequest,
+    pub search: Option<String>,
+}
+
+impl TrajectoryPageRequest {
+    pub fn latest(session_id: AgentSessionId, page_size: usize) -> Self {
+        Self {
+            history: AgentTranscriptPageRequest {
+                session_id,
+                page_size,
+                direction: AgentHistorySortDirection::Descending,
+                through_revision: None,
+                cursor: None,
+            },
+            search: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrajectoryKey {
+    pub source: AgentSessionId,
+    pub ordinal: u64,
+    pub position: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrajectoryDetailRequest {
+    pub page: TrajectoryPageRequest,
+    pub key: TrajectoryKey,
+    #[serde(default)]
+    pub section: DetailSection,
+    #[serde(default)]
+    pub offset: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DetailSection {
+    #[default]
+    Overview,
+    Input,
+    Output,
+    Changes,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrajectoryDetail {
+    pub key: TrajectoryKey,
+    pub text: String,
+    pub next_offset: Option<usize>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrajectoryPage {
+    pub through_revision: AgentRevision,
+    pub older_cursor: Option<String>,
+    pub newer_cursor: Option<String>,
+    pub recording: bool,
+    pub items_only: bool,
+    /// Always in reading order, even when the query reads backwards.
+    pub rows: Vec<TrajectoryRow>,
+    #[serde(default)]
+    pub matches: Vec<TrajectoryKey>,
+    pub live: Option<LiveTurn>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTurn {
+    pub turn: AgentTurnId,
+    pub step: u32,
+    pub phase: AgentTurnPhase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RowKind {
+    Turn,
+    User,
+    Steering,
+    Prompt,
+    Skill,
+    World,
+    Request,
+    Reasoning,
+    Assistant,
+    Tool,
+    Result,
+    Selection,
+    Permission,
+    Shell,
+    Wake,
+    Compaction,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RowStatus {
+    Completed,
+    Failed,
+    Cancelled,
+    Running,
+    Waiting,
+    Retrying,
+    Incomplete,
+    Interrupted,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrajectoryRow {
+    pub key: TrajectoryKey,
+    pub item_id: Option<AgentHistoryItemId>,
+    pub turn: Option<AgentTurnId>,
+    pub step: Option<u32>,
+    pub call_id: Option<String>,
+    pub kind: RowKind,
+    pub status: Option<RowStatus>,
+    pub label: String,
+    pub preview: String,
+    #[serde(default)]
+    pub timing: AgentTurnTiming,
+    pub started_ms: Option<u64>,
+    pub elapsed_ms: Option<u64>,
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+impl TrajectoryRow {
+    pub fn new(
+        key: TrajectoryKey,
+        turn: Option<AgentTurnId>,
+        kind: RowKind,
+        label: impl Into<String>,
+    ) -> Self {
+        Self {
+            key,
+            turn,
+            kind,
+            label: label.into(),
+            item_id: None,
+            step: None,
+            call_id: None,
+            status: None,
+            preview: String::new(),
+            timing: AgentTurnTiming::default(),
+            started_ms: None,
+            elapsed_ms: None,
+            truncated: false,
+        }
+    }
+}

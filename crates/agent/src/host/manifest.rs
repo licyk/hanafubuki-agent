@@ -54,6 +54,7 @@ pub(crate) struct AgentPluginInputs {
     pub(crate) titles: AgentTitleApplication,
     /// What a recap reads of a session.
     pub(crate) conversations: AgentConversationReader,
+    pub(crate) trajectory: Arc<dyn hanafubuki_agent_plugin_trajectory::TrajectoryReadPort>,
     /// The sessions' goals.
     pub(crate) goals: AgentGoalApplication,
     /// How the subagents are created and run.
@@ -208,6 +209,16 @@ macro_rules! builtin_rows {
                         $inputs.user_instructions_dir.clone(),
                     ),
                     |settings| settings.options_value("advisor"),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "trajectory",
+                    "Inspect requests, context usage, tools and compactions"
+                ),
+                AgentPluginRow::unconfigured(
+                    Capability,
+                    hanafubuki_agent_plugin_trajectory::trajectory_plugin($inputs.trajectory)
                 )
             ),
             $project!(

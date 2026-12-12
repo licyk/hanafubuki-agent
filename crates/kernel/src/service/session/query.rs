@@ -133,6 +133,30 @@ impl AgentService {
             .map_err(history_store_error)
     }
 
+    /// Read the presentation boundary and in-flight step without activating
+    /// another session or refreshing model capabilities.
+    pub fn trajectory_state(
+        &self,
+        id: AgentSessionId,
+    ) -> Result<(bool, Option<crate::trajectory::LiveTurn>), AgentError> {
+        let cell = self.session(id)?;
+        let record = cell.lock_after_persistence_blocking()?;
+        let live = record
+            .runtime
+            .turn
+            .as_ref()
+            .filter(|turn| !turn.phase.is_terminal())
+            .map(|turn| crate::trajectory::LiveTurn {
+                turn: turn.id,
+                step: turn.sampling_step,
+                phase: turn.phase,
+            });
+        Ok((
+            record.lineage.origin == Some(crate::AgentSessionOrigin::Side),
+            live,
+        ))
+    }
+
     pub fn read_transcript_page(
         &self,
         request: AgentTranscriptPageRequest,

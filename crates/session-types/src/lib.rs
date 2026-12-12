@@ -4,6 +4,7 @@ pub mod conversation;
 pub mod model;
 mod progress;
 mod selection;
+pub mod trajectory;
 pub use budget::{
     AgentBudgetError, AgentTurnBudgetLedger, AgentTurnBudgetPolicy,
     ABSOLUTE_MAX_IDLE_TIMEOUT_SECONDS, ABSOLUTE_MAX_IN_FLIGHT_TOOLS,

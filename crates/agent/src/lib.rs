@@ -109,6 +109,7 @@ pub use hanafubuki_agent_foundation::terminal_text::{
 /// is trusted.
 pub use hanafubuki_agent_hooks::{HookEventName, HookSource, HookTrust};
 pub use hanafubuki_agent_kernel::flattened_tool_call_name;
+pub use hanafubuki_agent_kernel::trajectory;
 pub use hanafubuki_agent_memory::{AgentMemoryContributionMode, AgentMemoryStatus};
 pub use hanafubuki_agent_packages::{
     ManifestFormat, MarketplaceAddRequest, MarketplaceSourceType, PackagePermissions,

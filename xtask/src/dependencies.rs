@@ -194,6 +194,10 @@ const LAYERS: &[(&str, &[&str])] = &[
         "hanafubuki-agent-plugin-hooks",
         &[CONTRACTS, FOUNDATION, HOOKS, PROCESS, TOOL_CONTRACTS],
     ),
+    (
+        "hanafubuki-agent-plugin-trajectory",
+        &[CONTRACTS, "hanafubuki-agent-session-types"],
+    ),
     // A client of a remote agent: the plugin API and the host-side worker
     // it runs its connection on, nothing of this repository's domains.
     (
@@ -249,6 +253,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "hanafubuki-agent-plugin-mcp",
             GUEST_HOST,
             "hanafubuki-agent-plugin-remote",
+            "hanafubuki-agent-plugin-trajectory",
             "hanafubuki-agent-plugin-web",
             "hanafubuki-agent-plugin-workspace-fs",
             "hanafubuki-agent-plugin-worktree",

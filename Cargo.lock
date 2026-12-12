@@ -2089,6 +2089,7 @@ dependencies = [
  "hanafubuki-agent-plugin-mcp",
  "hanafubuki-agent-plugin-packages",
  "hanafubuki-agent-plugin-remote",
+ "hanafubuki-agent-plugin-trajectory",
  "hanafubuki-agent-plugin-web",
  "hanafubuki-agent-plugin-workspace-fs",
  "hanafubuki-agent-plugin-worktree",
@@ -2596,6 +2597,16 @@ dependencies = [
  "log",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "hanafubuki-agent-plugin-trajectory"
+version = "0.21.5"
+dependencies = [
+ "hanafubuki-agent-contracts",
+ "hanafubuki-agent-session-types",
+ "kardia-core",
+ "serde_json",
 ]
 
 [[package]]

@@ -53,6 +53,24 @@ category = "ipc-request"
 reason = "The argument of `agent_read_transcript_page`."
 
 [[types]]
+path = "crates/session-types/src/trajectory/mod.rs"
+type = "TrajectoryPageRequest"
+category = "ipc-request"
+reason = "Identifies the visible history range or row requested by the trajectory viewer."
+
+[[types]]
+path = "crates/session-types/src/trajectory/mod.rs"
+type = "TrajectoryDetailRequest"
+category = "ipc-request"
+reason = "Identifies the visible history range or row requested by the trajectory viewer."
+
+[[types]]
+path = "crates/session-types/src/trajectory/mod.rs"
+type = "TrajectoryKey"
+category = "ipc-request"
+reason = "Identifies the visible history range or row requested by the trajectory viewer."
+
+[[types]]
 path = "crates/session-types/src/conversation.rs"
 type = "AgentTurnPageRequest"
 category = "ipc-request"

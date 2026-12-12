@@ -227,3 +227,71 @@ async fn a_panicking_feature_call_is_its_rows_fault() {
     assert_eq!(call(false).await.unwrap(), "served");
     finish(service, paths);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trajectory_is_read_only_and_follows_its_single_plugin_switch() {
+    use crate::trajectory::{
+        DetailSection, RowKind, TrajectoryDetailRequest, TrajectoryPageRequest,
+    };
+    let server = FakeServer::start(vec![(
+        assistant_events("Fixed the timeout."),
+        Duration::ZERO,
+    )])
+    .await;
+    let (service, paths, id) = service_with_a_turn("trajectory-switch", &server).await;
+    let before = service.snapshot(id).unwrap();
+    let mut request = TrajectoryPageRequest::latest(id, 100);
+    request.search = Some("FIXED THE".into());
+    let page = service.trajectory_page(request.clone()).await.unwrap();
+    let answer = page
+        .rows
+        .iter()
+        .find(|r| r.kind == RowKind::Assistant)
+        .unwrap();
+    assert_eq!(page.matches, [answer.key]);
+    assert_eq!(page.live, None);
+    request.history.through_revision = Some(page.through_revision);
+    let mut detail = TrajectoryDetailRequest {
+        page: request.clone(),
+        key: answer.key,
+        section: DetailSection::Output,
+        offset: 0,
+    };
+    assert_eq!(
+        service
+            .trajectory_detail(detail.clone())
+            .await
+            .unwrap()
+            .text,
+        "Fixed the timeout."
+    );
+    detail.key.source = AgentSessionId::new(888);
+    assert!(matches!(
+        service.trajectory_detail(detail).await,
+        Err(AgentError::InvalidInput(_))
+    ));
+    assert_eq!(before.revision, service.snapshot(id).unwrap().revision);
+    service
+        .set_plugin_enabled("trajectory".into(), false)
+        .await
+        .unwrap();
+    wait_until("disabled", || {
+        status(&service, "trajectory").state == AgentPluginState::Disabled
+    })
+    .await;
+    assert!(matches!(
+        service.trajectory_page(request.clone()).await,
+        Err(AgentError::FeatureUnavailable { .. })
+    ));
+    service
+        .set_plugin_enabled("trajectory".into(), true)
+        .await
+        .unwrap();
+    wait_until("restarted", || {
+        status(&service, "trajectory").state == AgentPluginState::Active
+    })
+    .await;
+    assert_eq!(service.trajectory_page(request).await.unwrap(), page);
+    assert_eq!(server.requests().len(), 1);
+    finish(service, paths);
+}

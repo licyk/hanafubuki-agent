@@ -1,0 +1,175 @@
+use hanafubuki_agent_contracts::BlockingService;
+use hanafubuki_agent_session_types::trajectory::{
+    DetailSection, LiveTurn, RowKind, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryKey,
+    TrajectoryPage, TrajectoryPageRequest, TrajectoryRow,
+};
+use hanafubuki_agent_session_types::{AgentError, AgentRevision};
+use kardia_core::{Context, Inject, PluginDef, Service};
+use std::sync::Arc;
+
+pub const TRAJECTORY_PLUGIN: &str = "trajectory";
+
+/// The host owns visibility and presentation. This port cannot change a
+/// session, invoke a model, read a path or access the provider's replay.
+pub trait TrajectoryReadPort: Send + Sync {
+    fn read(
+        &self,
+        request: &TrajectoryPageRequest,
+        selected: Option<TrajectoryKey>,
+    ) -> Result<Facts, AgentError>;
+}
+
+pub struct Facts {
+    pub revision: AgentRevision,
+    pub older: Option<String>,
+    pub newer: Option<String>,
+    pub live: Option<LiveTurn>,
+    pub items_only: bool,
+    pub entries: Vec<Fact>,
+}
+
+pub struct Fact {
+    pub row: TrajectoryRow,
+    pub input: String,
+    pub output: String,
+}
+
+pub fn trajectory_plugin(reader: Arc<dyn TrajectoryReadPort>) -> PluginDef {
+    PluginDef::new(move |ctx: Context, _| {
+        let reader = reader.clone();
+        async move {
+            let blocking = ctx.get::<BlockingService>()?.arc().clone();
+            ctx.provide_arc_as(
+                TRAJECTORY_PLUGIN,
+                Arc::new(TrajectoryService { reader, blocking }),
+            )?;
+            Ok(())
+        }
+    })
+    .name(TRAJECTORY_PLUGIN)
+    .provides([TRAJECTORY_PLUGIN])
+    .inject(Inject::new().with(BlockingService::NAME))
+}
+
+pub struct TrajectoryService {
+    reader: Arc<dyn TrajectoryReadPort>,
+    blocking: Arc<BlockingService>,
+}
+
+impl TrajectoryService {
+    pub async fn page(&self, request: TrajectoryPageRequest) -> Result<TrajectoryPage, AgentError> {
+        let reader = self.reader.clone();
+        self.blocking
+            .run("trajectory page", move || {
+                let facts = reader.read(&request, None)?;
+                Ok(project(facts, request.search.as_deref()))
+            })
+            .await
+            .map_err(|e| AgentError::Internal(e.to_string()))?
+    }
+
+    pub async fn detail(
+        &self,
+        request: TrajectoryDetailRequest,
+    ) -> Result<TrajectoryDetail, AgentError> {
+        let reader = self.reader.clone();
+        self.blocking
+            .run("trajectory detail", move || {
+                if request.page.history.through_revision.is_none() {
+                    return Err(AgentError::InvalidInput(
+                        "trajectory detail needs the page revision".into(),
+                    ));
+                }
+                let facts = reader.read(&request.page, Some(request.key))?;
+                let entry = facts
+                    .entries
+                    .into_iter()
+                    .find(|x| x.row.key == request.key)
+                    .ok_or_else(|| {
+                        AgentError::InvalidInput("the trajectory row is outside this page".into())
+                    })?;
+                let text = match request.section {
+                    DetailSection::Input => entry.input,
+                    DetailSection::Output => entry.output,
+                    DetailSection::Changes => String::new(),
+                    DetailSection::Overview => [entry.row.label, entry.input, entry.output]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n\n"),
+                };
+                // One text chunk fits the image transport's 3 MiB budget even
+                // when every byte needs JSON's six-byte control escape.
+                let remaining = text
+                    .get(request.offset..)
+                    .ok_or_else(|| AgentError::InvalidInput("invalid detail offset".into()))?;
+                let end = remaining.floor_char_boundary(3 * 1024 * 1024 / 6);
+                Ok(TrajectoryDetail {
+                    key: request.key,
+                    text: remaining[..end].to_owned(),
+                    next_offset: (end < remaining.len()).then_some(request.offset + end),
+                    truncated: entry.row.truncated,
+                })
+            })
+            .await
+            .map_err(|e| AgentError::Internal(e.to_string()))?
+    }
+}
+
+fn project(facts: Facts, search: Option<&str>) -> TrajectoryPage {
+    let needle = search
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase);
+    let mut matches = Vec::new();
+    let mut rows = Vec::with_capacity(facts.entries.len());
+    for Fact {
+        mut row,
+        input,
+        output,
+    } in facts.entries
+    {
+        if let Some(needle) = &needle {
+            if [&row.label, &input, &output]
+                .iter()
+                .any(|s| s.to_lowercase().contains(needle))
+            {
+                matches.push(row.key);
+            }
+        }
+        if row.preview.is_empty() {
+            let text = if input.is_empty() { &output } else { &input };
+            // A single terminal line. Full text is reserved for detail.
+            row.preview = text
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(120)
+                .collect();
+        }
+        if row.kind == RowKind::Result {
+            if let Some(call) = rows.iter_mut().rev().find(|call: &&mut TrajectoryRow| {
+                call.kind == RowKind::Tool
+                    && call.key.source == row.key.source
+                    && call.turn == row.turn
+                    && call.call_id == row.call_id
+                    && call.status.is_none()
+            }) {
+                call.status = row.status;
+                row.step = call.step;
+            }
+        }
+        rows.push(row);
+    }
+    TrajectoryPage {
+        through_revision: facts.revision,
+        older_cursor: facts.older,
+        newer_cursor: facts.newer,
+        live: facts.live,
+        recording: false,
+        items_only: facts.items_only,
+        rows,
+        matches,
+    }
+}
