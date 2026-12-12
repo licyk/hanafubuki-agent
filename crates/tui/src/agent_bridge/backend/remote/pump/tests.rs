@@ -432,3 +432,86 @@ fn disconnected_admission_keeps_the_original_draft_and_does_not_resend_on_reconn
         .unwrap();
     runtime.shutdown(Duration::from_secs(5)).unwrap();
 }
+
+#[test]
+fn a_lost_launch_write_reads_the_current_version_without_repeating_the_write() {
+    use crate::agent_bridge::AgentBridge;
+    use crate::interface::TuiResume;
+    use hanafubuki_agent_session_types::AgentSessionId;
+    use hanafubuki_agent_settings_types::{AgentResumeCwd, AgentTuiPreferences};
+
+    let runtime = hanafubuki_agent_runtime::ContainedRuntime::start("resume-version").unwrap();
+    let io = runtime.clone();
+    runtime
+        .block_on(async move {
+            let (remote, mut peer, _sink) = connected().await;
+            let (tx, _events) = std::sync::mpsc::channel();
+            let mut bridge = AgentBridge::with_backend(
+                io,
+                Some("second".into()),
+                None,
+                AppEventSender::new(tx),
+                remote,
+            );
+            bridge.launch_instructions = Some("prompt.md".into());
+            let entry = TuiResume::Session(AgentSessionId::new(7));
+            let mut preparing = tokio::spawn(bridge.prepare(Some(entry), |_, _| {}));
+            let prefs = AgentTuiPreferences {
+                resume_cwd: Some(AgentResumeCwd::Current),
+                ..Default::default()
+            };
+            let window = Uuid::new_v4();
+            let snapshot = |revision| {
+                json!({
+                    "id": 7, "generation": 1, "revision": revision, "nextEventSequence": 1,
+                    "providerId": "fixture", "providerProtocol": "responses", "model": "first",
+                    "mode": "default", "lifecycle": "available", "activeActivities": [],
+                    "recentActivities": [], "inputCapabilities": {"imageInput": true},
+                    "memoryContribution": {"mode": "disabled", "revision": 0},
+                    "contextWindow": {"windowNumber": 0, "firstWindowId": window,
+                        "windowId": window, "newContextRequested": false}
+                })
+            };
+            let mut writes = Vec::new();
+            loop {
+                let req = tokio::select! {
+                    req = peer.receive() => req,
+                    result = &mut preparing => panic!("unexpected startup result: {:?}", result.unwrap().err()),
+                };
+                let result = match req["method"].as_str().unwrap() {
+                    method::METHOD_INTERFACE_STATE => continue,
+                    method::METHOD_SESSION_RESUME => json!({
+                        "snapshot": snapshot(3), "events": [], "nextSequence": 1,
+                        "hasModel": true
+                    }),
+                    method::METHOD_FS_ROOTS => json!({"roots":["/peer"]}),
+                    method::METHOD_TUI_PREFERENCES => json!(prefs),
+                    method::METHOD_HISTORY_PRESENTED_PAGE | method::METHOD_HISTORY_TRANSCRIPT => {
+                        json!({"items":[], "olderCursor":null, "throughRevision":3})
+                    }
+                    method::METHOD_SESSION_INSTRUCTIONS => {
+                        writes.push(req["params"]["expected"]["revision"].clone());
+                        snapshot(4)
+                    }
+                    method::METHOD_SESSION_SET_MODEL => {
+                        writes.push(req["params"]["expected"]["revision"].clone());
+                        peer.fail(&req, "stale agent session revision");
+                        continue;
+                    }
+                    method::METHOD_SESSION_SNAPSHOT => {
+                        assert_eq!(req["params"]["sessionId"], 7);
+                        peer.answer(&req, snapshot(5));
+                        break;
+                    }
+                    other => panic!("unexpected method {other}"),
+                };
+                peer.answer(&req, result);
+            }
+            assert_eq!(writes, [3, 4]);
+            let error = preparing.await.unwrap().err().expect("launch stops");
+            assert!(error.contains("stale agent session revision"), "{error}");
+            assert!(error.contains("generation 1, revision 5"), "{error}");
+        })
+        .unwrap();
+    runtime.shutdown(Duration::from_secs(5)).unwrap();
+}

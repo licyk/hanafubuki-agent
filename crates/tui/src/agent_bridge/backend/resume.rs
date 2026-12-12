@@ -104,13 +104,7 @@ impl Remote {
                     serde_json::from_value::<AgentSessionRuntimeSnapshot>(value).ok()
                 });
             let runtime = match snapshot {
-                Some(mut snapshot) => {
-                    if snapshot.id.value() != peer {
-                        return Err("session/resume returned another session's snapshot".into());
-                    }
-                    self.map_snapshot(&mut snapshot);
-                    snapshot
-                }
+                Some(snapshot) => self.snapshot_for(peer, snapshot)?,
                 // A peer can take over the session without providing a usable
                 // snapshot. Read just the missing state without taking it twice.
                 None => self.read_snapshot(id).await?,

@@ -611,9 +611,8 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot> {
         let (service, peer) = (self.service.clone(), self.peer_of(session_id));
         Box::pin(async move {
-            let mut snapshot: AgentSessionRuntimeSnapshot = decode(service.snapshot(peer?).await?)?;
-            self.map_snapshot(&mut snapshot);
-            Ok(snapshot)
+            let peer = peer?;
+            self.snapshot_for(peer, decode(service.snapshot(peer).await?)?)
         })
     }
 

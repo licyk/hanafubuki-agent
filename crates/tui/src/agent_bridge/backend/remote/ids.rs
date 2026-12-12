@@ -46,6 +46,18 @@ impl Remote {
             .ok_or_else(|| format!("session {session_id} is not on the peer"))
     }
 
+    pub(in crate::agent_bridge::backend) fn snapshot_for(
+        &self,
+        peer: u64,
+        mut snapshot: hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot,
+    ) -> Result<hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot, String> {
+        if snapshot.id.value() != peer {
+            return Err("the server returned another session's snapshot".into());
+        }
+        self.map_snapshot(&mut snapshot);
+        Ok(snapshot)
+    }
+
     pub(in crate::agent_bridge::backend) fn map_snapshot(
         &self,
         snapshot: &mut hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot,
@@ -105,11 +117,9 @@ impl Remote {
         let service = self.service.clone();
         Box::pin(async move {
             let peer = peer.ok_or_else(|| format!("session {} is not on the peer", session.id))?;
-            let mut snapshot: hanafubuki_agent_session_types::AgentSessionRuntimeSnapshot =
-                serde_json::from_value(call(service, peer).await?)
-                    .map_err(|error| error.to_string())?;
-            self.map_snapshot(&mut snapshot);
-            Ok(snapshot)
+            let snapshot = serde_json::from_value(call(service, peer).await?)
+                .map_err(|error| error.to_string())?;
+            self.snapshot_for(peer, snapshot)
         })
     }
 }

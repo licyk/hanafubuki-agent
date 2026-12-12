@@ -139,7 +139,8 @@ impl AgentBridge {
         }
         let (mut opened, resumed) = session?;
         let resumed = if let Some((snapshot, workspace)) = resumed {
-            resume::apply_launch_options(
+            let id = snapshot.id;
+            if let Err(error) = resume::apply_launch_options(
                 backend,
                 &mut opened,
                 snapshot,
@@ -147,7 +148,19 @@ impl AgentBridge {
                 self.model.clone(),
                 self.pending_permissions.0,
             )
-            .await?;
+            .await
+            {
+                // Some launch writes may already have committed. Show the
+                // current version without replaying any write or the prompt.
+                let Ok(current) = backend.read_snapshot(id).await else {
+                    return Err(error);
+                };
+                return Err(format!(
+                    "{error}. The session is now at generation {}, revision {}. No prompt was sent.",
+                    current.generation.value(),
+                    current.revision.value()
+                ));
+            }
             Some(workspace)
         } else {
             None
