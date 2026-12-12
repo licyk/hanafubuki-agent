@@ -121,7 +121,7 @@ impl AgentBridge {
             AgentCommand::Resume(session_id) => {
                 let opened = self.resume_from_chat(session_id)?;
                 self.pending_title = None;
-                return Ok(self.reply(AgentReply::SessionOpened(opened)));
+                return Ok(self.reply(AgentReply::SessionOpened(Box::new(opened))));
             }
             AgentCommand::Compact => {
                 let session = self.current()?;

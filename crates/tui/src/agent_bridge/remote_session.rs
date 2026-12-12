@@ -204,7 +204,7 @@ impl AgentBridge {
             return None;
         }
         match self.open(session) {
-            Ok(opened) => self.reply(AgentReply::SessionOpened(opened)),
+            Ok(opened) => self.reply(AgentReply::SessionOpened(Box::new(opened))),
             Err(error) => Some(TurnUpdate::Error(error)),
         }
     }
@@ -290,12 +290,11 @@ impl AgentBridge {
         // The socket is connected, but only session/resume inside open gives
         // it ownership. SessionOpened then loads input receipts and status.
         match self.open(session_id) {
-            Ok(opened) => {
-                self.reply(AgentReply::SessionOpened(opened))
-                    .unwrap_or(TurnUpdate::Notice(format!(
-                        "driving {label}, in session {session_id}"
-                    )))
-            }
+            Ok(opened) => self
+                .reply(AgentReply::SessionOpened(Box::new(opened)))
+                .unwrap_or(TurnUpdate::Notice(format!(
+                    "driving {label}, in session {session_id}"
+                ))),
             Err(error) => {
                 self.session_id = None;
                 TurnUpdate::Error(format!(

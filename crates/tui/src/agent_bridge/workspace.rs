@@ -213,7 +213,7 @@ impl AgentBridge {
             Some(fork) => {
                 let opened = self
                     .open(fork)
-                    .map(|opened| self.reply(AgentReply::SessionOpened(opened)));
+                    .map(|opened| self.reply(AgentReply::SessionOpened(Box::new(opened))));
                 let shown = match opened {
                     Ok(Some(update)) => AgentReply::Update(Box::new(update)),
                     Ok(None) => return None,
@@ -228,9 +228,9 @@ impl AgentBridge {
                 let model = self.model.clone();
                 let backend = self.backend.clone();
                 self.spawn(async move {
-                    Ok(Some(AgentReply::SessionOpened(
+                    Ok(Some(AgentReply::SessionOpened(Box::new(
                         no_session(backend.as_ref(), model).await,
-                    )))
+                    ))))
                 });
             }
         }

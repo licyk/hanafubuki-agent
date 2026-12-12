@@ -335,7 +335,10 @@ impl App {
                 return;
             }
         };
-        if let Some(update) = self.bridge.reply(AgentReply::SessionOpened(edited.opened)) {
+        if let Some(update) = self
+            .bridge
+            .reply(AgentReply::SessionOpened(Box::new(edited.opened)))
+        {
             self.show_update(update);
         }
         self.chat_widget.set_composer_message(edited.prompt);

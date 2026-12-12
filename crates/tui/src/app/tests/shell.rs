@@ -215,7 +215,9 @@ fn reopening_an_independent_command_reuses_the_live_row_and_waits_to_send() {
     let update = h
         .app
         .bridge
-        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(Box::new(
+            opened,
+        )))
         .unwrap();
     h.app.show_update(update);
     h.pump_until_screen_shows("Running echo gated");
@@ -255,7 +257,9 @@ fn two_identical_insertions_survive_reopening_and_finish_separately() {
     let update = h
         .app
         .bridge
-        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(Box::new(
+            opened,
+        )))
         .unwrap();
     h.app.show_update(update);
     release_commands(&h);
@@ -268,7 +272,9 @@ fn two_identical_insertions_survive_reopening_and_finish_separately() {
     let update = h
         .app
         .bridge
-        .reply(crate::agent_bridge::AgentReply::SessionOpened(opened))
+        .reply(crate::agent_bridge::AgentReply::SessionOpened(Box::new(
+            opened,
+        )))
         .unwrap();
     h.app.show_update(update);
     h.pump_until("both committed results after reconnect", |h| {

@@ -564,7 +564,7 @@ fn slash_completion_then_queue_is_distinct_from_submitting_an_argument() {
     c.set_text_content("/stat".into());
     assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
     assert_eq!(c.textarea.text(), "/status ");
-    assert_eq!(c.textarea.text_element_ranges().collect::<Vec<_>>(), [0..7]);
+    assert!(c.textarea.text_element_ranges().eq(std::iter::once(0..7)));
     assert!(matches!(press(&mut c,KeyCode::Tab), InputResult::Queued(m) if m.text == "/status"));
     c.set_text_content("/raw o".into());
     assert!(c.popup_active());

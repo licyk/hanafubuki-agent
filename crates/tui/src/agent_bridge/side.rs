@@ -261,7 +261,8 @@ impl AgentBridge {
     pub(crate) fn show_child(&mut self, child: OpenedChild) -> Vec<TurnUpdate> {
         let session_id = child.session.target.session_id();
         let mut updates = Vec::new();
-        if let Some(update) = self.reply(super::AgentReply::SessionOpened(child.session)) {
+        if let Some(update) = self.reply(super::AgentReply::SessionOpened(Box::new(child.session)))
+        {
             updates.push(update);
         }
         if let Some(session_id) = session_id {

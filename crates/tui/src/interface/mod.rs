@@ -293,7 +293,10 @@ fn run_app(
     );
     app.maintenance.local_cli_version = options.local_cli_version;
     app.apply_mapped_preferences(preferences);
-    if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
+    if let Some(update) = app
+        .bridge
+        .reply(AgentReply::SessionOpened(Box::new(opened)))
+    {
         app.show_update(update);
     }
     if let Some(notice) = options.update_notice {

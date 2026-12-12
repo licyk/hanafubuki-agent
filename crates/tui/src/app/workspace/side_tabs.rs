@@ -223,7 +223,7 @@ impl App {
         match read {
             Ok(SidebarSession::Saved(session, title)) => {
                 self.install_second(tui, parent, id, TabKind::Saved, title);
-                if let Some(update) = self.bridge.reply(AgentReply::SessionOpened(*session)) {
+                if let Some(update) = self.bridge.reply(AgentReply::SessionOpened(session)) {
                     self.show_update(update);
                 }
             }

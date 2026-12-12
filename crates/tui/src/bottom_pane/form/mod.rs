@@ -36,7 +36,7 @@ pub(crate) struct FormItem {
 
 enum Kind {
     Text {
-        field: TextField,
+        field: Box<TextField>,
         placeholder: String,
     },
     Choice {
@@ -53,7 +53,7 @@ impl FormItem {
             id,
             label,
             Kind::Text {
-                field: TextField::new(value, false),
+                field: Box::new(TextField::new(value, false)),
                 placeholder: String::new(),
             },
         )

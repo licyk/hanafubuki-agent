@@ -567,7 +567,7 @@ fn switching_sessions_parks_the_typed_draft_cursor_and_undo_in_the_right_session
         let update = h
             .app
             .bridge
-            .reply(AgentReply::SessionOpened(opened))
+            .reply(AgentReply::SessionOpened(Box::new(opened)))
             .unwrap();
         h.app.show_update(update);
     };

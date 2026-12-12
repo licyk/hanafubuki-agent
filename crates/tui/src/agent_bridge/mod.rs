@@ -324,7 +324,7 @@ pub(crate) enum AgentReply {
     },
     Failed(String),
     /// The session the interface now shows: one reopened, or none yet.
-    SessionOpened(OpenedSession),
+    SessionOpened(Box<OpenedSession>),
     SessionLeft(AgentSessionId, Box<(OpenedSession, SessionReply)>),
     /// The session the first message (or a command) asked for exists.
     SessionCreated(AgentSessionId, Result<(), String>),
@@ -637,7 +637,7 @@ impl AgentBridge {
             }
             // A message waiting for the session started no turn.
             AgentReply::SessionNotCreated(message) => self.creation_failed(message),
-            AgentReply::SessionOpened(opened) => Some(self.install_session(opened)),
+            AgentReply::SessionOpened(opened) => Some(self.install_session(*opened)),
             AgentReply::SessionLeft(id, left) => {
                 if self.session_id != Some(id) {
                     return None;

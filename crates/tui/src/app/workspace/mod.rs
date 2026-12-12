@@ -466,7 +466,10 @@ impl App {
         if side.saved {
             self.request_sidebar_sessions();
         }
-        if let Some(update) = self.bridge.reply(AgentReply::SessionOpened(side.session)) {
+        if let Some(update) = self
+            .bridge
+            .reply(AgentReply::SessionOpened(Box::new(side.session)))
+        {
             self.show_update(update);
         }
         if let Some(message) = message {

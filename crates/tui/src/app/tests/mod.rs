@@ -231,7 +231,10 @@ impl Harness {
             app.enter_owned_screen(&mut tui).unwrap();
         }
         let opened = app.bridge.no_session().unwrap();
-        if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
+        if let Some(update) = app
+            .bridge
+            .reply(AgentReply::SessionOpened(Box::new(opened)))
+        {
             app.show_update(update);
         }
         Self {
