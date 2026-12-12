@@ -375,13 +375,7 @@ impl AgentApplicationService {
         // Loaded before the plugin host derives its rows from them.
         config.settings()?;
         let executions = AgentExecutionService::new(executor.clone());
-        let preparation::Prepared {
-            primary_root,
-            files,
-            skills,
-            network,
-            proxy,
-        } = preparation::prepare(
+        let prepared = preparation::prepare(
             &host,
             skill_roots,
             &executions,
@@ -406,7 +400,7 @@ impl AgentApplicationService {
         // A step below that fails stops what the steps before it started.
         let unbuilt = StopWorkersUnlessBuilt::new([memory_workers.clone(), workers.clone()]);
         let mcp_application = AgentMcpApplication::open(
-            &proxy,
+            &prepared.proxy,
             &executor,
             workers.clone(),
             mcp_event_sink,
@@ -420,10 +414,10 @@ impl AgentApplicationService {
             safe_mode: instance.options.safe_mode,
             executor: &executor,
             config: &config,
-            skills: &skills,
+            skills: &prepared.skills,
             mcp: &mcp_application,
             workspace: &workspace,
-            files: &files,
+            files: &prepared.files,
             workers: &workers,
             blocking: &blocking,
         })?;
@@ -442,7 +436,7 @@ impl AgentApplicationService {
             kernel_faults.clone(),
             model_metadata,
         );
-        core.set_model_proxy(proxy);
+        core.set_model_proxy(prepared.proxy);
         guest_actions.fill(core.clone());
         let discovery = ModelDiscovery::start(discovery, core.clone(), config.clone(), &workers)?;
         let memory = AgentMemoryApplication::new(
@@ -455,7 +449,7 @@ impl AgentApplicationService {
         let host_instructions = crate::configured_instructions::host_instructions(
             &config,
             &host.instructions,
-            &primary_root,
+            &prepared.primary_root,
         );
         let (base_instructions, base_instructions_configured) =
             crate::configured_instructions::base(&host_instructions);
@@ -474,25 +468,25 @@ impl AgentApplicationService {
         let roles = Arc::new(crate::roles::AgentRoles::load(
             &config,
             packages.loaded().roles(),
-            primary_root,
+            prepared.primary_root,
         ));
         let plugin_host = Arc::new(AgentHost::new(
             registries,
             blocking.clone(),
             config.clone(),
-            network.clone(),
+            prepared.network.clone(),
             plugin_event_sink.clone(),
             agent_plugin_manifest(
                 AgentPluginInputs {
                     user_instructions_dir: storage_paths.root.clone(),
                     application: host.instructions.application.clone(),
                     workspace: workspace.clone(),
-                    files: files.clone(),
+                    files: prepared.files.clone(),
                     executions: executions.clone(),
                     executor: executor.clone(),
                     mcp: mcp.clone(),
                     memory: memory.clone(),
-                    skills: skills.clone(),
+                    skills: prepared.skills.clone(),
                     mcp_application: mcp_application.clone(),
                     titles: AgentTitleApplication::new(core.clone(), config.clone()),
                     conversations: crate::conversation_reader::AgentConversationReader::new(
@@ -538,7 +532,7 @@ impl AgentApplicationService {
             inputs: Default::default(),
             git_queries: hanafubuki_agent_worktree::GitQueries::new(executor),
             executions,
-            skills,
+            skills: prepared.skills,
             memory,
             accepting,
             workers,
@@ -547,7 +541,7 @@ impl AgentApplicationService {
             mcp_application,
             blocking,
             provider_configuration_gate: Arc::new(tokio::sync::Mutex::new(())),
-            network,
+            network: prepared.network,
             workspace,
             steering_context: host.steering_context,
             base_instructions,
@@ -556,7 +550,7 @@ impl AgentApplicationService {
             packages,
             plugin_events: plugin_event_sink,
             roles,
-            files,
+            files: prepared.files,
             kernel_faults,
             discovery,
             wakes,

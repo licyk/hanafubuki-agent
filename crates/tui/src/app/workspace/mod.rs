@@ -283,31 +283,6 @@ impl Workspace {
         self.handling.is_some()
     }
 
-    pub(super) fn apply_display_preferences(
-        &mut self,
-        preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,
-    ) {
-        for parked in self
-            .second
-            .iter_mut()
-            .chain(&mut self.hidden)
-            .map(|s| &mut s.parked)
-            .chain(self.child.iter_mut().map(|s| &mut s.parked))
-        {
-            let mut updated = parked.chat_widget.preferences().clone();
-            if updated.group_tool_calls != preferences.group_tool_calls {
-                parked
-                    .tail
-                    .regroup(&mut parked.transcript_cells, preferences.group_tool_calls);
-            }
-            updated.agents_grouping = preferences.agents_grouping;
-            updated.composer_stars = preferences.composer_stars;
-            updated.group_tool_calls = preferences.group_tool_calls;
-            updated.collapse_turn_details = preferences.collapse_turn_details;
-            parked.chat_widget.set_preferences(updated);
-        }
-    }
-
     pub(super) fn parked_mut(&mut self) -> Option<&mut Parked> {
         self.second.as_mut().map(|second| &mut second.parked)
     }

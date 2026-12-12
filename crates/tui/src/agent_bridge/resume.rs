@@ -168,16 +168,42 @@ impl ResumeWorkspace {
 }
 
 impl AgentBridge {
-    pub(crate) fn read_resume(
-        &self,
-        id: AgentSessionId,
-        mode: Option<AgentResumeCwd>,
-    ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot, ResumeWorkspace), String> {
+    pub(super) fn resume_from_chat(&self, id: AgentSessionId) -> Result<OpenedSession, String> {
         let backend = self.backend.clone();
         let page_size = self.page_size;
+        let session = self.session_id;
+        let launch = if session.is_none() {
+            self.workspace_roots_override()
+        } else {
+            None
+        };
         block_on_backend(&self.io, move || async move {
-            read(backend.as_ref(), id, page_size, std::future::ready(mode)).await
+            let roots = async {
+                match launch {
+                    Some(roots) => Ok(roots),
+                    None => backend.workspace_roots(session).await,
+                }
+            };
+            let (preferences, launch) = tokio::try_join!(backend.tui_preferences(), roots)?;
+            let mode = preferences.resume_cwd.unwrap_or(AgentResumeCwd::Current);
+            let (mut opened, _, workspace) = read(
+                backend.as_ref(),
+                id,
+                page_size,
+                std::future::ready(Some(mode)),
+            )
+            .await?;
+            let chosen = workspace.select(backend.as_ref(), launch, mode).await?;
+            opened.directory = chosen.first().map(|p| p.display().to_string());
+            Ok(opened)
         })
+    }
+
+    pub(super) fn workspace_roots_override(&self) -> Option<Vec<PathBuf>> {
+        if let Some(cwd) = &self.pending_remote_workspace {
+            return Some(vec![cwd.clone()]);
+        }
+        (!self.launch_roots.is_empty()).then(|| self.launch_roots.clone())
     }
 
     pub(crate) fn choose_workspace(

@@ -14,7 +14,6 @@ use hanafubuki_agent_session_types::{
     AgentSessionPage, AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest,
     AgentTranscriptPageRequest,
 };
-use hanafubuki_agent_settings_types::AgentResumeCwd;
 
 use super::{
     setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem, TurnUpdate,
@@ -132,14 +131,7 @@ impl AgentBridge {
                 })
             }
             AgentCommand::Resume(session_id) => {
-                let mode = self
-                    .tui_preferences()
-                    .resume_cwd
-                    .unwrap_or(AgentResumeCwd::Current);
-                let roots = self.workspace_roots();
-                let (mut opened, _, workspace) = self.read_resume(session_id, Some(mode))?;
-                let chosen = self.choose_workspace(workspace, roots, mode)?;
-                opened.directory = chosen.first().map(|p| p.display().to_string());
+                let opened = self.resume_from_chat(session_id)?;
                 self.pending_title = None;
                 return Ok(self.reply(AgentReply::SessionOpened(opened)));
             }
@@ -327,11 +319,8 @@ impl AgentBridge {
     /// against.
     pub(crate) fn workspace_roots(&self) -> Vec<PathBuf> {
         if self.session_id.is_none() {
-            if let Some(cwd) = &self.pending_remote_workspace {
-                return vec![cwd.clone()];
-            }
-            if !self.launch_roots.is_empty() {
-                return self.launch_roots.clone();
+            if let Some(roots) = self.workspace_roots_override() {
+                return roots;
             }
         }
         // The roots of the Agent being driven: a peer's are asked of it, so
