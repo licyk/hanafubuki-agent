@@ -38,7 +38,7 @@ impl App {
         args: String,
         selection: Option<String>,
     ) {
-        if !choice.is_current() {
+        if !choice.is_current() || !self.chat_widget.command_available(&choice.name) {
             return;
         }
         let context = UiContext {

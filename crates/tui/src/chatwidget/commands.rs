@@ -88,13 +88,31 @@ impl ChatWidget {
         self.bottom_pane.extension_view(name, view);
     }
 
+    pub(crate) fn command_available(&mut self, name: &str) -> bool {
+        if self.bottom_pane.command_allowed(name) {
+            return true;
+        }
+        let message = self
+            .bottom_pane
+            .composer
+            .access
+            .notice()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("'/{name}' is unavailable here."));
+        self.add_error_message(message);
+        false
+    }
+
     pub(crate) fn dispatch_choice(
         &mut self,
         choice: std::sync::Arc<commands::Choice>,
         args: crate::user_message::UserMessage,
     ) {
-        if !choice.is_current() || !self.bottom_pane.command_allowed(&choice.name) {
+        if !choice.is_current() {
             self.add_error_message(format!("'/{}' is no longer available here.", choice.name));
+            return;
+        }
+        if !self.command_available(&choice.name) {
             return;
         }
         let name = choice.name.clone();
@@ -119,13 +137,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn dispatch_command(&mut self, command: &'static CommandSpec, args: String) {
-        if !self.bottom_pane.composer.access.allows(command.name) {
-            if let Some(why) = self.bottom_pane.composer.access.notice() {
-                self.add_error_message(why.into());
-            }
-            return;
-        }
-        if self.refuses_during_task(command, &args) {
+        if !self.command_available(command.name) || self.refuses_during_task(command, &args) {
             return;
         }
         self.dispatch_available(command, args);

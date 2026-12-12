@@ -6,6 +6,7 @@
 //! handed on themselves. An ordinary chord's first key expires after a
 //! second; the leader waits until the next key.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
@@ -26,6 +27,7 @@ struct Pending {
     first: KeyStroke,
     at: Instant,
     leader: bool,
+    extensions: Vec<(KeyStroke, Arc<crate::commands::Choice>)>,
 }
 
 /// What became of a key.
@@ -37,7 +39,7 @@ pub(crate) enum ChordStep {
     Wait,
     /// The chord's token, to hand on in place of the keys.
     Complete(KeyEvent),
-    Extension(String),
+    Extension(Arc<crate::commands::Choice>),
     /// The second key completed no chord; both are dropped.
     Cancelled,
 }
@@ -52,6 +54,17 @@ impl ChordState {
         now: Instant,
     ) -> ChordStep {
         self.feed_scope(keymap, event, contexts, &[], now, false)
+    }
+
+    pub(crate) fn feed_editor(
+        &mut self,
+        keymap: &Keymap,
+        event: &KeyEvent,
+        contexts: &[Context],
+        vim: &[Context],
+        now: Instant,
+    ) -> ChordStep {
+        self.feed_scope(keymap, event, contexts, vim, now, false)
     }
 
     pub(crate) fn feed_question(
@@ -103,13 +116,7 @@ impl ChordState {
                         )
                 })
         };
-        let extensions = || {
-            keymap.extensions.iter().filter(|(name, _)| {
-                !question
-                    && contexts.contains(&Context::Composer)
-                    && crate::commands::directory::lookup(name).is_some()
-            })
-        };
+        let composer = !question && contexts.contains(&Context::Composer);
         if let Some(pending) = self.pending.take() {
             let expired = !pending.leader && now.duration_since(pending.at) > CHORD_TIMEOUT;
             if !expired {
@@ -120,8 +127,18 @@ impl ChordState {
                 if event.code == KeyCode::Esc {
                     return ChordStep::Cancelled;
                 }
-                if let Some((name,_)) = extensions().find(|(_, key)| matches!(key,Expanded::Chord(first,second) if *first == pending.first && second.matches(event))) {
-                    return ChordStep::Extension(name.clone());
+                if composer {
+                    if let Some((_, choice)) = pending
+                        .extensions
+                        .into_iter()
+                        .find(|(second, _)| second.matches(event))
+                    {
+                        return if choice.is_current() {
+                            ChordStep::Extension(choice)
+                        } else {
+                            ChordStep::Cancelled
+                        };
+                    }
                 }
                 return chords()
                     .find(|chord| chord.first == pending.first && chord.second.matches(event))
@@ -136,14 +153,25 @@ impl ChordState {
         let Some(first) = KeyStroke::of(event) else {
             return ChordStep::Pass;
         };
-        if let Some((name, _)) = extensions().find(|(_, binding)| *binding == Expanded::Key(first))
-        {
-            return ChordStep::Extension(name.clone());
+        let mut extensions = Vec::new();
+        if composer {
+            for (name, binding) in &keymap.extensions {
+                match *binding {
+                    Expanded::Key(key) if key == first => {
+                        if let Some(choice) = crate::commands::directory::lookup(name) {
+                            return ChordStep::Extension(choice);
+                        }
+                    }
+                    Expanded::Chord(prefix, second) if prefix == first => {
+                        if let Some(choice) = crate::commands::directory::lookup(name) {
+                            extensions.push((second, choice));
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
-        if !chords().any(|chord| chord.first == first)
-            && !extensions()
-                .any(|(_, key)| matches!(key,Expanded::Chord(prefix,_) if *prefix == first))
-        {
+        if extensions.is_empty() && !chords().any(|chord| chord.first == first) {
             return ChordStep::Pass;
         }
         let leader = keymap
@@ -153,6 +181,7 @@ impl ChordState {
             first,
             at: now,
             leader,
+            extensions,
         });
         ChordStep::Wait
     }

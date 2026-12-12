@@ -149,7 +149,6 @@ impl App {
             };
         }
 
-        let mut modal;
         let contexts: &[Context] = if self.overlay.is_some() {
             &PAGER
         } else if self.workspace.sidebar.owns_input() {
@@ -160,10 +159,6 @@ impl App {
             }
         } else if self.chat_widget.captures_keys() {
             &[]
-        } else if !self.chat_widget.vim_contexts().is_empty() {
-            modal = MAIN.to_vec();
-            modal.extend_from_slice(self.chat_widget.vim_contexts());
-            &modal
         } else {
             &MAIN
         };
@@ -205,11 +200,17 @@ impl App {
     /// `key` through the chords read in `contexts`: the key, a completed
     /// chord's token, or `None` while a chord waits or was dropped.
     fn feed_chord(&mut self, key: KeyEvent, contexts: &[Context], at: Instant) -> Option<KeyEvent> {
-        match self.chords.feed(&keymap::current(), &key, contexts, at) {
-            ChordStep::Extension(name) => {
-                if let Some(choice) = crate::commands::directory::lookup(&name) {
-                    self.run_extension(choice, String::new());
-                }
+        let map = keymap::current();
+        let step = if contexts.contains(&Context::Editor) {
+            self.chords
+                .feed_editor(&map, &key, contexts, self.chat_widget.vim_contexts(), at)
+        } else {
+            self.chords.feed(&map, &key, contexts, at)
+        };
+        match step {
+            ChordStep::Extension(choice) => {
+                self.chat_widget
+                    .dispatch_choice(choice, crate::user_message::UserMessage::from_text(""));
                 None
             }
             ChordStep::Pass => Some(key),

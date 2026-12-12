@@ -300,3 +300,59 @@ fn queued_server_command_never_runs_a_replacement_with_the_same_name() {
         .any(|e| matches!(e, session::Sent::Cell(cell) if cell.contains("no longer available"))));
     directory::reset_peer(true);
 }
+
+#[test]
+fn an_extension_chord_cannot_trigger_a_replacement_registration() {
+    use crate::keymap::{ChordState, ChordStep, Context, Keymap};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::collections::BTreeMap;
+
+    let catalog = |revision| ActionCatalog {
+        revision,
+        actions: vec![ActionDescriptor {
+            id: ActionId {
+                owner: "test".into(),
+                local_id: "guide".into(),
+            },
+            title: "Guide".into(),
+            input: Default::default(),
+            placements: vec![ActionPlacement::Slash],
+            status_pages: vec![],
+            status_field: None,
+        }],
+    };
+    directory::replace_peer(catalog(1));
+    let (map, warnings) = Keymap::resolve(&BTreeMap::from([(
+        "composer".into(),
+        BTreeMap::from([("test:guide".into(), vec!["ctrl-q g".into()])]),
+    )]));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let mut chords = ChordState::default();
+    let mut press = |key, modifiers| {
+        chords.feed(
+            &map,
+            &KeyEvent::new(KeyCode::Char(key), modifiers),
+            &[Context::Composer],
+            Instant::now(),
+        )
+    };
+    assert_eq!(press('q', KeyModifiers::CONTROL), ChordStep::Wait);
+    directory::replace_peer(catalog(2));
+    assert_eq!(press('g', KeyModifiers::NONE), ChordStep::Cancelled);
+    assert_eq!(press('q', KeyModifiers::CONTROL), ChordStep::Wait);
+    assert!(matches!(
+        press('g', KeyModifiers::NONE),
+        ChordStep::Extension(_)
+    ));
+    directory::reset_peer(true);
+}
+
+#[test]
+fn a_shortcut_or_plugin_cannot_dispatch_an_out_of_scope_builtin() {
+    let (mut chat, events) = session::chat(true);
+    chat.allow_side_commands(false);
+    chat.dispatch_command(find("new").unwrap(), String::new());
+    assert!(
+        matches!(session::sent(&events).as_slice(), [session::Sent::Cell(cell)] if cell.contains("unavailable"))
+    );
+}
