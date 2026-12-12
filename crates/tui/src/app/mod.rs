@@ -27,7 +27,6 @@ mod message_consolidation;
 mod mouse;
 mod overlay;
 mod owned;
-mod paste_image;
 mod preferences;
 mod requests;
 mod resize_reflow;
@@ -122,7 +121,7 @@ pub(crate) struct App {
     /// Where Ctrl+G's editor is read from.
     editor: EditorVariables,
     /// Ctrl+V's clipboard read and the run's clipboard images.
-    image_paste: paste_image::ImagePaste,
+    image_paste: crate::clipboard::reading::Reader,
 }
 
 impl App {
@@ -408,7 +407,11 @@ impl App {
             }
             AppEvent::ExternalEditor => self.edit_in_external_editor(tui),
             AppEvent::Maintenance(event) => return self.handle_maintenance(tui, event),
-            AppEvent::PasteImage => self.paste_image(paste_image::PasteTrigger::Key),
+            AppEvent::ReadPaste(job) => self.bridge.read_paste(self.image_paste.clone(), job),
+            AppEvent::PasteReady(slot, read) => {
+                slot.finish(*read);
+                self.chat_widget.finish_paste();
+            }
             AppEvent::OpenResumePicker => self.open_resume_picker(tui, false),
             AppEvent::ResumePickerReply(token, reply) => {
                 if let Some(picker) = self.resume_picker.as_mut() {

@@ -71,7 +71,7 @@ impl App {
             None => {
                 self.transcript_view.clear_activity_focus();
                 if text.is_empty() {
-                    return self.paste_image(super::paste_image::PasteTrigger::EmptyPaste);
+                    return self.chat_widget.paste_clipboard(true);
                 }
                 self.chat_widget.handle_paste(text);
                 return;
@@ -175,6 +175,14 @@ impl App {
                 self.schedule_frame(Instant::now());
                 return true;
             }
+        }
+        if self.overlay.is_none()
+            && !self.workspace.sidebar.owns_input()
+            && self.chat_widget.paste_pending()
+            && key.code == ratatui::crossterm::event::KeyCode::Esc
+            && self.chat_widget.cancel_paste()
+        {
+            return true;
         }
         if contexts.is_empty() {
             self.chat_widget.handle_key_event_at(key, at);

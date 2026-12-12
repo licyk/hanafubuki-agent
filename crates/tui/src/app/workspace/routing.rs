@@ -85,9 +85,7 @@ impl App {
                 {
                     return match *inner {
                         AppEvent::Workspace(event) => Route::Workspace(event),
-                        AppEvent::ExternalEditor | AppEvent::PasteImage | AppEvent::Exit => {
-                            Route::Dropped
-                        }
+                        AppEvent::ExternalEditor | AppEvent::Exit => Route::Dropped,
                         event => Route::Hidden(index, event),
                     };
                 } else {
@@ -161,6 +159,8 @@ impl App {
             | AppEvent::Command(_)
             | AppEvent::StartFileSearch(_)
             | AppEvent::FileSearchResult { .. }
+            | AppEvent::ReadPaste(_)
+            | AppEvent::PasteReady(..)
             | AppEvent::ReadRecentMessages
             | AppEvent::RecentMessagesRead(_)
                 if owner.is_none() || focus.is_some_and(|focus| Some(focus) != owner) =>
@@ -171,9 +171,8 @@ impl App {
                     Route::Parked(event)
                 }
             }
-            // The editor edits, and an image goes into, the focused
-            // composer's draft.
-            AppEvent::ExternalEditor | AppEvent::PasteImage
+            // Only the focused conversation can take over the terminal.
+            AppEvent::ExternalEditor
                 if owner.is_none() || focus.is_some_and(|focus| Some(focus) != owner) =>
             {
                 Route::Dropped

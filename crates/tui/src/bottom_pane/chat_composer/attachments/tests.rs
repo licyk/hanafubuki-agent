@@ -34,7 +34,17 @@ fn ctrl(c: char) -> KeyEvent {
 fn asked(events: &Receiver<AppEvent>) -> bool {
     events
         .try_iter()
-        .any(|event| matches!(event, AppEvent::PasteImage))
+        .any(|event| matches!(event, AppEvent::ReadPaste(_)))
+}
+
+fn resolve_paths(composer: &mut ChatComposer, events: &Receiver<AppEvent>) {
+    let reader = crate::clipboard::reading::Reader::default();
+    while let Ok(event) = events.try_recv() {
+        if let AppEvent::ReadPaste(job) = event {
+            job.slot.finish(reader.run(job.source));
+        }
+    }
+    composer.finish_paste();
 }
 
 fn errors(events: &Receiver<AppEvent>) -> Vec<String> {
@@ -207,6 +217,7 @@ fn a_pasted_image_path_attaches_the_file_in_each_form() {
         let (mut composer, events) = new_composer();
         composer.set_text_content("see ".to_string());
         composer.handle_paste(form.clone());
+        resolve_paths(&mut composer, &events);
         assert_eq!(composer.textarea.text(), "see [Image #1] ", "{form}");
         assert_eq!(names(&composer.images), ["my shot.png"]);
         assert_eq!(composer.images[0].source, ImageSource::File(path.clone()));
@@ -222,6 +233,7 @@ fn a_path_that_is_no_image_or_cannot_be_attached_is_pasted_as_text() {
     let notes = notes.to_string_lossy().into_owned();
     let (mut composer, events) = new_composer();
     composer.handle_paste(notes.clone());
+    resolve_paths(&mut composer, &events);
     assert_eq!(composer.textarea.text(), notes);
     assert!(composer.images.is_empty());
     assert!(errors(&events).is_empty());
@@ -234,6 +246,7 @@ fn a_path_that_is_no_image_or_cannot_be_attached_is_pasted_as_text() {
     let bitmap = bitmap.to_string_lossy().into_owned();
     let (mut composer, events) = new_composer();
     composer.handle_paste(bitmap.clone());
+    resolve_paths(&mut composer, &events);
     assert_eq!(composer.textarea.text(), bitmap);
     let said = errors(&events);
     assert!(
@@ -271,6 +284,7 @@ fn a_message_carries_at_most_eight_images_and_a_command_none() {
     let ninth = directory.path().join("ninth.png");
     std::fs::write(&ninth, png()).unwrap();
     composer.handle_paste(ninth.to_string_lossy().into_owned());
+    resolve_paths(&mut composer, &events);
     assert_eq!(composer.images.len(), 8);
     assert!(errors(&events)[0].contains("at most 8 images"));
 
@@ -476,4 +490,77 @@ fn a_cut_line_retains_real_attachments_links_and_folded_pastes_after_submit() {
         1
     );
     assert!(directory.path().join("clip.png").exists());
+}
+
+#[test]
+fn a_pending_clipboard_read_holds_submission_even_before_the_app_handles_it() {
+    let (mut c, events) = new_composer();
+    c.set_text_content("waiting".into());
+    c.handle_key_event(ctrl('v'));
+    assert!(asked(&events));
+    assert!(matches!(
+        c.handle_key_event(key(KeyCode::Enter)).0,
+        InputResult::None
+    ));
+    assert_eq!(c.current_text_with_pending(), "waiting");
+}
+
+#[test]
+fn path_probe_tracks_disjoint_edits_and_ignores_edits_inside_its_range() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("1.png");
+    std::fs::write(&path, png()).unwrap();
+    let (mut c, events) = new_composer();
+    c.set_text_content("see ".into());
+    c.handle_paste(path.to_string_lossy().into_owned());
+    c.handle_paste("later".into());
+    c.textarea.set_cursor(0);
+    c.handle_paste("also ".into());
+    resolve_paths(&mut c, &events);
+    assert_eq!(c.current_text_with_pending(), "also see [Image #1] later");
+    assert_eq!(c.textarea.cursor(), 5);
+    c.handle_key_event(key(KeyCode::F(7)));
+    assert_eq!(c.current_text_with_pending(), "see [Image #1] later");
+    assert_eq!(c.textarea.cursor(), 0);
+    c.textarea.set_cursor(c.textarea.text().len());
+    c.handle_paste(path.to_string_lossy().into_owned());
+    c.handle_key_event(key(KeyCode::Backspace));
+    let edited = c.current_text_with_pending();
+    resolve_paths(&mut c, &events);
+    assert_eq!(c.current_text_with_pending(), edited);
+    assert_eq!(c.images.len(), 1);
+    assert!(!c.paste_pending());
+}
+
+#[test]
+fn cancelled_or_replaced_targets_do_not_reappear_when_a_worker_finishes() {
+    use crate::clipboard::reading::Read;
+    for cancel in [true, false] {
+        let (mut c, events) = new_composer();
+        c.set_text_content("keep".into());
+        c.handle_key_event(ctrl('v'));
+        let job = events
+            .try_iter()
+            .find_map(|e| match e {
+                AppEvent::ReadPaste(job) => Some(job),
+                _ => None,
+            })
+            .unwrap();
+        c.handle_paste(" editing".into());
+        if cancel {
+            c.handle_key_event(key(KeyCode::Esc));
+        } else {
+            c.set_text_content("new".into());
+        }
+        job.slot.finish(Ok(Read::Text("!echo not-sent".into())));
+        c.finish_paste();
+        assert!(!c.paste_pending());
+        if cancel {
+            assert_eq!(c.current_text_with_pending(), "keep editing");
+            c.handle_key_event(key(KeyCode::F(7)));
+            assert_eq!(c.current_text_with_pending(), "keep");
+        } else {
+            assert_eq!(c.current_text_with_pending(), "new");
+        }
+    }
 }

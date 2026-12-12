@@ -18,6 +18,7 @@
 
 pub(crate) mod image_file;
 pub(crate) mod paste;
+pub(crate) mod reading;
 
 use std::io::Write;
 

@@ -102,7 +102,11 @@ pub(crate) enum AppEvent {
     ExternalEditor,
     Maintenance(crate::commands::maintenance::Event),
     /// Ctrl+V: attach the clipboard's image to the composer's draft.
-    PasteImage,
+    ReadPaste(crate::clipboard::reading::Job),
+    PasteReady(
+        crate::clipboard::reading::Slot,
+        Box<crate::clipboard::reading::Outcome>,
+    ),
     /// `/resume`: the sessions to pick from.
     OpenResumePicker,
     ResumePickerReply(uuid::Uuid, crate::resume_picker::Reply),

@@ -10,22 +10,31 @@
 //! [`SessionStatus::images_refused`]: crate::agent_bridge::SessionStatus
 
 use super::ChatWidget;
-use crate::user_message::{MessageImage, UserMessage};
+use crate::user_message::UserMessage;
 
 impl ChatWidget {
-    /// Whether the clipboard's image would go into the composer's draft.
-    pub(crate) fn composer_takes_images(&self) -> bool {
-        self.bottom_pane.composer_takes_images()
+    pub(crate) fn paste_clipboard(&mut self, quiet: bool) {
+        if self.bottom_pane.composer_takes_images() {
+            self.bottom_pane.composer.paste_clipboard(quiet);
+            self.request_redraw();
+        }
     }
 
-    /// Why no image can be attached to the draft now; `Ok` when one can.
-    pub(crate) fn image_attachable(&self) -> Result<(), String> {
-        self.bottom_pane.image_attachable()
-    }
-
-    pub(crate) fn attach_image(&mut self, image: MessageImage) {
-        self.bottom_pane.attach_image(image);
+    pub(crate) fn finish_paste(&mut self) {
+        self.bottom_pane.composer.finish_paste();
         self.request_redraw();
+    }
+
+    pub(crate) fn paste_pending(&self) -> bool {
+        self.bottom_pane.composer.paste_pending()
+    }
+
+    pub(crate) fn cancel_paste(&mut self) -> bool {
+        if self.bottom_pane.no_modal_or_popup_active() && self.bottom_pane.composer.cancel_paste() {
+            self.request_redraw();
+            return true;
+        }
+        false
     }
 
     /// Why `message` is not sent: it has images, and the session's model

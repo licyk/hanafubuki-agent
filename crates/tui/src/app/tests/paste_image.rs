@@ -6,8 +6,9 @@
 //! bracketed paste attaches an image and is otherwise quiet. An earlier
 //! message edited comes back with its images.
 
-use std::cell::RefCell;
+use parking_lot::Mutex;
 use std::io::Cursor;
+use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent::test_support::assistant_events;
@@ -18,22 +19,6 @@ use crate::app_event::AppEvent;
 use crate::clipboard::paste::{ClipboardContent, ClipboardError};
 use crate::transcript_mode::TranscriptMode;
 
-thread_local! {
-    /// What the next clipboard read finds; empty once read.
-    static CLIPBOARD: RefCell<Option<Result<ClipboardContent, ClipboardError>>> =
-        const { RefCell::new(None) };
-}
-
-fn fake_clipboard() -> Result<ClipboardContent, ClipboardError> {
-    CLIPBOARD
-        .with(|clipboard| clipboard.borrow_mut().take())
-        .unwrap_or(Err(ClipboardError::Empty))
-}
-
-fn copy(content: Result<ClipboardContent, ClipboardError>) {
-    CLIPBOARD.with(|clipboard| *clipboard.borrow_mut() = Some(content));
-}
-
 fn pixels() -> ClipboardContent {
     ClipboardContent::Pixels(image::RgbaImage::from_pixel(
         3,
@@ -43,18 +28,20 @@ fn pixels() -> ClipboardContent {
 }
 
 impl Harness {
-    fn with_fake_clipboard(mut self) -> Self {
-        self.app.image_paste.read = fake_clipboard;
-        self
+    fn copy(&mut self, content: Result<ClipboardContent, ClipboardError>) {
+        let value = Mutex::new(Some(content));
+        self.app.image_paste.read =
+            Arc::new(move || value.lock().take().unwrap_or(Err(ClipboardError::Empty)));
     }
 
-    /// Ctrl+V, its request handled: a press within the repeat window
-    /// would be taken for the key held down, so it is not one.
     fn paste_image(&mut self) {
-        self.app.image_paste.last = None;
         self.key_with(KeyCode::Char('v'), KeyModifiers::CONTROL);
-        self.pump_until("the clipboard to be read", |_| {
-            CLIPBOARD.with(|clipboard| clipboard.borrow().is_none())
+        self.wait_for_paste();
+    }
+
+    fn wait_for_paste(&mut self) {
+        self.pump_until("the clipboard to be read", |h| {
+            !h.app.chat_widget.paste_pending()
         });
     }
 
@@ -78,16 +65,16 @@ fn png_data_urls(body: &str) -> usize {
 }
 
 fn an_image_is_pasted_sent_and_recalled(mode: TranscriptMode) {
-    let mut harness = Harness::start_with(vec![assistant_events("A red image.")], true, mode)
-        .with_fake_clipboard();
+    let mut harness = Harness::start_with(vec![assistant_events("A red image.")], true, mode);
     harness.pump_until_screen_shows("fixture-model");
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     harness.paste_image();
     assert_eq!(harness.composer_text(), "[Image #1]");
     let copy_path = harness
         .app
         .image_paste
         .directory
+        .lock()
         .path()
         .unwrap()
         .join("clipboard-1.png");
@@ -126,31 +113,31 @@ fn an_image_is_pasted_and_sent_in_fullscreen() {
 }
 
 fn each_clipboard_says_what_it_holds(mode: TranscriptMode) {
-    let mut harness = Harness::start_with(Vec::new(), true, mode).with_fake_clipboard();
+    let mut harness = Harness::start_with(Vec::new(), true, mode);
     harness.pump_until_screen_shows("fixture-model");
 
-    copy(Err(ClipboardError::Empty));
+    harness.copy(Err(ClipboardError::Empty));
     harness.paste_image();
     harness.pump_until_screen_shows("There is no image on the clipboard.");
 
-    copy(Err(ClipboardError::Unavailable("no display".to_string())));
+    harness.copy(Err(ClipboardError::Unavailable("no display".to_string())));
     harness.paste_image();
     harness.pump_until_screen_shows(
         "The clipboard cannot be read (no display); save the image to a file and paste its path",
     );
 
     // Text and no image: pasted, as the terminal's paste would.
-    copy(Ok(ClipboardContent::Text("words copied".to_string())));
+    harness.copy(Ok(ClipboardContent::Text("words copied".to_string())));
     harness.paste_image();
     assert_eq!(harness.composer_text(), "words copied");
 
     // A draft that is a `!` command takes none.
     harness.app.chat_widget.set_composer_text("!ls".to_string());
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     harness.paste_image();
     harness.pump_until_screen_shows("A `!` command takes no images.");
     assert_eq!(harness.composer_text(), "!ls");
-    assert!(harness.app.image_paste.directory.path().is_none());
+    assert!(harness.app.image_paste.directory.lock().path().is_none());
 }
 
 #[test]
@@ -165,30 +152,33 @@ fn each_clipboard_says_what_it_holds_in_fullscreen() {
 
 #[test]
 fn an_empty_paste_attaches_the_clipboards_image_and_is_otherwise_quiet() {
-    let mut harness = Harness::start(Vec::new()).with_fake_clipboard();
+    let mut harness = Harness::start(Vec::new());
     harness.pump_until_screen_shows("fixture-model");
-    copy(Err(ClipboardError::Unavailable("no display".to_string())));
+    harness.copy(Err(ClipboardError::Unavailable("no display".to_string())));
     assert!(harness
         .app
         .handle_event(&mut harness.tui, AppEvent::Paste(String::new())));
-    copy(Ok(ClipboardContent::Text("not pasted twice".to_string())));
+    harness.wait_for_paste();
+    harness.copy(Ok(ClipboardContent::Text("not pasted twice".to_string())));
     assert!(harness
         .app
         .handle_event(&mut harness.tui, AppEvent::Paste(String::new())));
+    harness.wait_for_paste();
     harness.app.draw(&mut harness.tui).unwrap();
     assert!(!harness.screen().contains("clipboard cannot be read"));
     assert_eq!(harness.composer_text(), "");
 
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     assert!(harness
         .app
         .handle_event(&mut harness.tui, AppEvent::Paste(String::new())));
+    harness.wait_for_paste();
     assert_eq!(harness.composer_text(), "[Image #1]");
 }
 
 #[test]
 fn a_copied_image_file_is_attached_where_it_is_and_kept() {
-    let mut harness = Harness::start(vec![assistant_events("A JPEG.")]).with_fake_clipboard();
+    let mut harness = Harness::start(vec![assistant_events("A JPEG.")]);
     harness.pump_until_screen_shows("fixture-model");
     let file = harness.home.path().join("photo.jpg");
     let mut jpeg = Cursor::new(Vec::new());
@@ -196,7 +186,7 @@ fn a_copied_image_file_is_attached_where_it_is_and_kept() {
         .write_to(&mut jpeg, image::ImageFormat::Jpeg)
         .unwrap();
     std::fs::write(&file, jpeg.into_inner()).unwrap();
-    copy(Ok(ClipboardContent::ImageFile(file.clone())));
+    harness.copy(Ok(ClipboardContent::ImageFile(file.clone())));
     harness.paste_image();
     assert_eq!(harness.composer_text(), "[Image #1]");
     harness.send_after_a_pause();
@@ -213,10 +203,9 @@ fn an_edited_message_comes_back_with_its_images() {
     let mut harness = Harness::owned(vec![
         assistant_events("First answer."),
         assistant_events("Again."),
-    ])
-    .with_fake_clipboard();
+    ]);
     harness.pump_until_screen_shows("fixture-model");
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     harness.paste_image();
     harness.type_text(" first");
     harness.send_after_a_pause();
@@ -245,13 +234,12 @@ fn a_steer_retains_its_image_for_local_recall() {
         ],
         true,
         TranscriptMode::Terminal,
-    )
-    .with_fake_clipboard();
+    );
     harness.type_and_submit("Start.");
     harness.pump_until("the turn to run", |harness| {
         harness.app.chat_widget.is_task_running()
     });
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     harness.paste_image();
     harness.type_text(" also this");
     harness.send_after_a_pause();
@@ -260,6 +248,7 @@ fn a_steer_retains_its_image_for_local_recall() {
         .app
         .image_paste
         .directory
+        .lock()
         .path()
         .unwrap()
         .join("clipboard-1.png");
@@ -282,9 +271,9 @@ fn a_steer_retains_its_image_for_local_recall() {
 
 #[test]
 fn a_resumed_session_shows_its_messages_images() {
-    let mut harness = Harness::start(vec![assistant_events("Seen.")]).with_fake_clipboard();
+    let mut harness = Harness::start(vec![assistant_events("Seen.")]);
     harness.pump_until_screen_shows("fixture-model");
-    copy(Ok(pixels()));
+    harness.copy(Ok(pixels()));
     harness.paste_image();
     harness.send_after_a_pause();
     harness.pump_until_screen_shows("Seen.");
@@ -305,4 +294,38 @@ fn a_resumed_session_shows_its_messages_images() {
         transcript.contains("› [Image #1]\n  [Image #1: clipboard-1.png]"),
         "{transcript}"
     );
+}
+
+#[test]
+fn a_slow_clipboard_never_blocks_editing_and_requires_a_fresh_submit() {
+    let mut h = Harness::owned(vec![assistant_events("Only once.")]);
+    h.pump_until_screen_shows("fixture-model");
+    let (started, seen) = std::sync::mpsc::channel();
+    let (send, wait) = std::sync::mpsc::channel();
+    let wait = Mutex::new(wait);
+    h.app.image_paste.read = Arc::new(move || {
+        let _ = started.send(());
+        wait.lock()
+            .recv_timeout(super::DEADLINE)
+            .map_err(|_| ClipboardError::Empty)
+    });
+    h.app.handle_paste("first ".into());
+    h.key_with(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    h.pump_until("a clipboard worker", |_| seen.try_recv().is_ok());
+    h.key(KeyCode::Enter);
+    h.key(KeyCode::Tab);
+    h.app.handle_paste(" last".into());
+    assert!(h.server.requests().is_empty());
+    assert!(h.app.chat_widget.paste_pending());
+    assert_eq!(h.composer_text(), "first  last");
+    send.send(pixels()).unwrap();
+    h.wait_for_paste();
+    assert_eq!(h.composer_text(), "first [Image #1] last");
+    h.app.handle_paste("!".into());
+    assert_eq!(h.composer_text(), "first [Image #1] last!");
+    h.send_after_a_pause();
+    h.pump_until_transcript_shows("Only once.");
+    h.pump_until_turn_ends();
+    assert_eq!(h.server.requests().len(), 1);
+    assert_eq!(png_data_urls(&h.request_body(0)), 1);
 }

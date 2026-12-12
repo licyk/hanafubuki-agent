@@ -88,7 +88,7 @@ impl ChatComposer {
     /// The rows under the text: the history search's line, the active
     /// popup's, or the footer's.
     fn popup_or_footer_height(&self, width: u16) -> u16 {
-        if self.history_search_active() || self.external_editor_open {
+        if self.history_search_active() || self.external_editor_open || self.paste_pending() {
             return 1 + u16::from(self.status_line.is_some());
         }
         match &self.active_popup {
@@ -193,7 +193,10 @@ impl Renderable for ChatComposer {
             ActivePopup::None => match self
                 .history_search_line()
                 .or_else(|| self.external_editor_line())
-            {
+                .or_else(|| {
+                    self.paste_pending()
+                        .then(|| crate::key_hint::hint_line("Reading paste · esc cancel"))
+                }) {
                 Some(line) => {
                     let mut hints = popup_rect;
                     if let Some(status) = &self.status_line {

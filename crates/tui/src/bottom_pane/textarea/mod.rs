@@ -7,6 +7,7 @@
 mod keys;
 mod layout;
 mod mouse;
+mod paste;
 mod register;
 pub(super) use register::Fragment;
 mod single_line;
@@ -40,6 +41,7 @@ pub(crate) struct TextArea {
     /// Byte ranges shown reversed and bold: what a history search matched.
     highlights: Vec<Range<usize>>,
     mouse: mouse::MouseState,
+    pending: Vec<paste::Pending>,
 }
 
 #[derive(Debug, Clone)]
@@ -66,6 +68,7 @@ impl TextArea {
             single_line: false,
             highlights: Vec::new(),
             mouse: Default::default(),
+            pending: Vec::new(),
         }
     }
 
@@ -85,6 +88,7 @@ impl TextArea {
         self.wrap_cache.replace(None);
         self.preferred_col = None;
         self.highlights.clear();
+        self.pending.clear();
     }
 
     /// Highlights `ranges` of the text until they are set again.
@@ -98,12 +102,13 @@ impl TextArea {
             cursor_pos: self.cursor_pos,
             elements: self.elements.clone(),
             mouse: self.mouse.snapshot(),
+            pending: self.pending.clone(),
             ..Self::new()
         }
     }
 
     pub(super) fn same_content(&self, other: &Self) -> bool {
-        self.text == other.text && self.elements == other.elements
+        self.text == other.text && self.elements == other.elements && self.pending == other.pending
     }
 
     pub(super) fn retained_bytes(&self) -> usize {
@@ -520,6 +525,7 @@ impl TextArea {
     }
 
     fn shift_elements(&mut self, at: usize, removed: usize, inserted: usize) {
+        self.shift_pastes(at, removed, inserted);
         // Generic shift: for pure insert, removed = 0; for delete, inserted = 0.
         let end = at + removed;
         let diff = inserted as isize - removed as isize;

@@ -51,7 +51,7 @@ impl ChatComposer {
         self.direct_edit(|c| c.insert_pasted_text(pasted));
     }
 
-    fn insert_pasted_text(&mut self, pasted: String) {
+    pub(super) fn insert_pasted_text(&mut self, pasted: String) {
         self.history.cancel_pending_navigation();
         let mut pasted = super::startup::normalize_paste(&pasted);
         if self.paste_into_history_search(&pasted) {

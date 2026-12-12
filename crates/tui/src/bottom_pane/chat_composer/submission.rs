@@ -116,6 +116,9 @@ impl ChatComposer {
 
     pub(super) fn submit_key(&mut self, tab: bool) -> (InputResult, bool) {
         self.flush_pending_paste();
+        if self.paste_pending() {
+            return (InputResult::None, true);
+        }
         let busy = self.is_task_running || self.is_compacting;
         if tab && !busy && self.prefix == Prefix::Shell {
             return (InputResult::None, true);

@@ -41,6 +41,7 @@ pub(crate) use inputs::InputReply;
 mod mcp;
 mod mentions;
 pub(crate) mod model_list;
+mod paste;
 mod permissions;
 mod plugins;
 mod providers;

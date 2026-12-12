@@ -85,6 +85,7 @@ impl ChatComposer {
         self.pending_pastes = draft.pending_pastes;
         self.images = draft.images;
         self.skill_completion_space = draft.completion_space;
+        self.apply_ready_pastes(false);
     }
 
     pub(super) fn swap_draft(&mut self, draft: SavedDraft) -> SavedDraft {

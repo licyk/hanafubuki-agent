@@ -15,10 +15,6 @@ use hanafubuki_agent_session_types::MAXIMUM_USER_IMAGES_PER_MESSAGE;
 use ratatui::crossterm::event::{KeyEvent, KeyEventKind};
 
 use super::ChatComposer;
-use crate::app_event::AppEvent;
-use crate::clipboard::image_file::{self, file_image, Inspection};
-use crate::clipboard::paste::normalize_pasted_path;
-use crate::history_cell;
 use crate::key_hint::is_altgr;
 use crate::keymap::{self, Action};
 use crate::user_message::{image_label, label_ranges, MessageImage, UserMessage};
@@ -34,10 +30,7 @@ impl ChatComposer {
         {
             return false;
         }
-        self.flush_pending_paste();
-        if self.takes_images() {
-            self.app_event_tx.send(AppEvent::PasteImage);
-        }
+        self.paste_clipboard(false);
         true
     }
 
@@ -66,41 +59,12 @@ impl ChatComposer {
         self.direct_edit(|c| c.insert_image(image));
     }
 
-    fn insert_image(&mut self, image: MessageImage) {
+    pub(super) fn insert_image(&mut self, image: MessageImage) {
         self.replace_selection();
         self.textarea
             .insert_element(&image_label(self.images.len() + 1));
         self.images.push(image);
         self.sync_popups();
-    }
-
-    /// A paste that names one image file attaches the file, followed by a
-    /// space (Codex); `false` when it names none, and it is text. An image
-    /// that cannot be attached is said why, and pasted as text.
-    pub(super) fn paste_image_path(&mut self, pasted: &str) -> bool {
-        // A `!` command's argument is its own.
-        if self.prefix == super::Prefix::Shell {
-            return false;
-        }
-        let Some(path) = normalize_pasted_path(pasted, self.wsl) else {
-            return false;
-        };
-        let refusal = match image_file::inspect(&path) {
-            Inspection::NotAnImage => return false,
-            Inspection::Refused(why) => why,
-            Inspection::Image => match self.image_attachable() {
-                Ok(()) => {
-                    self.attach_image(file_image(&path));
-                    self.textarea.insert_str(" ");
-                    return true;
-                }
-                Err(why) => why,
-            },
-        };
-        self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
-            history_cell::new_error_event(refusal),
-        )));
-        false
     }
 
     /// Drops the images whose placeholders were deleted, each a removed

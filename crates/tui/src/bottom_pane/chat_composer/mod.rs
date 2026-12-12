@@ -59,6 +59,7 @@ mod mention_syntax;
 mod mentions;
 mod mouse;
 mod paste_input;
+mod pending_paste;
 mod popups;
 mod register;
 mod render;
@@ -233,7 +234,7 @@ impl ChatComposer {
 
     /// Returns true if the composer currently contains no user input.
     pub(crate) fn is_empty(&self) -> bool {
-        self.prefix != Prefix::Shell && self.textarea.is_empty()
+        self.prefix != Prefix::Shell && self.textarea.is_empty() && !self.paste_pending()
     }
 
     /// Replace the composer content, dropping pending pastes and images, with the cursor
@@ -398,6 +399,16 @@ impl ChatComposer {
             && !self.history_search_active()
             && self.textarea.clear_selection()
         {
+            return (InputResult::None, true);
+        }
+        if self.paste_pending()
+            && (keymap::matches(Action::Submit, &key_event)
+                || keymap::matches(Action::Queue, &key_event)
+                || keymap::matches(Action::ExternalEditor, &key_event))
+        {
+            return (InputResult::None, true);
+        }
+        if key_event.code == KeyCode::Esc && self.cancel_paste() {
             return (InputResult::None, true);
         }
         if self.handle_edit_history_key(key_event) {

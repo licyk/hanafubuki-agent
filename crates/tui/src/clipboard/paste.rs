@@ -31,7 +31,8 @@ pub(crate) enum ClipboardError {
 }
 
 /// How the interface reads the clipboard; the tests give their own.
-pub(crate) type ReadClipboard = fn() -> Result<ClipboardContent, ClipboardError>;
+pub(crate) type ReadClipboard =
+    std::sync::Arc<dyn Fn() -> Result<ClipboardContent, ClipboardError> + Send + Sync>;
 
 /// Reads the system clipboard. On WSL an image Windows holds is asked for
 /// when the native clipboard has none.

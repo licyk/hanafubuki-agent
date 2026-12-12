@@ -65,7 +65,7 @@ use crate::render::renderable::Renderable;
 use crate::render::renderable::RenderableItem;
 use crate::status_indicator_widget::StatusIndicatorWidget;
 use crate::tui::FrameRequester;
-use crate::user_message::{MessageImage, UserMessage};
+use crate::user_message::UserMessage;
 pub(crate) use actions::ActionButtons;
 use approval_overlay::ApprovalOverlay;
 pub(crate) use bottom_pane_view::BottomPaneView;
@@ -260,7 +260,7 @@ impl BottomPane {
                 self.request_redraw();
             }
             event
-        } else if self.composer.cancel_history_search() {
+        } else if self.composer.cancel_history_search() || self.composer.cancel_paste() {
             self.request_redraw();
             CancellationEvent::Handled
         } else if self.composer_is_empty() {
@@ -358,16 +358,6 @@ impl BottomPane {
     /// no view is open, and the composer has the keys with no popup.
     pub(crate) fn composer_takes_images(&self) -> bool {
         self.view_stack.is_empty() && self.composer.takes_images()
-    }
-
-    /// Why no image can be attached to the draft now; `Ok` when one can.
-    pub(crate) fn image_attachable(&self) -> Result<(), String> {
-        self.composer.image_attachable()
-    }
-
-    pub(crate) fn attach_image(&mut self, image: MessageImage) {
-        self.composer.attach_image(image);
-        self.request_redraw();
     }
 
     pub(crate) fn set_pending_input(&mut self, pending_input: PendingInput) {
