@@ -23,6 +23,7 @@ pub(crate) enum Target {
 impl Choice {
     pub fn is_current(&self) -> bool {
         lookup(&self.name).is_some_and(|c| match (&c.target, &self.target) {
+            (Target::Builtin, Target::Builtin) => true,
             (Target::Native(a, _), Target::Native(b, _)) => a.same_registration(b),
             (Target::Server(a, _), Target::Server(b, _)) => Arc::ptr_eq(a, b),
             _ => false,

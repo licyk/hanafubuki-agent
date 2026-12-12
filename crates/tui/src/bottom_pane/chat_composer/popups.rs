@@ -88,87 +88,107 @@ impl ChatComposer {
         }
     }
 
-    /// Handle key event when the slash-command popup is visible.
     pub(super) fn handle_key_event_with_slash_popup(
         &mut self,
         key_event: KeyEvent,
     ) -> (InputResult, bool) {
+        use crate::keymap::{self, Action};
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
         let ActivePopup::Command(popup) = &mut self.active_popup else {
             unreachable!();
         };
-
-        match key_event {
-            KeyEvent {
-                code: KeyCode::Up, ..
-            }
-            | KeyEvent {
-                code: KeyCode::Char('p'),
-                modifiers: KeyModifiers::CONTROL,
-                ..
-            } => {
+        let done = (InputResult::None, true);
+        match (key_event.code, key_event.modifiers) {
+            (KeyCode::Up, _) | (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
                 popup.move_up();
-                (InputResult::None, true)
+                return done;
             }
-            KeyEvent {
-                code: KeyCode::Down,
-                ..
-            }
-            | KeyEvent {
-                code: KeyCode::Char('n'),
-                modifiers: KeyModifiers::CONTROL,
-                ..
-            } => {
+            (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => {
                 popup.move_down();
-                (InputResult::None, true)
+                return done;
             }
-            KeyEvent {
-                code: KeyCode::Esc, ..
-            } => {
-                // Dismiss the slash popup; keep the current input untouched.
+            (KeyCode::Esc, _) => {
+                let text = self.textarea.text();
+                let end = popup
+                    .argument
+                    .as_ref()
+                    .map_or_else(|| command_end(text), |arg| arg.range.end);
+                self.dismissed_command = Some(text[..end].into());
                 self.active_popup = ActivePopup::None;
-                (InputResult::None, true)
+                return done;
             }
-            KeyEvent {
-                code: KeyCode::Tab, ..
-            } => {
-                // Ensure popup filtering/selection reflects the latest composer text
-                // before applying completion.
-                let first_line = self.textarea.text().lines().next().unwrap_or("");
-                popup.on_composer_text_change(first_line.to_string());
-                if let Some(selected) = popup.selected_item() {
-                    let starts_with_cmd = first_line
-                        .trim_start()
-                        .starts_with(&format!("/{}", selected.name));
-                    if !starts_with_cmd {
-                        self.textarea
-                            .set_text_clearing_elements(&format!("/{} ", selected.name));
-                    }
-                    if !self.textarea.text().is_empty() {
-                        self.textarea.set_cursor(self.textarea.text().len());
-                    }
-                }
-                (InputResult::None, true)
-            }
-            KeyEvent {
-                code: KeyCode::Enter,
-                modifiers: KeyModifiers::NONE,
-                ..
-            } => {
-                if let Some(selected) = popup.selected_item() {
-                    self.history
-                        .record_local_submission(UserMessage::interactive(format!(
-                            "/{}",
-                            selected.name
-                        )));
-                    self.textarea.set_text_clearing_elements("");
-                    return (InputResult::Command(selected.command, String::new()), true);
-                }
-                // Fallback to default newline handling if no command selected.
-                self.handle_key_event_without_popup(key_event)
-            }
-            input => self.handle_input_basic(input),
+            _ => {}
         }
+        let tab = keymap::matches(Action::Queue, &key_event);
+        let submit = keymap::matches(Action::Submit, &key_event);
+        let slash = key_event.code == KeyCode::Char('/') && key_event.modifiers.is_empty();
+        if !tab && !submit && !slash {
+            return self.handle_input_basic(key_event);
+        }
+        if key_event.kind != ratatui::crossterm::event::KeyEventKind::Press {
+            return done;
+        }
+        let Some(selected) = popup.selected_item() else {
+            return self.handle_key_event_without_popup(key_event);
+        };
+        if let Some(argument) = &popup.argument {
+            if tab {
+                let current = commands::argument_at(self.textarea.text(), self.textarea.cursor());
+                if current.as_ref() == Some(argument) && argument.command.is_current() {
+                    let start = argument.range.start;
+                    self.textarea
+                        .replace_range(argument.range.clone(), &selected.name);
+                    self.textarea.set_cursor(start + selected.name.len());
+                }
+                return done;
+            }
+            return self.handle_key_event_without_popup(key_event);
+        }
+        if !selected.command.is_current() || !self.command_allowed(&selected.command.name) {
+            self.active_popup = ActivePopup::None;
+            self.report_slash_error("The selected command is no longer available.".into());
+            return done;
+        }
+        let text = self.textarea.text();
+        let end = command_end(text);
+        let exact = text.get(1..end) == Some(&selected.name);
+        let exit = selected.command.name == "exit";
+        let skills = selected.command.name == "skills" && text[end..].trim().is_empty();
+        let arguments = !selected.command.first_argument_choices().is_empty();
+        if exit && (!exact || !text[end..].trim().is_empty()) {
+            self.complete_command(&selected.name, end);
+            return done;
+        }
+        if !exact || (tab && arguments && end == text.len()) || slash {
+            self.complete_command(&selected.name, end);
+            if !(submit || tab && skills) {
+                return done;
+            }
+        }
+        if tab && !skills && !(self.is_task_running || self.is_compacting) {
+            return done;
+        }
+        self.submit_key(tab && !skills, std::time::Instant::now())
+    }
+
+    fn complete_command(&mut self, name: &str, end: usize) {
+        let mut completion = format!("/{name}");
+        let mut target = completion.len();
+        if let Some(separator) = self.textarea.text()[end..].chars().next() {
+            target += separator.len_utf8();
+        } else {
+            completion.push(' ');
+            target += 1;
+        }
+        self.textarea.replace_range(0..end, &completion);
+        self.textarea.set_cursor(target);
+        self.paste_burst.clear_window_after_non_char();
+    }
+
+    fn report_slash_error(&self, message: String) {
+        self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
+            history_cell::new_error_event(message),
+        )));
     }
 
     /// The command the message names, with the text after its name when
@@ -196,10 +216,7 @@ impl ChatComposer {
             None
         };
         if let Some(message) = refusal {
-            self.textarea.set_text_clearing_elements("");
-            self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
-                history_cell::new_error_event(message),
-            )));
+            self.report_slash_error(message);
             return Some(InputResult::None);
         }
         if command.name == "plan" && !args.is_empty() {
@@ -233,34 +250,6 @@ impl ChatComposer {
         true
     }
 
-    /// If the cursor is currently within a slash command on the first line,
-    /// extract the command name and the rest of the line after it.
-    /// Returns None if the cursor is outside a slash command.
-    fn slash_command_under_cursor(first_line: &str, cursor: usize) -> Option<(&str, &str)> {
-        if !first_line.starts_with('/') {
-            return None;
-        }
-
-        let name_start = 1usize;
-        let name_end = first_line[name_start..]
-            .find(char::is_whitespace)
-            .map(|idx| name_start + idx)
-            .unwrap_or_else(|| first_line.len());
-
-        if cursor > name_end {
-            return None;
-        }
-
-        let name = &first_line[name_start..name_end];
-        let rest_start = first_line[name_end..]
-            .find(|c: char| !c.is_whitespace())
-            .map(|idx| name_end + idx)
-            .unwrap_or(name_end);
-        let rest = &first_line[rest_start..];
-
-        Some((name, rest))
-    }
-
     /// Heuristic for whether the typed slash command looks like a valid
     /// prefix for any known command.
     /// Empty names only count when there is no extra content after the '/'.
@@ -278,48 +267,63 @@ impl ChatComposer {
         )
     }
 
-    /// Synchronize `self.command_popup` with the current text in the
-    /// textarea. This must be called after every modification that can change
-    /// the text so the popup is shown/updated/hidden as appropriate.
     pub(super) fn sync_command_popup(&mut self, allow: bool) {
-        if !allow
-            || self
-                .history
-                .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
-        {
-            if matches!(self.active_popup, ActivePopup::Command(_)) {
-                self.active_popup = ActivePopup::None;
-            }
-            return;
-        }
-        // Determine whether the caret is inside the initial '/name' token on the first line.
         let text = self.textarea.text();
-        let first_line_end = text.find('\n').unwrap_or(text.len());
-        let first_line = &text[..first_line_end];
+        let end = command_end(text);
         let cursor = self.textarea.cursor();
-        let caret_on_first_line = cursor <= first_line_end;
+        let is_command = self.prefix == super::Prefix::Normal && text.starts_with('/');
+        let atomic = is_command
+            && end < text.len()
+            && !(1..end).contains(&cursor)
+            && commands::choices()
+                .iter()
+                .any(|choice| choice.names().any(|n| n == &text[1..end]));
+        self.textarea.sync_command_element(atomic.then_some(end));
 
-        let is_editing_slash_command_name = caret_on_first_line
-            && Self::slash_command_under_cursor(first_line, cursor)
-                .is_some_and(|(name, rest)| self.looks_like_slash_prefix(name, rest));
-
-        match &mut self.active_popup {
-            ActivePopup::Command(popup) => {
-                if is_editing_slash_command_name {
-                    popup.on_composer_text_change(first_line.to_string());
-                } else {
-                    self.active_popup = ActivePopup::None;
+        let text = self.textarea.text();
+        let can_show = allow && is_command && !self.history.should_handle_navigation(text, cursor);
+        let argument = can_show
+            .then(|| commands::argument_at(text, cursor))
+            .flatten()
+            .filter(|arg| self.command_allowed(&arg.command.name));
+        let token_end = argument.as_ref().map_or(end, |arg| arg.range.end);
+        let dismissed = self.dismissed_command.as_deref() == Some(&text[..token_end]);
+        if !dismissed {
+            self.dismissed_command = None;
+        }
+        if !dismissed {
+            if let Some(argument) = argument {
+                if !matches!(&self.active_popup, ActivePopup::Command(p) if p.argument.as_ref() == Some(&argument))
+                {
+                    self.active_popup = ActivePopup::Command(CommandPopup::arguments(argument));
+                }
+                return;
+            }
+            if can_show && cursor <= end {
+                let filter_end = if cursor <= 1 { end } else { cursor };
+                let name = &text[1..filter_end];
+                if self.looks_like_slash_prefix(name, &text[filter_end..]) {
+                    let filter = text[..filter_end].to_owned();
+                    if !matches!(&self.active_popup, ActivePopup::Command(p) if p.argument.is_none())
+                    {
+                        self.active_popup =
+                            ActivePopup::Command(CommandPopup::new(self.hidden_commands()));
+                    }
+                    if let ActivePopup::Command(popup) = &mut self.active_popup {
+                        popup.on_composer_text_change(filter);
+                    }
+                    return;
                 }
             }
-            _ => {
-                if is_editing_slash_command_name {
-                    let mut command_popup = CommandPopup::new(self.hidden_commands());
-                    command_popup.on_composer_text_change(first_line.to_string());
-                    self.active_popup = ActivePopup::Command(command_popup);
-                }
-            }
+        }
+        if matches!(self.active_popup, ActivePopup::Command(_)) {
+            self.active_popup = ActivePopup::None;
         }
     }
+}
+
+fn command_end(text: &str) -> usize {
+    text.find(char::is_whitespace).unwrap_or(text.len())
 }
 
 #[cfg(test)]

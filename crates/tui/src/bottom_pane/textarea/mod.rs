@@ -21,6 +21,7 @@ fn is_word_separator(ch: char) -> bool {
 struct TextElement {
     range: Range<usize>,
     link: Option<String>,
+    command: bool,
 }
 
 #[derive(Debug)]
@@ -342,9 +343,31 @@ impl TextArea {
     }
 
     fn add_element(&mut self, range: Range<usize>) {
-        let elem = TextElement { range, link: None };
+        let elem = TextElement {
+            range,
+            link: None,
+            command: false,
+        };
         self.elements.push(elem);
         self.elements.sort_by_key(|e| e.range.start);
+    }
+
+    pub(crate) fn sync_command_element(&mut self, end: Option<usize>) {
+        self.elements.retain(|element| {
+            !element.command || Some(element.range.end) == end && element.range.start == 0
+        });
+        if let Some(end) = end {
+            if self.elements.first().is_none_or(|e| e.range.start >= end) {
+                self.elements.insert(
+                    0,
+                    TextElement {
+                        range: 0..end,
+                        link: None,
+                        command: true,
+                    },
+                );
+            }
+        }
     }
 
     pub(crate) fn text_element_ranges(&self) -> impl Iterator<Item = Range<usize>> + '_ {

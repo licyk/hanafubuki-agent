@@ -153,6 +153,7 @@ impl ChatComposer {
         self.pending_pastes.clear();
         self.images.clear();
         self.prefix = super::Prefix::Normal;
+        self.dismissed_command = None;
         self.prepend_message(message);
         self.textarea.set_cursor(self.textarea.text().len());
         self.sync_popups();

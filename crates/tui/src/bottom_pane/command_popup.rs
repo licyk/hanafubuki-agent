@@ -27,6 +27,8 @@ pub(crate) struct CommandMatch {
 
 pub(crate) struct CommandPopup {
     command_filter: String,
+    pub(crate) argument: Option<crate::commands::Argument>,
+    entries: Arc<Vec<Arc<Choice>>>,
     state: ScrollState,
     /// The commands turned off, left out.
     disabled: Vec<String>,
@@ -37,12 +39,20 @@ impl CommandPopup {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
-        self.state
-            .pointer(mouse, ratatui::crossterm::event::KeyCode::Enter)
+        self.state.pointer(
+            mouse,
+            if self.argument.is_some() {
+                ratatui::crossterm::event::KeyCode::Tab
+            } else {
+                ratatui::crossterm::event::KeyCode::Enter
+            },
+        )
     }
     pub(crate) fn new(disabled: Vec<String>) -> Self {
         Self {
             command_filter: String::new(),
+            argument: None,
+            entries: choices(),
             state: ScrollState::new(),
             disabled,
         }
@@ -78,6 +88,13 @@ impl CommandPopup {
 
     /// Determine the preferred height of the popup for a given width.
     /// Accounts for wrapped descriptions so that long tooltips don't overflow.
+    pub(crate) fn arguments(argument: crate::commands::Argument) -> Self {
+        let mut popup = Self::new(Vec::new());
+        popup.argument = Some(argument);
+        popup.on_composer_text_change(String::new());
+        popup
+    }
+
     pub(crate) fn calculate_required_height(&self, width: u16) -> u16 {
         use super::selection_popup_common::measure_rows_height;
         let rows = self.rows_from_matches(self.filtered());
@@ -88,7 +105,24 @@ impl CommandPopup {
     /// Compute exact/prefix matches over the commands' names, paired with
     /// optional highlight indices. Preserves the presentation order.
     fn filtered(&self) -> Vec<(CommandMatch, Option<Vec<usize>>)> {
-        let commands = choices();
+        if let Some(arg) = &self.argument {
+            return arg
+                .command
+                .first_argument_choices()
+                .iter()
+                .filter(|value| value.starts_with(&arg.word))
+                .map(|value| {
+                    (
+                        CommandMatch {
+                            name: value.to_string(),
+                            command: arg.command.clone(),
+                        },
+                        Some((0..arg.word.chars().count()).collect()),
+                    )
+                })
+                .collect();
+        }
+        let commands = &self.entries;
         let enabled = commands
             .iter()
             .filter(|command| !self.disabled.contains(&command.name));
@@ -150,10 +184,21 @@ impl CommandPopup {
         matches
             .into_iter()
             .map(|(matched, indices)| GenericDisplayRow {
-                name: format!("/{}", matched.name),
-                match_indices: indices.map(|v| v.into_iter().map(|i| i + 1).collect()),
+                name: if self.argument.is_some() {
+                    matched.name
+                } else {
+                    format!("/{}", matched.name)
+                },
+                match_indices: indices.map(|v| {
+                    v.into_iter()
+                        .map(|i| i + usize::from(self.argument.is_none()))
+                        .collect()
+                }),
                 display_shortcut: None,
-                description: Some(matched.command.description.to_string()),
+                description: self
+                    .argument
+                    .is_none()
+                    .then(|| matched.command.description.clone()),
                 wrap_indent: None,
                 is_disabled: false,
                 disabled_reason: None,

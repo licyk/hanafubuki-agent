@@ -83,7 +83,7 @@ pub(crate) use mcp::MCP;
 pub(crate) use memories::MEMORIES;
 pub(crate) use mode::{mode_name, offer as offer_plan, MODE, PLAN};
 pub(crate) use model::{on_model_list, MODEL};
-pub(crate) use parse::{parse_input, ParsedInput};
+pub(crate) use parse::{argument_at, parse_input, Argument, ParsedInput};
 pub(crate) use plugins::PLUGINS;
 pub(crate) use presets::PRESETS;
 pub(crate) use providers::PROVIDERS;

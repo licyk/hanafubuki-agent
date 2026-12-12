@@ -549,10 +549,83 @@ fn a_command_turned_off_is_not_offered_and_says_so_when_typed() {
         "no command left to offer for /pwd"
     );
     assert_eq!(enter(&mut composer), InputResult::None);
-    assert!(composer.textarea.is_empty());
+    assert_eq!(composer.textarea.text(), "/pwd");
     let said = std::iter::from_fn(|| rx.try_recv().ok()).any(|event| {
         matches!(event, AppEvent::InsertHistoryCell(cell)
             if cell.display_lines(80).iter().any(|line| line.to_string().contains("'/pwd' is turned off")))
     });
     assert!(said);
+}
+
+fn press(composer: &mut ChatComposer, code: KeyCode) -> InputResult {
+    composer
+        .handle_key_event(KeyEvent::new(code, KeyModifiers::NONE))
+        .0
+}
+
+#[test]
+fn slash_completion_then_queue_is_distinct_from_submitting_an_argument() {
+    let (mut c, _) = composer();
+    c.set_task_running(true);
+    c.set_text_content("/stat".into());
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(c.textarea.text(), "/status ");
+    assert_eq!(c.textarea.text_element_ranges().collect::<Vec<_>>(), [0..7]);
+    assert!(matches!(press(&mut c,KeyCode::Tab), InputResult::Queued(m) if m.text == "/status"));
+    c.set_text_content("/raw o".into());
+    assert!(c.popup_active());
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(c.textarea.text().trim_end(), "/raw on");
+    assert_eq!(
+        enter(&mut c),
+        InputResult::Command(command("raw"), "on".into())
+    );
+    c.set_text_content("/goal p".into());
+    assert_eq!(
+        enter(&mut c),
+        InputResult::Command(command("goal"), "p".into())
+    );
+}
+
+#[test]
+fn dismissals_do_not_reopen_until_the_token_changes_and_completion_keeps_its_tail() {
+    let (mut c, _) = composer();
+    c.set_text_content("/pla  hello\nsecond line".into());
+    c.textarea.set_cursor(4);
+    c.sync_popups();
+    assert!(c.popup_active());
+    press(&mut c, KeyCode::Esc);
+    c.sync_popups();
+    assert!(!c.popup_active());
+    c.textarea.delete_backward(1);
+    c.sync_popups();
+    assert!(c.popup_active());
+    press(&mut c, KeyCode::Tab);
+    assert_eq!(c.textarea.text(), "/plan  hello\nsecond line");
+    assert!(matches!(enter(&mut c), InputResult::Plan(m) if m.text=="hello\nsecond line"));
+    c.set_text_content("/mcp ver other\nnotes".into());
+    c.textarea.set_cursor(8);
+    c.sync_popups();
+    press(&mut c, KeyCode::Tab);
+    assert_eq!(c.textarea.text(), "/mcp verbose other\nnotes");
+}
+
+#[test]
+fn exit_requires_an_exact_submission_and_skills_can_open_on_tab() {
+    let (mut c, _) = composer();
+    c.set_text_content("/qui".into());
+    assert_eq!(enter(&mut c), InputResult::None);
+    assert_eq!(c.textarea.text().trim_end(), "/quit");
+    assert_eq!(
+        enter(&mut c),
+        InputResult::Command(command("exit"), String::new())
+    );
+    c.set_text_content("/skil".into());
+    assert_eq!(
+        press(&mut c, KeyCode::Tab),
+        InputResult::Command(command("skills"), String::new())
+    );
+    c.set_text_content("/stat".into());
+    press(&mut c, KeyCode::Char('/'));
+    assert_eq!(c.textarea.text(), "/status ");
 }
