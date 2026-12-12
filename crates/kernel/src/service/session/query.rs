@@ -151,6 +151,23 @@ impl AgentService {
                 step: turn.sampling_step,
                 phase: turn.phase,
                 request: record.conversation.measurements.live(),
+                retrying: record.conversation.measurements.retrying(),
+                calls: if matches!(
+                    turn.phase,
+                    AgentTurnPhase::RunningTools | AgentTurnPhase::WaitingForUserInput
+                ) {
+                    record
+                        .runtime
+                        .activities
+                        .snapshots()
+                        .rev()
+                        .take_while(|s| s.kind != crate::AgentActivityKind::Sampling)
+                        .filter(|s| s.kind == crate::AgentActivityKind::ToolInvocation)
+                        .filter_map(live_call)
+                        .collect()
+                } else {
+                    vec![]
+                },
             });
         Ok((
             record.lineage.origin == Some(crate::AgentSessionOrigin::Side),
@@ -391,4 +408,25 @@ fn reconciled_compaction_config(
     config.compaction_capability = capability;
     normalize_session_config(&mut config);
     (config.compaction_capability == capability).then_some(config)
+}
+fn live_call(activity: &crate::AgentActivitySnapshot) -> Option<crate::trajectory::LiveCall> {
+    use crate::{trajectory::RowStatus, AgentActivityPhase as Phase};
+    let status = match activity.phase {
+        Phase::Running => RowStatus::Running,
+        Phase::WaitingForApproval | Phase::WaitingForUserInput | Phase::WaitingForCleanup => {
+            RowStatus::Waiting
+        }
+        Phase::Failed => RowStatus::Failed,
+        Phase::Succeeded => RowStatus::Completed,
+        Phase::Cancelled => RowStatus::Cancelled,
+        Phase::Interrupted => RowStatus::Interrupted,
+    };
+    Some(crate::trajectory::LiveCall {
+        call_id: activity.call_id.clone()?,
+        status,
+        started_ms: activity.started_at as u64,
+        elapsed_ms: activity
+            .finished_at
+            .map(|end| end.saturating_sub(activity.started_at) as u64),
+    })
 }

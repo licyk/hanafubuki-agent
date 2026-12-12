@@ -93,6 +93,7 @@ impl TrajectoryService {
                 let facts = reader.read(&request, None)?;
                 Ok(project(
                     facts,
+                    request.history.session_id,
                     request.search.as_deref(),
                     recording,
                     request.history.page_size,
@@ -187,7 +188,8 @@ impl TrajectoryService {
 }
 
 fn project(
-    facts: Facts,
+    mut facts: Facts,
+    session: hanafubuki_agent_session_types::AgentSessionId,
     search: Option<&str>,
     recording: bool,
     page_size: usize,
@@ -240,6 +242,41 @@ fn project(
             }
         }
         rows.push(row);
+    }
+    // The history read may already include a response that was streaming
+    // when the live snapshot was taken. Committed rows take precedence.
+    if let Some(live) = &mut facts.live {
+        for row in rows
+            .iter_mut()
+            .rev()
+            .filter(|row| row.key.source == session && row.turn == Some(live.turn))
+        {
+            if row.kind == RowKind::TurnEnd {
+                facts.live = None;
+                break;
+            }
+            if row.step != Some(live.step) {
+                continue;
+            }
+            if let (Some(writing), Some(committed)) = (&live.request, &row.request) {
+                if writing.generation == committed.generation
+                    && writing.attempt == committed.attempt
+                {
+                    live.request = None;
+                }
+            }
+            if row.kind == RowKind::Tool && row.status.is_none() {
+                if let Some(call) = live
+                    .calls
+                    .iter()
+                    .find(|c| Some(&c.call_id) == row.call_id.as_ref())
+                {
+                    row.status = Some(call.status);
+                    row.started_ms = Some(call.started_ms);
+                    row.elapsed_ms = call.elapsed_ms;
+                }
+            }
+        }
     }
     TrajectoryPage {
         page_size,

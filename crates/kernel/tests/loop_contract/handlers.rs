@@ -17,7 +17,7 @@ use super::*;
 
 enum Behaviour {
     Echo,
-    Parallel(tokio::sync::Notify),
+    Parallel(Arc<tokio::sync::Notify>),
     WaitForCancellation(Arc<AtomicBool>),
     /// Never finishes; keeps the call's cancellation for the test to read.
     Hang(Arc<Mutex<Option<CancellationToken>>>),
@@ -76,9 +76,6 @@ impl AgentToolHandler for FakeTool {
                 Behaviour::Parallel(ready) => {
                     if invocation.arguments["first"] == true {
                         ready.notified().await;
-                        tokio::time::sleep(Duration::from_millis(40)).await;
-                    } else {
-                        ready.notify_one();
                     }
                     Ok(ToolResult::success(json!({})))
                 }
@@ -119,6 +116,7 @@ struct Fixture {
     tools: Arc<ToolRegistry>,
     waiting_started: Arc<AtomicBool>,
     hanging_call: Arc<Mutex<Option<CancellationToken>>>,
+    release_first: Arc<tokio::sync::Notify>,
 }
 
 async fn fixture() -> Fixture {
@@ -134,9 +132,12 @@ async fn fixture() -> Fixture {
     let started = waiting_started.clone();
     let hanging_call = Arc::new(Mutex::new(None));
     let hanging = hanging_call.clone();
+    let release_first = Arc::new(tokio::sync::Notify::new());
+    let release = release_first.clone();
     let plugin = PluginDef::new(move |ctx: Context, _| {
         let started = started.clone();
         let hanging = hanging.clone();
+        let release = release.clone();
         async move {
             let tools = ctx.get::<ToolRegistry>()?;
             tools.register(FakeTool::handler(
@@ -162,7 +163,7 @@ async fn fixture() -> Fixture {
             tools.register(FakeTool::handler(
                 "fake_parallel",
                 ToolEffect::ReadOnly,
-                Behaviour::Parallel(tokio::sync::Notify::new()),
+                Behaviour::Parallel(release),
             ))?;
             let mut hang = FakeTool {
                 descriptor: FakeTool::handler("fake_hang", ToolEffect::ReadOnly, Behaviour::Echo)
@@ -185,6 +186,7 @@ async fn fixture() -> Fixture {
         tools,
         waiting_started,
         hanging_call,
+        release_first,
     }
 }
 
@@ -462,13 +464,36 @@ async fn parallel_tools_stop_their_clock_before_waiting_for_the_previous_commit(
         }),
     );
     let session = service.create_session(config()).unwrap();
-    tokio::time::timeout(
-        Duration::from_secs(10),
-        service.start_turn(session.id, "pair".to_string()),
-    )
+    let monitor = async {
+        use hanafubuki_agent_kernel::trajectory::RowStatus;
+        loop {
+            if let Some(live) = service.trajectory_state(session.id).unwrap().1 {
+                if let Some(done) = live
+                    .calls
+                    .iter()
+                    .find(|c| c.call_id == "second" && c.status == RowStatus::Completed)
+                {
+                    assert!(done.elapsed_ms.is_some());
+                    assert!(live.calls.iter().any(|c| c.call_id == "first"
+                        && c.status == RowStatus::Running
+                        && c.elapsed_ms.is_none()));
+                    assert!(live.request.is_none());
+                    break;
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        fixture.release_first.notify_one();
+    };
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (result, ()) =
+            tokio::join!(service.start_turn(session.id, "pair".to_string()), monitor);
+        result.unwrap();
+    })
     .await
-    .unwrap()
     .unwrap();
+    assert!(service.trajectory_state(session.id).unwrap().1.is_none());
     let calls = measurements(&service, session.id)
         .into_iter()
         .filter_map(|m| match m {

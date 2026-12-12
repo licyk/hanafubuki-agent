@@ -180,7 +180,15 @@ impl View {
     fn header(&self) -> Line<'static> {
         let mut line = Line::default();
         if let Some(live) = &self.live {
-            line.push_span(format!("● {:?} · step {}  ", live.phase, live.step).fg(accent_color()));
+            use hanafubuki_agent_session_types::AgentTurnPhase;
+            let phase = match live.phase {
+                _ if live.retrying => "Retrying",
+                AgentTurnPhase::Sampling => "Sampling",
+                AgentTurnPhase::RunningTools => "Running tools",
+                AgentTurnPhase::WaitingForUserInput => "Waiting for input",
+                _ => "Finishing",
+            };
+            line.push_span(format!("● {phase} · step {}  ", live.step).fg(accent_color()));
             if let Some(status) = self.stream {
                 line.push_span(format!("{status}  ").fg(accent_color()));
             }

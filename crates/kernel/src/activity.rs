@@ -103,11 +103,12 @@ impl AgentActivityTracker {
         tracker
     }
 
+    pub(crate) fn snapshots(&self) -> impl DoubleEndedIterator<Item = &AgentActivitySnapshot> {
+        self.activities.iter().map(|record| &record.snapshot)
+    }
+
     pub(crate) fn persisted_snapshots(&self) -> Vec<AgentActivitySnapshot> {
-        self.activities
-            .iter()
-            .map(|record| record.snapshot.clone())
-            .collect()
+        self.snapshots().cloned().collect()
     }
 
     pub(crate) fn observe(
@@ -302,21 +303,19 @@ impl AgentActivityTracker {
     }
 
     pub(crate) fn active_snapshots(&self) -> Vec<AgentActivitySnapshot> {
-        self.activities
-            .iter()
-            .filter(|record| !record.snapshot.phase.is_terminal())
-            .map(|record| record.snapshot.clone())
+        self.snapshots()
+            .filter(|snapshot| !snapshot.phase.is_terminal())
+            .cloned()
             .collect()
     }
 
     pub(crate) fn recent_snapshots(&self) -> Vec<AgentActivitySnapshot> {
         let mut recent = self
-            .activities
-            .iter()
+            .snapshots()
             .rev()
-            .filter(|record| record.snapshot.phase.is_terminal())
+            .filter(|snapshot| snapshot.phase.is_terminal())
             .take(MAX_RECENT_ACTIVITY_SNAPSHOTS)
-            .map(|record| record.snapshot.clone())
+            .cloned()
             .collect::<Vec<_>>();
         recent.reverse();
         recent

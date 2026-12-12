@@ -80,6 +80,10 @@ impl Measurements {
         clock
     }
 
+    pub(super) fn retrying(&self) -> bool {
+        self.previous_failure.is_some()
+    }
+
     pub(super) fn live(&self) -> Option<Box<RequestSample>> {
         self.active
             .as_ref()

@@ -215,6 +215,7 @@ impl View {
             | AgentEventKind::ResponseStarted { .. }
             | AgentEventKind::HistoryCommitted { .. }
             | AgentEventKind::ToolStarted { .. }
+            | AgentEventKind::ToolExecutionFinished { .. }
             | AgentEventKind::ToolCompleted { .. }
             | AgentEventKind::ModelRetryScheduled { .. }
             | AgentEventKind::CompactionUpdated { .. }

@@ -129,6 +129,20 @@ pub struct LiveTurn {
     pub step: u32,
     pub phase: AgentTurnPhase,
     pub request: Option<Box<RequestSample>>,
+    #[serde(default)]
+    pub retrying: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<LiveCall>,
+}
+
+/// Current-step activity without tool arguments, output or approval data.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveCall {
+    pub call_id: String,
+    pub status: RowStatus,
+    pub started_ms: u64,
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
