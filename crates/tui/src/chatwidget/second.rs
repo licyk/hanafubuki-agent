@@ -87,6 +87,7 @@ impl ChatWidget {
             appearance: self.appearance.clone(),
         });
         chat.set_preferences(self.preferences.clone());
+        chat.set_vim_enabled(self.vim_enabled());
         // The first chat looked for the hooks to review already.
         chat.hooks_checked = true;
         chat.bottom_pane

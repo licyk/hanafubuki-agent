@@ -17,10 +17,34 @@ use crate::commands;
 use crate::keymap::{self, Action};
 
 impl ChatWidget {
+    pub(crate) fn vim_enabled(&self) -> bool {
+        self.bottom_pane.composer.vim_enabled()
+    }
+    pub(crate) fn set_vim_enabled(&mut self, enabled: bool) {
+        self.bottom_pane.composer.set_vim_enabled(enabled);
+        self.request_redraw();
+    }
+
+    pub(crate) fn vim_contexts(&self) -> &'static [keymap::Context] {
+        if self.bottom_pane.composer_focused() {
+            self.bottom_pane.composer.vim_contexts()
+        } else {
+            &[]
+        }
+    }
+
+    pub(crate) fn vim_owns(&self, key: &KeyEvent, at: std::time::Instant) -> bool {
+        self.bottom_pane.composer_focused() && self.bottom_pane.composer.vim_owns(key, at)
+    }
     /// Takes `key` when it is one of the session's keys.
     pub(super) fn handle_session_key(&mut self, key: &KeyEvent) -> bool {
         if !self.bottom_pane.no_modal_or_popup_active() {
             return false;
+        }
+        if keymap::matches(Action::ToggleVimMode, key) {
+            self.app_event_tx
+                .send(AppEvent::Command(AppCommand::ToggleVim));
+            return true;
         }
         if keymap::matches(Action::Copy, key) && self.bottom_pane.command_allowed("copy") {
             commands::send_session_call(

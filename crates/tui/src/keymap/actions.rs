@@ -24,10 +24,14 @@ pub(crate) enum Context {
     Transcript,
     Pager,
     Agents,
+    VimNormal,
+    VimOperator,
+    VimTextObject,
+    VimSearch,
 }
 
 impl Context {
-    pub(crate) const ALL: [Context; 7] = [
+    pub(crate) const ALL: [Context; 11] = [
         Context::Global,
         Context::Chat,
         Context::Composer,
@@ -35,6 +39,10 @@ impl Context {
         Context::Transcript,
         Context::Pager,
         Context::Agents,
+        Context::VimNormal,
+        Context::VimOperator,
+        Context::VimTextObject,
+        Context::VimSearch,
     ];
 
     /// The name `tui.keymap.<context>` uses.
@@ -47,6 +55,10 @@ impl Context {
             Context::Transcript => "transcript",
             Context::Pager => "pager",
             Context::Agents => "agents",
+            Context::VimNormal => "vim_normal",
+            Context::VimOperator => "vim_operator",
+            Context::VimTextObject => "vim_text_object",
+            Context::VimSearch => "vim_search",
         }
     }
 
@@ -57,7 +69,14 @@ impl Context {
     /// Whether its keys are read beside the composer, where a key that
     /// types text must stay text.
     pub(crate) fn beside_text(self) -> bool {
-        !matches!(self, Context::Pager | Context::Agents)
+        !self.vim() && !matches!(self, Context::Pager | Context::Agents)
+    }
+
+    pub(crate) fn vim(self) -> bool {
+        matches!(
+            self,
+            Self::VimNormal | Self::VimOperator | Self::VimTextObject | Self::VimSearch
+        )
     }
 }
 
@@ -156,6 +175,79 @@ pub(crate) enum Action {
     AgentsArchive,
     AgentsDelete,
     AgentsToggleGrouping,
+    VimEnterInsert,
+    VimAppendAfterCursor,
+    VimAppendLineEnd,
+    VimInsertLineStart,
+    VimOpenLineBelow,
+    VimOpenLineAbove,
+    VimEnterReplaceMode,
+    VimMoveLeft,
+    VimMoveRight,
+    VimMoveUp,
+    VimMoveDown,
+    VimMoveWordForward,
+    VimMoveWordBackward,
+    VimMoveWordEnd,
+    VimMoveLineStart,
+    VimMoveLineEnd,
+    VimFindForward,
+    VimFindBackward,
+    VimTillForward,
+    VimTillBackward,
+    VimJumpTop,
+    VimJumpBottom,
+    VimDeleteChar,
+    VimReplaceChar,
+    VimRepeatLastChange,
+    VimSubstituteChar,
+    VimDeleteToLineEnd,
+    VimChangeToLineEnd,
+    VimYankLine,
+    VimPasteBefore,
+    VimDeleteCharBackward,
+    VimSubstituteLine,
+    VimPasteAfter,
+    VimStartDeleteOperator,
+    VimStartYankOperator,
+    VimStartChangeOperator,
+    VimUndo,
+    VimRedo,
+    VimCancelOperator,
+    VimOperatorDeleteLine,
+    VimOperatorYankLine,
+    VimOperatorMotionLeft,
+    VimOperatorMotionRight,
+    VimOperatorMotionUp,
+    VimOperatorMotionDown,
+    VimOperatorMotionWordForward,
+    VimOperatorMotionWordBackward,
+    VimOperatorMotionWordEnd,
+    VimOperatorMotionLineStart,
+    VimOperatorMotionLineEnd,
+    VimOperatorMotionFindForward,
+    VimOperatorMotionFindBackward,
+    VimOperatorMotionTillForward,
+    VimOperatorMotionTillBackward,
+    VimOperatorMotionJumpTop,
+    VimOperatorMotionJumpBottom,
+    VimOperatorSelectInnerTextObject,
+    VimOperatorSelectAroundTextObject,
+    VimOperatorCancel,
+    VimObjectWord,
+    VimObjectBigWord,
+    VimObjectParentheses,
+    VimObjectBrackets,
+    VimObjectBraces,
+    VimObjectDoubleQuote,
+    VimObjectSingleQuote,
+    VimObjectBacktick,
+    VimObjectCancel,
+    VimSearchForward,
+    VimSearchBackward,
+    VimSearchNext,
+    VimSearchPrevious,
+    ToggleVimMode,
 }
 
 pub(crate) struct ActionSpec {
@@ -209,7 +301,7 @@ pub(crate) const SHARED_KEYS: [(Action, Action); 8] = [
 /// The contexts whose keys are read together, on one path of the input:
 /// beside the composer, in a pager, and in the command center, which takes
 /// every key while it is open.
-pub(crate) const PATHS: [&[Context]; 3] = [
+pub(crate) const PATHS: [&[Context]; 6] = [
     &[
         Context::Global,
         Context::Chat,
@@ -219,6 +311,9 @@ pub(crate) const PATHS: [&[Context]; 3] = [
     ],
     &[Context::Global, Context::Pager],
     &[Context::Agents],
+    &[Context::VimNormal, Context::VimSearch],
+    &[Context::VimOperator, Context::VimSearch],
+    &[Context::VimTextObject],
 ];
 
 /// Keys the interface keeps for itself, with the contexts they shadow:

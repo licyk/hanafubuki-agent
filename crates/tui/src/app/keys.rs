@@ -149,6 +149,7 @@ impl App {
             };
         }
 
+        let mut modal;
         let contexts: &[Context] = if self.overlay.is_some() {
             &PAGER
         } else if self.workspace.sidebar.owns_input() {
@@ -159,6 +160,10 @@ impl App {
             }
         } else if self.chat_widget.captures_keys() {
             &[]
+        } else if !self.chat_widget.vim_contexts().is_empty() {
+            modal = MAIN.to_vec();
+            modal.extend_from_slice(self.chat_widget.vim_contexts());
+            &modal
         } else {
             &MAIN
         };
@@ -186,7 +191,11 @@ impl App {
         {
             return true;
         }
-        if contexts.is_empty() {
+        if contexts.is_empty()
+            || (self.overlay.is_none()
+                && !self.workspace.sidebar.owns_input()
+                && self.chat_widget.vim_owns(&key, at))
+        {
             self.chat_widget.handle_key_event_at(key, at);
             return true;
         }

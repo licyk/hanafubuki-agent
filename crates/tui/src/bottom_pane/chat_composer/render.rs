@@ -94,7 +94,11 @@ impl ChatComposer {
     }
 
     fn surrounding_rows(&self, width: u16) -> (u16, u16) {
-        if self.history_search_active() || self.external_editor_open || self.paste_pending() {
+        if self.vim.search.input.is_some()
+            || self.history_search_active()
+            || self.external_editor_open
+            || self.paste_pending()
+        {
             return (0, 1 + u16::from(self.status_line.is_some()));
         }
         let footer = footer_height(self.footer_props(), width);
@@ -123,6 +127,7 @@ impl ChatComposer {
             task_running: self.is_task_running,
             agents_hint: self.agents_navigation_available(),
             second_conversation: self.command_scope.is_some(),
+            vim: self.vim.label(),
             draft: self.draft_hints(),
             wsl: self.wsl,
             counts: &self.sides.counts,
@@ -164,6 +169,11 @@ impl Renderable for ChatComposer {
             return None;
         }
         let [_, textarea_rect, mut popup_rect, _] = self.layout_areas(area);
+        if let Some((_, x)) = self.vim_query_line(popup_rect.width) {
+            let y = popup_rect.y + u16::from(self.status_line.is_some());
+            return (y < popup_rect.bottom() && popup_rect.width > 0)
+                .then(|| (popup_rect.x + x.min(popup_rect.width - 1), y));
+        }
         if self.history_search_active() {
             popup_rect.y += u16::from(self.status_line.is_some());
             popup_rect.height = popup_rect
@@ -204,6 +214,7 @@ impl Renderable for ChatComposer {
             ActivePopup::Skill(popup) => popup.render(popup_rect, buf),
             ActivePopup::None => match self
                 .history_search_line()
+                .or_else(|| self.vim_query_line(popup_rect.width).map(|v| v.0))
                 .or_else(|| self.external_editor_line())
                 .or_else(|| {
                     self.paste_pending()
@@ -258,7 +269,11 @@ impl Renderable for ChatComposer {
                     cell.set_char(ch);
                 }
             }
-        } else if self.is_empty() && !self.history_search_active() && !textarea_rect.is_empty() {
+        } else if self.is_empty()
+            && !self.history_search_active()
+            && self.vim.search.input.is_none()
+            && !textarea_rect.is_empty()
+        {
             let placeholder = Span::from(self.placeholder_text.clone()).dim();
             Line::from(vec![placeholder]).render(textarea_rect, buf);
             let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);

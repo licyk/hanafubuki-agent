@@ -69,7 +69,7 @@ impl TextArea {
         self.end_of_next_word_from(self.cursor_pos)
     }
 
-    pub(super) fn end_of_next_word_from(&self, cursor_pos: usize) -> usize {
+    pub(in crate::bottom_pane) fn end_of_next_word_from(&self, cursor_pos: usize) -> usize {
         let suffix = &self.text[cursor_pos..];
         let Some(first_non_ws) = suffix.find(|ch: char| !ch.is_whitespace()) else {
             return self.text.len();

@@ -49,6 +49,11 @@ impl ChatComposer {
     }
 
     fn apply_paste(&mut self, pasted: String) {
+        if let Some(input) = self.vim.search.input.as_mut() {
+            input.insert_str(&pasted);
+            self.update_vim_matches();
+            return;
+        }
         self.direct_edit(|c| c.insert_pasted_text(pasted));
     }
 
@@ -145,7 +150,11 @@ impl ChatComposer {
         now: Instant,
     ) -> (InputResult, bool) {
         if let KeyCode::Char(ch) = key.code {
-            if !self.disable_paste_burst && !has_ctrl_or_alt(key.modifiers) && !ch.is_control() {
+            if !self.vim.enabled()
+                && !self.disable_paste_burst
+                && !has_ctrl_or_alt(key.modifiers)
+                && !ch.is_control()
+            {
                 let decision = if ch.is_ascii() || self.completion_punctuation(ch) {
                     Some(self.paste_burst.on_plain_char(ch, now))
                 } else {

@@ -10,6 +10,8 @@ mod mouse;
 mod paste;
 mod register;
 pub(super) use register::Fragment;
+pub(super) mod motions;
+pub(super) mod objects;
 mod single_line;
 mod words;
 
@@ -198,10 +200,10 @@ impl TextArea {
         self.text.is_empty()
     }
 
-    fn beginning_of_line(&self, pos: usize) -> usize {
+    pub(in crate::bottom_pane) fn beginning_of_line(&self, pos: usize) -> usize {
         self.text[..pos].rfind('\n').map(|i| i + 1).unwrap_or(0)
     }
-    fn beginning_of_current_line(&self) -> usize {
+    pub(in crate::bottom_pane) fn beginning_of_current_line(&self) -> usize {
         self.beginning_of_line(self.cursor_pos)
     }
 
@@ -211,7 +213,7 @@ impl TextArea {
             .map(|i| i + pos)
             .unwrap_or(self.text.len())
     }
-    fn end_of_current_line(&self) -> usize {
+    pub(in crate::bottom_pane) fn end_of_current_line(&self) -> usize {
         self.end_of_line(self.cursor_pos)
     }
 
@@ -512,7 +514,10 @@ impl TextArea {
         }
     }
 
-    fn expand_range_to_element_boundaries(&self, mut range: Range<usize>) -> Range<usize> {
+    pub(in crate::bottom_pane) fn expand_range_to_element_boundaries(
+        &self,
+        mut range: Range<usize>,
+    ) -> Range<usize> {
         // Expand to include any intersecting elements fully
         loop {
             let mut changed = false;
@@ -564,7 +569,7 @@ impl TextArea {
         self.shift_elements(start, end.saturating_sub(start), inserted_len);
     }
 
-    fn prev_atomic_boundary(&self, pos: usize) -> usize {
+    pub(in crate::bottom_pane) fn prev_atomic_boundary(&self, pos: usize) -> usize {
         if pos == 0 {
             return 0;
         }
@@ -590,7 +595,7 @@ impl TextArea {
         }
     }
 
-    fn next_atomic_boundary(&self, pos: usize) -> usize {
+    pub(in crate::bottom_pane) fn next_atomic_boundary(&self, pos: usize) -> usize {
         if pos >= self.text.len() {
             return self.text.len();
         }

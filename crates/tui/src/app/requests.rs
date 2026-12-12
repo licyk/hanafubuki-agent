@@ -63,6 +63,12 @@ impl App {
                 shadowed,
             } => self.tui_settings_written(message, written, shadowed),
             AppCommand::DismissWarning(key) => self.chat_widget.dismiss_warning(key),
+            AppCommand::ToggleVim => {
+                let enabled = !self.chat_widget.vim_enabled();
+                self.chat_widget.set_vim_enabled(enabled);
+                self.workspace.set_vim_enabled(enabled);
+                self.schedule_frame(Instant::now());
+            }
             AppCommand::ToggleThinking => {
                 // Scrollback's view shows the tail; what was written stays.
                 let cells = if self.mode.is_owned() {

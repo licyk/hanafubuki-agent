@@ -54,6 +54,7 @@ theme |  | main | theme
 statusline |  | main | statusline
 title |  | main | title
 tui |  | main | -
+vim |  | main + side | -
 config |  | main | -
 keymap |  | main | keymap
 presets |  | main | presets

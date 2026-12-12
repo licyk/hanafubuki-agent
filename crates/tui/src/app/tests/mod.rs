@@ -1019,6 +1019,7 @@ mod thinking;
 mod tools;
 mod update_notice;
 mod update_prompt;
+mod vim;
 mod wake;
 mod welcome;
 mod workspace_commands;

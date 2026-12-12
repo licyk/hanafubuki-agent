@@ -182,6 +182,7 @@ pub(crate) enum AppCommand {
     /// Expands every thinking the conversation shows, or collapses
     /// them all when all are expanded.
     ToggleThinking,
+    ToggleVim,
 }
 
 /// The widgets' requests of the Agent, which the bridge turns into calls.

@@ -18,58 +18,47 @@ use crate::keymap::{self, Action};
 impl TextArea {
     pub fn input(&mut self, event: KeyEvent) {
         self.mouse = Default::default();
-        let keymap = keymap::current();
-        let pressed = |action| keymap.matches(action, &event);
-        if pressed(Action::InsertNewline) {
-            self.insert_str("\n");
-        } else if pressed(Action::DeleteBackwardWord) {
-            self.delete_backward_word();
-        } else if let (KeyCode::Char(c), true) = (event.code, is_altgr(event.modifiers)) {
-            // Windows AltGr generates ALT|CONTROL: a character, unless a
-            // binding above took it.
-            self.insert_str(&c.to_string());
-        } else if pressed(Action::DeleteBackward) {
-            self.delete_backward(1);
-        } else if pressed(Action::DeleteForwardWord) {
-            self.delete_forward_word();
-        } else if pressed(Action::DeleteForward) {
-            self.delete_forward(1);
-        } else if pressed(Action::KillLineStart) {
-            self.kill_to_beginning_of_line();
-        } else if pressed(Action::KillLineEnd) {
-            self.kill_to_end_of_line();
-        } else if pressed(Action::KillLine) {
-            self.kill_current_line();
-        } else if pressed(Action::Yank) {
-            self.yank();
-        } else if pressed(Action::MoveWordLeft) {
-            self.set_cursor(self.beginning_of_previous_word());
-        } else if pressed(Action::MoveWordRight) {
-            self.set_cursor(self.end_of_next_word());
-        } else if pressed(Action::MoveLeft) {
-            self.move_cursor_left();
-        } else if pressed(Action::MoveRight) {
-            self.move_cursor_right();
-        } else if pressed(Action::MoveUp) {
-            self.move_cursor_up();
-        } else if pressed(Action::MoveDown) {
-            self.move_cursor_down();
-        } else if pressed(Action::MoveLineStart) {
-            // Ctrl-A at a line's start goes on to the line above (Emacs).
-            self.move_cursor_to_beginning_of_line(is_ctrl(event, 'a'));
-        } else if pressed(Action::MoveLineEnd) {
-            self.move_cursor_to_end_of_line(is_ctrl(event, 'e'));
-        } else if let KeyEvent {
-            code: KeyCode::Char(c),
-            // Not with Alt: terminals map Option/Meta combos to Alt+<char>
-            // for word motions.
-            modifiers: KeyModifiers::NONE | KeyModifiers::SHIFT,
-            ..
-        } = event
-        {
-            if !c.is_ascii_control() {
-                self.insert_str(&c.to_string());
+        if let Some(action) = Self::editor_action(&event) {
+            self.apply_editor_action(action, is_ctrl(event, 'a') || is_ctrl(event, 'e'));
+        } else if let KeyCode::Char(ch) = event.code {
+            if (is_altgr(event.modifiers)
+                || matches!(event.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT))
+                && !ch.is_ascii_control()
+            {
+                self.insert_str(&ch.to_string());
             }
+        }
+    }
+
+    pub(in crate::bottom_pane) fn editor_action(event: &KeyEvent) -> Option<Action> {
+        let keymap = keymap::current();
+        keymap::ACTIONS[Action::InsertNewline as usize..=Action::Yank as usize]
+            .iter()
+            .find(|s| keymap.matches(s.action, event))
+            .map(|s| s.action)
+    }
+
+    pub(in crate::bottom_pane) fn apply_editor_action(&mut self, action: Action, cross_line: bool) {
+        self.mouse = Default::default();
+        match action {
+            Action::InsertNewline => self.insert_str("\n"),
+            Action::DeleteBackwardWord => self.delete_backward_word(),
+            Action::DeleteBackward => self.delete_backward(1),
+            Action::DeleteForwardWord => self.delete_forward_word(),
+            Action::DeleteForward => self.delete_forward(1),
+            Action::KillLineStart => self.kill_to_beginning_of_line(),
+            Action::KillLineEnd => self.kill_to_end_of_line(),
+            Action::KillLine => self.kill_current_line(),
+            Action::Yank => self.yank(),
+            Action::MoveWordLeft => self.set_cursor(self.beginning_of_previous_word()),
+            Action::MoveWordRight => self.set_cursor(self.end_of_next_word()),
+            Action::MoveLeft => self.move_cursor_left(),
+            Action::MoveRight => self.move_cursor_right(),
+            Action::MoveUp => self.move_cursor_up(),
+            Action::MoveDown => self.move_cursor_down(),
+            Action::MoveLineStart => self.move_cursor_to_beginning_of_line(cross_line),
+            Action::MoveLineEnd => self.move_cursor_to_end_of_line(cross_line),
+            _ => {}
         }
     }
 }

@@ -105,6 +105,7 @@ impl ChatComposer {
             self.command = None;
         }
         if matches!(self.prefix, super::Prefix::Shell | super::Prefix::Inline)
+            || self.vim.normal()
             || self.history_search_active()
             || self
                 .history

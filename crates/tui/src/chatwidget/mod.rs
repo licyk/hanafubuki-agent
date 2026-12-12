@@ -330,7 +330,7 @@ impl ChatWidget {
         if keymap::ignore_key(&key_event) {
             return;
         }
-        if self.bottom_pane.shortcut_help_open() {
+        if self.bottom_pane.shortcut_help_open() || self.vim_owns(&key_event, at) {
             self.bottom_pane.handle_key_event_at(key_event, at);
             return;
         }

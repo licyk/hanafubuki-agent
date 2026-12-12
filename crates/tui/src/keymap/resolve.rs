@@ -84,6 +84,28 @@ pub(crate) fn resolve(
 /// Bindings added after the original catalogue must not invalidate saved
 /// shortcuts, including chord prefixes and plugin actions.
 pub(super) fn give_way(bindings: &mut Bindings, configured: &[bool], extensions: &[KeyStroke]) {
+    for spec in &ACTIONS {
+        if configured[spec.action as usize]
+            || !matches!(
+                spec.action,
+                Action::VimJumpTop | Action::VimOperatorMotionJumpTop
+            ) && spec.context != Context::VimSearch
+        {
+            continue;
+        }
+        let taken = ACTIONS
+            .iter()
+            .filter(|other| {
+                configured[other.action as usize]
+                    && PATHS
+                        .iter()
+                        .any(|p| p.contains(&spec.context) && p.contains(&other.context))
+            })
+            .flat_map(|other| bindings[other.action as usize].iter().filter_map(prefix))
+            .collect::<Vec<_>>();
+        bindings[spec.action as usize]
+            .retain(|key| prefix(key).is_none_or(|k| !taken.contains(&k)));
+    }
     let mut taken = extensions.to_vec();
     for spec in &ACTIONS {
         if configured[spec.action as usize] && PATHS[0].contains(&spec.context) {
@@ -209,6 +231,13 @@ fn check_binding(action: Action, binding: Binding) -> Result<(), String> {
     }
     // An action read only on an empty composer may take a text key, but
     // no chord that starts with one: the chord would swallow the text.
+    if matches!(context, Context::VimNormal | Context::VimOperator | Context::VimSearch)
+        && prefix(&binding).is_some_and(|key| {
+            key.modifiers().is_empty() && matches!(key.code(), ratatui::crossterm::event::KeyCode::Char(ch) if ch.is_ascii_digit() && (ch != '0' || !matches!(binding, Binding::Key(_))))
+        })
+    {
+        return Err(format!("`{spec}` starts a Vim count"));
+    }
     let text_allowed = action.spec().empty_composer_only && matches!(binding, Binding::Key(_));
     if context.beside_text() && !text_allowed && prefix(&binding).is_some_and(|key| key.is_text()) {
         return Err(format!(

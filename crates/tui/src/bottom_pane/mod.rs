@@ -227,7 +227,8 @@ impl BottomPane {
         // While a task runs Esc interrupts it, even while the answer streams
         // and the status line is hidden; with a popup open, Esc closes the
         // popup.
-        if keymap::matches(Action::InterruptTurn, &key_event)
+        if !self.composer.vim_owns(&key_event, at)
+            && keymap::matches(Action::InterruptTurn, &key_event)
             && self.is_task_running
             && self.no_modal_or_popup_active()
         {
@@ -520,6 +521,10 @@ impl BottomPane {
 
     pub(crate) fn is_task_running(&self) -> bool {
         self.is_task_running
+    }
+
+    pub(crate) fn composer_focused(&self) -> bool {
+        self.view_stack.is_empty() && !self.shortcut_help_open()
     }
 
     pub(crate) fn no_modal_or_popup_active(&self) -> bool {

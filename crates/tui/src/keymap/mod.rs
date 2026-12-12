@@ -100,10 +100,15 @@ pub(crate) fn ignore_key(key: &KeyEvent) -> bool {
             ) || (key.modifiers == KeyModifiers::CONTROL
                 && matches!(key.code, KeyCode::Char('c' | 'd')))
                 || ACTIONS.iter().any(|s| {
-                    !matches!(
-                        s.context,
-                        Context::Editor | Context::Pager | Context::Transcript | Context::Agents
-                    ) && !matches!(s.action, Action::HistoryPrevious | Action::HistoryNext)
+                    !s.context.vim()
+                        && !matches!(
+                            s.context,
+                            Context::Editor
+                                | Context::Pager
+                                | Context::Transcript
+                                | Context::Agents
+                        )
+                        && !matches!(s.action, Action::HistoryPrevious | Action::HistoryNext)
                         && matches(s.action, key)
                 })
         }

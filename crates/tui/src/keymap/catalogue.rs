@@ -26,7 +26,8 @@ macro_rules! action {
 }
 
 /// Every action, in [`Action`]'s order.
-pub(crate) static ACTIONS: [ActionSpec; 91] = [
+#[rustfmt::skip]
+pub(crate) static ACTIONS: [ActionSpec; 164] = [
     action!(
         Leader,
         Global,
@@ -284,122 +285,26 @@ pub(crate) static ACTIONS: [ActionSpec; 91] = [
         ["alt-right"],
         empty_composer_only
     ),
-    action!(
-        InsertNewline,
-        Editor,
-        "insert_newline",
-        "A new line",
-        [
-            "ctrl-j",
-            "ctrl-m",
-            "enter",
-            "shift-enter",
-            "alt-enter"
-        ]
-    ),
-    action!(
-        MoveLeft,
-        Editor,
-        "move_left",
-        "Move left",
-        ["left", "ctrl-b"]
-    ),
-    action!(
-        MoveRight,
-        Editor,
-        "move_right",
-        "Move right",
-        ["right", "ctrl-f"]
-    ),
+    action!(InsertNewline, Editor, "insert_newline", "A new line", ["ctrl-j", "ctrl-m", "enter", "shift-enter", "alt-enter"]),
+    action!(MoveLeft, Editor, "move_left", "Move left", ["left", "ctrl-b"]),
+    action!(MoveRight, Editor, "move_right", "Move right", ["right", "ctrl-f"]),
     action!(MoveUp, Editor, "move_up", "Move up", ["up", "ctrl-p"]),
-    action!(
-        MoveDown,
-        Editor,
-        "move_down",
-        "Move down",
-        ["down", "ctrl-n"]
-    ),
-    action!(
-        MoveWordLeft,
-        Editor,
-        "move_word_left",
-        "Move to the previous word",
-        ["alt-b", "alt-left", "ctrl-left"]
-    ),
-    action!(
-        MoveWordRight,
-        Editor,
-        "move_word_right",
-        "Move past the next word",
-        ["alt-f", "alt-right", "ctrl-right"]
-    ),
-    action!(
-        MoveLineStart,
-        Editor,
-        "move_line_start",
-        "Move to the line's start",
-        ["home", "ctrl-a"]
-    ),
-    action!(
-        MoveLineEnd,
-        Editor,
-        "move_line_end",
-        "Move to the line's end",
-        ["end", "ctrl-e"]
-    ),
-    action!(
-        DeleteBackward,
-        Editor,
-        "delete_backward",
-        "Delete the previous character",
-        ["backspace", "shift-backspace", "ctrl-h"]
-    ),
-    action!(
-        DeleteForward,
-        Editor,
-        "delete_forward",
-        "Delete the next character",
-        ["delete", "shift-delete", "ctrl-d"]
-    ),
-    action!(
-        DeleteBackwardWord,
-        Editor,
-        "delete_backward_word",
-        "Delete the previous word",
-        ["alt-backspace", "ctrl-backspace", "ctrl-shift-backspace", "ctrl-w", "ctrl-alt-h"]
-    ),
-    action!(
-        DeleteForwardWord,
-        Editor,
-        "delete_forward_word",
-        "Delete the next word",
-        ["alt-delete", "ctrl-delete", "ctrl-shift-delete", "alt-d"]
-    ),
+    action!(MoveDown, Editor, "move_down", "Move down", ["down", "ctrl-n"]),
+    action!(MoveWordLeft, Editor, "move_word_left", "Move to the previous word", ["alt-b", "alt-left", "ctrl-left"]),
+    action!(MoveWordRight, Editor, "move_word_right", "Move past the next word", ["alt-f", "alt-right", "ctrl-right"]),
+    action!(MoveLineStart, Editor, "move_line_start", "Move to the line's start", ["home", "ctrl-a"]),
+    action!(MoveLineEnd, Editor, "move_line_end", "Move to the line's end", ["end", "ctrl-e"]),
+    action!(DeleteBackward, Editor, "delete_backward", "Delete the previous character", ["backspace", "shift-backspace", "ctrl-h"]),
+    action!(DeleteForward, Editor, "delete_forward", "Delete the next character", ["delete", "shift-delete", "ctrl-d"]),
+    action!(DeleteBackwardWord, Editor, "delete_backward_word", "Delete the previous word", ["alt-backspace", "ctrl-backspace", "ctrl-shift-backspace", "ctrl-w", "ctrl-alt-h"]),
+    action!(DeleteForwardWord, Editor, "delete_forward_word", "Delete the next word", ["alt-delete", "ctrl-delete", "ctrl-shift-delete", "alt-d"]),
     #[cfg(target_os = "macos")]
     action!(KillLineStart, Editor,"kill_line_start","Delete to the line's start",["ctrl-u","super-backspace"]),
     #[cfg(not(target_os = "macos"))]
-    action!(
-        KillLineStart,
-        Editor,
-        "kill_line_start",
-        "Delete to the line's start",
-        ["ctrl-u"]
-    ),
-    action!(
-        KillLineEnd,
-        Editor,
-        "kill_line_end",
-        "Delete to the line's end",
-        ["ctrl-k"]
-    ),
+    action!(KillLineStart, Editor, "kill_line_start", "Delete to the line's start", ["ctrl-u"]),
+    action!(KillLineEnd, Editor, "kill_line_end", "Delete to the line's end", ["ctrl-k"]),
     action!(KillLine, Editor, "kill_line", "Cut the entire current line", []),
-    action!(
-        Yank,
-        Editor,
-        "yank",
-        "Put back what was deleted last",
-        ["ctrl-y"]
-    ),
+    action!(Yank, Editor, "yank", "Put back what was deleted last", ["ctrl-y"]),
     action!(
         TranscriptPageUp,
         Transcript,
@@ -554,4 +459,77 @@ pub(crate) static ACTIONS: [ActionSpec; 91] = [
         "Group by project, directory, status or model",
         ["g"]
     ),
+    action!(VimEnterInsert, VimNormal, "enter_insert", "Enter insert", ["i", "insert"]),
+    action!(VimAppendAfterCursor, VimNormal, "append_after_cursor", "Append after cursor", ["a"]),
+    action!(VimAppendLineEnd, VimNormal, "append_line_end", "Append line end", ["shift-a"]),
+    action!(VimInsertLineStart, VimNormal, "insert_line_start", "Insert line start", ["shift-i"]),
+    action!(VimOpenLineBelow, VimNormal, "open_line_below", "Open line below", ["o"]),
+    action!(VimOpenLineAbove, VimNormal, "open_line_above", "Open line above", ["shift-o"]),
+    action!(VimEnterReplaceMode, VimNormal, "enter_replace_mode", "Enter replace mode", ["shift-r"]),
+    action!(VimMoveLeft, VimNormal, "move_left", "Move left", ["h", "left"]),
+    action!(VimMoveRight, VimNormal, "move_right", "Move right", ["l", "right"]),
+    action!(VimMoveUp, VimNormal, "move_up", "Move up", ["k", "up"]),
+    action!(VimMoveDown, VimNormal, "move_down", "Move down", ["j", "down"]),
+    action!(VimMoveWordForward, VimNormal, "move_word_forward", "Move word forward", ["w"]),
+    action!(VimMoveWordBackward, VimNormal, "move_word_backward", "Move word backward", ["b"]),
+    action!(VimMoveWordEnd, VimNormal, "move_word_end", "Move word end", ["e"]),
+    action!(VimMoveLineStart, VimNormal, "move_line_start", "Move line start", ["0"]),
+    action!(VimMoveLineEnd, VimNormal, "move_line_end", "Move line end", ["$"]),
+    action!(VimFindForward, VimNormal, "find_forward", "Find forward", ["f"]),
+    action!(VimFindBackward, VimNormal, "find_backward", "Find backward", ["shift-f"]),
+    action!(VimTillForward, VimNormal, "till_forward", "Till forward", ["t"]),
+    action!(VimTillBackward, VimNormal, "till_backward", "Till backward", ["shift-t"]),
+    action!(VimJumpTop, VimNormal, "jump_top", "Jump top", ["g g"]),
+    action!(VimJumpBottom, VimNormal, "jump_bottom", "Jump bottom", ["shift-g"]),
+    action!(VimDeleteChar, VimNormal, "delete_char", "Delete char", ["x"]),
+    action!(VimReplaceChar, VimNormal, "replace_char", "Replace char", ["r"]),
+    action!(VimRepeatLastChange, VimNormal, "repeat_last_change", "Repeat last change", ["."]),
+    action!(VimSubstituteChar, VimNormal, "substitute_char", "Substitute char", ["s"]),
+    action!(VimDeleteToLineEnd, VimNormal, "delete_to_line_end", "Delete to line end", ["shift-d"]),
+    action!(VimChangeToLineEnd, VimNormal, "change_to_line_end", "Change to line end", ["shift-c"]),
+    action!(VimYankLine, VimNormal, "yank_line", "Yank line", ["shift-y"]),
+    action!(VimPasteBefore, VimNormal, "paste_before", "Paste before", ["shift-p"]),
+    action!(VimDeleteCharBackward, VimNormal, "delete_char_backward", "Delete char backward", ["shift-x"]),
+    action!(VimSubstituteLine, VimNormal, "substitute_line", "Substitute line", ["shift-s"]),
+    action!(VimPasteAfter, VimNormal, "paste_after", "Paste after", ["p"]),
+    action!(VimStartDeleteOperator, VimNormal, "start_delete_operator", "Start delete operator", ["d"]),
+    action!(VimStartYankOperator, VimNormal, "start_yank_operator", "Start yank operator", ["y"]),
+    action!(VimStartChangeOperator, VimNormal, "start_change_operator", "Start change operator", ["c"]),
+    action!(VimUndo, VimNormal, "undo", "Undo", ["u"]),
+    action!(VimRedo, VimNormal, "redo", "Redo", ["ctrl-r"]),
+    action!(VimCancelOperator, VimNormal, "cancel_operator", "Cancel operator", ["esc"]),
+    action!(VimOperatorDeleteLine, VimOperator, "delete_line", "Delete line", ["d"]),
+    action!(VimOperatorYankLine, VimOperator, "yank_line", "Yank line", ["y"]),
+    action!(VimOperatorMotionLeft, VimOperator, "motion_left", "Motion left", ["h"]),
+    action!(VimOperatorMotionRight, VimOperator, "motion_right", "Motion right", ["l"]),
+    action!(VimOperatorMotionUp, VimOperator, "motion_up", "Motion up", ["k"]),
+    action!(VimOperatorMotionDown, VimOperator, "motion_down", "Motion down", ["j"]),
+    action!(VimOperatorMotionWordForward, VimOperator, "motion_word_forward", "Motion word forward", ["w"]),
+    action!(VimOperatorMotionWordBackward, VimOperator, "motion_word_backward", "Motion word backward", ["b"]),
+    action!(VimOperatorMotionWordEnd, VimOperator, "motion_word_end", "Motion word end", ["e"]),
+    action!(VimOperatorMotionLineStart, VimOperator, "motion_line_start", "Motion line start", ["0"]),
+    action!(VimOperatorMotionLineEnd, VimOperator, "motion_line_end", "Motion line end", ["$"]),
+    action!(VimOperatorMotionFindForward, VimOperator, "motion_find_forward", "Motion find forward", ["f"]),
+    action!(VimOperatorMotionFindBackward, VimOperator, "motion_find_backward", "Motion find backward", ["shift-f"]),
+    action!(VimOperatorMotionTillForward, VimOperator, "motion_till_forward", "Motion till forward", ["t"]),
+    action!(VimOperatorMotionTillBackward, VimOperator, "motion_till_backward", "Motion till backward", ["shift-t"]),
+    action!(VimOperatorMotionJumpTop, VimOperator, "motion_jump_top", "Motion jump top", ["g g"]),
+    action!(VimOperatorMotionJumpBottom, VimOperator, "motion_jump_bottom", "Motion jump bottom", ["shift-g"]),
+    action!(VimOperatorSelectInnerTextObject, VimOperator, "select_inner_text_object", "Select inner text object", ["i"]),
+    action!(VimOperatorSelectAroundTextObject, VimOperator, "select_around_text_object", "Select around text object", ["a"]),
+    action!(VimOperatorCancel, VimOperator, "cancel", "Cancel", ["esc"]),
+    action!(VimObjectWord, VimTextObject, "word", "Word", ["w"]),
+    action!(VimObjectBigWord, VimTextObject, "big_word", "Big word", ["shift-w"]),
+    action!(VimObjectParentheses, VimTextObject, "parentheses", "Parentheses", ["(", ")", "b"]),
+    action!(VimObjectBrackets, VimTextObject, "brackets", "Brackets", ["[", "]"]),
+    action!(VimObjectBraces, VimTextObject, "braces", "Braces", ["{", "}", "shift-b"]),
+    action!(VimObjectDoubleQuote, VimTextObject, "double_quote", "Double quote", ["\""]),
+    action!(VimObjectSingleQuote, VimTextObject, "single_quote", "Single quote", ["'"]),
+    action!(VimObjectBacktick, VimTextObject, "backtick", "Backtick", ["`"]),
+    action!(VimObjectCancel, VimTextObject, "cancel", "Cancel", ["esc"]),
+    action!(VimSearchForward, VimSearch, "forward", "Search forward", ["/"]),
+    action!(VimSearchBackward, VimSearch, "backward", "Search backward", ["?"]),
+    action!(VimSearchNext, VimSearch, "next", "Next match", ["n"]),
+    action!(VimSearchPrevious, VimSearch, "previous", "Previous match", ["shift-n"]),
+    action!(ToggleVimMode, Global, "toggle_vim_mode", "Toggle Vim editing for this TUI", []),
 ];

@@ -637,3 +637,29 @@ fn selected_server_rows_renumber_both_sources_and_mouse_deletion_is_undoable() {
     assert_eq!(c.current_text_with_pending(), "[Image #2]");
     assert_eq!(names(&c.images), ["second", "local.png"]);
 }
+
+#[test]
+fn repeated_vim_puts_keep_images_and_pastes_independent() {
+    let (mut c, _) = new_composer();
+    let dir = tempfile::tempdir().unwrap();
+    let large = "字".repeat(1024);
+    c.handle_paste(large.clone());
+    c.attach_image(pasted(dir.path(), "clip.png"));
+    c.set_vim_enabled(true);
+    c.handle_key_event(key(KeyCode::Esc));
+    for ch in "yy2p".chars() {
+        c.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(c.images.len(), 3);
+    assert_eq!(c.pending_pastes.len(), 3);
+    assert_eq!(c.current_text_with_pending().matches(&large).count(), 3);
+    assert!(c.textarea.text().contains("[Image #3]"));
+    for ch in "dd".chars() {
+        c.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(c.images.len(), 2);
+    assert!(c.textarea.text().contains("[Image #2]"));
+    c.handle_key_event(key(KeyCode::Char('u')));
+    assert_eq!(c.images.len(), 3);
+    assert_eq!(c.pending_pastes.len(), 3);
+}

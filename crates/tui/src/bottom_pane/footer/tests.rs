@@ -65,6 +65,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         task_running: false,
         agents_hint: false,
         second_conversation: false,
+        vim: None,
         draft: DraftHints::message(false, false),
         wsl: false,
         counts: &[],

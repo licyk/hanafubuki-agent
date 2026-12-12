@@ -94,6 +94,8 @@ impl ChatComposer {
         message.images = std::mem::take(&mut self.images);
         self.attachment_rows = Default::default();
         self.command = None;
+        self.finish_insert();
+        self.vim.reset();
         self.edits = Default::default();
         self.prefix = Prefix::Normal;
         self.textarea.replace_draft("");

@@ -122,6 +122,7 @@ fn the_unfiltered_list_is_the_registry_in_order() {
         "statusline",
         "title",
         "tui",
+        "vim",
         "config",
         "keymap",
         "presets",

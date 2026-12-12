@@ -19,3 +19,17 @@ pub(super) static TUI: CommandSpec = CommandSpec {
 fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
     super::open_settings(context, "tui");
 }
+
+pub(super) static VIM: CommandSpec = CommandSpec {
+    name: "vim",
+    aliases: &[],
+    description: "toggle Vim editing for this TUI",
+    inline_args: false,
+    during_task: true,
+    needs_session: false,
+    dispatch: |context, _| {
+        context.send(crate::app_event::AppEvent::Command(
+            crate::app_event::AppCommand::ToggleVim,
+        ))
+    },
+};

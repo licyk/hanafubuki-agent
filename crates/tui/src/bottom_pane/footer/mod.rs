@@ -88,6 +88,7 @@ pub(crate) struct FooterProps<'a> {
     /// A second conversation (a side conversation, a subagent shown): the
     /// mode, the effort and the earlier messages are the main one's.
     pub(crate) second_conversation: bool,
+    pub(crate) vim: Option<&'static str>,
     pub(crate) draft: DraftHints,
     /// Under WSL, whose terminal pastes text with Ctrl+V: the shortcuts
     /// show Ctrl+Alt+V for pasting an image.
@@ -471,6 +472,17 @@ fn footer_lines(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
         ])
         .dim()],
     });
+    if let Some(mode) = props.vim.filter(|_| {
+        matches!(
+            props.mode,
+            FooterMode::ComposerEmpty | FooterMode::ComposerHasDraft
+        )
+    }) {
+        if let Some(line) = lines.first_mut() {
+            line.spans
+                .splice(0..0, [format!("{mode} ").bold(), "· ".dim()]);
+        }
+    }
     lines
 }
 

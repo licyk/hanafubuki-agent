@@ -130,6 +130,9 @@ impl ChatComposer {
         }
         self.flush_pending_paste();
         self.cancel_history_search();
+        self.finish_insert();
+        self.vim.reset();
+        self.textarea.set_highlights(Vec::new());
         self.history.leave_session();
         let parked = Parked {
             draft: self.take_draft(TextArea::new()),

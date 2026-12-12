@@ -153,6 +153,7 @@ const BUILTINS: &[Builtin] = &[
     (&statusline::STATUSLINE, &[&statusline::PAGE]),
     (&title::TITLE, &[&title::PAGE]),
     (&tui::TUI, &[]),
+    (&tui::VIM, &[]),
     (&config::CONFIG, &[]),
     (&keymap::KEYMAP, &[&keymap::PAGE]),
     (&presets::PRESETS, &[&presets::PAGE]),

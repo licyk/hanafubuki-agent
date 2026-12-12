@@ -181,7 +181,9 @@ impl ChatComposer {
             self.textarea.insert_element(&placeholder);
             self.pending_pastes.push((placeholder, pasted));
         } else if !allow_images || char_count <= 1 || !self.paste_image_path(&pasted) {
-            if allow_images {
+            if self.vim.enabled() && !self.vim.normal() {
+                self.vim_paste_text(&pasted);
+            } else if allow_images {
                 self.insert_visible(&pasted);
             } else {
                 self.textarea.insert_str(&pasted);

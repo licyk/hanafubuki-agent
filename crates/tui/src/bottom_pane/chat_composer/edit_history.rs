@@ -17,6 +17,7 @@ pub(super) enum Edit {
     Typing,
     Backspace,
     Separate,
+    Vim,
 }
 
 struct Group {
@@ -79,7 +80,7 @@ impl ChatComposer {
     }
 
     pub(super) fn step_edit(&mut self, redo: bool) {
-        self.edits.separate();
+        self.finish_insert();
         let from = if redo {
             &mut self.edits.redo
         } else {
@@ -126,7 +127,11 @@ impl ChatComposer {
         if self.edits.recording {
             return apply(self);
         }
+        let kind = if self.vim.enabled() { Edit::Vim } else { kind };
         let group = self.edits.group.take().filter(|previous| {
+            if kind == Edit::Vim {
+                return previous.kind == kind;
+            }
             previous.kind == kind
                 && previous.cursor == self.textarea.cursor()
                 && at.saturating_duration_since(previous.last) < Duration::from_millis(500)
@@ -167,6 +172,11 @@ impl ChatComposer {
     }
 
     pub(super) fn edit_key(&mut self, key: KeyEvent, now: Instant) {
+        if self.vim.enabled() {
+            return self.edit(Edit::Vim, now, |composer| {
+                composer.input_keeping_elements(key)
+            });
+        }
         let pressed = |action| keymap::matches(action, &key);
         let kind = if pressed(Action::DeleteBackward) {
             Edit::Backspace

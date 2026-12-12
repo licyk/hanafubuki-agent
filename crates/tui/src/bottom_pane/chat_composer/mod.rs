@@ -94,6 +94,7 @@ use submission::Prefix;
 mod reconnect;
 pub(crate) use reconnect::Access;
 mod submission;
+mod vim;
 
 /// If the pasted content exceeds this number of characters, replace it with a
 /// placeholder in the UI.
@@ -103,6 +104,7 @@ pub(crate) struct ChatComposer {
     pub(crate) access: Access,
     before_switch: Option<Access>,
     prefix: Prefix,
+    vim: vim::Vim,
     edits: edit_history::EditHistory,
     sessions: draft::Sessions,
     command: Option<std::sync::Arc<crate::commands::Choice>>,
@@ -200,6 +202,7 @@ impl ChatComposer {
             access: Access::Ready,
             before_switch: None,
             prefix: Prefix::Normal,
+            vim: Default::default(),
             edits: Default::default(),
             sessions: Default::default(),
             command: None,
@@ -437,6 +440,9 @@ impl ChatComposer {
         if self.attachment_key(&key_event) {
             return (InputResult::None, true);
         }
+        if self.vim_key(key_event, now) {
+            return (InputResult::None, true);
+        }
         if self.handle_edit_history_key(key_event) {
             return (InputResult::None, true);
         }
@@ -522,6 +528,9 @@ impl ChatComposer {
     }
 
     fn input_keeping_elements(&mut self, input: KeyEvent) {
+        if self.vim.enabled() && !self.vim.normal() {
+            return self.input_vim(input);
+        }
         if keymap::matches(Action::Yank, &input) {
             self.paste_register(1);
             return;

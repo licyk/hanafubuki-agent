@@ -287,6 +287,17 @@ impl App {
 }
 
 impl super::Workspace {
+    pub(in crate::app) fn set_vim_enabled(&mut self, enabled: bool) {
+        for parked in self
+            .second
+            .iter_mut()
+            .chain(&mut self.hidden)
+            .map(|s| &mut s.parked)
+            .chain(self.child.iter_mut().map(|s| &mut s.parked))
+        {
+            parked.chat_widget.set_vim_enabled(enabled);
+        }
+    }
     pub(in crate::app) fn apply_display_preferences(
         &mut self,
         preferences: &hanafubuki_agent_settings_types::AgentTuiPreferences,

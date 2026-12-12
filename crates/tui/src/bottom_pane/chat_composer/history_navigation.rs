@@ -20,13 +20,15 @@ impl ChatComposer {
     }
 
     pub(super) fn navigate_history(&mut self, key: &KeyEvent) -> bool {
-        if key.kind == KeyEventKind::Release
-            || self.is_in_paste_burst()
-            || !self.can_navigate_history()
-        {
+        key.kind != KeyEventKind::Release
+            && self.navigate_direction(keymap::matches(Action::HistoryPrevious, key))
+    }
+
+    pub(super) fn navigate_direction(&mut self, previous: bool) -> bool {
+        if self.is_in_paste_burst() || !self.can_navigate_history() {
             return false;
         }
-        let entry = if keymap::matches(Action::HistoryPrevious, key) {
+        let entry = if previous {
             if self.history.request_stored_read() {
                 self.app_event_tx.send(AppEvent::ReadRecentMessages);
             }

@@ -256,12 +256,19 @@ fn the_default_leader_yields_to_a_key_bound_to_it() {
         Keymap::resolve(&config(&[("global", "open_transcript", &["ctrl-x"])]));
     assert!(warnings.is_empty(), "{warnings:#?}");
     assert_eq!(keymap.label(Action::Leader), "unbound");
-    assert_eq!(keymap.chords_in(&Context::ALL).count(), 0);
+    assert_eq!(
+        keymap
+            .chords_in(&Context::ALL)
+            .filter(|chord| !chord.action.spec().context.vim())
+            .count(),
+        0
+    );
     // A leader set apart moves every leader chord.
     let (keymap, warnings) = Keymap::resolve(&config(&[("global", "leader", &["ctrl-q"])]));
     assert!(warnings.is_empty(), "{warnings:#?}");
     let chords: Vec<String> = keymap
         .chords_in(&Context::ALL)
+        .filter(|chord| !chord.action.spec().context.vim())
         .map(|chord| {
             format!(
                 "{} {} {:?}",
@@ -323,4 +330,20 @@ fn new_defaults_respect_existing_key_chord_and_extension_assignments() {
         Action::ReasoningUp,
         &KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT)
     ));
+}
+
+#[test]
+fn vim_contexts_allow_local_motions_and_reserve_count_prefixes() {
+    let (_, warnings) = Keymap::resolve(&config(&[
+        ("vim_normal", "jump_top", &["g g"]),
+        ("vim_operator", "motion_jump_top", &["g g"]),
+        ("vim_text_object", "word", &["z"]),
+        ("vim_search", "next", &["m"]),
+        ("global", "toggle_vim_mode", &["ctrl-q"]),
+    ]));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for keys in ["4", "0 z"] {
+        let (_, warnings) = Keymap::resolve(&config(&[("vim_normal", "undo", &[keys])]));
+        assert!(!warnings.is_empty());
+    }
 }
