@@ -396,9 +396,25 @@ impl Reader {
                 (RowKind::Selection, "Selected tools".into())
             }
             ConversationItem::PermissionReview {
-                call_id, status, ..
+                call_id,
+                status,
+                started_at,
+                completed_at,
+                ..
             } => {
+                use crate::PermissionReviewStatus;
                 row.call_id = Some(call_id);
+                row.started_ms = Some(started_at);
+                row.elapsed_ms = completed_at.and_then(|at| at.checked_sub(started_at));
+                row.status = Some(match status {
+                    PermissionReviewStatus::Reviewing => RowStatus::Waiting,
+                    PermissionReviewStatus::Approved => RowStatus::Completed,
+                    PermissionReviewStatus::Denied => RowStatus::Rejected,
+                    PermissionReviewStatus::Failed | PermissionReviewStatus::TimedOut => {
+                        RowStatus::Failed
+                    }
+                    PermissionReviewStatus::Aborted => RowStatus::Interrupted,
+                });
                 (RowKind::Permission, format!("Review {status:?}"))
             }
             ConversationItem::UserShellCommand {
@@ -414,11 +430,13 @@ impl Reader {
                 input = command;
                 output = text;
                 row.truncated = truncated;
-                row.elapsed_ms = Some(duration_millis);
-                row.status = Some(if exit_code == Some(0) {
-                    RowStatus::Completed
-                } else {
-                    RowStatus::Failed
+                row.elapsed_ms =
+                    (exit_code.is_some() || duration_millis > 0).then_some(duration_millis);
+                row.status = Some(match exit_code {
+                    Some(0) => RowStatus::Completed,
+                    Some(_) => RowStatus::Failed,
+                    None if row.timing.turn_completed_at_millis.is_some() => RowStatus::Interrupted,
+                    None => RowStatus::Running,
                 });
                 (RowKind::Shell, "Shell".into())
             }

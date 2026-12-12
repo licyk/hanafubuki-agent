@@ -44,6 +44,15 @@ fn a_fork_cuts_between_records_even_when_their_session_revisions_match() {
         request.cursor = page.older_cursor;
     }
     assert!(request.cursor.is_none());
+    store
+        .append_commit(AgentConversationCommit {
+            measurements: Vec::new(),
+            runtime: runtime(parent, 1, 3),
+            history_mutations: vec![AgentHistoryMutation::UpsertItemSnapshot {
+                item: item(1, 1, "parent after fork"),
+            }],
+        })
+        .unwrap();
     let mut records = hanafubuki_agent_kernel::trajectory::TrajectoryPageRequest::latest(child, 1);
     let tail = store.list_record_page(&records, false).unwrap().unwrap();
     assert_eq!(tail.records[0].source, child);
@@ -53,6 +62,7 @@ fn a_fork_cuts_between_records_even_when_their_session_revisions_match() {
     assert_eq!(first.records.len(), 1);
     assert_eq!(first.records[0].source, parent);
     assert_eq!(first.records[0].ordinal, 0);
+    assert_eq!(first.records[0].items, vec![item(1, 0, "visible")]);
     assert!(first.older.is_none());
     records.history.direction = AgentHistorySortDirection::Ascending;
     records.history.cursor = first.newer;

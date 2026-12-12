@@ -640,6 +640,25 @@ async fn resume_standalone_shell_turns_with_either_exit_status() {
     for (id, original) in sessions {
         assert!(restarted.resume_session(id).unwrap());
         assert_eq!(transcript(&restarted, id), original);
+        use crate::trajectory::{RowKind, RowStatus, TrajectoryPageRequest};
+        let page = restarted
+            .trajectory_page(TrajectoryPageRequest::latest(id, 48))
+            .await
+            .unwrap();
+        let shells: Vec<_> = page
+            .rows
+            .iter()
+            .filter(|r| r.kind == RowKind::Shell)
+            .collect();
+        assert_eq!(shells.len(), 1);
+        let command = shells[0];
+        let expected = if command.preview == "exit 3" {
+            RowStatus::Failed
+        } else {
+            RowStatus::Completed
+        };
+        assert_eq!(command.status, Some(expected));
+        assert!(command.elapsed_ms.is_some());
         assert_eq!(
             restarted
                 .start_turn(id, "Continue".into())

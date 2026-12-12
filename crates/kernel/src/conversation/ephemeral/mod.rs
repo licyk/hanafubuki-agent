@@ -1,7 +1,7 @@
 use super::*;
 use crate::trajectory::records::{Header, Previous};
 mod records;
-use records::Frame;
+use records::{Frame, Replaced};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
@@ -118,7 +118,8 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
             session.model_context.len(),
             Previous::from_checkpoint(&session.runtime),
         );
-        apply_memory_mutations(&mut session.model_context, &commit.history_mutations);
+        frame.replaced =
+            apply_memory_mutations(&mut session.model_context, &commit.history_mutations);
         frame.items.end = session.model_context.len();
         self.frames
             .lock()
@@ -138,7 +139,7 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
                     session_id: delta.session_id,
                 })?;
         let start = session.model_context.len();
-        apply_memory_mutations(&mut session.model_context, &delta.history_mutations);
+        let replaced = apply_memory_mutations(&mut session.model_context, &delta.history_mutations);
         self.frames
             .lock()
             .entry(delta.session_id)
@@ -147,6 +148,7 @@ impl AgentHistoryStore for EphemeralAgentHistoryStore {
                 revision: delta.session_revision,
                 measurements: delta.measurements,
                 header: Header::default(),
+                replaced,
                 items: start..session.model_context.len(),
             });
         Ok(())
@@ -587,16 +589,24 @@ fn appended_items(mutations: Vec<AgentHistoryMutation>) -> Vec<AgentHistoryItem>
     items
 }
 
-fn apply_memory_mutations(items: &mut Vec<AgentHistoryItem>, mutations: &[AgentHistoryMutation]) {
+fn apply_memory_mutations(
+    items: &mut Vec<AgentHistoryItem>,
+    mutations: &[AgentHistoryMutation],
+) -> Vec<Replaced> {
+    let mut replaced = Vec::new();
     for mutation in mutations {
         match mutation {
             AgentHistoryMutation::AppendItem { item } => items.push(item.clone()),
             AgentHistoryMutation::UpsertItemSnapshot { item } => {
-                if let Some(existing) = items
+                if let Some((index, existing)) = items
                     .iter_mut()
-                    .find(|existing| existing.item_id == item.item_id)
+                    .enumerate()
+                    .find(|(_, existing)| existing.item_id == item.item_id)
                 {
-                    *existing = item.clone();
+                    if existing.item_revision < item.item_revision {
+                        let prior = std::mem::replace(existing, item.clone());
+                        replaced.push(Replaced::new(index, prior, item));
+                    }
                 } else {
                     items.push(item.clone());
                 }
@@ -604,4 +614,5 @@ fn apply_memory_mutations(items: &mut Vec<AgentHistoryItem>, mutations: &[AgentH
             AgentHistoryMutation::SetModelContextBoundary { .. } => {}
         }
     }
+    replaced
 }

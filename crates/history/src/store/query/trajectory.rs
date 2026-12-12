@@ -140,14 +140,13 @@ impl FileAgentHistoryStore {
                 let AgentHistoryMutation::AppendItem { mut item } = mutation else {
                     continue;
                 };
+                let order = apply_snapshot(db, segment, ordinal, &mut file, &mut item)?;
                 item.source_session_id = source;
                 if matches!(
                     item.content,
                     ConversationItem::CompactionSummary { .. }
                         | ConversationItem::AssistantMessage { .. }
                 ) {
-                    let order = db.prepare_cached("SELECT first_item_order FROM agent_history_items WHERE session_id=? AND item_id=?")
-                        .map_err(database_error)?.query_row(params![source_id, to_i64(item.item_id.value(),"item id")?], |r|r.get(0)).map_err(database_error)?;
                     self.restore_turn_completion(db, segment, None, order, &mut item)?;
                 }
                 items.push(item);
@@ -162,6 +161,73 @@ impl FileAgentHistoryStore {
         }
         Ok(())
     }
+}
+
+/// The index holds the latest version, not the ordinal of the update.
+/// Use it at the head. At a historical cutoff, only items that have
+/// changed need to follow their updates, stopping at the latest revision
+/// or the visible boundary, whichever comes first.
+fn apply_snapshot(
+    db: &Connection,
+    segment: &HistorySegment,
+    ordinal: u64,
+    file: &mut BufReader<File>,
+    item: &mut AgentHistoryItem,
+) -> Result<i64, AgentHistoryStoreError> {
+    let session = to_i64(segment.session_id.value(), "session id")?;
+    let upper = segment
+        .end_record_ordinal_exclusive
+        .map(|n| to_i64(n, "record end"))
+        .transpose()?;
+    let (order, revision, encoded): (i64, i64, Option<String>) = db
+        .prepare_cached(
+            "SELECT i.first_item_order, i.item_revision,
+          CASE WHEN i.item_revision > ?3 AND
+            (?4 IS NULL OR p.next_ordinal <= ?4)
+          THEN i.item_json END
+         FROM agent_history_items i
+         JOIN agent_history_projection_state p ON p.session_id = i.session_id
+         WHERE i.session_id = ?1 AND i.item_id = ?2",
+        )
+        .map_err(database_error)?
+        .query_row(
+            params![
+                session,
+                to_i64(item.item_id.value(), "item id")?,
+                to_i64(item.item_revision, "item revision")?,
+                upper
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(database_error)?;
+    if let Some(encoded) = encoded {
+        *item = serde_json::from_str(&encoded).map_err(json_error)?;
+    } else if from_i64(revision, "item revision")? > item.item_revision {
+        let mut search = db
+            .prepare_cached(
+                "SELECT record_ordinal,start_byte_offset,end_byte_offset FROM agent_history_records
+             WHERE session_id=? AND record_ordinal>=? AND record_ordinal<? ORDER BY record_ordinal",
+            )
+            .map_err(database_error)?;
+        let mut rows = search
+            .query(params![session, to_i64(ordinal, "record ordinal")?, upper])
+            .map_err(database_error)?;
+        let mut buffer = Vec::new();
+        while let Some(row) = rows.next().map_err(database_error)? {
+            let record = read_record(row, segment.session_id, file, &mut buffer)?;
+            for mutation in record.payload.history_mutations {
+                if let AgentHistoryMutation::UpsertItemSnapshot { item: update } = mutation {
+                    if update.item_id == item.item_id && update.item_revision > item.item_revision {
+                        *item = update;
+                    }
+                }
+            }
+            if item.item_revision == revision as u64 {
+                break;
+            }
+        }
+    }
+    Ok(order)
 }
 
 fn missing_record() -> AgentHistoryStoreError {

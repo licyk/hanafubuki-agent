@@ -802,3 +802,49 @@ fn malformed_measurements_do_not_invalidate_history_or_neighboring_observations(
         .get("measurements")
         .is_none());
 }
+
+#[test]
+fn trajectory_keeps_one_item_with_its_snapshot_at_the_requested_boundary() {
+    use hanafubuki_agent_kernel::{trajectory::TrajectoryPageRequest, EphemeralAgentHistoryStore};
+    let (_temp, _, workers, file) = open_store();
+    let memory = EphemeralAgentHistoryStore::default();
+    for store in [file.as_ref() as &dyn AgentHistoryStore, &memory] {
+        let id = store.allocate_session_id().unwrap();
+        let first = item(1, 0, "pending");
+        let updated = item(1, 1, "reviewed");
+        let finished = item(1, 2, "settled");
+        let commit = |mutation| AgentConversationCommit {
+            measurements: Vec::new(),
+            runtime: runtime(id, 1, 2),
+            history_mutations: vec![mutation],
+        };
+        store
+            .create_session(commit(AgentHistoryMutation::AppendItem {
+                item: first.clone(),
+            }))
+            .unwrap();
+        for entry in [&updated, &finished] {
+            store
+                .append_commit(commit(AgentHistoryMutation::UpsertItemSnapshot {
+                    item: entry.clone(),
+                }))
+                .unwrap();
+        }
+        for (end, expected) in [(None, finished), (Some(2), updated), (Some(1), first)] {
+            let mut query = TrajectoryPageRequest::latest(id, 3);
+            query.history.through_revision = Some(AgentRevision::new(1));
+            query.end_ordinal = end;
+            let records = store
+                .list_record_page(&query, false)
+                .unwrap()
+                .unwrap()
+                .records;
+            assert_eq!(records[0].items, vec![expected]);
+            assert!(records.iter().skip(1).all(|r| r.items.is_empty()));
+        }
+        store.shutdown_session(id).unwrap();
+    }
+    assert!(workers
+        .shutdown(Instant::now() + Duration::from_secs(2))
+        .is_empty());
+}
