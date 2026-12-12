@@ -84,3 +84,78 @@ async fn a_turn_goes_through_the_hosts_proxy_and_a_change_reaches_the_next_turn(
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test]
+async fn opening_a_workspace_joins_the_proxy_read_even_when_the_workspace_fails() {
+    use hanafubuki_agent_contracts::TurnExtensions;
+    use std::path::PathBuf;
+    use std::sync::mpsc::{channel, Receiver, Sender};
+
+    struct Ports {
+        started: Sender<()>,
+        opening: Mutex<Receiver<()>>,
+        release: Sender<()>,
+        released: Mutex<Receiver<()>>,
+        finished: Sender<()>,
+    }
+    impl NetworkSettingsPort for Ports {
+        fn proxy(&self) -> Result<AgentProxy, String> {
+            self.started.send(()).unwrap();
+            self.released
+                .lock()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            self.finished.send(()).unwrap();
+            Err("proxy unavailable".into())
+        }
+    }
+    impl WorkspaceRootsPort for Ports {
+        fn roots(&self) -> Result<AgentWorkspaceRoots, String> {
+            self.opening
+                .lock()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            self.release.send(()).unwrap();
+            Err("workspace unavailable".into())
+        }
+        fn protected_roots(&self) -> Vec<PathBuf> {
+            vec![]
+        }
+        fn selected(&self, _: &TurnExtensions) -> Option<PathBuf> {
+            None
+        }
+        fn search_roots(&self, _: &TurnExtensions) -> Result<Vec<(String, PathBuf)>, String> {
+            Ok(vec![])
+        }
+    }
+    let (started, opening) = channel();
+    let (release, released) = channel();
+    let (finished, done) = channel();
+    let ports = Arc::new(Ports {
+        started,
+        opening: Mutex::new(opening),
+        release,
+        released: Mutex::new(released),
+        finished,
+    });
+    let paths = test_paths("startup-network");
+    let mut host = test_host(&paths);
+    host.workspace = ports.clone();
+    host.network = ports;
+    let storage = AgentStoragePaths::under(paths.data_dir.join("agent-test"));
+    let result = AgentApplicationService::new_with_host(
+        AgentConfig::new(&paths.config_dir),
+        host,
+        storage.clone(),
+        SkillRoots {
+            system: storage.skills_root.join("system"),
+            user: storage.skills_root.join("packages"),
+            install_bundled_system_skills: false,
+            state_file: storage.skill_state_file,
+        },
+        ExecutorManager::default(),
+    );
+    assert_eq!(result.err().as_deref(), Some("workspace unavailable"));
+    done.try_recv().expect("network worker was joined");
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

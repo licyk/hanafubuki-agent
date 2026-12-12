@@ -12,7 +12,7 @@ impl FileAgentHistoryStore {
             let mut statement = connection
                 .prepare(
                     r#"
-SELECT session_id, rollout_path, lifecycle, runtime_json
+SELECT session_id, rollout_path, lifecycle
 FROM agent_sessions
 WHERE lifecycle IN ('archived', 'available')
 ORDER BY session_id
@@ -25,17 +25,17 @@ ORDER BY session_id
                         row.get::<_, i64>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
                     ))
                 })
                 .map_err(database_error)?;
             rows.collect::<Result<Vec<_>, _>>()
                 .map_err(database_error)?
         };
-        for (raw_id, raw_path, lifecycle, runtime_json) in sessions {
+        let archive = PathKey::of(&self.inner.paths.archived_sessions);
+        for (raw_id, raw_path, lifecycle) in sessions {
             let session_id = AgentSessionId::new(from_i64(raw_id, "session id")?);
             if let Err(error) =
-                self.reconcile_session_location(session_id, raw_path, &lifecycle, &runtime_json)
+                self.reconcile_session_location(session_id, raw_path, &lifecycle, &archive)
             {
                 log::error!(
                     "Agent session {session_id} quarantined: its history file is not where its lifecycle puts it, its files are kept: {error}"
@@ -57,17 +57,26 @@ ORDER BY session_id
         session_id: AgentSessionId,
         raw_path: String,
         lifecycle: &str,
-        runtime_json: &str,
+        archive: &PathKey,
     ) -> Result<(), AgentHistoryStoreError> {
         let source = PathBuf::from(raw_path);
         ensure_scoped_path(&source, &self.inner.paths.root)?;
-        let source_is_archived =
-            PathKey::of(&source).starts_with(&PathKey::of(&self.inner.paths.archived_sessions));
+        let source_is_archived = PathKey::of(&source).starts_with(archive);
         if (lifecycle == "archived") == source_is_archived {
             return Ok(());
         }
+        let runtime_json: String = {
+            let _database = self.inner.database_gate.lock();
+            self.connection()?
+                .query_row(
+                    "SELECT runtime_json FROM agent_sessions WHERE session_id = ?",
+                    params![to_i64(session_id.value(), "session id")?],
+                    |row| row.get(0),
+                )
+                .map_err(database_error)?
+        };
         let runtime: hanafubuki_agent_kernel::PersistedAgentRuntimeState =
-            serde_json::from_str(runtime_json).map_err(json_error)?;
+            serde_json::from_str(&runtime_json).map_err(json_error)?;
         let target = desired_session_path(self, &source, &runtime, lifecycle)?;
         if source == target {
             return Ok(());

@@ -237,6 +237,60 @@ fn a_rollout_of_another_format_is_moved_aside_with_its_attachments_and_not_read_
 }
 
 #[test]
+fn the_startup_sweep_keeps_archived_images_and_running_sweeps_see_new_commits() {
+    let (_temporary, paths, workers, store) = open_store();
+    let id = store.allocate_session_id().unwrap();
+    create_with_text(&store, id, "archived");
+    let image = commit_image(&store, id);
+    let unused = stage(&store, id, 2);
+    let mut archived = runtime(id, 2, 3);
+    archived.lifecycle = AgentSessionLifecycle::Archived;
+    store
+        .append_commit(AgentConversationCommit {
+            runtime: archived,
+            history_mutations: Vec::new(),
+        })
+        .unwrap();
+    store.archive_session(id, AgentRevision::new(2)).unwrap();
+    close(store, workers, &[]);
+
+    let (workers, store) = reopen(&paths);
+    assert!(refused(&store).is_empty());
+    assert!(blob_path(&paths, &image).is_file());
+    assert!(!blob_path(&paths, &unused).exists());
+    let active = store.allocate_session_id().unwrap();
+    create_with_text(&store, active, "new");
+    let recent = commit_image(&store, active);
+    let unused = stage(&store, active, 2);
+    store
+        .cleanup_unreferenced_image_attachments(active)
+        .unwrap();
+    assert!(blob_path(&paths, &recent).is_file());
+    assert!(!blob_path(&paths, &unused).exists());
+    close(store, workers, &[active]);
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_quarantine_prevents_even_an_otherwise_safe_startup_sweep() {
+    let (_temporary, paths, workers, store) = open_store();
+    let id = store.allocate_session_id().unwrap();
+    create_with_text(&store, id, "intact");
+    let orphan = stage(&store, id, 2);
+    close(store, workers, &[id]);
+    let recovery = paths.active_sessions.join(".recovery");
+    fs::create_dir_all(&recovery).unwrap();
+    std::os::unix::fs::symlink("missing", recovery.join("unreadable")).unwrap();
+    let (workers, store) = reopen(&paths);
+    assert!(blob_path(&paths, &orphan).is_file());
+    close(store, workers, &[]);
+    fs::remove_file(recovery.join("unreadable")).unwrap();
+    let (workers, store) = reopen(&paths);
+    assert!(!blob_path(&paths, &orphan).exists());
+    close(store, workers, &[]);
+}
+
+#[test]
 fn a_missing_attachment_blob_quarantines_only_its_session() {
     let (_temporary, paths, workers, store) = open_store();
     let broken = store.allocate_session_id().unwrap();
@@ -245,6 +299,7 @@ fn a_missing_attachment_blob_quarantines_only_its_session() {
     let missing = commit_image(&store, broken);
     create_with_text(&store, intact, "intact");
     let kept = commit_image(&store, intact);
+    let uncertain = stage(&store, intact, 3);
     close(store, workers, &[broken, intact]);
     fs::remove_file(blob_path(&paths, &missing)).unwrap();
 
@@ -267,6 +322,7 @@ fn a_missing_attachment_blob_quarantines_only_its_session() {
         assert!(reopened.load_runtime_state(broken).is_err());
         serves(&reopened, intact, "intact");
         assert_eq!(reopened.load_image_attachment(&kept).unwrap(), pixel_png());
+        assert!(blob_path(&paths, &uncertain).is_file());
         assert!(rollout_of(&paths, broken).is_file());
         close(reopened, workers, &[]);
     }

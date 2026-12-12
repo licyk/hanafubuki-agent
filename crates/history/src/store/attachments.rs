@@ -64,25 +64,29 @@ ORDER BY session_id, first_item_order
     /// on; only reading the index fails the call.
     pub(in crate::store) fn validate_committed_attachments(
         &self,
-    ) -> Result<(), AgentHistoryStoreError> {
-        let mut failed = HashSet::new();
-        for (session_id, encoded) in self.committed_items(None)? {
-            if failed.contains(&session_id) {
-                continue;
+    ) -> Result<sweep::IndexedAttachments, AgentHistoryStoreError> {
+        let mut indexed = sweep::IndexedAttachments::new();
+        let mut failed = HashMap::new();
+        self.visit_committed_items(None, |session_id, encoded| {
+            if failed.contains_key(&session_id) {
+                return Ok(());
             }
-            if let Err(error) = self.validate_committed_item(&encoded) {
-                log::error!(
-                    "Agent session {session_id} quarantined: a committed item or its attachment cannot be read, its files are kept: {error}"
-                );
-                failed.insert(session_id);
-                self.inner
-                    .projection_lag
-                    .lock()
-                    .entry(session_id)
-                    .or_insert_with(|| ProjectionLag::Refused(error.to_string()));
+            match self.validate_committed_item(encoded) {
+                Ok(item) => sweep::record_images(&mut indexed, &item),
+                Err(error) => {
+                    log::error!(
+                        "Agent session {session_id} quarantined: a committed item or its attachment cannot be read, its files are kept: {error}"
+                    );
+                    failed.insert(session_id, ProjectionLag::Refused(error.to_string()));
+                }
             }
+            Ok(())
+        })?;
+        let mut lag = self.inner.projection_lag.lock();
+        for (session_id, failure) in failed {
+            lag.entry(session_id).or_insert(failure);
         }
-        Ok(())
+        Ok(indexed)
     }
 
     /// Checks one session's committed items as start-up does, for a repair.
@@ -90,57 +94,49 @@ ORDER BY session_id, first_item_order
         &self,
         session_id: AgentSessionId,
     ) -> Result<(), AgentHistoryStoreError> {
-        self.committed_items(Some(session_id))?
-            .iter()
-            .try_for_each(|(_, encoded)| self.validate_committed_item(encoded))
+        self.visit_committed_items(Some(session_id), |_, encoded| {
+            self.validate_committed_item(encoded).map(drop)
+        })
     }
 
-    /// The encoded items of one session, or of all, in order.
-    fn committed_items(
+    /// The visitor runs under the database gate and can read blobs on disk,
+    /// but cannot call back into the index.
+    pub(in crate::store) fn visit_committed_items(
         &self,
         session_id: Option<AgentSessionId>,
-    ) -> Result<Vec<(AgentSessionId, String)>, AgentHistoryStoreError> {
+        mut visit: impl FnMut(AgentSessionId, &str) -> Result<(), AgentHistoryStoreError>,
+    ) -> Result<(), AgentHistoryStoreError> {
         let session_id = session_id
-            .map(|session_id| to_i64(session_id.value(), "session id"))
+            .map(|id| to_i64(id.value(), "session id"))
             .transpose()?;
-        let rows = {
-            let _database = self.inner.database_gate.lock();
-            let connection = self.connection()?;
-            let mut statement = connection
-                .prepare(
-                    "SELECT session_id, item_json FROM agent_history_items WHERE ?1 IS NULL OR session_id = ?1 ORDER BY session_id, first_item_order",
-                )
-                .map_err(database_error)?;
-            let rows = statement
-                .query_map(params![session_id], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-                })
-                .map_err(database_error)?;
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(database_error)?
+        let _database = self.inner.database_gate.lock();
+        let connection = self.connection()?;
+        let query = if session_id.is_some() {
+            "SELECT session_id, item_json FROM agent_history_items WHERE session_id = ? ORDER BY first_item_order"
+        } else {
+            "SELECT session_id, item_json FROM agent_history_items ORDER BY session_id, first_item_order"
         };
-        rows.into_iter()
-            .map(|(session_id, encoded)| {
-                Ok((
-                    AgentSessionId::new(from_i64(session_id, "session id")?),
-                    encoded,
-                ))
-            })
-            .collect()
-    }
-
-    fn validate_committed_item(&self, encoded: &str) -> Result<(), AgentHistoryStoreError> {
-        let item: AgentHistoryItem = serde_json::from_str(encoded).map_err(json_error)?;
-        let images = match &item.content {
-            ConversationItem::UserMessage { images, .. }
-            | ConversationItem::SteeringMessage { images, .. }
-            | ConversationItem::ToolOutput { images, .. } => images,
-            _ => return Ok(()),
-        };
-        for image in images {
-            self.load_image_attachment_inner(image)?;
+        let mut statement = connection.prepare(query).map_err(database_error)?;
+        let mut rows = statement
+            .query(params_from_iter(session_id))
+            .map_err(database_error)?;
+        while let Some(row) = rows.next().map_err(database_error)? {
+            let id = row.get(0).map_err(database_error)?;
+            let encoded: String = row.get(1).map_err(database_error)?;
+            visit(AgentSessionId::new(from_i64(id, "session id")?), &encoded)?;
         }
         Ok(())
+    }
+
+    fn validate_committed_item(
+        &self,
+        encoded: &str,
+    ) -> Result<AgentHistoryItem, AgentHistoryStoreError> {
+        let item: AgentHistoryItem = serde_json::from_str(encoded).map_err(json_error)?;
+        for image in item.content.image_attachments() {
+            self.load_image_attachment_inner(image)?;
+        }
+        Ok(item)
     }
 
     pub(in crate::store) fn cleanup_attachment_staging(

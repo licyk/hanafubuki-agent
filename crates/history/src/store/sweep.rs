@@ -13,10 +13,21 @@ use crate::store::kept_files::read_kept_file;
 use crate::store::*;
 use hanafubuki_agent_kernel::AgentAttachmentId;
 
+pub(super) type IndexedAttachments = HashSet<(AgentSessionId, AgentAttachmentId)>;
+
+pub(super) fn record_images(indexed: &mut IndexedAttachments, item: &AgentHistoryItem) {
+    indexed.extend(
+        item.content
+            .image_attachments()
+            .iter()
+            .map(|image| (image.source_session_id, image.attachment_id.clone())),
+    );
+}
+
 /// What the sweep keeps.
 struct KeptAttachments {
     /// What projected items reference, by the session that owns the blob.
-    indexed: HashSet<(AgentSessionId, AgentAttachmentId)>,
+    indexed: IndexedAttachments,
     /// Every digest a quarantined rollout names, whichever session owns it.
     quarantined: Arc<HashSet<AgentAttachmentId>>,
 }
@@ -56,6 +67,7 @@ impl FileAgentHistoryStore {
     /// The start-up sweep, over every session's blobs.
     pub(in crate::store) fn cleanup_all_unreferenced_attachments(
         &self,
+        indexed: IndexedAttachments,
     ) -> Result<(), AgentHistoryStoreError> {
         let session_ids = fs::read_dir(&self.inner.paths.attachments)
             .map_err(io_error)?
@@ -63,13 +75,15 @@ impl FileAgentHistoryStore {
             .filter_map(|entry| entry.file_name().to_string_lossy().parse::<u64>().ok())
             .map(AgentSessionId::new)
             .collect::<Vec<_>>();
-        let kept = match self.kept_attachments() {
-            Ok(Some(kept)) => kept,
-            Ok(None) => return Ok(()),
-            Err(error) => {
-                log::warn!("Agent history kept every attachment: {error}");
-                return Ok(());
-            }
+        if session_ids.is_empty() {
+            return Ok(());
+        }
+        let Some(quarantined) = self.quarantined_if_complete() else {
+            return Ok(());
+        };
+        let kept = KeptAttachments {
+            indexed,
+            quarantined,
         };
         for session_id in session_ids {
             if let Err(error) = self.sweep_session_attachments(session_id, &kept) {
@@ -84,56 +98,35 @@ impl FileAgentHistoryStore {
         &self,
         session_id: AgentSessionId,
     ) -> Result<(), AgentHistoryStoreError> {
-        match self.kept_attachments()? {
-            Some(kept) => self.sweep_session_attachments(session_id, &kept),
-            None => Ok(()),
-        }
+        let Some(quarantined) = self.quarantined_if_complete() else {
+            return Ok(());
+        };
+        // Writers may have added new references since open.
+        let mut indexed = IndexedAttachments::new();
+        self.visit_committed_items(None, |_, encoded| {
+            let item = serde_json::from_str(encoded).map_err(json_error)?;
+            record_images(&mut indexed, &item);
+            Ok(())
+        })?;
+        self.sweep_session_attachments(
+            session_id,
+            &KeptAttachments {
+                indexed,
+                quarantined,
+            },
+        )
     }
 
-    /// What every session file references, or `None` while that is unknown:
-    /// a session's projection is unavailable (its items, which may reference
-    /// any session's blobs, are not all in the index), or a quarantined
-    /// rollout could not be read. An item that does not decode fails it.
-    fn kept_attachments(&self) -> Result<Option<KeptAttachments>, AgentHistoryStoreError> {
+    /// No sweep is safe when the projection is incomplete or quarantined
+    /// rollouts could not be read. A fork can reference any session's blobs.
+    fn quarantined_if_complete(&self) -> Option<Arc<HashSet<AgentAttachmentId>>> {
         if !self.inner.projection_lag.lock().is_empty() {
             log::debug!(
                 "Agent history keeps every attachment while a session's projection is unavailable"
             );
-            return Ok(None);
+            return None;
         }
-        let Some(quarantined) = self.inner.quarantined_references.lock().clone() else {
-            return Ok(None);
-        };
-        let _database = self.inner.database_gate.lock();
-        let connection = self.connection()?;
-        let mut statement = connection
-            .prepare(
-                "SELECT item_json FROM agent_history_items ORDER BY session_id, first_item_order",
-            )
-            .map_err(database_error)?;
-        let rows = statement
-            .query_map([], |row| row.get::<_, String>(0))
-            .map_err(database_error)?;
-        let mut indexed = HashSet::new();
-        for row in rows {
-            let item: AgentHistoryItem =
-                serde_json::from_str(&row.map_err(database_error)?).map_err(json_error)?;
-            let images = match item.content {
-                ConversationItem::UserMessage { images, .. }
-                | ConversationItem::SteeringMessage { images, .. }
-                | ConversationItem::ToolOutput { images, .. } => images,
-                _ => continue,
-            };
-            indexed.extend(
-                images
-                    .into_iter()
-                    .map(|image| (image.source_session_id, image.attachment_id)),
-            );
-        }
-        Ok(Some(KeptAttachments {
-            indexed,
-            quarantined,
-        }))
+        self.inner.quarantined_references.lock().clone()
     }
 
     /// Deletes the blobs of `session_id` that `kept` does not hold, and

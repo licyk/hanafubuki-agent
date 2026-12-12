@@ -81,7 +81,7 @@ impl FileAgentHistoryStore {
             store.cleanup_attachment_staging()?;
             store.recover_delete_obligations()?;
         }
-        let initialize = || -> Result<(), AgentHistoryStoreError> {
+        let initialize = || -> Result<_, AgentHistoryStoreError> {
             hanafubuki_agent_foundation::startup_timings::mark("history_database");
             store.initialize_database()?;
             if database_existed {
@@ -93,11 +93,11 @@ impl FileAgentHistoryStore {
                 hanafubuki_agent_foundation::startup_timings::mark("history_locations");
                 store.reconcile_session_locations()?;
                 hanafubuki_agent_foundation::startup_timings::mark("history_items");
-                store.validate_committed_attachments()?;
+                return store.validate_committed_attachments();
             }
-            Ok(())
+            Ok(Default::default())
         };
-        if let Err(error) = initialize() {
+        let indexed = initialize().or_else(|error| {
             if !database_existed || !alone {
                 return Err(error);
             }
@@ -109,12 +109,12 @@ impl FileAgentHistoryStore {
                 .map_err(AgentHistoryStoreError::Io)?;
             // The rebuild judges every session again.
             store.inner.projection_lag.lock().clear();
-            initialize()?;
-        }
+            initialize()
+        })?;
         hanafubuki_agent_foundation::startup_timings::mark("history_sweep");
         store.record_quarantined_references();
         if alone {
-            store.cleanup_all_unreferenced_attachments()?;
+            store.cleanup_all_unreferenced_attachments(indexed)?;
             drop(exclusive);
             *store.inner.lifetime.lock() =
                 Some(FileLock::shared(&lifetime_path).map_err(io_error)?);

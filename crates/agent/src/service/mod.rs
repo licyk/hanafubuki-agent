@@ -375,10 +375,31 @@ impl AgentApplicationService {
         config.settings()?;
         let executions = AgentExecutionService::new(executor.clone());
         let workspace = host.workspace;
-        let (primary_root, files) = workspace::open_workspace(workspace.as_ref(), &executions)?;
-        // A catalog that cannot open leaves the Agent without Skills, which
-        // the `skills` plugin reports as its failure.
-        let skills = AgentSkillApplication::open(skill_roots, Some(workspace.clone()));
+        let network_executor = executor.clone();
+        let network = hanafubuki_agent_foundation::blocking::run_blocking_operation(
+            blocking.as_ref(),
+            "network initialization",
+            move || {
+                hanafubuki_agent_foundation::startup_timings::mark("network");
+                let network = crate::network::AppliedNetwork::new(host.network, network_executor)?;
+                let proxy = network.http_proxy()?;
+                hanafubuki_agent_foundation::startup_timings::mark("network_ready");
+                Ok::<_, String>((network, proxy))
+            },
+        );
+        // The constructor already runs on a blocking worker. Join both
+        // branches even on failure before any MCP or plugin can start.
+        let (network, opened) =
+            futures_lite::future::block_on(futures_lite::future::zip(network, async {
+                hanafubuki_agent_foundation::panic::catch_panic(|| {
+                    let (root, files) = workspace::open_workspace(workspace.as_ref(), &executions)?;
+                    let skills = AgentSkillApplication::open(skill_roots, Some(workspace.clone()));
+                    hanafubuki_agent_foundation::startup_timings::mark("workspace_ready");
+                    Ok::<_, String>((root, files, skills))
+                })
+            }));
+        let (primary_root, files, skills) = opened??;
+        let (network, proxy) = network??;
         let approvals = ApprovalService::manual();
         // The Agent's threads: history writers, MCP stdio readers and the
         // memory supervisor. Contained, like the Agent runtime's; a member
@@ -395,10 +416,6 @@ impl AgentApplicationService {
             }));
         // A step below that fails stops what the steps before it started.
         let unbuilt = StopWorkersUnlessBuilt::new([memory_workers.clone(), workers.clone()]);
-        hanafubuki_agent_foundation::startup_timings::mark("network");
-        let network = crate::network::AppliedNetwork::new(host.network, executor.clone())?;
-        let proxy = network.http_proxy()?;
-        hanafubuki_agent_foundation::startup_timings::mark("network_ready");
         let mcp_application = AgentMcpApplication::open(
             &proxy,
             &executor,
