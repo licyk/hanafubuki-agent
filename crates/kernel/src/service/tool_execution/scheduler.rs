@@ -6,6 +6,7 @@ use super::*;
 struct CompletedCall {
     call: ModelToolCall,
     started: Instant,
+    timing: Option<measurements::ToolTiming>,
     output: AgentToolOutput,
     memory_context_effect: crate::AgentMemoryContextEffect,
     /// What the call's post-tool-use hooks added, committed after the
@@ -119,6 +120,12 @@ impl AgentService {
         cancellation: CancellationToken,
         event_sink: &dyn AgentEventSink,
     ) -> Result<CompletedCall, AgentError> {
+        let start_ms = self
+            .inner
+            .registries
+            .measurements
+            .subscribed()
+            .then(now_millis_u64);
         let started = Instant::now();
         let plan = runtime.catalog();
         let mut hook_context = Vec::new();
@@ -138,6 +145,7 @@ impl AgentService {
                 let denial = self
                     .run_pre_tool_use_hooks(identity, &lifecycle, hooks, &cancellation, event_sink)
                     .await?;
+                let denied = denial.is_some();
                 let output = match denial {
                     Some(reason) => {
                         AgentToolOutput::model_visible_error(json!({ "error": reason }))
@@ -174,7 +182,7 @@ impl AgentService {
                         output
                     }
                 };
-                (output, false)
+                (output, denied)
             }
             CallDisposition::Reject { ref output, .. } => {
                 log::debug!(
@@ -199,6 +207,12 @@ impl AgentService {
             CallDisposition::Run(_) => crate::AgentMemoryContextEffect::None,
             CallDisposition::Reject { .. } => crate::AgentMemoryContextEffect::None,
         };
+        let timing = start_ms.map(|start_ms| measurements::ToolTiming {
+            start_ms,
+            started,
+            finished: Instant::now(),
+            rejected,
+        });
         self.emit(
             identity,
             AgentEventKind::ToolExecutionFinished {
@@ -211,6 +225,7 @@ impl AgentService {
         Ok(CompletedCall {
             call,
             started,
+            timing,
             output,
             memory_context_effect,
             hook_context,
@@ -228,12 +243,13 @@ impl AgentService {
         let CompletedCall {
             call,
             started,
+            timing,
             output,
             memory_context_effect,
             hook_context: _,
             compression,
         } = completed;
-        self.finish_tool_call(identity, &call, output, compression, event_sink)
+        self.finish_tool_call(identity, &call, output, compression, timing, event_sink)
             .await?;
         if memory_context_effect == crate::AgentMemoryContextEffect::PollutesContribution {
             let pollution = match memory.excludes_external_context() {

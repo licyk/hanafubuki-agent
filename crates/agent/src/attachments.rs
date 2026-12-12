@@ -100,7 +100,7 @@ pub(crate) fn prepare_view_image(
     )
 }
 
-fn bounded_preview(bytes: &[u8]) -> Result<AgentImagePreview, String> {
+pub(crate) fn bounded_preview(bytes: &[u8]) -> Result<AgentImagePreview, String> {
     let image = image::load_from_memory(bytes)
         .map_err(|error| format!("decode stored image preview: {error}"))?
         .thumbnail(512, 512);

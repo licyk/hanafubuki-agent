@@ -1,8 +1,10 @@
 //! Read-only session analysis. Pages contain labels and measurements. A
 //! selected row is read again under the same history boundary for its text.
+mod changes;
+pub use changes::{CallChange, RequestChanges, RequestDifference, ToolFingerprint};
 mod measurement;
 pub(crate) use measurement::decode_measurements;
-pub use measurement::Measurement;
+pub use measurement::{Measurement, ToolSample};
 pub mod records;
 mod request;
 use crate::{
@@ -64,12 +66,18 @@ pub enum DetailSection {
     Input,
     Output,
     Changes,
+    /// Index in the selected row's authorized attachment references.
+    Image(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrajectoryDetail {
     pub key: TrajectoryKey,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<crate::AgentToolCallDisplay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     pub text: String,
     pub next_offset: Option<usize>,
     pub truncated: bool,
@@ -129,6 +137,7 @@ pub enum RowKind {
 pub enum RowStatus {
     Completed,
     Failed,
+    Rejected,
     Cancelled,
     Running,
     Waiting,
@@ -155,6 +164,18 @@ pub struct TrajectoryRow {
     pub timing: AgentTurnTiming,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<Box<RequestSample>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolSample>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<RequestDifference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<crate::AgentImageAttachmentRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_session: Option<u64>,
     pub started_ms: Option<u64>,
     pub elapsed_ms: Option<u64>,
     #[serde(default)]
@@ -180,6 +201,12 @@ impl TrajectoryRow {
             preview: String::new(),
             timing: AgentTurnTiming::default(),
             request: None,
+            tool: None,
+            difference: None,
+            provider: None,
+            images: Vec::new(),
+            terminal_id: None,
+            child_session: None,
             started_ms: None,
             elapsed_ms: None,
             truncated: false,

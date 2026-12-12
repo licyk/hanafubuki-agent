@@ -1,5 +1,6 @@
 //! The trajectory plugin receives displayable facts only. Keep provider
 //! replay, opaque compactions and approval data on this side of the port.
+mod tools;
 use super::AgentApplicationService;
 use crate::trajectory::{
     RowKind, RowStatus, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryKey, TrajectoryPage,
@@ -39,6 +40,25 @@ impl AgentApplicationService {
 pub(super) struct Reader(pub(super) AgentService);
 
 impl TrajectoryReadPort for Reader {
+    fn image(
+        &self,
+        id: crate::AgentSessionId,
+        image: &hanafubuki_agent_kernel::AgentImageAttachmentRef,
+    ) -> Result<String, AgentError> {
+        let bytes = self.0.read_image_attachment(id, image)?;
+        crate::attachments::bounded_preview(&bytes)
+            .map(|p| p.data_url)
+            .map_err(AgentError::InvalidInput)
+    }
+
+    fn tool(
+        &self,
+        request: &TrajectoryPageRequest,
+        entry: &mut Fact,
+    ) -> Result<Option<crate::AgentToolCallDisplay>, AgentError> {
+        self.tool_detail(request, entry)
+    }
+
     fn read(
         &self,
         request: &TrajectoryPageRequest,
@@ -49,7 +69,7 @@ impl TrajectoryReadPort for Reader {
         if let Some(page) = self.0.read_record_page(request, side)? {
             let mut entries = Vec::new();
             for record in page.records {
-                self.record(record, selected, &mut entries);
+                self.record(record, selected, request.search.is_some(), &mut entries);
             }
             return Ok(Facts {
                 revision: page.revision,
@@ -69,6 +89,7 @@ impl TrajectoryReadPort for Reader {
             page.items
                 .retain(|i| i.source_session_id == history.session_id);
         }
+        let searching = request.search.is_some();
         let entries = page
             .items
             .into_iter()
@@ -78,7 +99,7 @@ impl TrajectoryReadPort for Reader {
                     ordinal: item.logical_order,
                     position: 0,
                 };
-                self.present(item, key, selected == Some(key))
+                self.present(item, key, searching || selected == Some(key))
             })
             .collect();
         Ok(Facts {
@@ -98,6 +119,7 @@ impl Reader {
         &self,
         record: crate::trajectory::records::Record,
         selected: Option<TrajectoryKey>,
+        searching: bool,
         entries: &mut Vec<Fact>,
     ) {
         let key = |position| TrajectoryKey {
@@ -105,13 +127,16 @@ impl Reader {
             ordinal: record.ordinal,
             position,
         };
-        let mut samples: Vec<_> = record
-            .measurements
-            .into_iter()
-            .map(|m| match m {
-                crate::trajectory::Measurement::Request(sample) => sample,
-            })
-            .collect();
+        let mut samples = Vec::new();
+        let mut tools = std::collections::HashMap::new();
+        for entry in record.measurements {
+            match entry {
+                crate::trajectory::Measurement::Request(sample) => samples.push(sample),
+                crate::trajectory::Measurement::Tool(tool) => {
+                    tools.insert(tool.call_id.clone(), tool);
+                }
+            }
+        }
         if let Some(legacy) = record.header.response {
             if !samples.iter().any(|r| {
                 r.turn == legacy.turn
@@ -143,12 +168,23 @@ impl Reader {
         let last = record.items.len() + item_offset;
         for (i, item) in record.items.into_iter().enumerate() {
             let key = key(i + item_offset);
-            if let Some(mut entry) = self.present(item, key, selected == Some(key)) {
+            if let Some(mut entry) = self.present(item, key, searching || selected == Some(key)) {
                 if matches!(
                     entry.row.kind,
                     RowKind::Tool | RowKind::Result | RowKind::Selection | RowKind::Permission
                 ) {
                     entry.row.step = record.header.step;
+                }
+                if entry.row.kind == RowKind::Result {
+                    if let Some(tool) = entry.row.call_id.as_ref().and_then(|id| tools.remove(id)) {
+                        entry.row.status = Some(tool.status);
+                        entry.row.step = Some(tool.step);
+                        entry.row.started_ms = Some(tool.started_ms);
+                        entry.row.elapsed_ms = Some(tool.elapsed_ms);
+                        entry.row.tool = Some(tool);
+                    } else if record.header.ended.is_some() {
+                        entry.row.status = Some(RowStatus::Interrupted);
+                    }
                 }
                 entries.push(entry);
             }
@@ -180,6 +216,7 @@ impl Reader {
         let mut output = String::new();
         let mut row = TrajectoryRow::new(key, item.turn_id, RowKind::Unknown, "");
         row.item_id = Some(item.item_id);
+        row.images = item.content.image_attachments().to_vec();
         row.timing = item.timing;
         let (kind, label) = match item.content {
             ConversationItem::TurnStart { turn_id } => {
@@ -249,8 +286,15 @@ impl Reader {
                 namespace,
                 name,
                 arguments,
+                provider_id,
                 ..
             } => {
+                row.provider = Some(provider_id.as_str().to_string());
+                if matches!(name.as_str(), "write_stdin" | "resize_execution") {
+                    row.terminal_id = arguments
+                        .get("session_id")
+                        .and_then(serde_json::Value::as_u64);
+                }
                 row.call_id = Some(call_id);
                 let display =
                     self.0
@@ -274,16 +318,21 @@ impl Reader {
                 });
                 row.call_id = Some(call_id);
                 row.truncated = truncation.is_some();
+                if let Some(data) = hanafubuki_agent_contracts::structured_output(&result) {
+                    if data.get("type").and_then(|v| v.as_str()) == Some("unified_exec") {
+                        row.terminal_id = data.get("sessionId").and_then(|v| v.as_u64());
+                        row.truncated |= data
+                            .get("truncated")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                    }
+                    row.child_session = data
+                        .get("agent_id")
+                        .and_then(|v| v.as_str())
+                        .and_then(|v| v.parse().ok());
+                }
                 if detail {
-                    output = result
-                        .content
-                        .into_iter()
-                        .filter_map(|c| match c {
-                            hanafubuki_agent_kernel::ToolOutputContent::Text { text } => Some(text),
-                            _ => None,
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
+                    output = tools::display_text(&crate::AgentToolDisplay::fallback(&result));
                 }
                 (RowKind::Result, "Tool result".into())
             }

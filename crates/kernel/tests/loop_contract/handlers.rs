@@ -17,6 +17,7 @@ use super::*;
 
 enum Behaviour {
     Echo,
+    Parallel(tokio::sync::Notify),
     WaitForCancellation(Arc<AtomicBool>),
     /// Never finishes; keeps the call's cancellation for the test to read.
     Hang(Arc<Mutex<Option<CancellationToken>>>),
@@ -72,6 +73,15 @@ impl AgentToolHandler for FakeTool {
         Box::pin(async move {
             match &self.behaviour {
                 Behaviour::Echo => Ok(ToolResult::success(json!({ "echo": invocation.arguments }))),
+                Behaviour::Parallel(ready) => {
+                    if invocation.arguments["first"] == true {
+                        ready.notified().await;
+                        tokio::time::sleep(Duration::from_millis(40)).await;
+                    } else {
+                        ready.notify_one();
+                    }
+                    Ok(ToolResult::success(json!({})))
+                }
                 Behaviour::Context => {
                     let selectable = invocation
                         .turn
@@ -148,6 +158,11 @@ async fn fixture() -> Fixture {
                 "fake_wait",
                 ToolEffect::ReadOnly,
                 Behaviour::WaitForCancellation(started),
+            ))?;
+            tools.register(FakeTool::handler(
+                "fake_parallel",
+                ToolEffect::ReadOnly,
+                Behaviour::Parallel(tokio::sync::Notify::new()),
             ))?;
             let mut hang = FakeTool {
                 descriptor: FakeTool::handler("fake_hang", ToolEffect::ReadOnly, Behaviour::Echo)
@@ -427,5 +442,44 @@ async fn a_call_past_its_timeout_is_cancelled_and_the_turn_continues() {
     );
     assert_eq!(outputs[1].0, "call-read");
     assert!(!outputs[1].1.is_error);
+    fixture.root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn parallel_tools_stop_their_clock_before_waiting_for_the_previous_commit() {
+    use hanafubuki_agent_kernel::test_support::{measurements, with_measurements};
+    use hanafubuki_agent_kernel::trajectory::Measurement;
+    let fixture = fixture().await;
+    let mut events = tool_call_events("first", "fake_parallel", json!({"first":true}));
+    let mut second = tool_call_events("second", "fake_parallel", json!({}));
+    events.splice(3..3, second.drain(1..3));
+    let model = ScriptedEventModel::new([events, deterministic_assistant_events("done")]);
+    let service = AgentService::new(
+        Arc::new(model),
+        with_measurements(AgentKernelRegistries {
+            tools: fixture.tools.clone(),
+            ..AgentKernelRegistries::default()
+        }),
+    );
+    let session = service.create_session(config()).unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        service.start_turn(session.id, "pair".to_string()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let calls = measurements(&service, session.id)
+        .into_iter()
+        .filter_map(|m| match m {
+            Measurement::Tool(tool) => Some(tool),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].call_id, "first");
+    assert_eq!(calls[1].call_id, "second");
+    assert!(calls[0].elapsed_ms >= 35, "{calls:?}");
+    assert!(calls[1].commit_wait_ms >= 35, "{calls:?}");
     fixture.root.fiber().dispose().await.unwrap();
 }

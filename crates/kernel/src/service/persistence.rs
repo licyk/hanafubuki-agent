@@ -105,6 +105,7 @@ impl AgentService {
     ) -> Result<(), AgentError> {
         self.commit_history_with(
             identity,
+            None,
             |_| {
                 (
                     std::borrow::Cow::Borrowed(items),
@@ -122,6 +123,7 @@ impl AgentService {
     pub(super) async fn commit_history_with<'a>(
         &self,
         identity: TurnIdentity,
+        timing: Option<measurements::ToolTiming>,
         prepare: impl FnOnce(
             &SessionRecord,
         ) -> (
@@ -183,7 +185,14 @@ impl AgentService {
                     .map_err(map_budget_error)?;
             }
             validate_history_append(record, items, self.inner.limits)?;
-            exact_turn_mut(record, identity)?.budget_ledger = next_ledger;
+            let turn = exact_turn_mut(record, identity)?;
+            turn.budget_ledger = next_ledger;
+            if let (Some(timing), Some(output)) = (timing, items.first()) {
+                if let Some(observation) = timing.measurement(identity, turn.sampling_step, output)
+                {
+                    record.conversation.measurements.pending.push(observation);
+                }
+            }
             let start_index = record.conversation.history.len();
             append_history(record, items);
             if let Some(state) = compression.state {

@@ -93,6 +93,24 @@ async fn an_exclusive_call_serializes_the_step_and_each_output_commits_in_call_o
         outputs[1].1,
         json!([{"type": "input_text", "text": "echo called with {\"value\":\"held\"}"}])
     );
+    let page = service
+        .trajectory_page(crate::trajectory::TrajectoryPageRequest::latest(
+            session.id, 64,
+        ))
+        .await
+        .unwrap();
+    let calls = page
+        .rows
+        .iter()
+        .filter(|r| r.kind == crate::trajectory::RowKind::Tool)
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 3);
+    assert_eq!(
+        calls[1].label,
+        crate::flattened_tool_call_name(Some("mcp__fixture"), "echo")
+    );
+    assert_eq!(calls[1].tool.as_ref().unwrap().call_id, "call-2");
+    assert_eq!(calls[2].tool.as_ref().unwrap().call_id, "call-3");
     finish(service, paths);
 }
 

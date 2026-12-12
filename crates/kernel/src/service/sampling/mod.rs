@@ -1,5 +1,6 @@
 use super::*;
 
+mod basis;
 mod commit;
 mod composition;
 mod estimate;
@@ -8,7 +9,10 @@ mod prompt;
 mod request;
 mod stream;
 
-use composition::{compose_request, record_reported_prompt};
+pub(super) use basis::RequestBasis;
+#[cfg(test)]
+use composition::compose_request;
+use composition::record_reported_prompt;
 pub(super) use estimate::{
     estimate_conversation_items_tokens, estimate_model_request_tokens,
     estimate_model_request_tokens_with,

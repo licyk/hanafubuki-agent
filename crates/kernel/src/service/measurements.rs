@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 pub(super) struct Measurements {
     pub(super) pending: Vec<Measurement>,
     active: Option<Arc<Attempt>>,
+    pub(super) basis: Option<Arc<sampling::RequestBasis>>,
     previous_failure: Option<(Instant, RetryLink)>,
 }
 
@@ -198,5 +199,46 @@ impl AgentService {
             }
         };
         record.conversation.measurements.fail(reason);
+    }
+}
+
+/// The scheduler can finish a call before earlier calls have committed.
+pub(super) struct ToolTiming {
+    pub(super) start_ms: u64,
+    pub(super) started: Instant,
+    pub(super) finished: Instant,
+    pub(super) rejected: bool,
+}
+
+impl ToolTiming {
+    pub(super) fn measurement(
+        self,
+        identity: TurnIdentity,
+        step: u32,
+        item: &ConversationItem,
+    ) -> Option<Measurement> {
+        let ConversationItem::ToolOutput {
+            call_id, output, ..
+        } = item
+        else {
+            return None;
+        };
+        let status = if self.rejected {
+            RowStatus::Rejected
+        } else if output.is_error {
+            RowStatus::Failed
+        } else {
+            RowStatus::Completed
+        };
+        Some(Measurement::Tool(crate::trajectory::ToolSample {
+            turn: identity.turn_id,
+            generation: identity.generation,
+            step,
+            call_id: call_id.clone(),
+            started_ms: self.start_ms,
+            elapsed_ms: self.finished.duration_since(self.started).as_millis() as u64,
+            commit_wait_ms: self.finished.elapsed().as_millis() as u64,
+            status,
+        }))
     }
 }

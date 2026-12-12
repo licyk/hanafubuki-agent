@@ -147,8 +147,11 @@ pub(super) fn without_media(
 
 /// The bytes of `value` serialized, which the estimate counts.
 pub(super) fn serialized_len(value: &impl serde::Serialize) -> Result<usize, AgentError> {
+    serialized_bytes(value).map(|encoded| encoded.len())
+}
+
+pub(super) fn serialized_bytes(value: &impl serde::Serialize) -> Result<Vec<u8>, AgentError> {
     serde_json::to_vec(value)
-        .map(|encoded| encoded.len())
         .map_err(|error| AgentError::Protocol(format!("estimate model request: {error}")))
 }
 

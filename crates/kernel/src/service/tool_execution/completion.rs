@@ -7,6 +7,7 @@ impl AgentService {
         call: &ModelToolCall,
         output: AgentToolOutput,
         compression: Option<crate::AgentCoreTool>,
+        timing: Option<measurements::ToolTiming>,
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
         let (mut output, truncation) = crate::tool_output::canonicalize_agent_tool_output(
@@ -65,8 +66,13 @@ impl AgentService {
         }
         match compression {
             None => {
-                self.commit_history(identity, &committed_items, event_sink)
-                    .await?
+                self.commit_history_with(
+                    identity,
+                    timing,
+                    |_| (std::borrow::Cow::Owned(committed_items), Default::default()),
+                    event_sink,
+                )
+                .await?
             }
             // Applied again under the commit's lock: the output committed is
             // the one of the state it commits.
@@ -74,6 +80,7 @@ impl AgentService {
                 let now = now_millis_u64();
                 self.commit_history_with(
                     identity,
+                    timing,
                     |record| {
                         let run = super::super::compression::compression_tool_output(
                             record,

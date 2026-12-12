@@ -66,10 +66,17 @@ impl AgentService {
             .settings
             .config
             .bytes_per_token();
-        let composition = compose_request(&request, &tool_plan, bytes_per_token)?;
+        let mut basis = self
+            .inner
+            .registries
+            .measurements
+            .subscribed()
+            .then(RequestBasis::default);
+        let composition =
+            composition::compose_with_basis(&request, &tool_plan, bytes_per_token, basis.as_mut())?;
         let estimated_input_tokens = composition.total_tokens;
         let clock = self
-            .capture_sent_request(identity, attempt, composition)
+            .capture_sent_request(identity, attempt, composition, basis)
             .await?;
         let mut stream = model
             .stream(request.clone(), cancellation.clone())

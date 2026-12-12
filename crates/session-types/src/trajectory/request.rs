@@ -74,7 +74,7 @@ pub struct RequestSample {
         skip_serializing_if = "Option::is_none"
     )]
     pub capacity: Option<u64>,
-    pub bytes_per_token_millis: u32,
+    pub bytes_per_token_millis: u64,
     #[serde(
         default,
         deserialize_with = "super::measurement::optional",
@@ -153,6 +153,18 @@ pub struct RequestSample {
         skip_serializing_if = "Option::is_none"
     )]
     pub retry: Option<RetryLink>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub changes: Option<super::RequestChanges>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub route: Option<String>,
 }
 
 impl RequestSample {
@@ -172,7 +184,7 @@ impl RequestSample {
             model: config.model.clone(),
             window,
             capacity: config.context_window_tokens,
-            bytes_per_token_millis: (config.bytes_per_token() * 1000.).round() as u32,
+            bytes_per_token_millis: (config.bytes_per_token() * 1000.).round() as u64,
             reported: None,
             estimated_input: None,
             estimated_output: None,
@@ -186,6 +198,8 @@ impl RequestSample {
             composition: None,
             failure: None,
             retry: None,
+            changes: None,
+            route: None,
         }
     }
 
@@ -195,6 +209,7 @@ impl RequestSample {
 
     pub fn comparable(&self, previous: &Self) -> bool {
         self.window == previous.window
+            && self.route == previous.route
             && self.model == previous.model
             && self.provider == previous.provider
             && self.bytes_per_token_millis == previous.bytes_per_token_millis

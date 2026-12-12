@@ -213,3 +213,156 @@ async fn measurements_can_be_paused_and_reset_without_disabling_queries() {
     assert!(!registry.subscribed());
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cross_page_tools_and_request_changes_use_the_original_step() {
+    use crate::trajectory::{
+        DetailSection, RowKind, TrajectoryDetailRequest, TrajectoryPageRequest,
+    };
+    let call = String::from_utf8(tool_events("skills_list","{}")).unwrap()
+        .replace("\"end_turn\":false", "\"end_turn\":false,\"usage\":{\"input_tokens\":1200,\"output_tokens\":5,\"input_tokens_details\":{\"cached_tokens\":900}}");
+    let server = FakeServer::start(vec![
+        (call.into_bytes(), Duration::ZERO),
+        (assistant_events("done"), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths) = configured_service("trajectory-details", &server.base_url);
+    let id = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service.start_turn(id, "list skills".into()).await.unwrap();
+    let mut query = TrajectoryPageRequest::latest(id, 1);
+    let mut steps = vec![];
+    let mut tools = vec![];
+    loop {
+        let page = service.trajectory_page(query.clone()).await.unwrap();
+        query.history.through_revision = Some(page.through_revision);
+        query.end_ordinal = page.end_ordinal;
+        for row in page.rows {
+            let section = match row.kind {
+                RowKind::Request => {
+                    let sample = row.request.unwrap();
+                    let changes = sample.changes.as_ref().unwrap();
+                    steps.push(sample.step);
+                    if sample.step == 1 {
+                        let usage = sample.reported.unwrap();
+                        assert_eq!((usage.input, usage.cache_read), (1200, Some(900)));
+                        assert!(changes.baseline);
+                        assert!(changes
+                            .tools
+                            .as_ref()
+                            .unwrap()
+                            .iter()
+                            .any(|tool| tool.alias == "skills_list"));
+                        continue;
+                    }
+                    assert!(sample.reported.is_none());
+                    assert!(changes.tools.is_none());
+                    assert!(!changes.baseline);
+                    assert_eq!(changes.calls.len(), 2);
+                    assert!(changes
+                        .calls
+                        .iter()
+                        .all(|c| c.call_id == "call-tool" && c.after > c.before));
+                    DetailSection::Changes
+                }
+                RowKind::Tool | RowKind::Result => {
+                    assert_eq!(row.step, Some(1));
+                    if row.kind == RowKind::Result {
+                        assert!(row.tool.is_some());
+                    }
+                    tools.push(row.kind);
+                    DetailSection::Overview
+                }
+                _ => continue,
+            };
+            let detail = service
+                .trajectory_detail(TrajectoryDetailRequest {
+                    page: query.clone(),
+                    key: row.key,
+                    section,
+                    offset: 0,
+                })
+                .await
+                .unwrap();
+            if row.kind == RowKind::Request {
+                assert!(detail.text.contains("Estimated input"));
+                assert!(detail.text.contains("call-tool result"));
+                assert!(!detail.text.contains("Reported input"));
+            } else {
+                assert!(detail.display.unwrap().display.is_some());
+            }
+        }
+        query.history.cursor = page.older_cursor;
+        if query.history.cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(steps, [2, 1]);
+    assert_eq!(tools, [RowKind::Result, RowKind::Tool]);
+    assert_eq!(server.requests().len(), 2);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_selected_rows_authorized_image_can_be_previewed() {
+    use crate::trajectory::{
+        DetailSection, RowKind, TrajectoryDetailRequest, TrajectoryPageRequest,
+    };
+    let server = FakeServer::start(vec![(assistant_events("done"), Duration::ZERO)]).await;
+    let (service, paths) = configured_service("trajectory-image", &server.base_url);
+    let id = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let image = super::model_vision::staged(&service, id);
+    service
+        .start_turn(
+            id,
+            AgentTurnInput {
+                images: vec![image.clone()],
+                ..AgentTurnInput::from("look")
+            },
+        )
+        .await
+        .unwrap();
+    let mut query = TrajectoryPageRequest::latest(id, 32);
+    let page = service.trajectory_page(query.clone()).await.unwrap();
+    assert!(!serde_json::to_string(&page).unwrap().contains("base64,"));
+    let user = page.rows.iter().find(|r| r.kind == RowKind::User).unwrap();
+    assert_eq!(user.images, [image]);
+    query.history.through_revision = Some(page.through_revision);
+    query.end_ordinal = page.end_ordinal;
+    let mut detail = TrajectoryDetailRequest {
+        page: query,
+        key: user.key,
+        section: DetailSection::Image(0),
+        offset: 0,
+    };
+    let preview = service
+        .trajectory_detail(detail.clone())
+        .await
+        .unwrap()
+        .image
+        .unwrap();
+    assert!(preview.starts_with("data:image/"));
+    detail.key = page
+        .rows
+        .iter()
+        .find(|r| r.kind == RowKind::Assistant)
+        .unwrap()
+        .key;
+    assert!(service.trajectory_detail(detail).await.is_err());
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

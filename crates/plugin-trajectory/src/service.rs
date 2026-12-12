@@ -18,6 +18,16 @@ pub trait TrajectoryReadPort: Send + Sync {
         request: &TrajectoryPageRequest,
         selected: Option<TrajectoryKey>,
     ) -> Result<Facts, AgentError>;
+    fn tool(
+        &self,
+        request: &TrajectoryPageRequest,
+        entry: &mut Fact,
+    ) -> Result<Option<hanafubuki_agent_session_types::AgentToolCallDisplay>, AgentError>;
+    fn image(
+        &self,
+        session: hanafubuki_agent_session_types::AgentSessionId,
+        image: &hanafubuki_agent_session_types::AgentImageAttachmentRef,
+    ) -> Result<String, AgentError>;
 }
 
 pub struct Facts {
@@ -100,17 +110,42 @@ impl TrajectoryService {
                     ));
                 }
                 let facts = reader.read(&request.page, Some(request.key))?;
-                let entry = facts
+                let index = facts
                     .entries
-                    .into_iter()
-                    .find(|x| x.row.key == request.key)
+                    .iter()
+                    .position(|x| x.row.key == request.key)
                     .ok_or_else(|| {
                         AgentError::InvalidInput("the trajectory row is outside this page".into())
                     })?;
+                let changes = if request.section == DetailSection::Changes {
+                    super::changes::explain(reader.as_ref(), &request, &facts, index)?
+                } else {
+                    String::new()
+                };
+                let mut entry = facts
+                    .entries
+                    .into_iter()
+                    .nth(index)
+                    .ok_or(AgentError::StaleRevision)?;
+                let mut image = None;
+                let display = if matches!(entry.row.kind, RowKind::Tool | RowKind::Result)
+                    && !matches!(request.section, DetailSection::Image(_))
+                {
+                    reader.tool(&request.page, &mut entry)?
+                } else {
+                    None
+                };
                 let text = match request.section {
+                    DetailSection::Image(index) => {
+                        let reference = entry.row.images.get(index).ok_or_else(|| {
+                            AgentError::InvalidInput("attachment not present on this row".into())
+                        })?;
+                        image = Some(reader.image(request.page.history.session_id, reference)?);
+                        String::new()
+                    }
                     DetailSection::Input => entry.input,
                     DetailSection::Output => entry.output,
-                    DetailSection::Changes => String::new(),
+                    DetailSection::Changes => changes,
                     DetailSection::Overview => [entry.row.label, entry.input, entry.output]
                         .into_iter()
                         .filter(|s| !s.is_empty())
@@ -125,6 +160,13 @@ impl TrajectoryService {
                 let end = remaining.floor_char_boundary(3 * 1024 * 1024 / 6);
                 Ok(TrajectoryDetail {
                     key: request.key,
+                    display: display.filter(|d| {
+                        request.offset == 0
+                            && request.section != DetailSection::Input
+                            && serde_json::to_vec(d)
+                                .is_ok_and(|bytes| bytes.len() <= 3 * 1024 * 1024)
+                    }),
+                    image,
                     text: remaining[..end].to_owned(),
                     next_offset: (end < remaining.len()).then_some(request.offset + end),
                     truncated: entry.row.truncated,
@@ -141,7 +183,8 @@ fn project(facts: Facts, search: Option<&str>, recording: bool) -> TrajectoryPag
         .filter(|s| !s.is_empty())
         .map(str::to_lowercase);
     let mut matches = Vec::new();
-    let mut rows = Vec::with_capacity(facts.entries.len());
+    let mut rows: Vec<TrajectoryRow> = Vec::with_capacity(facts.entries.len());
+    let mut previous_request: Option<usize> = None;
     for Fact {
         mut row,
         input,
@@ -167,16 +210,32 @@ fn project(facts: Facts, search: Option<&str>, recording: bool) -> TrajectoryPag
                 .take(120)
                 .collect();
         }
+        if let Some(request) = &row.request {
+            if let Some(index) = previous_request {
+                if let Some(previous) = rows[index].request.as_deref() {
+                    row.difference = Some(request.difference(previous));
+                }
+            }
+            previous_request = Some(rows.len());
+        }
         if row.kind == RowKind::Result {
             if let Some(call) = rows.iter_mut().rev().find(|call: &&mut TrajectoryRow| {
                 call.kind == RowKind::Tool
                     && call.key.source == row.key.source
                     && call.turn == row.turn
                     && call.call_id == row.call_id
+                    && (call.step.is_none() || row.step.is_none() || call.step == row.step)
                     && call.status.is_none()
             }) {
                 call.status = row.status;
-                row.step = call.step;
+                call.started_ms = row.started_ms;
+                call.elapsed_ms = row.elapsed_ms;
+                call.truncated = row.truncated;
+                call.tool = row.tool.clone();
+                call.terminal_id = row.terminal_id.or(call.terminal_id);
+                call.child_session = row.child_session;
+                row.step = row.step.or(call.step);
+                row.provider.clone_from(&call.provider);
             }
         }
         rows.push(row);

@@ -76,12 +76,12 @@ impl AgentService {
         identity: TurnIdentity,
         attempt: u32,
         composition: AgentContextComposition,
+        basis: Option<RequestBasis>,
     ) -> Result<Option<Arc<measurements::OutputClock>>, AgentError> {
         let cell = self.session(identity.session_id)?;
         let mut record = cell.lock_after_persistence().await?;
         let captured_at_ms = now_millis_u64();
-        let recording = self.inner.registries.measurements.subscribed();
-        let clock = if recording {
+        let clock = if let Some(mut basis) = basis {
             let step = exact_turn_identity(&record, identity)?.sampling_step;
             let mut sample = crate::trajectory::RequestSample::new(
                 identity.turn_id,
@@ -95,8 +95,15 @@ impl AgentService {
             sample.status = Some(crate::trajectory::RowStatus::Running);
             sample.estimated_input = Some(composition.total_tokens);
             sample.composition = Some(composition.clone());
+            basis.route = record.context_route();
+            basis.ratio = sample.bytes_per_token_millis;
+            basis.window = Some(sample.window);
+            sample.route = Some(super::hex_digest(&basis.route));
+            sample.changes = Some(basis.changes(record.conversation.measurements.basis.as_deref()));
+            record.conversation.measurements.basis = Some(Arc::new(basis));
             Some(record.conversation.measurements.start(sample))
         } else {
+            record.conversation.measurements.basis = None;
             None
         };
         record.runtime.sent_request = Some(Arc::new(AgentSentRequest {
@@ -131,7 +138,19 @@ pub(in crate::service) fn compose_request(
     tool_plan: &AgentToolPlan,
     bytes_per_token: f64,
 ) -> Result<AgentContextComposition, AgentError> {
+    compose_with_basis(request, tool_plan, bytes_per_token, None)
+}
+
+pub(super) fn compose_with_basis(
+    request: &ModelRequest,
+    tool_plan: &AgentToolPlan,
+    bytes_per_token: f64,
+    mut basis: Option<&mut RequestBasis>,
+) -> Result<AgentContextComposition, AgentError> {
     let (stripped, images) = without_media(request)?;
+    if let Some(basis) = &mut basis {
+        basis.instructions(&stripped.instructions);
+    }
     let mut composition = AgentContextComposition {
         instructions_tokens: estimate_tokens_with(
             serialized_len(&stripped.instructions)?,
@@ -144,7 +163,11 @@ pub(in crate::service) fn compose_request(
     // Each group is summed in bytes, and its estimate rounds once.
     let mut tools: Vec<(Option<&crate::AgentToolProviderId>, u64, usize)> = Vec::new();
     for (provider_id, specification) in tool_plan.model_spec_providers() {
-        let bytes = serialized_len(specification)?;
+        let bytes = if let Some(basis) = &mut basis {
+            basis.tool(specification)?
+        } else {
+            serialized_len(specification)?
+        };
         match tools.iter_mut().find(|(known, ..)| *known == provider_id) {
             Some((_, count, total)) => {
                 *count += 1;
@@ -163,7 +186,11 @@ pub(in crate::service) fn compose_request(
         .collect();
     let mut input_bytes = InputBytes::default();
     for item in &stripped.input {
-        input_bytes.add(item, serialized_len(item)?);
+        let bytes = serialized_len(item)?;
+        if let Some(basis) = &mut basis {
+            basis.input(item, bytes);
+        }
+        input_bytes.add(item, bytes);
     }
     input_bytes.estimate_into(&mut composition, bytes_per_token);
     let total_bytes_tokens = estimate_tokens_with(serialized_len(&stripped)?, bytes_per_token);
