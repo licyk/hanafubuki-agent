@@ -272,6 +272,14 @@ impl AgentHistoryStore for SessionStores {
         self.store(session_id).discard_live_session(session_id);
     }
 
+    fn claim_session_for_activation(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<bool, AgentHistoryStoreError> {
+        self.store(session_id)
+            .claim_session_for_activation(session_id)
+    }
+
     fn release_session_claim(&self, session_id: AgentSessionId) {
         self.store(session_id).release_session_claim(session_id);
     }

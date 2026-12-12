@@ -1,38 +1,60 @@
 use crate::store::*;
 
+pub(super) enum SessionClaim {
+    Acquired,
+    Owned,
+    Busy,
+}
+
 impl FileAgentHistoryStore {
-    pub(in crate::store) fn try_claim_session(
+    fn try_lock_session(
         &self,
         session_id: AgentSessionId,
-    ) -> Result<bool, AgentHistoryStoreError> {
-        let mut owners = self.inner.session_owners.lock();
-        if owners.contains_key(&session_id) {
-            return Ok(true);
-        }
+    ) -> Result<Option<FileLock>, AgentHistoryStoreError> {
         let path = self
             .inner
             .paths
             .root
             .join("writers")
             .join(format!("{session_id}.lock"));
-        let Some(owner) = FileLock::try_exclusive(&path).map_err(io_error)? else {
-            return Ok(false);
+        FileLock::try_exclusive(&path).map_err(io_error)
+    }
+
+    pub(super) fn try_claim_session(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<SessionClaim, AgentHistoryStoreError> {
+        let mut owners = self.inner.session_owners.lock();
+        if owners.contains_key(&session_id) {
+            return Ok(SessionClaim::Owned);
+        }
+        let Some(owner) = self.try_lock_session(session_id)? else {
+            return Ok(SessionClaim::Busy);
         };
         owners.insert(session_id, Arc::new(owner));
-        Ok(true)
+        Ok(SessionClaim::Acquired)
     }
 
     pub(in crate::store) fn claim_session(
         &self,
         session_id: AgentSessionId,
-    ) -> Result<(), AgentHistoryStoreError> {
-        if self.try_claim_session(session_id)? {
-            Ok(())
-        } else {
-            Err(AgentHistoryStoreError::Io(format!(
-                "session {session_id} is in use by another Agent; exit that Agent or start a new session"
-            )))
+    ) -> Result<bool, AgentHistoryStoreError> {
+        match self.try_claim_session(session_id)? {
+            SessionClaim::Acquired => Ok(true),
+            SessionClaim::Owned => Ok(false),
+            SessionClaim::Busy => Err(in_use(session_id)),
         }
+    }
+
+    pub(super) fn check_session_access(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<(), AgentHistoryStoreError> {
+        let owners = self.inner.session_owners.lock();
+        if !owners.contains_key(&session_id) && self.try_lock_session(session_id)?.is_none() {
+            return Err(in_use(session_id));
+        }
+        Ok(())
     }
 
     /// Gives the session up, so another store may claim it: the lock file's
@@ -43,4 +65,10 @@ impl FileAgentHistoryStore {
     pub(in crate::store) fn release_session(&self, session_id: AgentSessionId) {
         self.inner.session_owners.lock().remove(&session_id);
     }
+}
+
+fn in_use(session_id: AgentSessionId) -> AgentHistoryStoreError {
+    AgentHistoryStoreError::Io(format!(
+        "session {session_id} is in use by another Agent; exit that Agent or start a new session"
+    ))
 }

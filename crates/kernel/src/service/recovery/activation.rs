@@ -6,46 +6,52 @@ impl AgentService {
         session_id: AgentSessionId,
         model: Arc<dyn ModelPort>,
     ) -> Result<(), AgentError> {
-        if self.inner.sessions.contains(session_id) {
-            return Ok(());
-        }
-        let mut runtime = self
-            .inner
-            .history_store
-            .load_runtime_state(session_id)
-            .map_err(history_store_error)?;
+        self.inner.sessions.load_once(session_id, || {
+            let store = &self.inner.history_store;
+            let claimed = store
+                .claim_session_for_activation(session_id)
+                .map_err(history_store_error)?;
+            let result = self.activate_persisted_session(session_id, model);
+            if claimed && result.is_err() {
+                store.release_session_claim(session_id);
+            }
+            result
+        })
+    }
+
+    fn activate_persisted_session(
+        &self,
+        session_id: AgentSessionId,
+        model: Arc<dyn ModelPort>,
+    ) -> Result<(), AgentError> {
+        let runtime = self.recovered_runtime(session_id)?;
         let model_context = self
             .inner
             .history_store
             .load_latest_model_context(session_id)
             .map_err(history_store_error)?;
-        let history_contents = history_contents(&model_context);
-        self.validate_persisted_session(&mut runtime, &model_context, &history_contents)?;
-        if runtime
-            .turn
-            .as_ref()
-            .is_some_and(|turn| !turn.phase.is_terminal())
-            || runtime
-                .compaction
-                .as_ref()
-                .is_some_and(|compaction| !compaction.status.is_terminal())
-            || runtime.pending_user_input.is_some()
-            || runtime
-                .activities
-                .iter()
-                .any(|activity| !activity.phase.is_terminal())
-            || runtime
-                .turn
-                .as_ref()
-                .is_some_and(|turn| turn.reasoning.is_active())
-        {
-            return Err(AgentError::Persistence(format!(
-                "Agent session {session_id} has an unresolved recovery obligation"
-            )));
-        }
-        let record = self.persisted_record(runtime, model_context, &history_contents, model);
-        self.advance_recovered_ids(&record);
-        self.inner.sessions.insert_if_absent(record);
-        Ok(())
+        self.recover_session(
+            crate::AgentRecoveredSession {
+                runtime,
+                model_context,
+            },
+            model,
+            None,
+        )
+    }
+
+    pub(in crate::service) fn recovered_runtime(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<PersistedAgentRuntimeState, AgentError> {
+        self.inner
+            .history_store
+            .load_runtime_state(session_id)
+            .map_err(|error| match error {
+                AgentHistoryStoreError::NotFound {
+                    session_id: missing,
+                } if missing == session_id => AgentError::SessionNotFound,
+                other => history_store_error(other),
+            })
     }
 }

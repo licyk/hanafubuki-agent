@@ -106,7 +106,7 @@ fn project_record(
         let runtime_json = runtime_json(runtime)?;
         let summary = session_summary(runtime);
         let summary_json = serde_json::to_string(&summary).map_err(json_error)?;
-        let recovery_needed = runtime_recovery_needed(runtime);
+        let recovery_needed = runtime.needs_recovery();
         transaction
             .execute(
             r#"
@@ -450,26 +450,4 @@ fn session_summary(
         updated_at: runtime.updated_at,
         recovery_marker: runtime.turn.as_ref().and_then(|turn| turn.recovery),
     }
-}
-
-pub(in crate::store) fn runtime_recovery_needed(
-    runtime: &hanafubuki_agent_kernel::PersistedAgentRuntimeState,
-) -> bool {
-    runtime
-        .turn
-        .as_ref()
-        .is_some_and(|turn| !turn.phase.is_terminal() || turn.reasoning.is_active())
-        || runtime
-            .compaction
-            .as_ref()
-            .is_some_and(|compaction| !compaction.status.is_terminal())
-        || runtime.pending_user_input.is_some()
-        || runtime.activities.iter().any(|activity| {
-            matches!(
-                activity.phase,
-                hanafubuki_agent_kernel::AgentActivityPhase::Running
-                    | hanafubuki_agent_kernel::AgentActivityPhase::WaitingForApproval
-                    | hanafubuki_agent_kernel::AgentActivityPhase::WaitingForCleanup
-            )
-        })
 }

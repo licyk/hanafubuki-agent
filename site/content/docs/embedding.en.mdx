@@ -394,7 +394,7 @@ A frontend that calls into its own code from a thread the Agent did not start (t
 
 - A host does nothing for it: the start marker holds it. An older Agent holding an exclusive directory lock must exit before these instances can start.
 - Each loaded or modified session has one writer, protected by `history/writers/<id>.lock`. Another instance can list the history, but opening or modifying that session is refused until its owner shuts down. A new session can run immediately.
-- Startup recovery skips sessions and process groups owned by other live instances. Shared file mutations use separate locks; SQLite retains its transaction boundaries.
+- Startup recovery skips sessions and process groups owned by other live instances. After the owner releases a session, the next activation settles any unfinished work. The host can retry opening it without restarting its own Agent. Shared file mutations use separate locks; SQLite retains its transaction boundaries.
 - Global history repair and staging cleanup run only when no other store is active. Explicit history-index rebuilding requires the other Agents to stop first. Each instance retains the Agent's existing recovery and quarantine behavior.
 
 ## Start, on and off, shutdown [#start-on-and-off-shutdown]

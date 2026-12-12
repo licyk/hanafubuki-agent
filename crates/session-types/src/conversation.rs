@@ -256,6 +256,23 @@ pub struct PersistedAgentRuntimeState {
 }
 
 impl PersistedAgentRuntimeState {
+    /// The same unfinished work requires settlement at startup or when a
+    /// previous writer releases this session after startup.
+    pub fn needs_recovery(&self) -> bool {
+        self.turn
+            .as_ref()
+            .is_some_and(|turn| !turn.phase.is_terminal() || turn.reasoning.is_active())
+            || self
+                .compaction
+                .as_ref()
+                .is_some_and(|compaction| !compaction.status.is_terminal())
+            || self.pending_user_input.is_some()
+            || self
+                .activities
+                .iter()
+                .any(|activity| !activity.phase.is_terminal())
+    }
+
     /// The first replacement item is allocated by the session installing the
     /// window. A later unsuccessful compaction leaves that window in place.
     pub fn inherited_checkpoint_base(&self) -> Option<AgentHistoryBase> {
@@ -471,9 +488,8 @@ pub struct AgentRecoveryLoadFailure {
     pub error: AgentHistoryStoreError,
 }
 
-/// A session recovery skipped because it failed to load or validate. Nothing
-/// of it was rewritten or deleted; until a later start recovers it, opening it
-/// fails with its unresolved recovery obligation.
+/// A session startup could not recover. Its files are kept and a later
+/// activation must pass the same checks before the session becomes live.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentQuarantinedSession {

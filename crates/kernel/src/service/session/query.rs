@@ -185,17 +185,7 @@ impl AgentService {
             let record = cell.lock_after_persistence_blocking()?;
             return Ok(record.settings.config.clone());
         }
-        let persisted = self
-            .inner
-            .history_store
-            .load_runtime_state(session_id)
-            .map_err(|error| match error {
-                AgentHistoryStoreError::NotFound {
-                    session_id: missing,
-                } if missing == session_id => AgentError::SessionNotFound,
-                other => history_store_error(other),
-            })?;
-        Ok(persisted.config)
+        Ok(self.recovered_runtime(session_id)?.config)
     }
 
     #[allow(

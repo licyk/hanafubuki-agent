@@ -44,7 +44,7 @@ impl AgentService {
                 Ok(recovered) => {
                     let session_id = recovered.runtime.id;
                     let outcome = if seen.insert(session_id) {
-                        self.recover_session(recovered, &model, &mut report)
+                        self.recover_session(recovered, model.clone(), Some(&mut report))
                     } else {
                         Err(AgentError::Persistence(format!(
                             "duplicate Agent session {session_id}"
@@ -74,13 +74,13 @@ impl AgentService {
         Ok(report)
     }
 
-    /// Validates one persisted session, settles it, registers it and commits
-    /// the settlement. A session whose commit fails is not kept.
-    fn recover_session(
+    /// A session skipped at startup can still have unfinished work when
+    /// its former writer exits. Settle it before exposing the cell to clients.
+    pub(super) fn recover_session(
         &self,
         mut recovered: crate::AgentRecoveredSession,
-        model: &Arc<dyn ModelPort>,
-        report: &mut crate::AgentRecoveryReport,
+        model: Arc<dyn ModelPort>,
+        report: Option<&mut crate::AgentRecoveryReport>,
     ) -> Result<(), AgentError> {
         let contents = history_contents(&recovered.model_context);
         self.validate_persisted_session(
@@ -88,51 +88,58 @@ impl AgentService {
             &recovered.model_context,
             &contents,
         )?;
-        validate_recoverable_turn(&recovered.runtime)?;
-        let interrupted = recovered
-            .runtime
-            .turn
+        let session_id = recovered.runtime.id;
+        let recover = report.is_some() || recovered.runtime.needs_recovery();
+        if recover {
+            validate_recoverable_turn(&recovered.runtime)?;
+        }
+        let interrupted = report
             .as_ref()
-            .is_some_and(|turn| !turn.phase.is_terminal());
-        let executions = recovered
-            .runtime
-            .activities
-            .iter()
-            .filter(|activity| !activity.phase.is_terminal())
-            .filter_map(|activity| {
-                let execution = activity.execution.as_ref()?;
-                let call_id = execution.initiating_call_id.as_deref()?;
-                if crate::service::tool_execution::is_user_shell_call_id(call_id) {
-                    return None;
-                }
-                (!execution.status.is_terminal()).then(|| crate::AgentInterruptedExecution {
-                    session_id: recovered.runtime.id,
-                    execution_id: execution.execution_id,
-                    command: activity.presentation.subject.clone().unwrap_or_default(),
-                })
-            })
-            .collect::<Vec<_>>();
-        let mut record = self.persisted_record(
-            recovered.runtime,
-            recovered.model_context,
-            &contents,
-            model.clone(),
-        );
-        let repaired = repair_after_restart(&mut record)?;
+            .map(|_| interrupted_work(&recovered.runtime));
+        let mut record =
+            self.persisted_record(recovered.runtime, recovered.model_context, &contents, model);
+        let repaired = recover && repair_after_restart(&mut record)?;
         self.advance_recovered_ids(&record);
-        let cell = self.inner.sessions.insert(record, &self.inner.accepting)?;
+        let cell = Arc::new(SessionCell::new(record));
         if repaired {
-            if let Err(error) = self.persist_current_conversation(&cell, false) {
-                self.remove_unpersisted_session(&cell);
-                return Err(error);
+            self.persist_current_conversation(&cell, false)?;
+        }
+        self.inner.sessions.publish(cell, &self.inner.accepting)?;
+        if let Some((report, (turn, executions))) = report.zip(interrupted) {
+            if turn {
+                report.interrupted_turns.push(session_id);
             }
+            report.interrupted_executions.extend(executions);
         }
-        if interrupted {
-            report.interrupted_turns.push(cell.session_id());
-        }
-        report.interrupted_executions.extend(executions);
         Ok(())
     }
+}
+
+fn interrupted_work(
+    runtime: &PersistedAgentRuntimeState,
+) -> (bool, Vec<crate::AgentInterruptedExecution>) {
+    let interrupted = runtime
+        .turn
+        .as_ref()
+        .is_some_and(|turn| !turn.phase.is_terminal());
+    let executions = runtime
+        .activities
+        .iter()
+        .filter(|activity| !activity.phase.is_terminal())
+        .filter_map(|activity| {
+            let execution = activity.execution.as_ref()?;
+            let call_id = execution.initiating_call_id.as_deref()?;
+            if crate::service::tool_execution::is_user_shell_call_id(call_id) {
+                return None;
+            }
+            (!execution.status.is_terminal()).then(|| crate::AgentInterruptedExecution {
+                session_id: runtime.id,
+                execution_id: execution.execution_id,
+                command: activity.presentation.subject.clone().unwrap_or_default(),
+            })
+        })
+        .collect();
+    (interrupted, executions)
 }
 
 /// What only a restart may find: a turn from another generation, steering

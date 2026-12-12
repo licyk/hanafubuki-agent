@@ -1,5 +1,4 @@
 use crate::store::lifecycle::deletion::delete_obligation_session_ids_for_retention;
-use crate::store::projection::runtime_recovery_needed;
 use crate::store::*;
 
 impl FileAgentHistoryStore {
@@ -77,7 +76,7 @@ ORDER BY CASE lifecycle WHEN 'archived' THEN 0 ELSE 1 END, updated_at ASC, sessi
             if *recovery_needed == 0
                 && *referenced == 0
                 && !deleting.contains(&session_id)
-                && !runtime_recovery_needed(&runtime)
+                && !runtime.needs_recovery()
             {
                 eligible.push(AgentHistoryRetentionCandidate {
                     session_id,

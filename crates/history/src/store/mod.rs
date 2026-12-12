@@ -48,6 +48,7 @@ mod retention;
 mod sweep;
 mod writer;
 
+use ownership::SessionClaim;
 use projection::ProjectionLag;
 use writer::WriterHandle;
 
@@ -404,8 +405,15 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         self.discard_live_session_inner(session_id);
     }
 
+    fn claim_session_for_activation(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<bool, AgentHistoryStoreError> {
+        self.claim_session(session_id)
+    }
+
     fn release_session_claim(&self, session_id: AgentSessionId) {
-        self.release_session(session_id);
+        self.discard_live_session_inner(session_id);
     }
 
     fn load_recovery_candidates(
@@ -419,7 +427,7 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         &self,
         session_id: AgentSessionId,
     ) -> Result<hanafubuki_agent_kernel::PersistedAgentRuntimeState, AgentHistoryStoreError> {
-        self.claim_session(session_id)?;
+        self.check_session_access(session_id)?;
         self.with_compression(self.load_runtime_state_inner(session_id)?)
     }
 

@@ -22,7 +22,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
@@ -33,9 +33,12 @@ use crate::model::{AgentError, AgentSessionId};
 use crate::service::progress::ExecutionProgressQueue;
 use crate::AgentHistoryFollowUp;
 
+type Activation = Arc<OnceLock<Result<(), AgentError>>>;
+
 #[derive(Default)]
 pub(in crate::service) struct SessionTable {
     cells: Mutex<HashMap<AgentSessionId, Arc<SessionCell>>>,
+    activating: Mutex<HashMap<AgentSessionId, Activation>>,
 }
 
 impl SessionTable {
@@ -73,25 +76,42 @@ impl SessionTable {
         record: SessionRecord,
         accepting: &AtomicBool,
     ) -> Result<Arc<SessionCell>, AgentError> {
+        let cell = Arc::new(SessionCell::new(record));
+        self.publish(cell.clone(), accepting)?;
+        Ok(cell)
+    }
+
+    pub(in crate::service) fn publish(
+        &self,
+        cell: Arc<SessionCell>,
+        accepting: &AtomicBool,
+    ) -> Result<(), AgentError> {
         let mut cells = self.cells.lock();
         if !accepting.load(Ordering::Acquire) {
             return Err(AgentError::ShuttingDown);
         }
-        let cell = Arc::new(SessionCell::new(record));
-        cells.insert(cell.session_id, cell.clone());
-        Ok(cell)
+        cells.insert(cell.session_id, cell);
+        Ok(())
     }
 
-    /// Adds `record` unless its session already has a cell; `false` when it
-    /// had one.
-    pub(in crate::service) fn insert_if_absent(&self, record: SessionRecord) -> bool {
-        let mut cells = self.cells.lock();
-        if cells.contains_key(&record.session_id) {
-            return false;
+    /// Two clients can resume the same session together. They must share
+    /// the recovery append and its outcome, without blocking other sessions.
+    pub(in crate::service) fn load_once(
+        &self,
+        id: AgentSessionId,
+        load: impl FnOnce() -> Result<(), AgentError>,
+    ) -> Result<(), AgentError> {
+        if self.contains(id) {
+            return Ok(());
         }
-        let cell = Arc::new(SessionCell::new(record));
-        cells.insert(cell.session_id, cell);
-        true
+        let activation = self.activating.lock().entry(id).or_default().clone();
+        activation
+            .get_or_init(|| {
+                let result = if self.contains(id) { Ok(()) } else { load() };
+                self.activating.lock().remove(&id);
+                result
+            })
+            .clone()
     }
 
     /// Removes the session `guard` holds, marking its cell removed first so
@@ -195,7 +215,7 @@ impl SessionSignal {
 }
 
 impl SessionCell {
-    fn new(record: SessionRecord) -> Self {
+    pub(in crate::service) fn new(record: SessionRecord) -> Self {
         Self {
             session_id: record.session_id,
             slot: Mutex::new(SessionSlot {

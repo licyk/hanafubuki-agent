@@ -168,6 +168,14 @@ pub trait AgentHistoryStore: Send + Sync {
     fn flush_session(&self, session_id: AgentSessionId) -> Result<(), AgentHistoryStoreError>;
     fn shutdown_session(&self, session_id: AgentSessionId) -> Result<(), AgentHistoryStoreError>;
     fn discard_live_session(&self, session_id: AgentSessionId);
+    /// Keeps the writer claim across activation. True only if this call
+    /// acquired it, so a failed activation can give it back.
+    fn claim_session_for_activation(
+        &self,
+        _session_id: AgentSessionId,
+    ) -> Result<bool, AgentHistoryStoreError> {
+        Ok(false)
+    }
     /// Gives up this process's claim on `session_id`, so another Agent can
     /// open it: the recovery pass loads every candidate before it settles
     /// them, and a session it could not keep (quarantined) must not stay
@@ -180,6 +188,7 @@ pub trait AgentHistoryStore: Send + Sync {
     fn load_recovery_candidates(
         &self,
     ) -> Result<Vec<Result<AgentRecoveredSession, AgentRecoveryLoadFailure>>, AgentHistoryStoreError>;
+    /// Inspecting a checkpoint alone does not retain a writer claim.
     fn load_runtime_state(
         &self,
         session_id: AgentSessionId,

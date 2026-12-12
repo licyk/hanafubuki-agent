@@ -57,7 +57,9 @@ impl FileAgentHistoryStore {
         let mut recovered = Vec::with_capacity(encoded.len() + unavailable.len());
         for session_id in encoded {
             let session_id = AgentSessionId::new(from_i64(session_id, "session id")?);
-            if unavailable.contains_key(&session_id) || !self.try_claim_session(session_id)? {
+            if unavailable.contains_key(&session_id)
+                || matches!(self.try_claim_session(session_id)?, SessionClaim::Busy)
+            {
                 continue;
             }
             recovered.push(
