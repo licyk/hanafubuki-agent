@@ -4,9 +4,9 @@
 //! custom `<name>.tmTheme` files in the themes directory (the data
 //! directory's `themes/`), which the interface names at launch.
 
-use parking_lot::RwLock;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use syntect::highlighting::{Theme, ThemeSet};
 use two_face::theme::EmbeddedThemeName;
 
@@ -21,22 +21,42 @@ pub(crate) fn default_theme_name() -> &'static str {
     }
 }
 pub(crate) type ThemeCatalog = BTreeMap<String, Option<Theme>>;
-static CUSTOM: LazyLock<RwLock<Arc<ThemeCatalog>>> = LazyLock::new(Default::default);
-pub(crate) fn custom_themes() -> Arc<ThemeCatalog> {
-    CUSTOM.read().clone()
+// Each terminal installs its own catalog on the UI thread. A missing
+// catalog means the picker still needs to ask this backend for its files.
+thread_local! {
+    static CUSTOM: RefCell<Option<Arc<ThemeCatalog>>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn custom_themes() -> Option<Arc<ThemeCatalog>> {
+    CUSTOM.with_borrow(Clone::clone)
+}
+
+pub(crate) fn cache_themes(catalog: Option<ThemeCatalog>) {
+    CUSTOM.set(catalog.map(Arc::new));
+}
+
+pub(crate) fn needs_custom_theme(name: Option<&str>) -> bool {
+    name.is_some_and(|name| embedded_theme(name).is_none())
 }
 
 pub(crate) fn configure_theme(
     name: Option<&str>,
-    files: BTreeMap<String, Vec<u8>>,
+    files: Result<Option<ThemeCatalog>, String>,
 ) -> Option<String> {
-    let catalog = Arc::new(parse(files));
-    *CUSTOM.write() = catalog.clone();
     super::set_syntax_theme(default_theme());
-    apply_theme_setting(name, Some(&catalog))
+    match files {
+        Ok(catalog) => {
+            cache_themes(catalog);
+            apply_theme_setting(name, custom_themes().as_deref())
+        }
+        Err(error) => {
+            cache_themes(None);
+            Some(error)
+        }
+    }
 }
 
-pub(super) fn parse(files: BTreeMap<String, Vec<u8>>) -> ThemeCatalog {
+pub(crate) fn parse(files: BTreeMap<String, Vec<u8>>) -> ThemeCatalog {
     files
         .into_iter()
         .map(|(name, bytes)| {

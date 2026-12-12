@@ -289,7 +289,7 @@ impl App {
             .theme
             .as_deref()
             .unwrap_or_else(|| default_theme_name());
-        if let Some(resolved) = resolve_theme_by_name(theme, Some(&custom_themes())) {
+        if let Some(resolved) = resolve_theme_by_name(theme, custom_themes().as_deref()) {
             set_syntax_theme(resolved);
         }
         self.chat_widget.adopt_appearance(&preferences);

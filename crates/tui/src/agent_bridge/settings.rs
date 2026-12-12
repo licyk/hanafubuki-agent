@@ -12,6 +12,7 @@ use hanafubuki_agent_memory::AgentMemoryStatus;
 use hanafubuki_agent_session_types::{AgentMemoryContributionMode, AgentSessionId};
 
 use super::{AgentBridge, AgentReply, TurnUpdate};
+use crate::render::highlight::{self, ThemeCatalog};
 
 /// Memory as its page shows it.
 #[derive(Clone, Debug)]
@@ -30,6 +31,7 @@ pub(crate) struct MemoriesState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SettingsCall {
     Warnings,
+    Themes(uuid::Uuid),
     Memories,
     /// Turns the session's contribution on or off, at the revision read.
     SetContribution {
@@ -46,6 +48,7 @@ impl SettingsCall {
     fn command(&self) -> &'static str {
         match self {
             Self::Warnings => "warnings",
+            Self::Themes(_) => "theme",
             _ => "memories",
         }
     }
@@ -55,6 +58,7 @@ impl SettingsCall {
 pub(crate) enum SettingsReply {
     /// The Agent's warnings, for the interface to add its own to.
     Warnings(Vec<Warning>),
+    Themes(uuid::Uuid, Result<ThemeCatalog, String>),
     Memories(Box<MemoriesState>),
     Failed {
         command: &'static str,
@@ -97,6 +101,9 @@ async fn run(
     let note = match call {
         SettingsCall::Warnings => {
             return Ok(SettingsReply::Warnings(backend.warnings(false).await?))
+        }
+        SettingsCall::Themes(request) => {
+            return Ok(SettingsReply::Themes(request, read_themes(backend).await))
         }
         SettingsCall::Memories => None,
         SettingsCall::SetContribution { enabled, revision } => {
@@ -146,17 +153,31 @@ impl AgentBridge {
     }
 }
 
+async fn read_themes(backend: &dyn super::backend::AgentBackend) -> Result<ThemeCatalog, String> {
+    let files = backend.interface_themes().await?;
+    tokio::task::spawn_blocking(move || highlight::parse_themes(files))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub(super) async fn startup_themes(
+    backend: &dyn super::backend::AgentBackend,
+    name: Option<&str>,
+) -> Result<Option<ThemeCatalog>, String> {
+    if highlight::needs_custom_theme(name) {
+        read_themes(backend).await.map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
 impl AgentBridge {
     pub(crate) fn configure_themes(&self, name: Option<&str>) -> Option<String> {
         let backend = self.backend.clone();
-        match super::workspace::block_on_backend(&self.io, move || async move {
-            backend.interface_themes().await
-        }) {
-            Ok(themes) => crate::render::highlight::configure_theme(name, themes),
-            Err(error) => {
-                crate::render::highlight::configure_theme(None, Default::default());
-                Some(error)
-            }
-        }
+        let selected = name.map(str::to_owned);
+        let catalog = super::workspace::block_on_backend(&self.io, move || async move {
+            startup_themes(&*backend, selected.as_deref()).await
+        });
+        highlight::configure_theme(name, catalog)
     }
 }

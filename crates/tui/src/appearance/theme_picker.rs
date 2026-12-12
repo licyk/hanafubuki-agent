@@ -6,8 +6,10 @@
 //! it in a narrow terminal); Enter keeps it and saves `tui.theme`, Esc and
 //! Ctrl-C put back the theme the picker opened with.
 
+use crate::agent_bridge::SettingsReply;
+use crate::commands::CommandReply;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::KeyEvent;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -45,6 +47,8 @@ const FILTER: &str = "Type to filter themes...";
 const GAP: u16 = 2;
 
 pub(crate) struct ThemePicker {
+    loading: Option<(uuid::Uuid, Option<String>, AppEventSender)>,
+    error: Option<String>,
     list: ListSelectionView,
     list_width: u16,
     /// The theme of each item.
@@ -57,7 +61,7 @@ pub(crate) struct ThemePicker {
 impl ThemePicker {
     /// The picker, the saved `tui.theme` (`current`) highlighted.
     pub(crate) fn new(current: Option<&str>, tx: AppEventSender) -> Self {
-        let entries = list_available_themes(&custom_themes());
+        let entries = list_available_themes(&custom_themes().unwrap_or_default());
         let current = current
             .filter(|name| entries.iter().any(|entry| entry.name == *name))
             .unwrap_or_else(|| default_theme_name());
@@ -105,12 +109,21 @@ impl ThemePicker {
         );
         let previewed = list.selected_index();
         Self {
+            loading: None,
+            error: None,
             list,
             list_width: u16::try_from(list_width).unwrap_or(u16::MAX),
             names: entries.into_iter().map(|entry| entry.name).collect(),
             original: current_syntax_theme(),
             previewed,
         }
+    }
+
+    pub(crate) fn open(current: Option<&str>, tx: AppEventSender) -> (Self, Option<uuid::Uuid>) {
+        let mut picker = Self::new(current, tx.clone());
+        let request = custom_themes().is_none().then(uuid::Uuid::new_v4);
+        picker.loading = request.map(|id| (id, current.map(str::to_owned), tx));
+        (picker, request)
     }
 
     /// Leave room for the whole diff line when the filter and sample fit side by side.
@@ -131,6 +144,9 @@ impl ThemePicker {
     /// After a key: the highlighted theme is the one in use; a picker
     /// closed without a choice puts the first one back.
     fn follow_selection(&mut self) {
+        if self.loading.is_some() {
+            return;
+        }
         if self.list.is_complete() {
             match self.list.take_last_selected_index() {
                 Some(index) => self.preview(Some(index)),
@@ -148,7 +164,7 @@ impl ThemePicker {
         self.previewed = index;
         let theme = index
             .and_then(|index| self.names.get(index))
-            .and_then(|name| resolve_theme_by_name(name, Some(&custom_themes())));
+            .and_then(|name| resolve_theme_by_name(name, custom_themes().as_deref()));
         if let Some(theme) = theme {
             set_syntax_theme(theme);
         }
@@ -160,12 +176,38 @@ impl BottomPaneView for ThemePicker {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
+        if self.loading.is_some() {
+            return None;
+        }
         self.list.pointer_key(mouse)
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {
+        if self.loading.is_some() && key.code != KeyCode::Esc {
+            return;
+        }
         self.list.handle_key_event(key);
         self.follow_selection();
+    }
+
+    fn take_command_reply(&mut self, reply: CommandReply) -> Option<CommandReply> {
+        let CommandReply::Settings(SettingsReply::Themes(id, result)) = reply else {
+            return Some(reply);
+        };
+        if self.is_complete() {
+            return None;
+        }
+        let Some((_, current, tx)) = self.loading.take_if(|(request, ..)| *request == id) else {
+            return None;
+        };
+        match result {
+            Ok(catalog) => {
+                crate::render::highlight::cache_themes(Some(catalog));
+                *self = Self::new(current.as_deref(), tx);
+            }
+            Err(error) => self.error = Some(error),
+        }
+        None
     }
 
     fn is_complete(&self) -> bool {
@@ -181,7 +223,10 @@ impl BottomPaneView for ThemePicker {
 
 impl Renderable for ThemePicker {
     fn desired_height(&self, width: u16) -> u16 {
-        let help = Paragraph::new(THEME_LOCATION)
+        if self.loading.is_some() {
+            return 1;
+        }
+        let help = Paragraph::new(self.error.as_deref().unwrap_or(THEME_LOCATION))
             .wrap(Wrap { trim: true })
             .line_count(width.max(1)) as u16;
         let body = if let Some((list, _)) = self.columns(width) {
@@ -200,6 +245,10 @@ impl Renderable for ThemePicker {
         if area.is_empty() {
             return;
         }
+        if self.loading.is_some() {
+            Widget::render(Line::from("Loading themes…  Esc back"), area, buf);
+            return;
+        }
         let mut body = area;
         // On short screens the list takes priority over the title and help.
         if body.height > 2 {
@@ -207,7 +256,8 @@ impl Renderable for ThemePicker {
             body.y += 1;
             body.height -= 1;
         }
-        let help = Paragraph::new(THEME_LOCATION.dim()).wrap(Wrap { trim: true });
+        let help = Paragraph::new(self.error.as_deref().unwrap_or(THEME_LOCATION).dim())
+            .wrap(Wrap { trim: true });
         let help_height = help.line_count(body.width) as u16;
         if help_height.saturating_add(3) <= body.height {
             help.render(

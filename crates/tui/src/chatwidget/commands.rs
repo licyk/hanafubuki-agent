@@ -416,9 +416,13 @@ impl ChatWidget {
                 self.show_result("skills",history_cell::new_skills_output(&catalog))
             }
             TurnUpdate::Settings(SettingsReply::Warnings(warnings)) => self.show_warnings(warnings),
-            TurnUpdate::Settings(reply) => self.run_command(&commands::MEMORIES, |context| {
-                commands::on_settings_reply(context, reply)
-            }),
+            TurnUpdate::Settings(reply) => {
+                let command = match &reply {
+                    SettingsReply::Themes(..) => &commands::THEME,
+                    _ => &commands::MEMORIES,
+                };
+                self.run_command(command, |context| commands::on_settings_reply(context, reply))
+            }
             TurnUpdate::Session(reply) => {
                 // `/cd` and `/worktree` moved: the header under the
                 // conversation names the new directory, and so does the

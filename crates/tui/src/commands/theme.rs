@@ -8,7 +8,7 @@ use super::{CommandContext, CommandSpec};
 use crate::appearance::theme_picker::ThemePicker;
 use crate::settings_center::{Attach, PageOverride};
 
-pub(super) static THEME: CommandSpec = CommandSpec {
+pub(crate) static THEME: CommandSpec = CommandSpec {
     name: "theme",
     aliases: &[],
     description: "choose a syntax highlighting theme",
@@ -31,6 +31,11 @@ fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
 }
 
 fn open(context: &mut CommandContext<'_>, _record: Option<&str>) {
-    let picker = ThemePicker::new(context.appearance().theme(), context.app_event_tx());
+    let (picker, request) = ThemePicker::open(context.appearance().theme(), context.app_event_tx());
     context.show_view(Box::new(picker));
+    if let Some(request) = request {
+        context.agent_command(crate::app_event::AgentCommand::Settings(
+            crate::agent_bridge::SettingsCall::Themes(request),
+        ));
+    }
 }

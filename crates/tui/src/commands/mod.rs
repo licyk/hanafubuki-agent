@@ -91,6 +91,7 @@ pub(crate) use review::REVIEW;
 pub(crate) use role::{show_role_choices, ROLE};
 pub(crate) use side::SECOND_CONVERSATION_COMMANDS;
 pub(crate) use subagents::SUBAGENTS;
+pub(crate) use theme::THEME;
 pub(crate) use warnings::{show_warnings, WARNINGS};
 
 pub(crate) mod directory;
@@ -287,6 +288,9 @@ pub(crate) fn on_settings_reply(context: &mut CommandContext<'_>, reply: Setting
                     "/{command}: {error}"
                 )));
             }
+        }
+        SettingsReply::Themes(..) => {
+            let _ = context.offer_reply(CommandReply::Settings(reply));
         }
         SettingsReply::Memories(state) => memories::on_reply(context, *state),
         SettingsReply::Warnings(_) => {}

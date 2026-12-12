@@ -181,3 +181,24 @@ fn filtering_to_one_theme_keeps_the_complete_wrapped_preview() {
     assert!(text.contains("// 42"));
     assert!(text.trim_end().ends_with('}'), "{text}");
 }
+
+#[test]
+fn a_catalog_read_belongs_to_the_picker_that_requested_it() {
+    crate::render::highlight::configure_theme(Some("dracula"), Ok(None));
+    let (sender, _rx) = channel();
+    let sender = AppEventSender::new(sender);
+    let (mut cancelled, first) = ThemePicker::open(Some("dracula"), sender.clone());
+    press(&mut cancelled, KeyCode::Esc);
+    assert!(cancelled.is_complete());
+    let (mut next, second) = ThemePicker::open(Some("dracula"), sender.clone());
+    let respond = |id| CommandReply::Settings(SettingsReply::Themes(id, Ok(Default::default())));
+    next.take_command_reply(respond(first.unwrap()));
+    assert!(custom_themes().is_none());
+    next.take_command_reply(respond(second.unwrap()));
+    press(&mut next, KeyCode::Down);
+    let preview = active_theme();
+    assert_ne!(preview, theme_named("dracula"));
+    next.take_command_reply(respond(first.unwrap()));
+    assert_eq!(active_theme(), preview);
+    assert!(ThemePicker::open(Some("dracula"), sender).1.is_none());
+}
