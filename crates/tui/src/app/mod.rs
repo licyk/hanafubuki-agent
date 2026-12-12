@@ -287,37 +287,7 @@ impl App {
                     self.chat_widget.handle_turn_update(update);
                 }
             }
-            AppEvent::AgentReply(reply) => {
-                let connected = matches!(
-                    reply,
-                    crate::agent_bridge::AgentReply::RemoteConnected { .. }
-                );
-                let created = matches!(&reply, crate::agent_bridge::AgentReply::SessionCreated(..));
-                let update = self.bridge.reply(reply);
-                if created {
-                    self.chat_widget
-                        .bind_input_target(self.bridge.input_target());
-                }
-                if connected {
-                    if self.resume_picker.take().is_some() {
-                        self.leave_alt_screen(tui);
-                    }
-                    self.maintenance.snapshot = Default::default();
-                    crate::commands::directory::reset_peer(true);
-                    crate::commands::directory::trajectory_available(
-                        self.bridge.supports_trajectory(),
-                    );
-                    self.reload_server_preferences();
-                    self.bridge.refresh_extensions(self.tui_state.id);
-                }
-                if let Some(update) = update {
-                    self.show_update(update);
-                }
-                if connected {
-                    self.show_server_version();
-                }
-                self.queue_settings_page_check();
-            }
+            AppEvent::AgentReply(reply) => self.handle_agent_reply(tui, reply),
             AppEvent::AgentBackground(event) => {
                 if let hanafubuki_agent_client_types::AgentBackgroundEvent::Changed { root } =
                     &event
@@ -334,6 +304,7 @@ impl App {
                 self.chat_widget
                     .apply_mention_usage(&self.tui_state.mention_usage);
             }
+            AppEvent::Op(op) if self.chat_widget.block_unavailable_op(&op) => {}
             AppEvent::Op(op) => {
                 if matches!(
                     &op,

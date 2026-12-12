@@ -119,6 +119,12 @@ impl ChatWidget {
     }
 
     pub(crate) fn dispatch_command(&mut self, command: &'static CommandSpec, args: String) {
+        if !self.bottom_pane.composer.access.allows(command.name) {
+            if let Some(why) = self.bottom_pane.composer.access.notice() {
+                self.add_error_message(why.into());
+            }
+            return;
+        }
         if self.refuses_during_task(command, &args) {
             return;
         }
@@ -135,7 +141,8 @@ impl ChatWidget {
     /// Whether `command` waits for the task (or the messages waiting) to
     /// end, which the transcript is told.
     pub(super) fn refuses_during_task(&mut self, command: &CommandSpec, args: &str) -> bool {
-        let refused = !command.available_during_task(args)
+        let refused = self.bottom_pane.composer.access.notice().is_none()
+            && !command.available_during_task(args)
             && (self.is_task_running()
                 || (self.app_event_tx.queued.is_none() && self.has_pending_input()));
         if refused {

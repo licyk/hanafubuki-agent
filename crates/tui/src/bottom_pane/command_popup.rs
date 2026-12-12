@@ -222,6 +222,15 @@ impl CommandPopup {
             .ensure_visible(matches_len, MAX_POPUP_ROWS.min(matches_len));
     }
 
+    pub(super) fn restore_selection(&mut self, selected: CommandMatch) {
+        let matches = self.filtered_items();
+        if let Some(at) = matches.iter().position(|entry| *entry == selected) {
+            self.state.selected_idx = Some(at);
+            self.state
+                .ensure_visible(matches.len(), MAX_POPUP_ROWS.min(matches.len()));
+        }
+    }
+
     /// Return currently selected command, if any.
     pub(crate) fn selected_item(&self) -> Option<CommandMatch> {
         let matches = self.filtered_items();

@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use ratatui::backend::Backend;
 
 use super::{Focus, Parked, WorkspaceEvent};
+use crate::agent_bridge::AgentReply;
 use crate::app::App;
 use crate::app_event::AppEvent;
 use crate::tui::Tui;
@@ -32,6 +33,7 @@ impl App {
                 crate::agent_bridge::AgentReply::Input(
                     crate::agent_bridge::InputReply::InputProgress(id, _),
                 )
+                | crate::agent_bridge::AgentReply::ControlLost(id)
                 | crate::agent_bridge::AgentReply::ReloadSession(id)
                 | crate::agent_bridge::AgentReply::PeerApproval { session_id: id, .. }
                 | crate::agent_bridge::AgentReply::PeerQuestion { session_id: id, .. },
@@ -120,13 +122,11 @@ impl App {
                 }
                 Route::Here(event)
             }
-            AppEvent::AgentStatusChanged | AppEvent::CommitTick => {
+            AppEvent::AgentStatusChanged
+            | AppEvent::CommitTick
+            | AppEvent::AgentReply(AgentReply::ConnectionLost) => {
                 for tab in &mut self.workspace.hidden {
-                    if matches!(event, AppEvent::CommitTick) {
-                        tab.parked.chat_widget.on_commit_tick();
-                    } else if let Some(update) = tab.parked.bridge.status_changed() {
-                        tab.parked.chat_widget.handle_turn_update(update);
-                    }
+                    conversation_tick(&mut tab.parked.bridge, &mut tab.parked.chat_widget, &event);
                 }
                 if self.workspace.second.is_some() {
                     self.on_parked(|app| app.conversation_tick(&event));
@@ -225,14 +225,7 @@ impl App {
     }
 
     fn conversation_tick(&mut self, event: &AppEvent) {
-        match event {
-            AppEvent::CommitTick => self.chat_widget.on_commit_tick(),
-            _ => {
-                if let Some(update) = self.bridge.status_changed() {
-                    self.chat_widget.handle_turn_update(update);
-                }
-            }
-        }
+        conversation_tick(&mut self.bridge, &mut self.chat_widget, event)
     }
 
     pub(in crate::app) fn handle_parent<B: Backend<Error = io::Error> + Write>(
@@ -275,5 +268,22 @@ impl App {
         std::mem::swap(&mut self.older_transcript, &mut parked.older_transcript);
         parked.chat_widget.set_input_focus(false);
         self.chat_widget.set_input_focus(true);
+    }
+}
+
+fn conversation_tick(
+    bridge: &mut crate::agent_bridge::AgentBridge,
+    chat: &mut crate::chatwidget::ChatWidget,
+    event: &AppEvent,
+) {
+    let update = match event {
+        AppEvent::CommitTick => return chat.on_commit_tick(),
+        AppEvent::AgentReply(AgentReply::ConnectionLost) => {
+            bridge.reply(AgentReply::ConnectionLost)
+        }
+        _ => bridge.status_changed(),
+    };
+    if let Some(update) = update {
+        chat.handle_turn_update(update);
     }
 }

@@ -245,6 +245,9 @@ pub(super) fn forward(
                         if let Ok(peer) = session_id.parse() {
                             journal.consumed.remove(&peer);
                             journal.held.remove(&peer);
+                            send(AppEvent::AgentReply(AgentReply::ControlLost(
+                                ids.local_id(peer),
+                            )));
                             send(AppEvent::Trajectory(Box::new(
                                 crate::plugins::trajectory::Event::ControlLost(ids.local_id(peer)),
                             )));

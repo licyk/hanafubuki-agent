@@ -8,7 +8,7 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 use std::time::Duration;
 
-use super::{command, text, Extent, LiveOutput, ToolCall, ToolCallCell, View};
+use super::{command, text, Extent, LiveOutput, Outcome, ToolCall, ToolCallCell, View};
 use crate::history_cell::ActivityDisclosure;
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 
@@ -35,6 +35,36 @@ impl Execution {
 }
 
 impl ToolCallCell {
+    pub(crate) fn detach(&mut self) {
+        for shared in &self.calls {
+            let mut call = shared.write();
+            if call.is_running() {
+                call.revision = call.revision.wrapping_add(1);
+                call.detached = true;
+            }
+        }
+    }
+
+    /// The turn ended before the calls still running finished: they end
+    /// as they stood, failed, so no spinner or clock runs on.
+    pub(crate) fn end_running(&mut self) {
+        for shared in &self.calls {
+            let mut guard = shared.write();
+            let call = &mut *guard;
+            call.revision = call.revision.wrapping_add(1);
+            if call.outcome.is_none() {
+                if let Some(execution) = &mut call.execution {
+                    execution.interrupt(call.start_time.elapsed());
+                }
+            }
+            call.outcome.get_or_insert(Outcome {
+                is_error: true,
+                display: None,
+                shown: true,
+            });
+        }
+    }
+
     pub(crate) fn call_running(&self, call_id: &str) -> bool {
         self.calls.iter().any(|shared| {
             let call = shared.read();

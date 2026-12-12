@@ -177,36 +177,6 @@ impl ToolCallCell {
         }
     }
 
-    pub(crate) fn detach(&mut self) {
-        for shared in &self.calls {
-            let mut call = shared.write();
-            if call.is_running() {
-                call.revision = call.revision.wrapping_add(1);
-                call.detached = true;
-            }
-        }
-    }
-
-    /// The turn ended before the calls still running finished: they end
-    /// as they stood, failed, so no spinner or clock runs on.
-    pub(crate) fn end_running(&mut self) {
-        for shared in &self.calls {
-            let mut guard = shared.write();
-            let call = &mut *guard;
-            call.revision = call.revision.wrapping_add(1);
-            if call.outcome.is_none() {
-                if let Some(execution) = &mut call.execution {
-                    execution.interrupt(call.start_time.elapsed());
-                }
-            }
-            call.outcome.get_or_insert(Outcome {
-                is_error: true,
-                display: None,
-                shown: true,
-            });
-        }
-    }
-
     pub(crate) fn complete(&mut self, call_id: &str, is_error: bool) {
         if let Some(mut call) = self.call_mut(call_id) {
             call.outcome = Some(Outcome {

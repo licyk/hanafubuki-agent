@@ -45,7 +45,7 @@ impl ChatWidget {
             TurnUpdate::InputProgress(row) => self.apply_input_receipts(vec![row]),
             TurnUpdate::InputReleased(id, result) => self.released_input(id, result),
             TurnUpdate::InterruptResult(target, result) => self.interrupt_result(target, result),
-            TurnUpdate::ServerInputs(rows) => self.server_receipts(rows),
+            TurnUpdate::ServerInputs(rows) => self.receipts_read(rows),
             TurnUpdate::InputRecalled(id,message) => self.recalled_input(id,message),
             TurnUpdate::InputError(id,error,confirmed_absent) => self.input_error(id,error,confirmed_absent),
             TurnUpdate::Started => self.on_task_started(),
@@ -277,31 +277,6 @@ impl ChatWidget {
             self.request_redraw();
         }
         self.pending_completed_answer = None;
-    }
-
-    fn queued_turn_started(&mut self, row: hanafubuki_agent_client_types::AgentInputReceipt) {
-        if let hanafubuki_agent_client_types::AgentInputState::Started { turn } = row.state {
-            self.active_turn = Some(turn);
-            self.user_shell = row.draft.as_ref().is_some_and(|draft| draft.shell);
-        }
-        self.on_task_started();
-        self.apply_input_receipts(vec![row]);
-    }
-
-    fn plan_entered(
-        &mut self,
-        message: crate::user_message::UserMessage,
-        result: Result<(), String>,
-    ) {
-        if let Err(error) = result {
-            self.restore_plan_draft(message);
-            self.add_error_message(error);
-            return;
-        }
-        self.mode = AgentSessionMode::Plan;
-        if !message.is_empty() {
-            self.send_user_message(message, true);
-        }
     }
 
     pub(super) fn on_task_started(&mut self) {
@@ -573,7 +548,7 @@ impl ChatWidget {
         let mut ended: Vec<Arc<LiveCell<ToolCallCell>>> =
             self.tool_group.take().into_iter().collect();
         let mut calls = std::mem::take(&mut self.running_tools);
-        if matches!(end, TurnEnd::Disconnected) {
+        if matches!(end, TurnEnd::Disconnected | TurnEnd::ControlLost) {
             calls.append(&mut self.executing_tools);
             calls.append(&mut self.awaiting_display);
         }
@@ -583,7 +558,7 @@ impl ChatWidget {
             }
         }
         for cell in ended {
-            if matches!(end, TurnEnd::Disconnected) {
+            if matches!(end, TurnEnd::Disconnected | TurnEnd::ControlLost) {
                 cell.update(ToolCallCell::detach);
             } else {
                 cell.update(ToolCallCell::end_running);
@@ -609,7 +584,15 @@ impl ChatWidget {
         let ending = match end {
             TurnEnd::Completed => Ending::Finished,
             // Losing the stream says nothing about the outcome on the server.
-            TurnEnd::Disconnected => {
+            TurnEnd::Disconnected | TurnEnd::ControlLost => {
+                self.bottom_pane
+                    .composer
+                    .set_access(if matches!(end, TurnEnd::Disconnected) {
+                        crate::bottom_pane::Access::Disconnected
+                    } else {
+                        crate::bottom_pane::Access::Unavailable
+                    });
+                self.set_compacting(false);
                 self.input_queue.disconnected();
                 Ending::Interrupted
             }

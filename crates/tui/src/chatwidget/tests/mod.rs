@@ -24,6 +24,7 @@ mod daemon;
 mod entries;
 mod footer;
 mod images;
+mod reconnect;
 mod turn_details;
 mod work;
 

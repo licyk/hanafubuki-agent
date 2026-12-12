@@ -62,7 +62,8 @@ impl ChatComposer {
 
     /// Whether `/name` runs here: it is not turned off, and the scope has it.
     pub(crate) fn command_allowed(&self, name: &str) -> bool {
-        !self.command_disabled(name)
+        self.access.allows(name)
+            && !self.command_disabled(name)
             && self
                 .command_scope
                 .as_ref()
@@ -92,6 +93,14 @@ impl ChatComposer {
                     .iter()
                     .map(|command| command.name.clone())
                     .filter(|name| !scope.contains(&name.as_str()) && !name.contains(':')),
+            );
+        }
+        if self.access.notice().is_some() {
+            hidden.extend(
+                commands::choices()
+                    .iter()
+                    .filter(|cmd| !self.access.allows(&cmd.name))
+                    .map(|cmd| cmd.name.clone()),
             );
         }
         hidden
@@ -184,6 +193,7 @@ impl ChatComposer {
             Completion::Insert | Completion::Run { complete: true }
         ) {
             self.complete_command(&selected.name, command_end(self.textarea.text()));
+            self.command = Some(selected.command.clone());
         }
         match action {
             Completion::Run { .. } => self.submit_key(false),
@@ -213,6 +223,9 @@ impl ChatComposer {
     }
 
     pub(super) fn draft_hints(&self) -> DraftHints {
+        if let Some(reason) = self.access.notice() {
+            return DraftHints::Restricted(reason);
+        }
         let busy = self.is_task_running || self.is_compacting;
         let held = self.queue_on_enter.get() || self.is_compacting;
         if self.attachment_selected() {
@@ -288,7 +301,8 @@ impl ChatComposer {
                 "'/{name}' is turned off: it failed earlier in this run.",
                 name = command.name
             ))
-        } else if (self.is_task_running || self.is_compacting || self.has_pending_input)
+        } else if self.access.notice().is_none()
+            && (self.is_task_running || self.is_compacting || self.has_pending_input)
             && commands::find(&command.name).is_some_and(|spec| !spec.available_during_task(args))
         {
             Some(format!(

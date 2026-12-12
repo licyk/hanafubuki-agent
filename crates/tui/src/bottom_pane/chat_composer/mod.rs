@@ -91,6 +91,8 @@ use crate::user_message::{MessageImage, UserMessage};
 use history_search::HistorySearchSession;
 use submission::Prefix;
 
+mod reconnect;
+pub(crate) use reconnect::Access;
 mod submission;
 
 /// If the pasted content exceeds this number of characters, replace it with a
@@ -98,6 +100,7 @@ mod submission;
 const LARGE_PASTE_CHAR_THRESHOLD: usize = 1000;
 
 pub(crate) struct ChatComposer {
+    pub(crate) access: Access,
     prefix: Prefix,
     edits: edit_history::EditHistory,
     sessions: draft::Sessions,
@@ -193,6 +196,7 @@ impl ChatComposer {
         placeholder_text: String,
     ) -> Self {
         Self {
+            access: Access::Ready,
             prefix: Prefix::Normal,
             edits: Default::default(),
             sessions: Default::default(),

@@ -114,6 +114,11 @@ impl ChatComposer {
             self.active_popup = ActivePopup::None;
             return;
         }
+        if self.access.notice().is_some() {
+            self.end_file_search();
+            self.sync_command_popup(self.prefix == super::Prefix::Normal);
+            return;
+        }
         let mut at = self.editable_token('@');
         let mut dollar = self.editable_token('$');
         if let (Some((left, _)), Some((right, _))) = (&at, &dollar) {

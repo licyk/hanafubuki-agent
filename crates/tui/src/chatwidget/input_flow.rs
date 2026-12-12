@@ -100,6 +100,22 @@ impl ChatWidget {
         )));
     }
 
+    pub(super) fn plan_entered(
+        &mut self,
+        message: crate::user_message::UserMessage,
+        result: Result<(), String>,
+    ) {
+        if let Err(error) = result {
+            self.restore_plan_draft(message);
+            self.add_error_message(error);
+            return;
+        }
+        self.mode = hanafubuki_agent_session_types::AgentSessionMode::Plan;
+        if !message.is_empty() {
+            self.send_user_message(message, true);
+        }
+    }
+
     fn queue_command(&mut self, message: UserMessage) {
         let running = self.is_task_running();
         match self.input_queue.queue(message, running) {
@@ -110,6 +126,11 @@ impl ChatWidget {
     }
 
     pub(super) fn send_user_message(&mut self, message: UserMessage, queue: bool) -> bool {
+        if let Some(why) = self.bottom_pane.composer.access.notice() {
+            self.add_error_message(why.into());
+            self.bottom_pane.restore_draft(message);
+            return false;
+        }
         let shell = message.kind == InputKind::Shell;
         if message.is_empty() {
             return false;
@@ -328,6 +349,10 @@ impl ChatWidget {
     /// Sends the next steer, and once the ended turn has settled, starts
     /// the next turn or puts the messages back in the composer.
     pub(super) fn advance_input_queue(&mut self) {
+        if self.bottom_pane.composer.access.notice().is_some() {
+            self.sync_pending_input();
+            return;
+        }
         if let Some((id, message)) = self.input_queue.next_steer() {
             self.send_steer(id, message);
         }

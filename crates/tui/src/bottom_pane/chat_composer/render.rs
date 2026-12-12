@@ -140,7 +140,7 @@ impl ChatComposer {
     /// modes (overlay, quit reminder) can override that base when their
     /// conditions are active.
     pub(in crate::bottom_pane) fn footer_mode(&self) -> FooterMode {
-        let base_mode = if self.is_empty() {
+        let base_mode = if self.is_empty() && self.access.notice().is_none() {
             FooterMode::ComposerEmpty
         } else {
             FooterMode::ComposerHasDraft

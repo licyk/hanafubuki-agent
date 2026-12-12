@@ -26,6 +26,15 @@ impl ChatWidget {
         self.welcome =
             crate::welcome::Welcome::new(opened.transcript.is_empty() && opened.older.is_none());
         self.welcome.configure(&self.preferences);
+        if self.bottom_pane.composer.access.notice().is_some() {
+            self.bottom_pane
+                .composer
+                .set_access(if opened.session_id.is_some() {
+                    crate::bottom_pane::Access::Syncing
+                } else {
+                    crate::bottom_pane::Access::Ready
+                });
+        }
         self.input_queue.reset();
         self.server_inputs.clear();
         self.acknowledging_inputs.clear();

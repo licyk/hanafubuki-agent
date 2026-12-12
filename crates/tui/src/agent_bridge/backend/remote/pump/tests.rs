@@ -551,3 +551,15 @@ async fn queued_and_recovered_turns_use_the_same_local_identity_as_live_events()
         assert_eq!(turn.session_id, session);
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn losing_session_control_notifies_the_local_session_owner() {
+    let (remote, peer, events) = connected().await;
+    peer.send(json!({"jsonrpc":"2.0","method":method::METHOD_SESSION_CONTROL_LOST,"params":{"sessionId":17}}));
+    let expected = remote.local_id(17);
+    tokio::task::block_in_place(|| {
+        assert!(
+            matches!(next(&events),AppEvent::AgentReply(AgentReply::ControlLost(id)) if id == expected)
+        );
+    });
+}

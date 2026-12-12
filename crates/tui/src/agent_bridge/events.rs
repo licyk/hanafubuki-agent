@@ -18,6 +18,7 @@ pub(crate) enum TurnEnd {
     Completed,
     Interrupted,
     Disconnected,
+    ControlLost,
     Failed(String),
     NotStarted {
         error: String,

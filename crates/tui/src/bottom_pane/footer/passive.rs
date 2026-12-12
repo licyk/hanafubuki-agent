@@ -14,6 +14,7 @@ pub(crate) enum DraftHints {
     Shell(&'static str, bool),
     Popup(Option<&'static str>, Option<&'static str>),
     Attachment,
+    Restricted(&'static str),
 }
 
 impl DraftHints {
@@ -31,6 +32,7 @@ impl DraftHints {
                     push(Action::Queue, "queue");
                 }
             }
+            Self::Restricted(reason) => return vec![Line::from(reason.dim())],
             Self::Attachment => {
                 push(Action::DeleteForward, "remove");
                 hints.push(key_hint::hint_line("esc back"));

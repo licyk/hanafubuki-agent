@@ -135,3 +135,39 @@ impl App {
             .send(AppEvent::InsertHistoryCell(Box::new(cell)));
     }
 }
+
+impl App {
+    pub(super) fn handle_agent_reply<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        reply: crate::agent_bridge::AgentReply,
+    ) {
+        let connected = matches!(
+            reply,
+            crate::agent_bridge::AgentReply::RemoteConnected { .. }
+        );
+        let created = matches!(&reply, crate::agent_bridge::AgentReply::SessionCreated(..));
+        let update = self.bridge.reply(reply);
+        if created {
+            self.chat_widget
+                .bind_input_target(self.bridge.input_target());
+        }
+        if connected {
+            if self.resume_picker.take().is_some() {
+                self.leave_alt_screen(tui);
+            }
+            self.maintenance.snapshot = Default::default();
+            crate::commands::directory::reset_peer(true);
+            crate::commands::directory::trajectory_available(self.bridge.supports_trajectory());
+            self.reload_server_preferences();
+            self.bridge.refresh_extensions(self.tui_state.id);
+        }
+        if let Some(update) = update {
+            self.show_update(update);
+        }
+        if connected {
+            self.show_server_version();
+        }
+        self.queue_settings_page_check();
+    }
+}

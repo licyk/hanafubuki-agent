@@ -24,6 +24,55 @@ enum Delivery {
 }
 
 impl ChatWidget {
+    // Input and transport events share a channel. A loss of control can
+    // land between the key and the operation it posted.
+    pub(crate) fn block_unavailable_op(&mut self, op: &Op) -> bool {
+        use crate::agent_bridge::SessionCall;
+        use crate::app_event::AgentCommand;
+        let access = self.bottom_pane.composer.access;
+        let Some(reason) = access.notice() else {
+            return false;
+        };
+        match op {
+            Op::Command(AgentCommand::Resume(_)) if access.allows("resume") => return false,
+            Op::Command(AgentCommand::Session(SessionCall::Clear(_))) if access.allows("new") => {
+                return false
+            }
+            Op::Command(AgentCommand::Session(SessionCall::Remote(_)))
+                if access.allows("remote") =>
+            {
+                return false
+            }
+            Op::UserInput(message) | Op::ShellInTurn { message, .. } => {
+                self.bottom_pane.restore_draft(message.clone())
+            }
+            Op::UserShellCommand(command) => {
+                self.bottom_pane.restore_draft(UserMessage::shell(command))
+            }
+            Op::Command(AgentCommand::EnterPlan(message)) => {
+                self.restore_plan_draft(message.clone())
+            }
+            Op::Steer { id, .. } => {
+                self.on_steered(*id, crate::agent_bridge::SteerOutcome::NotDelivered)
+            }
+            Op::QueueInput { id, .. } => {
+                self.input_error(id.clone(), reason.into(), true);
+                return true;
+            }
+            Op::ReleaseInput { .. } | Op::Approval { .. } | Op::UserInputAnswer { .. }
+                if access == crate::bottom_pane::Access::Syncing =>
+            {
+                return false
+            }
+            Op::Command(AgentCommand::LoadMentions | AgentCommand::SearchMentionTasks(_)) => {
+                return true
+            }
+            _ => {}
+        }
+        self.add_error_message(reason.into());
+        true
+    }
+
     pub(crate) fn bind_input_target(&mut self, target: crate::agent_bridge::InputTarget) {
         self.bottom_pane.composer.bind_input_target(target);
     }
@@ -43,6 +92,18 @@ impl ChatWidget {
         self.bottom_pane.composer.switch_input_target(target);
     }
 
+    pub(super) fn queued_turn_started(
+        &mut self,
+        row: hanafubuki_agent_client_types::AgentInputReceipt,
+    ) {
+        if let hanafubuki_agent_client_types::AgentInputState::Started { turn } = row.state {
+            self.active_turn = Some(turn);
+            self.user_shell = row.draft.as_ref().is_some_and(|draft| draft.shell);
+        }
+        self.on_task_started();
+        self.apply_input_receipts(vec![row]);
+    }
+
     pub(super) fn queue_on_server(&mut self, message: UserMessage) {
         self.server_inputs.push(Pending {
             id: uuid::Uuid::new_v4().to_string(),
@@ -57,6 +118,9 @@ impl ChatWidget {
     /// Do not let an interrupt overtake a queue submission in transit.
     /// The server needs to have bound the input to the interrupted turn.
     pub(super) fn submit_next_input(&mut self) {
+        if self.bottom_pane.composer.access.notice().is_some() {
+            return;
+        }
         if self
             .server_inputs
             .iter()
@@ -170,6 +234,25 @@ impl ChatWidget {
         }
         self.submit_next_input();
         self.advance_input_queue();
+    }
+
+    pub(super) fn receipts_read(&mut self, rows: Result<Vec<AgentInputReceipt>, String>) {
+        use crate::bottom_pane::Access;
+        let waiting = self.bottom_pane.composer.access == Access::Syncing;
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(why) => {
+                if waiting {
+                    self.bottom_pane.composer.set_access(Access::Unavailable);
+                }
+                self.add_error_message(format!("Could not read queued inputs. {why}"));
+                return;
+            }
+        };
+        if waiting {
+            self.bottom_pane.composer.set_access(Access::Ready);
+        }
+        self.server_receipts(rows);
     }
 
     pub(super) fn server_receipts(&mut self, rows: Vec<AgentInputReceipt>) {

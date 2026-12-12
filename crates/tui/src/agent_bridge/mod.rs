@@ -121,7 +121,7 @@ pub(crate) enum TurnUpdate {
         hanafubuki_agent_session_types::AgentTurnAccepted,
         Result<(), String>,
     ),
-    ServerInputs(Vec<hanafubuki_agent_client_types::AgentInputReceipt>),
+    ServerInputs(Result<Vec<hanafubuki_agent_client_types::AgentInputReceipt>, String>),
     InputRecalled(String, UserMessage),
     InputError(String, String, bool),
     Mentions {
@@ -314,6 +314,7 @@ pub(crate) enum AgentReply {
     /// notice beside this one gives — and `/remote` takes the session back
     /// over.
     ConnectionLost,
+    ControlLost(AgentSessionId),
     ReloadSession(AgentSessionId),
     Admission {
         operation: uuid::Uuid,
@@ -615,12 +616,19 @@ impl AgentBridge {
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
             AgentReply::Input(reply) => self.input_reply(reply),
             AgentReply::ReloadSession(session) => self.reload_session(session),
-            AgentReply::ConnectionLost => {
-                // Stop the local working indicator and allow /remote. The
-                // session may still be running or already finished on the peer.
+            AgentReply::ControlLost(id) if self.session_id != Some(id) => None,
+            AgentReply::ConnectionLost | AgentReply::ControlLost(_) => {
+                self.input_read += 1;
                 self.turn = None;
                 self.turn_running = false;
-                Some(TurnUpdate::Ended(TurnEnd::Disconnected))
+                self.review = None;
+                Some(TurnUpdate::Ended(
+                    if matches!(reply, AgentReply::ControlLost(_)) {
+                        TurnEnd::ControlLost
+                    } else {
+                        TurnEnd::Disconnected
+                    },
+                ))
             }
             AgentReply::SessionCreated(session_id, setup) => {
                 self.session_created(session_id, setup)

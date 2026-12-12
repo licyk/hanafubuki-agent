@@ -12,7 +12,7 @@ pub(crate) enum InputReply {
     InputsRead {
         session: AgentSessionId,
         read: u64,
-        rows: Vec<hanafubuki_agent_client_types::AgentInputReceipt>,
+        rows: Result<Vec<hanafubuki_agent_client_types::AgentInputReceipt>, String>,
     },
     Released(AgentSessionId, String, Result<(), String>),
     InputRecalled {
@@ -182,7 +182,7 @@ impl AgentBridge {
         let read = self.input_read;
         let backend = self.backend.clone();
         self.spawn(async move {
-            let rows = backend.input_receipts(session).await?;
+            let rows = backend.input_receipts(session).await;
             Ok(Some(AgentReply::Input(InputReply::InputsRead {
                 session,
                 read,
