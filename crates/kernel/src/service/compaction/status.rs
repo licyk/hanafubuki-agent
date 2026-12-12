@@ -62,6 +62,9 @@ impl AgentService {
             compaction.snapshot.summary = summary;
             compaction.snapshot.usage = usage;
             compaction.snapshot.updated_at = now_millis_u64();
+            if status == AgentCompactionStatus::ReadyToInstall {
+                record.conversation.measurements.finish_compaction();
+            }
             let snapshot = record
                 .runtime
                 .compaction
@@ -156,6 +159,7 @@ impl AgentService {
         compaction.snapshot.status = status;
         compaction.snapshot.last_error = error.map(bounded_diagnostic);
         compaction.snapshot.updated_at = now_millis_u64();
+        record.conversation.measurements.finish_compaction();
         let snapshot = record
             .runtime
             .compaction

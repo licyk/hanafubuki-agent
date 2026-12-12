@@ -47,6 +47,55 @@ async fn compacted_request_matches_golden() {
         .await
         .unwrap();
 
+    use crate::trajectory::{
+        CompactionStage, DecisionSource, DetailSection, TrajectoryDetailRequest,
+        TrajectoryPageRequest,
+    };
+    let mut query = TrajectoryPageRequest::latest(session.id, 64);
+    let page = service.trajectory_page(query.clone()).await.unwrap();
+    let compact = page
+        .rows
+        .iter()
+        .filter_map(|row| row.compaction.as_deref().map(|info| (row, info)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        compact.iter().map(|(_, c)| c.stage).collect::<Vec<_>>(),
+        [
+            CompactionStage::Reserved,
+            CompactionStage::Running,
+            CompactionStage::Generated,
+            CompactionStage::Installed
+        ]
+    );
+    assert!(compact.iter().all(|(row, _)| row.turn.is_none()));
+    assert_eq!(
+        compact[0].1.decision.unwrap().source,
+        DecisionSource::Manual
+    );
+    assert!(compact[2].1.elapsed_ms.is_some());
+    let (installed, info) = compact[3];
+    assert_ne!(Some(info.window), info.target);
+    assert!(info.next_estimate.is_some());
+    query.history.through_revision = Some(page.through_revision);
+    query.end_ordinal = page.end_ordinal;
+    let detail = service
+        .trajectory_detail(TrajectoryDetailRequest {
+            page: query,
+            key: installed.key,
+            section: DetailSection::Changes,
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert!(
+        detail.text.contains("turn 1") && detail.text.contains("turn 2"),
+        "{}",
+        detail.text
+    );
+    assert_eq!(
+        service.snapshot(session.id).unwrap().revision,
+        page.through_revision
+    );
     let requests = server.requests();
     assert_eq!(requests.len(), 3);
     let body = |index: usize| -> Value { serde_json::from_slice(&requests[index].body).unwrap() };
@@ -138,6 +187,34 @@ async fn background_compacted_request_matches_golden() {
             .phase,
         hanafubuki_agent_kernel::AgentCompactionPhase::Background
     );
+    use crate::trajectory::{CompactionStage, TrajectoryPageRequest};
+    let page = service
+        .trajectory_page(TrajectoryPageRequest::latest(session.id, 100))
+        .await
+        .unwrap();
+    let compact = page
+        .rows
+        .iter()
+        .filter_map(|row| row.compaction.as_deref())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        compact.iter().map(|c| c.stage).collect::<Vec<_>>(),
+        [
+            CompactionStage::Running,
+            CompactionStage::Generated,
+            CompactionStage::Installed
+        ]
+    );
+    assert!(compact.iter().all(|c| c.id == compact[0].id));
+    assert_eq!(
+        compact[0].decision.unwrap().background_threshold,
+        Some(65000)
+    );
+    assert_eq!(compact[0].decision.unwrap().active, Some(70000));
+    assert!(compact[1].usage.is_some());
+    assert!(compact[1].target.is_none());
+    assert!(compact[2].usage.is_none());
+    assert!(compact[2].target.is_some());
     let requests = server.requests();
     assert_eq!(requests.len(), 4);
     let body = |index: usize| -> Value { serde_json::from_slice(&requests[index].body).unwrap() };

@@ -13,7 +13,7 @@ impl AgentService {
         session_id: AgentSessionId,
         trigger: AgentCompactionTrigger,
         phase: AgentCompactionPhase,
-        reason: AgentCompactionReason,
+        decision: CompactionDecision,
         expected_session: Option<(AgentGeneration, AgentRevision)>,
         turn_identity: Option<TurnIdentity>,
         transport: CompactionTransport,
@@ -53,7 +53,11 @@ impl AgentService {
                 generation,
                 trigger,
                 phase,
-                reason,
+                reason: match decision.source {
+                    DecisionSource::Manual => AgentCompactionReason::UserRequested,
+                    DecisionSource::NewContext => AgentCompactionReason::NewContextRequested,
+                    _ => AgentCompactionReason::ContextLimit,
+                },
                 implementation: source.implementation,
                 status: AgentCompactionStatus::Reserved,
                 source_revision: source.revision,
@@ -66,6 +70,11 @@ impl AgentService {
                 created_at: compaction_now,
                 updated_at: compaction_now,
             };
+            if self.inner.registries.measurements.subscribed() {
+                let measurements = &mut record.conversation.measurements;
+                measurements.compaction_start = Some(Instant::now());
+                measurements.pending.push(Measurement::Admission(decision));
+            }
             reserve_compaction(record, reserved, cancellation.clone(), self.inner.limits);
             (
                 StagedPersistence::commit(&cell, record, previous),

@@ -150,6 +150,7 @@ impl AgentService {
             installed: None,
         };
         if model_changed {
+            run.defer(&cell, CompactionStage::Discarded);
             return Ok(None);
         }
         let (plan, sample) = *result;
@@ -167,6 +168,7 @@ impl AgentService {
                 Ok(Some(AdoptedCompaction::Installed(outcome)))
             }
             Err(error) => {
+                run.defer(&cell, CompactionStage::Discarded);
                 log::debug!(
                     "agent_diag stage=compaction.background_install session_id={session_id} outcome=discarded error={}",
                     bounded_diagnostic(error.to_string())

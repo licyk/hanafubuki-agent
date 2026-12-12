@@ -96,7 +96,7 @@ impl AgentService {
             if record.settings.config.compaction_capability
                 == crate::ModelCompactionCapability::LocalSummary
             {
-                record.runtime.background_compaction.cancel();
+                record.cancel_background_compaction();
             }
             record.settings.compaction_prompt = prompt.map(Arc::from);
         }
@@ -151,7 +151,7 @@ impl AgentService {
         }
         let previous = record.rollback_state();
         // A result made for the strategy it leaves is discarded.
-        record.runtime.background_compaction.cancel();
+        record.cancel_background_compaction();
         record.settings.config.compaction_strategy = strategy;
         // Refs are minted over the window as it is; a session coming back
         // keeps the blocks it left, which kept projecting.
@@ -386,7 +386,7 @@ impl AgentService {
         validate_session_config(&record.settings.config, self.inner.limits)?;
         // A changed model counts its next request at its own ratio.
         if model_changed {
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
             record.settings.config.bytes_per_token_millis = None;
         }
         // Recovery refuses usage measured against another window.

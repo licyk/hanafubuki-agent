@@ -11,7 +11,9 @@ async fn a_changed_prompt_discards_the_ready_background_summary() {
     );
     let service = AgentService::new(
         Arc::new(model.clone()),
-        FakeTools::new([]).await.registries(),
+        hanafubuki_agent_kernel::test_support::with_measurements(
+            FakeTools::new([]).await.registries(),
+        ),
     );
     let session = service
         .create_session(background_config(ModelCompactionCapability::LocalSummary))
@@ -32,6 +34,27 @@ async fn a_changed_prompt_discards_the_ready_background_summary() {
     assert_eq!(
         outcome.compaction.phase,
         AgentCompactionPhase::StandaloneTurn
+    );
+    use hanafubuki_agent_kernel::trajectory::{CompactionStage, Measurement};
+    let tracked = hanafubuki_agent_kernel::test_support::measurements(&service, session.id)
+        .into_iter()
+        .filter_map(|m| match m {
+            Measurement::Compaction(info) => Some(info),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        tracked.iter().map(|info| info.stage).collect::<Vec<_>>(),
+        [
+            CompactionStage::Running,
+            CompactionStage::Generated,
+            CompactionStage::Discarded
+        ]
+    );
+    assert!(tracked.iter().all(|info| info.target.is_none()));
+    assert_eq!(
+        tracked.iter().filter(|info| info.usage.is_some()).count(),
+        1
     );
     let requests = model.compaction_requests();
     assert_eq!(requests.len(), 2);

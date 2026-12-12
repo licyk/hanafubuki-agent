@@ -1,7 +1,11 @@
 //! Read-only session analysis. Pages contain labels and measurements. A
 //! selected row is read again under the same history boundary for its text.
 mod changes;
+mod compaction;
 pub use changes::{CallChange, RequestChanges, RequestDifference, ToolFingerprint};
+pub use compaction::{
+    CompactionDecision, CompactionInfo, CompactionStage, CompressionFold, DecisionSource,
+};
 mod measurement;
 pub(crate) use measurement::decode_measurements;
 pub use measurement::{Measurement, ToolSample};
@@ -167,6 +171,8 @@ pub struct TrajectoryRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolSample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<Box<CompactionInfo>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub difference: Option<RequestDifference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -202,6 +208,7 @@ impl TrajectoryRow {
             timing: AgentTurnTiming::default(),
             request: None,
             tool: None,
+            compaction: None,
             difference: None,
             provider: None,
             images: Vec::new(),

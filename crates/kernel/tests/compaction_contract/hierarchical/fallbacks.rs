@@ -159,7 +159,9 @@ async fn a_panic_in_the_algorithm_is_contained() {
     let model = ScriptedModel::new(responses);
     let service = AgentService::new(
         Arc::new(model.clone()),
-        FakeTools::new([]).await.registries(),
+        hanafubuki_agent_kernel::test_support::with_measurements(
+            FakeTools::new([]).await.registries(),
+        ),
     );
     let session = service.create_session(hierarchical_config()).unwrap();
     seed(&service, session.id).await;
@@ -189,6 +191,8 @@ async fn a_panic_in_the_algorithm_is_contained() {
         })
         .collect::<Vec<_>>();
     assert_eq!(failures.len(), 1, "{failures:?}");
+    use hanafubuki_agent_kernel::trajectory::{CompactionStage, Measurement};
+    assert!(hanafubuki_agent_kernel::test_support::measurements(&service,session.id).iter().any(|m|matches!(m,Measurement::Compaction(info) if info.stage==CompactionStage::Fallback && info.target.is_none())));
     assert!(failures[0].contains("panic"), "{failures:?}");
     let request = &model.requests()[4];
     assert!(text(request).contains("a long first answer"));

@@ -112,7 +112,7 @@ impl AgentService {
             if let Some(compaction) = &record.runtime.compaction {
                 compaction.cancellation.cancel();
             }
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
             record
                 .runtime
                 .turn

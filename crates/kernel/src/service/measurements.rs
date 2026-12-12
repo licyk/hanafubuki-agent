@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 pub(super) struct Measurements {
     pub(super) pending: Vec<Measurement>,
     active: Option<Arc<Attempt>>,
+    pub(super) compaction_start: Option<Instant>,
     pub(super) basis: Option<Arc<sampling::RequestBasis>>,
     previous_failure: Option<(Instant, RetryLink)>,
 }
@@ -33,6 +34,39 @@ impl Attempt {
 }
 
 impl Measurements {
+    pub(super) fn finish_compaction(&mut self) {
+        if let Some(started) = self.compaction_start.take() {
+            self.pending.push(Measurement::CompactionElapsed(
+                started.elapsed().as_millis() as u64,
+            ));
+        }
+    }
+
+    pub(super) fn compression(
+        record: &mut SessionRecord,
+        identity: TurnIdentity,
+        fold: Option<crate::trajectory::CompressionFold>,
+    ) {
+        use crate::trajectory::{CompactionInfo, CompactionStage};
+        let stage = if fold.is_some() {
+            CompactionStage::Folded
+        } else {
+            CompactionStage::Fallback
+        };
+        let mut info = CompactionInfo::new(
+            stage,
+            &record.settings.config,
+            record.runtime.context_window.window_id,
+            now_millis_u64(),
+        );
+        info.turn = Some(identity.turn_id);
+        info.fold = fold;
+        record
+            .conversation
+            .measurements
+            .pending
+            .push(Measurement::Compaction(Box::new(info)));
+    }
     pub(super) fn start(&mut self, mut sample: RequestSample) -> Arc<OutputClock> {
         if let Some((when, mut retry)) = self.previous_failure.take() {
             retry.wait_ms = when.elapsed().as_millis() as u64;

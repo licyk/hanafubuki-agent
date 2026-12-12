@@ -7,6 +7,9 @@ use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 pub enum Measurement {
     Request(Box<RequestSample>),
     Tool(ToolSample),
+    Admission(super::CompactionDecision),
+    CompactionElapsed(u64),
+    Compaction(Box<super::CompactionInfo>),
 }
 
 pub(crate) fn decode_measurements<'de, D: Deserializer<'de>>(

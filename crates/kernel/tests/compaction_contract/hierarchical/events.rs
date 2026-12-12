@@ -23,7 +23,9 @@ async fn a_fold_is_told_in_the_commit_of_its_output() {
     let model = ScriptedModel::new(responses);
     let service = AgentService::new(
         Arc::new(model.clone()),
-        FakeTools::new([]).await.registries(),
+        hanafubuki_agent_kernel::test_support::with_measurements(
+            FakeTools::new([]).await.registries(),
+        ),
     );
     let session = service.create_session(hierarchical_config()).unwrap();
     seed(&service, session.id).await;
@@ -50,6 +52,17 @@ async fn a_fold_is_told_in_the_commit_of_its_output() {
     else {
         unreachable!()
     };
+    use hanafubuki_agent_kernel::trajectory::Measurement;
+    let folds = hanafubuki_agent_kernel::test_support::measurements(&service, session.id)
+        .into_iter()
+        .filter_map(|m| match m {
+            Measurement::Compaction(info) => info.fold,
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(folds.len(), 1);
+    assert_eq!(folds[0].call_id, *call_id);
+    assert_eq!(folds[0].tokens, *tokens_compressed);
     assert_eq!(call_id, "fold-1");
     assert_eq!(*blocks_created, 1);
     assert!(*tokens_compressed > 0);

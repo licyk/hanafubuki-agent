@@ -1,5 +1,6 @@
 //! The trajectory plugin receives displayable facts only. Keep provider
 //! replay, opaque compactions and approval data on this side of the port.
+mod compaction;
 mod tools;
 use super::AgentApplicationService;
 use crate::trajectory::{
@@ -129,8 +130,21 @@ impl Reader {
         };
         let mut samples = Vec::new();
         let mut tools = std::collections::HashMap::new();
+        let mut transition = record.header.compaction;
+        let mut phases = Vec::new();
         for entry in record.measurements {
             match entry {
+                crate::trajectory::Measurement::Admission(decision) => {
+                    if let Some(info) = transition.as_mut() {
+                        info.decision = Some(decision);
+                    }
+                }
+                crate::trajectory::Measurement::CompactionElapsed(ms) => {
+                    if let Some(info) = transition.as_mut() {
+                        info.elapsed_ms = Some(ms);
+                    }
+                }
+                crate::trajectory::Measurement::Compaction(info) => phases.push(info),
                 crate::trajectory::Measurement::Request(sample) => samples.push(sample),
                 crate::trajectory::Measurement::Tool(tool) => {
                     tools.insert(tool.call_id.clone(), tool);
@@ -146,7 +160,21 @@ impl Reader {
                 samples.push(Box::new(legacy));
             }
         }
-        let item_offset = samples.len();
+        let mut installed = None;
+        if let Some(info) = transition {
+            if info.stage == crate::trajectory::CompactionStage::Installed
+                && record
+                    .items
+                    .iter()
+                    .any(|i| matches!(i.content, ConversationItem::CompactionSummary { .. }))
+            {
+                installed = Some(info);
+            } else {
+                phases.push(info);
+            }
+        }
+        let sample_count = samples.len();
+        let item_offset = sample_count + phases.len();
         for (position, sample) in samples.into_iter().enumerate() {
             let mut row = TrajectoryRow::new(
                 key(position),
@@ -165,6 +193,20 @@ impl Reader {
                 output: String::new(),
             });
         }
+        for (position, info) in phases.into_iter().enumerate() {
+            let mut row = TrajectoryRow::new(
+                key(sample_count + position),
+                info.turn,
+                RowKind::Compaction,
+                "",
+            );
+            compaction::describe(&mut row, info);
+            entries.push(Fact {
+                row,
+                input: String::new(),
+                output: String::new(),
+            });
+        }
         let last = record.items.len() + item_offset;
         for (i, item) in record.items.into_iter().enumerate() {
             let key = key(i + item_offset);
@@ -174,6 +216,11 @@ impl Reader {
                     RowKind::Tool | RowKind::Result | RowKind::Selection | RowKind::Permission
                 ) {
                     entry.row.step = record.header.step;
+                }
+                if entry.row.kind == RowKind::Compaction {
+                    if let Some(info) = installed.take() {
+                        compaction::describe(&mut entry.row, info);
+                    }
                 }
                 if entry.row.kind == RowKind::Result {
                     if let Some(tool) = entry.row.call_id.as_ref().and_then(|id| tools.remove(id)) {

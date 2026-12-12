@@ -15,6 +15,9 @@ pub(super) fn explain(
     index: usize,
 ) -> Result<String, AgentError> {
     let entry = facts.entries.get(index).ok_or(AgentError::StaleRevision)?;
+    if let Some(info) = entry.row.compaction.as_ref() {
+        return windows(reader, request, facts, index, info);
+    }
     let mut report = Report::new(entry);
     report.visit(&facts.entries[..index]);
     let mut earlier = request.page.clone();
@@ -161,4 +164,81 @@ fn compare_tools(lines: &mut Vec<String>, old: &[ToolFingerprint], new: &[ToolFi
             lines.push(format!("- {}", tool.alias));
         }
     }
+}
+
+fn windows(
+    reader: &dyn TrajectoryReadPort,
+    request: &TrajectoryDetailRequest,
+    facts: &Facts,
+    index: usize,
+    info: &hanafubuki_agent_session_types::trajectory::CompactionInfo,
+) -> Result<String, AgentError> {
+    use hanafubuki_agent_session_types::trajectory::{RequestSample, RowStatus};
+    let mut lines = Vec::new();
+    if let Some(estimate) = info.next_estimate {
+        lines.push(format!("Next request estimate  {estimate}"));
+    }
+    for (title, forward, window) in [
+        ("Before", false, Some(info.window)),
+        ("After", true, info.target),
+    ] {
+        let Some(window) = window else { continue };
+        let find = |entries: &[Fact]| -> Option<String> {
+            let mut requests = entries
+                .iter()
+                .filter_map(|fact| fact.row.request.as_deref())
+                .filter(|sample| {
+                    matches!(
+                        sample.status,
+                        Some(RowStatus::Completed | RowStatus::Incomplete) | None
+                    )
+                });
+            let sample: &RequestSample = if forward {
+                requests.next()
+            } else {
+                requests.next_back()
+            }?;
+            if sample.window != window {
+                return Some(format!("{title}  no recorded request in this window"));
+            }
+            let input = if let Some(usage) = sample.reported {
+                format!("{} reported", usage.input)
+            } else if let Some(estimate) = sample.estimated_input {
+                format!("{estimate} estimated")
+            } else {
+                "input unavailable".into()
+            };
+            Some(format!(
+                "{title}  {} · turn {} · step {} · {input}",
+                sample.model,
+                sample.turn.value(),
+                sample.step
+            ))
+        };
+        let mut found = find(if forward {
+            &facts.entries[index + 1..]
+        } else {
+            &facts.entries[..index]
+        });
+        let mut query = request.page.clone();
+        query.end_ordinal = facts.end;
+        query.history.page_size = AGENT_TRANSCRIPT_PAGE_SIZE_MAX;
+        query.history.direction = if forward {
+            AgentHistorySortDirection::Ascending
+        } else {
+            AgentHistorySortDirection::Descending
+        };
+        query.history.cursor = if forward {
+            facts.newer.clone()
+        } else {
+            facts.older.clone()
+        };
+        while found.is_none() && query.history.cursor.is_some() {
+            let page = reader.read(&query, None)?;
+            found = find(&page.entries);
+            query.history.cursor = if forward { page.newer } else { page.older };
+        }
+        lines.push(found.unwrap_or_else(|| format!("{title}  no recorded request")));
+    }
+    Ok(lines.join("\n"))
 }

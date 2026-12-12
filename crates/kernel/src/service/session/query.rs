@@ -292,7 +292,7 @@ impl AgentService {
             // last took it: compaction checks the transport against the
             // session. A background result made with the old
             // implementation is unusable.
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
             record.settings.config = config;
         }
         if facts_changed {
@@ -306,7 +306,7 @@ impl AgentService {
                 &config.model,
             );
             config.set_context_window(window);
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
             if let Some(usage) = record.runtime.usage.as_mut() {
                 usage.context_window_tokens = record.settings.config.context_window_tokens;
                 usage.clear_context_measurement();

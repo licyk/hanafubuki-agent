@@ -6,6 +6,9 @@
 //! on a task of its own and installs it later, rebased.
 
 use super::*;
+use crate::trajectory::{
+    CompactionDecision, CompactionInfo, CompactionStage, DecisionSource, Measurement,
+};
 
 mod admission;
 mod background;

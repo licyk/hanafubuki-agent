@@ -1,4 +1,6 @@
 use super::*;
+use hanafubuki_agent_kernel::test_support::{measurements, with_measurements};
+use hanafubuki_agent_kernel::trajectory::{DecisionSource, Measurement};
 
 #[tokio::test]
 async fn compaction_receives_the_current_task_checklist_as_typed_context() {
@@ -55,7 +57,10 @@ async fn auto_compaction_runs_mid_turn_only_before_followup_sampling() {
         json!({"instances": []}),
     )])
     .await;
-    let service = AgentService::new(Arc::new(model.clone()), tools.registries());
+    let service = AgentService::new(
+        Arc::new(model.clone()),
+        with_measurements(tools.registries()),
+    );
     let mut config = config();
     config.context_window_tokens = Some(15_000);
     config.auto_compact_threshold_percent = 67;
@@ -78,6 +83,17 @@ async fn auto_compaction_runs_mid_turn_only_before_followup_sampling() {
             .map(|value| value.phase),
         Some(hanafubuki_agent_kernel::AgentCompactionPhase::MidTurn)
     );
+    let admission = measurements(&service, session.id)
+        .into_iter()
+        .find_map(|m| match m {
+            Measurement::Admission(d) => Some(d),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(admission.source, DecisionSource::Calibrated);
+    assert_eq!(admission.threshold, Some(10050));
+    assert!(admission.active.unwrap() >= 10050);
+    assert!(admission.estimated.is_some());
     let requests = model.requests();
     assert_eq!(requests.len(), 3);
     // The turn's tools, which the summary may not call.
@@ -208,7 +224,7 @@ async fn provider_context_error_compacts_and_retries_the_same_turn() {
     ]);
     let service = AgentService::new(
         Arc::new(model.clone()),
-        FakeTools::new([]).await.registries(),
+        with_measurements(FakeTools::new([]).await.registries()),
     );
     let session = service.create_session(config()).unwrap();
     service.start_turn(session.id, "first").await.unwrap();
@@ -229,6 +245,7 @@ async fn provider_context_error_compacts_and_retries_the_same_turn() {
     );
     assert_eq!(snapshot.context_window.window_number, 1);
     assert_eq!(model.requests().len(), 4);
+    assert!(measurements(&service,session.id).iter().any(|m|matches!(m,Measurement::Admission(d) if d.source==DecisionSource::ProviderRejection && d.active.is_none())));
 }
 
 /// One compaction answers a context-window error per step: a second error

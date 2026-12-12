@@ -25,7 +25,7 @@ impl AgentService {
             let Ok(mut record) = cell.lock() else {
                 continue;
             };
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
             if let Some(turn) = &record.runtime.turn {
                 if !turn.phase.is_terminal() {
                     turn.cancellation.cancel();
@@ -162,7 +162,7 @@ impl AgentService {
         }
         let previous = record.rollback_state();
         if next == AgentSessionLifecycle::Archived {
-            record.runtime.background_compaction.cancel();
+            record.cancel_background_compaction();
         }
         record.status.lifecycle = next;
         record.status.updated_at = now_millis();
@@ -252,7 +252,7 @@ impl AgentService {
                         validate_session_mutation(&record, generation, revision)?;
                     }
                     record.status.disposing = true;
-                    record.runtime.background_compaction.cancel();
+                    record.cancel_background_compaction();
                     Ok(ConfirmedAgentSessionDeletion {
                         session_id: cell.session_id(),
                         generation: record.status.generation,

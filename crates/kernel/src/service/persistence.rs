@@ -215,6 +215,18 @@ impl AgentService {
                 self.inner.limits,
             )];
             if let Some((call_id, fold)) = compression.fold {
+                if self.inner.registries.measurements.subscribed() {
+                    measurements::Measurements::compression(
+                        record,
+                        identity,
+                        Some(crate::trajectory::CompressionFold {
+                            call_id: call_id.clone(),
+                            blocks: fold.blocks_created,
+                            tokens: fold.tokens_compressed,
+                            tier: fold.tier,
+                        }),
+                    );
+                }
                 events.push(record_event(
                     record,
                     identity,

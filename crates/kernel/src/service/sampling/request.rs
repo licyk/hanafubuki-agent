@@ -249,6 +249,9 @@ impl AgentService {
             let failed_event = match compression.failed {
                 Some(message) => {
                     exact_turn_mut(record, identity)?.compression_fallback = true;
+                    if self.inner.registries.measurements.subscribed() {
+                        measurements::Measurements::compression(record, identity, None);
+                    }
                     Some(record_event(
                         record,
                         identity,

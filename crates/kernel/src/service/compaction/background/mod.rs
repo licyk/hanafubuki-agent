@@ -40,6 +40,7 @@ struct BackgroundAttempt {
 /// One run, shared by `Arc`: a commit rolled back restores the record's
 /// runtime, never what the task wrote, which lives here.
 struct BackgroundRun {
+    observation: Option<(Instant, Box<CompactionInfo>)>,
     attempt: BackgroundAttempt,
     /// The launching turn's generation, recorded with the install.
     turn_generation: AgentGeneration,
@@ -73,14 +74,51 @@ impl BackgroundCompactionSlot {
     pub(in crate::service) fn state(&self) -> Option<crate::AgentBackgroundCompactionState> {
         self.run.as_ref()?.outcome.lock().state()
     }
-
+}
+impl SessionRecord {
     /// Cancels the run and forgets the slot, the last attempt included. A
     /// result the run still produces is discarded; its usage is recorded.
-    pub(in crate::service) fn cancel(&mut self) {
-        if let Some(run) = self.run.take() {
+    pub(in crate::service) fn cancel_background_compaction(&mut self) {
+        let slot = &mut self.runtime.background_compaction;
+        slot.last_attempt = None;
+        if let Some(run) = slot.run.take() {
             run.cancellation.cancel();
+            if matches!(*run.outcome.lock(), BackgroundOutcome::Ready(_)) {
+                run.note(self, CompactionStage::Discarded, None);
+            }
         }
-        self.last_attempt = None;
+    }
+}
+
+impl BackgroundRun {
+    fn note(
+        &self,
+        record: &mut SessionRecord,
+        stage: CompactionStage,
+        usage: Option<AgentCompactionUsage>,
+    ) {
+        if let Some((started, info)) = &self.observation {
+            let mut info = info.clone();
+            info.stage = stage;
+            info.at_ms = now_millis_u64();
+            info.usage = usage;
+            if stage != CompactionStage::Discarded || usage.is_some() {
+                info.elapsed_ms = Some(started.elapsed().as_millis() as u64);
+            }
+            record
+                .conversation
+                .measurements
+                .pending
+                .push(Measurement::Compaction(info));
+        }
+    }
+
+    fn defer(&self, cell: &SessionCell, stage: CompactionStage) {
+        if self.observation.is_some() {
+            if let Ok(mut record) = cell.lock() {
+                self.note(&mut record, stage, None);
+            }
+        }
     }
 }
 

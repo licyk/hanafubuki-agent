@@ -4,9 +4,9 @@ use super::*;
 enum CompactionNeed {
     /// Nothing; the input count when available for background compaction.
     None {
-        active_tokens: Option<u64>,
+        active_tokens: Option<CompactionDecision>,
     },
-    Required(AgentCompactionReason),
+    Required(CompactionDecision),
 }
 
 impl AgentService {
@@ -99,7 +99,7 @@ impl AgentService {
                 session_id,
                 AgentCompactionTrigger::Manual,
                 AgentCompactionPhase::StandaloneTurn,
-                AgentCompactionReason::UserRequested,
+                CompactionDecision::from_source(DecisionSource::Manual),
                 Some((generation, revision)),
                 None,
                 transport,
@@ -212,11 +212,11 @@ impl AgentService {
             )
             .await?
             .is_some();
-        let reason = match self
+        let decision = match self
             .automatic_compaction_need(turn_identity, phase, step)
             .await?
         {
-            CompactionNeed::Required(reason) => reason,
+            CompactionNeed::Required(decision) => decision,
             CompactionNeed::None { active_tokens } => {
                 if phase == AgentCompactionPhase::PreTurn && active_tokens.is_some() {
                     self.maybe_launch_background_compaction(turn_identity, step, active_tokens)
@@ -226,7 +226,7 @@ impl AgentService {
             }
         };
         Ok(self
-            .run_automatic_compaction(turn_identity, phase, reason, step, event_sink)
+            .run_automatic_compaction(turn_identity, phase, decision, step, event_sink)
             .await?
             || adopted)
     }
@@ -282,14 +282,14 @@ impl AgentService {
             }
         };
         let Some(attachments) = estimate else {
-            return Ok(CompactionNeed::Required(
-                AgentCompactionReason::NewContextRequested,
-            ));
+            return Ok(CompactionNeed::Required(CompactionDecision::from_source(
+                DecisionSource::NewContext,
+            )));
         };
         let images = self
             .load_images(turn_identity.session_id, attachments)
             .await;
-        let (request, active, threshold) = {
+        let (request, mut decision, threshold) = {
             let guard = cell.lock()?;
             let record = &*guard;
             let turn = exact_turn_identity(record, turn_identity)?;
@@ -305,7 +305,9 @@ impl AgentService {
                 && compression.failed.is_none()
             {
                 return Ok(if compression.terminal_escape {
-                    CompactionNeed::Required(AgentCompactionReason::ContextLimit)
+                    CompactionNeed::Required(CompactionDecision::from_source(
+                        DecisionSource::HierarchicalEscape,
+                    ))
                 } else {
                     CompactionNeed::None {
                         active_tokens: None,
@@ -351,23 +353,46 @@ impl AgentService {
                     });
                 }
             }
-            (request, active, threshold)
+            let source = match record.runtime.usage {
+                _ if active.is_none() => DecisionSource::CountApi,
+                Some(usage)
+                    if usage.source == AgentUsageSource::ProviderReported
+                        && usage.context_estimated_tokens.is_some() =>
+                {
+                    DecisionSource::Calibrated
+                }
+                _ => DecisionSource::Estimated,
+            };
+            (
+                request,
+                CompactionDecision {
+                    source,
+                    estimated: Some(estimated),
+                    active,
+                    threshold: Some(threshold),
+                    background_threshold: None,
+                    output_reserve: config
+                        .context_window_tokens
+                        .map(|w| AgentContextTokenStatus::output_reserve(w, output)),
+                },
+                threshold,
+            )
         };
-        let active = match active {
-            Some(tokens) => Some(tokens),
-            None => {
-                step.model
-                    .count_input_tokens(&request, step.cancellation.clone())
-                    .await
-            }
-        };
-        Ok(if active.is_some_and(|tokens| tokens >= threshold) {
-            CompactionNeed::Required(AgentCompactionReason::ContextLimit)
-        } else {
-            CompactionNeed::None {
-                active_tokens: active,
-            }
-        })
+        if decision.active.is_none() {
+            decision.active = step
+                .model
+                .count_input_tokens(&request, step.cancellation.clone())
+                .await;
+        }
+        Ok(
+            if decision.active.is_some_and(|tokens| tokens >= threshold) {
+                CompactionNeed::Required(decision)
+            } else {
+                CompactionNeed::None {
+                    active_tokens: decision.active.map(|_| decision),
+                }
+            },
+        )
     }
 
     pub(in crate::service) async fn compact_after_provider_context_error(
@@ -400,7 +425,7 @@ impl AgentService {
         self.run_automatic_compaction(
             turn_identity,
             phase,
-            AgentCompactionReason::ContextLimit,
+            CompactionDecision::from_source(DecisionSource::ProviderRejection),
             step,
             event_sink,
         )
@@ -415,11 +440,11 @@ impl AgentService {
         &self,
         turn_identity: TurnIdentity,
         phase: AgentCompactionPhase,
-        reason: AgentCompactionReason,
+        mut decision: CompactionDecision,
         step: &SamplingStep,
         event_sink: &dyn AgentEventSink,
     ) -> Result<bool, AgentError> {
-        if reason == AgentCompactionReason::ContextLimit
+        if decision.source != DecisionSource::NewContext
             && self
                 .adopt_background_compaction(
                     turn_identity.session_id,
@@ -430,13 +455,14 @@ impl AgentService {
                 )
                 .await?
                 .is_some()
-            && matches!(
-                self.automatic_compaction_need(turn_identity, phase, step)
-                    .await?,
-                CompactionNeed::None { .. }
-            )
         {
-            return Ok(true);
+            match self
+                .automatic_compaction_need(turn_identity, phase, step)
+                .await?
+            {
+                CompactionNeed::None { .. } => return Ok(true),
+                CompactionNeed::Required(rechecked) => decision = rechecked,
+            }
         }
         let transport = CompactionTransport {
             model: step.model.clone(),
@@ -448,7 +474,7 @@ impl AgentService {
                 turn_identity.session_id,
                 AgentCompactionTrigger::Automatic,
                 phase,
-                reason,
+                decision,
                 None,
                 Some(turn_identity),
                 transport,

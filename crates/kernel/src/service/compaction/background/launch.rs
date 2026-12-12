@@ -10,7 +10,7 @@ impl AgentService {
         &self,
         identity: TurnIdentity,
         step: &SamplingStep,
-        active_tokens: Option<u64>,
+        active_tokens: Option<CompactionDecision>,
     ) {
         if let Err(error) = self
             .launch_background_compaction(identity, step, active_tokens)
@@ -28,7 +28,7 @@ impl AgentService {
         &self,
         identity: TurnIdentity,
         step: &SamplingStep,
-        active_tokens: Option<u64>,
+        active_tokens: Option<CompactionDecision>,
     ) -> Result<(), AgentError> {
         let cell = self.session(identity.session_id)?;
         let launchable = |record: &SessionRecord| {
@@ -54,7 +54,7 @@ impl AgentService {
         let (plan, run) = {
             let mut guard = cell.lock_after_persistence().await?;
             let record = &mut *guard;
-            let Some(attempt) = launchable(record)? else {
+            let Some((attempt, decision)) = launchable(record)? else {
                 return Ok(());
             };
             self.refresh_image_input(record);
@@ -67,7 +67,31 @@ impl AgentService {
                 &transport,
                 reasoning,
             )?;
+            let id = self.allocate_compaction_id();
+            record.cancel_background_compaction();
+            let observation = self.inner.registries.measurements.subscribed().then(|| {
+                let mut info = CompactionInfo::new(
+                    CompactionStage::Running,
+                    &record.settings.config,
+                    attempt.window_id,
+                    now_millis_u64(),
+                );
+                info.turn = Some(identity.turn_id);
+                info.id = Some(id);
+                info.source_revision = Some(source.revision);
+                info.decision = Some(decision);
+                info.phase = Some(AgentCompactionPhase::Background);
+                info.reason = Some(AgentCompactionReason::ContextLimit);
+                info.implementation = Some(attempt.implementation);
+                record
+                    .conversation
+                    .measurements
+                    .pending
+                    .push(Measurement::Compaction(Box::new(info.clone())));
+                (Instant::now(), Box::new(info))
+            });
             let run = Arc::new(BackgroundRun {
+                observation,
                 attempt: attempt.clone(),
                 turn_generation: identity.generation,
                 cancellation: CancellationToken::default(),
@@ -76,7 +100,7 @@ impl AgentService {
             let plan = source.into_plan(
                 CompactionIdentity {
                     session_id: identity.session_id,
-                    id: self.allocate_compaction_id(),
+                    id,
                     generation: AgentCompactionGeneration::new(0),
                 },
                 AgentCompactionPhase::Background,
@@ -85,7 +109,6 @@ impl AgentService {
                 images,
             );
             let slot = &mut record.runtime.background_compaction;
-            slot.cancel();
             slot.last_attempt = Some(attempt);
             slot.run = Some(run.clone());
             // Registered before the lock is released: a shutdown that cancels
@@ -125,9 +148,21 @@ impl AgentService {
         result: Result<Result<CompactionSample, AgentError>, String>,
     ) {
         let session_id = plan.identity.session_id;
+        if !matches!(result, Ok(Ok(_))) {
+            if let Some(cell) = self.inner.sessions.find(session_id) {
+                run.defer(
+                    &cell,
+                    if run.cancellation.is_cancelled() {
+                        CompactionStage::Cancelled
+                    } else {
+                        CompactionStage::Failed
+                    },
+                );
+            }
+        }
         let outcome = match result {
             Ok(Ok(sample)) => {
-                if let Err(error) = self.record_background_usage(session_id, &sample).await {
+                if let Err(error) = self.record_background_usage(session_id, run, &sample).await {
                     log::debug!(
                         "agent_diag stage=compaction.background_usage session_id={session_id} outcome=error error={}",
                         bounded_diagnostic(error.to_string())
@@ -161,6 +196,7 @@ impl AgentService {
     async fn record_background_usage(
         &self,
         session_id: AgentSessionId,
+        run: &BackgroundRun,
         sample: &CompactionSample,
     ) -> Result<(), AgentError> {
         let cell = self.session(session_id)?;
@@ -171,6 +207,12 @@ impl AgentService {
             {
                 return Ok(());
             }
+            let stage = if run.cancellation.is_cancelled() || !run.attempt.matches(record) {
+                CompactionStage::Discarded
+            } else {
+                CompactionStage::Generated
+            };
+            let charged = Some(super::super::status::compaction_usage(sample));
             let Some(mut usage) = next_model_usage(
                 record,
                 sample.reported_usage,
@@ -178,6 +220,7 @@ impl AgentService {
                 sample.estimated_output_tokens,
             )?
             else {
+                run.note(record, stage, charged);
                 return Ok(());
             };
             // It measured the compacted history, not the session's context.
@@ -196,6 +239,7 @@ impl AgentService {
                 .and_then(|value| value.context_estimated_tokens);
             let previous = record.rollback_state();
             record.runtime.usage = Some(usage);
+            run.note(record, stage, charged);
             StagedPersistence::commit(&cell, record, previous)
         };
         self.persist_staged(staged).await
@@ -210,10 +254,10 @@ impl AgentService {
 fn launch_attempt(
     record: &SessionRecord,
     identity: TurnIdentity,
-    active_tokens: Option<u64>,
+    active_tokens: Option<CompactionDecision>,
     accepting: bool,
     max_output_tokens: Option<u64>,
-) -> Result<Option<BackgroundAttempt>, AgentError> {
+) -> Result<Option<(BackgroundAttempt, CompactionDecision)>, AgentError> {
     let config = &record.settings.config;
     if !accepting
         || config.compaction_strategy != crate::AgentCompactionStrategy::Background
@@ -237,12 +281,14 @@ fn launch_attempt(
     else {
         return Ok(None);
     };
-    let active = active_tokens.or_else(|| {
-        record
-            .runtime
-            .usage
-            .and_then(|usage| usage.context_consumed_tokens)
-    });
+    let active = active_tokens
+        .and_then(|decision| decision.active)
+        .or_else(|| {
+            record
+                .runtime
+                .usage
+                .and_then(|usage| usage.context_consumed_tokens)
+        });
     let Some(active) = active else {
         return Ok(None);
     };
@@ -275,7 +321,26 @@ fn launch_attempt(
     if usable || slot.last_attempt.as_ref() == Some(&attempt) {
         return Ok(None);
     }
-    Ok(Some(attempt))
+    let mut decision = active_tokens.unwrap_or_else(|| {
+        let mut decision = CompactionDecision::from_source(DecisionSource::LastContext);
+        decision.active = Some(active);
+        decision.threshold = AgentContextTokenStatus::calculate(
+            active,
+            config.context_window_tokens,
+            max_output_tokens,
+            config.auto_compaction_enabled,
+            config.auto_compact_threshold_percent,
+        )
+        .proactive_compaction_token_limit;
+        decision.output_reserve = config
+            .context_window_tokens
+            .map(|w| AgentContextTokenStatus::output_reserve(w, max_output_tokens));
+        decision
+    });
+    decision.background_threshold = config
+        .context_window_tokens
+        .map(|w| background_limit(w, threshold.percent));
+    Ok(Some((attempt, decision)))
 }
 
 /// At or over the background threshold and under the foreground one.
@@ -288,8 +353,7 @@ pub(in crate::service::compaction) fn in_background_band(
     let Some(window) = config.context_window_tokens else {
         return false;
     };
-    let background_limit = (u128::from(window) * u128::from(threshold_percent)) / 100;
-    u128::from(active) >= background_limit
+    active >= background_limit(window, threshold_percent)
         && !AgentContextTokenStatus::calculate(
             active,
             config.context_window_tokens,
@@ -298,4 +362,8 @@ pub(in crate::service::compaction) fn in_background_band(
             config.auto_compact_threshold_percent,
         )
         .token_limit_reached
+}
+
+fn background_limit(window: u64, percent: u8) -> u64 {
+    u64::try_from((u128::from(window) * u128::from(percent)) / 100).unwrap_or(u64::MAX)
 }

@@ -26,6 +26,7 @@ pub struct Record {
 
 #[derive(Clone, Default)]
 pub struct Header {
+    pub compaction: Option<Box<super::CompactionInfo>>,
     pub step: Option<u32>,
     pub response: Option<RequestSample>,
     pub ended: Option<(AgentTurnId, AgentTurnPhase, AgentTurnTiming)>,
@@ -37,12 +38,14 @@ pub struct Header {
 pub struct Previous {
     usage: Option<AgentModelUsage>,
     terminal: Option<AgentTurnId>,
+    compaction: Option<(crate::AgentCompactionId, crate::AgentCompactionStatus)>,
 }
 
 impl Previous {
     pub fn from_checkpoint(state: &PersistedAgentRuntimeState) -> Self {
         Self {
             usage: state.usage,
+            compaction: state.compaction.as_ref().map(|c| (c.id, c.status)),
             terminal: state
                 .turn
                 .as_ref()
@@ -57,10 +60,13 @@ impl Previous {
         changes: &[AgentHistoryMutation],
     ) -> Header {
         let previous = std::mem::replace(self, Self::from_checkpoint(state));
-        let Some(turn) = state.turn.as_ref() else {
-            return Header::default();
-        };
         let mut header = Header::default();
+        if self.compaction != previous.compaction {
+            header.compaction = super::CompactionInfo::transition(state).map(Box::new);
+        }
+        let Some(turn) = state.turn.as_ref() else {
+            return header;
+        };
         if turn.phase.is_terminal() {
             if previous.terminal != Some(turn.id) {
                 header.ended = Some((turn.id, turn.phase, turn.completion_timing()));

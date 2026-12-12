@@ -345,11 +345,16 @@ impl AgentContextTokenStatus {
 /// 4096 tokens, and never more than half the window.
 fn proactive_limit(window: u64, max_output_tokens: Option<u64>, percent: u8) -> u64 {
     let share = u64::try_from((u128::from(window) * u128::from(percent)) / 100).unwrap_or(u64::MAX);
-    let headroom = max_output_tokens
-        .unwrap_or(FALLBACK_MAX_OUTPUT_TOKENS)
-        .min((window / 10).max(4_096))
-        .min(window / 2);
-    share.min(window - headroom)
+    share.min(window - AgentContextTokenStatus::output_reserve(window, max_output_tokens))
+}
+
+impl AgentContextTokenStatus {
+    pub fn output_reserve(window: u64, max_output_tokens: Option<u64>) -> u64 {
+        max_output_tokens
+            .unwrap_or(FALLBACK_MAX_OUTPUT_TOKENS)
+            .min((window / 10).max(4_096))
+            .min(window / 2)
+    }
 }
 
 impl AgentContextWindowSnapshot {
