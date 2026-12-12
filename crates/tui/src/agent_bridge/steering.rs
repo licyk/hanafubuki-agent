@@ -91,12 +91,7 @@ impl AgentBridge {
                     },
                 },
                 // Written into the conversation as it was sent.
-                (None, Ok(Some(_))) => {
-                    if let Some(message) = &unsent {
-                        message.remove_pasted_files();
-                    }
-                    return Ok(None);
-                }
+                (None, Ok(Some(_))) => return Ok(None),
                 (None, Ok(None)) => TurnUpdate::Undelivered(unsent.unwrap_or_default()),
                 (None, Err(_)) => TurnUpdate::UnconfirmedSteer(unsent.unwrap_or_default()),
             };

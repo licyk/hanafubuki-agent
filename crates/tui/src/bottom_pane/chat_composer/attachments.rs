@@ -103,9 +103,7 @@ impl ChatComposer {
     pub(super) fn drop_deleted_images(&mut self, removed: &[String]) {
         let mut kept = Vec::with_capacity(self.images.len());
         for (index, image) in std::mem::take(&mut self.images).into_iter().enumerate() {
-            if removed.contains(&image_label(index + 1)) {
-                image.remove_pasted_file();
-            } else {
+            if !removed.contains(&image_label(index + 1)) {
                 kept.push((index + 1, image));
             }
         }

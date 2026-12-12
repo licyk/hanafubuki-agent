@@ -65,7 +65,7 @@ fn pasted(directory: &Path, name: &str) -> MessageImage {
     let path = directory.join(name);
     std::fs::write(&path, png()).unwrap();
     MessageImage {
-        source: ImageSource::Pasted(path),
+        source: ImageSource::pasted(path),
         name: name.to_string(),
     }
 }
@@ -335,7 +335,7 @@ fn a_recalled_message_brings_its_images_back_but_not_a_copy_gone() {
     let ImageSource::Pasted(path) = &sent.images[1].source else {
         panic!("a clipboard image");
     };
-    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(&path.path).unwrap();
     composer.handle_key_event(key(KeyCode::Up));
     assert_eq!(composer.textarea.text(), "[Image #1] and ");
     assert_eq!(names(&composer.images), ["kept.png"]);

@@ -1,8 +1,7 @@
 //! Pasting an image end to end, in Scrollback and Fullscreen: a clipboard
 //! (a stand-in for the system's, which tests cannot hold) with an image
 //! gives the draft `[Image #1]`, the image reaches the model's request read
-//! from its copy outside the workspace, the copy is removed once the turn
-//! is accepted, and the transcript names it. A clipboard with text pastes
+//! from its copy outside the workspace, local history can recall it, and the transcript names it. A clipboard with text pastes
 //! the text; with nothing, or none to read, Ctrl+V says why; an empty
 //! bracketed paste attaches an image and is otherwise quiet. An earlier
 //! message edited comes back with its images.
@@ -61,9 +60,11 @@ impl Harness {
 
     /// Enter after a pause, so the keys before it are not a paste.
     fn send_after_a_pause(&mut self) {
-        std::thread::sleep(Duration::from_millis(100));
-        self.app.draw(&mut self.tui).unwrap();
-        self.key(KeyCode::Enter);
+        self.key_at(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+            std::time::Instant::now() + Duration::from_secs(1),
+        );
     }
 
     fn request_body(&self, index: usize) -> String {
@@ -76,7 +77,7 @@ fn png_data_urls(body: &str) -> usize {
     body.matches("data:image/png;base64,").count()
 }
 
-fn an_image_is_pasted_sent_and_its_copy_removed(mode: TranscriptMode) {
+fn an_image_is_pasted_sent_and_recalled(mode: TranscriptMode) {
     let mut harness = Harness::start_with(vec![assistant_events("A red image.")], true, mode)
         .with_fake_clipboard();
     harness.pump_until_screen_shows("fixture-model");
@@ -106,17 +107,22 @@ fn an_image_is_pasted_sent_and_its_copy_removed(mode: TranscriptMode) {
         transcript.contains("[Image #1: clipboard-1.png]"),
         "{transcript}"
     );
-    harness.pump_until("the copy to be removed", |_| !copy_path.exists());
+    harness.pump_until_turn_ends();
+    assert!(copy_path.is_file());
+    harness.key(KeyCode::Up);
+    assert!(harness.composer_text().contains("[Image #1]"));
+    drop(harness);
+    assert!(!copy_path.exists());
 }
 
 #[test]
 fn an_image_is_pasted_and_sent_in_scrollback() {
-    an_image_is_pasted_sent_and_its_copy_removed(TranscriptMode::Terminal);
+    an_image_is_pasted_sent_and_recalled(TranscriptMode::Terminal);
 }
 
 #[test]
 fn an_image_is_pasted_and_sent_in_fullscreen() {
-    an_image_is_pasted_sent_and_its_copy_removed(TranscriptMode::Owned);
+    an_image_is_pasted_sent_and_recalled(TranscriptMode::Owned);
 }
 
 fn each_clipboard_says_what_it_holds(mode: TranscriptMode) {
@@ -231,7 +237,7 @@ fn an_edited_message_comes_back_with_its_images() {
 }
 
 #[test]
-fn a_steer_carries_its_image_whose_copy_goes_once_the_turn_read_it() {
+fn a_steer_retains_its_image_for_local_recall() {
     let mut harness = Harness::start_timed(
         vec![
             (assistant_events("Working on it."), Duration::from_secs(2)),
@@ -266,7 +272,12 @@ fn a_steer_carries_its_image_whose_copy_goes_once_the_turn_read_it() {
     assert!(harness
         .transcript()
         .contains("› [Image #1] also this\n  [Image #1: clipboard-1.png]"));
-    harness.pump_until("the copy to be removed", |_| !copy_path.exists());
+    harness.pump_until_turn_ends();
+    assert!(copy_path.is_file());
+    harness.key(KeyCode::Up);
+    assert!(harness.composer_text().contains("[Image #1]"));
+    drop(harness);
+    assert!(!copy_path.exists());
 }
 
 #[test]

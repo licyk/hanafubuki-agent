@@ -240,7 +240,6 @@ impl ChatWidget {
                 }
                 AgentInputState::Started { turn } => {
                     if let Some(p) = pending {
-                        p.message.remove_pasted_files();
                         let shell = p.message.kind == crate::user_message::InputKind::Shell;
                         if self.active_turn == Some(turn) {
                             self.user_shell = shell;

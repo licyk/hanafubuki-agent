@@ -107,7 +107,7 @@ impl App {
         })?;
         Ok(MessageImage {
             name: image_file::file_name(&path),
-            source: ImageSource::Pasted(path),
+            source: ImageSource::pasted(path),
         })
     }
 }

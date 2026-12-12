@@ -49,11 +49,8 @@ pub enum ImageSource {
     /// file copied in a file manager. Never removed.
     File(PathBuf),
     Workspace(PathBuf),
-    /// A copy of a clipboard image in the run's directory
-    /// (`clipboard::image_file::ImageDirectory`). Removed once its message
-    /// reached the conversation or its placeholder was deleted, and with the
-    /// directory when the interface exits.
-    Pasted(PathBuf),
+    /// Owned jointly by the composer, queue, history and in-flight requests.
+    Pasted(std::sync::Arc<PastedFile>),
     /// One of the session's attachments: an image of an earlier message
     /// being edited.
     Attachment(AgentImageAttachmentRef),
@@ -222,15 +219,14 @@ impl UserMessage {
         joined
     }
 
-    /// The message with the clipboard images whose copy is gone (sent
-    /// before, or deleted) left out, their labels with them, and the rest
+    /// The message with missing clipboard files left out, their labels with them, and the rest
     /// renumbered.
     pub(crate) fn available(mut self) -> Self {
         let kept: Vec<bool> = self
             .images
             .iter()
             .map(|image| match &image.source {
-                ImageSource::Pasted(path) => path.is_file(),
+                ImageSource::Pasted(file) => file.path.is_file(),
                 ImageSource::Workspace(_) | ImageSource::File(_) | ImageSource::Attachment(_) => {
                     true
                 }
@@ -288,10 +284,11 @@ impl UserMessage {
             .map(|image| {
                 let (path, attachment) = match &image.source {
                     // Attached only when it is UTF-8 (`image_file::inspect`).
-                    ImageSource::Workspace(path)
-                    | ImageSource::File(path)
-                    | ImageSource::Pasted(path) => {
+                    ImageSource::Workspace(path) | ImageSource::File(path) => {
                         (Some(path.to_string_lossy().into_owned()), None)
+                    }
+                    ImageSource::Pasted(file) => {
+                        (Some(file.path.to_string_lossy().into_owned()), None)
                     }
                     ImageSource::Attachment(attachment) => (None, Some(attachment.clone())),
                 };
@@ -305,27 +302,26 @@ impl UserMessage {
             .collect()
     }
 
-    /// Removes the copies of its clipboard images: the message reached the
-    /// conversation, which keeps its own.
-    pub(crate) fn remove_pasted_files(&self) {
-        for image in &self.images {
-            image.remove_pasted_file();
-        }
-    }
-
     /// What the transcript shows of its images, `[Image #N: name]` each.
     pub(crate) fn image_rows(&self) -> Vec<String> {
         image_rows(self.images.iter().map(|image| image.name.as_str()))
     }
 }
 
-impl MessageImage {
-    /// Removes its copy when it is a clipboard image's; a file of the
-    /// person's is never touched.
-    pub(crate) fn remove_pasted_file(&self) {
-        if let ImageSource::Pasted(path) = &self.source {
-            let _ = std::fs::remove_file(path);
-        }
+#[derive(Debug, PartialEq, Eq)]
+pub struct PastedFile {
+    pub(crate) path: PathBuf,
+}
+
+impl ImageSource {
+    pub(crate) fn pasted(path: PathBuf) -> Self {
+        Self::Pasted(std::sync::Arc::new(PastedFile { path }))
+    }
+}
+
+impl Drop for PastedFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 

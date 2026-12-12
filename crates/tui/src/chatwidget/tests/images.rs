@@ -1,5 +1,5 @@
 //! A message's images through the chat: a steer carries them, and its
-//! clipboard copies go once the turn read it; steers sent together are
+//! clipboard copies live as long as any draft needs them; steers sent together are
 //! renumbered; a message put back keeps them; one a model is known not to
 //! read, or a `!` command with images, stays in the composer.
 
@@ -14,7 +14,7 @@ fn pasted(directory: &Path, name: &str) -> MessageImage {
     let path = directory.join(name);
     std::fs::write(&path, b"png").unwrap();
     MessageImage {
-        source: ImageSource::Pasted(path),
+        source: ImageSource::pasted(path),
         name: name.to_string(),
     }
 }
@@ -31,13 +31,13 @@ fn with_image(text: &str, image: MessageImage) -> UserMessage {
 
 fn copy_exists(image: &MessageImage) -> bool {
     match &image.source {
-        ImageSource::Pasted(path) => path.exists(),
+        ImageSource::Pasted(path) => path.path.exists(),
         _ => panic!("a clipboard image"),
     }
 }
 
 #[test]
-fn a_steer_carries_its_images_whose_copies_go_once_the_turn_read_it() {
+fn a_steer_keeps_images_alive_until_the_last_message_drops() {
     let directory = tempfile::tempdir().unwrap();
     let image = pasted(directory.path(), "clipboard-1.png");
     let (mut chat, events) = chat();
@@ -63,7 +63,9 @@ fn a_steer_carries_its_images_whose_copies_go_once_the_turn_read_it() {
     chat.handle_turn_update(TurnUpdate::SteeringConsumed(1, Vec::new()));
     let cells = trimmed(drain(&events).0);
     assert_eq!(cells, ["› [Image #1] look\n  [Image #1: clipboard-1.png]"]);
-    assert!(!copy_exists(&image));
+    assert!(copy_exists(&image));
+    drop(image);
+    assert!(!directory.path().join("clipboard-1.png").exists());
 }
 
 #[test]

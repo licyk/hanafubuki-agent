@@ -267,7 +267,6 @@ impl ChatWidget {
     /// A steer the turn read: into the conversation, which keeps its
     /// images.
     fn write_steer(&mut self, message: &UserMessage) {
-        message.remove_pasted_files();
         self.add_to_history(history_cell::new_steering_prompt(message));
     }
 

@@ -68,14 +68,14 @@ fn a_clipboard_image_whose_copy_is_gone_is_left_out_with_its_label() {
         kind: Default::default(),
         text: "[Image #1] [Image #2] and [Image #3]".to_string(),
         images: vec![
-            image(ImageSource::Pasted(gone), "gone.png"),
-            image(ImageSource::Pasted(kept.clone()), "kept.png"),
+            image(ImageSource::pasted(gone), "gone.png"),
+            image(ImageSource::pasted(kept.clone()), "kept.png"),
             file("mine.png"),
         ],
     };
     let available = message.available();
     assert_eq!(available.text, " [Image #1] and [Image #2]");
-    assert_eq!(available.images[0].source, ImageSource::Pasted(kept));
+    assert!(matches!(&available.images[0].source,ImageSource::Pasted(file) if file.path == kept));
     assert_eq!(available.images[1].name, "mine.png");
     // A file of the person's is never checked, nor dropped.
     let mine = UserMessage {
@@ -106,7 +106,7 @@ fn the_agent_reads_paths_and_attachments_and_the_transcript_names_them() {
         text: "[Image #1] [Image #2]".to_string(),
         images: vec![
             image(
-                ImageSource::Pasted(PathBuf::from("/tmp/clipboard-1.png")),
+                ImageSource::File(PathBuf::from("/tmp/clipboard-1.png")),
                 "clipboard-1.png",
             ),
             file("shot.jpg"),
@@ -137,11 +137,14 @@ fn removing_a_messages_copies_leaves_the_persons_files() {
         kind: Default::default(),
         text: "[Image #1] [Image #2]".to_string(),
         images: vec![
-            image(ImageSource::Pasted(pasted.clone()), "clipboard-1.png"),
+            image(ImageSource::pasted(pasted.clone()), "clipboard-1.png"),
             image(ImageSource::File(mine.clone()), "mine.png"),
         ],
     };
-    message.remove_pasted_files();
+    let in_history = message.clone();
+    drop(message);
+    assert!(pasted.exists());
+    drop(in_history);
     assert!(!pasted.exists());
     assert!(mine.exists());
 }

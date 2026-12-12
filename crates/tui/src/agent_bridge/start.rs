@@ -122,16 +122,10 @@ impl AgentBridge {
                 Start::Message(message) => (message, false),
                 Start::ShellCommand(command) => (UserMessage::shell(&command), true),
             };
-            let result = match backend
+            let result = backend
                 .submit_turn(session_id, operation, draft.clone(), shell, sink)
                 .await
-            {
-                Ok(turn) => {
-                    draft.remove_pasted_files();
-                    Ok(turn)
-                }
-                Err(error) => Err((error, draft)),
-            };
+                .map_err(|error| (error, draft));
             app_event_tx.send(AppEvent::AgentReply(AgentReply::Admission {
                 operation,
                 result,

@@ -121,9 +121,7 @@ impl ChatComposer {
             .collect();
         for (index, image) in images.iter_mut().enumerate() {
             if !kept.contains(&(index + 1)) {
-                if let Some(image) = image.take() {
-                    image.remove_pasted_file();
-                }
+                *image = None;
             }
         }
         self.textarea.replace_draft("");
