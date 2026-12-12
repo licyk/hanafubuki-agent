@@ -2,7 +2,7 @@ use super::App;
 use crate::commands::{directory::Target, Choice};
 use crate::report_view::{ReportPage, ReportView};
 use hanafubuki_agent_app_server_protocol::extensions::{
-    ActionArgument, ActionInput, InvokeExtension,
+    ActionArgument, ActionCatalog, ActionInput, InvokeExtension,
 };
 use hanafubuki_agent_foundation::terminal_text::render_plain_text;
 use hanafubuki_agent_ui_host::{ExtensionReport, Intent, UiContext};
@@ -10,6 +10,17 @@ use ratatui::text::Line;
 use std::sync::Arc;
 
 impl App {
+    pub(super) fn install_extensions(&mut self, result: Result<ActionCatalog, String>) {
+        match result {
+            Ok(catalog) => {
+                if crate::commands::directory::replace_peer(catalog) {
+                    self.refresh_extension_views();
+                }
+            }
+            Err(error) => self.show_update(super::TurnUpdate::Error(error)),
+        }
+    }
+
     pub(super) fn refresh_extension_views(&mut self) {
         self.workspace.sidebar.chooser_dirty = true;
         self.workspace.refresh_extension_views();

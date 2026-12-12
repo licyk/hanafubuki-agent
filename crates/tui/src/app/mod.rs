@@ -243,9 +243,10 @@ impl App {
                 crate::commands::directory::reset_peer(false);
                 self.refresh_extension_views();
             }
-            AppEvent::ExtensionCatalog(catalog) => {
-                if crate::commands::directory::replace_peer(catalog) {
-                    self.refresh_extension_views();
+            AppEvent::ExtensionsChanged => self.bridge.refresh_extensions(self.tui_state.id),
+            AppEvent::ExtensionCatalog(id, catalog) => {
+                if id == self.tui_state.id {
+                    self.install_extensions(catalog);
                 }
             }
             AppEvent::ExtensionSelection(choice, args, selection) => {
@@ -282,8 +283,8 @@ impl App {
                     }
                     self.maintenance.snapshot = Default::default();
                     crate::commands::directory::reset_peer(true);
-                    self.bridge.refresh_extensions();
                     self.reload_server_preferences();
+                    self.bridge.refresh_extensions(self.tui_state.id);
                 }
                 if let Some(update) = update {
                     self.show_update(update);

@@ -89,6 +89,21 @@ fn next(events: &std::sync::mpsc::Receiver<AppEvent>) -> AppEvent {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_catalog_change_does_not_hold_up_following_session_events() {
+    let (_remote, peer, events) = connected().await;
+    peer.send(json!({
+        "jsonrpc": "2.0",
+        "method": method::METHOD_EXTENSIONS_CHANGED,
+        "params": {},
+    }));
+    peer.notify(1);
+    tokio::task::block_in_place(|| {
+        assert!(matches!(next(&events), AppEvent::ExtensionsChanged));
+        assert!(matches!(next(&events), AppEvent::Agent(event) if event.sequence.value() == 1));
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_order() {
     let (remote, mut peer, events) = connected().await;
     peer.notify(39);

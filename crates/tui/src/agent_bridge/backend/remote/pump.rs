@@ -239,10 +239,7 @@ pub(super) fn forward(
                             reason.map_or_else(String::new, |reason| format!(" ({reason})"));
                         disconnected(&send, format!("the server is shutting down{reason}. Reconnect after it restarts to inspect the session."));
                     }
-                    RemoteEvent::ExtensionsChanged => match ids.service.extension_catalog().await {
-                        Ok(catalog) => send(AppEvent::ExtensionCatalog(catalog)),
-                        Err(error) => send(AppEvent::AgentReply(AgentReply::Failed(error))),
-                    },
+                    RemoteEvent::ExtensionsChanged => send(AppEvent::ExtensionsChanged),
                     RemoteEvent::ConnectionLost { .. } => {
                         // A replacement daemon can reuse the session id but
                         // starts a fresh event journal. Resume reloads history.

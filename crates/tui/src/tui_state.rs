@@ -59,6 +59,7 @@ impl TuiState {
                 };
                 if let Err(reason) = &result {
                     notify.send(AppEvent::Workspace(WorkspaceEvent::TuiStateNotSaved(
+                        id,
                         reason.clone(),
                     )));
                 }
@@ -136,6 +137,7 @@ impl TuiState {
         } else {
             self.events
                 .send(AppEvent::Workspace(WorkspaceEvent::TuiStateNotSaved(
+                    self.id,
                     "interface state connection closed".into(),
                 )));
         }

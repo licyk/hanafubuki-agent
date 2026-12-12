@@ -123,7 +123,7 @@ pub(crate) enum WorkspaceEvent {
         uuid::Uuid,
         Box<hanafubuki_agent_client_types::AgentInterfaceState>,
     ),
-    TuiStateNotSaved(String),
+    TuiStateNotSaved(uuid::Uuid, String),
     /// Whether the command whose views are the center's page still shows
     /// one; sent after the keys it took, so that the step one of its views
     /// asked for has shown its next view first. Only the latest check
@@ -394,7 +394,11 @@ impl App {
                     self.install_interface_state(*state);
                 }
             }
-            WorkspaceEvent::TuiStateNotSaved(error) => self.tui_state_not_saved(error),
+            WorkspaceEvent::TuiStateNotSaved(id, error) => {
+                if id == self.tui_state.id {
+                    self.tui_state_not_saved(error);
+                }
+            }
         }
         self.schedule_frame(Instant::now());
     }

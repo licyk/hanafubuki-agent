@@ -21,14 +21,14 @@ impl AgentBridge {
             sender.send(AppEvent::ExtensionResult(name, id, result));
         });
     }
-    pub(crate) fn refresh_extensions(&self) {
+    pub(crate) fn refresh_extensions(&self, opening: uuid::Uuid) {
         let backend = self.backend.clone();
         let sender = self.app_event_tx.untagged().for_backend(&backend);
         self.io.handle().spawn(async move {
-            match backend.extension_catalog().await {
-                Ok(catalog) => sender.send(AppEvent::ExtensionCatalog(catalog)),
-                Err(error) => sender.send(AppEvent::AgentReply(super::AgentReply::Failed(error))),
-            }
+            sender.send(AppEvent::ExtensionCatalog(
+                opening,
+                backend.extension_catalog().await,
+            ));
         });
     }
 }

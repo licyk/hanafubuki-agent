@@ -356,7 +356,7 @@ pub(super) fn shadowed(
 
 impl App {
     pub(crate) fn read_startup_details(&self, warnings: Vec<String>) {
-        self.bridge.refresh_extensions();
+        self.bridge.refresh_extensions(self.tui_state.id);
         self.bridge
             .read_startup_warnings(self.tui_state.id, warnings);
     }

@@ -36,7 +36,11 @@ pub(crate) enum AppEvent {
     ConfirmForceRestart(u32),
     RestartLocalDaemon(u32, crate::DaemonRestart),
     ExtensionsOffline,
-    ExtensionCatalog(hanafubuki_agent_app_server_protocol::extensions::ActionCatalog),
+    ExtensionsChanged,
+    ExtensionCatalog(
+        uuid::Uuid,
+        Result<hanafubuki_agent_app_server_protocol::extensions::ActionCatalog, String>,
+    ),
     ExtensionSelection(Arc<crate::commands::Choice>, String, String),
     UiCommand(Arc<crate::commands::Choice>, String),
     ExtensionResult(
