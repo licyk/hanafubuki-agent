@@ -515,3 +515,39 @@ fn a_lost_launch_write_reads_the_current_version_without_repeating_the_write() {
         .unwrap();
     runtime.shutdown(Duration::from_secs(5)).unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_and_recovered_turns_use_the_same_local_identity_as_live_events() {
+    use crate::agent_bridge::backend::InputBackend;
+    use hanafubuki_agent_client_types::AgentInputState;
+    let (remote, mut peer, _events) = connected().await;
+    let session = remote.local_id(93);
+    let check = remote.clone();
+    let waiting = tokio::spawn(async move {
+        let received = check
+            .submit_input(
+                session,
+                "queued".into(),
+                crate::UserMessage::shell("pwd"),
+                true,
+                true,
+            )
+            .await
+            .unwrap();
+        let rows = check.input_receipts(session).await.unwrap();
+        (received, rows)
+    });
+    let row = json!({"id":"queued","state":{"state":"started","turn":{"sessionId":93,"turnId":1,"generation":1}}});
+    let request = peer.receive().await;
+    assert_eq!(request["params"]["whenIdle"], true);
+    peer.answer(&request, row.clone());
+    let list = peer.receive().await;
+    peer.answer(&list, json!([row]));
+    let (received, rows) = waiting.await.unwrap();
+    for entry in std::iter::once(received).chain(rows) {
+        let AgentInputState::Started { turn } = entry.state else {
+            panic!("start")
+        };
+        assert_eq!(turn.session_id, session);
+    }
+}

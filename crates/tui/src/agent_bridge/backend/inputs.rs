@@ -77,6 +77,20 @@ impl InputBackend for super::Local {
 }
 
 impl Remote {
+    pub(super) fn local_receipt(
+        &self,
+        peer: u64,
+        mut row: AgentInputReceipt,
+    ) -> Result<AgentInputReceipt, String> {
+        if let hanafubuki_agent_client_types::AgentInputState::Started { turn } = &mut row.state {
+            if turn.session_id.value() != peer {
+                return Err("The receipt named another session.".into());
+            }
+            turn.session_id = self.local_id(peer);
+        }
+        Ok(row)
+    }
+
     pub(super) async fn submit_input(
         &self,
         session: AgentSessionId,
@@ -100,18 +114,23 @@ impl Remote {
             );
             SessionInput::Message { content_blocks }
         };
-        self.service
+        let receipt: AgentInputReceipt = self
+            .service
             .request(
                 method::METHOD_INPUT_SUBMIT,
                 &SubmitInput {
                     session_id: peer,
-                    operation_id: id,
+                    operation_id: id.clone(),
                     input,
                     when_idle,
                     wait_for_admission: !when_idle,
                 },
             )
-            .await
+            .await?;
+        if receipt.id != id {
+            return Err("The server returned a different input ID.".into());
+        }
+        self.local_receipt(peer, receipt)
     }
 }
 impl InputBackend for Remote {
@@ -128,14 +147,17 @@ impl InputBackend for Remote {
     }
     fn input_receipts(&self, session: AgentSessionId) -> BackendFuture<'_, Vec<AgentInputReceipt>> {
         Box::pin(async move {
-            self.service
+            let peer = self.peer_of(session)?;
+            let rows: Vec<AgentInputReceipt> = self
+                .service
                 .request(
                     method::METHOD_INPUT_LIST,
-                    &SessionIdParams {
-                        session_id: self.peer_of(session)?,
-                    },
+                    &SessionIdParams { session_id: peer },
                 )
-                .await
+                .await?;
+            rows.into_iter()
+                .map(|row| self.local_receipt(peer, row))
+                .collect()
         })
     }
     fn release_input(
@@ -189,13 +211,10 @@ impl Remote {
             .submit_input(session, id.clone(), message, shell, false)
             .await
         {
-            Ok(row) if row.id == id => row,
-            response => {
+            Ok(row) => row,
+            Err(error) => {
                 // The server may already own the request. A read can recover
                 // the result without submitting a second operation.
-                let error = response
-                    .err()
-                    .unwrap_or_else(|| "The server returned a different input ID.".into());
                 self.input_receipts(session)
                     .await
                     .map_err(|_| uncertain(&error))?
@@ -205,13 +224,9 @@ impl Remote {
             }
         };
         let result = match receipt.state {
-            AgentInputState::Started { mut turn } if turn.session_id.value() == peer => {
+            AgentInputState::Started { turn } => {
                 hanafubuki_agent_foundation::startup_timings::mark("admission");
-                turn.session_id = session;
                 Ok(turn)
-            }
-            AgentInputState::Started { .. } => {
-                return Err(uncertain("The receipt named another session."))
             }
             AgentInputState::Failed { message } => Err(message),
             AgentInputState::Cancelled | AgentInputState::Returned => {

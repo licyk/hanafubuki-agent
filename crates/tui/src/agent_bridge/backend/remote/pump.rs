@@ -212,21 +212,15 @@ pub(super) fn forward(
                         session_id,
                         receipt,
                     } => {
-                        if let (Ok(peer), Ok(mut row)) = (
+                        if let (Ok(peer), Ok(row)) = (
                             session_id.parse(),
                             serde_json::from_value::<
                                 hanafubuki_agent_client_types::AgentInputReceipt,
                             >(receipt),
                         ) {
-                            if let hanafubuki_agent_client_types::AgentInputState::Started {
-                                turn,
-                            } = &mut row.state
-                            {
-                                if turn.session_id.value() != peer {
-                                    continue;
-                                }
-                                turn.session_id = ids.local_id(peer);
-                            }
+                            let Ok(row) = ids.local_receipt(peer, row) else {
+                                continue;
+                            };
                             send(AppEvent::AgentReply(AgentReply::Input(
                                 crate::agent_bridge::InputReply::InputProgress(
                                     ids.local_id(peer),
