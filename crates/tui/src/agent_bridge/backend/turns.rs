@@ -27,7 +27,9 @@ pub trait TurnBackend {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
+        operation: uuid::Uuid,
         input: UserMessage,
+        shell: bool,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted>;
 
@@ -59,8 +61,7 @@ pub trait TurnBackend {
 
     fn shell(
         &self,
-        session_id: AgentSessionId,
-        turn: Option<AgentTurnAccepted>,
+        turn: AgentTurnAccepted,
         command: String,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted>;
@@ -109,10 +110,19 @@ impl TurnBackend for Local {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
+        _operation: uuid::Uuid,
         input: UserMessage,
+        shell: bool,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
+            if shell {
+                let command = super::inputs::shell_command(&input)?;
+                return self
+                    .agent
+                    .submit_user_shell_command_with_sink(session_id, command, sink)
+                    .await;
+            }
             let request = hanafubuki_agent::AgentTurnRequest {
                 images: input.request_images(),
                 text: input.text,
@@ -184,22 +194,15 @@ impl TurnBackend for Local {
 
     fn shell(
         &self,
-        session_id: AgentSessionId,
-        turn: Option<AgentTurnAccepted>,
+        turn: AgentTurnAccepted,
         command: String,
         sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
-            if let Some(turn) = turn {
-                self.agent
-                    .run_user_shell_command_in_turn(turn, command, sink)
-                    .await?;
-                Ok(turn)
-            } else {
-                self.agent
-                    .submit_user_shell_command_with_sink(session_id, command, sink)
-                    .await
-            }
+            self.agent
+                .run_user_shell_command_in_turn(turn, command, sink)
+                .await?;
+            Ok(turn)
         })
     }
 }
@@ -237,10 +240,15 @@ impl TurnBackend for Remote {
     fn submit_turn(
         &self,
         session_id: AgentSessionId,
+        operation: uuid::Uuid,
         input: UserMessage,
+        shell: bool,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
-        Box::pin(async move { self.admit_message(session_id, input, false).await })
+        Box::pin(async move {
+            self.admit_message(session_id, operation, input, shell)
+                .await
+        })
     }
 
     fn steer_turn(
@@ -319,30 +327,18 @@ impl TurnBackend for Remote {
 
     fn shell(
         &self,
-        session_id: AgentSessionId,
-        turn: Option<AgentTurnAccepted>,
+        turn: AgentTurnAccepted,
         command: String,
         _sink: Arc<dyn AgentEventSink>,
     ) -> BackendFuture<'_, AgentTurnAccepted> {
         Box::pin(async move {
-            if turn.is_none() {
-                return self
-                    .admit_message(
-                        session_id,
-                        UserMessage {
-                            text: format!("!{command}"),
-                            ..Default::default()
-                        },
-                        true,
-                    )
-                    .await;
-            }
+            let session_id = turn.session_id;
             let params = SessionShellParams {
                 session_id: self.peer_of(session_id)?,
                 command,
-                turn: turn.map(|t| TurnIdentity {
-                    turn_id: t.turn_id.to_string(),
-                    generation: t.generation.value(),
+                turn: Some(TurnIdentity {
+                    turn_id: turn.turn_id.to_string(),
+                    generation: turn.generation.value(),
                 }),
             };
             let result: SessionPromptResult = self

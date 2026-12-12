@@ -294,8 +294,10 @@ pub(crate) enum AgentReply {
     /// over.
     ConnectionLost,
     ReloadSession(AgentSessionId),
-    TurnAccepted(AgentTurnAccepted),
-    TurnRejected(String),
+    Admission {
+        operation: uuid::Uuid,
+        result: Result<AgentTurnAccepted, (String, UserMessage)>,
+    },
     Failed(String),
     /// The session the interface now shows: one reopened, or none yet.
     SessionOpened(OpenedSession),
@@ -373,6 +375,7 @@ pub(crate) struct AgentBridge {
     /// A turn was submitted and has not ended; `turn` is unknown until the
     /// submission is accepted.
     turn_running: bool,
+    admitting: Option<uuid::Uuid>,
     /// The transcript items a reopened session replays, and each earlier
     /// page holds.
     page_size: usize,
@@ -488,9 +491,7 @@ impl AgentBridge {
                     let sink = self.sink();
                     let backend = self.backend.clone();
                     self.spawn(async move {
-                        backend
-                            .shell(turn.session_id, Some(turn), command, sink)
-                            .await?;
+                        backend.shell(turn, command, sink).await?;
                         Ok(None)
                     });
                     None
@@ -594,13 +595,23 @@ impl AgentBridge {
                 session_id,
                 request,
             } => approvals::show_question(self.session_id, session_id, *request),
-            AgentReply::TurnAccepted(turn) => {
-                self.turn = Some(turn);
-                None
-            }
-            AgentReply::TurnRejected(message) => {
-                self.turn_running = false;
-                Some(TurnUpdate::Ended(TurnEnd::Failed(message)))
+            AgentReply::Admission { operation, result } => {
+                if self.admitting != Some(operation) {
+                    return None;
+                }
+                self.admitting = None;
+                match result {
+                    Ok(turn) => {
+                        if self.turn_running {
+                            self.turn = Some(turn);
+                        }
+                        None
+                    }
+                    Err((error, draft)) => {
+                        self.turn_running = false;
+                        Some(TurnUpdate::Ended(TurnEnd::NotStarted { error, draft }))
+                    }
+                }
             }
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
             AgentReply::Input(reply) => self.input_reply(reply),
@@ -622,6 +633,7 @@ impl AgentBridge {
                 if opened.session_id.is_some() {
                     self.pending_worktree = None;
                 }
+                self.admitting = None;
                 self.session_id = opened.session_id;
                 self.turn = opened.running;
                 self.turn_running = self.turn.is_some();
@@ -708,6 +720,7 @@ impl AgentBridge {
     }
 
     fn ended(&mut self, end: TurnEnd) -> TurnUpdate {
+        self.admitting = None;
         self.turn = None;
         self.turn_running = false;
         self.send_session_status();

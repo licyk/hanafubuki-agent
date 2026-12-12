@@ -312,3 +312,108 @@ fn first_message_waits_for_both_modes_and_a_failed_setup_reuses_the_created_sess
     }).unwrap();
     runtime.shutdown(Duration::from_secs(5)).unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_admission_reply_reads_by_original_id_and_only_releases_definite_receipts() {
+    use crate::UserMessage;
+    for state in ["started", "failed", "submitting", "missing"] {
+        let (remote, mut peer, _events) = connected().await;
+        let session = remote.local_id(13);
+        let operation = uuid::Uuid::new_v4();
+        let shell = state == "failed";
+        let waiting = tokio::spawn(async move {
+            remote
+                .admit_message(session, operation, UserMessage::from_text("hello"), shell)
+                .await
+        });
+        let request = peer.receive().await;
+        assert_eq!(request["method"], method::METHOD_INPUT_SUBMIT);
+        let params = &request["params"];
+        assert_eq!(params["sessionId"], 13);
+        assert_eq!(params["operationId"], operation.to_string());
+        assert_eq!(params["waitForAdmission"], true);
+        assert_eq!(params["whenIdle"], false);
+        peer.fail(&request, "admission response lost");
+        let list = peer.receive().await;
+        assert_eq!(list["method"], method::METHOD_INPUT_LIST);
+        assert_eq!(list["params"], json!({"sessionId":13}));
+        let mut rows =
+            vec![json!({"id":"other","state":{"state":"failed","message":"other input"}})];
+        if state != "missing" {
+            rows.push(json!({"id":operation,"state":{
+                "state":state,"turn":{"sessionId":13,"turnId":7,"generation":1},"message":"input rejected"
+            }}));
+        }
+        peer.answer(&list, json!(rows));
+        if matches!(state, "started" | "failed") {
+            let release = peer.receive().await;
+            assert_eq!(release["method"], method::METHOD_INPUT_RELEASE);
+            assert_eq!(release["params"]["sessionId"], 13);
+            assert_eq!(release["params"]["operationId"], operation.to_string());
+            assert_eq!(release["params"]["queuedOnly"], false);
+            peer.answer(&release, json!({}));
+        }
+        let result = tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .unwrap()
+            .unwrap();
+        match state {
+            "started" => {
+                let turn = result.unwrap();
+                assert_eq!(turn.session_id, session);
+                assert_eq!(turn.turn_id.value(), 7);
+            }
+            "failed" => assert!(result.unwrap_err().contains("input rejected")),
+            _ => assert!(result.unwrap_err().contains("Check the session")),
+        }
+        assert!(peer.from_client.try_recv().is_err());
+    }
+}
+
+#[test]
+fn disconnected_admission_keeps_the_original_draft_and_does_not_resend_on_reconnect() {
+    use crate::agent_bridge::{AgentBridge, TurnEnd, TurnUpdate};
+    use crate::app_event::Op;
+    let runtime = hanafubuki_agent_runtime::ContainedRuntime::start("admission-test").unwrap();
+    let io = runtime.clone();
+    runtime
+        .block_on(async move {
+            let (remote, mut peer, _events) = connected().await;
+            let (tx, events) = std::sync::mpsc::channel();
+            let mut bridge =
+                AgentBridge::with_backend(io, None, None, AppEventSender::new(tx), remote.clone());
+            let session = remote.local_id(3);
+            bridge.session_id = Some(session);
+            let original = crate::UserMessage::from_text("keep this message");
+            bridge.submit(Op::UserInput(original.clone()));
+            let request = peer.receive().await;
+            assert_eq!(request["method"], method::METHOD_INPUT_SUBMIT);
+            drop(peer);
+            bridge.reply(AgentReply::ConnectionLost);
+            let AppEvent::AgentReply(reply) = tokio::task::block_in_place(|| next(&events)) else {
+                panic!("admission reply")
+            };
+            let Some(TurnUpdate::Ended(TurnEnd::NotStarted { error, draft })) = bridge.reply(reply)
+            else {
+                panic!("return draft")
+            };
+            assert_eq!(draft, original);
+            assert!(error.contains(request["params"]["operationId"].as_str().unwrap()));
+            assert!(error.contains("Check the session"));
+            let mut replacement = Peer::connect(&remote).await;
+            bridge.read_inputs(session);
+            let request = replacement.receive().await;
+            assert_eq!(request["method"], method::METHOD_INPUT_LIST);
+            replacement.answer(&request, json!([]));
+            let AppEvent::AgentReply(reply) = tokio::task::block_in_place(|| next(&events)) else {
+                panic!("receipts")
+            };
+            assert!(matches!(
+                bridge.reply(reply),
+                Some(TurnUpdate::ServerInputs(_))
+            ));
+            assert!(replacement.from_client.try_recv().is_err());
+        })
+        .unwrap();
+    runtime.shutdown(Duration::from_secs(5)).unwrap();
+}

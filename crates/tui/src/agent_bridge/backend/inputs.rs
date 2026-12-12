@@ -161,7 +161,7 @@ impl InputBackend for Remote {
     }
 }
 
-fn shell_command(message: &UserMessage) -> Result<String, String> {
+pub(super) fn shell_command(message: &UserMessage) -> Result<String, String> {
     let command = message
         .text
         .strip_prefix('!')
@@ -177,21 +177,53 @@ impl Remote {
     pub(super) async fn admit_message(
         &self,
         session: AgentSessionId,
+        operation: uuid::Uuid,
         message: UserMessage,
         shell: bool,
     ) -> Result<hanafubuki_agent_session_types::AgentTurnAccepted, String> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let receipt = self
+        use hanafubuki_agent_client_types::AgentInputState;
+        let id = operation.to_string();
+        let peer = self.peer_of(session)?;
+        let uncertain = |error: &str| {
+            format!(
+            "Could not confirm input {id} in session {peer}. Check the session before sending again. {error}"
+        )
+        };
+        let receipt = match self
             .submit_input(session, id.clone(), message, shell, false)
-            .await?;
-        hanafubuki_agent_foundation::startup_timings::mark("admission");
+            .await
+        {
+            Ok(row) if row.id == id => row,
+            response => {
+                // The server may already own the request. A read can recover
+                // the result without submitting a second operation.
+                let error = response
+                    .err()
+                    .unwrap_or_else(|| "The server returned a different input ID.".into());
+                self.input_receipts(session)
+                    .await
+                    .map_err(|_| uncertain(&error))?
+                    .into_iter()
+                    .find(|row| row.id == id)
+                    .ok_or_else(|| uncertain(&error))?
+            }
+        };
         let result = match receipt.state {
-            hanafubuki_agent_client_types::AgentInputState::Started { mut turn } => {
+            AgentInputState::Started { mut turn } if turn.session_id.value() == peer => {
+                hanafubuki_agent_foundation::startup_timings::mark("admission");
                 turn.session_id = session;
                 Ok(turn)
             }
-            hanafubuki_agent_client_types::AgentInputState::Failed { message } => Err(message),
-            _ => Err("the server did not confirm turn admission".into()),
+            AgentInputState::Started { .. } => {
+                return Err(uncertain("The receipt named another session."))
+            }
+            AgentInputState::Failed { message } => Err(message),
+            AgentInputState::Cancelled | AgentInputState::Returned => {
+                Err("The input did not start.".into())
+            }
+            AgentInputState::Queued | AgentInputState::Submitting => {
+                return Err(uncertain("Admission is still pending."));
+            }
         };
         let _ = self.release_input(session, id, false).await;
         result

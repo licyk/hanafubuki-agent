@@ -85,28 +85,33 @@ impl AgentBridge {
     }
 
     pub(super) fn start_turn(&mut self, session_id: AgentSessionId, start: Start) {
+        let operation = uuid::Uuid::new_v4();
+        self.admitting = Some(operation);
         self.turn_running = true;
         let sink = self.sink();
         let app_event_tx = self.app_event_tx.clone();
         let backend = self.backend.clone();
         self.io.handle().spawn(async move {
-            let accepted = match start {
-                Start::Message(message) => {
-                    let accepted = backend.submit_turn(session_id, message.clone(), sink).await;
-                    if accepted.is_ok() {
-                        message.remove_pasted_files();
-                    }
-                    accepted
-                }
+            let (draft, shell) = match start {
+                Start::Message(message) => (message, false),
                 Start::ShellCommand(command) => {
-                    backend.shell(session_id, None, command, sink).await
+                    (UserMessage::from_text(format!("!{command}")), true)
                 }
             };
-            let reply = match accepted {
-                Ok(turn) => AgentReply::TurnAccepted(turn),
-                Err(error) => AgentReply::TurnRejected(error),
+            let result = match backend
+                .submit_turn(session_id, operation, draft.clone(), shell, sink)
+                .await
+            {
+                Ok(turn) => {
+                    draft.remove_pasted_files();
+                    Ok(turn)
+                }
+                Err(error) => Err((error, draft)),
             };
-            app_event_tx.send(AppEvent::AgentReply(reply));
+            app_event_tx.send(AppEvent::AgentReply(AgentReply::Admission {
+                operation,
+                result,
+            }));
         });
     }
 }

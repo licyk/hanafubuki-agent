@@ -59,6 +59,7 @@ impl AgentBridge {
             app_event_tx: app_event_tx.for_backend(&backend),
             turn: None,
             turn_running: false,
+            admitting: None,
             page_size: commands::REPLAYED_ITEMS,
             mcp_login: None,
             status: status::StatusCache::default(),
