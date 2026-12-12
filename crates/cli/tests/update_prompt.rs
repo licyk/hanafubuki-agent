@@ -620,6 +620,52 @@ fn exiting_the_interface_prints_a_working_resume_command_after_terminal_restorat
     }
 }
 
+fn session_in_another_directory() -> (Installed, PathBuf) {
+    let installed = Installed::new();
+    let project = installed.root.path().join("project");
+    let other = installed.root.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let created = std::process::Command::new(BINARY)
+        .env(AGENT_HOME_ENV, installed.home())
+        .current_dir(project)
+        .args(["exec", "Remember the directory."])
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{created:?}");
+    (installed, other)
+}
+
+fn check_restored_conversation(mut term: Term) {
+    term.wait_for_screen("the restored conversation", |screen| {
+        screen.contains("Remember the directory.") && screen.contains("Done.")
+    });
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0, "{}", term.contents());
+}
+
+#[test]
+fn a_directory_choice_during_resume_keeps_the_transcript() {
+    let (installed, other) = session_in_another_directory();
+    for key in ["\x1b", "1", "\r"] {
+        let term = installed.launch_at(Path::new(BINARY), &["resume", "--last"], &[], &other);
+        term.wait_for("Resume in which directory?");
+        term.send(key);
+        check_restored_conversation(term);
+    }
+}
+
+#[test]
+fn a_configured_directory_during_resume_skips_the_prompt_and_keeps_the_transcript() {
+    let (installed, other) = session_in_another_directory();
+    let term = installed.launch_at(
+        Path::new(BINARY),
+        &["-c", "tui.resumeCwd=current", "resume", "--last"],
+        &[],
+        &other,
+    );
+    check_restored_conversation(term);
+}
+
 #[test]
 fn exiting_without_an_open_session_does_not_offer_a_stale_resume_command() {
     let installed = Installed::new();

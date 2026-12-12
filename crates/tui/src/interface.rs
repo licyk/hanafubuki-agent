@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use hanafubuki_agent_session_types::{AgentSessionId, AgentSessionListRequest};
 use hanafubuki_agent_settings_types::AgentResumeCwd;
+use ratatui::crossterm::event::{self, Event};
 
 use crate::agent_bridge::{AgentBridge, AgentReply};
 use crate::app::App;
@@ -298,10 +299,6 @@ fn run_terminal(
     });
     let enhanced_keys_supported = tui::enhanced_keys_supported();
     let mut tui = Tui::new(terminal);
-    tui.set_input(
-        InputReader::start(events.sender.clone())
-            .map_err(|error| format!("the terminal's input: {error}"))?,
-    );
     let chat_widget = ChatWidget::new(ChatWidgetInit {
         app_event_tx: events.sender.clone(),
         frame_requester: FrameRequester::new(events.sender.clone()),
@@ -336,12 +333,16 @@ fn run_terminal(
     let config_warnings = app.bridge.config_warnings();
     app.chat_widget
         .add_startup_warnings(warnings, config_warnings);
+    if let Some(session_id) = resumed {
+        ask_resume_cwd(&mut tui, &mut app, session_id);
+    }
+    tui.set_input(
+        InputReader::start(events.sender.clone())
+            .map_err(|error| format!("the terminal's input: {error}"))?,
+    );
     if let Some(prompt) = options.prompt {
         app.chat_widget
             .submit_user_message(UserMessage::from_text(prompt));
-    }
-    if let Some(session_id) = resumed {
-        ask_resume_cwd(&mut tui, &mut app, &events.receiver, session_id);
     }
     if options.resume == Some(TuiResume::Picker) {
         app.open_resume_picker(&mut tui, true);
@@ -392,10 +393,11 @@ fn resumed_session(
 /// is unset and the session worked elsewhere, and moves there when the
 /// person picks the session's own; the prompt's Esc keeps the launch
 /// directory.
+/// Read the terminal before starting the input thread. The app queue
+/// already holds the replayed history and may contain server requests.
 fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io::Write>(
     tui: &mut Tui<B>,
     app: &mut App,
-    events: &Receiver<AppEvent>,
     session_id: AgentSessionId,
 ) {
     if app.bridge.resume_cwd().is_some() {
@@ -417,10 +419,10 @@ fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io
         {
             return;
         }
-        let Ok(event) = events.recv() else {
+        let Ok(event) = event::read() else {
             return;
         };
-        if let AppEvent::Key(key) = event {
+        if let Event::Key(key) = event {
             match prompt.handle_key(key) {
                 Some(Some(CwdChoice::Session)) => {
                     let _ = app.bridge.enter_session_workspace(session_id, true);

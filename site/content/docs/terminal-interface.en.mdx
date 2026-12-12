@@ -786,6 +786,8 @@ A resumed session shows its box and its latest 200 items: messages, the plans th
 
 Reopening also works after a standalone `!command` and after forking a compacted conversation. When connected to an older daemon, the reply text remains readable. The TUI groups findings under a final answer only when the server supplies the message identities. An unrecognized or unreadable display entry gets a placeholder with its position on the page. If an older page fails to load, **Ctrl+Home** retries from its saved cursor.
 
+If another Agent still owns the session, wait for it to release the session and retry `/resume ID`. The server can finish recovery then, even if it skipped the session at startup. Choosing a working directory or pressing Esc at the directory prompt preserves the transcript.
+
 For a server-side activation error, check the server's recovery reason. An older daemon can still reject a valid shell turn or inherited checkpoint. Update the serving binary and restart the daemon when its running work can stop. Display-format errors can be addressed by updating the client; existing session files can stay in place.
 
 With no session to resume, `resume --last` starts with no session, as `hanafubuki-agent` does. `hanafubuki-agent sessions list` shows the session ids; see [Sessions](/docs/sessions).
