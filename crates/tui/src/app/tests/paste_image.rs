@@ -219,6 +219,16 @@ fn an_edited_message_comes_back_with_its_images() {
     assert!(!screen.contains("image(s)"), "{screen}");
     assert_eq!(harness.composer_text(), "[Image #1] first");
 
+    assert!(screen.contains("[Image #1: clipboard-1.png]"), "{screen}");
+    harness.key(KeyCode::Home);
+    harness.key(KeyCode::Up);
+    harness.pump_until_screen_shows("Image preview");
+    harness.key(KeyCode::Delete);
+    assert!(!harness.composer_text().contains("[Image"));
+    harness.key(KeyCode::F(7));
+    assert_eq!(harness.composer_text(), "[Image #1] first");
+    harness.key(KeyCode::Down);
+
     // Sent again from the fork, it carries its image, now the fork's.
     harness.send_after_a_pause();
     harness.pump_until_screen_shows("Again.");

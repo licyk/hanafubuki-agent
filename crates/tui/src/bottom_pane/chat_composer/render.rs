@@ -81,7 +81,12 @@ impl ChatComposer {
                 Layout::vertical([Constraint::Min(3), Constraint::Max(total)]).areas(area);
             (composer, popup, popup)
         };
-        let textarea = composer.inset(Insets::tlbr(1, LIVE_PREFIX_COLS, 1, 1));
+        let mut textarea = composer.inset(Insets::tlbr(1, LIVE_PREFIX_COLS, 1, 1));
+        let rows = self
+            .attachment_height()
+            .min(textarea.height.saturating_sub(1));
+        textarea.y = textarea.y.saturating_add(rows);
+        textarea.height = textarea.height.saturating_sub(rows);
         [composer, textarea, popup, footer]
     }
 
@@ -152,7 +157,7 @@ impl ChatComposer {
 
 impl Renderable for ChatComposer {
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
-        if !self.has_focus {
+        if !self.has_focus || self.attachment_selected() {
             return None;
         }
         let [_, textarea_rect, mut popup_rect, _] = self.layout_areas(area);
@@ -179,8 +184,7 @@ impl Renderable for ChatComposer {
         const COLS_WITH_MARGIN: u16 = LIVE_PREFIX_COLS + 1;
         self.textarea
             .desired_height(width.saturating_sub(COLS_WITH_MARGIN))
-            + 2
-            + self.popup_or_footer_height(width)
+            .saturating_add(2 + self.attachment_height() + self.popup_or_footer_height(width))
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
@@ -226,6 +230,7 @@ impl Renderable for ChatComposer {
         Block::default()
             .style(user_message_style())
             .render(composer_rect, buf);
+        self.paint_attachments(composer_rect, textarea_rect, buf);
         if !textarea_rect.is_empty() {
             let prefix = if self.prefix == super::Prefix::Shell {
                 "!".light_red().bold()

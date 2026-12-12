@@ -9,6 +9,9 @@ use ratatui::{
 
 impl ChatComposer {
     pub(crate) fn handle_textarea_mouse(&mut self, event: MouseEvent) -> bool {
+        if self.attachment_mouse(event) {
+            return true;
+        }
         let area = self.textarea_area.get();
         if let MouseEventKind::Down(MouseButton::Left) = event.kind {
             if !area.contains((event.column, event.row).into()) {

@@ -322,6 +322,13 @@ pub trait AgentBackend:
         turn_id: AgentTurnId,
     ) -> BackendFuture<'_, hanafubuki_agent_client_types::AgentEditFromTurn>;
 
+    /// The server validates the attachment against the active session.
+    fn preview_attachment(
+        &self,
+        session: AgentSessionId,
+        attachment: hanafubuki_agent_session_types::AgentImageAttachmentRef,
+    ) -> BackendFuture<'_, String>;
+
     /// Renames the session.
     fn rename_session(
         &self,

@@ -348,16 +348,7 @@ impl App {
                 self.chat_widget.command_settled(id);
                 self.resume_queued_input();
             }
-            AppEvent::SelectionAction(event) => {
-                let bridge_scope =
-                    std::mem::replace(&mut self.bridge.app_event_tx.from_selection, true);
-                let chat_scope =
-                    std::mem::replace(&mut self.chat_widget.app_event_tx.from_selection, true);
-                let result = self.handle_here(tui, *event);
-                self.chat_widget.app_event_tx.from_selection = chat_scope;
-                self.bridge.app_event_tx.from_selection = bridge_scope;
-                return result;
-            }
+            AppEvent::SelectionAction(event) => return self.handle_selection(tui, *event),
             AppEvent::ReportReply(name, id, reply) => {
                 if self.chat_widget.report_request(name) == Some(id) {
                     match reply {
@@ -404,6 +395,10 @@ impl App {
             }
             AppEvent::ExternalEditor => self.edit_in_external_editor(tui),
             AppEvent::Maintenance(event) => return self.handle_maintenance(tui, event),
+            AppEvent::PreviewAttachment(id, image) => self.bridge.preview_attachment(id, *image),
+            AppEvent::AttachmentPreview(id, preview) => {
+                self.chat_widget.attachment_preview(id, preview)
+            }
             AppEvent::ReadPaste(job) => self.bridge.read_paste(self.image_paste.clone(), job),
             AppEvent::PasteReady(slot, read) => {
                 slot.finish(*read);
@@ -438,6 +433,19 @@ impl App {
         }
         self.sync_trajectory(tui);
         true
+    }
+
+    fn handle_selection<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        event: AppEvent,
+    ) -> bool {
+        let bridge_scope = std::mem::replace(&mut self.bridge.app_event_tx.from_selection, true);
+        let chat_scope = std::mem::replace(&mut self.chat_widget.app_event_tx.from_selection, true);
+        let result = self.handle_here(tui, event);
+        self.chat_widget.app_event_tx.from_selection = chat_scope;
+        self.bridge.app_event_tx.from_selection = bridge_scope;
+        result
     }
 
     fn handle_queued<B: Backend<Error = io::Error> + Write>(

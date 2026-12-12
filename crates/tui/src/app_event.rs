@@ -102,6 +102,11 @@ pub(crate) enum AppEvent {
     ExternalEditor,
     Maintenance(crate::commands::maintenance::Event),
     /// Ctrl+V: attach the clipboard's image to the composer's draft.
+    PreviewAttachment(
+        uuid::Uuid,
+        Box<hanafubuki_agent_session_types::AgentImageAttachmentRef>,
+    ),
+    AttachmentPreview(uuid::Uuid, Option<Box<crate::sidebar_files::ImagePreview>>),
     ReadPaste(crate::clipboard::reading::Job),
     PasteReady(
         crate::clipboard::reading::Slot,

@@ -43,6 +43,12 @@ pub struct MessageImage {
     pub name: String,
 }
 
+impl MessageImage {
+    pub(crate) fn is_attachment(&self) -> bool {
+        matches!(self.source, ImageSource::Attachment(_))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImageSource {
     /// A file of the person's, attached where it is: a pasted path, or a

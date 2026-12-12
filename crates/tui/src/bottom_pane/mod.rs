@@ -260,7 +260,10 @@ impl BottomPane {
                 self.request_redraw();
             }
             event
-        } else if self.composer.cancel_history_search() || self.composer.cancel_paste() {
+        } else if self.composer.cancel_history_search()
+            || self.composer.clear_attachment_focus()
+            || self.composer.cancel_paste()
+        {
             self.request_redraw();
             CancellationEvent::Handled
         } else if self.composer_is_empty() {
@@ -520,7 +523,10 @@ impl BottomPane {
     }
 
     pub(crate) fn no_modal_or_popup_active(&self) -> bool {
-        self.view_stack.is_empty() && !self.composer.popup_active() && !self.shortcut_help_open()
+        self.view_stack.is_empty()
+            && !self.composer.popup_active()
+            && !self.composer.attachment_selected()
+            && !self.shortcut_help_open()
     }
 
     pub(crate) fn push_approval_request(&mut self, request: ApprovalRequest) {

@@ -47,6 +47,7 @@ use ratatui::crossterm::event::KeyModifiers;
 use ratatui::text::Line;
 
 mod agents_navigation;
+mod attachment_rows;
 mod attachments;
 mod completion_target;
 mod dismissed;
@@ -112,6 +113,7 @@ pub(crate) struct ChatComposer {
     pending_pastes: Vec<(String, String)>,
     /// The draft's images, `[Image #N]` each in the text (`attachments`).
     images: Vec<MessageImage>,
+    attachment_rows: attachment_rows::Rows,
     large_paste_counters: HashMap<usize, usize>,
     has_focus: bool,
     pub(crate) composer_stars: bool,
@@ -202,6 +204,7 @@ impl ChatComposer {
             use_shift_enter_hint: enhanced_keys_supported,
             pending_pastes: Vec::new(),
             images: Vec::new(),
+            attachment_rows: Default::default(),
             large_paste_counters: HashMap::new(),
             has_focus: has_input_focus,
             composer_stars: true,
@@ -234,7 +237,10 @@ impl ChatComposer {
 
     /// Returns true if the composer currently contains no user input.
     pub(crate) fn is_empty(&self) -> bool {
-        self.prefix != Prefix::Shell && self.textarea.is_empty() && !self.paste_pending()
+        self.prefix != Prefix::Shell
+            && self.textarea.is_empty()
+            && self.images.is_empty()
+            && !self.paste_pending()
     }
 
     /// Replace the composer content, dropping pending pastes and images, with the cursor
@@ -409,6 +415,9 @@ impl ChatComposer {
             return (InputResult::None, true);
         }
         if key_event.code == KeyCode::Esc && self.cancel_paste() {
+            return (InputResult::None, true);
+        }
+        if self.attachment_key(&key_event) {
             return (InputResult::None, true);
         }
         if self.handle_edit_history_key(key_event) {

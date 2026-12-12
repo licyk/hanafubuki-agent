@@ -13,6 +13,19 @@ use super::ChatWidget;
 use crate::user_message::UserMessage;
 
 impl ChatWidget {
+    pub(crate) fn attachment_preview(
+        &mut self,
+        id: uuid::Uuid,
+        preview: Option<Box<crate::sidebar_files::ImagePreview>>,
+    ) {
+        self.bottom_pane.composer.attachment_preview(id, preview);
+        self.request_redraw();
+    }
+
+    pub(crate) fn take_attachment_placement(&self) -> Option<crate::sidebar_files::ImagePlacement> {
+        self.bottom_pane.composer.take_attachment_placement()
+    }
+
     pub(crate) fn paste_clipboard(&mut self, trigger: crate::clipboard::reading::Trigger) {
         if self.bottom_pane.no_modal_or_popup_active() && self.bottom_pane.composer_takes_images() {
             self.bottom_pane.composer.paste_clipboard(trigger);

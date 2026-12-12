@@ -79,6 +79,7 @@ impl ChatComposer {
     }
 
     pub(super) fn put_draft(&mut self, draft: SavedDraft) {
+        self.attachment_rows = Default::default();
         self.prefix = draft.prefix;
         self.command = draft.command;
         self.textarea = draft.textarea;

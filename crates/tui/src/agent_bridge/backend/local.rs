@@ -225,6 +225,18 @@ impl AgentBackend for Local {
         Box::pin(async move { edited })
     }
 
+    fn preview_attachment(
+        &self,
+        session: AgentSessionId,
+        attachment: hanafubuki_agent_session_types::AgentImageAttachmentRef,
+    ) -> BackendFuture<'_, String> {
+        Box::pin(async move {
+            self.agent
+                .read_image_preview(session, attachment)
+                .map(|v| v.data_url)
+        })
+    }
+
     fn rename_session(
         &self,
         request: hanafubuki_agent::AgentSessionTitleRenameRequest,

@@ -564,3 +564,76 @@ fn cancelled_or_replaced_targets_do_not_reappear_when_a_worker_finishes() {
         }
     }
 }
+
+fn server_image(name: &str) -> MessageImage {
+    use hanafubuki_agent_session_types::{
+        AgentAttachmentId, AgentImageAttachmentRef, AgentImageDetail, AgentSessionId,
+    };
+    MessageImage {
+        name: name.to_owned(),
+        source: ImageSource::Attachment(AgentImageAttachmentRef {
+            attachment_id: AgentAttachmentId::from_sha256("a".repeat(64)),
+            source_session_id: AgentSessionId::new(1),
+            mime_type: "image/png".into(),
+            byte_length: 256,
+            width: 20,
+            height: 10,
+            display_name: name.to_owned(),
+            detail: AgentImageDetail::Auto,
+            tool_output_index: None,
+        }),
+    }
+}
+
+#[test]
+fn unnamed_server_images_need_no_dummy_text_even_after_an_external_edit() {
+    let (mut c, _events) = new_composer();
+    c.set_message(UserMessage {
+        images: vec![server_image("draft.png")],
+        ..Default::default()
+    });
+    assert!(!c.is_empty());
+    assert!(c.current_text_with_pending().is_empty());
+    c.apply_external_edit("\n".into());
+    c.handle_key_event(key(KeyCode::Up));
+    assert!(c.attachment_selected());
+    c.handle_key_event(key(KeyCode::Esc));
+    assert!(!c.attachment_selected());
+    let message = submit(&mut c);
+    assert!(message.text.is_empty());
+    assert_eq!(names(&message.images), ["draft.png"]);
+}
+
+#[test]
+fn selected_server_rows_renumber_both_sources_and_mouse_deletion_is_undoable() {
+    use crate::render::renderable::Renderable;
+    use ratatui::{
+        buffer::Buffer,
+        crossterm::event::{MouseButton, MouseEvent, MouseEventKind},
+        layout::Rect,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (mut c, _events) = new_composer();
+    c.set_message(UserMessage {
+        images: vec![server_image("first"), server_image("second")],
+        ..Default::default()
+    });
+    c.attach_image(pasted(directory.path(), "local.png"));
+    assert_eq!(c.current_text_with_pending(), "[Image #3]");
+    let area = Rect::new(4, 3, 46, c.desired_height(46));
+    c.render(area, &mut Buffer::empty(area));
+    assert!(c.handle_textarea_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        row: area.y + 1,
+        column: area.x + 3,
+        modifiers: KeyModifiers::NONE
+    }));
+    c.handle_key_event(key(KeyCode::Delete));
+    assert_eq!(names(&c.images), ["second", "local.png"]);
+    assert_eq!(c.current_text_with_pending(), "[Image #2]");
+    c.handle_key_event(key(KeyCode::Backspace));
+    assert_eq!(c.current_text_with_pending(), "[Image #1]");
+    c.handle_key_event(key(KeyCode::F(7)));
+    assert_eq!(c.current_text_with_pending(), "[Image #2]");
+    assert_eq!(names(&c.images), ["second", "local.png"]);
+}

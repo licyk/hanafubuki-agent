@@ -5,6 +5,41 @@ use crate::app_event::AppEvent;
 use crate::clipboard::reading::{Job, Reader};
 
 impl AgentBridge {
+    pub(crate) fn preview_attachment(
+        &self,
+        id: uuid::Uuid,
+        attachment: hanafubuki_agent_session_types::AgentImageAttachmentRef,
+    ) {
+        let backend = self.backend.clone();
+        let sender = self.app_event_tx.unqueued();
+        let session = self.session_id();
+        self.io.handle().spawn(async move {
+            let preview = async {
+                let url = backend
+                    .preview_attachment(session?, attachment)
+                    .await
+                    .ok()?;
+                tokio::task::spawn_blocking(move || {
+                    use crate::sidebar_files::{DocumentContent, ImagePreview};
+                    use base64::{engine::general_purpose::STANDARD, Engine};
+                    let bytes = STANDARD
+                        .decode(url.strip_prefix("data:image/png;base64,")?)
+                        .ok()?;
+                    match DocumentContent::decode(bytes, std::path::Path::new("attachment")).ok()? {
+                        DocumentContent::Image { pixels, .. } => {
+                            Some(Box::new(ImagePreview::new(pixels)))
+                        }
+                        _ => None,
+                    }
+                })
+                .await
+                .ok()?
+            }
+            .await;
+            sender.send(AppEvent::AttachmentPreview(id, preview));
+        });
+    }
+
     /// Clipboard and pasted paths always belong to the TUI's machine.
     pub(crate) fn read_paste(&self, reader: Reader, job: Job) {
         if job.slot.result().is_some() {

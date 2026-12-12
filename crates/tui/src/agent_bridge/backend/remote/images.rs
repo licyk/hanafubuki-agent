@@ -5,6 +5,13 @@ use tokio::io::AsyncReadExt;
 
 use crate::user_message::{ImageSource, MessageImage};
 
+pub(super) fn wire_attachment(
+    reference: &hanafubuki_agent_session_types::AgentImageAttachmentRef,
+) -> Result<hanafubuki_agent_app_server_protocol::images::ImageAttachment, String> {
+    serde_json::from_value(serde_json::to_value(reference).map_err(|err| err.to_string())?)
+        .map_err(|err| err.to_string())
+}
+
 impl super::Remote {
     pub(in crate::agent_bridge::backend) async fn images(
         &self,
@@ -32,10 +39,7 @@ impl super::Remote {
                 }
                 ImageSource::Attachment(reference) => {
                     inputs.push(ImageInput::Attachment {
-                        attachment: serde_json::from_value(
-                            serde_json::to_value(reference).map_err(|err| err.to_string())?,
-                        )
-                        .map_err(|err| err.to_string())?,
+                        attachment: wire_attachment(reference)?,
                     });
                     continue;
                 }

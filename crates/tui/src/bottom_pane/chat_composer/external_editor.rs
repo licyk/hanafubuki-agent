@@ -91,6 +91,13 @@ impl ChatComposer {
                     .map(|number| Held::Image(number, placeholder))
             })
             .collect();
+        let named: Vec<_> = held
+            .iter()
+            .filter_map(|v| match v {
+                Held::Image(number, _) => Some(*number),
+                _ => None,
+            })
+            .collect();
         // Each found where it first appears, apart from the others.
         let mut found: Vec<(Range<usize>, Held)> = mentions
             .into_iter()
@@ -118,9 +125,13 @@ impl ChatComposer {
         // The images kept, numbered again in their order.
         let kept: Vec<usize> = (1..=images.len())
             .filter(|number| {
-                found
-                    .iter()
-                    .any(|(_, held)| matches!(held, Held::Image(kept, _) if kept == number))
+                (images[*number - 1]
+                    .as_ref()
+                    .is_some_and(MessageImage::is_attachment)
+                    && !named.contains(number))
+                    || found
+                        .iter()
+                        .any(|(_, held)| matches!(held, Held::Image(kept, _) if kept == number))
             })
             .collect();
         for (index, image) in images.iter_mut().enumerate() {
@@ -152,6 +163,7 @@ impl ChatComposer {
         // Trimmed after the last placeholder: a paste may end in blanks.
         self.textarea.insert_str(text[copied..].trim_end());
         self.images = images.into_iter().flatten().collect();
+        self.attachment_rows = Default::default();
         self.textarea.set_cursor(self.textarea.text().len());
         self.sync_popups();
     }

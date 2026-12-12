@@ -159,6 +159,8 @@ impl App {
             | AppEvent::Command(_)
             | AppEvent::StartFileSearch(_)
             | AppEvent::FileSearchResult { .. }
+            | AppEvent::PreviewAttachment(..)
+            | AppEvent::AttachmentPreview(..)
             | AppEvent::ReadPaste(_)
             | AppEvent::PasteReady(..)
             | AppEvent::ReadRecentMessages

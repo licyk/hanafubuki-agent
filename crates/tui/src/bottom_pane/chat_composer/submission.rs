@@ -88,6 +88,7 @@ impl ChatComposer {
             }
         }
         message.images = std::mem::take(&mut self.images);
+        self.attachment_rows = Default::default();
         self.command = None;
         self.edits = Default::default();
         self.prefix = Prefix::Normal;

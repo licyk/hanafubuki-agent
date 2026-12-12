@@ -8,8 +8,7 @@
 //! file. Deleting a placeholder drops its image, and a clipboard image's
 //! copy with it, and renumbers the rest. A message sent, recalled or put
 //! back brings its images; one whose clipboard copy is gone comes back
-//! without it (`UserMessage::available`). Codex's remote image rows are not
-//! ported.
+//! without it (`UserMessage::available`). Session attachments also have selectable rows.
 
 use hanafubuki_agent_session_types::MAXIMUM_USER_IMAGES_PER_MESSAGE;
 use ratatui::crossterm::event::{KeyEvent, KeyEventKind};
@@ -70,6 +69,7 @@ impl ChatComposer {
     /// Drops the images whose placeholders were deleted, each a removed
     /// element's text, and renumbers the rest.
     pub(super) fn drop_deleted_images(&mut self, removed: &[String]) {
+        self.attachment_rows = Default::default();
         let mut kept = Vec::with_capacity(self.images.len());
         for (index, image) in std::mem::take(&mut self.images).into_iter().enumerate() {
             if !removed.contains(&image_label(index + 1)) {
@@ -134,6 +134,7 @@ impl ChatComposer {
     /// Puts `message` before the draft, on lines of its own; its images
     /// come first, the draft's renumbered after them.
     pub(super) fn prepend_message(&mut self, message: UserMessage) {
+        self.attachment_rows = Default::default();
         let mut message = message.available();
         if !self.is_empty() {
             self.make_literal();
@@ -179,13 +180,15 @@ impl ChatComposer {
         // An image its text does not name (sent by another host) still
         // shows.
         let named = label_ranges(&text, count);
-        for number in (1..=count).filter(|number| !named.iter().any(|(_, n)| n == number)) {
+        for number in (1..=count).filter(|number| {
+            !message.images[*number - 1].is_attachment() && !named.iter().any(|(_, n)| n == number)
+        }) {
             if !text.is_empty() {
                 text.push(' ');
             }
             text.push_str(&image_label(number));
         }
-        if !self.textarea.is_empty() {
+        if !self.textarea.is_empty() && !text.is_empty() {
             text.push('\n');
         }
         self.textarea.insert_str_at(0, &text);

@@ -297,6 +297,19 @@ impl AgentBackend for Remote {
         })
     }
 
+    fn preview_attachment(
+        &self,
+        session: AgentSessionId,
+        attachment: hanafubuki_agent_session_types::AgentImageAttachmentRef,
+    ) -> BackendFuture<'_, String> {
+        let peer = self.peer_of(session);
+        Box::pin(async move {
+            self.service
+                .preview_image(peer?, images::wire_attachment(&attachment)?)
+                .await
+        })
+    }
+
     fn rename_session(
         &self,
         request: hanafubuki_agent_session_types::AgentSessionTitleRenameRequest,

@@ -224,7 +224,7 @@ impl App {
                 center_toggle = rect;
                 "☰".dim().render(rect, buf);
             }
-            frame.sidebar_image = sidebar_image;
+            frame.sidebar_image = chat_widget.take_attachment_placement().or(sidebar_image);
             let cursor = if sidebar.owns_input() {
                 sidebar.document_cursor().map(|pos| (pos.x, pos.y))
             } else {
