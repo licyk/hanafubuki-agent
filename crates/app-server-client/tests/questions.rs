@@ -154,6 +154,30 @@ async fn a_question_is_answered_once_and_never_twice() {
 }
 
 #[tokio::test]
+async fn stopping_the_connection_releases_the_pending_answerer() {
+    let (address, script) = support::start_peer().await;
+    let (answerer, mut release, asked) = manual();
+    let client = RemoteAgentService::new(
+        config(address),
+        Arc::new(Rejecting),
+        answerer,
+        CancellationToken::default(),
+    );
+    client.connect().await.unwrap();
+    script.ask("question-1", 1, questions()).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while asked.lock().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        client.stop();
+        release.closed().await;
+    })
+    .await
+    .expect("a stopped client must not leave its answerer waiting");
+    assert!(script.params_of("question/answer").is_none());
+}
+
+#[tokio::test]
 async fn the_questions_capability_follows_who_answers() {
     // `rejecting` composes `DismissAll`, which has nobody behind it: the
     // client says it does not answer, so the peer cancels rather than

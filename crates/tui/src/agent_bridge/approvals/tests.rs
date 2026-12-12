@@ -77,7 +77,7 @@ async fn the_persons_choice_is_what_the_peer_is_answered() {
     assert!(approvals.is_waiting(shown));
 
     // The person allows it once, and that is the answer.
-    assert!(approvals.decide(shown, ApprovalDecision::AllowOnce));
+    assert!(approvals.send(shown, ApprovalDecision::AllowOnce));
     assert_eq!(
         deciding.await.expect("the decision was driven"),
         ApprovalDecision::AllowOnce,
@@ -208,12 +208,24 @@ async fn approvals_with_identical_server_ids_reach_only_their_own_connection() {
         .is_some());
         (request.request_id.value(), answer)
     };
+    let (withdrawn, pending) = send(&first);
+    drop(pending);
+    assert!(!approvals.is_waiting(withdrawn));
     let (one, first_answer) = send(&first);
+    assert_ne!(one, withdrawn);
+    assert!(matches!(
+        approvals.answer(
+            withdrawn,
+            hanafubuki_agent_approval::ApprovalUserDecision::AllowOnce
+        ),
+        Some(Some(crate::agent_bridge::TurnUpdate::Notice(_)))
+    ));
+    assert!(approvals.is_waiting(one));
     let (two, second_answer) = send(&second);
     assert_ne!(one, two);
-    approvals.decide(two, ApprovalDecision::Deny);
+    approvals.send(two, ApprovalDecision::Deny);
     assert!(approvals.is_waiting(one));
-    approvals.decide(one, ApprovalDecision::AllowOnce);
+    approvals.send(one, ApprovalDecision::AllowOnce);
     assert_eq!(first_answer.await, ApprovalDecision::AllowOnce);
     assert_eq!(second_answer.await, ApprovalDecision::Deny);
 }
@@ -231,7 +243,23 @@ async fn a_peer_receives_every_answer_to_a_multi_question_request() {
             {"id":"two","header":"two","question":"Second?","options":[],"isOther":true}
         ]),
     };
-    let answer = questions.ask(&AppEventSender::new(tx), &request);
+    let events = AppEventSender::new(tx);
+    let old = questions.ask(&events, &request);
+    let AppEvent::AgentReply(crate::agent_bridge::AgentReply::PeerQuestion {
+        request: first, ..
+    }) = rx.try_recv().unwrap()
+    else {
+        panic!("missing first question")
+    };
+    let old_id = first.request_id.value();
+    drop(old);
+    let answer = questions.ask(&events, &request);
+    assert!(!questions.is_waiting(old_id));
+    assert!(questions.issued(old_id));
+    assert!(matches!(
+        questions.answer(old_id, Vec::new()),
+        Some(crate::agent_bridge::TurnUpdate::Notice(_))
+    ));
     let AppEvent::AgentReply(crate::agent_bridge::AgentReply::PeerQuestion {
         request,
         session_id,

@@ -551,11 +551,8 @@ impl AgentBridge {
                 request_id,
                 answers,
             } => {
-                if self.peer_questions.is_waiting(request_id.value()) {
-                    return self
-                        .peer_questions
-                        .answer(request_id.value(), answers)
-                        .flatten();
+                if self.peer_questions.issued(request_id.value()) {
+                    return self.peer_questions.answer(request_id.value(), answers);
                 }
                 let answers = match self.resolve_child_question(request_id, answers) {
                     Ok(answered) => return answered,
@@ -590,11 +587,21 @@ impl AgentBridge {
             AgentReply::PeerApproval {
                 session_id,
                 request,
-            } => approvals::show(self.session_id, self.backend.label(), session_id, *request),
+            } => {
+                if !self.peer_approvals.is_waiting(request.request_id.value()) {
+                    return None;
+                }
+                approvals::show(self.session_id, self.backend.label(), session_id, *request)
+            }
             AgentReply::PeerQuestion {
                 session_id,
                 request,
-            } => approvals::show_question(self.session_id, session_id, *request),
+            } => {
+                if !self.peer_questions.is_waiting(request.request_id.value()) {
+                    return None;
+                }
+                approvals::show_question(self.session_id, session_id, *request)
+            }
             AgentReply::Admission { operation, result } => self.admission(operation, result),
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
             AgentReply::Input(reply) => self.input_reply(reply),

@@ -17,43 +17,70 @@ use tokio::sync::oneshot;
 
 use crate::app_event::{AppEvent, AppEventSender};
 
-/// An approval the peer asked for, waiting for the person.
-struct Waiting {
-    sender: oneshot::Sender<ApprovalDecision>,
+/// A server can ask again under the same id after reconnecting. Only the
+/// waiting future knows its wire destination. Never transfer a displayed
+/// choice to another future, even for the same session and request.
+pub(crate) struct Replies<T> {
+    waiting: Mutex<BTreeMap<u64, oneshot::Sender<T>>>,
+    next: std::sync::atomic::AtomicU64,
 }
 
-/// The peer's approvals, by the id the interface shows them under.
-#[derive(Default)]
-pub(crate) struct PeerApprovals {
-    waiting: Mutex<BTreeMap<u64, Waiting>>,
-    /// The peer's own request id for each id shown here, so an answer names
-    /// the request the peer waits on. The two numberings are kept apart
-    /// rather than converted: the peer's ids are strings it chose.
-    peers: Mutex<BTreeMap<u64, (hanafubuki_agent_session_types::AgentSessionId, String)>>,
-    next: Mutex<u64>,
-}
-
-impl PeerApprovals {
-    /// The id this interface shows the peer's `request_id` under.
-    pub(crate) fn local_request_id(
-        &self,
-        session_id: hanafubuki_agent_session_types::AgentSessionId,
-        request_id: &str,
-    ) -> u64 {
-        let mut peers = self.peers.lock();
-        if let Some((shown, _)) = peers
-            .iter()
-            .find(|(_, (owner, peer))| *owner == session_id && peer == request_id)
-        {
-            return *shown;
+impl<T> Default for Replies<T> {
+    fn default() -> Self {
+        Self {
+            waiting: Mutex::default(),
+            next: std::sync::atomic::AtomicU64::new(super::backend::remote::REMOTE_ID_BASE),
         }
-        let mut next = self.next.lock();
-        *next += 1;
-        let shown = super::backend::remote::REMOTE_ID_BASE + *next;
-        peers.insert(shown, (session_id, request_id.to_string()));
-        shown
+    }
+}
+
+struct Pending<'a, T>(&'a Replies<T>, u64);
+
+impl<T> Drop for Pending<'_, T> {
+    fn drop(&mut self) {
+        self.0.waiting.lock().remove(&self.1);
+    }
+}
+
+impl<T> Replies<T> {
+    fn open(
+        &self,
+    ) -> (
+        u64,
+        impl std::future::Future<Output = Result<T, oneshot::error::RecvError>> + '_,
+    ) {
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let (tx, rx) = oneshot::channel();
+        self.waiting.lock().insert(id, tx);
+        let pending = Pending(self, id);
+        (id, async move {
+            let _pending = pending;
+            rx.await
+        })
     }
 
+    pub(super) fn is_waiting(&self, shown: u64) -> bool {
+        self.waiting.lock().contains_key(&shown)
+    }
+
+    /// An input already queued when a peer disconnected must not fall
+    /// through to the active session's ordinary answer path.
+    pub(super) fn issued(&self, shown: u64) -> bool {
+        shown > super::backend::remote::REMOTE_ID_BASE
+            && shown <= self.next.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn send(&self, shown: u64, answer: T) -> bool {
+        self.waiting
+            .lock()
+            .remove(&shown)
+            .is_some_and(|tx| tx.send(answer).is_ok())
+    }
+}
+
+pub(crate) type PeerApprovals = Replies<ApprovalDecision>;
+
+impl PeerApprovals {
     /// Hands `request` to the person at `events` and waits for the choice.
     ///
     /// A request that cannot be shown is refused rather than granted: a
@@ -77,13 +104,11 @@ impl PeerApprovals {
         ) else {
             return Box::pin(async { ApprovalDecision::Deny });
         };
-        let shown = self.local_request_id(session_id, &request.request_id);
+        let (shown, decision) = self.open();
         let session_id = request
             .display_session_id
             .and_then(|id| events.peer_session(id))
             .unwrap_or(session_id);
-        let (sender, decision) = oneshot::channel();
-        self.waiting.lock().insert(shown, Waiting { sender });
         events.send(AppEvent::AgentReply(
             crate::agent_bridge::AgentReply::PeerApproval {
                 session_id,
@@ -112,31 +137,15 @@ impl PeerApprovals {
         shown: u64,
         decision: hanafubuki_agent_approval::ApprovalUserDecision,
     ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
-        if !self.is_waiting(shown) {
+        if !self.issued(shown) {
             return None;
         }
-        if self.decide(shown, peer_decision(decision)) {
+        if self.send(shown, peer_decision(decision)) {
             return Some(None);
         }
         Some(Some(crate::agent_bridge::TurnUpdate::Notice(
             "the peer is no longer waiting for that approval".to_string(),
         )))
-    }
-
-    /// Whether the approval shown as `shown` is the peer's and still waits.
-    pub(crate) fn is_waiting(&self, shown: u64) -> bool {
-        self.waiting.lock().contains_key(&shown)
-    }
-
-    /// Gives the person's `decision` to the approval shown as `shown`.
-    /// `false` when nothing of that id waits, so a repeated answer changes
-    /// nothing.
-    pub(crate) fn decide(&self, shown: u64, decision: ApprovalDecision) -> bool {
-        self.peers.lock().remove(&shown);
-        match self.waiting.lock().remove(&shown) {
-            Some(waiting) => waiting.sender.send(decision).is_ok(),
-            None => false,
-        }
     }
 }
 /// The decider a peer's connection is given: every approval it asks for is
@@ -202,42 +211,9 @@ pub(crate) fn show(
 /// and waits. Declaring that this client answers questions is safe only
 /// because there is somebody to ask — a question nobody answers cancels the
 /// whole turn on the peer, which is worse than not being asked at all.
-#[derive(Default)]
-pub(crate) struct PeerQuestions {
-    waiting: Mutex<
-        BTreeMap<u64, oneshot::Sender<Vec<hanafubuki_agent_session_types::AgentUserInputAnswer>>>,
-    >,
-    /// The peer's own request id for each question shown here.
-    peers: Mutex<BTreeMap<u64, (hanafubuki_agent_session_types::AgentSessionId, String)>>,
-    next: Mutex<u64>,
-}
+pub(crate) type PeerQuestions = Replies<Vec<hanafubuki_agent_session_types::AgentUserInputAnswer>>;
 
 impl PeerQuestions {
-    /// The id this interface shows the peer's `request_id` under.
-    fn local_request_id(
-        &self,
-        session_id: hanafubuki_agent_session_types::AgentSessionId,
-        request_id: &str,
-    ) -> u64 {
-        let mut peers = self.peers.lock();
-        if let Some((shown, _)) = peers
-            .iter()
-            .find(|(_, (owner, peer))| *owner == session_id && peer == request_id)
-        {
-            return *shown;
-        }
-        let mut next = self.next.lock();
-        *next += 1;
-        let shown = super::backend::remote::REMOTE_ID_BASE + *next;
-        peers.insert(shown, (session_id, request_id.to_string()));
-        shown
-    }
-
-    /// Whether the question shown as `shown` is the peer's and still waits.
-    pub(crate) fn is_waiting(&self, shown: u64) -> bool {
-        self.waiting.lock().contains_key(&shown)
-    }
-
     /// Hands `request` to the person at `events` and waits for the answers.
     ///
     /// The questions travel as the peer wrote them: the overlay reads the
@@ -268,13 +244,11 @@ impl PeerQuestions {
                 hanafubuki_agent_app_server_client::QuestionOutcome::Cancelled
             });
         };
-        let shown = self.local_request_id(session_id, &request.request_id);
+        let (shown, answers) = self.open();
         let session_id = request
             .display_session_id
             .and_then(|id| events.peer_session(id))
             .unwrap_or(session_id);
-        let (sender, answers) = oneshot::channel();
-        self.waiting.lock().insert(shown, sender);
         events.send(AppEvent::AgentReply(
             crate::agent_bridge::AgentReply::PeerQuestion {
                 session_id,
@@ -297,9 +271,6 @@ impl PeerQuestions {
         })
     }
 
-    /// The person's `answers` for the question shown as `shown`, when it is
-    /// a peer's: `None` hands the answer to the local path.
-    ///
     /// The overlay answers every question of the request it showed; the
     /// peer's slot takes them, and what comes back is whether the peer was
     /// still waiting.
@@ -307,15 +278,13 @@ impl PeerQuestions {
         &self,
         shown: u64,
         answers: Vec<hanafubuki_agent_session_types::AgentUserInputAnswer>,
-    ) -> Option<Option<crate::agent_bridge::TurnUpdate>> {
-        self.peers.lock().remove(&shown);
-        let waiting = self.waiting.lock().remove(&shown)?;
-        if waiting.send(answers).is_ok() {
-            Some(None)
+    ) -> Option<crate::agent_bridge::TurnUpdate> {
+        if self.send(shown, answers) {
+            None
         } else {
-            Some(Some(crate::agent_bridge::TurnUpdate::Notice(
+            Some(crate::agent_bridge::TurnUpdate::Notice(
                 "the peer is no longer waiting for that question".to_string(),
-            )))
+            ))
         }
     }
 }

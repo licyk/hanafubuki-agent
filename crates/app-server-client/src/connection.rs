@@ -11,6 +11,7 @@ use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
+use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::config::RemoteConfig;
@@ -466,11 +467,15 @@ async fn read_loop(
     cancellation: hanafubuki_agent_foundation::cancellation::CancellationToken,
 ) {
     let mut decoder = FrameDecoder::default();
+    // Each pending answer belongs to this connection. Dropping the reader
+    // also withdraws the outstanding requests from interactive clients.
+    let mut replies = JoinSet::new();
     // The token is the foundation's blocking primitive: it is polled on the
     // connection's own tick rather than awaited.
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     loop {
         tokio::select! {
+            _ = replies.join_next(), if !replies.is_empty() => {}
             _ = tick.tick() => {
                 if !cancellation.is_cancelled() {
                     continue;
@@ -503,7 +508,7 @@ async fn read_loop(
                     let Ok(incoming) = serde_json::from_str::<protocol::IncomingFrame>(&text) else {
                         continue;
                     };
-                    handle_frame(&incoming, &shared, &writer, &decider, &answerer);
+                    handle_frame(&incoming, &shared, &writer, &decider, &answerer, &mut replies);
                 }
             }
         }
@@ -516,6 +521,7 @@ fn handle_frame(
     writer: &Writer,
     decider: &Arc<dyn ApprovalDecider>,
     answerer: &Arc<dyn QuestionAnswerer>,
+    replies: &mut JoinSet<()>,
 ) {
     if frame.is_response() {
         let Some(id) = frame.id.as_ref().and_then(Value::as_u64) else {
@@ -533,7 +539,7 @@ fn handle_frame(
         return;
     }
     if frame.is_request() {
-        answer_request(frame, shared, writer, decider, answerer);
+        answer_request(frame, shared, writer, decider, answerer, replies);
         return;
     }
     if let Some(event) = crate::event::notification_event(frame) {
@@ -561,6 +567,7 @@ fn answer_request(
     writer: &Writer,
     decider: &Arc<dyn ApprovalDecider>,
     answerer: &Arc<dyn QuestionAnswerer>,
+    replies: &mut JoinSet<()>,
 ) {
     let Some(id) = frame.id.as_ref() else {
         return;
@@ -596,7 +603,7 @@ fn answer_request(
             // waits for the answer either way.
             let writer = writer.clone();
             let decider = decider.clone();
-            drop(tokio::spawn(async move {
+            replies.spawn(async move {
                 let decision = decider.decide(&request).await;
                 let answer = protocol::ApprovalAnswer {
                     session_id: asked.session_id,
@@ -611,9 +618,11 @@ fn answer_request(
                         params,
                     ));
                 }
-            }));
+            });
         }
-        protocol::method::METHOD_QUESTION_ASK => answer_question(frame, shared, writer, answerer),
+        protocol::method::METHOD_QUESTION_ASK => {
+            answer_question(frame, shared, writer, answerer, replies)
+        }
         other => {
             let _ = writer.send(error_frame(id, protocol::RpcError::method_not_found(other)));
         }
@@ -641,6 +650,7 @@ fn answer_question(
     shared: &Arc<Shared>,
     writer: &Writer,
     answerer: &Arc<dyn QuestionAnswerer>,
+    replies: &mut JoinSet<()>,
 ) {
     let parsed = frame
         .params
@@ -659,7 +669,7 @@ fn answer_question(
     let shared = shared.clone();
     let writer = writer.clone();
     let answerer = answerer.clone();
-    drop(tokio::spawn(async move {
+    replies.spawn(async move {
         let outcome = answerer.answer(&request).await;
         // The server may have given up on the question while it was pending;
         // a late answer must not be sent.
@@ -681,5 +691,5 @@ fn answer_question(
             protocol::method::METHOD_QUESTION_ANSWER,
             params,
         ));
-    }));
+    });
 }
