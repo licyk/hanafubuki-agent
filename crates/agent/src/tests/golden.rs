@@ -323,11 +323,7 @@ async fn reopen_and_continue(corpus: &str, transcript: &str, recorded_prompt: &s
         &transcript_digest(&serde_json::to_value(&opened.transcript).unwrap()),
     );
 
-    let outcome = service
-        .start_turn(session_id, "Continue.".to_string().into())
-        .await
-        .unwrap();
-    assert_eq!(outcome.final_answer, "Continued.");
+    super::trajectory::continue_recorded(&service, session_id, &opened.transcript).await;
     let page = service
         .read_transcript_page(AgentTranscriptPageRequest {
             session_id,
@@ -396,11 +392,7 @@ async fn recorded_lineage_history_reopens_and_continues() {
         "recorded_lineage_history_transcript",
         &transcript_digest(&serde_json::to_value(&opened.transcript).unwrap()),
     );
-    let outcome = service
-        .start_turn(child.session_id, "Continue.".to_string().into())
-        .await
-        .unwrap();
-    assert_eq!(outcome.final_answer, "Continued.");
+    super::trajectory::continue_recorded(&service, child.session_id, &opened.transcript).await;
     let request = String::from_utf8(server.requests()[0].body.clone()).unwrap();
     assert!(request.contains("Parent question.") && request.contains("Child question."));
 
@@ -492,11 +484,7 @@ async fn recorded_goal_history_reopens_and_continues() {
         "recorded_goal_history_transcript",
         &transcript_digest(&serde_json::to_value(&opened.transcript).unwrap()),
     );
-    let outcome = service
-        .start_turn(session_id, "Continue.".to_string().into())
-        .await
-        .unwrap();
-    assert_eq!(outcome.final_answer, "Continued.");
+    super::trajectory::continue_recorded(&service, session_id, &opened.transcript).await;
     assert_eq!(server.requests().len(), 1);
     let request = String::from_utf8(server.requests()[0].body.clone()).unwrap();
     assert!(request.contains("Continue working toward the active session goal."));

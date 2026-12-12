@@ -380,3 +380,57 @@ async fn only_the_selected_rows_authorized_image_can_be_previewed() {
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+pub(super) async fn continue_recorded(
+    service: &AgentApplicationService,
+    session_id: AgentSessionId,
+    original: &crate::AgentTranscriptPage,
+) {
+    use crate::trajectory::{DetailSection, TrajectoryDetailRequest, TrajectoryPageRequest};
+    let query = TrajectoryPageRequest::latest(session_id, 100);
+    let before = service.trajectory_page(query.clone()).await.unwrap();
+    assert!(before.older_cursor.is_none());
+    let actual = before
+        .rows
+        .iter()
+        .filter_map(|r| r.item_id.map(|id| (r.key.source, id)))
+        .collect::<Vec<_>>();
+    let expected = original
+        .items
+        .iter()
+        .rev()
+        .map(|i| (i.source_session_id, i.item_id))
+        .collect::<Vec<_>>();
+    assert_eq!(actual, expected);
+    let outcome = service
+        .start_turn(session_id, "Continue.".to_string().into())
+        .await
+        .unwrap();
+    assert_eq!(outcome.final_answer, "Continued.");
+    let after = service.trajectory_page(query.clone()).await.unwrap();
+    let latest = after
+        .rows
+        .iter()
+        .rev()
+        .find_map(|r| r.request.as_deref())
+        .unwrap();
+    assert!(latest.composition.is_some() && latest.elapsed_ms.is_some());
+    let mut page = query;
+    page.history.through_revision = Some(before.through_revision);
+    page.end_ordinal = before.end_ordinal;
+    for old in before.rows.iter().filter(|row| row.item_id.is_some()) {
+        let detail = service
+            .trajectory_detail(TrajectoryDetailRequest {
+                page: page.clone(),
+                key: old.key,
+                section: DetailSection::Overview,
+                offset: 0,
+            })
+            .await
+            .unwrap();
+        assert_eq!(detail.key, old.key);
+        assert!(after
+            .rows
+            .iter()
+            .any(|r| r.key == old.key && r.item_id == old.item_id));
+    }
+}
