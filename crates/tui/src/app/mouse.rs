@@ -58,7 +58,7 @@ impl App {
         let Some(text) = self.chat_widget.selected_text(point) else {
             return false;
         };
-        let copied = self.clipboard.copy(text);
+        let copied = self.clipboard.copy(&text);
         let message = match copied {
             Ok(status) => status.message(text.chars().count()),
             Err(ref error) => format!("Copy failed: {error}"),
@@ -161,7 +161,7 @@ impl App {
         {
             if mouse.kind == MouseEventKind::Up(MouseButton::Left) && self.mouse_settings().copy {
                 if let Some(text) = self.chat_widget.selected_text(None) {
-                    let _ = self.clipboard.copy(text);
+                    let _ = self.clipboard.copy(&text);
                 }
             }
             return;

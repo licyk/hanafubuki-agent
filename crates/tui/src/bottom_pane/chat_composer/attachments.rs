@@ -47,6 +47,9 @@ impl ChatComposer {
                  first."
             ));
         }
+        if self.prefix == super::Prefix::Inline {
+            return Err("Question answers accept text only.".into());
+        }
         if self.prefix == super::Prefix::Shell {
             return Err("A `!` command takes no images.".to_string());
         }

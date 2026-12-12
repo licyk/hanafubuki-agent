@@ -104,7 +104,7 @@ impl ChatComposer {
         if self.prefix != super::Prefix::Normal {
             self.command = None;
         }
-        if self.prefix == super::Prefix::Shell
+        if matches!(self.prefix, super::Prefix::Shell | super::Prefix::Inline)
             || self.history_search_active()
             || self
                 .history

@@ -8,6 +8,7 @@ pub(super) enum Prefix {
     Normal,
     Shell,
     LiteralSlash,
+    Inline,
 }
 
 impl ChatComposer {
@@ -22,7 +23,7 @@ impl ChatComposer {
     // Only a new insertion at the start can grant shell intent. Deleting
     // a character or expanding a placeholder must never enter this mode.
     pub(super) fn absorb_prefix(&mut self) {
-        if self.prefix == Prefix::Shell {
+        if matches!(self.prefix, Prefix::Shell | Prefix::Inline) {
             return;
         }
         if self.textarea.text().starts_with('!') {

@@ -24,12 +24,23 @@ const REVIEW_HOLDS_MESSAGES: &str = "Messages sent during /review wait for it to
      Press Ctrl-C now to cancel the review.";
 
 impl ChatWidget {
-    pub(crate) fn selected_text(&self, point: Option<ratatui::layout::Position>) -> Option<&str> {
-        self.bottom_pane.selected_text(point)
+    pub(crate) fn selected_text(
+        &self,
+        point: Option<ratatui::layout::Position>,
+    ) -> Option<std::borrow::Cow<'_, str>> {
+        if let Some(text) = self.bottom_pane.selected_text(point) {
+            return Some(text.into());
+        }
+        self.with_question_input(|draft| draft.selected_text(point).map(str::to_owned))
+            .flatten()
+            .map(Into::into)
     }
 
     pub(crate) fn clear_selection(&mut self) -> bool {
         self.bottom_pane.clear_selection()
+            || self
+                .with_question_input(|draft| draft.cancel_edit())
+                .unwrap_or(false)
     }
 
     /// Enter: sends `message` to the session, created by it when there is

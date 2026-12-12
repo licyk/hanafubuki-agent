@@ -47,7 +47,7 @@ impl ChatComposer {
             if !composer.textarea.is_empty() {
                 composer.textarea.insert_str("\n\n");
             }
-            composer.textarea.insert_str(drafts);
+            composer.insert_paste(drafts.to_owned(), false);
             composer.sync_popups();
         });
     }

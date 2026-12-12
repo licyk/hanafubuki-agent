@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use hanafubuki_agent_session_types::AgentAsyncQuestion;
 
 use super::ChatWidget;
-use crate::bottom_pane::TextArea;
+use crate::bottom_pane::InlineInput;
 use crate::text_formatting::strip_terminal_controls;
 use crate::user_message::UserMessage;
 use editor::Editor;
@@ -46,11 +46,21 @@ struct Pending {
     title: String,
     options: Vec<String>,
     selected: usize,
-    draft: TextArea,
+    draft: InlineInput,
     expires: Option<Instant>,
 }
 
 impl Pending {
+    fn quoted_draft(&self) -> Option<String> {
+        let draft = self.draft.text();
+        (!draft.trim().is_empty()).then(|| {
+            format!(
+                "> {}\n\n{}",
+                AgentAsyncQuestion::quoted_title(&self.title),
+                draft
+            )
+        })
+    }
     fn reply(&self) -> Option<String> {
         let answer = self
             .options
@@ -101,6 +111,25 @@ impl Questions {
 }
 
 impl ChatWidget {
+    pub(super) fn with_question_input<R>(
+        &self,
+        apply: impl FnOnce(&mut InlineInput) -> R,
+    ) -> Option<R> {
+        self.bottom_pane.command_view(VIEW)?;
+        let mut state = self.async_questions.0.borrow_mut();
+        let i = state.index;
+        let q = state.pending.get_mut(i)?;
+        (q.selected == q.options.len()).then(|| apply(&mut q.draft))
+    }
+
+    pub(super) fn finish_question_pastes(&self) {
+        for q in &mut self.async_questions.0.borrow_mut().pending {
+            if q.draft.paste_pending() {
+                q.draft.finish_paste();
+            }
+        }
+    }
+
     pub(super) fn receive_async_questions(
         &mut self,
         call: String,
@@ -128,7 +157,7 @@ impl ChatWidget {
                         .map(|s| strip_terminal_controls(s))
                         .collect(),
                     selected: 0,
-                    draft: TextArea::new(),
+                    draft: InlineInput::new(self.app_event_tx.clone()),
                     expires,
                 });
             }
@@ -215,13 +244,24 @@ impl ChatWidget {
             .take(state.index)
             .filter(|q| remains(q))
             .count();
+        let drafts = state
+            .pending
+            .iter()
+            .filter(|q| !remains(q))
+            .filter_map(Pending::quoted_draft)
+            .collect::<Vec<_>>();
         state.pending.retain(remains);
         state.index = if next < state.pending.len() { next } else { 0 };
-        if state.expanded && state.pending.is_empty() {
-            state.expanded = false;
-            drop(state);
+        let close = state.expanded && state.pending.is_empty();
+        drop(state);
+        if close {
             self.bottom_pane.close_command_views(VIEW);
         }
+        if !drafts.is_empty() {
+            self.bottom_pane
+                .append_question_drafts(&drafts.join("\n\n"));
+        }
+        self.sync_pending_input();
     }
 
     pub(super) fn reset_async_questions(&mut self) {
@@ -247,17 +287,7 @@ impl ChatWidget {
         if expanded {
             self.bottom_pane.close_command_views(VIEW);
         }
-        let drafts: Vec<_> = pending
-            .iter()
-            .filter(|q| !q.draft.text().trim().is_empty())
-            .map(|q| {
-                format!(
-                    "> {}\n\n{}",
-                    AgentAsyncQuestion::quoted_title(&q.title),
-                    q.draft.text()
-                )
-            })
-            .collect();
+        let drafts: Vec<_> = pending.iter().filter_map(Pending::quoted_draft).collect();
         if !drafts.is_empty() {
             self.bottom_pane
                 .append_question_drafts(&drafts.join("\n\n"));

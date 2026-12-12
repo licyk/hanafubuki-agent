@@ -200,3 +200,85 @@ fn skip_also_accepts_the_legacy_c0_key_unless_a_binding_needs_it() {
     assert!(map.matches(keymap::Action::ExternalEditor, &key));
     assert!(!map.matches(keymap::Action::SkipQuestion, &key));
 }
+
+#[test]
+fn inline_answer_edits_are_literal_undoable_and_separate_from_the_prompt() {
+    let (mut chat, events) = chat();
+    chat.set_composer_text("!main".into());
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "ask".into(),
+        vec![AgentAsyncQuestion {
+            title: "What?".into(),
+            options: None,
+        }],
+    ));
+    let open = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT);
+    chat.handle_key_event(open);
+    for ch in "!pwd".chars() {
+        chat.handle_key_event(key(KeyCode::Char(ch)));
+    }
+    chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
+    chat.handle_paste("/tmp/photo.png\r\n@file $skill".into());
+    assert!(screen(&chat, 100).contains("@file $skill"));
+    chat.handle_key_event(key(KeyCode::F(7)));
+    assert!(!screen(&chat, 100).contains("@file $skill"));
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert_eq!(chat.composer_text(), "!main");
+    chat.handle_key_event(open);
+    chat.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    chat.handle_key_event(key(KeyCode::Enter));
+    let ops = drain(&events).1;
+    let [Op::Steer { message, .. }] = ops.as_slice() else {
+        panic!("unexpected operations {ops:?}")
+    };
+    let reply = hanafubuki_agent::AgentAsyncQuestionReply::from_message(&message.text);
+    assert_eq!(reply[0].answer, "!pwd\n/tmp/photo.png\n@file $skill");
+    assert_eq!(chat.composer_text(), "!main");
+}
+
+#[test]
+fn external_answer_keeps_the_locally_edited_selection_as_an_inert_quote() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Drag, Up},
+    };
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.set_composer_text("!echo".into());
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "call".into(),
+        vec![AgentAsyncQuestion {
+            title: "Confirm?".into(),
+            options: None,
+        }],
+    ));
+    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
+    chat.handle_paste("which files".into());
+    let shown = screen(&chat, 100);
+    let (y, x) = shown
+        .lines()
+        .enumerate()
+        .find_map(|(y, l)| l.find("which").map(|x| (y, x)))
+        .unwrap();
+    for (kind, offset) in [(Down(Left), 0), (Drag(Left), 5), (Up(Left), 5)] {
+        assert!(chat.handle_picker_mouse(MouseEvent {
+            kind,
+            column: (x + offset) as u16,
+            row: y as u16,
+            modifiers: KeyModifiers::NONE
+        }));
+    }
+    assert_eq!(chat.selected_text(None).as_deref(), Some("which"));
+    chat.handle_paste("!all".into());
+    chat.handle_turn_update(TurnUpdate::SteeringConsumed(1, vec!["call".into()]));
+    chat.handle_turn_update(TurnUpdate::SteeringConsumed(1, vec!["call".into()]));
+    assert!(!chat.async_questions.expanded());
+    assert_eq!(chat.composer_text(), "!echo\n\n> Confirm?\n\n!all files");
+    assert_eq!(
+        chat.bottom_pane.composer.input_kind(),
+        crate::user_message::InputKind::Message
+    );
+    assert!(drain(&events).1.is_empty());
+}

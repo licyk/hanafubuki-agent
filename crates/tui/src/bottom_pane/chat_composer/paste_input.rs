@@ -59,6 +59,11 @@ impl ChatComposer {
             return;
         }
         self.replace_selection();
+        if self.prefix == Prefix::Inline {
+            self.textarea
+                .insert_str(&crate::text_formatting::strip_terminal_controls(&pasted));
+            return;
+        }
         self.skill_completion_space = None;
         let line = self.textarea.text()[..self.textarea.cursor()]
             .rsplit('\n')

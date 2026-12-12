@@ -910,7 +910,7 @@ fn selection_intercepts_ctrl_c_and_escape_while_the_agent_works() {
             ));
         }
         assert_eq!(
-            harness.app.chat_widget.selected_text(None),
+            harness.app.chat_widget.selected_text(None).as_deref(),
             Some("selected"),
             "{screen}"
         );

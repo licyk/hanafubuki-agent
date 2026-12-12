@@ -89,6 +89,7 @@ impl ChordState {
                             | Action::SkipQuestion
                             | Action::Submit
                             | Action::Queue
+                            | Action::PasteImage
                             | Action::Undo
                             | Action::Redo
                             | Action::InterruptTurn

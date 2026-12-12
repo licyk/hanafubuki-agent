@@ -35,6 +35,7 @@ impl ChatWidget {
 
     pub(crate) fn finish_paste(&mut self) {
         self.bottom_pane.composer.finish_paste();
+        self.finish_question_pastes();
         self.request_redraw();
     }
 

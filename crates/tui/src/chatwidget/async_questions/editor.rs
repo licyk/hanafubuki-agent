@@ -10,14 +10,14 @@ use ratatui::{
     layout::Rect,
     style::Stylize,
     text::Line,
-    widgets::{Paragraph, StatefulWidget, Widget},
+    widgets::{Paragraph, Widget},
 };
 
 use super::{Pending, QuestionAction, State};
-use crate::bottom_pane::{BottomPaneView, CancellationEvent, TextAreaState};
+use crate::bottom_pane::{BottomPaneView, CancellationEvent};
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
-use crate::text_formatting::strip_terminal_controls;
+
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
 /// Geometry of the last frame also tells which part of a long suggestion
@@ -181,7 +181,7 @@ impl BottomPaneView for Editor {
             return false;
         };
         q.selected = q.options.len();
-        q.draft.insert_str(&strip_terminal_controls(&pasted));
+        q.draft.paste(pasted);
         self.viewport.get_mut().focus = Some(q.selected);
         true
     }
@@ -209,6 +209,15 @@ impl BottomPaneView for Editor {
             return;
         };
         let free = q.selected == q.options.len();
+        if free && key.code == KeyCode::Esc && q.draft.cancel_edit() {
+            return;
+        }
+        if free
+            && q.draft.paste_pending()
+            && (keymap::matches(Action::Submit, &key) || keymap::matches(Action::Queue, &key))
+        {
+            return;
+        }
         let next = q.selected.saturating_add(1) % (q.options.len() + 1);
         let prev = q.selected.checked_sub(1).unwrap_or(q.options.len());
         if keymap::matches(Action::EditQueuedMessage, &key) {
@@ -247,6 +256,12 @@ impl BottomPaneView for Editor {
             if key.kind == KeyEventKind::Press {
                 self.submit(queue);
             }
+            return;
+        }
+        if keymap::matches(Action::PasteImage, &key) {
+            q.selected = q.options.len();
+            self.viewport.get_mut().focus = Some(q.selected);
+            q.draft.input(key);
             return;
         }
         match (key.code, key.modifiers) {
@@ -416,12 +431,17 @@ impl Renderable for Editor {
         )
         .render(list, buf);
         if !input.is_empty() {
-            StatefulWidget::render(&q.draft, input, buf, &mut TextAreaState::default());
+            q.draft.render(input, buf);
         }
-        if q.selected == q.options.len() && q.draft.is_empty() {
+        if q.selected == q.options.len() && q.draft.text().is_empty() {
             Line::from("Type your answer").dim().render(input, buf);
         }
         if area.height > 1 {
+            let hints = if q.draft.paste_pending() {
+                vec![crate::key_hint::hint_line("Reading paste · esc cancel")]
+            } else {
+                hints
+            };
             Paragraph::new(hints).render(
                 Rect::new(area.x, area.bottom() - hint_height, area.width, hint_height),
                 buf,
