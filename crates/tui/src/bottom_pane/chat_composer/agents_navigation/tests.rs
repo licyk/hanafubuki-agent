@@ -168,9 +168,21 @@ fn the_shortcuts_cut_on_a_short_screen_keep_the_input() {
         })
         .collect();
     let shown = rows.join("\n");
-    assert!(rows[1].contains('›'), "{shown}");
-    assert!(rows[10].contains("… more: /keymap"), "{shown}");
-    assert!(rows[11].contains("/keymap customize"), "{shown}");
+    let caret = composer
+        .cursor_pos(area)
+        .expect("the editing row stays visible");
+    assert!(rows[usize::from(caret.1)].contains('›'), "{shown}");
+    let guide = &rows[..usize::from(caret.1)];
+    assert!(
+        guide.iter().any(|row| row.contains("… more: /keymap")),
+        "{shown}"
+    );
+    assert!(
+        guide
+            .iter()
+            .any(|row| row.contains("esc close · /keymap customize")),
+        "{shown}"
+    );
 }
 
 /// Every row the composer draws at a height that fits the shortcuts.

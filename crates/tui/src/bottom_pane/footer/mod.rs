@@ -19,6 +19,8 @@
 //! mode and its width-based collapse rules; those are not ported.
 
 mod goal;
+mod passive;
+pub(crate) use passive::DraftHints;
 mod shortcut_overlay;
 
 pub(crate) use goal::GoalStatus;
@@ -86,8 +88,7 @@ pub(crate) struct FooterProps<'a> {
     /// A second conversation (a side conversation, a subagent shown): the
     /// mode, the effort and the earlier messages are the main one's.
     pub(crate) second_conversation: bool,
-    /// The draft starts with `!`: it is a shell command.
-    pub(crate) shell_command: bool,
+    pub(crate) draft: DraftHints,
     /// Under WSL, whose terminal pastes text with Ctrl+V: the shortcuts
     /// show Ctrl+Alt+V for pasting an image.
     pub(crate) wsl: bool,
@@ -166,6 +167,7 @@ pub(crate) fn footer_height(props: FooterProps<'_>, width: u16) -> u16 {
 
 /// Render footer content from `FooterProps`, indented like the composer.
 pub(crate) fn render_footer(area: Rect, buf: &mut Buffer, props: FooterProps<'_>) {
+    props.hits.borrow_mut().clear();
     if area.is_empty() {
         return;
     }
@@ -210,19 +212,24 @@ fn record_count_hits(area: Rect, props: FooterProps<'_>, lines: &[Line<'static>]
     else {
         return;
     };
-    let Some(row) = lines
-        .iter()
-        .position(|line| line.width() >= text.width() && line.to_string().contains(&text))
+    let Some((row, left)) =
+        lines
+            .iter()
+            .take(area.height.into())
+            .enumerate()
+            .find_map(|(row, line)| {
+                let text_line = line.to_string();
+                let before = text_line.rfind(&text)?;
+                Some((row, text_line[..before].width()))
+            })
     else {
         return;
     };
-    let width = area.width.saturating_sub(FOOTER_INDENT_COLS as u16);
     let mut hits = props.hits.borrow_mut();
-    hits.clear();
-    let mut x = area.x + width.saturating_sub(text.width() as u16);
+    let mut x = area.x + (FOOTER_INDENT_COLS + left) as u16;
     for (index, count) in props.counts.iter().enumerate() {
         let piece = count.text();
-        let piece_width = piece.chars().count() as u16;
+        let piece_width = piece.width() as u16;
         hits.push((
             Rect::new(x, area.y + row as u16, piece_width, 1),
             count.item,
@@ -254,7 +261,7 @@ fn wrapped_footer(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
 /// the goal, `None` when there is neither.
 fn footer_sides(props: FooterProps<'_>, width: u16) -> (Vec<Line<'static>>, Option<Line<'static>>) {
     let mut lines = status_rows(props, width);
-    lines.extend(footer_lines(props));
+    lines.extend(footer_lines(props, width));
     let mut right = Line::default();
     for (index, count) in props.counts.iter().enumerate() {
         if index > 0 {
@@ -438,7 +445,7 @@ pub(crate) fn render_footer_line(area: Rect, buf: &mut Buffer, line: Line<'stati
 }
 
 /// The canonical FooterMode-to-text mapping.
-fn footer_lines(props: FooterProps<'_>) -> Vec<Line<'static>> {
+fn footer_lines(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     if let Some(navigation) = props.navigation.filter(|_| {
         !matches!(
@@ -455,24 +462,7 @@ fn footer_lines(props: FooterProps<'_>) -> Vec<Line<'static>> {
         }
         FooterMode::ComposerEmpty => vec![composer_empty_line(props)],
         FooterMode::ShortcutOverlay => shortcut_overlay::lines(&props, u16::MAX),
-        FooterMode::ComposerHasDraft if props.shell_command => {
-            let mut spans = vec!["Shell mode".light_red().bold(), " · session sandbox".dim()];
-            if let Some(key) = keymap::hint(Action::Submit) {
-                spans.extend([" · ".dim(), key.into(), " to run".dim()]);
-            }
-            if props.task_running {
-                if let Some(key) = keymap::hint(Action::Queue) {
-                    spans.extend([" · ".dim(), key.into(), " to queue".dim()]);
-                }
-            }
-            vec![Line::from(spans)]
-        }
-        FooterMode::ComposerHasDraft => vec![match keymap::hint(Action::Queue) {
-            Some(key) if props.task_running => {
-                Line::from(vec![key.into(), " to queue message".dim()])
-            }
-            _ => composer_empty_line(props),
-        }],
+        FooterMode::ComposerHasDraft => props.draft.lines(width),
         FooterMode::EscHint => vec![Line::from(vec![
             keymap::hint(Action::EditPrevious)
                 .unwrap_or(key_hint::plain(KeyCode::Esc))

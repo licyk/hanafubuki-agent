@@ -40,7 +40,7 @@ impl ChatComposer {
         self.prefix = Prefix::LiteralSlash;
     }
 
-    pub(super) fn input_kind(&self) -> InputKind {
+    pub(crate) fn input_kind(&self) -> InputKind {
         match self.prefix {
             Prefix::Shell => InputKind::Shell,
             Prefix::Normal if self.textarea.text().starts_with('/') => InputKind::Command,

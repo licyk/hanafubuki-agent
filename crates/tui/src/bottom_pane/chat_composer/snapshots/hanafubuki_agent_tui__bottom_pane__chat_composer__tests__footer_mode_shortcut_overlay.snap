@@ -2,14 +2,6 @@
 source: crates/tui/src/bottom_pane/chat_composer/tests.rs
 expression: terminal.backend()
 ---
-"                                                                                                    "
-"› Ask Codex to do anything                                                                          "
-"                                                                                                    "
-"                                                                                                    "
-"                                                                                                    "
-"                                                                                                    "
-"                                                                                                    "
-"                                                                                                    "
 "  Keyboard shortcuts · tab Keyboard                                                                 "
 "  Open sidebar with ctrl-x s or /sidebar                                                            "
 "                                                                                                    "
@@ -36,3 +28,11 @@ expression: terminal.backend()
 "                                      shift + ⌥ + , / shift + ⌥ + .  Top / latest                   "
 "                                                                                                    "
 "  esc close · /keymap customize                                                                     "
+"                                                                                                    "
+"› Ask Codex to do anything                                                                          "
+"                                                                                                    "
+"                                                                                                    "
+"                                                                                                    "
+"                                                                                                    "
+"                                                                                                    "
+"                                                                                                    "

@@ -17,6 +17,28 @@ use crate::commands;
 use crate::file_search::FileMatch;
 use crate::history_cell;
 
+use crate::bottom_pane::command_popup::CommandMatch;
+use crate::bottom_pane::footer::DraftHints;
+
+#[derive(Clone, Copy)]
+enum Completion {
+    Insert,
+    Run { complete: bool },
+    Queue,
+    Keep,
+}
+
+impl Completion {
+    fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Insert => Some("complete"),
+            Self::Run { .. } => Some("run"),
+            Self::Queue => Some("queue"),
+            Self::Keep => None,
+        }
+    }
+}
+
 impl ChatComposer {
     /// Whether a popup or the history search takes the keys.
     pub(crate) fn popup_active(&self) -> bool {
@@ -152,26 +174,79 @@ impl ChatComposer {
             self.report_slash_error("The selected command is no longer available.".into());
             return done;
         }
+        let action = if slash {
+            Completion::Insert
+        } else {
+            self.completion(&selected, tab)
+        };
+        if matches!(
+            action,
+            Completion::Insert | Completion::Run { complete: true }
+        ) {
+            self.complete_command(&selected.name, command_end(self.textarea.text()));
+        }
+        match action {
+            Completion::Run { .. } => self.submit_key(false),
+            Completion::Queue => self.submit_key(true),
+            _ => done,
+        }
+    }
+
+    fn completion(&self, selected: &CommandMatch, tab: bool) -> Completion {
         let text = self.textarea.text();
         let end = command_end(text);
         let exact = text.get(1..end) == Some(&selected.name);
-        let exit = selected.command.name == "exit";
-        let skills = selected.command.name == "skills" && text[end..].trim().is_empty();
-        let arguments = !selected.command.first_argument_choices().is_empty();
-        if exit && (!exact || !text[end..].trim().is_empty()) {
-            self.complete_command(&selected.name, end);
-            return done;
+        let args = text[end..].trim();
+        if selected.command.name == "exit" && (!exact || !args.is_empty()) {
+            return Completion::Insert;
         }
-        if !exact || (tab && arguments && end == text.len()) || slash {
-            self.complete_command(&selected.name, end);
-            if !(submit || tab && skills) {
-                return done;
+        if !tab || (selected.command.name == "skills" && args.is_empty()) {
+            return Completion::Run { complete: !exact };
+        }
+        if !exact || (end == text.len() && !selected.command.first_argument_choices().is_empty()) {
+            Completion::Insert
+        } else if self.is_task_running || self.is_compacting {
+            Completion::Queue
+        } else {
+            Completion::Keep
+        }
+    }
+
+    pub(super) fn draft_hints(&self) -> DraftHints {
+        let busy = self.is_task_running || self.is_compacting;
+        let held = self.queue_on_enter.get() || self.is_compacting;
+        if self.attachment_selected() {
+            return DraftHints::Attachment;
+        }
+        match &self.active_popup {
+            ActivePopup::Command(popup) => {
+                if let Some(selected) = popup.selected_item() {
+                    if popup.argument.is_some() {
+                        return DraftHints::Popup(Some("run"), Some("complete"));
+                    }
+                    return DraftHints::Popup(
+                        self.completion(&selected, false).label(),
+                        self.completion(&selected, true).label(),
+                    );
+                }
+            }
+            ActivePopup::Mention(p) if p.selected().is_some() => {
+                return DraftHints::Popup(Some("select"), Some("complete"))
+            }
+            ActivePopup::Skill(p) if p.selected_mention().is_some() => {
+                return DraftHints::Popup(Some("select"), Some("complete"))
+            }
+            _ => {}
+        }
+        match self.input_kind() {
+            crate::user_message::InputKind::Shell => {
+                DraftHints::shell(busy, held, self.textarea.text().trim().is_empty())
+            }
+            crate::user_message::InputKind::Command => DraftHints::Action("run", busy),
+            crate::user_message::InputKind::Message => {
+                DraftHints::message(busy, held || busy && self.textarea.text().starts_with('!'))
             }
         }
-        if tab && !skills && !(self.is_task_running || self.is_compacting) {
-            return done;
-        }
-        self.submit_key(tab && !skills)
     }
 
     fn complete_command(&mut self, name: &str, end: usize) {

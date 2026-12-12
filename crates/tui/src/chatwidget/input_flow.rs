@@ -117,9 +117,7 @@ impl ChatWidget {
             return false;
         }
         let running = self.bottom_pane.is_task_running();
-        let wait = self.input_queue.in_review()
-            || self.plan_stream_controller.is_some()
-            || self.compacting;
+        let wait = self.hold_user_input();
         let help = shell && message.command_body().trim().is_empty();
         if shell
             && (!message.images.is_empty()
@@ -139,7 +137,7 @@ impl ChatWidget {
             self.start_turn(message);
             return true;
         }
-        let queue = queue || wait || self.user_shell || self.only_user_commands_running();
+        let queue = queue || wait || self.commands_only();
         if !help && self.input_queue.queues_on_server(running, queue) {
             self.queue_on_server(message);
             return true;
@@ -158,7 +156,27 @@ impl ChatWidget {
         true
     }
 
-    fn only_user_commands_running(&self) -> bool {
+    fn hold_user_input(&self) -> bool {
+        self.input_queue.in_review() || self.plan_stream_controller.is_some() || self.compacting
+    }
+
+    pub(super) fn queue_on_enter(&self) -> bool {
+        self.hold_user_input()
+            || if self.bottom_pane.is_task_running() {
+                if self.bottom_pane.composer.input_kind() == InputKind::Shell {
+                    self.active_turn.is_none()
+                } else {
+                    self.input_queue.ending().is_some() || self.commands_only()
+                }
+            } else {
+                self.has_pending_input()
+            }
+    }
+
+    fn commands_only(&self) -> bool {
+        if self.user_shell {
+            return true;
+        }
         let mut commands = self
             .running_tools
             .iter()

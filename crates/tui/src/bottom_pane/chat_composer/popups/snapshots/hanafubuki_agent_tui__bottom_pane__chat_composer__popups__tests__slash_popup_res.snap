@@ -2,9 +2,9 @@
 source: crates/tui/src/bottom_pane/chat_composer/popups/tests.rs
 expression: terminal.backend()
 ---
+"  /resume  resume a saved chat                              "
+"  1/1                                                       "
 "                                                            "
 "› /res                                                      "
 "                                                            "
-"                                                            "
-"  /resume  resume a saved chat                              "
-"  1/1                                                       "
+"  enter run · tab complete · esc close                      "

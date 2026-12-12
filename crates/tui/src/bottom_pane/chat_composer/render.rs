@@ -1,12 +1,10 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
-//! The unified @ and $ pickers sit above the composer, with its normal footer
-//! below. Slash completion, history search and editor hints keep their own
-//! below-composer presentation.
+// Modified from OpenAI Codex e03a040551 (Apache-2.0).
+
+//! Popup rows grow upwards. The caret and the pointer use the same draft viewport.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::Constraint;
-use ratatui::layout::Layout;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -60,26 +58,26 @@ impl ChatComposer {
     }
 
     fn layout_areas(&self, area: Rect) -> [Rect; 4] {
-        let total = self.popup_or_footer_height(area.width);
-        let above = matches!(
-            self.active_popup,
-            ActivePopup::Mention(_) | ActivePopup::Skill(_)
+        let (above, below) = self.surrounding_rows(area.width);
+        // Leave at least one editable row, even in a split pane. A popup
+        // uses the remaining space above the input, never its bottom row.
+        let spare = area.height.saturating_sub(3);
+        let below = below.min(spare);
+        let above = above.min(spare - below);
+        let composer = Rect::new(
+            area.x,
+            area.y + above,
+            area.width,
+            area.height - above - below,
         );
-        let (composer, popup, footer) = if above {
-            let footer_height = footer_height(self.footer_props(), area.width);
-            let [mut composer, mut popup, footer] = Layout::vertical([
-                Constraint::Min(3),
-                Constraint::Max(total.saturating_sub(footer_height)),
-                Constraint::Length(footer_height),
-            ])
-            .areas(area);
-            popup.y = area.y;
-            composer.y = popup.bottom();
-            (composer, popup, footer)
+        let footer = Rect::new(area.x, composer.bottom(), area.width, below);
+        let popup = if self.popup_above() {
+            Rect {
+                height: above,
+                ..area
+            }
         } else {
-            let [composer, popup] =
-                Layout::vertical([Constraint::Min(3), Constraint::Max(total)]).areas(area);
-            (composer, popup, popup)
+            footer
         };
         let mut textarea = composer.inset(Insets::tlbr(1, LIVE_PREFIX_COLS, 1, 1));
         let rows = self
@@ -90,22 +88,26 @@ impl ChatComposer {
         [composer, textarea, popup, footer]
     }
 
-    /// The rows under the text: the history search's line, the active
-    /// popup's, or the footer's.
-    fn popup_or_footer_height(&self, width: u16) -> u16 {
+    fn popup_above(&self) -> bool {
+        !matches!(self.active_popup, ActivePopup::None)
+            || self.footer_mode() == FooterMode::ShortcutOverlay
+    }
+
+    fn surrounding_rows(&self, width: u16) -> (u16, u16) {
         if self.history_search_active() || self.external_editor_open || self.paste_pending() {
-            return 1 + u16::from(self.status_line.is_some());
+            return (0, 1 + u16::from(self.status_line.is_some()));
         }
-        match &self.active_popup {
-            ActivePopup::None => footer_height(self.footer_props(), width),
+        let footer = footer_height(self.footer_props(), width);
+        let above = match &self.active_popup {
+            ActivePopup::None if self.footer_mode() == FooterMode::ShortcutOverlay => {
+                return (footer, 1)
+            }
+            ActivePopup::None => 0,
             ActivePopup::Command(popup) => popup.calculate_required_height(width),
-            ActivePopup::Mention(popup) => {
-                popup.calculate_required_height(width) + footer_height(self.footer_props(), width)
-            }
-            ActivePopup::Skill(popup) => {
-                popup.calculate_required_height(width) + footer_height(self.footer_props(), width)
-            }
-        }
+            ActivePopup::Mention(popup) => popup.calculate_required_height(width),
+            ActivePopup::Skill(popup) => popup.calculate_required_height(width),
+        };
+        (above, footer)
     }
 
     pub(super) fn footer_props(&self) -> FooterProps<'_> {
@@ -121,7 +123,7 @@ impl ChatComposer {
             task_running: self.is_task_running,
             agents_hint: self.agents_navigation_available(),
             second_conversation: self.command_scope.is_some(),
-            shell_command: self.prefix == super::Prefix::Shell,
+            draft: self.draft_hints(),
             wsl: self.wsl,
             counts: &self.sides.counts,
             right_status: self.sides.right_status.as_ref(),
@@ -183,14 +185,19 @@ impl Renderable for ChatComposer {
 
     fn desired_height(&self, width: u16) -> u16 {
         const COLS_WITH_MARGIN: u16 = LIVE_PREFIX_COLS + 1;
+        let (above, below) = self.surrounding_rows(width);
         self.textarea
             .desired_height(width.saturating_sub(COLS_WITH_MARGIN))
-            .saturating_add(2 + self.attachment_height() + self.popup_or_footer_height(width))
+            .saturating_add(2)
+            .saturating_add(self.attachment_height())
+            .saturating_add(above)
+            .saturating_add(below)
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
         let [composer_rect, textarea_rect, popup_rect, footer_rect] = self.layout_areas(area);
         self.textarea_area.set(textarea_rect);
+        self.footer_hits.borrow_mut().clear();
         match &self.active_popup {
             ActivePopup::Command(popup) => popup.render(popup_rect, buf),
             ActivePopup::Mention(popup) => popup.render(popup_rect, buf),
@@ -222,10 +229,7 @@ impl Renderable for ChatComposer {
                 }
             },
         }
-        if matches!(
-            self.active_popup,
-            ActivePopup::Mention(_) | ActivePopup::Skill(_)
-        ) {
+        if !matches!(self.active_popup, ActivePopup::None) {
             render_footer(footer_rect, buf, self.footer_props());
         }
         Block::default()
@@ -262,3 +266,6 @@ impl Renderable for ChatComposer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

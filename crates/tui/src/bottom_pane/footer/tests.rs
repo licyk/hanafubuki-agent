@@ -65,7 +65,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         task_running: false,
         agents_hint: false,
         second_conversation: false,
-        shell_command: false,
+        draft: DraftHints::message(false, false),
         wsl: false,
         counts: &[],
         right_status: None,
@@ -292,6 +292,23 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
     };
     let width = 80;
     let height = footer_height(props, width);
+    let shown = rows(props, width, height);
+    for (rect, item) in hits.borrow().iter() {
+        let label = shown[usize::from(rect.y)]
+            .chars()
+            .skip(usize::from(rect.x))
+            .take(usize::from(rect.width))
+            .collect::<String>();
+        assert_eq!(
+            label,
+            counts.iter().find(|c| c.item == *item).unwrap().text()
+        );
+    }
+    draw(props, 10, height);
+    assert!(
+        hits.borrow().is_empty(),
+        "hidden counts must lose their hit boxes"
+    );
     draw(props, width, height);
 
     // Three pieces, left to right, each on the counts' row: the row the
@@ -368,6 +385,7 @@ fn footer_snapshots() {
         "footer_composer_has_draft_queue_hint_enabled",
         FooterProps {
             task_running: true,
+            draft: DraftHints::message(true, false),
             ..props(FooterMode::ComposerHasDraft)
         },
     );
@@ -375,7 +393,7 @@ fn footer_snapshots() {
     snapshot_footer(
         "footer_composer_shell_command",
         FooterProps {
-            shell_command: true,
+            draft: DraftHints::shell(false, false, false),
             ..props(FooterMode::ComposerHasDraft)
         },
     );

@@ -2,8 +2,8 @@
 source: crates/tui/src/bottom_pane/chat_composer/popups/tests.rs
 expression: terminal.backend()
 ---
+"  1/2                                                       "
 "                                                            "
 "› /mo                                                       "
 "                                                            "
-"  /model  choose what model to use                          "
-"  1/2                                                       "
+"  enter run · tab complete · esc close                      "

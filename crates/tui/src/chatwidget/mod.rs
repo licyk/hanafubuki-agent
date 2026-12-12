@@ -648,6 +648,10 @@ impl ChatWidget {
     }
 
     fn as_renderable(&self) -> RenderableItem<'_> {
+        self.bottom_pane
+            .composer
+            .queue_on_enter
+            .set(self.queue_on_enter());
         RenderableItem::Borrowed(&self.bottom_pane).inset(Insets::tlbr(1, 0, 0, 0))
     }
 }

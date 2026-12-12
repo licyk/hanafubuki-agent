@@ -23,20 +23,12 @@ impl Harness {
             .map(|request| String::from_utf8_lossy(&request.body).into_owned())
             .collect()
     }
-
-    fn type_without_sending(&mut self, text: &str) {
-        for character in text.chars() {
-            self.key(KeyCode::Char(character));
-        }
-        std::thread::sleep(Duration::from_millis(100));
-        self.app.draw(&mut self.tui).unwrap();
-    }
 }
 
 #[test]
 fn a_shell_command_runs_without_the_model_and_the_next_message_carries_it() {
     let mut harness = Harness::start(vec![assistant_events("It printed the marker.")]);
-    harness.type_without_sending("!echo tui-shell-marker");
+    harness.type_draft("!echo tui-shell-marker");
     harness.pump_until_screen_shows("Shell mode · session sandbox");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("You ran echo tui-shell-marker");
@@ -107,7 +99,7 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
     harness.pump_until("the model request to arrive", |harness| {
         !harness.server.requests().is_empty()
     });
-    harness.type_without_sending("!echo queued-marker");
+    harness.type_draft("!echo queued-marker");
     harness.key(KeyCode::Tab);
     harness.pump_until_screen_shows("Queued follow-up inputs");
     harness.type_and_submit("!echo immediate-marker");

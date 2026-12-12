@@ -45,10 +45,13 @@ impl Harness {
 
     /// Types `text` into the composer without sending it.
     pub(super) fn type_draft(&mut self, text: &str) {
+        // Model a burst the user has finished. A subsequent Enter is
+        // outside the paste window even on a fast machine.
+        let at = Instant::now() - Duration::from_secs(1);
         for character in text.chars() {
-            self.key(KeyCode::Char(character));
+            self.key_at(KeyCode::Char(character), KeyModifiers::NONE, at);
         }
-        std::thread::sleep(Duration::from_millis(100));
+        self.app.chat_widget.handle_paste_burst_tick();
         self.app.draw(&mut self.tui).unwrap();
     }
 
