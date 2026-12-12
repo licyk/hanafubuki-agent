@@ -9,6 +9,7 @@ pub(super) struct Read {
     kind: Kind,
 }
 enum Kind {
+    Find,
     Tail,
     Earlier,
     /// More than a page arrived while the client was away.
@@ -26,6 +27,12 @@ impl View {
             TrajectoryPageRequest::latest(self.client.session, PAGE),
             Kind::Tail,
         );
+    }
+
+    pub(super) fn find(&mut self, text: String) {
+        let mut query = TrajectoryPageRequest::latest(self.client.session, PAGE);
+        query.search = Some(text);
+        self.load(query, Kind::Find);
     }
 
     pub(super) fn earlier(&mut self) {
@@ -95,6 +102,8 @@ impl View {
             .rows
             .into_iter()
             .map(|row| Entry {
+                children: false,
+                parent: None,
                 row,
                 page: page_query.clone(),
             })
@@ -104,6 +113,12 @@ impl View {
             query.history.page_size = PAGE;
             query
         });
+        if matches!(read.query.kind, Kind::Find) {
+            self.entries.clear();
+            self.visible.clear();
+            self.selected = 0;
+            self.top = 0;
+        }
         let first = self.entries.is_empty();
         if matches!(read.query.kind, Kind::Earlier) || first {
             self.older = older;
@@ -137,6 +152,8 @@ impl View {
             }
             self.entries.append(&mut batch);
         }
+        self.link();
         self.reindex(key);
+        self.search_page(page.matches);
     }
 }

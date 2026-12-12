@@ -1,0 +1,44 @@
+---
+source: crates/tui/src/app/tests/trajectory.rs
+expression: "h.rows().join(\"\\n\")"
+---
+ Trajectory shortcuts
+ Navigate                                   Search & details
+ Tab / Shift+Tab  Switch tabs               /      Find in history
+ ← →              Fold / expand             n / N  Older / newer hit
+ Enter            Inspect row               d      Compare changes
+ Esc              Back one level            g      Related tool or terminal
+ ↑                Previous row              [ / ]  Request before / after
+ ↓                Next row                  c      Copy loaded detail
+ pgup             Previous page             Enter  Load more detail
+ pgdn             Next page                 r      Reload
+ home             Read earlier records      ?      Toggle this help
+ end              Follow latest activity
+                                            Pointer
+                                            Click  Select or fold
+                                            Wheel  Scroll the list or detail
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Esc close help · ↑ ↓ scroll

@@ -2,8 +2,12 @@
 //! presentation state. Pages and details always come from its session owner.
 mod data;
 mod detail;
+mod hints;
 mod input;
+mod navigate;
 mod render;
+mod search;
+mod summary;
 
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::commands::Choice;
@@ -14,6 +18,7 @@ use hanafubuki_agent_session_types::trajectory::{
 use hanafubuki_agent_session_types::{AgentEvent, AgentEventKind, AgentSessionId};
 use hanafubuki_agent_ui_host::{ui_plugin, Command, Intent, PluginDef};
 use ratatui::layout::Rect;
+use std::collections::HashSet;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -44,7 +49,7 @@ pub(crate) struct Client {
 pub(crate) enum Event {
     Open(Arc<Choice>),
     Page(Uuid, Result<Option<TrajectoryPage>, String>),
-    Detail(Uuid, Result<Option<TrajectoryDetail>, String>),
+    Detail(Uuid, Result<Option<Box<detail::Reply>>, String>),
 }
 
 /// A fresh id per read also separates two successive views of the same
@@ -60,7 +65,29 @@ impl<Q> Drop for Pending<Q> {
     }
 }
 
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    #[default]
+    Trajectory,
+    Context,
+    Compaction,
+}
+
+impl Tab {
+    const ALL: [Self; 3] = [Self::Trajectory, Self::Context, Self::Compaction];
+
+    fn includes(self, row: &TrajectoryRow) -> bool {
+        match self {
+            Self::Trajectory => true,
+            Self::Context => row.request.is_some(),
+            Self::Compaction => row.kind == RowKind::Compaction,
+        }
+    }
+}
+
 struct Entry {
+    parent: Option<usize>,
+    children: bool,
     row: TrajectoryRow,
     page: Arc<TrajectoryPageRequest>,
 }
@@ -69,12 +96,21 @@ struct Entry {
 struct Layout {
     list: Rect,
     detail: Rect,
+    targets: Vec<(Rect, input::Action)>,
 }
 
 pub(crate) struct View {
     pub(crate) client: Client,
     pub(crate) choice: Arc<Choice>,
     entries: Vec<Entry>,
+    tab: Tab,
+    folded: HashSet<TrajectoryKey>,
+    search: Option<search::Search>,
+    editing: Option<String>,
+    help: Option<usize>,
+    pointer: Option<ratatui::layout::Position>,
+    notice: Option<String>,
+    stream: Option<&'static str>,
     visible: Vec<usize>,
     selected: usize,
     top: usize,
@@ -90,6 +126,7 @@ pub(crate) struct View {
     unavailable: bool,
     done: bool,
     layout: Layout,
+    pub(crate) placement: Option<crate::sidebar_files::ImagePlacement>,
     detail: Option<detail::Inspector>,
 }
 
@@ -99,6 +136,14 @@ impl View {
             client,
             choice,
             entries: Vec::new(),
+            tab: Tab::default(),
+            folded: HashSet::new(),
+            search: None,
+            editing: None,
+            help: None,
+            pointer: None,
+            notice: None,
+            stream: None,
             visible: Vec::new(),
             selected: 0,
             top: 0,
@@ -114,6 +159,7 @@ impl View {
             unavailable: false,
             done: false,
             layout: Layout::default(),
+            placement: None,
             detail: None,
         };
         view.tail();
@@ -144,6 +190,10 @@ impl View {
             return;
         }
         match &event.kind {
+            AgentEventKind::ReasoningDelta { .. } => self.stream = Some("thinking"),
+            AgentEventKind::AssistantTextDelta { .. }
+            | AgentEventKind::ProposedPlanDelta { .. } => self.stream = Some("writing"),
+            AgentEventKind::ToolInputPreview { .. } => self.stream = Some("preparing a call"),
             AgentEventKind::CompactionUpdated { compaction }
                 if compaction.status
                     == hanafubuki_agent_session_types::AgentCompactionStatus::Running
@@ -162,7 +212,10 @@ impl View {
             | AgentEventKind::ApprovalRequested { .. }
             | AgentEventKind::TurnCompleted { .. }
             | AgentEventKind::TurnFailed { .. }
-            | AgentEventKind::TurnCancelled { .. } => self.invalidate(),
+            | AgentEventKind::TurnCancelled { .. } => {
+                self.stream = None;
+                self.invalidate();
+            }
             _ => {}
         }
     }
@@ -183,21 +236,5 @@ impl View {
         if self.selected >= self.top + height {
             self.top = self.selected + 1 - height;
         }
-    }
-    fn reindex(&mut self, key: Option<TrajectoryKey>) {
-        self.visible = (0..self.entries.len()).collect();
-        if self.follow {
-            self.selected = self.visible.len().saturating_sub(1);
-        } else if let Some(key) = key {
-            if let Some(index) = self
-                .visible
-                .iter()
-                .position(|i| self.entries[*i].row.key == key)
-            {
-                self.top = index.saturating_sub(self.selected.saturating_sub(self.top));
-                self.selected = index;
-            }
-        }
-        self.reveal();
     }
 }

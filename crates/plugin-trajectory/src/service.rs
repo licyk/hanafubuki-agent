@@ -167,7 +167,11 @@ impl TrajectoryService {
                     key: request.key,
                     display: display.filter(|d| {
                         request.offset == 0
-                            && request.section != DetailSection::Input
+                            && end == remaining.len()
+                            && matches!(
+                                request.section,
+                                DetailSection::Overview | DetailSection::Output
+                            )
                             && serde_json::to_vec(d)
                                 .is_ok_and(|bytes| bytes.len() <= 3 * 1024 * 1024)
                     }),
@@ -229,23 +233,10 @@ fn project(
             previous_request = Some(rows.len());
         }
         if row.kind == RowKind::Result {
-            if let Some(call) = rows.iter_mut().rev().find(|call: &&mut TrajectoryRow| {
-                call.kind == RowKind::Tool
-                    && call.key.source == row.key.source
-                    && call.turn == row.turn
-                    && call.call_id == row.call_id
-                    && (call.step.is_none() || row.step.is_none() || call.step == row.step)
-                    && call.status.is_none()
-            }) {
-                call.status = row.status;
-                call.started_ms = row.started_ms;
-                call.elapsed_ms = row.elapsed_ms;
-                call.truncated = row.truncated;
-                call.tool = row.tool.clone();
-                call.terminal_id = row.terminal_id.or(call.terminal_id);
-                call.child_session = row.child_session;
-                row.step = row.step.or(call.step);
-                row.provider.clone_from(&call.provider);
+            for call in rows.iter_mut().rev() {
+                if call.status.is_none() && call.attach_result(&mut row) {
+                    break;
+                }
             }
         }
         rows.push(row);

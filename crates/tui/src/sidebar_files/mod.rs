@@ -4,7 +4,7 @@
 
 mod document;
 mod image;
-pub(crate) use image::ImagePlacement;
+pub(crate) use image::{ImagePlacement, Preview as ImagePreview};
 mod links;
 
 use std::path::{Path, PathBuf};

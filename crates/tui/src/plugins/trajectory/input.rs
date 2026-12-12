@@ -1,18 +1,94 @@
 use super::*;
+use crate::clipboard::Clipboard;
+use crate::keymap::{self, Action as Binding};
 use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
+    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use ratatui::layout::Position;
+
+#[derive(Clone, Copy)]
+pub(super) enum Action {
+    Tab(Tab),
+    Detail(DetailSection),
+    Key(KeyCode),
+}
 
 impl View {
-    pub(crate) fn key_event(&mut self, key: KeyEvent) {
+    pub(crate) fn captures_keys(&self) -> bool {
+        self.help.is_some() || self.editing.is_some()
+    }
+
+    pub(crate) fn key_event(&mut self, key: KeyEvent, clipboard: &mut Clipboard) {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        if self.help.is_none() {
+            if let Some(text) = self.editing.as_mut() {
+                match key.code {
+                    KeyCode::Esc => self.editing = None,
+                    KeyCode::Enter if !text.trim().is_empty() => {
+                        let query = text.trim().to_owned();
+                        self.start_search(query);
+                    }
+                    KeyCode::Enter => self.editing = None,
+                    KeyCode::Backspace => {
+                        text.pop();
+                    }
+                    KeyCode::Char(c) if !crate::key_hint::has_ctrl_or_alt(key.modifiers) => {
+                        text.push(c)
+                    }
+                    _ => {}
+                }
+                return;
+            }
+        }
+        let code = if key.code == KeyCode::Esc {
+            KeyCode::Esc
+        } else if let Some(code) = pager_key(&key) {
+            code
+        } else if matches!(
+            key.code,
+            KeyCode::Home
+                | KeyCode::End
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::PageUp
+                | KeyCode::PageDown
+        ) || key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return;
+        } else {
+            key.code
+        };
+        self.dispatch(code, clipboard);
+    }
+
+    fn dispatch(&mut self, code: KeyCode, clipboard: &mut Clipboard) {
+        self.notice = None;
         let height = usize::from(self.layout.list.height.max(1));
+        if let Some(offset) = self.help.as_mut() {
+            match code {
+                KeyCode::Esc | KeyCode::Char('?') => self.help = None,
+                KeyCode::Up => *offset = offset.saturating_sub(1),
+                KeyCode::Down => *offset = offset.saturating_add(1),
+                KeyCode::PageUp => *offset = offset.saturating_sub(height),
+                KeyCode::PageDown => *offset = offset.saturating_add(height),
+                KeyCode::Home => *offset = 0,
+                KeyCode::End => *offset = usize::MAX,
+                _ => {}
+            }
+            return;
+        }
+        if code == KeyCode::Char('?') {
+            self.help = Some(0);
+            return;
+        }
         if let Some(detail) = self.detail.as_mut() {
             let step = usize::from(self.layout.detail.height.saturating_sub(1).max(1));
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => self.detail = None,
+            match code {
+                KeyCode::Esc => self.detail = None,
                 KeyCode::Down => detail.scroll = detail.scroll.saturating_add(1),
                 KeyCode::Up => detail.scroll = detail.scroll.saturating_sub(1),
                 KeyCode::PageDown => detail.scroll = detail.scroll.saturating_add(step),
@@ -23,92 +99,150 @@ impl View {
                     let (section, offset) = (detail.section, detail.next.unwrap_or_default());
                     self.inspect(section, offset);
                 }
+                KeyCode::Char('c') if !detail.text.is_empty() => {
+                    self.notice = Some(
+                        clipboard
+                            .copy(&detail.text)
+                            .map(|s| s.message(detail.text.chars().count()))
+                            .unwrap_or_else(|e| e),
+                    );
+                }
                 KeyCode::Char('r') => {
                     let section = detail.section;
                     self.inspect(section, 0);
                 }
-                KeyCode::Tab | KeyCode::BackTab => {
-                    let sections = [
-                        DetailSection::Overview,
-                        DetailSection::Input,
-                        DetailSection::Output,
-                        DetailSection::Changes,
-                    ];
-                    let index = sections
-                        .iter()
-                        .position(|s| *s == detail.section)
-                        .unwrap_or_default();
-                    let step = if key.code == KeyCode::Tab {
-                        1
-                    } else {
-                        sections.len() - 1
-                    };
-                    self.inspect(sections[(index + step) % sections.len()], 0);
+                KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right => {
+                    let section = detail.section;
+                    let sections = self.sections();
+                    if let Some((s, _)) = cycle(&sections, |item| item.0 == section, code) {
+                        self.inspect(*s, 0);
+                    }
                 }
                 _ => {}
             }
             return;
         }
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => self.done = true,
+        match code {
+            KeyCode::Esc if self.search.is_some() => self.stop_search(),
+            KeyCode::Esc => self.done = true,
             KeyCode::Up => self.select(self.selected.saturating_sub(1)),
             KeyCode::Down => self.select(self.selected.saturating_add(1)),
             KeyCode::PageUp => self.select(self.selected.saturating_sub(height)),
             KeyCode::PageDown => self.select(self.selected.saturating_add(height)),
             KeyCode::Home => self.select(0),
             KeyCode::End => {
+                self.stop_search();
                 self.follow = true;
                 self.selected = self.visible.len().saturating_sub(1);
                 self.reveal();
                 self.tail();
             }
-            KeyCode::Char('r') => self.tail(),
+            KeyCode::Tab | KeyCode::BackTab => {
+                if let Some(tab) = cycle(&Tab::ALL, |t| *t == self.tab, code) {
+                    self.set_tab(*tab);
+                }
+            }
+            KeyCode::Left | KeyCode::Right => self.fold(code == KeyCode::Left),
+            KeyCode::Char('[' | ']') => self.adjacent_request(code == KeyCode::Char(']')),
+            KeyCode::Char('g') => self.related(),
+            KeyCode::Char('/') => {
+                self.follow = false;
+                self.editing = Some(String::new());
+            }
+            KeyCode::Char('n' | 'N') => self.next_hit(code == KeyCode::Char('n')),
+            KeyCode::Char('r') => {
+                if let Some(search) = &self.search {
+                    self.start_search(search.text.clone());
+                } else {
+                    self.tail();
+                }
+            }
             KeyCode::Enter => self.inspect(DetailSection::Overview, 0),
+            KeyCode::Char('d') => self.inspect(DetailSection::Changes, 0),
             _ => {}
         }
     }
 
-    fn select(&mut self, index: usize) {
-        self.follow = false;
-        self.selected = index;
-        self.reveal();
-        if self.top == 0 {
-            self.earlier();
-        }
-    }
-
-    pub(crate) fn mouse(&mut self, mouse: MouseEvent) {
-        use ratatui::layout::Position;
+    pub(crate) fn mouse(&mut self, mouse: MouseEvent, clipboard: &mut Clipboard) {
         let point = Position::new(mouse.column, mouse.row);
-        if let Some(detail) = self.detail.as_mut() {
-            if self.layout.detail.contains(point) {
-                match mouse.kind {
-                    MouseEventKind::ScrollDown => detail.scroll = detail.scroll.saturating_add(3),
-                    MouseEventKind::ScrollUp => detail.scroll = detail.scroll.saturating_sub(3),
-                    _ => {}
+        self.pointer = Some(point);
+        let click = mouse.kind == MouseEventKind::Down(MouseButton::Left);
+        let scroll = match mouse.kind {
+            MouseEventKind::ScrollDown => 3,
+            MouseEventKind::ScrollUp => -3,
+            _ => 0,
+        };
+        if let Some(top) = self.help.as_mut() {
+            *top = top.saturating_add_signed(scroll);
+            if click && self.layout.targets.iter().any(|(r, _)| r.contains(point)) {
+                self.help = None;
+            }
+            return;
+        }
+        if self.editing.is_some() {
+            return;
+        }
+        if click {
+            if let Some((_, action)) = self
+                .layout
+                .targets
+                .iter()
+                .find(|(r, _)| r.contains(point))
+                .copied()
+            {
+                match action {
+                    Action::Tab(tab) => self.set_tab(tab),
+                    Action::Detail(section) => self.inspect(section, 0),
+                    Action::Key(code) => self.dispatch(code, clipboard),
                 }
                 return;
             }
         }
+        if let Some(detail) = self.detail.as_mut() {
+            if self.layout.detail.contains(point) {
+                detail.scroll = detail.scroll.saturating_add_signed(scroll);
+                return;
+            }
+        }
         if self.layout.list.contains(point) {
-            match mouse.kind {
-                MouseEventKind::Down(MouseButton::Left) => {
-                    let index = self.top + usize::from(mouse.row - self.layout.list.y);
-                    if index < self.visible.len() {
-                        self.select(index);
+            if click {
+                let i = self.top + usize::from(mouse.row - self.layout.list.y);
+                if let Some(&raw) = self.visible.get(i) {
+                    self.select(i);
+                    let entry = &self.entries[raw];
+                    if self.tab == Tab::Trajectory && entry.children {
+                        self.fold(!self.folded.contains(&entry.row.key));
+                    } else {
                         self.inspect(DetailSection::Overview, 0);
                     }
                 }
-                MouseEventKind::ScrollUp => {
-                    self.detail = None;
-                    self.select(self.selected.saturating_sub(3));
-                }
-                MouseEventKind::ScrollDown => {
-                    self.detail = None;
-                    self.select(self.selected.saturating_add(3));
-                }
-                _ => {}
+            } else if scroll != 0 {
+                self.select(self.selected.saturating_add_signed(scroll));
             }
         }
     }
+}
+
+fn cycle<T>(items: &[T], selected: impl Fn(&T) -> bool, code: KeyCode) -> Option<&T> {
+    let index = items.iter().position(selected)?;
+    let step = if matches!(code, KeyCode::Tab | KeyCode::Right) {
+        1
+    } else {
+        items.len() - 1
+    };
+    items.get((index + step) % items.len())
+}
+
+fn pager_key(key: &KeyEvent) -> Option<KeyCode> {
+    [
+        (Binding::Close, KeyCode::Esc),
+        (Binding::ScrollUp, KeyCode::Up),
+        (Binding::ScrollDown, KeyCode::Down),
+        (Binding::PageUp, KeyCode::PageUp),
+        (Binding::PageDown, KeyCode::PageDown),
+        (Binding::JumpTop, KeyCode::Home),
+        (Binding::JumpBottom, KeyCode::End),
+    ]
+    .into_iter()
+    .find_map(|(action, code)| keymap::matches(action, key).then_some(code))
 }

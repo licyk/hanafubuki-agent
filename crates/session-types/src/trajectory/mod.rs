@@ -208,6 +208,31 @@ pub struct TrajectoryRow {
 }
 
 impl TrajectoryRow {
+    /// Both a service page and a client joining adjacent pages can complete
+    /// the call row from its result. Keep unrelated attempts separate.
+    pub fn attach_result(&mut self, result: &mut Self) -> bool {
+        if self.kind != RowKind::Tool
+            || result.kind != RowKind::Result
+            || self.call_id.is_none()
+            || self.key.source != result.key.source
+            || self.turn != result.turn
+            || self.call_id != result.call_id
+            || self.step.zip(result.step).is_some_and(|(a, b)| a != b)
+        {
+            return false;
+        }
+        self.status = result.status;
+        self.started_ms = result.started_ms.or(self.started_ms);
+        self.elapsed_ms = result.elapsed_ms;
+        self.truncated = result.truncated;
+        self.tool.clone_from(&result.tool);
+        self.terminal_id = result.terminal_id.or(self.terminal_id);
+        self.child_session = result.child_session;
+        result.step = result.step.or(self.step);
+        result.provider.clone_from(&self.provider);
+        true
+    }
+
     pub fn new(
         key: TrajectoryKey,
         turn: Option<AgentTurnId>,

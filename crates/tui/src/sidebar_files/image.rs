@@ -80,7 +80,7 @@ struct NativeFit {
     protocol: Protocol,
     id: u64,
 }
-pub(super) struct Preview {
+pub(crate) struct Preview {
     pixels: RgbaImage,
     fit: Option<(u16, u16, Fit)>,
 }
@@ -90,11 +90,11 @@ enum Fit {
 }
 
 impl Preview {
-    pub(super) fn new(pixels: RgbaImage) -> Self {
+    pub(crate) fn new(pixels: RgbaImage) -> Self {
         Self { pixels, fit: None }
     }
 
-    pub(super) fn paint(&mut self, area: Rect, buf: &mut Buffer) -> Option<ImagePlacement> {
+    pub(crate) fn paint(&mut self, area: Rect, buf: &mut Buffer) -> Option<ImagePlacement> {
         if area.is_empty() {
             return None;
         }

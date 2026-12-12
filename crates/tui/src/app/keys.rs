@@ -42,6 +42,12 @@ impl App {
         self.cancel_primed_backtrack();
         // Pasted text arrives with `\r` line endings in many terminals.
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if let Some(Overlay::Trajectory(view)) = self.overlay.as_mut() {
+            if view.paste_search(&text) {
+                self.schedule_frame(Instant::now());
+            }
+            return;
+        }
         if self.handle_settings_paste(&text)
             || (self.overlay.is_none()
                 && self.resume_picker.is_none()
@@ -83,8 +89,18 @@ impl App {
         key: KeyEvent,
     ) -> bool {
         self.tail_mouse.released = false;
-        if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
-            view.key_event(key);
+        if let Some(Overlay::Trajectory(view)) = &self.overlay {
+            let contexts: &[Context] =
+                if view.captures_keys() || key.code == ratatui::crossterm::event::KeyCode::Esc {
+                    &[]
+                } else {
+                    &[Context::Pager]
+                };
+            if let Some(key) = self.feed_chord(key, contexts) {
+                if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
+                    view.key_event(key, &mut self.clipboard);
+                }
+            }
             self.sync_trajectory(tui);
             self.schedule_frame(Instant::now());
             return true;
@@ -211,7 +227,7 @@ impl App {
             let action = match overlay {
                 Overlay::Transcript(transcript) => transcript.handle_key(key),
                 Overlay::Trajectory(view) => {
-                    view.key_event(key);
+                    view.key_event(key, &mut self.clipboard);
                     None
                 }
                 Overlay::Static(pager) => {

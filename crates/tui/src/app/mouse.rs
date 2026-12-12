@@ -19,7 +19,7 @@ impl App {
             self.schedule_frame(std::time::Instant::now());
         }
         if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
-            view.mouse(mouse);
+            view.mouse(mouse, &mut self.clipboard);
             self.sync_trajectory(tui);
             self.schedule_frame(std::time::Instant::now());
             return;
