@@ -21,6 +21,7 @@ fn pasted(directory: &Path, name: &str) -> MessageImage {
 
 fn with_image(text: &str, image: MessageImage) -> UserMessage {
     UserMessage {
+        kind: Default::default(),
         text: text.to_string(),
         images: vec![image],
     }
@@ -135,10 +136,9 @@ fn a_message_with_images_a_model_does_not_read_stays_in_the_composer() {
 fn a_command_with_images_stays_in_the_composer() {
     let directory = tempfile::tempdir().unwrap();
     let (mut chat, events) = chat();
-    chat.submit_user_message(with_image(
-        "!ls [Image #1]",
-        pasted(directory.path(), "a.png"),
-    ));
+    let mut command = with_image("!ls [Image #1]", pasted(directory.path(), "a.png"));
+    command.kind = crate::user_message::InputKind::Shell;
+    chat.submit_user_message(command);
     let (cells, ops) = drain(&events);
     assert!(ops.is_empty(), "{ops:?}");
     assert_eq!(

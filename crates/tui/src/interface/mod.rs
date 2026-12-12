@@ -313,7 +313,7 @@ fn run_app(
     hanafubuki_agent_foundation::startup_timings::mark("submit_ready");
     if let Some(prompt) = options.prompt {
         app.chat_widget
-            .submit_user_message(UserMessage::from_text(prompt));
+            .submit_user_message(UserMessage::interactive(prompt));
     }
     app.chat_widget.take_startup_draft(draft, ordinary);
     let result = app.run(tui, &events.receiver);

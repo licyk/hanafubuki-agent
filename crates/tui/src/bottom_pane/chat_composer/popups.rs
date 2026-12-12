@@ -77,7 +77,7 @@ impl ChatComposer {
     }
 
     pub(crate) fn insert_str(&mut self, text: &str) {
-        self.textarea.insert_str(text);
+        self.insert_visible(text);
         self.sync_popups();
     }
 
@@ -157,7 +157,7 @@ impl ChatComposer {
             } => {
                 if let Some(selected) = popup.selected_item() {
                     self.history
-                        .record_local_submission(UserMessage::from_text(format!(
+                        .record_local_submission(UserMessage::interactive(format!(
                             "/{}",
                             selected.name
                         )));
@@ -205,10 +205,12 @@ impl ChatComposer {
         if command.name == "plan" && !args.is_empty() {
             let mut message = self.prepare_submission()?;
             message.text = args;
+            message.kind = super::InputKind::Message;
             return Some(InputResult::Plan(message));
         }
         self.textarea.set_text_clearing_elements("");
-        self.history.record_local_submission(text.trim_end().into());
+        self.history
+            .record_local_submission(UserMessage::interactive(text.trim_end().into()));
         self.pending_pastes.clear();
         Some(InputResult::Command(command, args))
     }

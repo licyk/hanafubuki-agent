@@ -89,7 +89,7 @@ impl ChatWidget {
                 Ok(()) => {
                     self.mode = AgentSessionMode::Plan;
                     if !message.text.is_empty() {
-                        self.send_user_message(message.into(), true);
+                        self.send_user_message(message, true);
                     }
                 }
                 Err(error) => {

@@ -80,7 +80,7 @@ pub(crate) use module_view::ViewFailure;
 use module_view::ViewFailures;
 pub(crate) use multi_select_picker::{MultiSelectItem, MultiSelectPicker};
 use paste_burst::PasteBurst;
-pub(crate) use pending_input_preview::{PendingInput, QueuedInput, QueuedMessage};
+pub(crate) use pending_input_preview::PendingInput;
 use request_user_input::RequestUserInputOverlay;
 pub(crate) use selection_popup_common::{render_menu_surface, GenericDisplayRow, RowFacts};
 pub(crate) use textarea::{TextArea, TextAreaState};
@@ -102,7 +102,7 @@ pub(crate) enum InputResult {
     /// and its images.
     Submitted(UserMessage),
     /// The message the person queued (Tab) while a turn runs, and what it is.
-    Queued(QueuedMessage),
+    Queued(UserMessage),
     /// A command, with the text after its name when it takes any.
     Command(std::sync::Arc<crate::commands::Choice>, String),
     None,
@@ -335,7 +335,7 @@ impl BottomPane {
 
     #[cfg(test)]
     pub(crate) fn set_composer_text(&mut self, text: String) {
-        self.set_composer_message(UserMessage::from_text(text));
+        self.set_composer_message(UserMessage::interactive(text));
     }
 
     /// Puts messages that did not reach the turn back in the composer,

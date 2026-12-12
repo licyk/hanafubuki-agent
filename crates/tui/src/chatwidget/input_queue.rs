@@ -38,63 +38,8 @@
 use std::collections::VecDeque;
 
 use crate::agent_bridge::SteerOutcome;
-use crate::bottom_pane::{PendingInput, QueuedInput};
+use crate::bottom_pane::PendingInput;
 use crate::user_message::UserMessage;
-
-/// One message waiting for a turn of its own, with what it becomes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Queued {
-    pub(super) message: UserMessage,
-    pub(super) kind: QueuedInput,
-}
-
-impl From<UserMessage> for Queued {
-    fn from(message: UserMessage) -> Self {
-        Self::from_message(message)
-    }
-}
-
-impl Queued {
-    /// `message` as what Tab queued: a message, unless it is a command.
-    fn from_message(message: UserMessage) -> Self {
-        Self {
-            message,
-            kind: QueuedInput::Message,
-        }
-    }
-}
-
-impl Queued {
-    pub(super) fn message(message: UserMessage) -> Self {
-        Self {
-            message,
-            kind: QueuedInput::Message,
-        }
-    }
-
-    pub(super) fn with_kind(message: UserMessage, kind: QueuedInput) -> Self {
-        Self { message, kind }
-    }
-
-    /// What Tab queues when the composer did not say: a message.
-    #[cfg(test)]
-    pub(super) fn text(text: &str) -> Self {
-        Self::from_message(UserMessage::from(text))
-    }
-
-    #[cfg(test)]
-    pub(super) fn command(text: &str) -> Self {
-        Self::with_kind(UserMessage::from(text), QueuedInput::Command)
-    }
-}
-
-/// An empty message, for tests that only set its text.
-#[cfg(test)]
-impl From<&str> for Queued {
-    fn from(text: &str) -> Self {
-        Queued::from_message(UserMessage::from(text))
-    }
-}
 
 #[derive(Default)]
 pub(super) struct InputQueue {
@@ -108,7 +53,7 @@ pub(super) struct InputQueue {
     /// Sent at the end of the turn, together (Codex's rejected steers).
     held: Vec<UserMessage>,
     /// Queued with Tab: each starts a turn of its own.
-    queued: VecDeque<Queued>,
+    queued: VecDeque<UserMessage>,
     /// Esc with steers waiting: once the turn is interrupted, they are
     /// sent at once; until then none is sent to it.
     send_steers_after_interrupt: bool,
@@ -147,7 +92,7 @@ pub(super) enum Ending {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Submission {
     /// Starts a turn with it.
-    Start(Queued),
+    Start(UserMessage),
     /// Steers the running turn with it.
     Steer { id: u64, message: UserMessage },
     /// It waits in the queue.
@@ -159,7 +104,7 @@ pub(super) enum Submission {
 pub(super) enum Settled {
     /// The next queued item is run: a turn starts with it, a shell command
     /// runs, or a command dispatches.
-    Start(Queued),
+    Start(UserMessage),
     /// These messages go back into the composer, before the draft.
     Restore(UserMessage),
 }
@@ -194,11 +139,11 @@ impl InputQueue {
                 None => Submission::Waits,
             };
         }
-        self.queue(Queued::from_message(message), running)
+        self.queue(message, running)
     }
 
     /// A message queued with Tab.
-    pub(super) fn queue(&mut self, queue: impl Into<Queued>, running: bool) -> Submission {
+    pub(super) fn queue(&mut self, queue: impl Into<UserMessage>, running: bool) -> Submission {
         let queue = queue.into();
         if running || self.review || self.pending_start || self.ended.is_some() {
             self.queued.push_back(queue);
@@ -330,14 +275,14 @@ impl InputQueue {
         match ending {
             Ending::Interrupted if send_steers && !unread.is_empty() => {
                 self.pending_start = true;
-                Some(Settled::Start(Queued::message(UserMessage::join(unread))))
+                Some(Settled::Start(UserMessage::join(unread)))
             }
             Ending::Interrupted => {
                 let waiting: Vec<UserMessage> = self
                     .held
                     .drain(..)
                     .chain(unread)
-                    .chain(self.queued.drain(..).map(|queued| queued.message))
+                    .chain(self.queued.drain(..))
                     .collect();
                 (!waiting.is_empty()).then(|| Settled::Restore(UserMessage::join(waiting)))
             }
@@ -346,7 +291,7 @@ impl InputQueue {
                 let message = if self.held.is_empty() {
                     self.queued.pop_front()?
                 } else {
-                    Queued::message(UserMessage::join(std::mem::take(&mut self.held)))
+                    UserMessage::join(std::mem::take(&mut self.held))
                 };
                 self.pending_start = true;
                 Some(Settled::Start(message))
@@ -390,10 +335,7 @@ impl InputQueue {
                 return Some(self.steers.remove(index).message);
             }
         }
-        self.queued
-            .pop_back()
-            .map(|queued| queued.message)
-            .or_else(|| self.held.pop())
+        self.queued.pop_back().or_else(|| self.held.pop())
     }
 
     /// Whether anything waits, or a turn is about to start: editing an
@@ -413,11 +355,7 @@ impl InputQueue {
                 .map(|steer| text(&steer.message))
                 .collect(),
             held: self.held.iter().map(text).collect(),
-            queued: self
-                .queued
-                .iter()
-                .map(|queued| text(&queued.message))
-                .collect(),
+            queued: self.queued.iter().map(text).collect(),
             steer_is_editable: self.steer_is_editable(),
             ..Default::default()
         }

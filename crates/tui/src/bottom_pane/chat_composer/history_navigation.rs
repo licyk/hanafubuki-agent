@@ -8,12 +8,21 @@ use crate::app_event::AppEvent;
 use crate::keymap::{self, Action};
 
 impl ChatComposer {
+    pub(super) fn can_navigate_history(&self) -> bool {
+        if self.prefix == super::Prefix::Shell {
+            return self.history.should_handle_navigation(
+                &format!("!{}", self.textarea.text()),
+                self.textarea.cursor() + 1,
+            );
+        }
+        self.history
+            .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
+    }
+
     pub(super) fn navigate_history(&mut self, key: &KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release
             || self.is_in_paste_burst()
-            || !self
-                .history
-                .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
+            || !self.can_navigate_history()
         {
             return false;
         }
@@ -33,11 +42,7 @@ impl ChatComposer {
     }
 
     pub(crate) fn on_recent_messages(&mut self, messages: Vec<String>) {
-        if self.is_in_paste_burst()
-            || !self
-                .history
-                .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
-        {
+        if self.is_in_paste_burst() || !self.can_navigate_history() {
             self.history.cancel_pending_navigation();
         }
         if let Some(result) = self.history.on_stored_read(messages) {

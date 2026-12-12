@@ -12,12 +12,12 @@
 //! message with images the model is known not to read stays in the
 //! composer (`images`).
 
-use super::input_queue::{EscAction, Queued, Settled, Submission};
+use super::input_queue::{EscAction, Settled, Submission};
 use super::ChatWidget;
 use crate::agent_bridge::SteerOutcome;
 use crate::app_event::{AppEvent, Op};
-use crate::bottom_pane::QueuedInput;
 use crate::history_cell;
+use crate::user_message::InputKind;
 use crate::user_message::UserMessage;
 
 const REVIEW_HOLDS_MESSAGES: &str = "Messages sent during /review wait for it to end. \
@@ -28,7 +28,7 @@ impl ChatWidget {
     /// none; with no Provider or model set up yet, the message goes back to
     /// the composer and the setup opens.
     pub(crate) fn submit_user_message(&mut self, message: UserMessage) {
-        self.send_user_message(message.into(), false);
+        self.send_user_message(message, false);
     }
 
     pub(crate) fn take_startup_draft(
@@ -52,21 +52,18 @@ impl ChatWidget {
     }
 
     /// Tab while a turn runs: `message` waits for the turns before it.
-    pub(super) fn queue_user_message(&mut self, message: impl Into<Queued>) {
-        let queued = message.into();
-        match queued.kind {
-            QueuedInput::Command => self.queue_command(queued.message),
-            QueuedInput::Shell | QueuedInput::Message => {
-                self.send_user_message(queued, true);
-            }
+    pub(super) fn queue_user_message(&mut self, message: impl Into<UserMessage>) {
+        let message = message.into();
+        if message.kind == InputKind::Command {
+            self.queue_command(message);
+        } else {
+            self.send_user_message(message, true);
         }
     }
 
-    /// A `/name` queued with Tab: its command runs when the queue reaches
-    /// it, and what a command that takes no argument cannot do yet waits as
-    /// a message for the turn after.
     pub(super) fn restore_plan_draft(&mut self, mut message: UserMessage) {
         if !message.text.is_empty() {
+            message.kind = InputKind::Command;
             message.text.insert_str(0, "/plan ");
             self.bottom_pane.restore_draft(message);
         }
@@ -90,19 +87,15 @@ impl ChatWidget {
 
     fn queue_command(&mut self, message: UserMessage) {
         let running = self.bottom_pane.is_task_running();
-        match self
-            .input_queue
-            .queue(Queued::with_kind(message, QueuedInput::Command), running)
-        {
+        match self.input_queue.queue(message, running) {
             Submission::Start(queued) => self.run_queued(queued),
             Submission::Steer { .. } | Submission::Waits => {}
         }
         self.sync_pending_input();
     }
 
-    pub(super) fn send_user_message(&mut self, queued: Queued, queue: bool) -> bool {
-        let kind = queued.kind;
-        let message = queued.message;
+    pub(super) fn send_user_message(&mut self, message: UserMessage, queue: bool) -> bool {
+        let shell = message.kind == InputKind::Shell;
         if message.text.trim().is_empty() {
             return false;
         }
@@ -119,17 +112,10 @@ impl ChatWidget {
             self.open_setup();
             return false;
         }
-        // A message that runs now runs its `!` command; one that waits is
-        // given the kind the composer saw, so its command runs untaken when
-        // the queue reaches it.
-        let message = if queue {
-            message
-        } else {
-            match self.submit_shell_command(message) {
-                Some(message) => message,
-                None => return true,
-            }
-        };
+        if shell && (!queue || !message.images.is_empty()) {
+            self.submit_shell_command(message);
+            return true;
+        }
         if let Some(refusal) = self.images_refusal(&message) {
             self.add_error_message(refusal);
             self.bottom_pane.restore_draft(message);
@@ -142,12 +128,11 @@ impl ChatWidget {
             .input_queue
             .queues_on_server(running, queue || self.user_shell)
         {
-            self.queue_on_server(message, matches!(kind, QueuedInput::Shell));
+            self.queue_on_server(message, shell);
             return true;
         }
         let submission = if queue || self.user_shell {
-            self.input_queue
-                .queue(Queued::with_kind(message, kind), running)
+            self.input_queue.queue(message, running)
         } else {
             self.input_queue.submit(message, running)
         };
@@ -163,19 +148,22 @@ impl ChatWidget {
     /// Runs the item the queue hands over: a turn starts with a message, a
     /// `!` command runs, and a `/` command dispatches — each once nothing
     /// else runs, which is what leaving the queue means.
-    fn run_queued(&mut self, queued: Queued) {
-        match queued.kind {
-            QueuedInput::Message => self.start_turn(queued.message),
-            QueuedInput::Shell => {
-                if let Some(message) = self.submit_shell_command(queued.message) {
-                    self.start_turn(message);
-                }
-            }
-            QueuedInput::Command => {
-                let message = queued.message;
+    fn run_queued(&mut self, message: UserMessage) {
+        match message.kind {
+            InputKind::Message => self.start_turn(message),
+            InputKind::Shell => self.submit_shell_command(message),
+            InputKind::Command => {
                 match crate::commands::parse_input(&message.text) {
                     crate::commands::ParsedInput::Command(command, args) => {
-                        if command.name == "plan" {self.enter_plan(UserMessage {text:args, images:message.images});} else {self.dispatch_choice(command, args)}
+                        if command.name == "plan" {
+                            self.enter_plan(UserMessage {
+                                text: args,
+                                images: message.images,
+                                ..Default::default()
+                            });
+                        } else {
+                            self.dispatch_choice(command, args)
+                        }
                     }
                     crate::commands::ParsedInput::Unrecognized(name) => self.add_to_history(
                         history_cell::new_info_event(
@@ -186,7 +174,10 @@ impl ChatWidget {
                         ),
                     ),
                     // A slash in the name is a path, and a message after all.
-                    crate::commands::ParsedInput::Message => self.start_turn(message),
+                    crate::commands::ParsedInput::Message => self.start_turn(UserMessage {
+                        kind: InputKind::Message,
+                        ..message
+                    }),
                 }
             }
         }

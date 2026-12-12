@@ -441,7 +441,7 @@ fn ascii_burst_treats_enter_as_newline() {
         .handle_input_basic_with_time(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE), now);
     now += step;
 
-    let (result, _) = composer.handle_submission(now);
+    let (result, _) = composer.submit_key(false, now);
     assert!(
         matches!(result, InputResult::None),
         "Enter during a burst should insert newline, not submit"
@@ -1119,9 +1119,9 @@ fn tab_queues_a_message_a_shell_command_and_a_slash_command_with_their_kind() {
     );
     composer.set_task_running(true);
     for (typed, expected) in [
-        ("hello", QueuedInput::Message),
-        ("!ls -la", QueuedInput::Shell),
-        ("/not-a-command", QueuedInput::Command),
+        ("hello", InputKind::Message),
+        ("!ls -la", InputKind::Shell),
+        ("/not-a-command", InputKind::Command),
     ] {
         composer.set_text_content(typed.to_string());
         let (result, _) =
@@ -1129,7 +1129,7 @@ fn tab_queues_a_message_a_shell_command_and_a_slash_command_with_their_kind() {
         assert!(
             matches!(
                 result,
-                InputResult::Queued(QueuedMessage { ref message, kind }) if kind == expected && message.text == typed
+                InputResult::Queued(ref message) if message.kind == expected && message.text == typed
             ),
             "{typed}: {result:?}"
         );

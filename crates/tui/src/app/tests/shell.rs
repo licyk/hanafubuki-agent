@@ -37,7 +37,7 @@ impl Harness {
 fn a_shell_command_runs_without_the_model_and_the_next_message_carries_it() {
     let mut harness = Harness::start(vec![assistant_events("It printed the marker.")]);
     harness.type_without_sending("!echo tui-shell-marker");
-    harness.pump_until_screen_shows("! shell command · runs in the session's sandbox");
+    harness.pump_until_screen_shows("Shell mode · session sandbox");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("You ran echo tui-shell-marker");
     harness.pump_until_turn_ends();
@@ -47,7 +47,7 @@ fn a_shell_command_runs_without_the_model_and_the_next_message_carries_it() {
     assert!(harness.request_bodies().is_empty(), "no model was asked");
     // The composer's history has it as typed.
     harness.key(KeyCode::Up);
-    harness.pump_until_screen_shows("› !echo tui-shell-marker");
+    harness.pump_until_screen_shows("! echo tui-shell-marker");
     harness.key(KeyCode::Down);
 
     harness.type_and_submit("What did it print?");

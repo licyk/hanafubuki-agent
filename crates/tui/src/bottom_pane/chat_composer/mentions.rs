@@ -83,7 +83,8 @@ impl ChatComposer {
     }
 
     pub(in crate::bottom_pane) fn sync_popups(&mut self) {
-        if self.history_search_active()
+        if self.prefix == super::Prefix::Shell
+            || self.history_search_active()
             || self
                 .history
                 .should_handle_navigation(self.textarea.text(), self.textarea.cursor())
@@ -101,7 +102,9 @@ impl ChatComposer {
                 at = None;
             }
         }
-        self.sync_command_popup(at.is_none() && dollar.is_none());
+        self.sync_command_popup(
+            self.prefix == super::Prefix::Normal && at.is_none() && dollar.is_none(),
+        );
         if matches!(self.active_popup, ActivePopup::Command(_)) {
             self.end_file_search();
             return;

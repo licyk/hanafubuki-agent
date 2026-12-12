@@ -94,21 +94,33 @@ fn popup_selection_records_the_executed_name_and_tab_only_completes() {
 }
 
 #[test]
-fn command_arguments_expand_pastes_and_tab_submission_records_them() {
-    let (mut composer, _) = composer(&[]);
-    read(&mut composer, &[]);
-    let arguments = "检查项目并报告结果。".repeat(300);
-    composer.handle_paste(format!("/goal {arguments}"));
-    composer.set_task_running(true);
-    let result = composer
-        .handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))
-        .0;
-    assert!(
-        matches!(result, InputResult::Command(command, args) if command.name == "goal" && args == arguments)
-    );
-    assert!(composer.pending_pastes.is_empty());
-    press(&mut composer, KeyCode::Up);
-    assert_eq!(composer.textarea.text(), format!("/goal {arguments}"));
+fn tab_preserves_visible_commands_and_never_executes_a_hidden_slash() {
+    use crate::user_message::InputKind;
+    for visible in [true, false] {
+        let (mut composer, _) = composer(&[]);
+        read(&mut composer, &[]);
+        let arguments = "检查项目并报告结果。".repeat(300);
+        let text = format!("/goal {arguments}");
+        let kind = if visible {
+            composer.handle_paste("/goal ".to_owned());
+            composer.handle_paste(arguments);
+            InputKind::Command
+        } else {
+            composer.handle_paste(text.clone());
+            InputKind::Message
+        };
+        composer.set_task_running(true);
+        let result = composer
+            .handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))
+            .0;
+        assert!(
+            matches!(result, InputResult::Queued(message) if message.kind == kind && message.text == text)
+        );
+        assert!(composer.pending_pastes.is_empty());
+        press(&mut composer, KeyCode::Up);
+        assert_eq!(composer.current_text_with_pending(), text);
+        assert_eq!(composer.input_kind(), kind);
+    }
 }
 
 #[test]

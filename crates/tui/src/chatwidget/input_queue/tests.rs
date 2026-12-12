@@ -3,7 +3,7 @@
 use super::*;
 
 fn start(text: &str) -> Submission {
-    Submission::Start(Queued::message(UserMessage::from(text)))
+    Submission::Start(UserMessage::from(text))
 }
 
 fn steer(id: u64, text: &str) -> Submission {
@@ -29,41 +29,32 @@ fn texts(items: &[&str]) -> Vec<String> {
 fn what_tab_queued_keeps_its_kind_until_the_queue_reaches_it() {
     let mut queue = running();
     assert_eq!(
-        queue.queue(Queued::with_kind("!ls".into(), QueuedInput::Shell), true),
+        queue.queue(UserMessage::interactive("!ls".into()), true),
         Submission::Waits
     );
     assert_eq!(
-        queue.queue(
-            Queued::with_kind("/diff".into(), QueuedInput::Command),
-            true
-        ),
+        queue.queue(UserMessage::interactive("/diff".into()), true),
         Submission::Waits
     );
-    assert_eq!(
-        queue.queue(Queued::message("hello".into()), true),
-        Submission::Waits
-    );
+    assert_eq!(queue.queue("hello", true), Submission::Waits);
 
     queue.turn_ended(Ending::Finished);
     assert_eq!(
         queue.settle(),
-        Some(Settled::Start(Queued::with_kind(
-            "!ls".into(),
-            QueuedInput::Shell
-        )))
+        Some(Settled::Start(UserMessage::interactive("!ls".into())))
     );
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
     assert_eq!(
         queue.settle(),
-        Some(Settled::Start(Queued::with_kind(
-            "/diff".into(),
-            QueuedInput::Command
-        )))
+        Some(Settled::Start(UserMessage::interactive("/diff".into())))
     );
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("hello"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("hello")))
+    );
 }
 
 fn messages(items: &[&str]) -> Vec<UserMessage> {
@@ -80,7 +71,10 @@ fn enter_before_the_turn_starts_queues_and_waits_for_it() {
     assert_eq!(queue.preview().queued, texts(&["second"]));
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("second"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("second")))
+    );
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
     assert_eq!(queue.settle(), None);
@@ -127,10 +121,16 @@ fn a_steer_racing_the_turns_end_becomes_the_next_turn() {
     assert_eq!(queue.submit("after".into(), true), Submission::Waits);
     assert_eq!(queue.steered(0, SteerOutcome::NotDelivered), None);
     assert_eq!(queue.next_steer(), None);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("late"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("late")))
+    );
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("after"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("after")))
+    );
 }
 
 #[test]
@@ -147,11 +147,14 @@ fn a_steer_the_running_turn_refused_is_held_for_its_end_with_the_unread_ones() {
     queue.turn_ended(Ending::Finished);
     assert_eq!(
         queue.settle(),
-        Some(Settled::Start(Queued::from("refused\nunread")))
+        Some(Settled::Start(UserMessage::from("refused\nunread")))
     );
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("queued"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("queued")))
+    );
 }
 
 #[test]
@@ -161,11 +164,17 @@ fn the_queue_drains_one_turn_at_a_time() {
         assert_eq!(queue.queue(text, true), Submission::Waits);
     }
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("one"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("one")))
+    );
     assert_eq!(queue.preview().queued, texts(&["two"]));
     queue.turn_started();
     queue.turn_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("two"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("two")))
+    );
 }
 
 #[test]
@@ -196,7 +205,10 @@ fn esc_with_steers_waiting_sends_them_at_once_and_keeps_the_queue() {
     // "b" has no answer yet: the cancelled turn may have taken it.
     assert_eq!(queue.settle(), None);
     assert_eq!(queue.steered(1, SteerOutcome::Accepted(2)), None);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("a\nb"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("a\nb")))
+    );
     assert_eq!(queue.preview().queued, texts(&["later"]));
 }
 
@@ -213,7 +225,7 @@ fn a_steer_the_interrupt_refuses_before_the_turns_end_is_sent_with_the_others() 
     queue.turn_ended(Ending::Interrupted);
     assert_eq!(
         queue.settle(),
-        Some(Settled::Start(Queued::from("a\nb\nc")))
+        Some(Settled::Start(UserMessage::from("a\nb\nc")))
     );
 
     let mut queue = running();
@@ -225,7 +237,10 @@ fn a_steer_the_interrupt_refuses_before_the_turns_end_is_sent_with_the_others() 
     assert_eq!(queue.steered(1, SteerOutcome::NotDelivered), None);
     assert!(queue.preview().held.is_empty());
     queue.turn_ended(Ending::Interrupted);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("a\nb"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("a\nb")))
+    );
 }
 
 #[test]
@@ -248,7 +263,10 @@ fn a_review_holds_enter_for_its_end_and_esc_does_not_cancel_it() {
     assert_eq!(queue.queue("queued", true), Submission::Waits);
     assert_eq!(queue.esc(), EscAction::WarnReview);
     queue.review_ended(Ending::Finished);
-    assert_eq!(queue.settle(), Some(Settled::Start(Queued::from("a\nb"))));
+    assert_eq!(
+        queue.settle(),
+        Some(Settled::Start(UserMessage::from("a\nb")))
+    );
 
     let mut queue = InputQueue::default();
     queue.review_started();

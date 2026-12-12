@@ -50,7 +50,24 @@ impl ChatComposer {
     }
 
     pub(crate) fn apply_external_edit(&mut self, text: String) {
-        let (text, mentions) = crate::mention_codec::decode(&text.replace("\r\n", "\n"));
+        let text = text.replace("\r\n", "\n");
+        let old = self.current_text_with_pending();
+        let shell =
+            text.starts_with('!') && (self.prefix == super::Prefix::Shell || !old.starts_with('!'));
+        let (text, mentions) = if shell {
+            self.prefix = super::Prefix::Shell;
+            (text[1..].to_string(), Vec::new())
+        } else {
+            self.prefix = if self.input_kind() == super::InputKind::Message
+                && old.starts_with('/')
+                && text.starts_with('/')
+            {
+                super::Prefix::LiteralSlash
+            } else {
+                super::Prefix::Normal
+            };
+            crate::mention_codec::decode(&text)
+        };
         let mut pastes = std::mem::take(&mut self.pending_pastes);
         let mut images: Vec<Option<MessageImage>> = std::mem::take(&mut self.images)
             .into_iter()

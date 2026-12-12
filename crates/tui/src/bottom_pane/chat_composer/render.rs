@@ -115,7 +115,7 @@ impl ChatComposer {
             task_running: self.is_task_running,
             agents_hint: self.agents_navigation_available(),
             second_conversation: self.command_scope.is_some(),
-            shell_command: self.textarea.text().starts_with('!'),
+            shell_command: self.prefix == super::Prefix::Shell,
             wsl: self.wsl,
             counts: &self.sides.counts,
             right_status: self.sides.right_status.as_ref(),
@@ -216,17 +216,22 @@ impl Renderable for ChatComposer {
             .style(user_message_style())
             .render(composer_rect, buf);
         if !textarea_rect.is_empty() {
+            let prefix = if self.prefix == super::Prefix::Shell {
+                "!".light_red().bold()
+            } else {
+                "›".bold()
+            };
             buf.set_span(
                 textarea_rect.x - LIVE_PREFIX_COLS,
                 textarea_rect.y,
-                &"›".bold(),
+                &prefix,
                 textarea_rect.width,
             );
         }
 
         let mut state = self.textarea_state.borrow_mut();
         StatefulWidget::render(&self.textarea, textarea_rect, buf, &mut state);
-        if self.textarea.text().is_empty() && !textarea_rect.is_empty() {
+        if self.is_empty() && !self.history_search_active() && !textarea_rect.is_empty() {
             let placeholder = Span::from(self.placeholder_text.clone()).dim();
             Line::from(vec![placeholder]).render(textarea_rect, buf);
             let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);

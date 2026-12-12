@@ -19,6 +19,7 @@ use hanafubuki_agent::panic::is_panic_contained;
 use hanafubuki_agent::{AgentRevision, AgentSessionId, AgentToolDisplay};
 
 mod async_questions;
+mod composer;
 mod daemon;
 mod entries;
 mod footer;
@@ -742,7 +743,7 @@ fn an_interrupt_restores_the_servers_returned_message_and_the_unread_steer() {
         outcome: SteerOutcome::Accepted(1),
     });
     drain(&events);
-    chat.queue_user_message(super::input_queue::Queued::text("Queued."));
+    chat.queue_user_message(UserMessage::from("Queued."));
     let mut receipt = queued_receipt(&events, "Queued.", false);
     chat.set_composer_text("draft".into());
     receipt.state = hanafubuki_agent_client_types::AgentInputState::Returned;
@@ -824,7 +825,7 @@ fn tab_queues_a_slash_command_and_dispatches_it_after_the_turn() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
     // One that cannot run yet waits, and runs when the queue reaches it.
-    chat.queue_user_message(super::input_queue::Queued::command("/mode"));
+    chat.queue_user_message(UserMessage::interactive("/mode".into()));
     assert_eq!(
         drain(&events).1,
         Vec::new(),
@@ -886,7 +887,7 @@ fn esc_interrupts_while_the_answer_streams() {
 fn a_session_opened_drops_what_waited_for_the_previous_one() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
-    chat.queue_user_message(super::input_queue::Queued::text("for the old session"));
+    chat.queue_user_message(UserMessage::from("for the old session"));
     chat.handle_turn_update(TurnUpdate::SessionOpened(opened(None)));
     assert!(!chat.has_pending_input());
     assert!(!screen(&chat, 80).contains("Queued follow-up inputs"));

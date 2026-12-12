@@ -14,8 +14,19 @@ use std::path::PathBuf;
 use hanafubuki_agent::DesktopAgentImageInput;
 use hanafubuki_agent_session_types::AgentImageAttachmentRef;
 
+/// Captured before expanding elements or trimming text. A restored message
+/// keeps its intent even when it has exactly the spelling of a command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum InputKind {
+    #[default]
+    Message,
+    Shell,
+    Command,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserMessage {
+    pub(crate) kind: InputKind,
     pub text: String,
     pub images: Vec<MessageImage>,
 }
@@ -109,8 +120,32 @@ impl UserMessage {
     pub(crate) fn from_text(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            images: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    /// Only for an explicit command line, e.g. running an input preset.
+    pub(crate) fn interactive(text: String) -> Self {
+        let kind = match text.as_bytes().first() {
+            Some(b'!') => InputKind::Shell,
+            Some(b'/') => InputKind::Command,
+            _ => InputKind::Message,
+        };
+        Self {
+            kind,
+            ..Self::from_text(text)
+        }
+    }
+
+    pub(crate) fn shell(command: &str) -> Self {
+        Self {
+            kind: InputKind::Shell,
+            ..Self::from_text(format!("!{command}"))
+        }
+    }
+
+    pub(crate) fn command_body(&self) -> &str {
+        self.text.strip_prefix('!').unwrap_or(&self.text)
     }
 
     /// A message read back from the history store, which keeps its text
@@ -125,6 +160,11 @@ impl UserMessage {
     pub(crate) fn join(messages: impl IntoIterator<Item = UserMessage>) -> Self {
         let mut joined = Self::default();
         for (index, message) in messages.into_iter().enumerate() {
+            joined.kind = if index == 0 {
+                message.kind
+            } else {
+                InputKind::Message
+            };
             if index > 0 {
                 joined.text.push('\n');
             }
@@ -169,7 +209,11 @@ impl UserMessage {
             .zip(kept)
             .filter_map(|(image, kept)| kept.then_some(image))
             .collect();
-        Self { text, images }
+        Self {
+            kind: self.kind,
+            text,
+            images,
+        }
     }
 
     /// The text with each image's label renumbered by `number`, or dropped

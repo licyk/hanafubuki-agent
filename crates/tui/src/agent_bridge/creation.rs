@@ -117,9 +117,7 @@ impl AgentBridge {
             match op {
                 Op::Command(AgentCommand::EnterPlan(message)) => plan = Some(message),
                 Op::UserInput(message) => drafts.push(message),
-                Op::UserShellCommand(command) => {
-                    drafts.push(UserMessage::from_text(format!("!{command}")))
-                }
+                Op::UserShellCommand(command) => drafts.push(UserMessage::shell(&command)),
                 Op::QueueInput { id, .. } => {
                     self.app_event_tx
                         .send(AppEvent::AgentReply(AgentReply::Update(Box::new(

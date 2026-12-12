@@ -2288,8 +2288,8 @@ path = "crates/tui/src/app/tests/sidebar_files.rs"
 reason = "Verifies file discovery across persisted and live turns through the standalone runtime."
 
 [[original]]
-path = "crates/tui/src/bottom_pane/chat_composer/queue_key.rs"
-reason = "Tab's queueing split out of this project's composer: it says what the queued item is, which the chat runs when the queue reaches it; Codex keeps its equivalent inside chat_composer.rs."
+path = "crates/tui/src/chatwidget/tests/composer.rs"
+reason = "Exercises this Agent's submit, steer, recall and server receipt routing through the real composer."
 
 [[original]]
 path = "crates/tui/src/settings_center/tool_picker.rs"

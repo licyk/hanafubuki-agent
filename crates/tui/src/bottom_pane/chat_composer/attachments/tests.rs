@@ -243,7 +243,10 @@ fn a_path_that_is_no_image_or_cannot_be_attached_is_pasted_as_text() {
     let (mut composer, _events) = new_composer();
     composer.set_text_content("!file ".to_string());
     composer.handle_paste(image.clone());
-    assert_eq!(composer.textarea.text(), format!("!file {image}"));
+    assert_eq!(
+        composer.current_text_with_pending(),
+        format!("!file {image}")
+    );
     assert!(composer.images.is_empty());
 }
 
@@ -281,6 +284,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     composer.set_text_content("draft ".to_string());
     composer.attach_image(pasted(directory.path(), "draft.png"));
     composer.restore_draft(UserMessage {
+        kind: Default::default(),
         text: "waiting [Image #1] [Image #2]".to_string(),
         images: vec![
             pasted(directory.path(), "a.png"),
@@ -300,6 +304,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     // An image its text does not name (another host's message) still
     // shows.
     composer.set_message(UserMessage {
+        kind: Default::default(),
         text: "edited".to_string(),
         images: vec![pasted(directory.path(), "c.png")],
     });

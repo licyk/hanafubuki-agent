@@ -57,7 +57,7 @@ impl ChatComposer {
                  first."
             ));
         }
-        if self.textarea.text().starts_with('!') {
+        if self.prefix == super::Prefix::Shell {
             return Err("A `!` command takes no images.".to_string());
         }
         Ok(())
@@ -76,7 +76,7 @@ impl ChatComposer {
     /// that cannot be attached is said why, and pasted as text.
     pub(super) fn paste_image_path(&mut self, pasted: &str) -> bool {
         // A `!` command's argument is its own.
-        if self.textarea.text().starts_with('!') {
+        if self.prefix == super::Prefix::Shell {
             return false;
         }
         let Some(path) = normalize_pasted_path(pasted, self.wsl) else {
@@ -126,6 +126,7 @@ impl ChatComposer {
     pub(super) fn draft_message(&self) -> UserMessage {
         UserMessage {
             text: self.current_text_with_pending(),
+            kind: self.input_kind(),
             images: self.images.clone(),
         }
     }
@@ -138,6 +139,7 @@ impl ChatComposer {
         self.textarea.set_text_clearing_elements("");
         self.pending_pastes.clear();
         self.images.clear();
+        self.prefix = super::Prefix::Normal;
         self.prepend_message(message);
         self.textarea.set_cursor(self.textarea.text().len());
         self.sync_popups();
@@ -146,14 +148,26 @@ impl ChatComposer {
     /// Puts `message` before the draft, on lines of its own; its images
     /// come first, the draft's renumbered after them.
     pub(super) fn prepend_message(&mut self, message: UserMessage) {
-        let message = message.available();
+        let mut message = message.available();
+        if !self.is_empty() {
+            self.make_literal();
+        } else if message.kind == super::InputKind::Shell {
+            message.text = message.command_body().to_owned();
+            self.prefix = super::Prefix::Shell;
+        } else if message.kind == super::InputKind::Message && message.text.starts_with('/') {
+            self.prefix = super::Prefix::LiteralSlash;
+        }
         let count = message.images.len();
         // Highest first: each new number is above every old one.
         for number in (1..=self.images.len()).rev() {
             self.textarea
                 .replace_element_payload(&image_label(number), &image_label(number + count));
         }
-        let (mut text, mentions) = crate::mention_codec::decode(&message.text);
+        let (mut text, mentions) = if message.kind == super::InputKind::Shell {
+            (message.text, Vec::new())
+        } else {
+            crate::mention_codec::decode(&message.text)
+        };
         // An image its text does not name (sent by another host) still
         // shows.
         let named = label_ranges(&text, count);

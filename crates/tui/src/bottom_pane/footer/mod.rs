@@ -437,10 +437,10 @@ fn footer_lines(props: FooterProps<'_>) -> Vec<Line<'static>> {
         FooterMode::ComposerEmpty => vec![composer_empty_line(props)],
         FooterMode::ShortcutOverlay => shortcut_overlay::lines(&props, u16::MAX),
         FooterMode::ComposerHasDraft if props.shell_command => {
-            let mut spans = vec![
-                "!".red().bold(),
-                " shell command · runs in the session's sandbox".dim(),
-            ];
+            let mut spans = vec!["Shell mode".light_red().bold(), " · session sandbox".dim()];
+            if let Some(key) = keymap::hint(Action::Submit) {
+                spans.extend([" · ".dim(), key.into(), " to run".dim()]);
+            }
             if props.task_running {
                 if let Some(key) = keymap::hint(Action::Queue) {
                     spans.extend([" · ".dim(), key.into(), " to queue".dim()]);

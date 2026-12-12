@@ -370,15 +370,17 @@ impl TextArea {
         }
     }
 
-    pub(crate) fn linked_text(&self) -> String {
+    pub(crate) fn expanded_text(&self, pastes: &[(String, String)]) -> String {
         let mut text = self.text.clone();
         for element in self.elements.iter().rev() {
+            let label = &self.text[element.range.clone()];
             if let Some(path) = &element.link {
-                let label = &self.text[element.range.clone()];
                 text.replace_range(
                     element.range.clone(),
                     &crate::mention_codec::encode(label, path),
                 );
+            } else if let Some((_, paste)) = pastes.iter().find(|(name, _)| name == label) {
+                text.replace_range(element.range.clone(), paste);
             }
         }
         text

@@ -13,6 +13,7 @@ use crate::user_message::{MessageImage, UserMessage};
 
 pub(in crate::bottom_pane::chat_composer) struct SavedDraft {
     pub(in crate::bottom_pane::chat_composer) textarea: TextArea,
+    prefix: super::super::Prefix,
     pending_pastes: Vec<(String, String)>,
     images: Vec<MessageImage>,
 }
@@ -48,6 +49,9 @@ impl ChatComposer {
             }
         }
         self.edit_draft(|composer| {
+            if composer.input_kind() != super::super::InputKind::Message {
+                composer.make_literal();
+            }
             composer.textarea.set_cursor(composer.textarea.text().len());
             if !composer.textarea.is_empty() {
                 composer.textarea.insert_str("\n\n");
@@ -71,10 +75,12 @@ impl ChatComposer {
             return edit(self);
         };
         let preview = self.take_draft(saved.textarea);
+        self.prefix = saved.prefix;
         self.pending_pastes = saved.pending_pastes;
         self.images = saved.images;
         edit(self);
         let saved = self.take_draft(preview.textarea);
+        self.prefix = preview.prefix;
         self.pending_pastes = preview.pending_pastes;
         self.images = preview.images;
         if let Some(search) = self.history_search.as_mut() {
@@ -89,6 +95,7 @@ impl ChatComposer {
         textarea: TextArea,
     ) -> SavedDraft {
         SavedDraft {
+            prefix: std::mem::take(&mut self.prefix),
             textarea: std::mem::replace(&mut self.textarea, textarea),
             pending_pastes: std::mem::take(&mut self.pending_pastes),
             images: std::mem::take(&mut self.images),
@@ -96,6 +103,7 @@ impl ChatComposer {
     }
 
     pub(in crate::bottom_pane::chat_composer) fn put_draft(&mut self, draft: SavedDraft) {
+        self.prefix = draft.prefix;
         self.textarea = draft.textarea;
         self.pending_pastes = draft.pending_pastes;
         self.images = draft.images;

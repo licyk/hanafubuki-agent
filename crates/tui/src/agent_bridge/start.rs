@@ -120,9 +120,7 @@ impl AgentBridge {
         self.io.handle().spawn(async move {
             let (draft, shell) = match start {
                 Start::Message(message) => (message, false),
-                Start::ShellCommand(command) => {
-                    (UserMessage::from_text(format!("!{command}")), true)
-                }
+                Start::ShellCommand(command) => (UserMessage::shell(&command), true),
             };
             let result = match backend
                 .submit_turn(session_id, operation, draft.clone(), shell, sink)
@@ -144,5 +142,5 @@ impl AgentBridge {
 
 /// A `!command` that met a running turn: back to the composer as typed.
 pub(super) fn undelivered_command(command: &str) -> TurnUpdate {
-    TurnUpdate::Undelivered(UserMessage::from_text(format!("!{command}")))
+    TurnUpdate::Undelivered(UserMessage::shell(command))
 }

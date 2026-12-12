@@ -91,7 +91,7 @@ impl ChatWidget {
                 );
                 self.add_to_history(history_cell::new_info_event(message, None));
             }
-            ParsedInput::Message => self.submit_user_message(UserMessage::from_text(text.trim())),
+            ParsedInput::Message => self.submit_user_message(UserMessage::interactive(text)),
         }
         self.request_redraw();
     }

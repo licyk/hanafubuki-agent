@@ -199,6 +199,11 @@ impl ChatWidget {
 fn message(draft: AgentInputDraft) -> UserMessage {
     UserMessage {
         text: draft.text,
+        kind: if draft.shell {
+            crate::user_message::InputKind::Shell
+        } else {
+            Default::default()
+        },
         images: draft
             .images
             .into_iter()

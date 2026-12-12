@@ -364,9 +364,7 @@ impl ChatWidget {
         match input {
             InputResult::Plan(message) => self.enter_plan(message),
             InputResult::Submitted(text) => self.submit_user_message(text),
-            InputResult::Queued(queued) => {
-                self.queue_user_message(input_queue::Queued::with_kind(queued.message, queued.kind))
-            }
+            InputResult::Queued(message) => self.queue_user_message(message),
             InputResult::Command(command, args) => self.dispatch_choice(command, args),
             InputResult::None => {}
         }
@@ -495,7 +493,7 @@ impl ChatWidget {
 
     #[cfg(test)]
     pub(crate) fn set_composer_text(&mut self, text: String) {
-        self.set_composer_message(UserMessage::from_text(text));
+        self.set_composer_message(UserMessage::interactive(text));
     }
 
     /// Matches for the `@` token being typed, from the file search.

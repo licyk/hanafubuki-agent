@@ -162,11 +162,7 @@ impl InputBackend for Remote {
 }
 
 pub(super) fn shell_command(message: &UserMessage) -> Result<String, String> {
-    let command = message
-        .text
-        .strip_prefix('!')
-        .unwrap_or(&message.text)
-        .trim();
+    let command = message.command_body().trim();
     if command.is_empty() || !message.images.is_empty() {
         return Err("a shell input needs a command and accepts no images".into());
     }

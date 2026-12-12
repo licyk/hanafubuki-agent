@@ -175,7 +175,7 @@ fn the_steps_go_through_this_runs_matches_then_the_stored_ones() {
     press(&mut composer, ctrl('u'));
     type_query(&mut composer, "!ec");
     assert_eq!(text(&composer), "!echo stored");
-    assert!(composer.footer_props().shell_command);
+    assert!(!composer.footer_props().shell_command);
 }
 
 #[test]

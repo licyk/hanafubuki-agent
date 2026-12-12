@@ -70,21 +70,21 @@ use super::mentions::Popup as MentionPopup;
 use super::paste_burst::CharDecision;
 use super::paste_burst::FlushResult;
 use super::paste_burst::PasteBurst;
-use super::pending_input_preview::QueuedInput;
 use super::skill_popup::SkillPopup;
 use super::textarea::TextArea;
 use super::textarea::TextAreaState;
 use super::InputResult;
-use super::QueuedMessage;
 use crate::app_event::AppEventSender;
 use crate::key_hint;
 use crate::key_hint::has_ctrl_or_alt;
 use crate::key_hint::KeyBinding;
 use crate::keymap::{self, Action};
+use crate::user_message::InputKind;
 use crate::user_message::{MessageImage, UserMessage};
 use history_search::HistorySearchSession;
+use submission::Prefix;
 
-mod queue_key;
+mod submission;
 
 /// If the pasted content exceeds this number of characters, replace it with a
 /// placeholder in the UI.
@@ -94,6 +94,7 @@ const LARGE_PASTE_CHAR_THRESHOLD: usize = 1000;
 const COMPOSER_WHEEL_ROWS: usize = 3;
 
 pub(crate) struct ChatComposer {
+    prefix: Prefix,
     textarea: TextArea,
     textarea_state: RefCell<TextAreaState>,
     active_popup: ActivePopup,
@@ -177,6 +178,7 @@ impl ChatComposer {
         placeholder_text: String,
     ) -> Self {
         Self {
+            prefix: Prefix::Normal,
             textarea: TextArea::new(),
             textarea_state: RefCell::new(TextAreaState::default()),
             active_popup: ActivePopup::None,
@@ -217,7 +219,7 @@ impl ChatComposer {
 
     /// Returns true if the composer currently contains no user input.
     pub(crate) fn is_empty(&self) -> bool {
-        self.textarea.is_empty()
+        self.prefix != Prefix::Shell && self.textarea.is_empty()
     }
 
     /// Integrate pasted text into the composer.
@@ -251,7 +253,7 @@ impl ChatComposer {
     /// Replace the composer content, dropping pending pastes and images, with the cursor
     /// at the end.
     pub(crate) fn set_text_content(&mut self, text: String) {
-        self.set_message(UserMessage::from_text(text));
+        self.set_message(UserMessage::interactive(text));
     }
 
     /// Puts `message` on lines of its own before the draft, whose pastes
@@ -281,11 +283,9 @@ impl ChatComposer {
 
     /// The composer's text with the large pastes it stands for put back.
     pub(crate) fn current_text_with_pending(&self) -> String {
-        let mut text = self.textarea.linked_text();
-        for (placeholder, actual) in &self.pending_pastes {
-            if let Some(start) = text.find(placeholder.as_str()) {
-                text.replace_range(start..start + placeholder.len(), actual);
-            }
+        let mut text = self.textarea.expanded_text(&self.pending_pastes);
+        if self.prefix == Prefix::Shell {
+            text.insert(0, '!');
         }
         text
     }
@@ -401,6 +401,20 @@ impl ChatComposer {
 
     /// Handle key event when no popup is visible.
     fn handle_key_event_without_popup(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        if key_event.kind == KeyEventKind::Repeat
+            && (keymap::matches(Action::Queue, &key_event)
+                || keymap::matches(Action::Submit, &key_event))
+        {
+            return (InputResult::None, true);
+        }
+        if self.prefix == Prefix::Shell
+            && key_event.code == KeyCode::Esc
+            && self.textarea.is_empty()
+            && !self.is_in_paste_burst()
+        {
+            self.prefix = Prefix::Normal;
+            return (InputResult::None, true);
+        }
         if self.handle_shortcut_overlay_key(&key_event) {
             return (InputResult::None, true);
         }
@@ -426,8 +440,8 @@ impl ChatComposer {
                 }
                 self.handle_input_basic(key_event)
             }
-            key if keymap::matches(Action::Queue, &key) => self.handle_queue_key(Instant::now()),
-            key if keymap::matches(Action::Submit, &key) => self.handle_submission(Instant::now()),
+            key if keymap::matches(Action::Queue, &key) => self.submit_key(true, Instant::now()),
+            key if keymap::matches(Action::Submit, &key) => self.submit_key(false, Instant::now()),
             input => self.handle_input_basic(input),
         }
     }
@@ -519,66 +533,6 @@ impl ChatComposer {
         true
     }
 
-    /// The trimmed message with its pastes put back and its images,
-    /// recorded in the history; `None` when it is empty, or names no
-    /// command although it looks like one.
-    fn prepare_submission(&mut self) -> Option<UserMessage> {
-        let text = self.current_text_with_pending().trim().to_string();
-        if text.is_empty() || self.reject_unrecognized_command() {
-            return None;
-        }
-        self.textarea.set_text_clearing_elements("");
-        self.pending_pastes.clear();
-        let message = UserMessage {
-            text,
-            images: std::mem::take(&mut self.images),
-        };
-        self.history.record_local_submission(message.clone());
-        Some(message)
-    }
-
-    fn handle_submission(&mut self, now: Instant) -> (InputResult, bool) {
-        // A command is run even once the caret left the '/name' token and
-        // the popup with it.
-        if let Some(result) = self.try_dispatch_slash_command() {
-            return (result, true);
-        }
-
-        // If we're in a paste-like burst capture, treat Enter as part of the burst
-        // and accumulate it rather than submitting or inserting immediately.
-        // Do not treat as paste inside a slash-command context.
-        let in_slash_context = matches!(self.active_popup, ActivePopup::Command(_))
-            || self
-                .textarea
-                .text()
-                .lines()
-                .next()
-                .unwrap_or("")
-                .starts_with('/');
-        if self.paste_burst.is_active()
-            && !in_slash_context
-            && self.paste_burst.append_newline_if_active(now)
-        {
-            return (InputResult::None, true);
-        }
-
-        // During a paste-like burst, treat Enter as a newline instead of submit.
-        if !in_slash_context
-            && self
-                .paste_burst
-                .newline_should_insert_instead_of_submit(now)
-        {
-            self.textarea.insert_str("\n");
-            self.paste_burst.extend_window(now);
-            return (InputResult::None, true);
-        }
-
-        match self.prepare_submission() {
-            Some(message) => (InputResult::Submitted(message), true),
-            None => (InputResult::None, true),
-        }
-    }
-
     /// Applies any due `PasteBurst` flush at time `now`.
     ///
     /// Converts [`PasteBurst::flush_if_due`] results into concrete textarea mutations.
@@ -596,7 +550,7 @@ impl ChatComposer {
             FlushResult::Typed(ch) => {
                 // Mirror insert_str() behavior so popups stay in sync when a
                 // pending fast char flushes as normal typed input.
-                self.textarea.insert_str(ch.to_string().as_str());
+                self.insert_visible(&ch.to_string());
                 self.sync_popups();
                 true
             }
@@ -716,7 +670,19 @@ impl ChatComposer {
     fn input_keeping_elements(&mut self, input: KeyEvent) {
         let elements_before = (!self.pending_pastes.is_empty() || !self.images.is_empty())
             .then(|| self.textarea.element_payloads());
+        if self.prefix == Prefix::Shell
+            && self.textarea.cursor() == 0
+            && keymap::matches(Action::DeleteBackward, &input)
+        {
+            self.prefix = Prefix::Normal;
+            return;
+        }
+        let at_start = self.textarea.cursor() == 0;
+        let len = self.textarea.text().len();
         self.textarea.input(input);
+        if at_start && self.textarea.text().len() > len && self.textarea.cursor() > 0 {
+            self.absorb_prefix();
+        }
         if let Some(elements_before) = elements_before {
             self.reconcile_deleted_elements(elements_before);
         }
