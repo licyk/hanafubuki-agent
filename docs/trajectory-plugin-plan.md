@@ -10,7 +10,9 @@
 2. 哪一次请求的上下文增长最多？增长来自工具结果、用户输入、系统指令、工具目录、图片，还是其他上下文？模型实际报告的输入与本地估计差多少？
 3. 为什么触发压缩？当时使用哪个模型、窗口和阈值？压缩结果是否真正采用？下一次请求实际占用了多少？
 
-用两个可停用的原生 Kardia 插件实现。后端在持有会话的 Agent 实例中提供查询与分析，终端插件负责交互。嵌入宿主可以直接查询，CLI、远程 TUI 共用服务器上的数据。打开、滚动、搜索、关闭都不提交对话、不调用模型、不改变压缩决策。TUI 断开后工作和记录继续。
+**一个新增 crate、两个 Kardia 注册入口、一个统一的 Trajectory 功能。** 只新增后端 `plugin-trajectory`，在持有会话的 Agent 实例中注册分析服务。终端入口放在现有 `tui` crate 的 `plugins::trajectory` 模块中，向每个终端的 UI 宿主注册命令和视图。用户通过一个插件总开关和一个 `/trajectory` 命令使用这项功能。
+
+嵌入宿主可以直接查询，CLI 和远程 TUI 共用服务器上的数据。打开、滚动、搜索、关闭都不提交对话、不调用模型、不改变压缩决策。TUI 断开后工作和记录继续。
 
 ## 2. 参考实现中值得移植的部分
 
@@ -67,9 +69,17 @@ find crates/agent/src/tests/golden -name '*.jsonl' -exec cat {} + |
 - [会话事件](../crates/session-types/src/model/event.rs)有序号、代次和截断指示，能驱动实时刷新。重启后不能依赖内存事件还在。[服务端历史展示](../crates/agent/src/service/presentation.rs)已处理跨页工具结果、旁路会话边界和思考回放过滤，这些规则需要共用。
 - [插件命令](../crates/ui-host/src/command.rs)支持选择、内置命令、静态报告和调用服务端动作。[报告](../crates/extension-types/src/actions.rs)只有页面和文本行，[扩展动作](../crates/app-server/src/dispatch/authorization.rs)要求管理权限。[终端启动](../crates/tui/src/interface/startup.rs)的常规连接路径目前传空的额外插件列表。完整移植需要挂载原生界面插件、提供会话级只读查询和交互视图入口。
 
-## 4. 组件与插件边界
+## 4. 代码布局与两个注册入口
 
-下列类型、方法和配置名均为拟新增项。产品默认值也属于建议，实施时按本节写入测试和正式文档。
+代码按运行位置组织。下表中的目录是实施时的目标位置，新增的类型、方法、配置名和默认值在后续步骤中落实。
+
+| 位置 | 构建与注册方式 | 职责 |
+| --- | --- | --- |
+| `crates/plugin-trajectory/` | 唯一新增的 crate，服务端通过 Agent 的 Kardia 宿主注册 `trajectory` | 提供只读服务，订阅测量，组装轨迹、查询和分析差异 |
+| `crates/tui/src/plugins/trajectory/` | 现有 `hanafubuki-agent-tui` 内部模块，终端通过 `UiHost` 注册 `trajectory` | 打开视图，处理时间线、详情、搜索和键鼠交互 |
+| `crates/session-types/src/trajectory/` | 现有 `session-types` 内部模块，无插件注册 | 分开定义历史测量和可传给客户端的结果类型，供两端复用 |
+
+两个入口分属不同的 Kardia 宿主，各自管理生命周期。每个 Agent 实例只注册一次分析服务，每个终端只注册一次界面入口。服务器可以在没有终端的情况下运行，终端重连只切换数据来源。
 
 ```text
 采样 / 工具执行 / 压缩 ── 可选测量 ──► 同一次历史提交 ──► JSONL + 已有偏移索引
@@ -83,17 +93,20 @@ find crates/agent/src/tests/golden -name '*.jsonl' -exec cat {} + |
                                    │
                             TUI AgentBridge
                                    │
-                          ui-trajectory 视图
+                          tui::plugins::trajectory
 ```
 
-### 4.1 服务端
+### 4.1 服务端入口与依赖方向
 
 - 新增 `crates/plugin-trajectory`（`hanafubuki-agent-plugin-trajectory`）。在 [manifest](../crates/agent/src/host/manifest.rs) 挂载名为 `trajectory` 的 `Capability` 行，配同名描述符。模仿 [recap](../crates/agent/src/plugins/recap/mod.rs) 提供 `TrajectoryService`，由 [feature 调用](../crates/agent/src/service/features.rs)按次解析并隔离故障。插件负责分组、关联、差异与查询，不持有全局会话或第二份数据库。
 - 由插件定义只读 `TrajectoryReadPort`，外观层参照 [AgentConversationReader](../crates/agent/src/conversation_reader.rs) 实现并由 `AgentPluginInputs` 注入。只提供当前可见范围内的记录页、条目详情及正在进行的状态，不授予启动会话、改设置、读任意文件或发模型请求的能力。历史读取放入 `BlockingService`，不在会话锁内做文件 I/O、排版或调用插件。
 - 核心负责采集当场才知道的通用测量。由 `contracts` 定义只含数据的测量订阅注册项，在 [AgentKernelRegistries](../crates/kernel/src/plugin.rs) 暴露。插件启用记录时注册，退出随 Kardia effect 撤销。采样、工具及压缩在操作开始时检查有没有有效订阅，只采集一次。退出后不再为新操作采集，已开始的操作可随原提交收尾。无须在核心匹配插件名字、在每个 token 回调查询注册表或增加同步观察者写盘。
-- 契约按依赖方向放置。存储用的可选测量和客户端可见的结果结构放在 `session-types` 的独立模块，端口仅返回筛选过的字段。不同类型分别表达内部历史与公开视图，禁止把整个检查点序列化给插件视图。`contracts` 不反向依赖 `session-types`。新增 crate 使用工作区版本与显式依赖，同步 [依赖检查](../xtask/src/dependencies.rs)及其测试。后端插件不能依赖 kernel、facade、history 或其他插件。
+- 在 `session-types` 的轨迹模块里分别定义测量和报告类型。端口只返回筛选过的字段，禁止把整个检查点序列化给插件视图。`contracts` 不反向依赖 `session-types`。
+- 在[工作区清单](../Cargo.toml)声明唯一新增的包和版本，由 [Agent](../crates/agent/Cargo.toml) 引用并挂载。[依赖检查](../xtask/src/dependencies.rs)只增补后端插件的合法依赖及外观层到该插件的依赖，保留 `client_boundary`。后端插件不能依赖 kernel、facade、history、其他插件或终端库。[TUI](../crates/tui/Cargo.toml) 复用已有的 `ui-host` 与 `session-types`，生产依赖树中不得出现后端插件。无需用 Cargo feature 在同一包里切换前后端。
 
-### 4.2 启用、停用与设置
+### 4.2 统一的启用状态与设置
+
+`/config plugins` 只列出一个 `trajectory`，以服务端插件状态为准。终端入口跟随当前连接的能力和可用状态，不新增独立的启用设置。`recordMeasurements` 只控制额外记录，隐藏命令只控制展示，两者都不改变插件总开关。
 
 | 操作 | 服务端行为 | 终端行为 |
 | --- | --- | --- |
@@ -101,7 +114,7 @@ find crates/agent/src/tests/golden -name '*.jsonl' -exec cat {} + |
 | 只停止额外记录 | 建议 `pluginOptions.trajectory.recordMeasurements` 为布尔值，默认 `true`。关闭后停止新增测量，已有条目和原有会话历史照常可查 | 提示记录已关闭，区分未记录的区间 |
 | 停用服务端插件或服务端以安全模式启动 | 服务和订阅不可用。拒绝新查询，既有历史不删除。重新启用从新开始的操作起生效 | 收到状态变化或查询不可用时退出视图、清理缓存，提示如何恢复，不取消正在运行的轮次 |
 | 仅终端以安全模式启动 | 已连接的后台不受影响 | 只挂载内置核心行，不加载轨迹 UI 插件 |
-| 只隐藏本机组件 | 服务端不变 | 沿用 `tui.hiddenComponents`，只影响命令可见性 |
+| 只隐藏终端入口 | 服务与测量订阅不变 | 沿用 `tui.hiddenComponents`，按 `trajectory:open` 同时隐藏限定名和短名 |
 
 在 [描述符与选项](../crates/agent/src/host/descriptors.rs)声明 `PluginOptionSchema`，经 [设置目录](../crates/agent/src/service/settings/mod.rs)进入 `/config pluginOptions.trajectory`、CLI `config get/set` 和嵌入设置接口，插件总开关继续走 `/config plugins`。默认值取同一来源，验证保存、清除覆盖、热更新、重启、远程设置、已恢复会话和子会话。记录属于实例诊断能力，和模型可用工具的角色过滤分开。只改本机界面不改变共享 daemon 的采集策略。
 
@@ -158,9 +171,11 @@ find crates/agent/src/tests/golden -name '*.jsonl' -exec cat {} + |
 
 ## 7. 终端交互
 
-新增 `crates/ui-trajectory`（`hanafubuki-agent-ui-trajectory`）。经 [UiHost](../crates/ui-host/src/host.rs) 注册可选原生命令 `trajectory:open`，在[命令目录](../crates/tui/src/commands/directory.rs) 由应用提供默认短名 `/trajectory`，沿用别名冲突、隐藏、帮助、补全和快捷键规则。短名不得覆盖既有命令或用户别名。CLI 普通连接、远程切换和宿主 `run_with_plugins` 共用挂载点，不能只在测试路径注册。
+在现有 [TUI 模块树](../crates/tui/src/lib.rs) 增加 `plugins::trajectory`。终端入口调用 [ui_plugin](../crates/ui-host/src/command.rs)，传入所有者 `trajectory` 和本地命令名 `open`，由宿主限定为 `trajectory:open`。在[命令目录](../crates/tui/src/commands/directory.rs)为它提供默认短名 `/trajectory`，沿用别名冲突、隐藏、帮助、补全和快捷键规则。短名和限定名指向同一注册项，补全只展示一项。短名不得覆盖既有命令或用户别名。
 
-扩展 `Intent` 一个可信原生视图入口，沿用命令注册的 owner、存活检查和故障归属。由 TUI 在[覆盖层](../crates/tui/src/pager_overlay/mod.rs)中适配当前受信任视图，提供统一按键、鼠标、尺寸、主题、页请求与关闭处理。轨迹插件维护行、选择、时间轴、筛选与布局，桥接层执行类型化请求。只抽取这次用到的视图能力，保留 [ReportView](../crates/tui/src/report_view.rs) 处理普通报告。UI 插件通过 `ui-host` 的构造器创建，不能依赖 TUI 本身、后端插件、facade、kernel 或实际存储。远程包不能借此提供任意绘制代码。
+在 `run_connecting` 和 [run_with_plugins](../crates/tui/src/interface/mod.rs) 共用的 [startup::run](../crates/tui/src/interface/startup.rs) 中，将轨迹入口与宿主提供的额外插件一起交给 [UiHost::start](../crates/ui-host/src/host.rs)。保持可选行身份，遵守终端安全模式。切换服务器时更新入口可用性并清理旧视图，不重复挂载。后端只通过第 6 节的会话接口提供数据，不再向命令目录发布同名服务器动作。
+
+为 `Intent` 增加可信原生视图入口，沿用命令注册的所有者、存活检查和故障归属。TUI 在[覆盖层](../crates/tui/src/pager_overlay/mod.rs)中处理按键、鼠标、尺寸、主题与关闭。轨迹模块直接复用 TUI 组件，维护行、选择、时间轴、筛选与布局，由 `AgentBridge` 执行类型化请求。保留 [ReportView](../crates/tui/src/report_view.rs) 处理普通报告。远程包不能借此提供任意绘制代码。
 
 ### 7.1 页面结构
 
@@ -198,14 +213,14 @@ Trajectory    [轨迹]  上下文  压缩                     第 1 轮 · 2 次
 | 步骤 | 交付内容 | 该步通过条件 |
 | --- | --- | --- |
 | 1. 固定历史基线 | 在 [Agent 历史测试](../crates/agent/src/tests/golden.rs) 和 [存储分页测试](../crates/history/src/store/tests/paging.rs) 验证旧样本、更新记录、相同修订号、分支截止及工具跨页行为。记录启动、长会话读取和单步写入基线 | 以真实存储读样本得出第 3 节结果，保留原有 fixtures，不在测试中复制分组算法 |
-| 2. 服务端只读插件 | 新增后端 crate、只读端口、基本行与详情类型。挂载描述符和服务，先从现有历史项归组，嵌入接口通过 feature 调用。更新工作区、锁文件、依赖与插件检查 | 既有历史可查询，当前聊天与模型请求不变。禁用、安全模式、插件失败和重新启用都能独立验证 |
+| 2. 服务端只读插件 | 只新增 `plugin-trajectory` crate，在现有 `session-types` 定义共享结果。实现只读端口，通过服务端入口挂载描述符和服务，先从现有历史项归组。嵌入接口通过 feature 调用。更新工作区、锁文件、依赖检查及测试 | 既有历史可查询，聊天与模型请求不变。无 TUI 的嵌入宿主可以使用服务。禁用、安全模式、插件失败和重新启用都能独立验证 |
 | 3. 历史记录分页 | 在历史存储中补齐按记录、修订和血缘分页，利用检查点恢复可信旧用量与压缩。补齐临时存储和宿主默认行为 | 工具独占步骤、空页、快照更新、多级 fork、旁路会话、失效游标、重建索引和归档恢复通过。单页请求无全库扫描 |
 | 4. 可选采样测量 | 接入订阅注册项、`recordMeasurements` 和设置目录。接通开始、终止、流式首输出、本次报告与 JSONL 提交。更新所有提交构造方、读取器和测试夹具代码 | 设置生效和关闭均有测试。已有 [context 测试](../crates/agent/src/tests/context.rs)与轨迹同次请求一致，禁用时无额外字段，旧数据可续写 |
 | 5. 重试与终止 | 关联回退尝试、过长拒绝、未完成输出、取消、流中断、drop 和崩溃恢复。处理失败回滚及内存占位替换 | 真实 [loop](../crates/kernel/tests/loop_contract/) 与 [persistence](../crates/kernel/tests/persistence_contract/) 契约测试覆盖成功、回退、提交失败和恢复。无重复记账、幽灵成功或永久运行行 |
 | 6. 工具与提示词变化 | 补齐并行执行计时、截断标记、工具来源和结果贡献。按变化记录指令与目录依据。实现跨页差异、增量排行、工具展示及附件详情 | 覆盖命名空间、MCP、延迟工具、技能、角色切换、图片、计划模式、并行与长命令。大结果只在详情读取，无重复保存整段上下文 |
 | 7. 压缩与窗口 | 接入 [压缩执行](../crates/kernel/src/service/compaction/execute.rs) 和第 5 节的决策、生成、安装、分层压缩事件。实现压缩前后查询 | [压缩测试](../crates/kernel/tests/compaction_contract/) 覆盖手动、自动、后台、拒绝重试、失败和分层回退。采用与生成分开，模型切换后按当时窗口显示 |
 | 8. 协议与实时刷新 | 增加两个只读方法和初始化能力，完成服务端鉴权、后台查询、搜索续读、客户端封装、[远程 ID 映射](../crates/tui/src/agent_bridge/backend/remote/ids.rs)、取消与重连 | [同进程](../crates/app-server/tests/one_process.rs)、[套接字](../crates/app-server/tests/socket_transport.rs) 和 WebSocket 测试覆盖分页、旧端、跨会话拒绝、无管理权限、接管和重放。嵌入与远程结果语义一致 |
-| 9. 注册终端插件 | 挂载 UI crate、命令、默认别名和可信视图入口，先接通加载、错误、轨迹表与详情。补充插件故障检查对 UI 插件的覆盖 | 两种启动路径能打开和退出。注册冲突、隐藏、卸载、重连、旧后台、命令触发时无会话均有明确行为，生产 TUI 依赖检查通过 |
+| 9. 注册终端入口 | 在 `tui` 内实现 `plugins::trajectory`，接入命令、默认别名、可信视图入口、加载、错误、轨迹表与详情。将 `crates/tui/src/plugins/` 纳入[插件 panic 检查](../xtask/src/plugin_panics.rs) | 两种启动路径各注册一次。验证别名冲突、隐藏、卸载、重连、旧后台和无会话提示。生产 TUI 依赖检查通过，无重复开关或命令 |
 | 10. 完成交互 | 完成上下文与压缩页、三轨时间线、区间导航、折叠搜索、键鼠、统一提示、窄屏、跟随尾部及可见区排版 | 快照、事件分发与 PTY 用例覆盖第 7 节，检查悬停、帮助、焦点、切换和异步回包，无对话界面回归 |
 | 11. 复核与收尾 | 逐项对照本文和参考实现，补齐缺项，再完成下节全量测试与实机验证。更新正式中英文文档 | 留下结果、平台、性能对照和未覆盖项，全部要求满足后移除本文并提交推送 |
 
@@ -215,6 +230,8 @@ Trajectory    [轨迹]  上下文  压缩                     第 1 轮 · 2 次
 
 | 场景 | 必须观察到的结果 |
 | --- | --- |
+| 构建和依赖边界 | 相对基线，工作区仅增加 `hanafubuki-agent-plugin-trajectory`。用 `cargo tree --locked -p <包名> --edges normal` 分别核对 `hanafubuki-agent-tui` 和 `hanafubuki-agent`。独立 TUI 不引入服务端插件或 kernel，嵌入库不引入 TUI、UI 宿主或 Ratatui。关闭 CLI 的 `tui` feature 后服务端仍可提供轨迹查询 |
+| 两个入口与统一设置 | 默认配置下，两个终端连接同一 Agent 实例并各自持有会话。实例只有一份分析服务和一份测量订阅，每个终端只有一条轨迹命令。`/config plugins` 只有一个 `trajectory` 开关。停用后两端查询均不可用，重新启用后各自恢复。关闭一个终端不影响另一终端或后台记录 |
 | 旧历史与新历史混合 | 复制全部仓库历史样本，使用真实历史存储打开、翻页、读详情、恢复并继续对话。第 3 节样本严格为两次请求。思考、目标、分支样本不丢项，不伪造分项或时间。新步骤有测量，原文件保持原样 |
 | 计数准确性 | 用受控供应商应答覆盖输入 1,200、缓存读取 900，输入仍为 1,200。再返回无用量、零缓存、仅写缓存、连续相同用量。报告和估计不混用，累计与窗口独立，检查 [模型切换用例](../crates/agent/src/tests/context_usage.rs) 和上限拒绝后学习窗口 |
 | 工具与长任务 | 两个并行调用按逆序完成、工具调用与结果分处两页、重复名字跨命名空间、执行失败、命令经多次 `write_stdin` 后退出。执行时长与提交顺序各自正确。折叠聊天后轨迹依旧完整。含图片和大输出的详情支持续读 |
@@ -227,7 +244,7 @@ Trajectory    [轨迹]  上下文  压缩                     第 1 轮 · 2 次
 1. 使用独立 `HANAFUBUKI_AGENT_HOME`、临时工作区和真实 CLI、daemon、TUI，沿用 [PTY 测试入口](../crates/cli/tests/update_prompt/main.rs) 驱动受控模型产生多步对话。用同一请求的 `/context`、模型应答、历史记录和 `/trajectory` 交叉核对。反复打开视图，模型请求数、对话条目和会话修订不应因查询增加。
 2. 任务运行时打开轨迹，上滚、搜索折叠项、展开详情、缩放、切换宽窄屏。在帮助层按 `Esc`，仅帮助消失，再退出轨迹，任务继续。验证审批和提问可操作、主输入框草稿恢复、鼠标及纯键盘路径一致。全屏和滚屏各跑一遍。
 3. 让长命令跨越客户端断开，后台继续执行。重连同一 daemon、重启 daemon 后分别恢复会话，核对最终状态、耗时、统计和详情。两个工作区连接同一 daemon，切换会话和移交控制权不串数据。通过认证 WebSocket 连接不同数据目录的服务端，验证本地没有远端历史也能浏览，远程设置只修改目标服务器。
-4. 额外验证嵌入宿主直接查询、非管理连接查看已持会话、旧 TUI 连接新后台和新 TUI 连接旧后台。缺能力时保留聊天与 `/context`。如有本机历史可用，在一致性副本上批量读取所有可用会话首页，抽取长对话、分支和压缩样本逐页核对。仅汇报数量、覆盖范围与失败类别，不提交私人会话或凭据。
+4. 分别验证无终端的嵌入宿主直接查询、独立 TUI 连接远端、宿主通过 `run_with_plugins` 启动终端。验证非管理连接查看已持会话、旧 TUI 连接新后台和新 TUI 连接旧后台。缺能力时保留聊天与 `/context`。如有本机历史可用，在一致性副本上批量读取所有可用会话首页，抽取长对话、分支和压缩样本逐页核对。仅汇报数量、覆盖范围与失败类别，不提交私人会话或凭据。
 5. 对比基线、插件关闭、开启但未打开视图和打开视图四种状态。用相同构建参数、会话规模、请求序列和终端尺寸记录冷启动到首个可编辑帧、首请求、每步提交耗时、每步新增字节、尾页及详情延迟、峰值内存和 RPC 数量。记录样本量和分位数。确认启动无轨迹扫描或额外往返，无逐 token 重读，首屏不读取整份历史，重复步骤不重复写入未变的工具定义及历史正文。发现开销异常先定位再复测，不为此增加整轮上限。
 
 ### 9.3 全量检查和正式文档
