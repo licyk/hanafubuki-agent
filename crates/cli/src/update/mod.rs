@@ -10,7 +10,7 @@ mod install;
 pub(crate) mod notices;
 
 use hanafubuki_agent::AgentRuntimeHost;
-use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport;
+use hanafubuki_agent_app_server_protocol::maintenance::{MaintenanceReport, UpdateDetails};
 use hanafubuki_agent_update::{
     compare, current_version, release_notes_url, Comparison, InstallKind, Installation,
     ManualReason, Release, ReleaseClient, UpdateAction, UpdateError, UpdateProxy, Version,
@@ -48,7 +48,7 @@ pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, F
                 .as_ref()
                 .ok()
                 .map(|standalone| standalone.runtime.storage_paths().root.clone());
-            report(&installation, &client, data_dir.as_deref()).map(|report| {
+            report(&installation, &client, data_dir.as_deref(), None).map(|report| {
                 println!("{}", report.output);
                 report.code
             })
@@ -88,31 +88,57 @@ pub(crate) fn report(
     installation: &Installation,
     client: &ReleaseClient,
     data_dir: Option<&std::path::Path>,
+    installed: Option<Version>,
 ) -> Result<MaintenanceReport, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
-    let notice = notices::record(data_dir, installation, &release.version);
     let action = installation.action();
+    let update = details(installation, &action, &release.version, installed.as_ref());
+    let current = installed.unwrap_or_else(current_version);
+    let notice = notices::record(data_dir, &action, &current, &release.version);
     let fields = [
-        ("Current version", current_version().to_string()),
-        ("Latest release", release.version.to_string()),
-        (
-            "Executable",
-            installation.executable().native_text().to_string(),
-        ),
-        ("Installed as", installed_as(installation, &action)),
-        ("Release notes", release_notes_url(&release.version)),
+        ("Current version", current.to_string()),
+        ("Latest release", update.latest_version.clone()),
+        ("Executable", update.executable.clone()),
+        ("Installed as", update.installation.clone()),
+        ("Release notes", update.release_notes.clone()),
     ];
     let mut lines: Vec<_> = fields
         .into_iter()
         .map(|(label, value)| format!("{label:<17}{value}"))
         .collect();
     lines.push(String::new());
-    lines.push(conclusion(installation, &action, &release));
+    lines.push(conclusion(installation, &action, &release, current));
     Ok(MaintenanceReport {
         output: lines.join("\n"),
         code: SUCCESS,
         notice,
+        update: Some(update),
+        ..Default::default()
     })
+}
+
+fn details(
+    installation: &Installation,
+    action: &UpdateAction,
+    latest: &Version,
+    installed: Option<&Version>,
+) -> UpdateDetails {
+    UpdateDetails {
+        latest_version: latest.to_string(),
+        installed_version: installed.map(ToString::to_string),
+        executable: installation.executable().native_text().to_string(),
+        installation: installed_as(installation, action),
+        release_notes: release_notes_url(latest),
+        manual: match action {
+            UpdateAction::Manual(reason)
+                if compare(latest, installed.unwrap_or(&current_version()))
+                    == Comparison::Available =>
+            {
+                Some(manual(installation, *reason, latest))
+            }
+            _ => None,
+        },
+    }
 }
 
 fn installed_as(installation: &Installation, action: &UpdateAction) -> String {
@@ -127,9 +153,13 @@ fn installed_as(installation: &Installation, action: &UpdateAction) -> String {
 }
 
 /// `--check`'s last line.
-fn conclusion(installation: &Installation, action: &UpdateAction, release: &Release) -> String {
+fn conclusion(
+    installation: &Installation,
+    action: &UpdateAction,
+    release: &Release,
+    current: Version,
+) -> String {
     let latest = &release.version;
-    let current = current_version();
     match compare(latest, &current) {
         Comparison::Ahead => format!(
             "This build ({current}) is newer than the latest release ({latest}); nothing to \

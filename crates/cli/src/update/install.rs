@@ -5,6 +5,7 @@
 
 use std::io::{IsTerminal, Write};
 
+use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport;
 use hanafubuki_agent_update::{
     asset_name, compare, current_version, install_blocking, run_cargo, this_target, Comparison,
     Installation, Progress, ReleaseClient, UpdateAction, UpdateError, Version,
@@ -30,35 +31,28 @@ pub(crate) fn install_report(
     installation: &Installation,
     client: &ReleaseClient,
     force: bool,
-) -> Result<hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport, Failure> {
-    let mut lines = Vec::new();
-    let code = install(installation, client, force, &mut lines)?;
-    Ok(
-        hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
-            code,
-            output: lines.join("\n"),
-            notice: None,
-        },
-    )
-}
-
-fn install(
-    installation: &Installation,
-    client: &ReleaseClient,
-    force: bool,
-    lines_out: &mut Vec<String>,
-) -> Result<u8, Failure> {
+) -> Result<MaintenanceReport, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
     let latest = &release.version;
     let current = current_version();
+    let action = installation.action();
+    let report = |code, output, version: Option<&Version>| {
+        Ok(MaintenanceReport {
+            code,
+            output,
+            update: Some(super::details(installation, &action, latest, version)),
+            ..Default::default()
+        })
+    };
     match compare(latest, &current) {
         Comparison::Available => {}
         Comparison::UpToDate if force => {}
         Comparison::UpToDate => {
-            lines_out.push(format!(
-                "hanafubuki-agent {latest} is the latest release; nothing to do."
-            ));
-            return Ok(SUCCESS);
+            return report(
+                SUCCESS,
+                format!("hanafubuki-agent {latest} is the latest release; nothing to do."),
+                None,
+            );
         }
         Comparison::Ahead if force => {
             return Err(failure(UpdateError::Older {
@@ -67,14 +61,17 @@ fn install(
             }))
         }
         Comparison::Ahead => {
-            lines_out.push(format!(
-                "This build ({current}) is newer than the latest release ({latest}); nothing \
+            return report(
+                SUCCESS,
+                format!(
+                    "This build ({current}) is newer than the latest release ({latest}); nothing \
                  to install."
-            ));
-            return Ok(SUCCESS);
+                ),
+                None,
+            );
         }
     }
-    match installation.action() {
+    match &action {
         UpdateAction::Replace => {
             let executable = installation.executable().native_text();
             if current == *latest {
@@ -94,15 +91,18 @@ fn install(
                 failure(error)
             })?;
             if installed.already {
-                lines_out.push(format!(
-                    "hanafubuki-agent at {executable} is already {} (another process \
+                return report(
+                    SUCCESS,
+                    format!(
+                        "hanafubuki-agent at {executable} is already {} (another process \
                      updated it).",
-                    installed.version
-                ));
-                return Ok(SUCCESS);
+                        installed.version
+                    ),
+                    Some(&installed.version),
+                );
             }
             eprintln!("done");
-            lines_out.push(updated(latest, &current));
+            let mut lines_out = vec![updated(latest, &current)];
             if let Some(backup) = installed.backup.as_ref().and_then(|path| path.file_name()) {
                 lines_out.push(format!(
                     "The previous executable is kept as {} until it no longer runs; the next \
@@ -110,19 +110,17 @@ fn install(
                     backup.to_string_lossy()
                 ));
             }
-            Ok(SUCCESS)
+            report(SUCCESS, lines_out.join("\n"), Some(&installed.version))
         }
         UpdateAction::Cargo { command } => {
             let shown = command.join(" ");
             let force_flag = if force { " --force" } else { "" };
             eprintln!("Running {shown}{force_flag}");
-            let version = run_cargo(installation, &command, force).map_err(failure)?;
-            lines_out.push(updated(&version, &current));
-            Ok(SUCCESS)
+            let version = run_cargo(installation, command, force).map_err(failure)?;
+            report(SUCCESS, updated(&version, &current), Some(&version))
         }
         UpdateAction::Manual(reason) => {
-            lines_out.push(manual(installation, reason, latest));
-            Ok(FAILURE)
+            report(FAILURE, manual(installation, *reason, latest), None)
         }
     }
 }

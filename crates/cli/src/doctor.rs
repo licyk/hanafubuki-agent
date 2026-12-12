@@ -9,6 +9,9 @@ use hanafubuki_agent::{
     AgentRoleCatalog, AgentRuntimeHost, AgentSandboxMode, ConfigLayerSource, DataDirLock,
     McpConnectionPhase, ModelMetadata, ModelMetadataSource, ModelReasoningSupport,
 };
+use hanafubuki_agent_app_server_protocol::maintenance::{
+    CheckStatus, DiagnosticCheck, MaintenanceReport,
+};
 
 use crate::admin::{block_on, Admin};
 use crate::agent::Standalone;
@@ -66,7 +69,7 @@ pub(crate) fn serving(
     paths: &hanafubuki_agent::AgentStoragePaths,
     workspace: &Path,
     safe_mode: bool,
-) -> hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
+) -> MaintenanceReport {
     let mut report = Report::default();
     inspect(
         &mut report,
@@ -80,10 +83,11 @@ pub(crate) fn serving(
         &format!("{} (held by the running Agent)", paths.root.display()),
     );
     report.skip("online", "use doctor --online for network checks");
-    hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport {
+    MaintenanceReport {
         code: report.code(),
-        output: report.lines.join("\n"),
-        notice: None,
+        output: report.output(),
+        checks: report.checks,
+        ..Default::default()
     }
 }
 
@@ -420,31 +424,57 @@ fn sourced(value: impl std::fmt::Display, source: ModelMetadataSource) -> String
 
 #[derive(Default)]
 struct Report {
-    failed: bool,
-    lines: Vec<String>,
+    checks: Vec<DiagnosticCheck>,
 }
 
 impl Report {
+    fn record(&mut self, status: CheckStatus, check: &str, detail: &str) {
+        self.checks.push(DiagnosticCheck {
+            name: check.to_owned(),
+            status,
+            detail: detail.to_owned(),
+        });
+    }
+
     fn ok(&mut self, check: &str, detail: &str) {
-        self.lines.push(format!("ok    {check:<10}{detail}"));
+        self.record(CheckStatus::Passed, check, detail);
     }
 
     fn fail(&mut self, check: &str, detail: &str) {
-        self.failed = true;
-        self.lines.push(format!("FAIL  {check:<10}{detail}"));
+        self.record(CheckStatus::Failed, check, detail);
     }
 
     fn skip(&mut self, check: &str, detail: &str) {
-        self.lines.push(format!("skip  {check:<10}{detail}"));
+        self.record(CheckStatus::Skipped, check, detail);
+    }
+
+    fn output(&self) -> String {
+        self.checks
+            .iter()
+            .map(|check| {
+                let label = match check.status {
+                    CheckStatus::Passed => "ok",
+                    CheckStatus::Failed => "FAIL",
+                    CheckStatus::Skipped => "skip",
+                    CheckStatus::Unknown => "?",
+                };
+                format!("{label:<6}{:<10}{}", check.name, check.detail)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn print(&self) -> u8 {
-        println!("{}", self.lines.join("\n"));
+        println!("{}", self.output());
         self.code()
     }
 
     fn code(&self) -> u8 {
-        if self.failed {
+        if self
+            .checks
+            .iter()
+            .any(|check| check.status == CheckStatus::Failed)
+        {
             FAILURE
         } else {
             SUCCESS

@@ -64,6 +64,20 @@ impl Installation {
         &self.executable
     }
 
+    /// Asks the file at the original installation path, even after a replacement.
+    pub fn installed_version(&self) -> Result<Option<semver::Version>, UpdateError> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| UpdateError::Runtime {
+                reason: error.to_string(),
+            })?;
+        Ok(runtime.block_on(crate::verify::installed_version(
+            self.executable.system(),
+            crate::updater::Bounds::DEFAULT.version,
+        )))
+    }
+
     pub fn kind(&self) -> &InstallKind {
         &self.kind
     }

@@ -165,6 +165,8 @@ hanafubuki-agent daemon restart --force
 | 设置与呈现     | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                    |
 | 管理与后台工作 | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                             |
 
+`system/maintenance` 需要管理权限。`action` 可取 `checkUpdates`、`update` 或 `doctor`，由服务端宿主决定使用哪份安装和配置。响应保留 `output`、`code` 和可选的 `notice`。新版服务端还可以通过 `update` 返回已安装版本、最新版本和安装详情，或通过 `checks` 返回各项诊断的名称、状态和说明。运行中的版本来自 `initialize`。即使安装耗时超过普通请求的超时时间，Rust 客户端也会等到安装结束或连接关闭。
+
 提交需要跨断线恢复的输入时，对同一输入复用同一个 `operationId`。服务拥有会话队列，发送 `session.inputChanged`，并保留可用 `session/input/list` 查询的回执，直到客户端释放。通知丢失时，客户端用回执列表核对结果。终端上的图片按会话分块上传。工作区图片路径及导出目标都由服务器解析。
 
 `history/open` 可以只读打开对话。`session/resume` 接管会话、返回事件游标并标识截断区间。游标早于现存事件时，先按持久历史和当前快照恢复视图，再消费新事件。引导和取消使用所见的回合 ID 与 generation，切换模型使用所见的 generation 与 revision。控制者负责答复会话树内的待处理请求，包括子会话发起的请求。

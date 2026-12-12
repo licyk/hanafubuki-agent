@@ -164,6 +164,8 @@ where
         .unwrap_or_default();
     let id = frame.get("id").cloned();
     match method {
+        // The test releases the installation reply after an ordinary check times out.
+        "system/maintenance" => {}
         "initialize" => {
             send(
                 socket,

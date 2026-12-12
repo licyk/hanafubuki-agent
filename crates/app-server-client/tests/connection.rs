@@ -61,6 +61,51 @@ fn service(
 }
 
 #[tokio::test]
+async fn installation_outlives_the_ordinary_check_timeout_and_still_receives_its_result() {
+    use hanafubuki_agent_app_server_protocol::{
+        maintenance::{MaintenanceAction, MaintenanceParams, MaintenanceReport},
+        method::METHOD_MAINTENANCE,
+    };
+    let (address, script) = support::start_peer().await;
+    let mut options = config(address);
+    options.request_timeout_seconds = 1;
+    let client = RemoteAgentService::rejecting(options, CancellationToken::default());
+    client.connect().await.unwrap();
+    let call = |action| {
+        let client = &client;
+        async move {
+            client
+                .request::<_, MaintenanceReport>(METHOD_MAINTENANCE, &MaintenanceParams { action })
+                .await
+        }
+    };
+    let install = call(MaintenanceAction::Update);
+    tokio::pin!(install);
+    tokio::select! {
+        biased;
+        early = &mut install => panic!("installation ended before the server answered: {early:?}"),
+        check = call(MaintenanceAction::CheckUpdates) => assert!(check.unwrap_err().contains("timed out")),
+        _ = tokio::time::sleep(Duration::from_secs(5)) => panic!("the check did not time out"),
+    }
+    let request = script
+        .received()
+        .into_iter()
+        .find(|message| message["params"]["action"] == "update")
+        .unwrap();
+    script
+        .push(serde_json::json!({
+            "jsonrpc": "2.0", "id": request["id"],
+            "result": {"output": "installed", "code": 0}
+        }))
+        .await;
+    let report = tokio::time::timeout(Duration::from_secs(5), install)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.output, "installed");
+}
+
+#[tokio::test]
 async fn a_prompt_is_queued_and_its_session_events_arrive() {
     let (address, script) = support::start_peer().await;
     let (client, _asked) = service(address, ApprovalDecision::AllowOnce);

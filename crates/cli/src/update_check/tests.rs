@@ -185,7 +185,13 @@ mod launch {
         )));
         let installation = Installation::at(&fixture.executable()).unwrap();
         let latest = Version::new(9999, 0, 0);
-        let found = record(Some(fixture.dir.path()), &installation, &latest).unwrap();
+        let found = record(
+            Some(fixture.dir.path()),
+            &installation.action(),
+            &current_version(),
+            &latest,
+        )
+        .unwrap();
         assert_eq!(found.version, latest.to_string());
         let cache = UpdateCache::load(fixture.dir.path());
         assert!(!cache.is_due(now_ms()));

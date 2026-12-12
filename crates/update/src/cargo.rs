@@ -13,8 +13,6 @@ use semver::Version;
 
 use crate::error::UpdateError;
 use crate::install::Installation;
-use crate::updater::Bounds;
-use crate::verify;
 use crate::version::current_version;
 
 /// Runs `command` (the action's, `cargo` first; `--force` added with
@@ -73,16 +71,7 @@ pub(crate) fn run_cargo_on(
 /// The version the installed executable reports after cargo succeeded.
 fn installed_after(installation: &Installation, force: bool) -> Result<Version, UpdateError> {
     let executable = installation.executable();
-    let reported = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| UpdateError::Runtime {
-            reason: error.to_string(),
-        })?
-        .block_on(verify::installed_version(
-            executable.system(),
-            Bounds::DEFAULT.version,
-        ));
+    let reported = installation.installed_version()?;
     let current = current_version();
     match reported {
         Some(version) if force || crate::is_newer(&version, &current) => Ok(version),

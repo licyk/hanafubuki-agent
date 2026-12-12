@@ -421,8 +421,12 @@ async fn request_frame(
             | protocol::method::METHOD_SESSION_TITLE_SUGGEST
             | protocol::method::METHOD_REVIEW_START
             | protocol::method::METHOD_REVIEW_CANCEL
-    ) || (method == protocol::method::METHOD_SESSION_SHELL
-        && params.get("turn").is_some_and(|turn| !turn.is_null()));
+    ) || (method == protocol::method::METHOD_MAINTENANCE
+        && params
+            .get("action")
+            .is_some_and(|action| action == "update"))
+        || (method == protocol::method::METHOD_SESSION_SHELL
+            && params.get("turn").is_some_and(|turn| !turn.is_null()));
     let id = shared.next_request_id();
     let (sender, receiver) = oneshot::channel();
     shared.requests.lock().insert(id, sender);

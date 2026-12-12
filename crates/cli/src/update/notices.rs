@@ -1,9 +1,7 @@
 //! Explicit and background release checks share a cache and the same installation advice.
 use super::cache::UpdateCache;
 use hanafubuki_agent_app_server_protocol::maintenance::UpdateNotice;
-use hanafubuki_agent_update::{
-    current_version, is_newer, Installation, ManualReason, UpdateAction, Version,
-};
+use hanafubuki_agent_update::{is_newer, ManualReason, UpdateAction, Version};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -16,16 +14,17 @@ pub(crate) fn notice(latest: &Version, action: &UpdateAction) -> UpdateNotice {
     }
 }
 
-/// Keeps an explicit check in the same cache the next launch reads.
+/// Compares with the installation on disk, which may be newer than the daemon.
 pub(crate) fn record(
     data_dir: Option<&Path>,
-    installation: &Installation,
+    action: &UpdateAction,
+    current: &Version,
     latest: &Version,
 ) -> Option<UpdateNotice> {
     if let Some(data_dir) = data_dir {
         remember(data_dir, latest, now_ms());
     }
-    is_newer(latest, &current_version()).then(|| notice(latest, &installation.action()))
+    is_newer(latest, current).then(|| notice(latest, action))
 }
 
 /// The header's command: the update itself, cargo's for a cargo
