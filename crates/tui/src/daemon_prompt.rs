@@ -136,7 +136,7 @@ impl Recovery {
 
     pub(crate) fn input(&mut self, event: AppEvent) -> Decision {
         match event {
-            AppEvent::Key(key) => self.view.handle_key_event(key),
+            AppEvent::Key(key, _) => self.view.handle_key_event(key),
             AppEvent::Mouse(mouse) => {
                 if let Some(code) = self.view.pointer_key(mouse) {
                     self.view

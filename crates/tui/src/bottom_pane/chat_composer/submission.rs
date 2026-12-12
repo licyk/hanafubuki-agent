@@ -1,7 +1,6 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
 use super::{ChatComposer, InputKind, InputResult};
-use std::time::Instant;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Prefix {
@@ -114,27 +113,8 @@ impl ChatComposer {
         }
     }
 
-    pub(super) fn submit_key(&mut self, tab: bool, now: Instant) -> (InputResult, bool) {
-        self.handle_paste_burst_flush(now);
-        if self.input_kind() != InputKind::Command
-            && self
-                .paste_burst
-                .newline_should_insert_instead_of_submit(now)
-        {
-            if tab {
-                if !self.paste_burst.try_append_char_if_active('\t', now) {
-                    self.textarea.insert_str("\t");
-                    self.paste_burst.extend_window(now);
-                }
-            } else if !self.paste_burst.append_newline_if_active(now) {
-                self.textarea.insert_str("\n");
-                self.paste_burst.extend_window(now);
-            }
-            return (InputResult::None, true);
-        }
-        if let Some(text) = self.paste_burst.flush_before_modified_input() {
-            self.handle_paste(text);
-        }
+    pub(super) fn submit_key(&mut self, tab: bool) -> (InputResult, bool) {
+        self.flush_pending_paste();
         let busy = self.is_task_running || self.is_compacting;
         if tab && !busy && self.prefix == Prefix::Shell {
             return (InputResult::None, true);

@@ -173,7 +173,7 @@ impl App {
         tui: &mut Tui<B>,
         events: &Receiver<AppEvent>,
     ) -> io::Result<()> {
-        loop {
+        'app: loop {
             let wait = self
                 .next_frame
                 .map(|at| at.saturating_duration_since(Instant::now()))
@@ -188,6 +188,16 @@ impl App {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if self.next_frame.is_some_and(|at| at <= Instant::now()) {
+                // A slow frame may have queued the rest of a paste. Process
+                // those timestamps before consulting the wall clock.
+                while self.chat_widget.buffering_paste() {
+                    let Ok(event) = events.try_recv() else {
+                        break;
+                    };
+                    if !self.handle_event(tui, event) {
+                        break 'app;
+                    }
+                }
                 self.chat_widget.tick_active_view();
                 self.draw(tui)?;
             }
@@ -261,7 +271,7 @@ impl App {
             AppEvent::ExtensionResult(command, id, result) => {
                 self.finish_extension(command, id, result)
             }
-            AppEvent::Key(key) => return self.handle_key_event(tui, key),
+            AppEvent::Key(key, at) => return self.handle_key_event(tui, key, at),
             AppEvent::Paste(text) => self.handle_paste(text),
             AppEvent::Mouse(mouse) => self.handle_mouse(tui, mouse),
             AppEvent::Redraw => self.schedule_frame(Instant::now()),

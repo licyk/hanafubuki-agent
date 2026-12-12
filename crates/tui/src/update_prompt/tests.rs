@@ -227,8 +227,8 @@ fn the_loop_redraws_and_clears_the_viewport_when_a_choice_is_made() {
     for event in [
         AppEvent::Redraw,
         AppEvent::Redraw,
-        AppEvent::Key(key(KeyCode::Up)),
-        AppEvent::Key(key(KeyCode::Enter)),
+        AppEvent::Key(key(KeyCode::Up), std::time::Instant::now()),
+        AppEvent::Key(key(KeyCode::Enter), std::time::Instant::now()),
     ] {
         sender.send(event).unwrap();
     }

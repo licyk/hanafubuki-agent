@@ -174,3 +174,19 @@ fn a_paste_ending_the_draft_with_a_line_break_comes_back_as_its_placeholder() {
     assert_eq!(composer.textarea.text(), format!("see: {placeholder}"));
     assert_eq!(composer.current_text_with_pending(), seed);
 }
+
+#[test]
+fn the_editor_can_switch_shell_intent_but_an_unchanged_literal_never_runs() {
+    use crate::user_message::{InputKind, UserMessage};
+    let (mut composer, events) = new_composer();
+    composer.set_message(UserMessage::from_text("!literal"));
+    composer.apply_external_edit("!literal\r\n".into());
+    assert_eq!(composer.input_kind(), InputKind::Message);
+    composer.apply_external_edit("echo hello".into());
+    composer.apply_external_edit("!echo hello".into());
+    assert_eq!(composer.input_kind(), InputKind::Shell);
+    assert_eq!(composer.textarea.text(), "echo hello");
+    composer.apply_external_edit("echo hello".into());
+    assert_eq!(composer.input_kind(), InputKind::Message);
+    assert!(!events.try_iter().any(|e| matches!(e, AppEvent::Op(_))));
+}

@@ -203,7 +203,17 @@ impl BottomPane {
         self.request_redraw();
     }
 
+    #[cfg(test)]
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent) -> InputResult {
+        let at = std::time::Instant::now();
+        self.composer.prepare_key(key_event, at);
+        self.handle_key_event_at(key_event, at)
+    }
+    pub(crate) fn handle_key_event_at(
+        &mut self,
+        key_event: KeyEvent,
+        at: std::time::Instant,
+    ) -> InputResult {
         // If a modal/view is active, handle it here; otherwise forward to composer.
         if let Some(view) = self.view_stack.last_mut() {
             view.handle_key_event(key_event);
@@ -228,7 +238,7 @@ impl BottomPane {
             self.request_redraw();
             return InputResult::None;
         }
-        let (input_result, needs_redraw) = self.composer.handle_key_event(key_event);
+        let (input_result, needs_redraw) = self.composer.handle_prepared_key(key_event, at);
         if needs_redraw {
             self.request_redraw();
         }

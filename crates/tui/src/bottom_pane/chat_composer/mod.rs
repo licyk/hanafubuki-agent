@@ -55,6 +55,7 @@ mod history_navigation;
 mod history_search;
 mod mention_syntax;
 mod mentions;
+mod paste_input;
 mod popups;
 mod render;
 mod stars;
@@ -67,8 +68,6 @@ use super::footer::reset_mode_after_activity;
 use super::footer::toggle_shortcut_mode;
 use super::footer::FooterMode;
 use super::mentions::Popup as MentionPopup;
-use super::paste_burst::CharDecision;
-use super::paste_burst::FlushResult;
 use super::paste_burst::PasteBurst;
 use super::skill_popup::SkillPopup;
 use super::textarea::TextArea;
@@ -112,6 +111,7 @@ pub(crate) struct ChatComposer {
     large_paste_counters: HashMap<usize, usize>,
     has_focus: bool,
     pub(crate) composer_stars: bool,
+    disable_paste_burst: bool,
     placeholder_text: String,
     is_task_running: bool,
     /// A compaction runs with no turn: what is typed queues, and Esc has
@@ -199,6 +199,7 @@ impl ChatComposer {
             large_paste_counters: HashMap::new(),
             has_focus: has_input_focus,
             composer_stars: true,
+            disable_paste_burst: false,
             placeholder_text,
             is_task_running: false,
             is_compacting: false,
@@ -228,35 +229,6 @@ impl ChatComposer {
     /// Returns true if the composer currently contains no user input.
     pub(crate) fn is_empty(&self) -> bool {
         self.prefix != Prefix::Shell && self.textarea.is_empty()
-    }
-
-    /// Integrate pasted text into the composer.
-    ///
-    /// Acts as the only place where paste text is integrated, both for:
-    ///
-    /// - Real/explicit paste events surfaced by the terminal, and
-    /// - Non-bracketed "paste bursts" that [`PasteBurst`](super::paste_burst::PasteBurst) buffers
-    ///   and later flushes here.
-    ///
-    /// If the paste is larger than `LARGE_PASTE_CHAR_THRESHOLD` chars, inserts a placeholder
-    /// element (expanded on submit) and stores the full text in `pending_pastes`; a paste that
-    /// names one image file attaches it (`attachments`); otherwise inserts the pasted text
-    /// directly into the textarea.
-    ///
-    /// In all cases, clears any paste-burst Enter suppression state so a real paste cannot affect
-    /// the next user Enter key.
-    pub fn handle_paste(&mut self, pasted: String) -> bool {
-        self.skill_completion_space = None;
-        self.history.cancel_pending_navigation();
-        let pasted = startup::normalize_paste(&pasted);
-        if self.paste_into_history_search(&pasted) {
-            return true;
-        }
-        self.insert_paste(pasted, true);
-        // Explicit paste events should not trigger Enter suppression.
-        self.paste_burst.clear_after_explicit_paste();
-        self.sync_popups();
-        true
     }
 
     /// Replace the composer content, dropping pending pastes and images, with the cursor
@@ -303,6 +275,12 @@ impl ChatComposer {
     ///
     /// This includes actively buffering, having a non-empty burst buffer, or holding the first
     /// ASCII char for flicker suppression.
+    pub(crate) fn typing_preview(&self) -> Option<char> {
+        self.paste_burst.pending_char().filter(|c| {
+            c.is_ascii() && *c != '!' && self.textarea.cursor() == self.textarea.text().len()
+        })
+    }
+
     pub(crate) fn is_in_paste_burst(&self) -> bool {
         self.paste_burst.is_active()
     }
@@ -313,6 +291,9 @@ impl ChatComposer {
     /// redraw after [`super::QUIT_SHORTCUT_TIMEOUT`] so the hint can disappear
     /// even when the UI is otherwise idle.
     pub(crate) fn set_has_focus(&mut self, has_focus: bool) {
+        if !has_focus {
+            self.flush_pending_paste();
+        }
         self.has_focus = has_focus;
     }
 
@@ -365,9 +346,31 @@ impl ChatComposer {
     }
 
     /// Handle a key event coming from the main UI.
+    #[cfg(test)]
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        self.handle_key_event_at(key_event, Instant::now())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn handle_key_event_at(
+        &mut self,
+        key_event: KeyEvent,
+        now: Instant,
+    ) -> (InputResult, bool) {
         if keymap::ignore_key(&key_event) {
             return (InputResult::None, false);
+        }
+        self.prepare_key(key_event, now);
+        self.handle_prepared_key(key_event, now)
+    }
+
+    pub(crate) fn handle_prepared_key(
+        &mut self,
+        key_event: KeyEvent,
+        now: Instant,
+    ) -> (InputResult, bool) {
+        if self.capture_separator(key_event, now) {
+            return (InputResult::None, true);
         }
         if !matches!(key_event.code, KeyCode::Char(_)) && key_event.kind != KeyEventKind::Release {
             self.skill_completion_space = None;
@@ -399,11 +402,11 @@ impl ChatComposer {
             _ if self.takes_history_search_key(&key_event) => {
                 self.handle_history_search_key(key_event)
             }
-            ActivePopup::Command(_) => self.handle_key_event_with_slash_popup(key_event),
+            ActivePopup::Command(_) => self.handle_key_event_with_slash_popup(key_event, now),
             ActivePopup::Mention(_) | ActivePopup::Skill(_) => {
-                self.handle_key_event_with_mention_popup(key_event)
+                self.handle_key_event_with_mention_popup(key_event, now)
             }
-            ActivePopup::None => self.handle_key_event_without_popup(key_event),
+            ActivePopup::None => self.handle_key_event_without_popup(key_event, now),
         };
         // Update (or hide/show) popup after processing the key.
         self.sync_popups();
@@ -411,7 +414,11 @@ impl ChatComposer {
     }
 
     /// Handle key event when no popup is visible.
-    fn handle_key_event_without_popup(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+    fn handle_key_event_without_popup(
+        &mut self,
+        key_event: KeyEvent,
+        now: Instant,
+    ) -> (InputResult, bool) {
         if self.prefix == Prefix::Shell
             && key_event.code == KeyCode::Esc
             && self.textarea.is_empty()
@@ -443,237 +450,14 @@ impl ChatComposer {
                 if self.navigate_history(&key) {
                     return (InputResult::None, true);
                 }
-                self.handle_input_basic(key_event)
+                self.handle_input_basic_with_time(key_event, now)
             }
-            key if keymap::matches(Action::Queue, &key) => self.submit_key(true, Instant::now()),
-            key if keymap::matches(Action::Submit, &key) => self.submit_key(false, Instant::now()),
-            input => self.handle_input_basic(input),
+            key if keymap::matches(Action::Queue, &key) => self.submit_key(true),
+            key if keymap::matches(Action::Submit, &key) => self.submit_key(false),
+            input => self.handle_input_basic_with_time(input, now),
         }
     }
 
-    fn clamp_to_char_boundary(text: &str, pos: usize) -> usize {
-        let mut p = pos.min(text.len());
-        if p < text.len() && !text.is_char_boundary(p) {
-            p = text
-                .char_indices()
-                .map(|(i, _)| i)
-                .take_while(|&i| i <= p)
-                .last()
-                .unwrap_or(0);
-        }
-        p
-    }
-
-    /// Handle non-ASCII character input (often IME) while still supporting paste-burst detection.
-    ///
-    /// This handler exists because non-ASCII input often comes from IMEs, where characters can
-    /// legitimately arrive in short bursts that should **not** be treated as paste.
-    ///
-    /// The key differences from the ASCII path:
-    ///
-    /// - We never hold the first character (`PasteBurst::on_plain_char_no_hold`), because holding a
-    ///   non-ASCII char can feel like dropped input.
-    /// - If a burst is detected, we may need to retroactively remove already-inserted text before
-    ///   the cursor and move it into the paste buffer (see `PasteBurst::decide_begin_buffer`).
-    ///
-    /// Because this path mixes "insert immediately" with "maybe retro-grab later", it must clamp
-    /// the cursor to a UTF-8 char boundary before slicing `textarea.text()`.
-    fn handle_non_ascii_char(&mut self, input: KeyEvent, now: Instant) -> (InputResult, bool) {
-        if let KeyEvent {
-            code: KeyCode::Char(ch),
-            ..
-        } = input
-        {
-            if self.paste_burst.try_append_char_if_active(ch, now) {
-                return (InputResult::None, true);
-            }
-            // Before applying any non-ASCII input, flush any existing burst buffer (including a
-            // pending first char from the ASCII path) so we don't carry that transient state
-            // forward.
-            if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-                self.handle_paste(pasted);
-            }
-            if let Some(decision) = self.paste_burst.on_plain_char_no_hold(now) {
-                match decision {
-                    CharDecision::BufferAppend => {
-                        self.paste_burst.append_char_to_buffer(ch, now);
-                        return (InputResult::None, true);
-                    }
-                    CharDecision::BeginBuffer { retro_chars } => {
-                        if self.begin_burst_buffer(ch, retro_chars, now) {
-                            return (InputResult::None, true);
-                        }
-                    }
-                    // `on_plain_char_no_hold` never holds a char.
-                    CharDecision::BeginBufferFromPending | CharDecision::RetainFirstChar => {}
-                }
-            }
-        }
-        if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-            self.handle_paste(pasted);
-        }
-        self.input_keeping_elements(input);
-        (InputResult::None, true)
-    }
-
-    /// Starts buffering a burst with the text typed just before it (which
-    /// was inserted as typing) and `ch`; `false` when it is not paste-like
-    /// after all and `ch` is typed normally.
-    fn begin_burst_buffer(&mut self, ch: char, retro_chars: u16, now: Instant) -> bool {
-        let cur = self.textarea.cursor();
-        let txt = self.textarea.text();
-        let safe_cur = Self::clamp_to_char_boundary(txt, cur);
-        let before = &txt[..safe_cur];
-        let Some(grab) = self
-            .paste_burst
-            .decide_begin_buffer(now, before, retro_chars as usize)
-        else {
-            return false;
-        };
-        if !grab.grabbed.is_empty() {
-            self.textarea.replace_range(grab.start_byte..safe_cur, "");
-        }
-        // Seed the paste burst buffer with everything (grabbed + new).
-        self.paste_burst.append_char_to_buffer(ch, now);
-        true
-    }
-
-    /// Applies any due `PasteBurst` flush at time `now`.
-    ///
-    /// Converts [`PasteBurst::flush_if_due`] results into concrete textarea mutations.
-    ///
-    /// Callers:
-    ///
-    /// - UI ticks via [`ChatComposer::flush_paste_burst_if_due`], so held first-chars can render.
-    /// - Input handling via [`ChatComposer::handle_input_basic`], so a due burst does not lag.
-    fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
-        match self.paste_burst.flush_if_due(now) {
-            FlushResult::Paste(pasted) => {
-                self.handle_paste(pasted);
-                true
-            }
-            FlushResult::Typed(ch) => {
-                // Mirror insert_str() behavior so popups stay in sync when a
-                // pending fast char flushes as normal typed input.
-                self.consume_completion_space(ch);
-                self.insert_visible(&ch.to_string());
-                self.sync_popups();
-                true
-            }
-            FlushResult::None => false,
-        }
-    }
-
-    /// Handles keys that mutate the textarea, including paste-burst detection.
-    ///
-    /// Acts as the lowest-level keypath for keys that mutate the textarea. It is also where plain
-    /// character streams are converted into explicit paste operations on terminals that do not
-    /// reliably provide bracketed paste.
-    ///
-    /// Ordering is important:
-    ///
-    /// - Always flush any *due* paste burst first so buffered text does not lag behind unrelated
-    ///   edits.
-    /// - Then handle the incoming key, intercepting only "plain" (no Ctrl/Alt) char input.
-    /// - For non-plain keys, flush via `flush_before_modified_input()` before applying the key;
-    ///   otherwise `clear_window_after_non_char()` can leave buffered text waiting without a
-    ///   timestamp to time out against.
-    fn handle_input_basic(&mut self, input: KeyEvent) -> (InputResult, bool) {
-        self.handle_input_basic_with_time(input, Instant::now())
-    }
-
-    fn handle_input_basic_with_time(
-        &mut self,
-        input: KeyEvent,
-        now: Instant,
-    ) -> (InputResult, bool) {
-        // If we have a buffered non-bracketed paste burst and enough time has
-        // elapsed since the last char, flush it before handling a new input.
-        self.handle_paste_burst_flush(now);
-
-        // If we're capturing a burst and receive Enter, accumulate it instead of inserting.
-        if matches!(input.code, KeyCode::Enter)
-            && self.paste_burst.is_active()
-            && self.paste_burst.append_newline_if_active(now)
-        {
-            return (InputResult::None, true);
-        }
-
-        // Intercept plain Char inputs to optionally accumulate into a burst buffer.
-        //
-        // This is intentionally limited to "plain" (no Ctrl/Alt) chars so shortcuts keep their
-        // normal semantics, and so we can aggressively flush/clear any burst state when non-char
-        // keys are pressed.
-        if let KeyEvent {
-            code: KeyCode::Char(ch),
-            modifiers,
-            ..
-        } = input
-        {
-            if !has_ctrl_or_alt(modifiers) {
-                // Non-ASCII characters (e.g., from IMEs) can arrive in quick bursts, so avoid
-                // holding the first char while still allowing burst detection for paste input.
-                if !ch.is_ascii() && !self.completion_punctuation(ch) {
-                    self.skill_completion_space = None;
-                    return self.handle_non_ascii_char(input, now);
-                }
-
-                match self.paste_burst.on_plain_char(ch, now) {
-                    CharDecision::BufferAppend | CharDecision::BeginBufferFromPending => {
-                        self.paste_burst.append_char_to_buffer(ch, now);
-                        return (InputResult::None, true);
-                    }
-                    CharDecision::BeginBuffer { retro_chars } => {
-                        if self.begin_burst_buffer(ch, retro_chars, now) {
-                            return (InputResult::None, true);
-                        }
-                    }
-                    CharDecision::RetainFirstChar => {
-                        // Keep the first fast char pending momentarily.
-                        return (InputResult::None, true);
-                    }
-                }
-            }
-            if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-                self.handle_paste(pasted);
-            }
-        }
-
-        // Flush any buffered burst before applying a non-char input (arrow keys, etc).
-        //
-        // `clear_window_after_non_char()` clears `last_plain_char_time`. If we cleared that while
-        // `PasteBurst.buffer` is non-empty, `flush_if_due()` would no longer have a timestamp to
-        // time out against, and the buffered paste could remain stuck until another plain char
-        // arrives.
-        if !matches!(input.code, KeyCode::Char(_) | KeyCode::Enter) {
-            if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-                self.handle_paste(pasted);
-            }
-        }
-        self.input_keeping_elements(input);
-
-        // Update paste-burst heuristic for plain Char (no Ctrl/Alt) events.
-        match input.code {
-            KeyCode::Char(_) => {
-                if has_ctrl_or_alt(input.modifiers) {
-                    self.paste_burst.clear_window_after_non_char();
-                }
-            }
-            KeyCode::Enter => {
-                // Keep burst window alive (supports blank lines in paste).
-            }
-            _ => {
-                // Other keys: clear burst window (buffer should have been flushed above if needed).
-                self.paste_burst.clear_window_after_non_char();
-            }
-        }
-
-        (InputResult::None, true)
-    }
-
-    /// Applies `input` to the text. Placeholders are atomic elements: when
-    /// one is deleted its element disappears, and so does the paste or the
-    /// image it stands for.
     fn input_keeping_elements(&mut self, input: KeyEvent) {
         let elements_before = (!self.pending_pastes.is_empty() || !self.images.is_empty())
             .then(|| self.textarea.element_payloads());

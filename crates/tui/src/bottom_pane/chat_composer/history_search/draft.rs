@@ -45,9 +45,7 @@ impl ChatComposer {
 
     pub(crate) fn append_question_drafts(&mut self, drafts: &str) {
         if self.history_search.is_none() {
-            if let Some(paste) = self.paste_burst.flush_before_modified_input() {
-                self.handle_paste(paste);
-            }
+            self.flush_pending_paste();
         }
         self.edit_draft(|composer| {
             if composer.input_kind() != super::super::InputKind::Message {

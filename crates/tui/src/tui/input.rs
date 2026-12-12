@@ -149,7 +149,7 @@ fn read_input(
         };
         match event {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                app_event_tx.send(AppEvent::Key(key))
+                app_event_tx.send(AppEvent::Key(key, std::time::Instant::now()))
             }
             Event::Paste(text) => app_event_tx.send(AppEvent::Paste(text)),
             Event::Mouse(mouse) => app_event_tx.send(AppEvent::Mouse(mouse)),

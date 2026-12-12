@@ -1,5 +1,7 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
+// Modified from OpenAI Codex e03a040551 (Apache-2.0).
+
 //! Paste-burst detection for terminals without bracketed paste.
 //!
 //! On some platforms (notably Windows), pastes often arrive as a rapid stream of
@@ -209,6 +211,10 @@ impl PasteBurst {
         PASTE_BURST_ACTIVE_IDLE_TIMEOUT + Duration::from_millis(1)
     }
 
+    pub(super) fn pending_char(&self) -> Option<char> {
+        self.pending_first_char.map(|(ch, _)| ch)
+    }
+
     /// Entry point: decide how to treat a plain char with current timing.
     pub fn on_plain_char(&mut self, ch: char, now: Instant) -> CharDecision {
         self.note_plain_char(now);
@@ -267,14 +273,19 @@ impl PasteBurst {
     }
 
     fn note_plain_char(&mut self, now: Instant) {
-        match self.last_plain_char_time {
-            Some(prev) if now.duration_since(prev) <= PASTE_BURST_CHAR_INTERVAL => {
-                self.consecutive_plain_char_burst =
-                    self.consecutive_plain_char_burst.saturating_add(1)
-            }
-            _ => self.consecutive_plain_char_burst = 1,
-        }
+        self.consecutive_plain_char_burst = self.recent_plain_char_count(now).saturating_add(1);
         self.last_plain_char_time = Some(now);
+    }
+
+    pub(super) fn recent_plain_char_count(&self, now: Instant) -> u16 {
+        if self
+            .last_plain_char_time
+            .is_some_and(|t| now.duration_since(t) <= PASTE_BURST_CHAR_INTERVAL)
+        {
+            self.consecutive_plain_char_burst
+        } else {
+            0
+        }
     }
 
     /// Flushes any buffered burst if the inter-key timeout has elapsed.
@@ -297,6 +308,8 @@ impl PasteBurst {
             .is_some_and(|t| now.duration_since(t) > timeout);
         if timed_out && self.is_active_internal() {
             self.active = false;
+            self.last_plain_char_time = None;
+            self.consecutive_plain_char_burst = 0;
             let out = std::mem::take(&mut self.buffer);
             FlushResult::Paste(out)
         } else if timed_out {
@@ -312,19 +325,13 @@ impl PasteBurst {
         }
     }
 
-    /// While bursting: accumulate a newline into the buffer instead of
-    /// submitting the textarea.
-    ///
-    /// Returns true if a newline was appended (we are in a burst context),
-    /// false otherwise.
-    pub fn append_newline_if_active(&mut self, now: Instant) -> bool {
-        if self.is_active() {
-            self.buffer.push('\n');
-            self.burst_window_until = Some(now + PASTE_ENTER_SUPPRESS_WINDOW);
-            true
-        } else {
-            false
+    /// A separator can promote a single held character to a paste.
+    pub(super) fn append_separator(&mut self, ch: char, now: Instant) {
+        if let Some((held, _)) = self.pending_first_char.take() {
+            self.buffer.push(held);
         }
+        self.active = true;
+        self.append_char_to_buffer(ch, now);
     }
 
     /// Decide if Enter should insert a newline (burst context) vs submit.
@@ -350,6 +357,7 @@ impl PasteBurst {
     /// Append a char into the burst buffer.
     pub fn append_char_to_buffer(&mut self, ch: char, now: Instant) {
         self.buffer.push(ch);
+        self.last_plain_char_time = Some(now);
         self.burst_window_until = Some(now + PASTE_ENTER_SUPPRESS_WINDOW);
     }
 

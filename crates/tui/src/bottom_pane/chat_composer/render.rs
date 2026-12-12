@@ -164,7 +164,15 @@ impl Renderable for ChatComposer {
             return self.history_search_cursor_pos(popup_rect);
         }
         let state = *self.textarea_state.borrow();
-        self.textarea.cursor_pos_with_state(textarea_rect, state)
+        let (x, y) = self.textarea.cursor_pos_with_state(textarea_rect, state)?;
+        Some((
+            if self.typing_preview().is_some() && x + 1 < textarea_rect.right() {
+                x + 1
+            } else {
+                x
+            },
+            y,
+        ))
     }
 
     fn desired_height(&self, width: u16) -> u16 {
@@ -231,7 +239,13 @@ impl Renderable for ChatComposer {
 
         let mut state = self.textarea_state.borrow_mut();
         StatefulWidget::render(&self.textarea, textarea_rect, buf, &mut state);
-        if self.is_empty() && !self.history_search_active() && !textarea_rect.is_empty() {
+        if let Some(ch) = self.typing_preview() {
+            if let Some((x, y)) = self.textarea.cursor_pos_with_state(textarea_rect, *state) {
+                if let Some(cell) = buf.cell_mut((x, y)) {
+                    cell.set_char(ch);
+                }
+            }
+        } else if self.is_empty() && !self.history_search_active() && !textarea_rect.is_empty() {
             let placeholder = Span::from(self.placeholder_text.clone()).dim();
             Line::from(vec![placeholder]).render(textarea_rect, buf);
             let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);

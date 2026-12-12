@@ -117,7 +117,7 @@ impl Screen {
                         self.focused = false;
                     }
                 },
-                AppEvent::Key(k)
+                AppEvent::Key(k, _)
                     if k.modifiers.contains(KeyModifiers::CONTROL)
                         && (k.code == KeyCode::Char('c')
                             || (k.code == KeyCode::Char('d')
@@ -125,7 +125,7 @@ impl Screen {
                 {
                     return Ok(false)
                 }
-                AppEvent::Key(_) | AppEvent::Paste(_) | AppEvent::Mouse(_) => {
+                AppEvent::Key(..) | AppEvent::Paste(_) | AppEvent::Mouse(_) => {
                     self.input(event).map_err(terminal_error)?;
                 }
                 AppEvent::Redraw => {}
@@ -180,11 +180,7 @@ impl Screen {
         let draft = self.draft.as_mut().expect("startup draft");
         if !self.focused || self.prompt.is_none() {
             match event {
-                AppEvent::Key(key) => draft.key(
-                    key,
-                    self.focused && self.allow_send,
-                    std::time::Instant::now(),
-                ),
+                AppEvent::Key(key, at) => draft.key(key, self.focused && self.allow_send, at),
                 AppEvent::Paste(text) => draft.paste(text),
                 _ => {}
             }
@@ -192,7 +188,7 @@ impl Screen {
         }
         match self.prompt.take().expect("active choice") {
             Prompt::Directory(mut prompt, send) => {
-                if let AppEvent::Key(key) = event {
+                if let AppEvent::Key(key, _) = event {
                     if let Some(choice) = prompt.handle_key(key) {
                         let _ = send.send(match choice {
                             Some(CwdChoice::Session) => AgentResumeCwd::Session,

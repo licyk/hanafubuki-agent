@@ -32,6 +32,7 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    pub disable_paste_burst: bool,
     pub hidden_components: Vec<String>,
     pub command_aliases: Vec<String>,
     /// Show the empty-conversation mascot.
@@ -128,6 +129,7 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            disable_paste_burst: false,
             hidden_components: Vec::new(),
             command_aliases: Vec::new(),
             welcome_enabled: true,

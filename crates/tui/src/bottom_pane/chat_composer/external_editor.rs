@@ -31,9 +31,7 @@ impl ChatComposer {
             return false;
         }
         // What a burst still holds is part of the draft.
-        if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-            self.handle_paste(pasted);
-        }
+        self.flush_pending_paste();
         if self.has_focus && !self.popup_active() {
             self.app_event_tx.send(AppEvent::ExternalEditor);
         }

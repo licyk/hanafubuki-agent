@@ -212,7 +212,10 @@ fn forward_input(input: &[u8], sender: &AppEventSender) {
         match event {
             termina::Event::Key(key) if key.kind != termina::event::KeyEventKind::Release => {
                 if let Some(code) = key_code(key.code) {
-                    sender.send(AppEvent::Key(KeyEvent::new(code, modifiers(key.modifiers))));
+                    sender.send(AppEvent::Key(
+                        KeyEvent::new(code, modifiers(key.modifiers)),
+                        std::time::Instant::now(),
+                    ));
                 }
             }
             termina::Event::Paste(text) => sender.send(AppEvent::Paste(text)),

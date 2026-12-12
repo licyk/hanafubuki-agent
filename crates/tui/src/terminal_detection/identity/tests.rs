@@ -77,7 +77,7 @@ fn preserves_keys_paste_and_fragmented_text_in_input_order() {
     forward_input(&input, &AppEventSender::new(sender));
     let key = |code, modifiers| {
         assert!(
-            matches!(receiver.try_recv(), Ok(AppEvent::Key(k)) if k.code == code && k.modifiers == modifiers)
+            matches!(receiver.try_recv(), Ok(AppEvent::Key(k,_)) if k.code == code && k.modifiers == modifiers)
         );
     };
     key(KeyCode::Char('字'), KeyModifiers::NONE);

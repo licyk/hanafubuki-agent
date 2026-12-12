@@ -21,7 +21,6 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::App;
 use crate::agent_bridge::{AgentBridge, AgentReply, BackgroundSink, StatusSink};
 use crate::app_event::{AppEvent, AppEventSender};
-use crate::bottom_pane::BottomPane;
 use crate::chatwidget::{ChatWidget, ChatWidgetInit};
 use crate::custom_terminal::Terminal;
 use crate::history_cell::HistoryRenderMode;
@@ -259,29 +258,13 @@ impl Harness {
         for character in text.chars() {
             self.key(KeyCode::Char(character));
         }
-        // Keys this fast read as a paste, whose Enter is a newline: let the
-        // burst end first, as a person's pause does.
-        //
-        // The wait advances the burst clock, not the screen: a burst is
-        // flushed by the composer's own tick, and the Enter below flushes
-        // whatever is still buffered before it is handled. Drawing here would
-        // render the whole viewport for a keystroke nobody sees the result of
-        // — which is what made a suite of these take minutes on Windows.
-        //
-        // The wait is bounded by wall time rather than a count of ticks: on
-        // Windows a burst is held for 60ms before it flushes and 8ms
-        // elsewhere, so how many ticks it takes is a property of the platform
-        // and not of whether it ends.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while self.app.chat_widget.handle_paste_burst_tick() {
-            std::thread::sleep(BottomPane::paste_burst_flush_delay());
-            assert!(
-                Instant::now() < deadline,
-                "the paste burst never ended: {}",
-                self.screen()
-            );
-        }
-        self.key(KeyCode::Enter);
+        // The user paused after typing. Advance the input clock without
+        // sleeping or waiting for a terminal redraw.
+        self.key_at(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+            Instant::now() + Duration::from_secs(1),
+        );
     }
 
     fn key(&mut self, code: KeyCode) {
@@ -289,7 +272,11 @@ impl Harness {
     }
 
     fn key_with(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        let event = AppEvent::Key(KeyEvent::new(code, modifiers));
+        self.key_at(code, modifiers, Instant::now());
+    }
+
+    fn key_at(&mut self, code: KeyCode, modifiers: KeyModifiers, at: Instant) {
+        let event = AppEvent::Key(KeyEvent::new(code, modifiers), at);
         assert!(self.app.handle_event(&mut self.tui, event));
     }
 

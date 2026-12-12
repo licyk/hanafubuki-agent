@@ -1,0 +1,169 @@
+// Modified from OpenAI Codex e03a040551 (Apache-2.0).
+
+use std::time::Instant;
+
+use super::{ChatComposer, InputKind, InputResult, Prefix};
+use crate::bottom_pane::paste_burst::{CharDecision, FlushResult};
+use crate::key_hint::has_ctrl_or_alt;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+
+impl ChatComposer {
+    pub(crate) fn set_disable_paste_burst(&mut self, disabled: bool) {
+        if disabled != self.disable_paste_burst {
+            self.flush_pending_paste();
+            self.disable_paste_burst = disabled;
+        }
+    }
+
+    /// A keystroke can change focus before it reaches the editor. Settle
+    /// pending text against the event's timestamp before any dispatch.
+    pub(crate) fn prepare_key(&mut self, key: KeyEvent, at: Instant) {
+        if self.disable_paste_burst {
+            return;
+        }
+        self.handle_paste_burst_flush(at);
+        if !matches!(key.code,KeyCode::Char(_) if !has_ctrl_or_alt(key.modifiers))
+            && !(key.modifiers.is_empty() && matches!(key.code, KeyCode::Enter | KeyCode::Tab))
+        {
+            self.flush_pending_paste();
+        }
+    }
+
+    pub fn handle_paste(&mut self, pasted: String) -> bool {
+        self.flush_pending_paste();
+        self.apply_paste(pasted);
+        true
+    }
+
+    pub(crate) fn flush_pending_paste(&mut self) {
+        if let Some(ch) = self.paste_burst.pending_char() {
+            self.consume_completion_space(ch);
+        }
+        if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
+            self.apply_paste(pasted);
+        }
+        self.paste_burst.clear_after_explicit_paste();
+    }
+
+    fn apply_paste(&mut self, pasted: String) {
+        self.history.cancel_pending_navigation();
+        let mut pasted = super::startup::normalize_paste(&pasted);
+        if self.paste_into_history_search(&pasted) {
+            return;
+        }
+        self.skill_completion_space = None;
+        let line = self.textarea.text()[..self.textarea.cursor()]
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default();
+        let quote = self.prefix != Prefix::Shell
+            && self.input_kind() == InputKind::Message
+            && line.starts_with("> ")
+            && pasted.contains('\n')
+            && pasted.contains(|ch: char| !matches!(ch, '\n' | '\t'));
+        if quote {
+            pasted = pasted
+                .strip_suffix('\n')
+                .unwrap_or(&pasted)
+                .replace('\n', "\n> ");
+        }
+        self.insert_paste(pasted, true);
+        if quote {
+            self.textarea.insert_str("\n\n");
+        }
+        self.sync_popups();
+    }
+
+    /// Plain separators within a burst belong to the pasted text, even
+    /// when the already visible prefix has opened a completion popup.
+    pub(super) fn capture_separator(&mut self, key: KeyEvent, now: Instant) -> bool {
+        if self.disable_paste_burst || !key.modifiers.is_empty() || self.history_search_active() {
+            return false;
+        }
+        let burst = &mut self.paste_burst;
+        let recent = burst.recent_plain_char_count(now);
+        let ch = match key.code {
+            KeyCode::Tab if burst.is_active() || recent > 0 => '\t',
+            KeyCode::Enter
+                if burst.is_active()
+                    || recent >= 2
+                    || (self.input_kind() != InputKind::Command
+                        && self
+                            .paste_burst
+                            .newline_should_insert_instead_of_submit(now)) =>
+            {
+                '\n'
+            }
+            _ => return false,
+        };
+        self.paste_burst.append_separator(ch, now);
+        true
+    }
+
+    pub(super) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
+        match self.paste_burst.flush_if_due(now) {
+            FlushResult::Paste(pasted) => self.apply_paste(pasted),
+            FlushResult::Typed(ch) => {
+                self.consume_completion_space(ch);
+                self.insert_visible(&ch.to_string());
+                self.sync_popups();
+            }
+            FlushResult::None => return false,
+        }
+        true
+    }
+
+    pub(super) fn handle_input_basic_with_time(
+        &mut self,
+        key: KeyEvent,
+        now: Instant,
+    ) -> (InputResult, bool) {
+        if let KeyCode::Char(ch) = key.code {
+            if !self.disable_paste_burst && !has_ctrl_or_alt(key.modifiers) && !ch.is_control() {
+                let decision = if ch.is_ascii() || self.completion_punctuation(ch) {
+                    Some(self.paste_burst.on_plain_char(ch, now))
+                } else {
+                    // Short IME commits must be visible immediately.
+                    if self.paste_burst.try_append_char_if_active(ch, now) {
+                        return (InputResult::None, true);
+                    }
+                    if self.paste_burst.is_active() {
+                        self.flush_pending_paste();
+                    }
+                    self.paste_burst.on_plain_char_no_hold(now)
+                };
+                if self.buffer_char(decision, ch, now) {
+                    return (InputResult::None, true);
+                }
+            }
+        }
+        self.input_keeping_elements(key);
+        (InputResult::None, true)
+    }
+
+    fn buffer_char(&mut self, decision: Option<CharDecision>, ch: char, now: Instant) -> bool {
+        match decision {
+            None => return false,
+            Some(CharDecision::RetainFirstChar) => return true,
+            Some(CharDecision::BeginBuffer { retro_chars }) => {
+                let end = self.textarea.cursor();
+                let before = &self.textarea.text()[..end];
+                let Some(grab) =
+                    self.paste_burst
+                        .decide_begin_buffer(now, before, retro_chars as usize)
+                else {
+                    return false;
+                };
+                if !grab.grabbed.is_empty() {
+                    self.textarea.replace_range(grab.start_byte..end, "");
+                }
+            }
+            Some(CharDecision::BufferAppend | CharDecision::BeginBufferFromPending) => {}
+        }
+        self.paste_burst.append_char_to_buffer(ch, now);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;

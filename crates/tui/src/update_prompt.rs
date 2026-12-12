@@ -113,13 +113,16 @@ fn read_choice<B: Backend<Error = io::Error> + Write>(
     while let Ok(event) = events.recv() {
         let event = match event {
             AppEvent::Mouse(mouse) => match screen.mouse_key(mouse) {
-                Some(code) => AppEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+                Some(code) => AppEvent::Key(
+                    KeyEvent::new(code, KeyModifiers::NONE),
+                    std::time::Instant::now(),
+                ),
                 None => continue,
             },
             other => other,
         };
         match event {
-            AppEvent::Key(key) => match screen.handle_key(key) {
+            AppEvent::Key(key, _) => match screen.handle_key(key) {
                 Some(chosen) => {
                     choice = chosen;
                     break;

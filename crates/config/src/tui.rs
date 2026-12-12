@@ -208,6 +208,7 @@ pub(crate) fn section() -> SettingsSection {
                 SettingSpec::new("tui.composerStars", "Composer stars", SettingKind::Boolean),
                 "Animate stars while the input box is empty",
             ),
+            described(SettingSpec::new("tui.disablePasteBurst", "Disable paste burst detection", SettingKind::Boolean),"Treat rapid key sequences as typing. Bracketed pastes still work"),
             described(
                 SettingSpec::new("tui.welcomeEnabled", "Welcome mascot", SettingKind::Boolean),
                 "Show Hana in empty new conversations",

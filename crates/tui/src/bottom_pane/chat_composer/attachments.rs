@@ -34,9 +34,7 @@ impl ChatComposer {
         {
             return false;
         }
-        if let Some(pasted) = self.paste_burst.flush_before_modified_input() {
-            self.handle_paste(pasted);
-        }
+        self.flush_pending_paste();
         if self.takes_images() {
             self.app_event_tx.send(AppEvent::PasteImage);
         }

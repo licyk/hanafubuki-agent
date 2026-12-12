@@ -26,7 +26,11 @@ impl App {
         }
         if let Some(picker) = self.resume_picker.as_mut() {
             if let Some(code) = picker.pointer_key(mouse) {
-                self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
+                self.handle_key_event(
+                    tui,
+                    KeyEvent::new(code, KeyModifiers::NONE),
+                    std::time::Instant::now(),
+                );
             }
             return;
         }
@@ -42,7 +46,11 @@ impl App {
                 }
                 _ => return,
             };
-            self.handle_key_event(tui, KeyEvent::new(code, KeyModifiers::NONE));
+            self.handle_key_event(
+                tui,
+                KeyEvent::new(code, KeyModifiers::NONE),
+                std::time::Instant::now(),
+            );
             return;
         }
         if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {

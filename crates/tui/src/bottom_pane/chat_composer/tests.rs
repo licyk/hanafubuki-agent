@@ -434,14 +434,15 @@ fn ascii_burst_treats_enter_as_newline() {
     let mut now = Instant::now();
     let step = Duration::from_millis(1);
 
-    let _ = composer
-        .handle_input_basic_with_time(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE), now);
     now += step;
-    let _ = composer
-        .handle_input_basic_with_time(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE), now);
+    let _ =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE), now);
     now += step;
 
-    let (result, _) = composer.submit_key(false, now);
+    let (result, _) =
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), now);
     assert!(
         matches!(result, InputResult::None),
         "Enter during a burst should insert newline, not submit"
@@ -449,10 +450,8 @@ fn ascii_burst_treats_enter_as_newline() {
 
     for ch in ['t', 'h', 'e', 'r', 'e'] {
         now += step;
-        let _ = composer.handle_input_basic_with_time(
-            KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE),
-            now,
-        );
+        let _ =
+            composer.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
     }
 
     assert!(composer.textarea.text().is_empty());
@@ -664,20 +663,16 @@ fn ui_snapshots() {
 }
 
 fn flush_after_paste_burst(composer: &mut ChatComposer) -> bool {
-    std::thread::sleep(PasteBurst::recommended_active_flush_delay());
-    composer.flush_paste_burst_if_due()
+    composer.handle_paste_burst_flush(Instant::now() + PasteBurst::recommended_active_flush_delay())
 }
 
-// Test helper: simulate human typing with a brief delay and flush the paste-burst buffer
-
-fn type_chars_humanlike(composer: &mut ChatComposer, chars: &[char]) {
-    use ratatui::crossterm::event::KeyCode;
-    use ratatui::crossterm::event::KeyEvent;
-    use ratatui::crossterm::event::KeyModifiers;
+pub(super) fn type_chars_humanlike(composer: &mut ChatComposer, chars: &[char]) {
+    let step = PasteBurst::recommended_flush_delay();
+    let mut now = Instant::now() - step * chars.len() as u32;
     for &ch in chars {
-        let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
-        std::thread::sleep(PasteBurst::recommended_flush_delay());
-        let _ = composer.flush_paste_burst_if_due();
+        composer.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
+        now += step;
+        composer.handle_paste_burst_flush(now);
     }
 }
 
@@ -972,8 +967,8 @@ fn pending_first_ascii_char_flushes_as_typed() {
     assert!(composer.is_in_paste_burst());
     assert!(composer.textarea.text().is_empty());
 
-    std::thread::sleep(PasteBurst::recommended_flush_delay());
-    let flushed = composer.flush_paste_burst_if_due();
+    let flushed =
+        composer.handle_paste_burst_flush(Instant::now() + PasteBurst::recommended_flush_delay());
     assert!(flushed, "expected pending first char to flush");
     assert_eq!(composer.textarea.text(), "h");
     assert!(!composer.is_in_paste_burst());
@@ -999,10 +994,8 @@ fn burst_paste_fast_small_buffers_and_flushes_on_stop() {
     let mut now = Instant::now();
     let step = Duration::from_millis(1);
     for _ in 0..count {
-        let _ = composer.handle_input_basic_with_time(
-            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
-            now,
-        );
+        let _ = composer
+            .handle_key_event_at(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE), now);
         assert!(
             composer.is_in_paste_burst(),
             "expected active paste burst during fast typing"
@@ -1044,10 +1037,8 @@ fn burst_paste_fast_large_inserts_placeholder_on_flush() {
     let mut now = Instant::now();
     let step = Duration::from_millis(1);
     for _ in 0..count {
-        let _ = composer.handle_input_basic_with_time(
-            KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE),
-            now,
-        );
+        let _ = composer
+            .handle_key_event_at(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), now);
         now += step;
     }
 

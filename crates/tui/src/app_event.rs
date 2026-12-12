@@ -49,7 +49,7 @@ pub(crate) enum AppEvent {
         uuid::Uuid,
         Result<hanafubuki_agent_ui_host::ExtensionReport, String>,
     ),
-    Key(KeyEvent),
+    Key(KeyEvent, Instant),
     Paste(String),
     /// The pointer, reported while a transcript view captures it.
     Mouse(MouseEvent),

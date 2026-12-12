@@ -7,9 +7,9 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 
+use super::super::tests::type_chars_humanlike;
 use super::*;
 use crate::app_event::AppEventSender;
-use crate::bottom_pane::paste_burst::PasteBurst;
 use crate::bottom_pane::TextArea;
 use crate::render::renderable::Renderable;
 
@@ -22,15 +22,6 @@ fn composer() -> (ChatComposer, Receiver<AppEvent>) {
         "Ask Codex to do anything".to_string(),
     );
     (composer, rx)
-}
-
-// Test helper: simulate human typing with a brief delay and flush the paste-burst buffer
-fn type_chars_humanlike(composer: &mut ChatComposer, chars: &[char]) {
-    for &ch in chars {
-        let _ = composer.handle_key_event(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
-        std::thread::sleep(PasteBurst::recommended_flush_delay());
-        let _ = composer.flush_paste_burst_if_due();
-    }
 }
 
 fn command(name: &str) -> std::sync::Arc<commands::Choice> {

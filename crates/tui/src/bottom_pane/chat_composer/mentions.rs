@@ -202,6 +202,7 @@ impl ChatComposer {
     pub(super) fn handle_key_event_with_mention_popup(
         &mut self,
         key: KeyEvent,
+        now: std::time::Instant,
     ) -> (InputResult, bool) {
         if key.kind == ratatui::crossterm::event::KeyEventKind::Release {
             return (InputResult::None, false);
@@ -297,10 +298,10 @@ impl ChatComposer {
                 }
                 self.active_popup = ActivePopup::None;
                 if submit {
-                    return self.handle_key_event_without_popup(key);
+                    return self.handle_key_event_without_popup(key, now);
                 }
             }
-            input => return self.handle_input_basic(input),
+            input => return self.handle_input_basic_with_time(input, now),
         }
         (InputResult::None, true)
     }

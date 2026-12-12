@@ -306,6 +306,7 @@ impl super::Workspace {
             }
             updated.agents_grouping = preferences.agents_grouping;
             updated.composer_stars = preferences.composer_stars;
+            updated.disable_paste_burst = preferences.disable_paste_burst;
             updated.group_tool_calls = preferences.group_tool_calls;
             updated.collapse_turn_details = preferences.collapse_turn_details;
             parked.chat_widget.set_preferences(updated);

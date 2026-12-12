@@ -303,12 +303,26 @@ impl ChatWidget {
         true
     }
 
+    pub(crate) fn buffering_paste(&self) -> bool {
+        self.bottom_pane.is_in_paste_burst()
+    }
+
+    pub(crate) fn prepare_composer_key(&mut self, key: KeyEvent, at: Instant) {
+        self.bottom_pane.composer.prepare_key(key, at);
+    }
+
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent) {
+        let at = Instant::now();
+        self.prepare_composer_key(key_event, at);
+        self.handle_key_event_at(key_event, at)
+    }
+
+    pub(crate) fn handle_key_event_at(&mut self, key_event: KeyEvent, at: Instant) {
         if keymap::ignore_key(&key_event) {
             return;
         }
         if self.bottom_pane.shortcut_help_open() {
-            self.bottom_pane.handle_key_event(key_event);
+            self.bottom_pane.handle_key_event_at(key_event, at);
             return;
         }
         if key_event.kind == KeyEventKind::Press
@@ -367,7 +381,7 @@ impl ChatWidget {
         }
         let question_open = self.async_questions.expanded();
         self.bottom_pane.composer.has_pending_input = self.has_pending_input();
-        let input = self.bottom_pane.handle_key_event(key_event);
+        let input = self.bottom_pane.handle_key_event_at(key_event, at);
         if matches!(input, InputResult::Submitted(_) | InputResult::Queued(_)) {
             self.app_event_tx
                 .send(AppEvent::Command(AppCommand::FollowLatest));
@@ -399,7 +413,7 @@ impl ChatWidget {
         } else if self.bottom_pane.is_in_paste_burst() {
             self.frame_requester
                 .schedule_frame_in(BottomPane::paste_burst_flush_delay());
-            true
+            self.bottom_pane.composer.typing_preview().is_none()
         } else {
             false
         }
@@ -434,6 +448,9 @@ impl ChatWidget {
             std::sync::atomic::Ordering::Relaxed,
         );
         self.bottom_pane.composer.composer_stars = preferences.composer_stars;
+        self.bottom_pane
+            .composer
+            .set_disable_paste_burst(preferences.disable_paste_burst);
         self.welcome.configure(&preferences);
         self.preferences = preferences;
     }

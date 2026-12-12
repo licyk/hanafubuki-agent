@@ -353,7 +353,7 @@ fn punctuation_starting_a_paste_burst_leaves_the_skill_separator_intact() {
     key(&mut c, KeyCode::Tab);
     let now = std::time::Instant::now();
     for ch in ['。', 'x'] {
-        c.handle_input_basic_with_time(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
+        c.handle_key_event_at(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
     }
     c.handle_paste_burst_flush(now + std::time::Duration::from_secs(1));
     assert_eq!(c.textarea.text(), "$shared 。x");

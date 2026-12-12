@@ -90,6 +90,7 @@ impl ChatComposer {
     pub(super) fn handle_key_event_with_slash_popup(
         &mut self,
         key_event: KeyEvent,
+        now: std::time::Instant,
     ) -> (InputResult, bool) {
         use crate::keymap::{self, Action};
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
@@ -122,13 +123,13 @@ impl ChatComposer {
         let submit = keymap::matches(Action::Submit, &key_event);
         let slash = key_event.code == KeyCode::Char('/') && key_event.modifiers.is_empty();
         if !tab && !submit && !slash {
-            return self.handle_input_basic(key_event);
+            return self.handle_input_basic_with_time(key_event, now);
         }
         if key_event.kind != ratatui::crossterm::event::KeyEventKind::Press {
             return done;
         }
         let Some(selected) = popup.selected_item() else {
-            return self.handle_key_event_without_popup(key_event);
+            return self.handle_key_event_without_popup(key_event, now);
         };
         if let Some(argument) = &popup.argument {
             if tab {
@@ -141,7 +142,7 @@ impl ChatComposer {
                 }
                 return done;
             }
-            return self.handle_key_event_without_popup(key_event);
+            return self.handle_key_event_without_popup(key_event, now);
         }
         if !selected.command.is_current() || !self.command_allowed(&selected.command.name) {
             self.active_popup = ActivePopup::None;
@@ -167,7 +168,7 @@ impl ChatComposer {
         if tab && !skills && !(self.is_task_running || self.is_compacting) {
             return done;
         }
-        self.submit_key(tab && !skills, std::time::Instant::now())
+        self.submit_key(tab && !skills)
     }
 
     fn complete_command(&mut self, name: &str, end: usize) {

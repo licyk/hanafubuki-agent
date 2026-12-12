@@ -87,10 +87,12 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
         key: KeyEvent,
+        at: Instant,
     ) -> bool {
         if keymap::ignore_key(&key) {
             return true;
         }
+        self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {
             let contexts: &[Context] =
@@ -99,7 +101,7 @@ impl App {
                 } else {
                     &[Context::Pager]
                 };
-            if let Some(key) = self.feed_chord(key, contexts) {
+            if let Some(key) = self.feed_chord(key, contexts, at) {
                 if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
                     view.key_event(key, &mut self.clipboard);
                 }
@@ -121,7 +123,7 @@ impl App {
             self.workspace.center_dock.focused = false;
         }
         if matches!(self.overlay, Some(Overlay::Static(_))) {
-            return self.dispatch_key(tui, key);
+            return self.dispatch_key(tui, key, at);
         }
         let center_focused = self.workspace.center_dock.focused && self.overlay.is_none();
         if let Some(center) = self.workspace.agents_mut().filter(|_| center_focused) {
@@ -139,7 +141,7 @@ impl App {
                 return true;
             }
             let contexts: &[Context] = if center.takes_text() { &[] } else { &AGENTS };
-            return match self.feed_chord(key, contexts) {
+            return match self.feed_chord(key, contexts, at) {
                 Some(key) => self.handle_agents_key(tui, key),
                 None => true,
             };
@@ -158,23 +160,20 @@ impl App {
         } else {
             &MAIN
         };
-        let Some(key) = self.feed_chord(key, contexts) else {
+        let Some(key) = self.feed_chord(key, contexts, at) else {
             return true;
         };
         if contexts.is_empty() {
-            self.chat_widget.handle_key_event(key);
+            self.chat_widget.handle_key_event_at(key, at);
             return true;
         }
-        self.dispatch_key(tui, key)
+        self.dispatch_key(tui, key, at)
     }
 
     /// `key` through the chords read in `contexts`: the key, a completed
     /// chord's token, or `None` while a chord waits or was dropped.
-    fn feed_chord(&mut self, key: KeyEvent, contexts: &[Context]) -> Option<KeyEvent> {
-        match self
-            .chords
-            .feed(&keymap::current(), &key, contexts, Instant::now())
-        {
+    fn feed_chord(&mut self, key: KeyEvent, contexts: &[Context], at: Instant) -> Option<KeyEvent> {
+        match self.chords.feed(&keymap::current(), &key, contexts, at) {
             ChordStep::Extension(name) => {
                 if let Some(choice) = crate::commands::directory::lookup(&name) {
                     self.run_extension(choice, String::new());
@@ -220,6 +219,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
         key: KeyEvent,
+        at: Instant,
     ) -> bool {
         if self.overlay.is_none() && self.sidebar_key(tui, key) {
             return true;
@@ -280,7 +280,7 @@ impl App {
             self.schedule_frame(Instant::now());
             return true;
         }
-        self.chat_widget.handle_key_event(key);
+        self.chat_widget.handle_key_event_at(key, at);
         true
     }
 }
