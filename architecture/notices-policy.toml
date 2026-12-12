@@ -2467,3 +2467,71 @@ reason = "Coordinates daemon recovery and directory choices with this interface'
 [[original]]
 path = "crates/tui/src/interface/startup.rs"
 reason = "Coordinates the CLI connection, UI plugin host, client subscription and session preparation on the Agent runtime."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/trajectory.rs"
+reason = "Binds reads to the TUI backend and its mapped session."
+
+[[original]]
+path = "crates/tui/src/app/trajectory.rs"
+reason = "Coordinates the Agent command directory, control transfers and blocking user requests with the trajectory view."
+
+[[original]]
+path = "crates/tui/src/app/tests/trajectory.rs"
+reason = "Exercises trajectory registration, navigation and asynchronous events in the Agent harness."
+
+[[original]]
+path = "crates/tui/src/plugins/mod.rs"
+reason = "Organizes this terminal's built-in Kardia plugins."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/mod.rs"
+reason = "Registers the Agent trajectory command and owns per-view state and pending reads."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/data.rs"
+reason = "Merges the Agent's anchored history pages and refreshed steps."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/detail.rs"
+reason = "Builds inspector sections from trajectory keys, tool presentations and authorized attachments."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/hints.rs"
+reason = "Describes trajectory navigation with the Agent's key bindings and help components."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/input.rs"
+reason = "Routes key and mouse actions within the Agent trajectory inspector."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/navigate.rs"
+reason = "Links the Agent's turn, step and tool rows and follows identities across pages."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/render.rs"
+reason = "Lays out trajectory rows, metrics and inspected details using this terminal's widgets."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/search.rs"
+reason = "Tracks results by Agent history key and reveals matches inside folded steps."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/summary.rs"
+reason = "Explains the Agent's measured requests, usage estimates and compaction stages."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/timeline/controls.rs"
+reason = "Maps the trajectory plot's selection, zoom and pan operations to terminal input."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/timeline/mod.rs"
+reason = "Projects Agent events onto three time scales and summarizes the selected range."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/timeline/paint.rs"
+reason = "Renders Agent trajectory spans onto terminal cells with hit targets."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/timeline/tests.rs"
+reason = "Checks interval layout, navigation and selection against Agent trajectory rows."
