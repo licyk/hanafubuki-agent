@@ -214,6 +214,7 @@ pub(crate) fn section() -> SettingsSection {
             described(SettingSpec::new("tui.copyOnSelectClearSelection", "Clear after automatic copy", SettingKind::Boolean),"Clear read-only selections after a confirmed automatic copy. Drafts stay selected."),
             described(SettingSpec::new("tui.copyOnSelect", "Copy on selection", choice(&[("auto","Automatic"),("always","Always"),("never","Never")])),"Automatically copy mouse selections when the terminal takes the copy shortcut, always, or never."),
             described(SettingSpec::new("tui.rightClickPaste", "Right-click paste", choice(&[("auto","Automatic"),("on","On"),("off","Off")])),"Paste in fullscreen when the terminal delegates right clicks to the application."),
+            described(SettingSpec::new("tui.questionEscBack", "Esc returns from optional questions", SettingKind::Boolean),"Keep answers and return to the prompt on Esc. When off, the interrupt shortcut also applies in optional questions."),
             described(
                 SettingSpec::new("tui.welcomeEnabled", "Welcome mascot", SettingKind::Boolean),
                 "Show Hana in empty new conversations",

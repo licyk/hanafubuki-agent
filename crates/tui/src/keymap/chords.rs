@@ -51,10 +51,54 @@ impl ChordState {
         contexts: &[Context],
         now: Instant,
     ) -> ChordStep {
+        self.feed_scope(keymap, event, contexts, now, false)
+    }
+
+    pub(crate) fn feed_question(
+        &mut self,
+        keymap: &Keymap,
+        event: &KeyEvent,
+        now: Instant,
+    ) -> ChordStep {
+        self.feed_scope(
+            keymap,
+            event,
+            &[Context::Chat, Context::Composer, Context::Editor],
+            now,
+            true,
+        )
+    }
+
+    fn feed_scope(
+        &mut self,
+        keymap: &Keymap,
+        event: &KeyEvent,
+        contexts: &[Context],
+        now: Instant,
+        question: bool,
+    ) -> ChordStep {
         use super::resolve::Expanded;
+        let chords = || {
+            keymap.chords_in(contexts).filter(|chord| {
+                !question
+                    || chord.action.spec().context == Context::Editor
+                    || matches!(
+                        chord.action,
+                        Action::EditQueuedMessage
+                            | Action::PromptStackBack
+                            | Action::SkipQuestion
+                            | Action::Submit
+                            | Action::Queue
+                            | Action::Undo
+                            | Action::Redo
+                            | Action::InterruptTurn
+                    )
+            })
+        };
         let extensions = || {
             keymap.extensions.iter().filter(|(name, _)| {
-                contexts.contains(&Context::Composer)
+                !question
+                    && contexts.contains(&Context::Composer)
                     && crate::commands::directory::lookup(name).is_some()
             })
         };
@@ -71,8 +115,7 @@ impl ChordState {
                 if let Some((name,_)) = extensions().find(|(_, key)| matches!(key,Expanded::Chord(first,second) if *first == pending.first && second.matches(event))) {
                     return ChordStep::Extension(name.clone());
                 }
-                return keymap
-                    .chords_in(contexts)
+                return chords()
                     .find(|chord| chord.first == pending.first && chord.second.matches(event))
                     .map_or(ChordStep::Cancelled, |chord| {
                         ChordStep::Complete(chord.token())
@@ -89,7 +132,7 @@ impl ChordState {
         {
             return ChordStep::Extension(name.clone());
         }
-        if !keymap.chords_in(contexts).any(|chord| chord.first == first)
+        if !chords().any(|chord| chord.first == first)
             && !extensions()
                 .any(|(_, key)| matches!(key,Expanded::Chord(prefix,_) if *prefix == first))
         {

@@ -96,11 +96,12 @@ impl ChatWidget {
         match last.delivery {
             Delivery::Unsent => {
                 let pending = self.server_inputs.pop().expect("the draft exists");
-                self.bottom_pane.restore_draft(pending.message);
+                self.show_edited_input(None, pending.message);
                 self.sync_pending_input();
             }
             Delivery::Queued => {
                 last.delivery = Delivery::Recalling;
+                self.async_questions.recalling(&last.id);
                 self.app_event_tx.send(AppEvent::Op(Op::ReleaseInput {
                     id: last.id.clone(),
                     recall: Some(last.message.clone()),
@@ -113,8 +114,8 @@ impl ChatWidget {
 
     pub(super) fn recalled_input(&mut self, id: String, message: UserMessage) {
         self.server_inputs.retain(|p| p.id != id);
+        self.show_edited_input(Some(&id), message);
         self.acknowledging_inputs.insert(id);
-        self.bottom_pane.restore_draft(message);
         self.advance_input_queue();
     }
 

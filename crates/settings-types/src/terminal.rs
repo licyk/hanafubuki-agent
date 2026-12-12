@@ -32,6 +32,7 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    pub question_esc_back: bool,
     pub right_click_paste: AgentRightClickPaste,
     pub copy_on_select: AgentCopyOnSelect,
     pub copy_on_select_clear_selection: bool,
@@ -133,6 +134,7 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            question_esc_back: true,
             right_click_paste: AgentRightClickPaste::Auto,
             copy_on_select: AgentCopyOnSelect::Auto,
             copy_on_select_clear_selection: false,

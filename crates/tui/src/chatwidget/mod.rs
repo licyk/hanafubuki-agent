@@ -451,6 +451,8 @@ impl ChatWidget {
         self.bottom_pane
             .composer
             .set_disable_paste_burst(preferences.disable_paste_burst);
+        self.async_questions
+            .set_esc_back(preferences.question_esc_back);
         self.welcome.configure(&preferences);
         self.preferences = preferences;
     }

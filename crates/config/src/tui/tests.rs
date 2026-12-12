@@ -30,6 +30,7 @@ fn missing_preferences_are_the_defaults() {
             group_tool_calls: false,
             collapse_turn_details: true,
             composer_stars: true,
+            question_esc_back: true,
             right_click_paste: Default::default(),
             copy_on_select: Default::default(),
             copy_on_select_clear_selection: false,
@@ -88,6 +89,7 @@ fn each_key_decodes_on_its_own_and_unknown_keys_are_ignored() {
             group_tool_calls: true,
             collapse_turn_details: false,
             composer_stars: true,
+            question_esc_back: true,
             right_click_paste: Default::default(),
             copy_on_select: Default::default(),
             copy_on_select_clear_selection: false,
@@ -396,4 +398,16 @@ fn mouse_choices_are_independent_and_speeds_can_be_fractional() {
         assert!(tui.copy_on_select_clear_selection);
         assert_eq!(tui.mouse_scroll_speed.rows(), expected);
     }
+}
+
+#[test]
+fn optional_question_escape_is_enabled_by_default_and_independently_settable() {
+    let (_root, config) = config_with("[tui]\nquestionEscBack = 'bad'\ndisablePasteBurst = true\n");
+    let resolved = config.tui_preferences().unwrap();
+    assert!(resolved.question_esc_back && resolved.disable_paste_burst);
+    config
+        .set_user_value("tui.questionEscBack", "false")
+        .unwrap();
+    let resolved = config.tui_preferences().unwrap();
+    assert!(!resolved.question_esc_back && resolved.disable_paste_burst);
 }

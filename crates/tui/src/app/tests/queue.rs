@@ -159,7 +159,7 @@ fn async_questions_keep_working_and_deliver_only_the_chosen_answer() {
     assert!(harness
         .app
         .handle_event(&mut harness.tui, AppEvent::Paste("待补充".into())));
-    harness.key(KeyCode::BackTab);
+    harness.key_with(KeyCode::Right, KeyModifiers::SHIFT);
     harness.pump_until_screen_shows("Question 1 of 2");
     harness.key(KeyCode::Down);
     harness.pump_until_screen_shows("› 2. Tests only");

@@ -27,7 +27,7 @@ fn async_questions_skip_dismiss_external_replies_and_ignore_replayed_calls() {
     chat.handle_turn_update(ask("later"));
     chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
     assert!(screen(&chat, 80).contains("Second?"));
-    chat.handle_key_event(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    chat.handle_key_event(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::CONTROL));
     chat.handle_turn_update(ask("later"));
     assert!(!screen(&chat, 80).contains("to answer"));
     chat.handle_turn_update(ask("live"));
@@ -84,4 +84,119 @@ fn async_questions_require_painting_a_whole_suggestion_before_it_can_be_sent() {
         hanafubuki_agent::AgentAsyncQuestionReply::from_message(&message.text)[0].answer,
         option
     );
+}
+
+#[test]
+fn question_navigation_keeps_drafts_and_retrieves_only_an_available_queue_tail() {
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "stack".into(),
+        ["One?", "Two?"]
+            .into_iter()
+            .map(|title| AgentAsyncQuestion {
+                title: title.into(),
+                options: None,
+            })
+            .collect(),
+    ));
+    let forward = KeyEvent::new(KeyCode::Up, KeyModifiers::ALT);
+    let back = KeyEvent::new(KeyCode::Down, KeyModifiers::ALT);
+    chat.handle_key_event(forward);
+    chat.handle_paste("first answer".into());
+    chat.handle_key_event(forward);
+    assert!(screen(&chat, 100).contains("Two?"));
+    chat.handle_key_event(forward);
+    assert!(
+        screen(&chat, 100).contains("Two?"),
+        "no queue item to recall"
+    );
+    chat.handle_key_event(back);
+    assert!(screen(&chat, 100).contains("first answer"));
+    chat.handle_key_event(back);
+    assert!(!chat.async_questions.expanded());
+    chat.queue_user_message(UserMessage::from_text("queued"));
+    let row = queued_receipt(&events, "queued", false);
+    let id = row.id.clone();
+    chat.handle_key_event(forward);
+    assert!(screen(&chat, 100).contains("first answer"));
+    chat.handle_key_event(forward);
+    chat.handle_key_event(forward);
+    assert!(
+        chat.async_questions.expanded(),
+        "the server has not accepted the input"
+    );
+    chat.handle_turn_update(TurnUpdate::InputProgress(row));
+    chat.handle_key_event(forward);
+    assert!(matches!(
+        drain(&events).1.as_slice(),
+        [Op::ReleaseInput { .. }]
+    ));
+    assert!(chat.async_questions.expanded(), "withdrawal is pending");
+    chat.handle_turn_update(TurnUpdate::InputRecalled(id, "queued".into()));
+    assert_eq!(chat.composer_text(), "queued");
+    assert!(!chat.async_questions.expanded());
+    chat.handle_key_event(forward);
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert!(!chat.async_questions.expanded());
+    assert!(drain(&events).1.is_empty());
+}
+
+#[test]
+fn optional_question_rebinds_skip_and_observes_live_escape_policy() {
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "stack".into(),
+        ["One?", "Two?"]
+            .into_iter()
+            .map(|title| AgentAsyncQuestion {
+                title: title.into(),
+                options: None,
+            })
+            .collect(),
+    ));
+    let bindings = [(
+        "chat".into(),
+        [("skip_question".into(), vec!["f11 x".into()])].into(),
+    )]
+    .into();
+    let (map, warnings) = keymap::Keymap::resolve(&bindings);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    keymap::install(map);
+    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
+    let prompts = screen(&chat, 120);
+    assert!(
+        prompts.contains("f11 x skip") && prompts.contains("esc back"),
+        "{prompts}"
+    );
+    chat.handle_key_event(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::CONTROL));
+    assert!(screen(&chat, 120).contains("One?"));
+    chat.handle_key_event(key(KeyCode::F(11)));
+    chat.handle_key_event(key(KeyCode::Char('x')));
+    assert!(screen(&chat, 120).contains("Two?"));
+    chat.set_preferences(AgentTuiPreferences {
+        question_esc_back: false,
+        ..Default::default()
+    });
+    assert!(screen(&chat, 120).contains("esc interrupt"));
+    chat.handle_key_event(key(KeyCode::Esc));
+    assert!(matches!(drain(&events).1.as_slice(), [Op::Interrupt]));
+    keymap::install(keymap::Keymap::default());
+}
+
+#[test]
+fn skip_also_accepts_the_legacy_c0_key_unless_a_binding_needs_it() {
+    let key = key(KeyCode::Char('\u{1d}'));
+    assert!(keymap::Keymap::default().matches(keymap::Action::SkipQuestion, &key));
+    let (map, warnings) = keymap::Keymap::resolve(
+        &[(
+            "composer".into(),
+            [("external_editor".into(), vec!["ctrl-5".into()])].into(),
+        )]
+        .into(),
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(map.matches(keymap::Action::ExternalEditor, &key));
+    assert!(!map.matches(keymap::Action::SkipQuestion, &key));
 }

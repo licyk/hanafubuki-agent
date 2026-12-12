@@ -13,7 +13,7 @@ use ratatui::{
     widgets::{Paragraph, StatefulWidget, Widget},
 };
 
-use super::{Pending, State};
+use super::{Pending, QuestionAction, State};
 use crate::bottom_pane::{BottomPaneView, CancellationEvent, TextAreaState};
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
@@ -40,6 +40,7 @@ pub(super) struct Editor {
     viewport: RefCell<Viewport>,
     done: bool,
     other_shortcut: Option<KeyCode>,
+    chords: keymap::ChordState,
 }
 
 impl Editor {
@@ -49,7 +50,30 @@ impl Editor {
             viewport: Default::default(),
             done: false,
             other_shortcut: None,
+            chords: Default::default(),
         }
+    }
+
+    fn hints(state: &State, width: u16) -> Vec<Line<'static>> {
+        let map = keymap::current();
+        let mut hints = Vec::new();
+        let mut push = |action, label| {
+            if let Some(key) = map.primary_label(action) {
+                hints.push(format!("{key} {label}"));
+            }
+        };
+        push(Action::Submit, "send");
+        push(Action::Queue, "queue");
+        push(Action::SkipQuestion, "skip");
+        push(Action::EditQueuedMessage, "next");
+        push(Action::PromptStackBack, "previous");
+        if state.esc_back {
+            hints.insert(0, "esc back".into());
+        } else {
+            push(Action::InterruptTurn, "interrupt");
+        }
+        hints.push("pgup/pgdn scroll".into());
+        crate::key_hint::hint_lines(&hints.join(" · "), width)
     }
 
     fn select(&mut self, index: usize) {
@@ -77,11 +101,13 @@ impl Editor {
                 return;
             }
         }
-        state.submit = Some(queue);
+        state.action = Some(QuestionAction::Answer { queue });
     }
 
     fn leave(&mut self) {
-        self.state.borrow_mut().expanded = false;
+        let mut state = self.state.borrow_mut();
+        state.expanded = false;
+        state.recall = None;
         self.done = true;
     }
 
@@ -165,9 +191,19 @@ impl BottomPaneView for Editor {
         {
             return;
         }
+        let key =
+            match self
+                .chords
+                .feed_question(&keymap::current(), &key, std::time::Instant::now())
+            {
+                keymap::ChordStep::Pass => key,
+                keymap::ChordStep::Complete(token) => token,
+                _ => return,
+            };
         let mut state = self.state.borrow_mut();
         let i = state.index;
         self.other_shortcut = None;
+        let esc_back = state.esc_back;
         let len = state.pending.len();
         let Some(q) = state.pending.get_mut(i) else {
             return;
@@ -179,9 +215,30 @@ impl BottomPaneView for Editor {
             if i + 1 < len {
                 state.index += 1;
             } else {
-                drop(state);
-                self.leave()
+                state.action = Some(QuestionAction::EditQueued);
             }
+            return;
+        }
+        if keymap::matches(Action::PromptStackBack, &key) {
+            if i == 0 {
+                drop(state);
+                self.leave();
+            } else {
+                state.index -= 1;
+            }
+            return;
+        }
+        if keymap::matches(Action::SkipQuestion, &key) {
+            state.remove_current();
+            return;
+        }
+        if key.code == KeyCode::Esc && esc_back {
+            drop(state);
+            self.leave();
+            return;
+        }
+        if keymap::matches(Action::InterruptTurn, &key) {
+            state.action = Some(QuestionAction::Interrupt);
             return;
         }
         let queue = keymap::matches(Action::Queue, &key);
@@ -193,16 +250,6 @@ impl BottomPaneView for Editor {
             return;
         }
         match (key.code, key.modifiers) {
-            (KeyCode::Esc, _) => {
-                drop(state);
-                self.leave()
-            }
-            (KeyCode::BackTab, _) => {
-                state.index = i.saturating_sub(1);
-            }
-            (KeyCode::Char('s'), KeyModifiers::CONTROL) if key.kind == KeyEventKind::Press => {
-                state.remove_current();
-            }
             (KeyCode::PageDown, _) => {
                 drop(state);
                 self.scroll(true)
@@ -282,7 +329,8 @@ impl Renderable for Editor {
         u16::try_from(lines.len())
             .unwrap_or(u16::MAX)
             .saturating_add(draft)
-            .saturating_add(2)
+            .saturating_add(1)
+            .saturating_add(Self::hints(&state, width).len() as u16)
     }
     fn cursor_pos(&self, _: Rect) -> Option<(u16, u16)> {
         let state = self.state.borrow();
@@ -307,11 +355,13 @@ impl Renderable for Editor {
         ))
         .bold()
         .render(Rect { height: 1, ..area }, buf);
+        let hints = Self::hints(&state, area.width);
+        let hint_height = (hints.len() as u16).min(area.height.saturating_sub(2).max(1));
         let body = Rect::new(
             area.x,
             area.y + 1,
             area.width,
-            area.height.saturating_sub(2),
+            area.height.saturating_sub(1 + hint_height),
         );
         let input_height = if q.selected == q.options.len() {
             q.draft
@@ -372,13 +422,10 @@ impl Renderable for Editor {
             Line::from("Type your answer").dim().render(input, buf);
         }
         if area.height > 1 {
-            Line::from(format!(
-                "{} send · {} queue · PgUp/PgDn scroll · Ctrl-S skip · Esc back",
-                keymap::current().label(Action::Submit),
-                keymap::current().label(Action::Queue)
-            ))
-            .dim()
-            .render(Rect::new(area.x, area.bottom() - 1, area.width, 1), buf);
+            Paragraph::new(hints).render(
+                Rect::new(area.x, area.bottom() - hint_height, area.width, hint_height),
+                buf,
+            );
         }
     }
 }

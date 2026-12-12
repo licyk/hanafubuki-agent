@@ -87,6 +87,8 @@ pub(crate) enum Action {
     InterruptTurn,
     EditPrevious,
     EditQueuedMessage,
+    PromptStackBack,
+    SkipQuestion,
     Copy,
     ClearTerminal,
     ToggleRawOutput,

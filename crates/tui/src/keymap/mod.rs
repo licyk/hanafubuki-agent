@@ -128,23 +128,28 @@ impl Keymap {
             .map(|saved| resolve::extension_keys(saved, &bindings, &mut warnings))
             .unwrap_or_default();
         let mut keymap = Self::from_bindings(bindings, configured);
-        // Legacy terminals use Ctrl+_ or Ctrl+7 for Ctrl+/. These are
-        // fallbacks only for the default shortcut, never for a rebinding.
-        let side = Action::ToggleSideConversation;
-        if !keymap.is_configured(side)
-            && keymap
-                .bindings(side)
-                .iter()
-                .any(|b| matches!(b,Binding::Key(k) if k.code() == KeyCode::Char('/')))
-        {
-            for c in ['_', '7'] {
+        // Legacy terminals report Ctrl+/ as Ctrl+_ or Ctrl+7 and
+        // Ctrl+] as Ctrl+5. An explicit key or chord takes precedence.
+        for (action, normal, aliases) in [
+            (Action::ToggleSideConversation, '/', &['_', '7'][..]),
+            (Action::SkipQuestion, ']', &['5'][..]),
+        ] {
+            if keymap.is_configured(action)
+                || !keymap
+                    .bindings(action)
+                    .iter()
+                    .any(|b| matches!(b,Binding::Key(k) if k.code()==KeyCode::Char(normal)))
+            {
+                continue;
+            }
+            for &c in aliases {
                 let Some(key) = KeyStroke::new(KeyCode::Char(c), KeyModifiers::CONTROL) else {
                     continue;
                 };
                 if !ACTIONS.iter().any(|s| actions::PATHS[0].contains(&s.context) && keymap.strokes[s.action as usize].contains(&key))
                     && !keymap.chords_in(actions::PATHS[0]).any(|chord| chord.first == key)
                     && !extensions.iter().any(|(_,binding)|matches!(binding, resolve::Expanded::Key(k) | resolve::Expanded::Chord(k,_) if *k==key)) {
-                    keymap.strokes[side as usize].push(key);
+                    keymap.strokes[action as usize].push(key);
                 }
             }
         }

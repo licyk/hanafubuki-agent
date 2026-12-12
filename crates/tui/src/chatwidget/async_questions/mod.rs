@@ -28,8 +28,16 @@ struct State {
     answered: HashSet<String>,
     pending: VecDeque<Pending>,
     index: usize,
-    submit: Option<bool>,
+    action: Option<QuestionAction>,
+    recall: Option<String>,
+    esc_back: bool,
     expanded: bool,
+}
+
+enum QuestionAction {
+    Answer { queue: bool },
+    EditQueued,
+    Interrupt,
 }
 
 struct Pending {
@@ -64,6 +72,16 @@ impl Pending {
 }
 
 impl Questions {
+    pub(super) fn recalling(&self, id: &str) {
+        let mut state = self.0.borrow_mut();
+        if state.expanded {
+            state.recall = Some(id.into());
+        }
+    }
+
+    pub(super) fn set_esc_back(&self, enabled: bool) {
+        self.0.borrow_mut().esc_back = enabled;
+    }
     pub(super) fn expanded(&self) -> bool {
         self.0.borrow().expanded
     }
@@ -123,6 +141,7 @@ impl ChatWidget {
             return false;
         }
         let mut state = self.async_questions.0.borrow_mut();
+        state.esc_back = self.preferences.question_esc_back;
         state.expanded = true;
         for question in &mut state.pending {
             question.expires = None;
@@ -134,20 +153,31 @@ impl ChatWidget {
     }
 
     pub(super) fn take_async_answer(&mut self) {
-        let submission = {
-            let mut state = self.async_questions.0.borrow_mut();
-            let Some(queue) = state.submit.take() else {
-                drop(state);
+        let action = self.async_questions.0.borrow_mut().action.take();
+        let queue = match action {
+            Some(QuestionAction::EditQueued) => {
+                self.edit_queued_message();
+                return;
+            }
+            Some(QuestionAction::Interrupt) => {
+                if self.bottom_pane.is_task_running() && !self.interrupt_active_turn() {
+                    self.app_event_tx.send(crate::app_event::AppEvent::Op(
+                        crate::app_event::Op::Interrupt,
+                    ));
+                }
+                return;
+            }
+            Some(QuestionAction::Answer { queue }) => queue,
+            None => {
                 self.sync_pending_input();
                 return;
-            };
-            state
-                .pending
-                .get(state.index)
-                .and_then(Pending::reply)
-                .map(|reply| (reply, queue))
+            }
         };
-        if let Some((reply, queue)) = submission {
+        let reply = {
+            let state = self.async_questions.0.borrow();
+            state.pending.get(state.index).and_then(Pending::reply)
+        };
+        if let Some(reply) = reply {
             if self.send_user_message(UserMessage::from_text(reply), queue) {
                 let mut state = self.async_questions.0.borrow_mut();
                 state.remove_current();
@@ -159,6 +189,17 @@ impl ChatWidget {
                 self.sync_pending_input();
             }
         }
+    }
+
+    pub(super) fn show_edited_input(&mut self, id: Option<&str>, message: UserMessage) {
+        let show = {
+            let state = self.async_questions.0.borrow();
+            state.expanded && (id.is_none() || state.recall.as_deref() == id)
+        };
+        if show {
+            self.bottom_pane.close_command_views(VIEW);
+        }
+        self.bottom_pane.restore_draft(message);
     }
 
     pub(super) fn resolve_async_questions(&mut self, ids: &[String]) {
@@ -194,7 +235,7 @@ impl ChatWidget {
         let (pending, expanded) = {
             let mut state = self.async_questions.0.borrow_mut();
             state.index = 0;
-            state.submit = None;
+            state.action = None;
             (
                 std::mem::take(&mut state.pending),
                 std::mem::take(&mut state.expanded),

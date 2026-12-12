@@ -388,7 +388,7 @@ impl ChatWidget {
         } else {
             return false;
         };
-        self.bottom_pane.restore_draft(message);
+        self.show_edited_input(None, message);
         self.sync_pending_input();
         true
     }

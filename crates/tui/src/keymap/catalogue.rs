@@ -26,7 +26,7 @@ macro_rules! action {
 }
 
 /// Every action, in [`Action`]'s order.
-pub(crate) static ACTIONS: [ActionSpec; 89] = [
+pub(crate) static ACTIONS: [ActionSpec; 91] = [
     action!(
         Leader,
         Global,
@@ -154,9 +154,11 @@ pub(crate) static ACTIONS: [ActionSpec; 89] = [
         EditQueuedMessage,
         Chat,
         "edit_queued_message",
-        "Put the last queued message back in the composer",
+        "Answer optional questions, then edit the latest queued input",
         ["shift-left", "alt-up"]
     ),
+    action!(PromptStackBack, Chat, "prompt_stack_back", "Return to the previous optional question or the draft", ["shift-right", "alt-down"]),
+    action!(SkipQuestion, Chat, "skip_question", "Skip the current optional question", ["ctrl-]"]),
     action!(Copy, Chat, "copy", "Copy the selection or last answer", ["ctrl-o"]),
     action!(ClearTerminal, Chat, "clear_terminal", "Clear the display and keep the session", ["ctrl-l"]),
     action!(ToggleRawOutput, Chat, "toggle_raw_output", "Toggle raw output", ["alt-r"]),
