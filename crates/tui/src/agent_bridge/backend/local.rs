@@ -576,21 +576,6 @@ impl AgentBackend for Local {
         })
     }
 
-    fn load_session(
-        &self,
-        session_id: AgentSessionId,
-        page_size: usize,
-    ) -> BackendFuture<'_, bool> {
-        // The facade's own open: it activates a session whose process is
-        // gone, reads the page the caller is about to ask for, and says
-        // whether the session came back with a model.
-        let result = self.agent.open_session(session_id, page_size);
-        Box::pin(async move {
-            let opened = result.map_err(|error| error.to_string())?;
-            Ok(!opened.runtime.model.is_empty())
-        })
-    }
-
     fn list_sessions(
         &self,
         request: hanafubuki_agent::AgentSessionListRequest,

@@ -266,27 +266,24 @@ fn run_terminal(
     bridge.bind_requests(events.approvals.clone(), events.questions.clone());
     let model_override = options.model.is_some();
     bridge.refresh_extensions();
-    let mut resumed = None;
-    let opened = match resumed_session(&bridge, options.resume)? {
-        Some(session_id) => {
-            // The session's tools work where it worked, as Codex's resume
-            // moves there before it opens the conversation; an unset
-            // setting asks once the terminal is up (`ask_resume_cwd`).
-            let opened = bridge.open_at_start(session_id, options.model)?;
-            let move_to = bridge.resume_cwd() == Some(AgentResumeCwd::Session);
-            bridge.enter_session_workspace(session_id, move_to)?;
-            resumed = Some(session_id);
-            opened
-        }
-        None => bridge.no_session()?,
-    };
-    let directory = if options.directory.is_empty() {
-        bridge.workspace_cwd().unwrap_or_default()
-    } else {
-        options.directory
-    };
     hanafubuki_agent_foundation::startup_timings::mark("preferences");
     let preferences = bridge.tui_preferences();
+    let mode_on_resume = preferences.resume_cwd;
+    let launch = bridge.workspace_roots();
+    let directory = launch
+        .first()
+        .map(|p| p.display().to_string())
+        .unwrap_or(options.directory);
+    let (mut opened, resumed) = match resumed_session(&bridge, options.resume)? {
+        Some(id) => {
+            let (opened, snapshot, workspace) = bridge.read_resume(id, mode_on_resume)?;
+            (
+                bridge.apply_launch_options(opened, snapshot, options.model)?,
+                Some(workspace),
+            )
+        }
+        None => (bridge.no_session()?, None),
+    };
     crate::markdown_render::preferences::set(preferences.rendering);
     crate::markdown_render::preferences::set_web_link_display(
         crate::markdown_render::WebLinkDisplay::for_terminal(
@@ -341,6 +338,15 @@ fn run_terminal(
             .map_err(|error| format!("the terminal's alternate screen: {error}"))?;
     }
     warnings.extend(app.apply_preferences(preferences));
+    if let Some(workspace) = resumed {
+        let choice = match (mode_on_resume, workspace.choice(&launch)) {
+            (Some(mode), _) => mode,
+            (None, Some((current, saved))) => ask_resume_cwd(&mut tui, current, saved)?,
+            (None, None) => AgentResumeCwd::Session,
+        };
+        let chosen = app.bridge.choose_workspace(workspace, launch, choice)?;
+        opened.directory = chosen.first().map(|p| p.display().to_string());
+    }
     if let Some(update) = app.bridge.reply(AgentReply::SessionOpened(opened)) {
         app.show_update(update);
     }
@@ -350,9 +356,6 @@ fn run_terminal(
     let config_warnings = app.bridge.config_warnings();
     app.chat_widget
         .add_startup_warnings(warnings, config_warnings);
-    if let Some(session_id) = resumed {
-        ask_resume_cwd(&mut tui, &mut app, session_id);
-    }
     tui.set_input(
         InputReader::start(events.sender.clone())
             .map_err(|error| format!("the terminal's input: {error}"))?,
@@ -416,46 +419,21 @@ fn resumed_session(
     }
 }
 
-/// Asks which directory the resumed session works in, while `tui.resumeCwd`
-/// is unset and the session worked elsewhere, and moves there when the
-/// person picks the session's own; the prompt's Esc keeps the launch
-/// directory.
-/// Read the terminal before starting the input thread. The app queue
-/// already holds the replayed history and may contain server requests.
 fn ask_resume_cwd<B: ratatui::backend::Backend<Error = std::io::Error> + std::io::Write>(
     tui: &mut Tui<B>,
-    app: &mut App,
-    session_id: AgentSessionId,
-) {
-    if app.bridge.resume_cwd().is_some() {
-        return;
-    }
-    let Some(session_cwd) = app.bridge.session_workspace_elsewhere(session_id) else {
-        return;
-    };
-    let Some(current_cwd) = app.bridge.workspace_cwd() else {
-        return;
-    };
-    let mut prompt = CwdPrompt::new(current_cwd, session_cwd);
+    current: String,
+    recorded: String,
+) -> Result<AgentResumeCwd, String> {
+    let mut prompt = CwdPrompt::new(current, recorded);
     loop {
-        if tui
-            .draw(u16::MAX, |frame| {
-                prompt.render(frame.area(), frame.buffer_mut());
-            })
-            .is_err()
-        {
-            return;
-        }
-        let Ok(event) = event::read() else {
-            return;
-        };
-        if let Event::Key(key) = event {
+        tui.draw(u16::MAX, |frame| {
+            prompt.render(frame.area(), frame.buffer_mut());
+        })
+        .map_err(|error| error.to_string())?;
+        if let Event::Key(key) = event::read().map_err(|error| error.to_string())? {
             match prompt.handle_key(key) {
-                Some(Some(CwdChoice::Session)) => {
-                    let _ = app.bridge.enter_session_workspace(session_id, true);
-                    return;
-                }
-                Some(_) => return,
+                Some(Some(CwdChoice::Session)) => return Ok(AgentResumeCwd::Session),
+                Some(_) => return Ok(AgentResumeCwd::Current),
                 None => {}
             }
         }

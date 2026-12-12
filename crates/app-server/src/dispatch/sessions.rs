@@ -216,12 +216,16 @@ impl AppServer {
                 session_id,
                 generation: snapshot.generation,
                 revision: snapshot.revision,
-                paths: vec![path.native_text().to_string()],
+                paths: std::iter::once(path.native_text().to_string())
+                    .chain(params.additional_roots)
+                    .collect(),
             })
             .map_err(|error| RpcError::internal(error.to_string()))?;
-        self.working_directory(Some(serde_json::json!({
-            "sessionId": params.session_id
-        })))
+        let roots = self
+            .agent
+            .session_workspace_roots(session_id)
+            .map_err(RpcError::internal)?;
+        to_value(serde_json::json!({ "cwd": roots.primary(), "roots": roots.roots() }))
     }
 
     pub(super) fn working_directory(&mut self, params: Option<Value>) -> Result<Value, RpcError> {

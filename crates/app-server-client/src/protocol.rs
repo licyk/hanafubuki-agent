@@ -36,6 +36,8 @@ pub(crate) struct QuestionAskedParams {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkingDirectoryResult {
     pub(crate) cwd: Option<String>,
+    #[serde(default)]
+    pub(crate) roots: Vec<String>,
 }
 
 /// A JSON-RPC frame, as much of it as this plugin must tell apart.

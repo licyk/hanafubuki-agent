@@ -344,21 +344,7 @@ impl AgentBackend for Remote {
         session_id: AgentSessionId,
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, Vec<std::path::PathBuf>> {
-        let service = self.service.clone();
-        let peer = self.peer_of(session_id);
-        let (service, peer) = (service, peer);
-        Box::pin(async move {
-            let peer = peer?;
-            // The peer's own session: `session/working-directory/set` moves
-            // the workspace of the conversation this connection drives, on
-            // the machine that runs it, and nothing of this machine's.
-            service
-                .set_working_directory(peer, &path.to_string_lossy())
-                .await?;
-            // Asked afterwards rather than assumed, so the paths the
-            // interface shows are the peer's and not this machine's.
-            files::roots(&service, Some(peer)).await
-        })
+        super::ResumeBackend::resume_workspace(self, session_id, path, Vec::new())
     }
 
     fn worktree_create(
@@ -581,31 +567,6 @@ impl AgentBackend for Remote {
             let mut tasks = decode(service.background_tasks(peer?).await?)?;
             self.map_task_ids(&mut tasks);
             Ok(tasks)
-        })
-    }
-
-    fn load_session(
-        &self,
-        session_id: AgentSessionId,
-        _page_size: usize,
-    ) -> BackendFuture<'_, bool> {
-        let service = self.service.clone();
-        let peer = self.peer_of(session_id);
-        Box::pin(async move {
-            // `session/resume` is the peer's load: it takes the session over
-            // and answers with the snapshot. The events it carries are not
-            // re-broadcast here — the transcript read next is the whole of
-            // what the interface shows — and the watermark it leaves behind
-            // is where a later reconnect resumes from.
-            let answer = service.resume_from(peer?, None).await?;
-            // A session recovered on the peer may have no Provider of its
-            // own left and no default to fall back to. That is the same
-            // state as a local one, so it reaches the interface the same
-            // way: needing a model chosen.
-            Ok(answer
-                .get("hasModel")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(true))
         })
     }
 

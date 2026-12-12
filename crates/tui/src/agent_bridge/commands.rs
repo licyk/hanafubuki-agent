@@ -10,15 +10,14 @@ use std::path::PathBuf;
 use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
 use hanafubuki_agent_model_api::ModelMetadata;
 use hanafubuki_agent_session_types::{
-    AgentHistorySortDirection, AgentSessionId, AgentSessionLifecycle, AgentSessionListRequest,
-    AgentSessionMode, AgentSessionPage, AgentSessionRuntimeSnapshot,
-    AgentSessionTitleRenameRequest, AgentTranscriptPageRequest,
+    AgentHistorySortDirection, AgentSessionId, AgentSessionListRequest, AgentSessionMode,
+    AgentSessionPage, AgentSessionRuntimeSnapshot, AgentSessionTitleRenameRequest,
+    AgentTranscriptPageRequest,
 };
 use hanafubuki_agent_settings_types::AgentResumeCwd;
 
 use super::{
-    setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem,
-    SetupNeeded, TurnUpdate,
+    setup_needed, AgentBridge, AgentReply, OlderTranscript, OpenedSession, ReplayedItem, TurnUpdate,
 };
 use crate::app_event::{AgentCommand, AppEvent, Op};
 
@@ -133,14 +132,14 @@ impl AgentBridge {
                 })
             }
             AgentCommand::Resume(session_id) => {
-                // The session's tools work where it worked: the working
-                // directory follows the session, as Codex's resume does,
-                // unless the person said otherwise. Inside a run the
-                // prompt cannot take the screen: an unset setting keeps the
-                // current directory, and `/cd` moves.
-                let move_to = self.resume_cwd() == Some(AgentResumeCwd::Session);
-                let opened = self.open(session_id)?;
-                self.enter_session_workspace(session_id, move_to)?;
+                let mode = self
+                    .tui_preferences()
+                    .resume_cwd
+                    .unwrap_or(AgentResumeCwd::Current);
+                let roots = self.workspace_roots();
+                let (mut opened, _, workspace) = self.read_resume(session_id, Some(mode))?;
+                let chosen = self.choose_workspace(workspace, roots, mode)?;
+                opened.directory = chosen.first().map(|p| p.display().to_string());
                 self.pending_title = None;
                 return Ok(self.reply(AgentReply::SessionOpened(opened)));
             }
@@ -436,32 +435,6 @@ impl AgentBridge {
             .map(|(opened, _)| opened)
     }
 
-    pub(crate) fn open_at_start(
-        &self,
-        session_id: AgentSessionId,
-        model: Option<String>,
-    ) -> Result<OpenedSession, String> {
-        let (mut opened, mut snapshot) = self.open_with_snapshot(session_id)?;
-        if let Some(file) = self.launch_instructions.clone() {
-            let backend = self.backend.clone();
-            snapshot = super::workspace::block_on_backend(&self.io, move || async move {
-                backend.set_instructions_file(snapshot, file).await
-            })?;
-        }
-        if let Some(model) = model {
-            let backend = self.backend.clone();
-            let changed = super::workspace::block_on_backend(&self.io, move || async move {
-                backend
-                    .set_session_model(snapshot.provider_id.clone(), snapshot, model)
-                    .await
-            })?;
-            opened.model = changed.model;
-            opened.setup_needed.model = opened.model.is_empty();
-        }
-        self.apply_pending_permissions(session_id)?;
-        Ok(opened)
-    }
-
     pub(crate) fn display_session_id(&self, number: u64) -> AgentSessionId {
         self.backend.display_session_id(number)
     }
@@ -470,136 +443,16 @@ impl AgentBridge {
         self.backend.thread_id(id).map(AgentSessionId::new)
     }
 
-    /// The working directory the session `session_id` recorded, from its
-    /// summary: the primary root it was created in.
-    pub(crate) fn session_cwd(&self, session_id: AgentSessionId) -> Option<String> {
-        let mut request = AgentSessionListRequest {
-            page_size: 100,
-            lifecycle: AgentSessionLifecycle::Available,
-            ..AgentSessionListRequest::default()
-        };
-        loop {
-            let page = self.list_sessions(request.clone()).ok()?;
-            if let Some(session) = page
-                .sessions
-                .iter()
-                .find(|session| session.session_id == session_id)
-            {
-                return session.cwd.clone();
-            }
-            request.cursor = Some(page.next_cursor?);
-        }
-    }
-
-    /// Moves the working directory to the one the session recorded, so the
-    /// resumed session's tools work where it worked. `Ok(false)` when it
-    /// already is.
-    pub(crate) fn enter_session_workspace(
-        &self,
-        session_id: AgentSessionId,
-        move_to: bool,
-    ) -> Result<bool, String> {
-        let Some(cwd) = self.session_cwd(session_id) else {
-            return Ok(false);
-        };
-        if self.workspace_cwd().as_deref() == Some(cwd.as_str()) {
-            return Ok(false);
-        }
-        if !move_to {
-            return Ok(false);
-        }
-        let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.io, move || async move {
-            backend
-                .set_working_directory(session_id, cwd.into())
-                .await
-                .map(|_| true)
-        })
-    }
-
-    /// The directory a resume works in, as `tui.resumeCwd` says; `None`
-    /// asks, which is what an unset setting does.
-    pub(crate) fn resume_cwd(&self) -> Option<AgentResumeCwd> {
-        self.tui_preferences().resume_cwd
-    }
-
-    /// The directory the session recorded, when it is not this one.
-    pub(crate) fn session_workspace_elsewhere(&self, session_id: AgentSessionId) -> Option<String> {
-        let cwd = self.session_cwd(session_id)?;
-        (self.workspace_cwd().as_deref() != Some(cwd.as_str())).then_some(cwd)
-    }
-
-    /// [`Self::open`], with the session's state as it was read with the
-    /// transcript.
     pub(crate) fn open_with_snapshot(
         &self,
         session_id: AgentSessionId,
     ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
-        let (runtime, mut page, has_model) = {
-            let backend = self.backend.clone();
-            let page_size = self.page_size;
-            super::workspace::block_on_backend(&self.io, move || async move {
-                let has_model = backend.load_session(session_id, page_size).await?;
-                let runtime = backend.read_snapshot(session_id).await?;
-                let side = runtime.origin
-                    == Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side);
-                let page = backend
-                    .presented_page(
-                        AgentTranscriptPageRequest {
-                            session_id,
-                            page_size,
-                            cursor: None,
-                            direction: AgentHistorySortDirection::Descending,
-                            // History can lag the live revision while a child turn is running.
-                            through_revision: None,
-                        },
-                        side,
-                    )
-                    .await?;
-                hanafubuki_agent_foundation::startup_timings::mark("history_page");
-                Ok((runtime, page, has_model))
-            })?
-        };
-        let side = runtime.origin == Some(hanafubuki_agent_session_types::AgentSessionOrigin::Side);
-        let work = runtime.compaction.as_ref().and_then(|snapshot| {
-            super::WorkSnapshot::from_event(
-                &hanafubuki_agent_session_types::AgentEventKind::CompactionUpdated {
-                    compaction: snapshot.clone(),
-                },
-            )
-        });
-        super::replay::restore_latest_completion(&mut page.items, &runtime);
-        let session = OpenedSession {
-            running: runtime
-                .turn
-                .as_ref()
-                .filter(|turn| !turn.phase.is_terminal())
-                .map(|turn| hanafubuki_agent_session_types::AgentTurnAccepted {
-                    session_id,
-                    turn_id: turn.id,
-                    generation: turn.generation,
-                }),
-            work,
-            session_id: Some(session_id),
-            model: runtime.model.clone(),
-            mode: runtime.mode,
-            transcript: page.items,
-            // A session that came back from the disk of a process that is
-            // gone has no transport of its own; with no default Provider to
-            // give it one, the header says a model is needed, as the same
-            // state does before a first message.
-            setup_needed: SetupNeeded {
-                provider: false,
-                model: !has_model,
-            },
-            older: page.older_cursor.map(|cursor| OlderTranscript {
-                session_id,
-                cursor,
-                through_revision: page.through_revision,
-                side,
-            }),
-        };
-        Ok((session, runtime))
+        let backend = self.backend.clone();
+        let page_size = self.page_size;
+        super::workspace::block_on_backend(&self.io, move || async move {
+            let loaded = backend.load_session(session_id, page_size).await?;
+            super::resume::present(backend.as_ref(), loaded, page_size).await
+        })
     }
 
     /// The page of the transcript before `older`, oldest first, and where
@@ -660,6 +513,7 @@ pub(super) async fn no_session(
             .unwrap_or_default(),
     };
     OpenedSession {
+        directory: None,
         running: None,
         work: None,
         session_id: None,

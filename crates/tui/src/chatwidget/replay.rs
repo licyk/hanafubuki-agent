@@ -64,6 +64,10 @@ impl ChatWidget {
         self.bottom_pane.set_task_running(false);
         self.transient_status = false;
         self.had_work_activity = false;
+        if let Some(directory) = opened.directory {
+            self.directory = directory.clone();
+            self.appearance.values_mut().directory = directory;
+        }
         self.mode = opened.mode;
         self.session_open = opened.session_id.is_some();
         self.setup_needed = opened.setup_needed;

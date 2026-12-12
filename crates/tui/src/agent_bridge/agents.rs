@@ -22,8 +22,7 @@ impl AgentBridge {
     ) -> Result<(), String> {
         let backend = self.backend.clone();
         block_on_backend(&self.io, move || async move {
-            backend.load_session(session_id, 1).await?;
-            let session = backend.read_snapshot(session_id).await?;
+            let session = backend.load_session(session_id, 1).await?.runtime;
             backend
                 .rename_session(AgentSessionTitleRenameRequest {
                     session_id,
@@ -63,8 +62,7 @@ impl AgentBridge {
             return Ok(());
         }
         let turn = block_on_backend(&self.io, move || async move {
-            backend.load_session(id, 1).await?;
-            Ok(backend.read_snapshot(id).await?.turn)
+            Ok(backend.load_session(id, 1).await?.runtime.turn)
         })?
         .filter(|turn| !turn.phase.is_terminal())
         .ok_or("nothing runs there")?;

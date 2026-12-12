@@ -1,0 +1,193 @@
+//! Only an activated session can supply the history page and workspace.
+
+use super::backend::{AgentBackend, LoadedSession};
+use super::workspace::block_on_backend;
+use super::{AgentBridge, OlderTranscript, OpenedSession, SetupNeeded};
+use hanafubuki_agent_session_types::{
+    AgentHistorySortDirection, AgentSessionId, AgentSessionOrigin, AgentSessionRuntimeSnapshot,
+    AgentTranscriptPageRequest,
+};
+use hanafubuki_agent_settings_types::AgentResumeCwd;
+use std::path::PathBuf;
+
+pub(crate) struct ResumeWorkspace {
+    id: AgentSessionId,
+    cwd: Option<String>,
+    roots: Vec<PathBuf>,
+}
+
+pub(super) async fn present(
+    backend: &dyn AgentBackend,
+    loaded: LoadedSession,
+    page_size: usize,
+) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
+    let LoadedSession { runtime, has_model } = loaded;
+    let session_id = runtime.id;
+    let side = runtime.origin == Some(AgentSessionOrigin::Side);
+    let mut page = backend
+        .presented_page(
+            AgentTranscriptPageRequest {
+                session_id,
+                page_size,
+                cursor: None,
+                direction: AgentHistorySortDirection::Descending,
+                // A running turn can be ahead of the committed history.
+                through_revision: None,
+            },
+            side,
+        )
+        .await?;
+    hanafubuki_agent_foundation::startup_timings::mark("history_page");
+    let work = runtime.compaction.as_ref().and_then(|snapshot| {
+        super::WorkSnapshot::from_event(
+            &hanafubuki_agent_session_types::AgentEventKind::CompactionUpdated {
+                compaction: snapshot.clone(),
+            },
+        )
+    });
+    super::replay::restore_latest_completion(&mut page.items, &runtime);
+    let session = OpenedSession {
+        directory: None,
+        running: runtime
+            .turn
+            .as_ref()
+            .filter(|turn| !turn.phase.is_terminal())
+            .map(|turn| hanafubuki_agent_session_types::AgentTurnAccepted {
+                session_id,
+                turn_id: turn.id,
+                generation: turn.generation,
+            }),
+        work,
+        session_id: Some(session_id),
+        model: runtime.model.clone(),
+        mode: runtime.mode,
+        transcript: page.items,
+        // A session that came back from the disk of a process that is
+        // gone has no transport of its own; with no default Provider to
+        // give it one, the header says a model is needed, as the same
+        // state does before a first message.
+        setup_needed: SetupNeeded {
+            provider: false,
+            model: !has_model,
+        },
+        older: page.older_cursor.map(|cursor| OlderTranscript {
+            session_id,
+            cursor,
+            through_revision: page.through_revision,
+            side,
+        }),
+    };
+    Ok((session, runtime))
+}
+
+pub(crate) async fn read(
+    backend: &dyn AgentBackend,
+    id: AgentSessionId,
+    page_size: usize,
+    mode: Option<AgentResumeCwd>,
+) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot, ResumeWorkspace), String> {
+    let loaded = backend.load_session(id, page_size).await?;
+    let recorded = async {
+        if mode == Some(AgentResumeCwd::Current) {
+            return Ok(None);
+        }
+        backend.session_cwd(id).await
+    };
+    let ((opened, snapshot), cwd, roots) = tokio::try_join!(
+        present(backend, loaded, page_size),
+        recorded,
+        backend.workspace_roots(Some(id)),
+    )?;
+    Ok((opened, snapshot, ResumeWorkspace { id, cwd, roots }))
+}
+
+impl ResumeWorkspace {
+    pub(crate) fn choice(&self, launch: &[PathBuf]) -> Option<(String, String)> {
+        let current = launch.first()?.to_string_lossy().into_owned();
+        let saved = self.cwd.as_ref()?;
+        (saved != &current).then(|| (current, saved.clone()))
+    }
+
+    pub(crate) async fn select(
+        self,
+        backend: &dyn AgentBackend,
+        launch: Vec<PathBuf>,
+        choice: AgentResumeCwd,
+    ) -> Result<Vec<PathBuf>, String> {
+        let mut launch = launch.into_iter();
+        let current = launch.next();
+        let selected = match choice {
+            AgentResumeCwd::Current => current,
+            AgentResumeCwd::Session => self.cwd.map(PathBuf::from),
+        };
+        let Some(root) = selected else {
+            return Ok(self.roots);
+        };
+        // These names belong to the server. Never resolve a peer's paths locally.
+        let same = self
+            .roots
+            .first()
+            .is_some_and(|p| p.as_os_str() == root.as_os_str());
+        let extra = launch.collect::<Vec<_>>();
+        if same && (extra.is_empty() || self.roots[1..] == extra) {
+            return Ok(self.roots);
+        }
+        backend
+            .resume_workspace(self.id, root, extra)
+            .await
+            .map_err(|error| format!("the working directory was not changed: {error}"))
+    }
+}
+
+impl AgentBridge {
+    pub(crate) fn read_resume(
+        &self,
+        id: AgentSessionId,
+        mode: Option<AgentResumeCwd>,
+    ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot, ResumeWorkspace), String> {
+        let backend = self.backend.clone();
+        let page_size = self.page_size;
+        block_on_backend(&self.io, move || async move {
+            read(backend.as_ref(), id, page_size, mode).await
+        })
+    }
+
+    pub(crate) fn choose_workspace(
+        &self,
+        workspace: ResumeWorkspace,
+        roots: Vec<PathBuf>,
+        choice: AgentResumeCwd,
+    ) -> Result<Vec<PathBuf>, String> {
+        let backend = self.backend.clone();
+        block_on_backend(&self.io, move || async move {
+            workspace.select(backend.as_ref(), roots, choice).await
+        })
+    }
+
+    pub(crate) fn apply_launch_options(
+        &self,
+        mut opened: OpenedSession,
+        mut snapshot: AgentSessionRuntimeSnapshot,
+        model: Option<String>,
+    ) -> Result<OpenedSession, String> {
+        let session_id = snapshot.id;
+        if let Some(file) = self.launch_instructions.clone() {
+            let backend = self.backend.clone();
+            snapshot = super::workspace::block_on_backend(&self.io, move || async move {
+                backend.set_instructions_file(snapshot, file).await
+            })?;
+        }
+        if let Some(model) = model {
+            let backend = self.backend.clone();
+            let changed = super::workspace::block_on_backend(&self.io, move || async move {
+                backend
+                    .set_session_model(snapshot.provider_id.clone(), snapshot, model)
+                    .await
+            })?;
+            opened.model = changed.model;
+            opened.setup_needed.model = opened.model.is_empty();
+        }
+        self.apply_pending_permissions(session_id)?;
+        Ok(opened)
+    }
+}

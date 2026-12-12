@@ -127,6 +127,7 @@ impl AgentBridge {
                     parent,
                     saved,
                     session: OpenedSession {
+                        directory: None,
                         running: None,
                         work: None,
                         session_id: Some(snapshot.id),

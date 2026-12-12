@@ -47,6 +47,7 @@ mod recent_messages;
 mod recovery;
 mod remote_session;
 mod replay;
+pub(crate) mod resume;
 mod review;
 mod sessions;
 mod settings;

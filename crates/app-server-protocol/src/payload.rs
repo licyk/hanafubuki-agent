@@ -443,6 +443,9 @@ pub struct GoalSetParams {
 pub struct SessionWorkingDirectorySetParams {
     pub session_id: u64,
     pub path: String,
+    /// Additional workspace roots for a resumed session, resolved on the server.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_roots: Vec<String>,
 }
 
 /// `session/events`: the session's history, from a sequence on. The history

@@ -409,21 +409,29 @@ impl RemoteAgentService {
 
     /// Sets the session's working directory on the server.
     pub async fn set_working_directory(&self, session_id: u64, path: &str) -> Result<(), String> {
-        let (shared, writer) = self.handle()?;
-        let params = serde_json::to_value(protocol::SessionWorkingDirectorySetParams {
-            session_id,
-            path: path.to_string(),
-        })
-        .map_err(|error| format!("the request could not be encoded: {error}"))?;
-        connection::request(
-            &shared,
-            &writer,
-            protocol::method::METHOD_SESSION_WORKING_DIRECTORY_SET,
-            params,
-            &self.config,
-        )
-        .await
-        .map(|_| ())
+        self.set_workspace_roots(session_id, path, Vec::new())
+            .await
+            .map(drop)
+    }
+
+    /// The resulting roots, when reported by the server.
+    pub async fn set_workspace_roots(
+        &self,
+        session_id: u64,
+        path: &str,
+        additional_roots: Vec<String>,
+    ) -> Result<Vec<String>, String> {
+        let result: protocol::WorkingDirectoryResult = self
+            .request(
+                protocol::method::METHOD_SESSION_WORKING_DIRECTORY_SET,
+                &protocol::SessionWorkingDirectorySetParams {
+                    session_id,
+                    path: path.to_string(),
+                    additional_roots,
+                },
+            )
+            .await?;
+        Ok(result.roots)
     }
 
     async fn submit(

@@ -75,8 +75,9 @@ mod wrapping;
 
 pub use agent_bridge::backend::remote::over_connection as backend_over_connection;
 pub use agent_bridge::backend::{
-    AgentBackend as TuiBackend, BackendFuture as TuiBackendFuture, ReviewRun as TuiReviewRun,
-    TurnBackend as TuiTurnBackend,
+    AgentBackend as TuiBackend, BackendFuture as TuiBackendFuture,
+    LoadedSession as TuiLoadedSession, ResumeBackend as TuiResumeBackend,
+    ReviewRun as TuiReviewRun, TurnBackend as TuiTurnBackend,
 };
 pub use daemon_prompt::{confirm_daemon_recovery, daemon_recovery_choice, DaemonRestart};
 pub use interface::{
