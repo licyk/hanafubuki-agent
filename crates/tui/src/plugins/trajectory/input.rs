@@ -67,6 +67,7 @@ impl View {
 
     fn dispatch(&mut self, code: KeyCode, clipboard: &mut Clipboard) {
         self.notice = None;
+        self.jump = None;
         let height = usize::from(self.layout.list.height.max(1));
         if let Some(offset) = self.help.as_mut() {
             match code {
@@ -100,12 +101,15 @@ impl View {
                     self.inspect(section, offset);
                 }
                 KeyCode::Char('c') if !detail.text.is_empty() => {
-                    self.notice = Some(
-                        clipboard
-                            .copy(&detail.text)
-                            .map(|s| s.message(detail.text.chars().count()))
-                            .unwrap_or_else(|e| e),
-                    );
+                    if let Some(&raw) = self.visible.get(self.selected) {
+                        let text = detail.copy_text(&self.entries[raw].row);
+                        self.notice = Some(
+                            clipboard
+                                .copy(&text)
+                                .map(|s| s.message(text.chars().count()))
+                                .unwrap_or_else(|e| e),
+                        );
+                    }
                 }
                 KeyCode::Char('r') => {
                     let section = detail.section;
@@ -160,7 +164,14 @@ impl View {
                 }
             }
             KeyCode::Enter => self.inspect(DetailSection::Overview, 0),
-            KeyCode::Char('d') => self.inspect(DetailSection::Changes, 0),
+            KeyCode::Char('d')
+                if self
+                    .sections()
+                    .iter()
+                    .any(|(s, _)| *s == DetailSection::Changes) =>
+            {
+                self.inspect(DetailSection::Changes, 0)
+            }
             _ => self.chart_key(code),
         }
     }
@@ -183,6 +194,10 @@ impl View {
         }
         if self.editing.is_some() {
             return;
+        }
+        if click || scroll != 0 {
+            self.jump = None;
+            self.notice = None;
         }
         if self.chart_mouse(point, mouse.kind) {
             return;

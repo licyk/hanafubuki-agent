@@ -96,6 +96,8 @@ impl View {
                 return;
             }
             Err(error) => {
+                self.jump = None;
+                self.notice = None;
                 self.error = Some(error);
                 return;
             }
@@ -188,5 +190,6 @@ impl View {
             }
         }
         self.search_page(page.matches);
+        self.resume_jump();
     }
 }

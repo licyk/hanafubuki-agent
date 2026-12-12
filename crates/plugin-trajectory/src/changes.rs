@@ -63,8 +63,11 @@ impl<'a> Report<'a> {
         let catalog = changes
             .filter(|c| !c.baseline)
             .and_then(|c| c.tools.as_deref());
-        let previous =
-            sample.is_none() && !matches!(entry.row.kind, RowKind::Prompt | RowKind::Skill);
+        let previous = sample.is_none()
+            && !matches!(
+                entry.row.kind,
+                RowKind::Prompt | RowKind::Skill | RowKind::World
+            );
         Self {
             entry,
             previous,

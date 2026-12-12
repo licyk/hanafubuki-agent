@@ -81,7 +81,14 @@ impl View {
                     sections.push((DetailSection::Output, "Output".into()));
                 }
             }
-            if matches!(row.kind, RowKind::Request | RowKind::Compaction) {
+            if matches!(
+                row.kind,
+                RowKind::Request
+                    | RowKind::Compaction
+                    | RowKind::Prompt
+                    | RowKind::Skill
+                    | RowKind::World
+            ) {
                 sections.push((DetailSection::Changes, "Changes".into()));
             }
             for index in 0..row.images.len() {
@@ -177,6 +184,26 @@ impl View {
 }
 
 impl Inspector {
+    pub(super) fn copy_text<'a>(&'a self, row: &TrajectoryRow) -> std::borrow::Cow<'a, str> {
+        if self.section != DetailSection::Overview {
+            return std::borrow::Cow::Borrowed(&self.text);
+        }
+        let mut lines: Vec<_> = summary::overview(row, self.width)
+            .into_iter()
+            .map(|line| line.to_string())
+            .collect();
+        let body = self
+            .text
+            .strip_prefix(&row.label)
+            .unwrap_or(&self.text)
+            .trim_start_matches('\n');
+        if !body.is_empty() {
+            lines.push(String::new());
+            lines.push(body.to_owned());
+        }
+        std::borrow::Cow::Owned(lines.join("\n"))
+    }
+
     pub(super) fn render(
         &mut self,
         mut body: Rect,

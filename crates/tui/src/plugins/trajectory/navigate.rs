@@ -1,6 +1,11 @@
 use super::*;
 use std::collections::HashMap;
 
+pub(super) enum Jump {
+    Previous,
+    Related,
+}
+
 impl View {
     /// Join the loaded pages in history order. A fork can cut a turn in
     /// two, and old records can omit a step. Only identities link tools.
@@ -176,6 +181,23 @@ impl View {
         self.reindex(Some(selected));
     }
 
+    pub(super) fn resume_jump(&mut self) {
+        if let Some(jump) = self.jump.take() {
+            self.notice = None;
+            match jump {
+                Jump::Previous => self.adjacent_request(false),
+                Jump::Related => self.related(),
+            }
+        }
+    }
+
+    fn earlier_for(&mut self, jump: Jump) {
+        self.follow = false;
+        self.jump = Some(jump);
+        self.notice = Some("Reading earlier history…".into());
+        self.earlier();
+    }
+
     pub(super) fn adjacent_request(&mut self, after: bool) {
         let Some(&i) = self.visible.get(self.selected) else {
             return;
@@ -191,8 +213,7 @@ impl View {
             self.locate(index);
             self.set_tab(Tab::Context);
         } else if !after && self.older.is_some() {
-            self.earlier();
-            self.notice = Some("Reading earlier requests…".to_string());
+            self.earlier_for(Jump::Previous);
         } else {
             self.notice = Some("No adjacent request recorded".to_string());
         }
@@ -208,6 +229,9 @@ impl View {
             .as_deref()
             .and_then(|r| r.changes.as_ref())
             .and_then(|c| c.calls.iter().max_by_key(|c| c.after.abs_diff(c.before)));
+        let can_find = call.is_some()
+            || current.terminal_origin.is_some()
+            || (current.kind != RowKind::Tool && current.call_id.is_some());
         let related = (0..raw).rev().find(|&i| {
             let other = &self.entries[i].row;
             if let Some(call) = call {
@@ -223,17 +247,24 @@ impl View {
                     && other.call_id.as_ref() == Some(origin)
                     && other.terminal_id == current.terminal_id
             } else {
-                other.key.source == current.key.source
+                current.kind != RowKind::Tool
+                    && other.key.source == current.key.source
                     && other.kind == RowKind::Tool
                     && other.turn == current.turn
+                    && other
+                        .step
+                        .zip(current.step)
+                        .is_none_or(|(other, current)| other == current)
                     && other.call_id.is_some()
                     && other.call_id == current.call_id
             }
         });
         if let Some(index) = related {
             self.locate(index);
+        } else if can_find && self.older.is_some() {
+            self.earlier_for(Jump::Related);
         } else {
-            self.notice = Some("No related call in the loaded history".into());
+            self.notice = Some("No related call recorded".into());
         }
     }
 }

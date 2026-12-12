@@ -273,3 +273,32 @@ fn trajectory_hides_both_names_on_server_stop_and_returns_after_restart() {
         assert_eq!(h.server.requests().len(), 1);
     });
 }
+#[test]
+fn trajectory_previous_request_crosses_a_page_boundary_with_one_key() {
+    use hanafubuki_agent::test_support::tool_calls_events;
+    let mut responses: Vec<_> = (1..=18)
+        .map(|n| tool_calls_events(&[(&format!("tool-{n}"), "skills_list", "{}")]))
+        .collect();
+    responses.push(assistant_events("all steps finished"));
+    Harness::owned(responses).with_trajectory(|h| {
+        h.tui.terminal.backend_mut().resize(125, HEIGHT);
+        h.type_and_submit("list skills repeatedly");
+        h.pump_until_screen_shows("all steps finished");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("earlier ↑");
+        h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("Turn 1 · Step 19 · attempt 1");
+        for step in (1..19).rev() {
+            h.key(KeyCode::Char('['));
+            h.pump_until_screen_shows(&format!("Turn 1 · Step {step} · attempt 1"));
+        }
+        h.key(KeyCode::Char(']'));
+        h.pump_until_screen_shows("Turn 1 · Step 2 · attempt 1");
+        h.key(KeyCode::Char('g'));
+        h.pump_until_screen_shows("skills_list");
+        h.key(KeyCode::Enter);
+        h.pump_until_screen_shows("tool-1");
+        assert_eq!(h.server.requests().len(), 19);
+    });
+}
