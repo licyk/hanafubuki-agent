@@ -285,7 +285,7 @@ fn slash_compact_dispatches_command_and_does_not_submit_literal_text() {
     // Command result (not submit literal text) and clear its textarea.
     assert_eq!(
         enter(&mut composer),
-        InputResult::Command(command("compact"), String::new())
+        InputResult::Command(command("compact"), Default::default())
     );
     assert!(composer.textarea.is_empty(), "composer should be cleared");
 }
@@ -317,7 +317,7 @@ fn slash_tab_then_enter_dispatches_builtin_command() {
     // Press Enter: should dispatch the command, not submit literal text.
     assert_eq!(
         enter(&mut composer),
-        InputResult::Command(command("diff"), String::new())
+        InputResult::Command(command("diff"), Default::default())
     );
     assert!(composer.textarea.is_empty());
 }
@@ -330,7 +330,7 @@ fn slash_mention_dispatches_command_and_inserts_at() {
 
     assert_eq!(
         enter(&mut composer),
-        InputResult::Command(command("mention"), String::new())
+        InputResult::Command(command("mention"), Default::default())
     );
     assert!(composer.textarea.is_empty(), "composer should be cleared");
     composer.insert_str("@");
@@ -532,10 +532,13 @@ fn esc_hides_the_file_popup_until_the_token_changes() {
 #[test]
 fn text_after_a_command_that_takes_none_is_sent_as_a_message() {
     let (mut composer, _rx) = composer();
-    type_chars_humanlike(&mut composer, &['/', 'n', 'e', 'w', ' ', 'x']);
+    type_chars_humanlike(
+        &mut composer,
+        &['/', 's', 't', 'a', 't', 'u', 's', ' ', 'x'],
+    );
     assert_eq!(
         enter(&mut composer),
-        InputResult::Submitted("/new x".into())
+        InputResult::Submitted("/status x".into())
     );
 }
 
@@ -602,7 +605,9 @@ fn dismissals_do_not_reopen_until_the_token_changes_and_completion_keeps_its_tai
     assert!(c.popup_active());
     press(&mut c, KeyCode::Tab);
     assert_eq!(c.textarea.text(), "/plan  hello\nsecond line");
-    assert!(matches!(enter(&mut c), InputResult::Plan(m) if m.text=="hello\nsecond line"));
+    assert!(
+        matches!(enter(&mut c), InputResult::Command(command,m) if command.name=="plan" && m.text=="hello\nsecond line")
+    );
     c.set_text_content("/mcp ver other\nnotes".into());
     c.textarea.set_cursor(8);
     c.sync_popups();
@@ -618,14 +623,68 @@ fn exit_requires_an_exact_submission_and_skills_can_open_on_tab() {
     assert_eq!(c.textarea.text().trim_end(), "/quit");
     assert_eq!(
         enter(&mut c),
-        InputResult::Command(command("exit"), String::new())
+        InputResult::Command(command("exit"), Default::default())
     );
     c.set_text_content("/skil".into());
     assert_eq!(
         press(&mut c, KeyCode::Tab),
-        InputResult::Command(command("skills"), String::new())
+        InputResult::Command(command("skills"), Default::default())
     );
     c.set_text_content("/stat".into());
     press(&mut c, KeyCode::Char('/'));
     assert_eq!(c.textarea.text(), "/status ");
+}
+
+#[test]
+fn blocked_commands_leave_drafts_intact_and_can_still_be_queued() {
+    for text in [
+        "/plan task",
+        "/new named",
+        "/review instructions",
+        "/resume x",
+        "/fork copy",
+        "/config ",
+        "/theme ",
+        "/keymap debug",
+        "/tui ",
+        "/memories ",
+    ] {
+        let (mut c, events) = composer();
+        c.set_task_running(true);
+        c.set_text_content(text.into());
+        assert_eq!(enter(&mut c), InputResult::None, "{text}");
+        assert_eq!(c.current_text_with_pending(), text);
+        assert!(events
+            .try_iter()
+            .any(|event| matches!(event, AppEvent::InsertHistoryCell(_))));
+        let (result, _) = c.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert!(
+            matches!(result,InputResult::Queued(ref m) if m.kind == crate::user_message::InputKind::Command),
+            "{text}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn active_review_cancellation_and_title_changes_remain_available() {
+    let (mut c, _) = composer();
+    c.set_task_running(true);
+    for text in ["/review cancel", "/rename hello"] {
+        c.set_text_content(text.into());
+        assert!(matches!(enter(&mut c), InputResult::Command(..)), "{text}");
+    }
+}
+
+#[test]
+fn tab_treats_paths_and_trailing_prose_as_messages_before_dispatch() {
+    for text in ["/tmp/my-plan note", "/status extra", " /plan literal"] {
+        let (mut c, _) = composer();
+        c.set_task_running(true);
+        c.set_text_content(text.into());
+        let (input, _) = c.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert!(
+            matches!(input, InputResult::Queued(m) if m.kind == crate::user_message::InputKind::Message),
+            "{text}"
+        );
+    }
 }

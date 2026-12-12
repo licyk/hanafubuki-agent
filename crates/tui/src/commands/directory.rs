@@ -21,6 +21,10 @@ pub(crate) enum Target {
     Server(Arc<ActionDescriptor>, u64),
 }
 impl Choice {
+    pub(crate) fn accepts_images(&self) -> bool {
+        matches!(self.target, Target::Builtin) && matches!(self.name.as_str(), "plan" | "side")
+    }
+
     pub fn is_current(&self) -> bool {
         lookup(&self.name).is_some_and(|c| match (&c.target, &self.target) {
             (Target::Builtin, Target::Builtin) => true,
@@ -38,6 +42,7 @@ impl fmt::Debug for Choice {
         f.write_str(&self.name)
     }
 }
+impl Eq for Choice {}
 impl PartialEq for Choice {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name

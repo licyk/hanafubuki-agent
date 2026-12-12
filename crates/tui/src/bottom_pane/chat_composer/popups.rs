@@ -14,10 +14,8 @@ use super::InputResult;
 use crate::app_event::AppEvent;
 use crate::bottom_pane::footer::reset_mode_after_activity;
 use crate::commands;
-use crate::commands::{parse_input, ParsedInput};
 use crate::file_search::FileMatch;
 use crate::history_cell;
-use crate::user_message::UserMessage;
 
 impl ChatComposer {
     /// Whether a popup or the history search takes the keys.
@@ -185,22 +183,20 @@ impl ChatComposer {
         self.paste_burst.clear_window_after_non_char();
     }
 
-    fn report_slash_error(&self, message: String) {
+    pub(super) fn report_slash_error(&self, message: String) {
         self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
             history_cell::new_error_event(message),
         )));
     }
 
-    /// The command the message names, with the text after its name when
-    /// it takes any (Codex's split of `/name args`); `None` when the
-    /// message is no command, or text follows a command that takes none.
-    /// A command turned off is not run: the transcript says so.
-    pub(super) fn try_dispatch_slash_command(&mut self) -> Option<InputResult> {
-        let text = self.current_text_with_pending();
-        let ParsedInput::Command(command, args) = parse_input(&text) else {
-            return None;
-        };
-        let refusal = if self.command_scope.is_some_and(|scope| {
+    pub(super) fn command_refusal(&self, command: &commands::Choice, args: &str) -> Option<String> {
+        if self
+            .command
+            .as_ref()
+            .is_some_and(|held| held.name != command.name || !held.is_current())
+        {
+            Some("The selected command is no longer available.".into())
+        } else if self.command_scope.is_some_and(|scope| {
             !scope.contains(&command.name.as_str()) && !command.name.contains(':')
         }) {
             Some(format!(
@@ -212,42 +208,31 @@ impl ChatComposer {
                 "'/{name}' is turned off: it failed earlier in this run.",
                 name = command.name
             ))
+        } else if (self.is_task_running || self.is_compacting || self.has_pending_input)
+            && commands::find(&command.name).is_some_and(|spec| !spec.available_during_task(args))
+        {
+            Some(format!(
+                "'/{}' is disabled while a task is in progress.",
+                command.name
+            ))
+        } else if !self.images.is_empty() && !command.accepts_images() {
+            Some(format!(
+                "'/{}' does not accept images. Remove them or send a message.",
+                command.name
+            ))
         } else {
             None
-        };
-        if let Some(message) = refusal {
-            self.report_slash_error(message);
-            return Some(InputResult::None);
         }
-        if command.name == "plan" && !args.is_empty() {
-            let mut message = self.prepare_submission()?;
-            message.keep_text(message.text.len() - args.len()..message.text.len());
-            message.kind = super::InputKind::Message;
-            return Some(InputResult::Plan(message));
-        }
-        self.textarea.set_text_clearing_elements("");
-        self.history
-            .record_local_submission(UserMessage::interactive(text.trim_end().into()));
-        self.pending_pastes.clear();
-        Some(InputResult::Command(command, args))
     }
 
-    /// A message that starts with `/name` naming no command is not sent: the
-    /// transcript says so and the text stays. A leading space, or a slash in
-    /// the name (a path), sends it as it is.
-    pub(super) fn reject_unrecognized_command(&mut self) -> bool {
-        let text = self.textarea.text().to_string();
-        let ParsedInput::Unrecognized(name) = parse_input(&text) else {
-            return false;
-        };
+    pub(super) fn reject_unrecognized_command(&mut self, name: &str) {
         let message = format!(
             r#"Unrecognized command '/{name}'. Type "/" for a list of supported commands."#
         );
         self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
             history_cell::new_info_event(message, None),
         )));
-        self.textarea.set_cursor(text.len());
-        true
+        self.textarea.set_cursor(self.textarea.text().len());
     }
 
     /// Heuristic for whether the typed slash command looks like a valid
@@ -272,12 +257,19 @@ impl ChatComposer {
         let end = command_end(text);
         let cursor = self.textarea.cursor();
         let is_command = self.prefix == super::Prefix::Normal && text.starts_with('/');
-        let atomic = is_command
-            && end < text.len()
-            && !(1..end).contains(&cursor)
-            && commands::choices()
+        if !is_command || end <= 1 {
+            self.command = None;
+        } else if !self
+            .command
+            .as_ref()
+            .is_some_and(|c| c.names().any(|n| n == &text[1..end]))
+        {
+            self.command = commands::choices()
                 .iter()
-                .any(|choice| choice.names().any(|n| n == &text[1..end]));
+                .find(|choice| choice.names().any(|n| n == &text[1..end]))
+                .cloned();
+        }
+        let atomic = self.command.is_some() && end < text.len() && !(1..end).contains(&cursor);
         self.textarea.sync_command_element(atomic.then_some(end));
 
         let text = self.textarea.text();

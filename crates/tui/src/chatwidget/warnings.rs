@@ -82,7 +82,7 @@ impl ChatWidget {
                         command.name
                     ));
                 } else {
-                    self.dispatch_choice(command, args);
+                    self.dispatch_choice(command, UserMessage::from_text(args));
                 }
             }
             ParsedInput::Unrecognized(name) => {
@@ -91,7 +91,14 @@ impl ChatWidget {
                 );
                 self.add_to_history(history_cell::new_info_event(message, None));
             }
-            ParsedInput::Message => self.submit_user_message(UserMessage::interactive(text)),
+            ParsedInput::Message => {
+                let message = if text.starts_with('!') {
+                    UserMessage::interactive(text)
+                } else {
+                    UserMessage::from_text(text)
+                };
+                self.submit_user_message(message);
+            }
         }
         self.request_redraw();
     }

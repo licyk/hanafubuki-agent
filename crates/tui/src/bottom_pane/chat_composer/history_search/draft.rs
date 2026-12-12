@@ -14,6 +14,7 @@ use crate::user_message::{MessageImage, UserMessage};
 pub(in crate::bottom_pane::chat_composer) struct SavedDraft {
     pub(in crate::bottom_pane::chat_composer) textarea: TextArea,
     prefix: super::super::Prefix,
+    command: Option<std::sync::Arc<crate::commands::Choice>>,
     pending_pastes: Vec<(String, String)>,
     images: Vec<MessageImage>,
 }
@@ -76,11 +77,13 @@ impl ChatComposer {
         };
         let preview = self.take_draft(saved.textarea);
         self.prefix = saved.prefix;
+        self.command = saved.command;
         self.pending_pastes = saved.pending_pastes;
         self.images = saved.images;
         edit(self);
         let saved = self.take_draft(preview.textarea);
         self.prefix = preview.prefix;
+        self.command = preview.command;
         self.pending_pastes = preview.pending_pastes;
         self.images = preview.images;
         if let Some(search) = self.history_search.as_mut() {
@@ -96,6 +99,7 @@ impl ChatComposer {
     ) -> SavedDraft {
         SavedDraft {
             prefix: std::mem::take(&mut self.prefix),
+            command: self.command.take(),
             textarea: std::mem::replace(&mut self.textarea, textarea),
             pending_pastes: std::mem::take(&mut self.pending_pastes),
             images: std::mem::take(&mut self.images),
@@ -104,6 +108,7 @@ impl ChatComposer {
 
     pub(in crate::bottom_pane::chat_composer) fn put_draft(&mut self, draft: SavedDraft) {
         self.prefix = draft.prefix;
+        self.command = draft.command;
         self.textarea = draft.textarea;
         self.pending_pastes = draft.pending_pastes;
         self.images = draft.images;

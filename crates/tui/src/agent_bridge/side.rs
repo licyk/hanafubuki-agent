@@ -112,7 +112,11 @@ impl AgentBridge {
     /// Opens the session's side conversation (or finds the open one) on a
     /// thread of its own: the facade reads the history to fork it.
     /// `message` is sent there once it is shown.
-    pub(crate) fn open_side(&self, message: Option<String>, saved: bool) -> Result<(), String> {
+    pub(crate) fn open_side(
+        &self,
+        message: Option<crate::user_message::UserMessage>,
+        saved: bool,
+    ) -> Result<(), String> {
         if self.review_running() {
             return Err(SIDE_DURING_REVIEW.to_string());
         }

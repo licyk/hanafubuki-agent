@@ -11,7 +11,7 @@ pub(super) static TUI: CommandSpec = CommandSpec {
     aliases: &[],
     description: "choose the interface mode for the next launch",
     inline_args: false,
-    during_task: true,
+    during_task: false,
     needs_session: false,
     dispatch,
 };

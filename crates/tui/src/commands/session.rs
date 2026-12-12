@@ -9,10 +9,15 @@ pub(super) static NEW: CommandSpec = CommandSpec {
     name: "new",
     aliases: &[],
     description: "start a new chat during a conversation",
-    inline_args: false,
+    inline_args: true,
     during_task: false,
     needs_session: false,
-    dispatch: |context, _args| context.agent_command(AgentCommand::NewSession),
+    dispatch: |context, args| {
+        let title = args.trim();
+        context.session_call(crate::agent_bridge::SessionCall::Clear(
+            (!title.is_empty()).then(|| title.into()),
+        ));
+    },
 };
 
 pub(super) static COMPACT: CommandSpec = CommandSpec {

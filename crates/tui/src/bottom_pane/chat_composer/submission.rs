@@ -1,6 +1,6 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
-use super::{ChatComposer, InputKind, InputResult, UserMessage};
+use super::{ChatComposer, InputKind, InputResult};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -49,31 +49,69 @@ impl ChatComposer {
         }
     }
 
-    pub(super) fn prepare_submission(&mut self) -> Option<UserMessage> {
-        self.take_input(false)
-    }
-
-    fn take_input(&mut self, queue: bool) -> Option<UserMessage> {
-        let kind = self.input_kind();
-        if !queue && kind == InputKind::Command && self.reject_unrecognized_command() {
-            return None;
-        }
+    fn take_input(&mut self, queue: bool, busy: bool) -> InputResult {
+        use crate::commands::{parse_input, ParsedInput};
         let mut message = self.expanded_message();
         let start = message.text.len() - message.text.trim_start().len();
         let end = message.text.trim_end().len().max(start);
         if start == end && self.images.is_empty() {
-            return None;
+            return InputResult::None;
         }
         message.keep_text(start..end);
+        let mut dispatch = None;
+        if message.kind == InputKind::Command {
+            match parse_input(&message.text) {
+                ParsedInput::Message
+                    if message.command.as_ref().is_some_and(|c| !c.is_current()) =>
+                {
+                    self.report_slash_error("The selected command is no longer available.".into());
+                    return InputResult::None;
+                }
+                ParsedInput::Message => {
+                    message.kind = InputKind::Message;
+                    message.command = None;
+                }
+                ParsedInput::Command(choice, args) => {
+                    if !queue {
+                        if let Some(reason) = self.command_refusal(&choice, &args) {
+                            self.report_slash_error(reason);
+                            return InputResult::None;
+                        }
+                        dispatch = Some((choice.clone(), args));
+                    }
+                    message.command.get_or_insert(choice);
+                }
+                ParsedInput::Unrecognized(name) if !queue => {
+                    self.reject_unrecognized_command(name);
+                    return InputResult::None;
+                }
+                ParsedInput::Unrecognized(_) => {}
+            }
+        }
         message.images = std::mem::take(&mut self.images);
+        self.command = None;
         self.prefix = Prefix::Normal;
         self.textarea.set_text_clearing_elements("");
         self.pending_pastes.clear();
-        self.history.record_local_submission(message.clone());
-        if !queue && kind == InputKind::Command {
-            message.kind = InputKind::Message;
+        if !queue
+            || message.kind != InputKind::Command
+            || message.command.as_ref().is_some_and(|command| {
+                self.command_allowed(&command.name)
+                    && command.is_current()
+                    && (message.images.is_empty() || command.accepts_images())
+            })
+        {
+            self.history.record_local_submission(message.clone());
         }
-        Some(message)
+        if let Some((command, args)) = dispatch {
+            InputResult::Command(command, message.into_arguments(&args))
+        } else if queue
+            || (busy && message.kind == InputKind::Message && message.text.starts_with('!'))
+        {
+            InputResult::Queued(message)
+        } else {
+            InputResult::Submitted(message)
+        }
     }
 
     pub(super) fn submit_key(&mut self, tab: bool, now: Instant) -> (InputResult, bool) {
@@ -101,24 +139,6 @@ impl ChatComposer {
         if tab && !busy && self.prefix == Prefix::Shell {
             return (InputResult::None, true);
         }
-        let queue = busy && tab;
-        if !queue && self.input_kind() == InputKind::Command {
-            if let Some(result) = self.try_dispatch_slash_command() {
-                return (result, true);
-            }
-        }
-        let result = match self.take_input(queue) {
-            Some(message)
-                if queue
-                    || (busy
-                        && message.kind == InputKind::Message
-                        && message.text.starts_with('!')) =>
-            {
-                InputResult::Queued(message)
-            }
-            Some(message) => InputResult::Submitted(message),
-            None => InputResult::None,
-        };
-        (result, true)
+        (self.take_input(busy && tab, busy), true)
     }
 }

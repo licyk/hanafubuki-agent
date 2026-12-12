@@ -12,7 +12,7 @@ pub(crate) static CONFIG: CommandSpec = CommandSpec {
     aliases: &[],
     description: "view and change every Agent setting",
     inline_args: true,
-    during_task: true,
+    during_task: false,
     needs_session: false,
     dispatch,
 };

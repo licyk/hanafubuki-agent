@@ -118,17 +118,6 @@ impl AgentBridge {
                     Ok(None) => {}
                 }
             }
-            AgentCommand::NewSession => {
-                self.remember_permissions()?;
-                self.pending_title = None;
-                let model = self.model.clone();
-                let backend = self.backend.clone();
-                self.spawn(async move {
-                    Ok(Some(AgentReply::SessionOpened(
-                        no_session(backend.as_ref(), model).await,
-                    )))
-                })
-            }
             AgentCommand::Resume(session_id) => {
                 let opened = self.resume_from_chat(session_id)?;
                 self.pending_title = None;

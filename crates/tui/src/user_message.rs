@@ -27,6 +27,8 @@ pub(crate) enum InputKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserMessage {
     pub(crate) kind: InputKind,
+    /// Keep the registration selected by the user across queueing and recall.
+    pub(crate) command: Option<std::sync::Arc<crate::commands::Choice>>,
     /// Expanded UTF-8 ranges for restoring atomic pastes locally.
     pub(crate) pastes: Vec<Range<usize>>,
     pub text: String,
@@ -151,6 +153,13 @@ impl UserMessage {
         }
     }
 
+    pub(crate) fn into_arguments(mut self, args: &str) -> Self {
+        self.keep_text(self.text.len() - args.len()..self.text.len());
+        self.kind = InputKind::Message;
+        self.command = None;
+        self
+    }
+
     pub(crate) fn command_body(&self) -> &str {
         self.text.strip_prefix('!').unwrap_or(&self.text)
     }
@@ -185,6 +194,11 @@ impl UserMessage {
     pub(crate) fn join(messages: impl IntoIterator<Item = UserMessage>) -> Self {
         let mut joined = Self::default();
         for (index, mut message) in messages.into_iter().enumerate() {
+            joined.command = if index == 0 {
+                message.command.take()
+            } else {
+                None
+            };
             joined.kind = if index == 0 {
                 message.kind
             } else {

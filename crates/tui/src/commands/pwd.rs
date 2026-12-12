@@ -13,10 +13,13 @@ pub(super) static PWD: CommandSpec = CommandSpec {
     name: "pwd",
     aliases: &["cwd"],
     description: "show the current working directory",
-    inline_args: false,
+    inline_args: true,
     during_task: true,
     needs_session: false,
-    dispatch: |context, _args| {
+    dispatch: |context, args| {
+        if !args.trim().is_empty() {
+            return context.show_result(history_cell::new_error_event("Usage: /pwd".to_string()));
+        }
         context.read_report(crate::app_event::AgentCommand::Session(SessionCall::Roots))
     },
 };

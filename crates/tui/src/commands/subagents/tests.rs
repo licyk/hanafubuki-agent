@@ -152,7 +152,7 @@ fn side_and_agents_ask_the_app() {
     chat.dispatch_command(side, " What is this? ".to_string());
     assert!(matches!(
         workspace(&events).as_slice(),
-        [WorkspaceEvent::OpenSide(Some(message))] if message == "What is this?"
+        [WorkspaceEvent::OpenSide(Some(message))] if message.text == "What is this?"
     ));
     chat.dispatch_command(side, "close".to_string());
     assert!(matches!(

@@ -289,7 +289,7 @@ impl App {
             }
             CenterAction::New => match self.main_moves(tui, None) {
                 Ok(()) => {
-                    self.submit_main(Op::Command(AgentCommand::NewSession));
+                    self.submit_main(Op::Command(AgentCommand::Session(SessionCall::Clear(None))));
                     return;
                 }
                 Err(error) => Err(error),

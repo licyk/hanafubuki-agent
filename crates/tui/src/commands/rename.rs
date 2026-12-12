@@ -14,7 +14,7 @@ pub(super) static RENAME: CommandSpec = CommandSpec {
     aliases: &[],
     description: "rename the current session",
     inline_args: true,
-    during_task: false,
+    during_task: true,
     needs_session: true,
     dispatch,
 };

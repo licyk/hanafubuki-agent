@@ -83,7 +83,7 @@ fn reverse_search_finds_executed_commands_with_their_arguments() {
     ));
     assert_eq!(text(&composer), "/goal 检查版本");
     assert!(
-        matches!(press(&mut composer, key(KeyCode::Enter)), InputResult::Command(command, args) if command.name == "goal" && args == "检查版本")
+        matches!(press(&mut composer, key(KeyCode::Enter)), InputResult::Command(command, args) if command.name == "goal" && args.text == "检查版本")
     );
 }
 

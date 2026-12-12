@@ -264,3 +264,39 @@ async fn trajectory_has_one_registration_and_the_default_short_name_yields_to_th
             .unwrap();
     }
 }
+
+#[test]
+fn queued_server_command_never_runs_a_replacement_with_the_same_name() {
+    use crate::agent_bridge::{TurnEnd, TurnUpdate};
+
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let action = ActionDescriptor {
+        id: ActionId {
+            owner: "test".into(),
+            local_id: "guide".into(),
+        },
+        title: "Guide".into(),
+        input: Default::default(),
+        placements: vec![ActionPlacement::Slash],
+        status_pages: vec![],
+        status_field: None,
+    };
+    directory::replace_peer(ActionCatalog {
+        revision: 1,
+        actions: vec![action.clone()],
+    });
+    let (mut chat, events) = session::chat(true);
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.set_composer_text("/test:guide ".to_owned());
+    chat.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert!(chat.has_pending_input());
+    directory::replace_peer(ActionCatalog {
+        revision: 2,
+        actions: vec![action],
+    });
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
+    assert!(session::sent(&events)
+        .iter()
+        .any(|e| matches!(e, session::Sent::Cell(cell) if cell.contains("no longer available"))));
+    directory::reset_peer(true);
+}

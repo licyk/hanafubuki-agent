@@ -285,6 +285,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     composer.attach_image(pasted(directory.path(), "draft.png"));
     composer.restore_draft(UserMessage {
         pastes: Vec::new(),
+        command: None,
         kind: Default::default(),
         text: "waiting [Image #1] [Image #2]".to_string(),
         images: vec![
@@ -306,6 +307,7 @@ fn a_message_put_back_goes_before_the_draft_its_images_first() {
     // shows.
     composer.set_message(UserMessage {
         pastes: Vec::new(),
+        command: None,
         kind: Default::default(),
         text: "edited".to_string(),
         images: vec![pasted(directory.path(), "c.png")],

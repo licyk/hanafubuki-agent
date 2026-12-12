@@ -360,13 +360,13 @@ impl ChatWidget {
             }
         }
         let question_open = self.async_questions.expanded();
+        self.bottom_pane.composer.has_pending_input = self.has_pending_input();
         let input = self.bottom_pane.handle_key_event(key_event);
         if matches!(input, InputResult::Submitted(_) | InputResult::Queued(_)) {
             self.app_event_tx
                 .send(AppEvent::Command(AppCommand::FollowLatest));
         }
         match input {
-            InputResult::Plan(message) => self.enter_plan(message),
             InputResult::Submitted(text) => self.submit_user_message(text),
             InputResult::Queued(message) => self.queue_user_message(message),
             InputResult::Command(command, args) => self.dispatch_choice(command, args),

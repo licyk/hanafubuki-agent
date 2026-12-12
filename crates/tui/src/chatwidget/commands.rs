@@ -91,19 +91,30 @@ impl ChatWidget {
     pub(crate) fn dispatch_choice(
         &mut self,
         choice: std::sync::Arc<commands::Choice>,
-        args: String,
+        args: crate::user_message::UserMessage,
     ) {
+        if !choice.is_current() || !self.bottom_pane.command_allowed(&choice.name) {
+            self.add_error_message(format!("'/{}' is no longer available here.", choice.name));
+            return;
+        }
         if matches!(choice.target, commands::directory::Target::Builtin) {
             if let Some(spec) = commands::find(&choice.name) {
-                self.dispatch_command(spec, args);
+                match spec.name {
+                    "plan" if !args.text.is_empty() => self.enter_plan(args),
+                    "side" => self
+                        .app_event_tx
+                        .send(AppEvent::Workspace(commands::side_event(args))),
+                    _ => self.dispatch_command(spec, args.text),
+                }
             }
-        } else if self.bottom_pane.command_allowed(&choice.name) {
-            self.app_event_tx.send(AppEvent::UiCommand(choice, args));
+        } else {
+            self.app_event_tx
+                .send(AppEvent::UiCommand(choice, args.text));
         }
     }
 
     pub(crate) fn dispatch_command(&mut self, command: &'static CommandSpec, args: String) {
-        if self.refuses_during_task(command) {
+        if self.refuses_during_task(command, &args) {
             return;
         }
         if command.needs_session && !self.bottom_pane.command_disabled(command.name) {
@@ -114,8 +125,8 @@ impl ChatWidget {
 
     /// Whether `command` waits for the task (or the messages waiting) to
     /// end, which the transcript is told.
-    pub(super) fn refuses_during_task(&mut self, command: &CommandSpec) -> bool {
-        let refused = !command.during_task
+    pub(super) fn refuses_during_task(&mut self, command: &CommandSpec, args: &str) -> bool {
+        let refused = !command.available_during_task(args)
             && (self.is_task_running()
                 || (self.app_event_tx.queued.is_none() && self.has_pending_input()));
         if refused {

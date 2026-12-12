@@ -95,6 +95,8 @@ const COMPOSER_WHEEL_ROWS: usize = 3;
 
 pub(crate) struct ChatComposer {
     prefix: Prefix,
+    command: Option<std::sync::Arc<crate::commands::Choice>>,
+    pub(crate) has_pending_input: bool,
     textarea: TextArea,
     textarea_state: RefCell<TextAreaState>,
     active_popup: ActivePopup,
@@ -180,6 +182,8 @@ impl ChatComposer {
     ) -> Self {
         Self {
             prefix: Prefix::Normal,
+            command: None,
+            has_pending_input: false,
             textarea: TextArea::new(),
             textarea_state: RefCell::new(TextAreaState::default()),
             active_popup: ActivePopup::None,

@@ -30,7 +30,7 @@ pub(super) static KEYMAP: CommandSpec = CommandSpec {
     aliases: &[],
     description: "change the keys of the interface's actions",
     inline_args: true,
-    during_task: true,
+    during_task: false,
     needs_session: false,
     dispatch,
 };

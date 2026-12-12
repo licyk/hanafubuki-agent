@@ -131,6 +131,14 @@ fn commands_with_an_argument_act_on_it_at_once() {
         [call(SessionCall::Fork(None))]
     );
     assert_eq!(
+        run(&mut chat, &events, "new next task"),
+        [call(SessionCall::Clear(Some("next task".to_string())))]
+    );
+    assert_eq!(
+        run(&mut chat, &events, "pwd extra"),
+        [Sent::Report("■ Usage: /pwd".into())]
+    );
+    assert_eq!(
         run(&mut chat, &events, "clear next task"),
         [
             Sent::app(AppCommand::ClearScreen),

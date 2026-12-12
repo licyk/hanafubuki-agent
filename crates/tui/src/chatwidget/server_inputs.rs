@@ -292,6 +292,7 @@ impl ChatWidget {
 fn message(draft: AgentInputDraft) -> UserMessage {
     UserMessage {
         pastes: Vec::new(),
+        command: None,
         text: draft.text,
         kind: if draft.shell {
             crate::user_message::InputKind::Shell

@@ -89,7 +89,7 @@ pub(crate) use presets::PRESETS;
 pub(crate) use providers::PROVIDERS;
 pub(crate) use review::REVIEW;
 pub(crate) use role::{show_role_choices, ROLE};
-pub(crate) use side::SECOND_CONVERSATION_COMMANDS;
+pub(crate) use side::{side_event, SECOND_CONVERSATION_COMMANDS};
 pub(crate) use subagents::SUBAGENTS;
 pub(crate) use theme::THEME;
 pub(crate) use warnings::{show_warnings, WARNINGS};
@@ -181,6 +181,10 @@ pub(crate) struct CommandSpec {
 }
 
 impl CommandSpec {
+    pub(crate) fn available_during_task(&self, args: &str) -> bool {
+        self.during_task && (self.name != "review" || args.trim() == "cancel")
+    }
+
     /// Its name, then its aliases.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> {
         std::iter::once(self.name).chain(self.aliases.iter().copied())

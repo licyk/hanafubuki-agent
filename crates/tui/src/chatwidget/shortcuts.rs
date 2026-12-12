@@ -41,7 +41,7 @@ impl ChatWidget {
     }
 
     fn cycle_mode(&mut self) {
-        if self.refuses_during_task(&commands::MODE) {
+        if self.refuses_during_task(&commands::MODE, "") {
             return;
         }
         let next = match self.mode {

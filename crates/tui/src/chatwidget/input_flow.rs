@@ -70,7 +70,7 @@ impl ChatWidget {
     }
 
     pub(super) fn enter_plan(&mut self, message: UserMessage) {
-        if self.refuses_during_task(&crate::commands::PLAN) {
+        if self.refuses_during_task(&crate::commands::PLAN, "") {
             self.restore_plan_draft(message);
             return;
         }
@@ -198,17 +198,25 @@ impl ChatWidget {
             InputKind::Message => self.start_turn(message),
             InputKind::Shell => self.submit_shell_command(message),
             InputKind::Command => {
-                match crate::commands::parse_input(&message.text) {
+                let parsed = crate::commands::parse_input(&message.text);
+                if message.command.as_ref().is_some_and(|held| {
+                    !held.is_current() || !matches!(&parsed, crate::commands::ParsedInput::Command(c, _) if c.name == held.name)
+                }) {
+                    self.add_error_message("The selected command is no longer available.".into());
+                    return;
+                }
+                match parsed {
                     crate::commands::ParsedInput::Command(command, args) => {
-                        if command.name == "plan" {
-                            self.enter_plan(UserMessage {
-                                text: args,
-                                images: message.images,
-                                ..Default::default()
-                            });
-                        } else {
-                            self.dispatch_choice(command, args)
+                        if !self.bottom_pane.command_allowed(&command.name) {
+                            self.add_error_message(format!("'/{}' is no longer available here.", command.name));
+                            return;
                         }
+                        if !message.images.is_empty() && !command.accepts_images() {
+                            self.add_error_message(format!("'/{}' does not accept images.", command.name));
+                            self.bottom_pane.restore_draft(message);
+                            return;
+                        }
+                        self.dispatch_choice(command, message.into_arguments(&args));
                     }
                     crate::commands::ParsedInput::Unrecognized(name) => self.add_to_history(
                         history_cell::new_info_event(

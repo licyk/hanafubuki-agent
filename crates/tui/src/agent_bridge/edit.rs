@@ -55,6 +55,7 @@ impl AgentBridge {
             opened,
             prompt: UserMessage {
                 pastes: Vec::new(),
+                command: None,
                 kind: Default::default(),
                 text: edited.restored_prompt,
                 images,

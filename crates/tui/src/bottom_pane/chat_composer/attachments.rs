@@ -136,6 +136,7 @@ impl ChatComposer {
             text,
             pastes,
             kind: self.input_kind(),
+            command: self.command.clone(),
             images: Vec::new(),
         };
         if message.kind == super::InputKind::Shell {
@@ -154,6 +155,7 @@ impl ChatComposer {
         self.images.clear();
         self.prefix = super::Prefix::Normal;
         self.dismissed_command = None;
+        self.command = message.command.clone();
         self.prepend_message(message);
         self.textarea.set_cursor(self.textarea.text().len());
         self.sync_popups();

@@ -25,8 +25,7 @@ pub(crate) static REVIEW: CommandSpec = CommandSpec {
     aliases: &[],
     description: "review the repository's changes and report findings",
     inline_args: true,
-    // `/review cancel` runs while the review does; a review does not start
-    // during a turn (dispatch says so).
+    // Only cancellation can run during a turn (CommandSpec::available_during_task).
     during_task: true,
     needs_session: false,
     dispatch,
@@ -36,12 +35,6 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     let instructions = args.trim();
     if instructions == "cancel" {
         context.agent_command(AgentCommand::Review(ReviewCall::Cancel));
-        return;
-    }
-    if context.task_running() {
-        context.show_result(history_cell::new_error_event(
-            "'/review' is disabled while a task is in progress.".to_string(),
-        ));
         return;
     }
     let call = if instructions.is_empty() {

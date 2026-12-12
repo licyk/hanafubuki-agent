@@ -62,13 +62,13 @@ pub(crate) enum WorkspaceEvent {
     Files(Box<crate::sidebar_files::FileUpdate>),
     /// `/side [message]`: the side conversation, opened or shown again;
     /// the message is sent there.
-    OpenSide(Option<String>),
+    OpenSide(Option<UserMessage>),
     /// `/side close`.
     CloseSide,
     /// The Agent opened the side conversation (or why it did not).
     SideOpened {
         opened: Result<Box<OpenedSide>, String>,
-        message: Option<String>,
+        message: Option<UserMessage>,
     },
     SideClosed {
         side: AgentSessionId,
@@ -417,7 +417,7 @@ impl App {
     fn open_side<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
-        message: Option<String>,
+        message: Option<UserMessage>,
     ) {
         self.workspace.sidebar.hidden = false;
         if self.active_sidebar_chat().is_none() {
@@ -435,8 +435,7 @@ impl App {
         if self.active_sidebar_chat().is_some() {
             self.set_focus(tui, Focus::Second);
             if let Some(message) = message {
-                self.chat_widget
-                    .submit_user_message(UserMessage::from_text(message));
+                self.chat_widget.submit_user_message(message);
             }
             return;
         }
@@ -455,7 +454,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
         side: OpenedSide,
-        message: Option<String>,
+        message: Option<UserMessage>,
     ) {
         let Some(session) = side.session.session_id else {
             return;
@@ -466,9 +465,9 @@ impl App {
             return;
         }
         let parked = self.workspace.sidebar.showing_panel() || self.workspace.sidebar.hidden;
-        let title = message
-            .as_ref()
-            .map_or_else(String::new, |s| s.lines().next().unwrap_or(s).to_owned());
+        let title = message.as_ref().map_or_else(String::new, |s| {
+            s.text.lines().next().unwrap_or_default().to_owned()
+        });
         let kind = if side.saved {
             side_tabs::TabKind::Saved
         } else {
@@ -482,8 +481,7 @@ impl App {
             self.show_update(update);
         }
         if let Some(message) = message {
-            self.chat_widget
-                .submit_user_message(UserMessage::from_text(message));
+            self.chat_widget.submit_user_message(message);
         }
         if parked {
             self.hide_side_chat(tui);

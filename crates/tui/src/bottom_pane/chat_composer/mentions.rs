@@ -83,6 +83,9 @@ impl ChatComposer {
     }
 
     pub(in crate::bottom_pane) fn sync_popups(&mut self) {
+        if self.prefix != super::Prefix::Normal {
+            self.command = None;
+        }
         if self.prefix == super::Prefix::Shell
             || self.history_search_active()
             || self

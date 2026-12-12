@@ -221,7 +221,6 @@ pub(crate) enum Op {
 /// What the slash commands ask of the Agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AgentCommand {
-    NewSession,
     Resume(AgentSessionId),
     Compact,
     /// The models `/model`'s view numbered `listing` offers: every enabled

@@ -97,14 +97,13 @@ pub(crate) const QUIT_SHORTCUT_TIMEOUT: Duration = Duration::from_secs(1);
 /// What a key the composer handled amounts to.
 #[derive(Debug, PartialEq)]
 pub(crate) enum InputResult {
-    Plan(crate::user_message::UserMessage),
     /// The message the person sent, trimmed, with large pastes put back,
     /// and its images.
     Submitted(UserMessage),
     /// The message the person queued (Tab) while a turn runs, and what it is.
     Queued(UserMessage),
     /// A command, with the text after its name when it takes any.
-    Command(std::sync::Arc<crate::commands::Choice>, String),
+    Command(std::sync::Arc<crate::commands::Choice>, UserMessage),
     None,
 }
 

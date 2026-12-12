@@ -118,6 +118,11 @@ fn a_side_conversation_takes_its_own_messages_and_esc_returns_to_the_main_one() 
     // Only its commands run there.
     harness.type_and_submit("/model");
     harness.pump_until_screen_shows("'/model' is unavailable here");
+    assert_eq!(harness.app.chat_widget.composer_text(), "/model");
+    harness.key_with(
+        KeyCode::Char('u'),
+        ratatui::crossterm::event::KeyModifiers::CONTROL,
+    );
 
     harness.key(KeyCode::Esc);
     harness.pump_until_screen_shows("Main conversation");

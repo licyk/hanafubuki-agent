@@ -66,7 +66,7 @@ fn submitted_commands_join_messages_and_recalled_commands_do_not_capture_arrow_k
         .handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
         .0;
     assert!(
-        matches!(result, InputResult::Command(command, args) if command.name == "status" && args.is_empty())
+        matches!(result, InputResult::Command(command, args) if command.name == "status" && args.text.is_empty())
     );
     press(&mut composer, KeyCode::Up);
     assert_eq!(composer.textarea.text(), "/status");

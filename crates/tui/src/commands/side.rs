@@ -61,10 +61,15 @@ pub(super) static SIDE: CommandSpec = CommandSpec {
 };
 
 fn dispatch(context: &mut CommandContext<'_>, args: &str) {
-    let event = match args.trim() {
-        "close" => WorkspaceEvent::CloseSide,
-        "" => WorkspaceEvent::OpenSide(None),
-        message => WorkspaceEvent::OpenSide(Some(message.to_string())),
-    };
-    context.send(AppEvent::Workspace(event));
+    context.send(AppEvent::Workspace(side_event(
+        crate::user_message::UserMessage::from_text(args.trim()),
+    )));
+}
+
+pub(crate) fn side_event(message: crate::user_message::UserMessage) -> WorkspaceEvent {
+    match message.text.as_str() {
+        "close" if message.images.is_empty() => WorkspaceEvent::CloseSide,
+        "" if message.images.is_empty() => WorkspaceEvent::OpenSide(None),
+        _ => WorkspaceEvent::OpenSide(Some(message)),
+    }
 }
