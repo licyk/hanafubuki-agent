@@ -188,6 +188,7 @@ impl FileAgentHistoryStore {
                 || cursor.search != request.search
                 || cursor.parent != request.parent
                 || cursor.cwd != request.cwd
+                || cursor.with_turns != request.with_turns
             {
                 return Err(AgentHistoryStoreError::InvalidCursor(
                     "session cursor does not match the request".to_string(),
@@ -214,6 +215,9 @@ impl FileAgentHistoryStore {
                 sql.push_str(" AND parent_session_id = ?");
                 values.push(Value::Integer(to_i64(parent.value(), "session id")?));
             }
+        }
+        if request.with_turns {
+            sql.push_str(" AND latest_turn_phase IS NOT NULL");
         }
         if let Some(search) = search {
             sql.push_str(" AND title LIKE ?");
@@ -292,6 +296,7 @@ impl FileAgentHistoryStore {
                         search: request.search.clone(),
                         parent: request.parent,
                         cwd: request.cwd.clone(),
+                        with_turns: request.with_turns,
                     })
                 })
                 .transpose()?

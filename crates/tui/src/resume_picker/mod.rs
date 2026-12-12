@@ -323,23 +323,20 @@ impl ResumePicker {
         };
         self.loaded = true;
         self.next_cursor = page.next_cursor;
-        self.rows.extend(
-            page.sessions
-                .into_iter()
-                .filter(|session| session.latest_turn_phase.is_some())
-                .map(|session| Row {
-                    session_id: session.session_id,
-                    preview: session
-                        .title
-                        .map(|title| title.value)
-                        .unwrap_or_else(|| "(untitled)".to_string()),
-                    updated_at: i64::try_from(session.updated_at)
-                        .ok()
-                        .and_then(DateTime::from_timestamp_millis),
-                    cwd: session.cwd,
-                    branch: session.branch,
-                }),
-        );
+        self.rows.extend(page.sessions.into_iter().map(|session| {
+            Row {
+                session_id: session.session_id,
+                preview: session
+                    .title
+                    .map(|title| title.value)
+                    .unwrap_or_else(|| "(untitled)".to_string()),
+                updated_at: i64::try_from(session.updated_at)
+                    .ok()
+                    .and_then(DateTime::from_timestamp_millis),
+                cwd: session.cwd,
+                branch: session.branch,
+            }
+        }));
         self.ensure_selected_visible();
     }
 

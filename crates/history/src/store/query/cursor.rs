@@ -11,6 +11,8 @@ pub(in crate::store) struct SessionCursor {
     pub(in crate::store) search: Option<String>,
     pub(in crate::store) parent: hanafubuki_agent_kernel::AgentSessionParentFilter,
     pub(in crate::store) cwd: Option<String>,
+    #[serde(default)]
+    pub(in crate::store) with_turns: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

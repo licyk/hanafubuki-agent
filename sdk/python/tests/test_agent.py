@@ -80,6 +80,8 @@ class TheAgent(unittest.TestCase):
         self.assertGreater(session_id, 0)
         listed = self.agent.list_sessions()
         self.assertTrue(any(entry["sessionId"] == session_id for entry in listed))
+        started = self.agent.list_sessions(with_turns=True)
+        self.assertFalse(any(entry["sessionId"] == session_id for entry in started))
         again = self.agent.resume_session(session.id)
         self.assertEqual(again.id, session.id)
 
@@ -93,6 +95,8 @@ class TheAgent(unittest.TestCase):
         # terminal event — that is the contract `run` is built on.
         self.assertEqual(kinds[-1], "turn_completed")
         self.assertEqual(kinds[0], "turn_started")
+        started = self.agent.list_sessions(with_turns=True)
+        self.assertTrue(any(entry["sessionId"] == session.id for entry in started))
 
 
 @unittest.skipUnless(available(), "the hanafubuki-agent binary is not on this machine")

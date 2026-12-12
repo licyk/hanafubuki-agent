@@ -248,6 +248,7 @@ fn deleting_sqlite_rebuilds_the_projection_from_jsonl() {
     let rebuilt = FileAgentHistoryStore::open(paths, rebuilt_workers.clone()).unwrap();
     let sessions = rebuilt
         .list_sessions_page(AgentSessionListRequest {
+            with_turns: false,
             page_size: 10,
             cursor: None,
             lifecycle: AgentSessionLifecycle::Available,

@@ -58,6 +58,7 @@ impl GuestActions {
         let page = self
             .core(id)?
             .list_sessions_page(AgentSessionListRequest {
+                with_turns: false,
                 page_size: limit,
                 cursor: args
                     .get("cursor")

@@ -93,6 +93,8 @@ describe.skipIf(!available())("a session and a turn", () => {
     expect(session.id).toBeGreaterThan(0);
     const listed = await agent.listSessions();
     expect(listed.some((entry) => entry.sessionId === session.id)).toBe(true);
+    const started = await agent.listSessions({ withTurns: true });
+    expect(started.some((entry) => entry.sessionId === session.id)).toBe(false);
     const again = await agent.resumeSession(session.id);
     expect(again.id).toBe(session.id);
   });
@@ -108,6 +110,8 @@ describe.skipIf(!available())("a session and a turn", () => {
     // event — that is the contract `run` is built on.
     expect(events.at(-1)).toBe("turn_completed");
     expect(events[0]).toBe("turn_started");
+    const started = await agent.listSessions({ withTurns: true });
+    expect(started.some((entry) => entry.sessionId === session.id)).toBe(true);
   }, 120_000);
 });
 

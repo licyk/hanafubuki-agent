@@ -396,7 +396,10 @@ fn resumed_session(
     match resume {
         Some(TuiResume::Session(id)) => Ok(Some(bridge.display_session_id(id.value()))),
         Some(TuiResume::Last) => {
-            let mut request = AgentSessionListRequest::default();
+            let mut request = AgentSessionListRequest {
+                with_turns: true,
+                ..Default::default()
+            };
             loop {
                 let page = bridge.list_sessions(request.clone())?;
                 if let Some(session) = page.sessions.iter().find(|s| s.latest_turn_phase.is_some())

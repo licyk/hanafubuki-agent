@@ -132,11 +132,12 @@ export class Agent {
   }
 
   /** The sessions this Agent has, newest first. */
-  async listSessions(options: { pageSize?: number } = {}): Promise<
+  async listSessions(options: { pageSize?: number; withTurns?: boolean } = {}): Promise<
     Array<{ sessionId: number; title?: string | null; updatedAt: number }>
   > {
     const result = (await this.call("session/list", {
       pageSize: options.pageSize ?? 50,
+      withTurns: options.withTurns ?? false,
     })) as { sessions?: Array<{ sessionId: number; title?: string | null; updatedAt: number }> };
     return result.sessions ?? [];
   }

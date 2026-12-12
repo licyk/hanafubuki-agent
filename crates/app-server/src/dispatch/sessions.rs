@@ -81,6 +81,7 @@ impl AppServer {
         let page = self
             .agent
             .list_sessions_page(hanafubuki_agent::AgentSessionListRequest {
+                with_turns: params.with_turns,
                 page_size: params.page_size.unwrap_or(50),
                 cursor: params.cursor,
                 lifecycle,

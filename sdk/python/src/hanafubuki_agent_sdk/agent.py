@@ -126,9 +126,11 @@ class Agent:
             "argument": "none" if text is None else {"text": text}, "sessionId": session_id,
         })
 
-    def list_sessions(self, page_size: int = 50) -> List[Dict[str, Any]]:
-        """The sessions this Agent has, newest first."""
-        result = self.call("session/list", {"pageSize": page_size})
+    def list_sessions(
+        self, page_size: int = 50, *, with_turns: bool = False
+    ) -> List[Dict[str, Any]]:
+        """List sessions newest first, optionally excluding those with no turn."""
+        result = self.call("session/list", {"pageSize": page_size, "withTurns": with_turns})
         return list(result.get("sessions") or [])
 
     def call(self, method: str, params: Optional[Dict[str, Any]] = None) -> Any:

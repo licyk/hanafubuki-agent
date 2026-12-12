@@ -175,6 +175,9 @@ pub enum SessionListParent {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListParams {
+    /// Return only sessions that have started a turn.
+    #[serde(default)]
+    pub with_turns: bool,
     /// Include project and directory grouping information resolved by the server.
     #[serde(default)]
     pub include_projects: bool,

@@ -352,6 +352,9 @@ pub enum AgentHistorySortDirection {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentSessionListRequest {
+    /// Exclude sessions with no turn before applying the cursor and page size.
+    #[serde(default)]
+    pub with_turns: bool,
     pub page_size: usize,
     pub cursor: Option<String>,
     pub lifecycle: AgentSessionLifecycle,
@@ -379,6 +382,7 @@ pub enum AgentSessionParentFilter {
 impl Default for AgentSessionListRequest {
     fn default() -> Self {
         Self {
+            with_turns: false,
             page_size: 50,
             cursor: None,
             lifecycle: AgentSessionLifecycle::Available,

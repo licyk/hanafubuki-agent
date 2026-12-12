@@ -4,6 +4,7 @@ use super::*;
 /// first page.
 fn cwd_request(cwd: Option<&str>) -> AgentSessionListRequest {
     AgentSessionListRequest {
+        with_turns: false,
         page_size: 10,
         cursor: None,
         lifecycle: AgentSessionLifecycle::Available,
@@ -12,6 +13,75 @@ fn cwd_request(cwd: Option<&str>) -> AgentSessionListRequest {
         parent: Default::default(),
         cwd: cwd.map(str::to_string),
     }
+}
+
+#[test]
+fn only_sessions_with_turns_are_counted_before_paging_and_the_cursor_keeps_that_filter() {
+    let (_temporary, _paths, workers, store) = open_store();
+    let mut ids = Vec::new();
+    let mut request = AgentSessionListRequest {
+        page_size: 1,
+        with_turns: true,
+        ..Default::default()
+    };
+    for has_turn in [false, true, true, false] {
+        let id = store.allocate_session_id().unwrap();
+        if ids.len() == 1 {
+            let page = store.list_sessions_page(request.clone()).unwrap();
+            assert!(page.sessions.is_empty() && page.next_cursor.is_none());
+        }
+        ids.push(id);
+        let state = if has_turn {
+            terminal_runtime(id, 0, 1)
+        } else {
+            runtime(id, 0, 1)
+        };
+        store
+            .create_session(AgentConversationCommit {
+                runtime: state,
+                history_mutations: vec![],
+            })
+            .unwrap();
+        store.shutdown_session(id).unwrap();
+    }
+    let first = store.list_sessions_page(request.clone()).unwrap();
+    assert_eq!(first.sessions[0].session_id, ids[2]);
+    assert!(first.sessions[0].latest_turn_phase.is_some());
+    request.cursor = first.next_cursor;
+    assert!(request.cursor.is_some());
+    let next = store.list_sessions_page(request.clone()).unwrap();
+    assert_eq!(next.sessions[0].session_id, ids[1]);
+    assert!(next.next_cursor.is_none());
+    request.with_turns = false;
+    assert!(matches!(
+        store.list_sessions_page(request.clone()),
+        Err(hanafubuki_agent_kernel::AgentHistoryStoreError::InvalidCursor(_))
+    ));
+    request.cursor = None;
+    assert_eq!(
+        store.list_sessions_page(request.clone()).unwrap().sessions[0].session_id,
+        ids[3]
+    );
+
+    store
+        .connection()
+        .unwrap()
+        .execute(
+            "UPDATE agent_sessions SET summary_json = '{' WHERE session_id = ?",
+            [ids[2].value() as i64],
+        )
+        .unwrap();
+    request.with_turns = true;
+    let refused = store.list_sessions_page(request.clone()).unwrap();
+    assert!(refused.sessions.is_empty() && refused.next_cursor.is_some());
+    request.cursor = refused.next_cursor;
+    assert_eq!(
+        store.list_sessions_page(request).unwrap().sessions[0].session_id,
+        ids[1]
+    );
+    assert!(workers
+        .shutdown(Instant::now() + Duration::from_secs(2))
+        .is_empty());
 }
 
 /// The list narrows to the workspace's sessions, and widens again without
