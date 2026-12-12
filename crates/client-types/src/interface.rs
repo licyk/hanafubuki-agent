@@ -11,6 +11,8 @@ pub struct AgentInterfacePatch {
     pub hidden: Vec<(AgentSessionId, bool)>,
     pub seen: Vec<(AgentSessionId, Option<u128>)>,
     pub mention: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -18,7 +20,16 @@ pub struct AgentInterfacePatch {
 pub struct AgentInterfaceState {
     pub agents: AgentsMarks,
     pub mention_usage: Vec<String>,
+    #[serde(default)]
+    pub command_usage: Vec<String>,
     pub warning: Option<String>,
+}
+
+/// Keep independent frequency windows for confirmed mentions and commands,
+/// matching the terminal's existing recent mention history.
+pub fn record_selection(history: &mut Vec<String>, identity: String) {
+    history.push(identity);
+    history.drain(..history.len().saturating_sub(50));
 }
 
 /// What the command center keeps of the sessions.

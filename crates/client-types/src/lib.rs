@@ -23,7 +23,7 @@ pub use transcript::{
 mod hooks;
 pub use hooks::{AgentHook, AgentHookHandler, AgentHooks};
 mod interface;
-pub use interface::{AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
+pub use interface::{record_selection, AgentInterfacePatch, AgentInterfaceState, AgentsMarks};
 mod models;
 pub use models::{AgentListedModel, AgentProviderModelCatalogResult};
 mod plugins;

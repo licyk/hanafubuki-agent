@@ -418,3 +418,21 @@ fn display_state_waits_for_its_own_read_before_writing_any_changes() {
     assert_eq!(harness.app.tui_state.mention_usage, ["early"]);
     assert_eq!(harness.tui_state().unwrap()["mentionUsage"][0], "early");
 }
+
+#[test]
+fn confirmed_slash_commands_are_ranked_by_name_without_arguments() {
+    let mut h = Harness::owned(vec![]);
+    h.pump_until("the initial interface state", |h| h.app.tui_state.ready);
+    h.type_and_submit("/cwd extra-private-text");
+    h.pump_until_screen_shows("Usage: /pwd");
+    h.key(KeyCode::Esc);
+    h.type_and_submit("/never-a-command");
+    h.pump_until_screen_shows("Unrecognized command");
+    h.app.tui_state.save_now().unwrap();
+    let state = h.tui_state().unwrap();
+    assert_eq!(state["commandUsage"], serde_json::json!(["pwd"]));
+    assert!(!state.to_string().contains("extra-private-text"));
+    h.app.chat_widget.set_composer_text("/".into());
+    h.key(KeyCode::Tab);
+    assert_eq!(h.app.chat_widget.composer_text(), "/pwd ");
+}

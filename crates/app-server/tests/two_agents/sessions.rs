@@ -429,6 +429,7 @@ async fn interface_state_merges_marks_and_mentions_from_independent_connections(
     };
     let b = AgentInterfacePatch {
         hidden: vec![(two, true)],
+        command: Some("model".into()),
         seen: vec![(one, Some(123))],
         ..Default::default()
     };
@@ -445,6 +446,7 @@ async fn interface_state_merges_marks_and_mentions_from_independent_connections(
     assert!(state.agents.hidden.contains(&two));
     assert_eq!(state.agents.seen[&one], 123);
     assert_eq!(state.mention_usage, ["skill://one"]);
+    assert_eq!(state.command_usage, ["model"]);
     first.disconnect();
     second.disconnect();
     server.listening.stop();

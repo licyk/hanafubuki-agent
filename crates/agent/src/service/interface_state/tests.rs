@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::AgentSessionId;
 use serde_json::{json, Value};
 
-use super::{StateFile, MAX_SEEN, TUI_STATE_FILE};
+use super::{record_selection, StateFile, MAX_SEEN, TUI_STATE_FILE};
 fn file(dir: &Path) -> Value {
     serde_json::from_slice(&fs::read(dir.join(TUI_STATE_FILE)).unwrap()).unwrap()
 }
@@ -34,7 +34,7 @@ fn the_marks_are_written_and_read_back() {
     state.save_now().unwrap();
     assert_eq!(
         file(home.path()),
-        json!({ "mentionUsage": [], "agents": {
+        json!({ "mentionUsage": [], "commandUsage": [], "agents": {
             "pinned": [3],
             "hidden": [7],
             "seen": { "3": 1_700_000_000_000_u64 },
@@ -135,12 +135,15 @@ fn mention_frequency_history_retains_only_the_latest_fifty_confirmed_selections(
     let (mut state, warning) = StateFile::load(home.path());
     assert!(warning.is_none());
     for index in 0..60 {
-        state.record_mention(format!("skill://system:{index}"));
+        record_selection(&mut state.mention_usage, format!("skill://system:{index}"));
+        record_selection(&mut state.command_usage, format!("ext:{index}"));
     }
     state.save_now().unwrap();
     let (loaded, warning) = StateFile::load(home.path());
     assert!(warning.is_none());
     assert_eq!(loaded.mention_usage.len(), 50);
+    assert_eq!(loaded.command_usage.len(), 50);
+    assert_eq!(loaded.command_usage[0], "ext:10");
     assert_eq!(loaded.mention_usage.first().unwrap(), "skill://system:10");
     assert_eq!(loaded.mention_usage.last().unwrap(), "skill://system:59");
 }
@@ -150,11 +153,12 @@ fn invalid_usage_entries_are_quarantined_without_discarding_valid_entries() {
     let home = tempfile::tempdir().unwrap();
     fs::write(
         home.path().join(TUI_STATE_FILE),
-        r#"{"mentionUsage":["mcp://files",null,42,"skill://system:test"],"future":true}"#,
+        r#"{"mentionUsage":["mcp://files",null,42,"skill://system:test"],"commandUsage":[false,"model"],"future":true}"#,
     )
     .unwrap();
     let (mut state, _) = StateFile::load(home.path());
     assert_eq!(state.mention_usage, ["mcp://files", "skill://system:test"]);
+    assert_eq!(state.command_usage, ["model"]);
     state.save_now().unwrap();
     assert_eq!(recovered(home.path()).len(), 1);
     assert_eq!(file(home.path())["future"], true);

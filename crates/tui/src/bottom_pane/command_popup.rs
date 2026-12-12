@@ -12,7 +12,7 @@ use super::popup_consts::MAX_POPUP_ROWS;
 use super::scroll_state::ScrollState;
 use super::selection_popup_common::render_rows;
 use super::selection_popup_common::GenericDisplayRow;
-use crate::commands::{choices, Choice};
+use crate::commands::Choice;
 use crate::render::Insets;
 use crate::render::RectExt;
 use std::sync::Arc;
@@ -52,7 +52,7 @@ impl CommandPopup {
         Self {
             command_filter: String::new(),
             argument: None,
-            entries: choices(),
+            entries: crate::commands::directory::menu_choices(),
             state: ScrollState::new(),
             disabled,
         }

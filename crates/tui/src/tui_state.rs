@@ -3,7 +3,7 @@ use crate::agent_bridge::backend::AgentBackend;
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AppEvent, AppEventSender};
 pub(crate) use hanafubuki_agent_client_types::AgentsMarks;
-use hanafubuki_agent_client_types::{AgentInterfacePatch, AgentInterfaceState};
+use hanafubuki_agent_client_types::{record_selection, AgentInterfacePatch, AgentInterfaceState};
 use hanafubuki_agent_session_types::AgentSessionId;
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc};
@@ -17,6 +17,7 @@ pub(crate) struct TuiState {
     pub(crate) id: Uuid,
     pub(crate) ready: bool,
     pub(crate) mention_usage: Vec<String>,
+    command_usage: Vec<String>,
     sender: queue::UnboundedSender<(AgentInterfacePatch, Option<Completion>)>,
     events: AppEventSender,
 }
@@ -51,7 +52,8 @@ impl TuiState {
                 let changed = !(patch.pinned.is_empty()
                     && patch.hidden.is_empty()
                     && patch.seen.is_empty()
-                    && patch.mention.is_none());
+                    && patch.mention.is_none()
+                    && patch.command.is_none());
                 let result = if changed {
                     backend.patch_interface_state(patch).await
                 } else {
@@ -74,6 +76,7 @@ impl TuiState {
             agents: Default::default(),
             sent: Default::default(),
             mention_usage: Vec::new(),
+            command_usage: Vec::new(),
             sender,
             events,
         }
@@ -85,7 +88,12 @@ impl TuiState {
         self.agents = state.agents;
         self.agents.seen.extend(seen);
         let mentions = std::mem::replace(&mut self.mention_usage, state.mention_usage);
+        let commands = std::mem::replace(&mut self.command_usage, state.command_usage);
         self.ready = true;
+        for name in commands {
+            self.record_command(name);
+        }
+        crate::commands::directory::set_usage(&self.command_usage);
         for identity in mentions {
             self.record_mention(identity);
         }
@@ -93,26 +101,41 @@ impl TuiState {
     }
 
     pub(crate) fn record_mention(&mut self, identity: String) {
-        self.mention_usage.push(identity.clone());
-        self.mention_usage
-            .drain(..self.mention_usage.len().saturating_sub(50));
-        self.queue(Some(identity), None)
+        record_selection(&mut self.mention_usage, identity.clone());
+        self.queue(Some(identity), None, None)
     }
+
+    pub(crate) fn record_command(&mut self, name: String) {
+        record_selection(&mut self.command_usage, name.clone());
+        crate::commands::directory::set_usage(&self.command_usage);
+        self.queue(None, Some(name), None);
+    }
+
     pub(crate) fn save(&mut self) {
-        self.queue(None, None)
+        self.queue(None, None, None)
     }
     pub(crate) fn save_now(&mut self) -> Result<(), String> {
         if !self.ready {
             return Ok(());
         }
         let (done, result) = mpsc::sync_channel(1);
-        self.queue(None, Some(done));
+        self.queue(None, None, Some(done));
         result
             .recv()
             .map_err(|_| "interface state connection closed".to_string())?
     }
-    fn queue(&mut self, mention: Option<String>, done: Option<Completion>) {
-        if !self.ready || (done.is_none() && mention.is_none() && self.sent == self.agents) {
+    fn queue(
+        &mut self,
+        mention: Option<String>,
+        command: Option<String>,
+        done: Option<Completion>,
+    ) {
+        if !self.ready
+            || (done.is_none()
+                && mention.is_none()
+                && command.is_none()
+                && self.sent == self.agents)
+        {
             return;
         }
         let old = &self.sent;
@@ -131,6 +154,7 @@ impl TuiState {
             hidden: changed_set(&old.hidden, &now.hidden),
             seen,
             mention,
+            command,
         };
         if self.sender.send((patch, done)).is_ok() {
             self.sent = now.clone()

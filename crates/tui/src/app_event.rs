@@ -86,6 +86,7 @@ pub(crate) enum AppEvent {
     /// The `@` token being typed changed; an empty query ends the search.
     StartFileSearch(String),
     RecordMention(String),
+    RecordCommand(String),
     /// The best files for `query` so far.
     FileSearchResult {
         key: u64,

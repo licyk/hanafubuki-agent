@@ -376,6 +376,7 @@ impl App {
         }
         self.tui_state = self.bridge.interface_state();
         self.chat_widget.apply_mention_usage(&[]);
+        crate::commands::directory::set_usage(&[]);
         self.chat_widget
             .set_windows_setup(self.bridge.windows_setup());
         self.chat_widget.reset_mention_search();

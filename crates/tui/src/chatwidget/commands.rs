@@ -97,26 +97,35 @@ impl ChatWidget {
             self.add_error_message(format!("'/{}' is no longer available here.", choice.name));
             return;
         }
+        let name = choice.name.clone();
         if matches!(choice.target, commands::directory::Target::Builtin) {
             if let Some(spec) = commands::find(&choice.name) {
+                if self.refuses_during_task(spec, &args.text) {
+                    return;
+                }
                 match spec.name {
                     "plan" if !args.text.is_empty() => self.enter_plan(args),
                     "side" => self
                         .app_event_tx
                         .send(AppEvent::Workspace(commands::side_event(args))),
-                    _ => self.dispatch_command(spec, args.text),
+                    _ => self.dispatch_available(spec, args.text),
                 }
             }
         } else {
             self.app_event_tx
                 .send(AppEvent::UiCommand(choice, args.text));
         }
+        self.app_event_tx.send(AppEvent::RecordCommand(name));
     }
 
     pub(crate) fn dispatch_command(&mut self, command: &'static CommandSpec, args: String) {
         if self.refuses_during_task(command, &args) {
             return;
         }
+        self.dispatch_available(command, args);
+    }
+
+    fn dispatch_available(&mut self, command: &'static CommandSpec, args: String) {
         if command.needs_session && !self.bottom_pane.command_disabled(command.name) {
             self.app_event_tx.send(AppEvent::Op(Op::EnsureSession));
         }

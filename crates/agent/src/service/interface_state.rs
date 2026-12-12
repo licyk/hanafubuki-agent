@@ -13,6 +13,7 @@ const MAX_STATE_BYTES: u64 = 1024 * 1024;
 /// The most sessions whose last showing is kept; the oldest go first.
 const MAX_SEEN: usize = 2000;
 
+use hanafubuki_agent_client_types::record_selection;
 pub use hanafubuki_agent_client_types::AgentsMarks;
 
 struct StateFile {
@@ -21,6 +22,7 @@ struct StateFile {
     document: Map<String, Value>,
     pub(crate) agents: AgentsMarks,
     pub(crate) mention_usage: Vec<String>,
+    command_usage: Vec<String>,
     /// An entry was not understood: the file is moved aside first.
     lossy: bool,
     /// Why the file, which exists, was not read; it is then never written.
@@ -36,6 +38,7 @@ impl StateFile {
             document: Map::new(),
             agents: AgentsMarks::default(),
             mention_usage: Vec::new(),
+            command_usage: Vec::new(),
             lossy: false,
             unreadable: None,
         };
@@ -43,11 +46,6 @@ impl StateFile {
         (state, warning)
     }
 
-    pub(crate) fn record_mention(&mut self, identity: String) {
-        self.mention_usage.push(identity);
-        self.mention_usage
-            .drain(..self.mention_usage.len().saturating_sub(50));
-    }
     fn save_now(&mut self) -> Result<(), String> {
         let bytes = self.prepare()?;
         write_atomic(&self.path, &bytes, FileAccess::Private)
@@ -79,6 +77,8 @@ impl StateFile {
             .insert("agents".to_string(), Value::Object(agents));
         self.document
             .insert("mentionUsage".into(), json!(self.mention_usage));
+        self.document
+            .insert("commandUsage".into(), json!(self.command_usage));
         serde_json::to_vec_pretty(&self.document)
             .map_err(|error| format!("{TUI_STATE_FILE} was not encoded: {error}"))
     }
@@ -110,22 +110,23 @@ impl StateFile {
             return self.set_aside("it is not a JSON object");
         };
         let (agents, mut lossy) = decode(document.get("agents"));
-        if let Some(value) = document.get("mentionUsage") {
-            if let Some(items) = value.as_array() {
-                self.mention_usage = items
-                    .iter()
-                    .filter_map(|value| match value.as_str() {
-                        Some(s) => Some(s.to_owned()),
-                        None => {
-                            lossy = true;
-                            None
-                        }
-                    })
-                    .collect();
-                self.mention_usage
-                    .drain(..self.mention_usage.len().saturating_sub(50));
-            } else {
+        for (key, history) in [
+            ("mentionUsage", &mut self.mention_usage),
+            ("commandUsage", &mut self.command_usage),
+        ] {
+            let Some(value) = document.get(key) else {
+                continue;
+            };
+            let Some(items) = value.as_array() else {
                 lossy = true;
+                continue;
+            };
+            for item in items {
+                if let Some(id) = item.as_str() {
+                    record_selection(history, id.to_owned());
+                } else {
+                    lossy = true;
+                }
             }
         }
         self.document = document;
@@ -254,6 +255,7 @@ impl super::AgentApplicationService {
         AgentInterfaceState {
             agents: state.agents,
             mention_usage: state.mention_usage,
+            command_usage: state.command_usage,
             warning,
         }
     }
@@ -282,7 +284,10 @@ impl super::AgentApplicationService {
             }
         }
         if let Some(identity) = patch.mention {
-            state.record_mention(identity);
+            record_selection(&mut state.mention_usage, identity);
+        }
+        if let Some(name) = patch.command {
+            record_selection(&mut state.command_usage, name);
         }
         state.save_now()
     }

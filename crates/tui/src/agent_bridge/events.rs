@@ -11,7 +11,7 @@ use hanafubuki_agent_session_types::{
     AgentTurnAccepted, AgentTurnTerminalReason,
 };
 
-use super::{AgentBridge, TurnUpdate};
+use super::{AgentBridge, ReviewEnd, TurnUpdate};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TurnEnd {
@@ -27,6 +27,28 @@ pub(crate) enum TurnEnd {
 use crate::app_event::{AppEvent, AppEventSender};
 
 impl AgentBridge {
+    /// When the Agent stopped (a kernel fault) during a turn or a review,
+    /// their events and replies stop with it: they are told they failed.
+    pub(crate) fn status_changed(&mut self) -> Option<TurnUpdate> {
+        if !(self.turn_running || self.review_running()) {
+            return None;
+        }
+        let message = self.backend.stopped_reason()?;
+        if self.review_running() {
+            return self.review_ended(ReviewEnd::Failed(message));
+        }
+        Some(self.ended(TurnEnd::Failed(message)))
+    }
+
+    fn ended(&mut self, end: TurnEnd) -> TurnUpdate {
+        self.admitting = None;
+        self.turn = None;
+        self.turn_running = false;
+        self.send_session_status();
+        self.reshow_child_requests();
+        TurnUpdate::Ended(end)
+    }
+
     /// Where a call's events go. A subagent this bridge follows has every
     /// event of its own from its journal, so a call's copies, which would
     /// show (and end) its turn twice, are dropped.

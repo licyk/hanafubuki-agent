@@ -78,6 +78,7 @@ struct Directory {
     by_name: std::collections::BTreeMap<String, Arc<Choice>>,
     conflicts: Vec<String>,
     commands: Arc<Vec<Arc<Choice>>>,
+    usage: std::collections::HashMap<String, usize>,
     sidebar: Arc<Vec<Arc<Choice>>>,
     components: Arc<Vec<Arc<Choice>>>,
     status: std::collections::BTreeMap<
@@ -104,6 +105,7 @@ impl Directory {
             by_name: Default::default(),
             conflicts: Vec::new(),
             commands: Arc::default(),
+            usage: Default::default(),
             sidebar: Arc::default(),
             components: Arc::default(),
             status: Default::default(),
@@ -393,6 +395,32 @@ pub(crate) fn status_field(
 pub(crate) fn status_pages() -> Vec<hanafubuki_agent_app_server_protocol::extensions::ReportPage> {
     DIRECTORY.with_borrow(|d| d.status_pages.clone())
 }
+pub(crate) fn set_usage(recent: &[String]) {
+    DIRECTORY.with_borrow_mut(|d| {
+        d.usage.clear();
+        for name in recent {
+            *d.usage.entry(name.clone()).or_default() += 1;
+        }
+    });
+}
+
+pub(crate) fn menu_choices() -> Arc<Vec<Arc<Choice>>> {
+    DIRECTORY.with_borrow(|d| {
+        let mut commands = d.commands.clone();
+        if !d.usage.is_empty() {
+            Arc::make_mut(&mut commands).sort_by_cached_key(|command| {
+                std::cmp::Reverse(
+                    command
+                        .names()
+                        .filter_map(|name| d.usage.get(name))
+                        .sum::<usize>(),
+                )
+            });
+        }
+        commands
+    })
+}
+
 pub(crate) fn choices() -> Arc<Vec<Arc<Choice>>> {
     DIRECTORY.with_borrow(|d| d.commands.clone())
 }

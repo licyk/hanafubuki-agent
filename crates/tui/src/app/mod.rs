@@ -312,7 +312,12 @@ impl App {
                     self.show_update(update);
                 }
             }
-            AppEvent::RecordMention(identity) => self.tui_state.record_mention(identity),
+            AppEvent::RecordCommand(name) => self.tui_state.record_command(name),
+            AppEvent::RecordMention(identity) => {
+                self.tui_state.record_mention(identity);
+                self.chat_widget
+                    .apply_mention_usage(&self.tui_state.mention_usage);
+            }
             AppEvent::Op(op) => {
                 if matches!(
                     &op,
@@ -326,18 +331,7 @@ impl App {
                 }
             }
             AppEvent::QueuedAction(command, event) => {
-                let old_bridge = self.bridge.app_event_tx.queued.replace(command.clone());
-                let old_chat = self
-                    .chat_widget
-                    .app_event_tx
-                    .queued
-                    .replace(command.clone());
-                let old_app = self.app_event_tx.queued.replace(command);
-                let result = self.handle_here(tui, *event);
-                self.app_event_tx.queued = old_app;
-                self.chat_widget.app_event_tx.queued = old_chat;
-                self.bridge.app_event_tx.queued = old_bridge;
-                return result;
+                return self.handle_queued(tui, command, *event)
             }
             AppEvent::CommandSettled(id) => {
                 self.chat_widget.command_settled(id);
@@ -429,6 +423,26 @@ impl App {
         }
         self.sync_trajectory(tui);
         true
+    }
+
+    fn handle_queued<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        command: Arc<crate::app_event::QueuedCommand>,
+        event: AppEvent,
+    ) -> bool {
+        let old_bridge = self.bridge.app_event_tx.queued.replace(command.clone());
+        let old_chat = self
+            .chat_widget
+            .app_event_tx
+            .queued
+            .replace(command.clone());
+        let old_app = self.app_event_tx.queued.replace(command);
+        let result = self.handle_here(tui, event);
+        self.app_event_tx.queued = old_app;
+        self.chat_widget.app_event_tx.queued = old_chat;
+        self.bridge.app_event_tx.queued = old_bridge;
+        result
     }
 
     fn resume_queued_input(&mut self) {

@@ -70,10 +70,6 @@ impl ChatWidget {
     }
 
     pub(super) fn enter_plan(&mut self, message: UserMessage) {
-        if self.refuses_during_task(&crate::commands::PLAN, "") {
-            self.restore_plan_draft(message);
-            return;
-        }
         if !self.session_open && (self.setup_needed.provider || self.setup_needed.model) {
             self.restore_plan_draft(message);
             self.open_setup();
