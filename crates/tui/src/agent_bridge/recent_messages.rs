@@ -8,7 +8,7 @@ use hanafubuki_agent_session_types::RECENT_USER_MESSAGES_MAX;
 use super::AgentBridge;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::user_message::UserMessage;
-use hanafubuki_agent::AgentRecentInput;
+use hanafubuki_agent_session_types::AgentRecentInput;
 
 impl AgentBridge {
     pub(crate) fn read_recent_messages(&self) {

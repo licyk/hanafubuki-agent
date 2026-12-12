@@ -317,7 +317,7 @@ impl AgentBackend for Remote {
         &self,
         maximum: usize,
         after: Option<u128>,
-    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentRecentInput>> {
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_session_types::AgentRecentInput>> {
         Box::pin(async move {
             let messages = self.service.recent_messages(maximum, after).await?;
             Ok(crate::agent_bridge::recent_messages::decode_recent(

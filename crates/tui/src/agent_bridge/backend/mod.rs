@@ -333,7 +333,7 @@ pub trait AgentBackend:
         &self,
         maximum: usize,
         after: Option<u128>,
-    ) -> BackendFuture<'_, Vec<hanafubuki_agent::AgentRecentInput>>;
+    ) -> BackendFuture<'_, Vec<hanafubuki_agent_session_types::AgentRecentInput>>;
 
     /// The roots the driven Agent's workspace has.
     fn workspace_roots(
