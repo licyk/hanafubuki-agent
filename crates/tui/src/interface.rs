@@ -55,6 +55,7 @@ impl TuiClient {
         events: &TuiEvents,
         io: &hanafubuki_agent_runtime::ContainedRuntime,
     ) -> Result<Arc<dyn crate::TuiBackend>, String> {
+        hanafubuki_agent_foundation::startup_timings::mark("connect");
         let service = self.service();
         io.block_on(async move { service.connect().await })
             .map_err(|e| e.to_string())??;
@@ -67,6 +68,7 @@ impl TuiClient {
         runtime: &tokio::runtime::Handle,
     ) -> Result<Arc<dyn crate::TuiBackend>, String> {
         self.remote.start_events(events.sender(), runtime)?;
+        hanafubuki_agent_foundation::startup_timings::mark("subscribed");
         Ok(self.remote)
     }
 }
@@ -283,6 +285,7 @@ fn run_terminal(
     } else {
         options.directory
     };
+    hanafubuki_agent_foundation::startup_timings::mark("preferences");
     let preferences = bridge.tui_preferences();
     crate::markdown_render::preferences::set(preferences.rendering);
     crate::markdown_render::preferences::set_web_link_display(
@@ -300,6 +303,7 @@ fn run_terminal(
     } else {
         HistoryRenderMode::Rich
     };
+    hanafubuki_agent_foundation::startup_timings::mark("terminal");
     let terminal = tui::init().map_err(|error| format!("the terminal: {error}"))?;
     let restore = RestoreOnDrop;
     // Asked while raw mode is on and before the input thread reads the
@@ -320,6 +324,7 @@ fn run_terminal(
         model_override,
         appearance,
     });
+    hanafubuki_agent_foundation::startup_timings::mark("interface_state");
     let (tui_state, state_warning) = bridge.interface_state();
     warnings.extend(state_warning);
     let mut app = App::new(
@@ -352,6 +357,8 @@ fn run_terminal(
         InputReader::start(events.sender.clone())
             .map_err(|error| format!("the terminal's input: {error}"))?,
     );
+    hanafubuki_agent_foundation::startup_timings::mark("editor_ready");
+    hanafubuki_agent_foundation::startup_timings::mark("submit_ready");
     if let Some(prompt) = options.prompt {
         app.chat_widget
             .submit_user_message(UserMessage::from_text(prompt));

@@ -193,6 +193,7 @@ async fn socket(
     eprintln!("app-server listening on {}", listening.path.display());
     let bound = listening.path.clone();
     let settings = idle_settings(&idle_agent).await?;
+    hanafubuki_agent::startup_timings::mark("listening");
     let idle_connections = listening.standing.clone();
     // A `shutdown` over the socket asks the process to end, but a turn that is
     // running is work somebody asked for: it finishes before the daemon does.

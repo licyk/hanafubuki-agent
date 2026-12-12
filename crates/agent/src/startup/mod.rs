@@ -321,6 +321,7 @@ async fn start_stages(
     let constructing = runtime.clone();
     let construct = launcher.launch.construct.clone();
     let inputs = claim.inputs;
+    hanafubuki_agent_foundation::startup_timings::mark("construct");
     let service = flatten(
         runtime
             .run_blocking(move || construct(&constructing, inputs))
@@ -358,11 +359,13 @@ async fn start_built(
     cancellation: &CancellationToken,
 ) -> Result<AgentHandle, (AgentStartStage, String)> {
     cancelled_before(cancellation, AgentStartStage::Recover)?;
+    hanafubuki_agent_foundation::startup_timings::mark("recover");
     let recovering = service.clone();
     let report = flatten(runtime.run_blocking(move || recovering.recover()).await)
         .map_err(|reason| (AgentStartStage::Recover, reason))?;
     slot.set_quarantined(report.quarantined);
     cancelled_before(cancellation, AgentStartStage::Start)?;
+    hanafubuki_agent_foundation::startup_timings::mark("plugins");
     let starting = service.clone();
     let plugins = runtime
         .handle()
@@ -373,6 +376,7 @@ async fn start_built(
         () = cancelled(cancellation) => return Err(abandoned(AgentStartStage::Start)),
     }
     cancelled_before(cancellation, AgentStartStage::Start)?;
+    hanafubuki_agent_foundation::startup_timings::mark("plugins_ready");
     service.spawn_mcp_start();
     slot.run(service, generation)
         .map_err(|reason| (AgentStartStage::Start, reason))

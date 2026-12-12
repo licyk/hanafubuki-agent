@@ -1,0 +1,67 @@
+use super::*;
+
+#[test]
+fn cold_start_reaches_the_model_once_and_diagnostics_contain_only_timings() {
+    let installed = Installed::new();
+    let timings = installed.root.path().join("startup.txt");
+    std::fs::File::create(&timings).unwrap();
+    let mut term = installed.launch(
+        Path::new(BINARY),
+        &["The private launch prompt"],
+        &[(
+            "HANAFUBUKI_AGENT_STARTUP_TIMINGS",
+            timings.to_str().unwrap(),
+        )],
+    );
+    term.wait_for("Done.");
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0, "{}", term.contents());
+    assert_eq!(installed.model.requests().len(), 1);
+
+    let text = std::fs::read_to_string(&timings).unwrap();
+    let stages = text
+        .lines()
+        .map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next().unwrap().parse::<u32>().unwrap();
+            let micros = fields.next().unwrap().parse::<u64>().unwrap();
+            let stage = fields.next().unwrap();
+            assert!(fields.next().is_none(), "{line}");
+            (pid, micros, stage)
+        })
+        .collect::<Vec<_>>();
+    let ordered = |names: &[&str]| {
+        let mut stream = stages.iter();
+        let mut pid = None;
+        let mut previous = 0;
+        for name in names {
+            let &(process, micros, _) = stream
+                .find(|(_, _, stage)| stage == name)
+                .unwrap_or_else(|| panic!("missing {name} in {text}"));
+            assert_eq!(*pid.get_or_insert(process), process);
+            assert!(micros >= previous, "{text}");
+            previous = micros;
+        }
+        pid.unwrap()
+    };
+    let cli = ordered(&[
+        "configuration",
+        "update",
+        "spawn",
+        "instance",
+        "subscribed",
+        "submit_ready",
+        "admission",
+    ]);
+    let daemon = ordered(&[
+        "construct",
+        "history_open",
+        "history_ready",
+        "recover",
+        "plugins_ready",
+        "listening",
+    ]);
+    assert_ne!(cli, daemon);
+    assert!(!text.contains("private") && !text.contains("fixture-model"));
+    assert!(!term.written().contains("history_open"));
+}

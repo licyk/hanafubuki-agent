@@ -37,7 +37,9 @@ fn main() -> ExitCode {
     // First, before any thread: a sandboxed command re-executes this
     // binary as the sandbox helper, which never returns from here.
     hanafubuki_agent::sandbox::helper_dispatch();
+    hanafubuki_agent::startup_timings::begin();
     let cli = Cli::parse();
+    hanafubuki_agent::startup_timings::mark("arguments");
     let global = &cli.global;
     if global.connect.is_some() && !matches!(&cli.command, None | Some(Command::Resume { .. })) {
         return crate::exit::Failure::usage(

@@ -244,6 +244,7 @@ impl<K: HostProfile> ModuleHost<K> {
                 let settle = fiber.settled();
                 let _ = self.bounded(index, fiber, settle).await;
             }
+            hanafubuki_agent_foundation::startup_timings::mark("plugin_row");
         }
         for status in self.status() {
             match (status.state, status.error) {

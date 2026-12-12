@@ -90,6 +90,7 @@ pub(crate) fn run(
         Some("configured") => Some(profile.url.clone()),
         other => other.map(str::to_owned),
     };
+    hanafubuki_agent::startup_timings::mark("configuration");
     let update_notice = if let Some(local) = installation.as_ref().filter(|_| endpoint.is_none()) {
         match update_check::at_launch(
             local.clone(),
@@ -104,6 +105,7 @@ pub(crate) fn run(
     } else {
         None
     };
+    hanafubuki_agent::startup_timings::mark("update");
     let launch_args = global.clone();
     let launch_path = executable.clone();
     let local: hanafubuki_agent_tui::TuiLocalDaemon = Arc::new(move || {

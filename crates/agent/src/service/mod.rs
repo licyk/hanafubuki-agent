@@ -395,8 +395,10 @@ impl AgentApplicationService {
             }));
         // A step below that fails stops what the steps before it started.
         let unbuilt = StopWorkersUnlessBuilt::new([memory_workers.clone(), workers.clone()]);
+        hanafubuki_agent_foundation::startup_timings::mark("network");
         let network = crate::network::AppliedNetwork::new(host.network, executor.clone())?;
         let proxy = network.http_proxy()?;
+        hanafubuki_agent_foundation::startup_timings::mark("network_ready");
         let mcp_application = AgentMcpApplication::open(
             &proxy,
             &executor,

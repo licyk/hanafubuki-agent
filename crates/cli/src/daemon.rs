@@ -102,10 +102,12 @@ pub(crate) fn local_target(
         .build()
         .map_err(|e| e.to_string())?;
     let peer = runtime.block_on(async {
+        hanafubuki_agent::startup_timings::mark("launch_lock_wait");
         let _lock = match mode {
             Launch::Restart { pid, force } => instance.stop_for_launch(Some(pid), force).await?,
             _ => instance.launch_lock().await?,
         };
+        hanafubuki_agent::startup_timings::mark("launch_locked");
         instance.start(global, mode, executable).await
     })?;
     Ok((
@@ -288,6 +290,7 @@ impl Instance {
             .stderr(log);
         detach(&mut command);
         let mut history = crate::agent::HistoryProgress::start();
+        hanafubuki_agent::startup_timings::mark("spawn");
         let mut child = command
             .spawn()
             .map_err(|e| format!("could not start daemon: {e}"))?;
@@ -430,6 +433,7 @@ impl Instance {
                 self.path.display()
             ));
         }
+        hanafubuki_agent::startup_timings::mark("instance");
         Ok(Some((
             stream,
             DaemonIdentity {

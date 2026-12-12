@@ -38,7 +38,9 @@ struct Args {
 }
 
 fn main() -> ExitCode {
+    hanafubuki_agent_foundation::startup_timings::begin();
     let args = Args::parse();
+    hanafubuki_agent_foundation::startup_timings::mark("arguments");
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         eprintln!("the terminal interface needs a terminal");
         return ExitCode::from(2);

@@ -556,6 +556,7 @@ impl AgentBridge {
                         side,
                     )
                     .await?;
+                hanafubuki_agent_foundation::startup_timings::mark("history_page");
                 Ok((runtime, page, has_model))
             })?
         };

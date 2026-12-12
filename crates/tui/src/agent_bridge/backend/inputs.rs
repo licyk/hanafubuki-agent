@@ -184,6 +184,7 @@ impl Remote {
         let receipt = self
             .submit_input(session, id.clone(), message, shell, false)
             .await?;
+        hanafubuki_agent_foundation::startup_timings::mark("admission");
         let result = match receipt.state {
             hanafubuki_agent_client_types::AgentInputState::Started { mut turn } => {
                 turn.session_id = session;

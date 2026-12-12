@@ -14,6 +14,7 @@
 #![cfg(all(unix, debug_assertions, feature = "tui"))]
 
 mod maintenance;
+mod startup;
 
 use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;

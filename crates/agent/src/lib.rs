@@ -96,6 +96,7 @@ pub use hanafubuki_agent_foundation::persistence::quarantine_file;
 pub use hanafubuki_agent_foundation::secrets::{
     SecretFuture, SecretKey, SecretStore, SecretStoreError,
 };
+pub use hanafubuki_agent_foundation::startup_timings;
 /// Terminal output as the plain text it displayed, and with the styles its
 /// SGR sequences gave it, for an interface that shows `ExecutionProgress`'s
 /// output as it streams.

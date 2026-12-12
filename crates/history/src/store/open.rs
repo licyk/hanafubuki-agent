@@ -38,6 +38,7 @@ impl FileAgentHistoryStore {
         refusals: Arc<dyn AgentHistoryRefusalSink>,
         rebuild: bool,
     ) -> Result<Self, AgentHistoryStoreError> {
+        hanafubuki_agent_foundation::startup_timings::mark("history_open");
         let _startup = FileLock::exclusive(&paths.root.join(".startup.lock")).map_err(io_error)?;
         let lifetime_path = paths.root.join(".store.lock");
         let exclusive = FileLock::try_exclusive(&lifetime_path).map_err(io_error)?;
@@ -81,13 +82,17 @@ impl FileAgentHistoryStore {
             store.recover_delete_obligations()?;
         }
         let initialize = || -> Result<(), AgentHistoryStoreError> {
+            hanafubuki_agent_foundation::startup_timings::mark("history_database");
             store.initialize_database()?;
             if database_existed {
                 store.catch_up_pending_repairs()?;
             }
             if alone {
+                hanafubuki_agent_foundation::startup_timings::mark("history_discovery");
                 store.catch_up_discovered_sessions()?;
+                hanafubuki_agent_foundation::startup_timings::mark("history_locations");
                 store.reconcile_session_locations()?;
+                hanafubuki_agent_foundation::startup_timings::mark("history_items");
                 store.validate_committed_attachments()?;
             }
             Ok(())
@@ -106,6 +111,7 @@ impl FileAgentHistoryStore {
             store.inner.projection_lag.lock().clear();
             initialize()?;
         }
+        hanafubuki_agent_foundation::startup_timings::mark("history_sweep");
         store.record_quarantined_references();
         if alone {
             store.cleanup_all_unreferenced_attachments()?;
@@ -113,6 +119,7 @@ impl FileAgentHistoryStore {
             *store.inner.lifetime.lock() =
                 Some(FileLock::shared(&lifetime_path).map_err(io_error)?);
         }
+        hanafubuki_agent_foundation::startup_timings::mark("history_ready");
         Ok(store)
     }
 }
