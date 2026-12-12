@@ -35,6 +35,7 @@
 //! instead of reaching the model as text; anything waiting together is
 //! written back one per line, which is also how they are sent back.
 
+use hanafubuki_agent_session_types::AgentTurnAccepted;
 use std::collections::VecDeque;
 
 use crate::agent_bridge::SteerOutcome;
@@ -63,6 +64,14 @@ pub(super) struct InputQueue {
     /// waits for its answer.
     ended: Option<Ending>,
     next_id: u64,
+    interrupt: Option<Interrupt>,
+    steer_hint_drawn: bool,
+    just_consumed: bool,
+}
+
+struct Interrupt {
+    target: AgentTurnAccepted,
+    sent: bool,
 }
 
 struct Steer {
@@ -145,7 +154,12 @@ impl InputQueue {
     /// A message queued with Tab.
     pub(super) fn queue(&mut self, queue: impl Into<UserMessage>, running: bool) -> Submission {
         let queue = queue.into();
-        if running || self.review || self.pending_start || self.ended.is_some() {
+        if running
+            || self.review
+            || self.pending_start
+            || self.ended.is_some()
+            || !self.queued.is_empty()
+        {
             self.queued.push_back(queue);
             return Submission::Waits;
         }
@@ -157,6 +171,7 @@ impl InputQueue {
     /// and the turn still runs.
     pub(super) fn next_steer(&mut self) -> Option<(u64, UserMessage)> {
         if self.ended.is_some()
+            || self.interrupt.is_some()
             || self.send_steers_after_interrupt
             || self
                 .steers
@@ -178,12 +193,15 @@ impl InputQueue {
     pub(super) fn steered(&mut self, id: u64, outcome: SteerOutcome) -> Option<UserMessage> {
         let index = self.steers.iter().position(|steer| steer.id == id)?;
         match outcome {
+            SteerOutcome::Unknown => Some(self.steers.remove(index).message),
             SteerOutcome::Accepted(sequence)
                 if self
                     .consumed_through
                     .is_some_and(|through| sequence <= through) =>
             {
-                Some(self.steers.remove(index).message)
+                let message = self.steers.remove(index).message;
+                self.note_consumption();
+                Some(message)
             }
             SteerOutcome::Accepted(sequence) => {
                 self.steers[index].state = SteerState::Accepted(sequence);
@@ -214,11 +232,17 @@ impl InputQueue {
             .into_iter()
             .partition(|steer| matches!(steer.state, SteerState::Accepted(s) if s <= through));
         self.steers = waiting;
+        if !read.is_empty() {
+            self.note_consumption();
+        }
         read.into_iter().map(|steer| steer.message).collect()
     }
 
     pub(super) fn turn_started(&mut self) {
         self.pending_start = false;
+        self.ended = None;
+        self.steer_hint_drawn = false;
+        self.just_consumed = false;
         self.consumed_through = None;
     }
 
@@ -232,7 +256,13 @@ impl InputQueue {
     }
 
     pub(super) fn queues_on_server(&self, running: bool, queue: bool) -> bool {
-        self.review || (running && queue)
+        running
+            && queue
+            && !self.review
+            && self.queued.is_empty()
+            && self.ended.is_none()
+            && self.interrupt.is_none()
+            && !self.send_steers_after_interrupt
     }
 
     pub(super) fn review_started(&mut self) {
@@ -247,11 +277,84 @@ impl InputQueue {
     /// Esc while a turn runs: with steers waiting, the interrupt sends
     /// them at once.
     pub(super) fn esc(&mut self) -> EscAction {
-        if self.review && !self.held.is_empty() {
+        if self.review && (!self.held.is_empty() || !self.queued.is_empty()) {
             return EscAction::WarnReview;
         }
         self.send_steers_after_interrupt = !self.steers.is_empty();
         EscAction::Interrupt
+    }
+
+    pub(super) fn ending(&self) -> Option<Ending> {
+        self.ended
+    }
+
+    pub(super) fn prepend(&mut self, messages: Vec<UserMessage>) {
+        for message in messages.into_iter().rev() {
+            self.queued.push_front(message);
+        }
+    }
+
+    pub(super) fn pop_for_server(&mut self) -> Option<UserMessage> {
+        let next = self.queued.front()?;
+        match next.kind {
+            crate::user_message::InputKind::Command => None,
+            crate::user_message::InputKind::Shell if next.command_body().trim().is_empty() => None,
+            _ => self.queued.pop_front(),
+        }
+    }
+
+    pub(super) fn request_interrupt(&mut self, target: AgentTurnAccepted) {
+        self.interrupt.get_or_insert(Interrupt {
+            target,
+            sent: false,
+        });
+    }
+
+    pub(super) fn interrupting(&self) -> bool {
+        self.interrupt.is_some()
+    }
+
+    pub(super) fn pending_interrupt(&mut self) -> Option<AgentTurnAccepted> {
+        let interrupt = self.interrupt.as_mut().filter(|i| !i.sent)?;
+        interrupt.sent = true;
+        Some(interrupt.target)
+    }
+
+    pub(super) fn finish_interrupt(&mut self, target: AgentTurnAccepted, accepted: bool) -> bool {
+        if !self.interrupt.as_ref().is_some_and(|i| i.target == target) {
+            return false;
+        }
+        self.interrupt = None;
+        if !accepted {
+            self.send_steers_after_interrupt = false;
+        }
+        true
+    }
+
+    pub(super) fn reset(&mut self) {
+        // Late receipts must not refer to a new conversation's first steer.
+        *self = Self {
+            next_id: self.next_id,
+            ..Default::default()
+        };
+    }
+
+    pub(super) fn disconnected(&mut self) {
+        self.interrupt = None;
+        self.send_steers_after_interrupt = false;
+    }
+
+    pub(super) fn finish_steer_hint_draw(&mut self, visible: bool) {
+        self.steer_hint_drawn = visible && !self.steers.is_empty();
+        self.just_consumed = false;
+    }
+
+    fn note_consumption(&mut self) {
+        self.just_consumed = self.steer_hint_drawn && self.steers.is_empty();
+    }
+
+    pub(super) fn ignore_late_interrupt(&mut self) -> bool {
+        self.steers.is_empty() && std::mem::take(&mut self.just_consumed)
     }
 
     /// Whether the interrupt that ends the turn sends the steers at once.
@@ -262,10 +365,11 @@ impl InputQueue {
     /// Settles the queue after a turn's end, once no steer waits for its
     /// answer.
     pub(super) fn settle(&mut self) -> Option<Settled> {
-        if self
-            .steers
-            .iter()
-            .any(|steer| steer.state == SteerState::Sent)
+        if self.interrupt.is_some()
+            || self
+                .steers
+                .iter()
+                .any(|steer| steer.state == SteerState::Sent)
         {
             return None;
         }
@@ -319,13 +423,15 @@ impl InputQueue {
                 .any(|steer| steer.state == SteerState::Waiting)
     }
 
-    /// Shift+Left: the last message no turn has been sent, to edit in the
-    /// composer. A steer comes first, since it is the one sent last, then
-    /// the last message queued with Tab, then the last one held for the
-    /// turn's end. A steer the turn was sent is not taken back: the Agent
-    /// holds it already, and only a turn it has not read leaves the
-    /// conversation.
+    /// Local items always follow the prefix already sent to the server.
+    pub(super) fn pop_queued(&mut self) -> Option<UserMessage> {
+        self.queued.pop_back()
+    }
+
     pub(super) fn pop_editable(&mut self) -> Option<UserMessage> {
+        if let Some(message) = self.pop_queued() {
+            return Some(message);
+        }
         if self.steer_is_editable() {
             if let Some(index) = self
                 .steers
@@ -335,7 +441,7 @@ impl InputQueue {
                 return Some(self.steers.remove(index).message);
             }
         }
-        self.queued.pop_back().or_else(|| self.held.pop())
+        self.held.pop()
     }
 
     /// Whether anything waits, or a turn is about to start: editing an

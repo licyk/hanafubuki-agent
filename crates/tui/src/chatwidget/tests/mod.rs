@@ -636,6 +636,7 @@ fn trimmed(cells: Vec<String>) -> Vec<String> {
 
 fn steer_op(id: u64, text: &str) -> Op {
     Op::Steer {
+        turn: None,
         id,
         message: text.into(),
     }

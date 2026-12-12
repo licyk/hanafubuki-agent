@@ -554,6 +554,17 @@ impl App {
         }
         self.sync_terminal_title(tui);
         self.last_frame = Some(Instant::now());
+        let result = self.draw_active_view(tui);
+        if result.is_ok() {
+            self.chat_widget.finish_steer_hint_draw();
+        }
+        result
+    }
+
+    fn draw_active_view<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+    ) -> io::Result<()> {
         if let Some(picker) = self.resume_picker.as_mut() {
             tui.draw(u16::MAX, |frame| {
                 let area = frame.area();

@@ -541,7 +541,7 @@ impl ChatWidget {
             return;
         }
         self.arm_quit_shortcut(key);
-        if self.bottom_pane.is_task_running() {
+        if self.bottom_pane.is_task_running() && !self.interrupt_active_turn() {
             self.app_event_tx.send(AppEvent::Op(Op::Interrupt));
         }
     }

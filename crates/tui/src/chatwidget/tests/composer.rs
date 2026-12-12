@@ -182,3 +182,114 @@ fn only_an_admitted_turn_accepts_an_immediate_insertion() {
     assert!(drain(&events).1.is_empty());
     assert_eq!(chat.composer_text(), "!pwd");
 }
+
+#[test]
+fn a_successfully_drawn_steer_hint_guards_only_one_interrupt() {
+    for (drawn, redrawn) in [(false, false), (true, true), (true, false)] {
+        let (mut chat, events) = chat();
+        chat.handle_turn_update(TurnUpdate::Started);
+        chat.submit_user_message("please check".into());
+        if drawn {
+            assert!(screen(&chat, 100).contains("interrupt and send"));
+            chat.finish_steer_hint_draw();
+        }
+        chat.handle_turn_update(TurnUpdate::SteeringConsumed(1, Vec::new()));
+        chat.handle_turn_update(TurnUpdate::Steered {
+            id: 0,
+            outcome: SteerOutcome::Accepted(1),
+        });
+        if redrawn {
+            screen(&chat, 100);
+            chat.finish_steer_hint_draw();
+        }
+        drain(&events);
+        chat.handle_key_event(key(KeyCode::Esc));
+        if drawn && !redrawn {
+            assert!(drain(&events).1.is_empty());
+            assert!(screen(&chat, 100).contains("Message received"));
+            chat.handle_key_event(key(KeyCode::Esc));
+        }
+        assert_eq!(drain(&events).1, [Op::Interrupt]);
+    }
+}
+
+#[test]
+fn returned_commands_wait_for_their_release_and_for_the_correct_interrupt() {
+    use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
+    let turn = AgentTurnAccepted {
+        session_id: AgentSessionId::new(5),
+        turn_id: AgentTurnId::new(6),
+        generation: AgentGeneration::new(1),
+    };
+    for early in [false, true] {
+        let (mut chat, events) = chat();
+        chat.handle_turn_update(TurnUpdate::Admitted(turn));
+        chat.queue_user_message(UserMessage::shell("echo one"));
+        let mut receipt = queued_receipt(&events, "!echo one", true);
+        chat.submit_user_message("steer".into());
+        drain(&events);
+        chat.handle_key_event(key(KeyCode::Esc));
+        assert!(drain(&events).1.is_empty());
+        chat.handle_turn_update(TurnUpdate::InputProgress(receipt.clone()));
+        assert_eq!(drain(&events).1, [Op::InterruptTurn(turn)]);
+        receipt.state = hanafubuki_agent_client_types::AgentInputState::Returned;
+        if early {
+            chat.handle_turn_update(TurnUpdate::InputProgress(receipt.clone()));
+        }
+        chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Interrupted));
+        if !early {
+            chat.handle_turn_update(TurnUpdate::InputProgress(receipt.clone()));
+        }
+        chat.handle_turn_update(TurnUpdate::Steered {
+            id: 0,
+            outcome: SteerOutcome::NotDelivered,
+        });
+        chat.handle_turn_update(TurnUpdate::InterruptResult(turn, Ok(())));
+        assert_eq!(
+            drain(&events).1,
+            [Op::ReleaseInput {
+                id: receipt.id.clone(),
+                recall: None
+            }]
+        );
+        chat.handle_turn_update(TurnUpdate::InputReleased(receipt.id.clone(), Ok(())));
+        assert_eq!(drain(&events).1, [Op::UserInput("steer".into())]);
+        chat.handle_turn_update(TurnUpdate::Admitted(AgentTurnAccepted {
+            turn_id: AgentTurnId::new(7),
+            ..turn
+        }));
+        let next = queued_receipt(&events, "!echo one", true);
+        assert_ne!(next.id, receipt.id);
+        chat.handle_turn_update(TurnUpdate::InputProgress(receipt));
+        assert!(drain(&events).1.is_empty());
+        assert!(chat.composer_text().is_empty());
+    }
+}
+
+#[test]
+fn unconfirmed_steering_is_never_resent_and_a_failed_submission_unblocks_the_next() {
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.submit_user_message("check delivery".into());
+    drain(&events);
+    chat.queue_user_message("first");
+    let first = queued_receipt(&events, "first", false);
+    chat.queue_user_message("second");
+    assert!(drain(&events).1.is_empty());
+    chat.handle_turn_update(TurnUpdate::InputError(
+        first.id,
+        "not received".into(),
+        true,
+    ));
+    let mut second = queued_receipt(&events, "second", false);
+    second.state = hanafubuki_agent_client_types::AgentInputState::Cancelled;
+    chat.handle_turn_update(TurnUpdate::InputProgress(second));
+    drain(&events);
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
+    chat.handle_turn_update(TurnUpdate::Steered {
+        id: 0,
+        outcome: SteerOutcome::Unknown,
+    });
+    assert!(drain(&events).1.is_empty());
+    assert_eq!(chat.composer_text(), "check delivery\nfirst");
+}

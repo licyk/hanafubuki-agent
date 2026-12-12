@@ -48,7 +48,7 @@ pub trait TurnBackend {
         generation: AgentGeneration,
         input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)>;
+    ) -> BackendFuture<'_, Option<u64>>;
 
     /// Stops the turn that is running.
     fn cancel_turn(
@@ -150,9 +150,10 @@ impl TurnBackend for Local {
         generation: AgentGeneration,
         input: UserMessage,
         sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)> {
+    ) -> BackendFuture<'_, Option<u64>> {
         Box::pin(async move {
-            self.agent
+            Ok(self
+                .agent
                 .steer_turn_with_sink(
                     session_id,
                     turn_id,
@@ -165,7 +166,8 @@ impl TurnBackend for Local {
                     sink,
                 )
                 .await
-                .map(|accepted| (accepted.sequence.value(), accepted.revision.value()))
+                .ok()
+                .map(|accepted| accepted.sequence.value()))
         })
     }
 
@@ -280,7 +282,7 @@ impl TurnBackend for Remote {
         generation: AgentGeneration,
         input: UserMessage,
         _sink: Arc<dyn AgentEventSink>,
-    ) -> BackendFuture<'_, (u64, u64)> {
+    ) -> BackendFuture<'_, Option<u64>> {
         let peer = self.peer_of(session_id);
         let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
             turn_id: turn_id.to_string(),
@@ -289,9 +291,9 @@ impl TurnBackend for Remote {
         Box::pin(async move {
             let session_id = peer?;
             let images = self.images(session_id, input.images).await?;
-            let result: SessionSteerResult = self
+            let result = self
                 .service
-                .request(
+                .request_operation::<_, SessionSteerResult>(
                     method::METHOD_SESSION_STEER,
                     &SessionSteerParams {
                         session_id,
@@ -301,7 +303,7 @@ impl TurnBackend for Remote {
                     },
                 )
                 .await?;
-            Ok((result.sequence, result.revision))
+            Ok(result.ok().map(|receipt| receipt.sequence))
         })
     }
 

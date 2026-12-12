@@ -44,7 +44,14 @@ fn a_steer_carries_its_images_whose_copies_go_once_the_turn_read_it() {
     drain(&events);
     let message = with_image("[Image #1] look", image.clone());
     chat.submit_user_message(message.clone());
-    assert_eq!(drain(&events).1, vec![Op::Steer { id: 0, message }]);
+    assert_eq!(
+        drain(&events).1,
+        vec![Op::Steer {
+            turn: None,
+            id: 0,
+            message
+        }]
+    );
 
     // Taken but not read yet: the copy stays.
     chat.handle_turn_update(TurnUpdate::Steered {

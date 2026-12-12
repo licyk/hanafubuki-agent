@@ -196,10 +196,12 @@ pub(crate) enum Op {
     /// A message that steers the running turn; `id` names it in the answer
     /// (`TurnUpdate::Steered`).
     Steer {
+        turn: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
         id: u64,
         message: UserMessage,
     },
     Interrupt,
+    InterruptTurn(hanafubuki_agent_session_types::AgentTurnAccepted),
     Approval {
         request_id: ApprovalRequestId,
         decision: ApprovalUserDecision,

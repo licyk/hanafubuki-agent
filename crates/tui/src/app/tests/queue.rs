@@ -685,3 +685,38 @@ fn a_subagent_shown_queues_its_own_messages_for_its_turns() {
     assert_eq!(harness.server.requests().len(), 7);
     assert!(!harness.app.chat_widget.has_pending_input());
 }
+
+#[test]
+fn esc_resends_the_unread_steer_before_running_the_returned_shell_once() {
+    let mut h = Harness::timed(vec![
+        held(assistant_events("Discarded.")),
+        held(assistant_events("Understood.")),
+    ]);
+    h.type_and_submit("Hold.");
+    h.pump_until("first request", |h| h.server.requests().len() == 1);
+    h.type_and_queue("!echo queued-marker");
+    h.pump_until_screen_shows("Queued follow-up inputs");
+    h.type_and_submit("New direction.");
+    h.pump_until_steered();
+    h.type_draft("current draft");
+    h.key(KeyCode::Esc);
+    h.pump_until_screen_shows("Model interrupted to submit steer instructions.");
+    h.server.hold.notify_one();
+    h.pump_until("second request", |h| h.server.requests().len() == 2);
+    assert!(!h.transcript().contains("You ran echo queued-marker"));
+    assert_eq!(h.app.chat_widget.composer_text(), "current draft");
+    h.server.hold.notify_one();
+    h.pump_until_screen_shows("You ran echo queued-marker");
+    h.pump_until_turn_ends();
+    h.assert_in_order(&[
+        "New direction.",
+        "Understood.",
+        "You ran echo queued-marker",
+    ]);
+    assert_eq!(
+        h.transcript().matches("You ran echo queued-marker").count(),
+        1
+    );
+    assert_eq!(h.app.chat_widget.composer_text(), "current draft");
+    assert_eq!(h.server.requests().len(), 2);
+}

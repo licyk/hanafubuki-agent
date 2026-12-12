@@ -132,7 +132,7 @@ impl ChatWidget {
         self.session_open = true;
         let queue = queue || wait || self.user_shell || self.only_user_commands_running();
         if !help && self.input_queue.queues_on_server(running, queue) {
-            self.queue_on_server(message, shell);
+            self.queue_on_server(message);
             return true;
         }
         let submission = if queue || shell {
@@ -202,13 +202,20 @@ impl ChatWidget {
     }
 
     fn send_steer(&self, id: u64, message: UserMessage) {
-        self.app_event_tx
-            .send(AppEvent::Op(Op::Steer { id, message }));
+        self.app_event_tx.send(AppEvent::Op(Op::Steer {
+            turn: self.active_turn,
+            id,
+            message,
+        }));
     }
 
     pub(super) fn on_steered(&mut self, id: u64, outcome: SteerOutcome) {
         if let Some(message) = self.input_queue.steered(id, outcome) {
-            self.write_steer(&message);
+            if outcome == SteerOutcome::Unknown {
+                self.unconfirmed_steer(message);
+            } else {
+                self.write_steer(&message);
+            }
         }
         self.advance_input_queue();
     }
@@ -229,6 +236,13 @@ impl ChatWidget {
 
     /// A message sent to start a turn met a turn the chat had not heard of
     /// (a subagent's), and did not reach it.
+    pub(super) fn unconfirmed_steer(&mut self, message: UserMessage) {
+        self.add_error_message(
+            "Could not confirm delivery. Check the conversation before resending the draft.".into(),
+        );
+        self.bottom_pane.restore_draft(message);
+    }
+
     pub(super) fn on_undelivered(&mut self, message: UserMessage) {
         // A `!command` that met such a turn did not start either.
         self.user_shell = false;
@@ -244,6 +258,10 @@ impl ChatWidget {
         if let Some((id, message)) = self.input_queue.next_steer() {
             self.send_steer(id, message);
         }
+        if self.is_task_running() || self.input_queue.in_review() || !self.server_prefix_settled() {
+            self.sync_pending_input();
+            return;
+        }
         match self.input_queue.settle() {
             Some(Settled::Start(queued)) => self.run_queued(queued),
             Some(Settled::Restore(message)) => self.bottom_pane.restore_draft(message),
@@ -254,7 +272,37 @@ impl ChatWidget {
 
     /// Esc while a turn runs: `true` when it only said why the review is
     /// not cancelled; otherwise the bottom pane interrupts.
+    pub(super) fn interrupt_active_turn(&mut self) -> bool {
+        let Some(target) = self.active_turn else {
+            return false;
+        };
+        self.input_queue.request_interrupt(target);
+        self.submit_next_input();
+        true
+    }
+
+    pub(super) fn interrupt_result(
+        &mut self,
+        target: hanafubuki_agent_session_types::AgentTurnAccepted,
+        result: Result<(), String>,
+    ) {
+        if !self.input_queue.finish_interrupt(target, result.is_ok()) {
+            return;
+        }
+        if let Err(error) = result {
+            self.add_error_message(format!("The turn was not interrupted: {error}"));
+            self.submit_next_input();
+        }
+        self.advance_input_queue();
+    }
+
     pub(super) fn esc_handled(&mut self) -> bool {
+        if self.input_queue.ignore_late_interrupt() {
+            self.bottom_pane
+                .update_status("Message received. Ignored one interrupt.".into(), None);
+            self.transient_status = true;
+            return true;
+        }
         if (self.input_queue.in_review() && !self.server_inputs.is_empty())
             || self.input_queue.esc() == EscAction::WarnReview
         {
@@ -263,14 +311,20 @@ impl ChatWidget {
             ));
             return true;
         }
-        false
+        self.interrupt_active_turn()
     }
 
     /// Shift+Left: the last message no turn has been sent back in the
     /// composer, before the draft; `false` with none waiting.
     pub(super) fn edit_queued_message(&mut self) -> bool {
-        let Some(message) = self.input_queue.pop_editable() else {
-            return self.recall_server_input();
+        let message = if let Some(local) = self.input_queue.pop_queued() {
+            local
+        } else if self.recall_server_input() {
+            return true;
+        } else if let Some(steer) = self.input_queue.pop_editable() {
+            steer
+        } else {
+            return false;
         };
         self.bottom_pane.restore_draft(message);
         self.sync_pending_input();
@@ -285,6 +339,11 @@ impl ChatWidget {
     #[cfg(test)]
     pub(crate) fn composer_text(&self) -> String {
         self.bottom_pane.composer_text()
+    }
+
+    pub(crate) fn finish_steer_hint_draw(&mut self) {
+        let visible = self.bottom_pane.take_steer_hint_draw();
+        self.input_queue.finish_steer_hint_draw(visible);
     }
 
     pub(super) fn sync_pending_input(&mut self) {

@@ -114,6 +114,11 @@ pub(crate) enum TurnUpdate {
     Diff(String),
     QueuedTurnStarted(hanafubuki_agent_client_types::AgentInputReceipt),
     InputProgress(hanafubuki_agent_client_types::AgentInputReceipt),
+    InputReleased(String, Result<(), String>),
+    InterruptResult(
+        hanafubuki_agent_session_types::AgentTurnAccepted,
+        Result<(), String>,
+    ),
     ServerInputs(Vec<hanafubuki_agent_client_types::AgentInputReceipt>),
     InputRecalled(String, UserMessage),
     InputError(String, String, bool),
@@ -211,6 +216,7 @@ pub(crate) enum TurnUpdate {
     /// A message that was to start a turn reached none: it goes back to
     /// the composer.
     Undelivered(crate::user_message::UserMessage),
+    UnconfirmedSteer(crate::user_message::UserMessage),
     Retry(String),
     Ended(TurnEnd),
     /// A call into the Agent failed.
@@ -496,27 +502,24 @@ impl AgentBridge {
                 (Some(_), true) => Some(start::undelivered_command(&command)),
             },
             Op::ShellInTurn { turn, message } => self.insert_shell(turn, message),
-            Op::Steer { id, message } => self.steer(Some(id), message),
+            Op::Steer { turn, id, message } => {
+                if self.turn != turn {
+                    return Some(TurnUpdate::Steered {
+                        id,
+                        outcome: SteerOutcome::NotDelivered,
+                    });
+                }
+                self.steer(Some(id), message)
+            }
             Op::EnsureSession => {
                 if self.session_id.is_none() {
                     self.create_session(Vec::new());
                 }
                 None
             }
-            // No turn runs while a review does.
+            Op::InterruptTurn(turn) => self.interrupt(Some(turn)),
             Op::Interrupt if self.review_running() => self.review_call(ReviewCall::Cancel),
-            Op::Interrupt => {
-                let turn = self.turn?;
-                let backend = self.backend.clone();
-                self.spawn(async move {
-                    backend
-                        .cancel_turn(turn.session_id, turn.turn_id, turn.generation)
-                        .await
-                        .map(|_| None)
-                        .map_err(|error| format!("the turn was not interrupted: {error}"))
-                });
-                None
-            }
+            Op::Interrupt => self.interrupt(None),
             Op::Approval {
                 request_id,
                 decision,

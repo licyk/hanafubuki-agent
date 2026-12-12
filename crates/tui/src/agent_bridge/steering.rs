@@ -17,9 +17,42 @@ pub(crate) enum SteerOutcome {
     /// It did not reach the turn: no turn ran any more, or the Agent
     /// refused it.
     NotDelivered,
+    /// A transport failure cannot tell us whether the turn read the message.
+    Unknown,
 }
 
 impl AgentBridge {
+    pub(super) fn interrupt(
+        &self,
+        target: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
+    ) -> Option<TurnUpdate> {
+        if let Some(turn) = target {
+            if self.turn != Some(turn) {
+                return Some(TurnUpdate::InterruptResult(
+                    turn,
+                    Err("The original turn is no longer running.".into()),
+                ));
+            }
+        }
+        let turn = self.turn?;
+        let backend = self.backend.clone();
+        self.spawn(async move {
+            let result = backend
+                .cancel_turn(turn.session_id, turn.turn_id, turn.generation)
+                .await;
+            if target.is_some() {
+                Ok(Some(AgentReply::Update(Box::new(
+                    TurnUpdate::InterruptResult(turn, result),
+                ))))
+            } else {
+                result
+                    .map(|_| None)
+                    .map_err(|error| format!("the turn was not interrupted: {error}"))
+            }
+        });
+        None
+    }
+
     /// Steers the running turn with `message`. With an `id` the chat hears
     /// back either way; without one (a message that was to start a turn,
     /// sent before the chat heard of a subagent's turn) only a failure is
@@ -51,18 +84,21 @@ impl AgentBridge {
             let update = match (id, accepted) {
                 (Some(id), accepted) => TurnUpdate::Steered {
                     id,
-                    outcome: accepted.map_or(SteerOutcome::NotDelivered, |(sequence, _)| {
-                        SteerOutcome::Accepted(sequence)
-                    }),
+                    outcome: match accepted {
+                        Ok(Some(sequence)) => SteerOutcome::Accepted(sequence),
+                        Ok(None) => SteerOutcome::NotDelivered,
+                        Err(_) => SteerOutcome::Unknown,
+                    },
                 },
                 // Written into the conversation as it was sent.
-                (None, Ok(_)) => {
+                (None, Ok(Some(_))) => {
                     if let Some(message) = &unsent {
                         message.remove_pasted_files();
                     }
                     return Ok(None);
                 }
-                (None, Err(_)) => TurnUpdate::Undelivered(unsent.unwrap_or_default()),
+                (None, Ok(None)) => TurnUpdate::Undelivered(unsent.unwrap_or_default()),
+                (None, Err(_)) => TurnUpdate::UnconfirmedSteer(unsent.unwrap_or_default()),
             };
             Ok(Some(AgentReply::Update(Box::new(update))))
         });

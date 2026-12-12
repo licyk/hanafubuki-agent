@@ -14,6 +14,7 @@ pub(crate) enum InputReply {
         read: u64,
         rows: Vec<hanafubuki_agent_client_types::AgentInputReceipt>,
     },
+    Released(AgentSessionId, String, Result<(), String>),
     InputRecalled {
         session: AgentSessionId,
         id: String,
@@ -40,7 +41,7 @@ impl AgentBridge {
                 if let hanafubuki_agent_client_types::AgentInputState::Started { turn } =
                     &receipt.state
                 {
-                    if self.following.is_some()
+                    if receipt.draft.is_some()
                         && self
                             .last_followed_start
                             .is_none_or(|last| turn.turn_id > last)
@@ -57,6 +58,15 @@ impl AgentBridge {
                 rows,
             } => (self.input_read == read && self.session_id == Some(session))
                 .then_some(TurnUpdate::ServerInputs(rows)),
+            InputReply::Released(session, id, result) => {
+                if self.session_id != Some(session) {
+                    return None;
+                }
+                if result.is_err() {
+                    self.read_inputs(session);
+                }
+                Some(TurnUpdate::InputReleased(id, result))
+            }
             InputReply::InputRecalled {
                 session,
                 id,
@@ -92,14 +102,31 @@ impl AgentBridge {
         let backend = self.backend.clone();
         let operation = uuid::Uuid::new_v4();
         self.spawn(async move {
-            let command=message.command_body().trim().to_owned();
-            let update=match backend.shell(turn,operation,command,sink).await {
-                Ok(ShellOutcome::Finished|ShellOutcome::Cancelled)=>return Ok(None),
-                Ok(ShellOutcome::Rejected(why))=>TurnUpdate::ShellRefused(message,why),
-                Ok(ShellOutcome::Failed(why))=>TurnUpdate::Error(why),
-                Err(error)=>TurnUpdate::Error(format!("Could not confirm shell operation {operation}. Check the session before retrying. {error}")),
+            let command = message.command_body().trim().to_owned();
+            let update = match backend.shell(turn, operation, command, sink).await {
+                Ok(ShellOutcome::Finished | ShellOutcome::Cancelled) => return Ok(None),
+                Ok(ShellOutcome::Rejected(why)) => TurnUpdate::ShellRefused(message, why),
+                Ok(ShellOutcome::Failed(why)) => TurnUpdate::Error(why),
+                Err(error) => {
+                    let call = format!("user-shell-{operation}");
+                    let running = backend.read_snapshot(turn.session_id).await.is_ok_and(|snapshot| {
+                        snapshot.turn.is_some_and(|t|
+                            t.id == turn.turn_id && t.generation == turn.generation &&
+                            (t.pending_shell_call_ids.contains(&call) ||
+                                snapshot.active_activities.iter().any(|a| a.call_id.as_ref() == Some(&call)))
+                        )
+                    });
+                    if running || backend.tool_display(turn.session_id, Some(turn.turn_id), call).await.ok().flatten().is_some() {
+                        return Ok(None);
+                    }
+                    TurnUpdate::Error(format!(
+                        "Could not confirm shell operation {operation}. Check the session before retrying. {error}"
+                    ))
+                }
             };
-            Ok(Some(AgentReply::Input(InputReply::Shell(turn.session_id,Box::new(update)))))
+            Ok(Some(AgentReply::Input(InputReply::Shell(
+                turn.session_id, Box::new(update),
+            ))))
         });
         None
     }
@@ -172,16 +199,18 @@ impl AgentBridge {
     ) {
         let backend = self.backend.clone();
         self.spawn(async move {
-            backend
+            let result = backend
                 .release_input(session, id.clone(), recall.is_some())
-                .await?;
-            Ok(recall.map(|message| {
-                AgentReply::Input(InputReply::InputRecalled {
+                .await;
+            let reply = match (recall, result) {
+                (Some(message), Ok(())) => InputReply::InputRecalled {
                     session,
                     id,
                     message,
-                })
-            }))
+                },
+                (_, result) => InputReply::Released(session, id, result),
+            };
+            Ok(Some(AgentReply::Input(reply)))
         });
     }
 }

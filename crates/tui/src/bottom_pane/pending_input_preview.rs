@@ -31,6 +31,8 @@ pub(crate) struct PendingInput {
     pub(crate) sending: Vec<String>,
     /// Queued with Tab, each starting a turn of its own.
     pub(crate) queued: Vec<String>,
+    pub(crate) local: Vec<String>,
+    pub(crate) hint_rendered: std::cell::Cell<bool>,
     /// Whether Shift+Left takes one of `steers` back: the turn still runs
     /// and one of them waits for it to send it.
     pub(crate) steer_is_editable: bool,
@@ -39,6 +41,10 @@ pub(crate) struct PendingInput {
 }
 
 impl super::BottomPane {
+    pub(crate) fn take_steer_hint_draw(&self) -> bool {
+        self.pending_input.hint_rendered.take()
+    }
+
     pub(crate) fn append_question_drafts(&mut self, drafts: &str) {
         self.composer.append_question_drafts(drafts);
         self.request_redraw();
@@ -51,12 +57,14 @@ impl PendingInput {
             && self.steers.is_empty()
             && self.held.is_empty()
             && self.queued.is_empty()
+            && self.local.is_empty()
             && self.questions == 0
     }
 
-    fn lines(&self, width: u16) -> Vec<Line<'static>> {
+    fn lines(&self, width: u16) -> (Vec<Line<'static>>, Option<usize>) {
+        let mut hint_end = None;
         if self.is_empty() || width < 4 {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         let width = usize::from(width);
         let mut lines = Vec::new();
@@ -88,7 +96,8 @@ impl PendingInput {
                 header.push(key.into());
                 header.push(" to interrupt and send immediately)".dim());
             }
-            push_section(&mut lines, width, header, &self.steers, false);
+            let end = push_section(&mut lines, width, header, &self.steers, false);
+            hint_end = keymap::hint(Action::InterruptTurn).map(|_| end);
             if self.steer_is_editable {
                 if let Some(key) = keymap::hint(Action::EditQueuedMessage) {
                     lines.push(Line::from(vec![
@@ -99,6 +108,14 @@ impl PendingInput {
                 }
             }
         }
+        if !self.held.is_empty() {
+            let header = vec![Span::from("Messages to be submitted at end of turn")];
+            push_section(&mut lines, width, header, &self.held, false);
+        }
+        if !self.queued.is_empty() {
+            let header = vec![Span::from("Queued follow-up inputs")];
+            push_section(&mut lines, width, header, &self.queued, true);
+        }
         if !self.sending.is_empty() {
             push_section(
                 &mut lines,
@@ -108,13 +125,16 @@ impl PendingInput {
                 false,
             );
         }
-        if !self.held.is_empty() {
-            let header = vec![Span::from("Messages to be submitted at end of turn")];
-            push_section(&mut lines, width, header, &self.held, false);
+        if !self.local.is_empty() {
+            push_section(
+                &mut lines,
+                width,
+                vec![Span::from("Waiting for this terminal")],
+                &self.local,
+                true,
+            );
         }
-        if !self.queued.is_empty() {
-            let header = vec![Span::from("Queued follow-up inputs")];
-            push_section(&mut lines, width, header, &self.queued, true);
+        if !self.queued.is_empty() || !self.local.is_empty() {
             if let Some(key) = keymap::hint(Action::EditQueuedMessage) {
                 lines.push(Line::from(vec![
                     "    ".into(),
@@ -123,7 +143,7 @@ impl PendingInput {
                 ]));
             }
         }
-        lines
+        (lines, hint_end)
     }
 }
 
@@ -135,7 +155,7 @@ fn push_section(
     header: Vec<Span<'static>>,
     messages: &[String],
     italic: bool,
-) {
+) -> usize {
     if !lines.is_empty() {
         lines.push(Line::from(""));
     }
@@ -145,6 +165,7 @@ fn push_section(
         [Line::from(spans)],
         RtOptions::new(width).subsequent_indent(Line::from("  ")),
     ));
+    let header_end = lines.len();
     for message in messages {
         let source = message.lines().take(PREVIEW_LINE_LIMIT + 1).map(|line| {
             let span = line.to_string().dim();
@@ -167,17 +188,21 @@ fn push_section(
             }));
         }
     }
+    header_end
 }
 
 impl Renderable for PendingInput {
     fn render(&self, area: Rect, buf: &mut Buffer) {
         if !area.is_empty() {
-            Paragraph::new(self.lines(area.width)).render(area, buf);
+            let (lines, hint_end) = self.lines(area.width);
+            self.hint_rendered
+                .set(hint_end.is_some_and(|end| end <= usize::from(area.height)));
+            Paragraph::new(lines).render(area, buf);
         }
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        u16::try_from(self.lines(width).len()).unwrap_or(u16::MAX)
+        u16::try_from(self.lines(width).0.len()).unwrap_or(u16::MAX)
     }
 }
 

@@ -43,6 +43,8 @@ impl ChatWidget {
                 self.add_error_message(format!("{reason} The command is back in the composer."));
             }
             TurnUpdate::InputProgress(row) => self.apply_input_receipts(vec![row]),
+            TurnUpdate::InputReleased(id, result) => self.released_input(id, result),
+            TurnUpdate::InterruptResult(target, result) => self.interrupt_result(target, result),
             TurnUpdate::ServerInputs(rows) => self.server_receipts(rows),
             TurnUpdate::InputRecalled(id,message) => self.recalled_input(id,message),
             TurnUpdate::InputError(id,error,confirmed_absent) => self.input_error(id,error,confirmed_absent),
@@ -147,6 +149,7 @@ impl ChatWidget {
                 self.resolve_async_questions(&answered);
                 self.on_steering_consumed(through);
             }
+            TurnUpdate::UnconfirmedSteer(message) => self.unconfirmed_steer(message),
             TurnUpdate::Undelivered(text) => self.on_undelivered(text),
             TurnUpdate::Retry(header) => {
                 self.transient_status = true;
@@ -280,8 +283,8 @@ impl ChatWidget {
             self.active_turn = Some(turn);
             self.user_shell = row.draft.as_ref().is_some_and(|draft| draft.shell);
         }
-        self.apply_input_receipts(vec![row]);
         self.on_task_started();
+        self.apply_input_receipts(vec![row]);
     }
 
     fn plan_entered(
@@ -316,6 +319,11 @@ impl ChatWidget {
         self.finish_plan();
         self.bottom_pane.update_status(WORKING.to_string(), None);
         self.input_queue.turn_started();
+        if self.active_turn.is_some() {
+            while let Some(message) = self.input_queue.pop_for_server() {
+                self.queue_on_server(message);
+            }
+        }
     }
 
     fn on_reasoning_started(&mut self, reasoning_id: AgentReasoningId) {
@@ -591,7 +599,10 @@ impl ChatWidget {
         let ending = match end {
             TurnEnd::Completed => Ending::Finished,
             // Losing the stream says nothing about the outcome on the server.
-            TurnEnd::Disconnected => Ending::Interrupted,
+            TurnEnd::Disconnected => {
+                self.input_queue.disconnected();
+                Ending::Interrupted
+            }
             // The command's entry shows it was stopped; there is no model
             // to tell.
             TurnEnd::Interrupted if user_shell => Ending::Interrupted,
