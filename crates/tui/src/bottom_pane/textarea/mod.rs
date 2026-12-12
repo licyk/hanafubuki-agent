@@ -6,6 +6,8 @@
 
 mod keys;
 mod layout;
+mod register;
+pub(super) use register::Fragment;
 mod single_line;
 
 use std::cell::RefCell;
@@ -17,7 +19,7 @@ fn is_word_separator(ch: char) -> bool {
     WORD_SEPARATORS.contains(ch)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct TextElement {
     range: Range<usize>,
     link: Option<String>,
@@ -31,7 +33,7 @@ pub(crate) struct TextArea {
     wrap_cache: RefCell<Option<WrapCache>>,
     preferred_col: Option<usize>,
     elements: Vec<TextElement>,
-    kill_buffer: String,
+    kill_buffer: Option<Fragment>,
     /// Line breaks typed or pasted are dropped (a form's field).
     single_line: bool,
     /// Byte ranges shown reversed and bold: what a history search matched.
@@ -58,7 +60,7 @@ impl TextArea {
             wrap_cache: RefCell::new(None),
             preferred_col: None,
             elements: Vec::new(),
-            kill_buffer: String::new(),
+            kill_buffer: None,
             single_line: false,
             highlights: Vec::new(),
         }
@@ -66,7 +68,7 @@ impl TextArea {
 
     /// Replace the textarea text and clear any existing text elements.
     pub fn set_text_clearing_elements(&mut self, text: &str) {
-        self.kill_buffer.clear();
+        self.kill_buffer = None;
         self.replace_draft(text);
     }
 
@@ -258,29 +260,6 @@ impl TextArea {
     fn kill_current_line(&mut self) {
         let end = self.end_of_current_line();
         self.kill_range(self.beginning_of_current_line()..(end + 1).min(self.text.len()));
-    }
-
-    pub fn yank(&mut self) {
-        if self.kill_buffer.is_empty() {
-            return;
-        }
-        let text = self.kill_buffer.clone();
-        self.insert_str(&text);
-    }
-
-    fn kill_range(&mut self, range: Range<usize>) {
-        let range = self.expand_range_to_element_boundaries(range);
-        if range.start >= range.end {
-            return;
-        }
-
-        let removed = self.text[range.clone()].to_string();
-        if removed.is_empty() {
-            return;
-        }
-
-        self.kill_buffer = removed;
-        self.replace_range_raw(range, "");
     }
 
     /// Move the cursor left by a single grapheme cluster.

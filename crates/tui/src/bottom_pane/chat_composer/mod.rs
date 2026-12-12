@@ -57,6 +57,7 @@ mod mention_syntax;
 mod mentions;
 mod paste_input;
 mod popups;
+mod register;
 mod render;
 mod stars;
 mod startup;
@@ -97,6 +98,7 @@ pub(crate) struct ChatComposer {
     command: Option<std::sync::Arc<crate::commands::Choice>>,
     pub(crate) has_pending_input: bool,
     textarea: TextArea,
+    register: Option<std::sync::Arc<register::Register>>,
     textarea_state: RefCell<TextAreaState>,
     active_popup: ActivePopup,
     dismissed_command: Option<String>,
@@ -186,6 +188,7 @@ impl ChatComposer {
             command: None,
             has_pending_input: false,
             textarea: TextArea::new(),
+            register: None,
             textarea_state: RefCell::new(TextAreaState::default()),
             active_popup: ActivePopup::None,
             dismissed_command: None,
@@ -459,6 +462,10 @@ impl ChatComposer {
     }
 
     fn input_keeping_elements(&mut self, input: KeyEvent) {
+        if keymap::matches(Action::Yank, &input) {
+            self.paste_register(1);
+            return;
+        }
         let elements_before = (!self.pending_pastes.is_empty() || !self.images.is_empty())
             .then(|| self.textarea.element_payloads());
         if self.prefix == Prefix::Shell
@@ -477,6 +484,9 @@ impl ChatComposer {
         let at_start = self.textarea.cursor() == 0;
         let len = self.textarea.text().len();
         self.textarea.input(input);
+        if let Some(fragment) = self.textarea.take_cut() {
+            self.remember_fragment(fragment);
+        }
         if at_start && self.textarea.text().len() > len && self.textarea.cursor() > 0 {
             self.absorb_prefix();
         }

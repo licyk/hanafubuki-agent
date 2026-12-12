@@ -423,3 +423,48 @@ fn a_placeholder_typed_is_text_and_attaches_nothing() {
     assert_eq!(message.text, "[Image #1]");
     assert!(message.images.is_empty());
 }
+
+#[test]
+fn a_cut_line_retains_real_attachments_links_and_folded_pastes_after_submit() {
+    let (mut composer, _) = new_composer();
+    let directory = tempfile::tempdir().unwrap();
+    composer.set_text_content("send this\n".into());
+    let large = "字".repeat(1024);
+    composer.handle_paste(large.clone());
+    composer.attach_image(pasted(directory.path(), "clip.png"));
+    let start = composer.textarea.cursor();
+    composer.textarea.insert_str("@file");
+    composer
+        .textarea
+        .mark_link(start..start + 5, "file://work/a".into());
+    composer.handle_key_event(ctrl('u'));
+    assert_eq!(submit(&mut composer).text, "send this");
+    for count in 1..=2 {
+        composer.handle_key_event(ctrl('y'));
+        assert_eq!(composer.images.len(), count);
+        assert_eq!(composer.pending_pastes.len(), count);
+        assert_eq!(
+            composer.current_text_with_pending().matches(&large).count(),
+            count
+        );
+        assert_eq!(
+            composer
+                .current_text_with_pending()
+                .matches("file://work/a")
+                .count(),
+            count
+        );
+    }
+    assert!(composer.textarea.text().contains("[Image #2]"));
+    assert_ne!(composer.pending_pastes[0].0, composer.pending_pastes[1].0);
+    for _ in 0..3 {
+        composer.handle_key_event(key(KeyCode::Backspace));
+    }
+    assert_eq!(composer.images.len(), 1);
+    assert_eq!(composer.pending_pastes.len(), 1);
+    assert_eq!(
+        composer.current_text_with_pending().matches(&large).count(),
+        1
+    );
+    assert!(directory.path().join("clip.png").exists());
+}
