@@ -14,14 +14,18 @@ use hanafubuki_agent_update::{current_version, is_newer, Installation, ReleaseCl
 use super::notice;
 
 /// What the thread needs.
-pub(super) struct Check {
+pub(super) struct Check<F> {
     /// With no token: the check's one request is anonymous.
-    pub(super) client: ReleaseClient,
+    pub(super) client: F,
+    pub(super) previous_check: Option<u64>,
     pub(super) data_dir: PathBuf,
     pub(super) installation: Installation,
 }
 
-impl Check {
+impl<F> Check<F>
+where
+    F: FnOnce() -> Result<ReleaseClient, hanafubuki_agent_update::UpdateError> + Send + 'static,
+{
     /// Runs on the thread `update-check`, which nothing joins.
     pub(super) fn start(self, notifier: TuiUpdateNotifier) {
         let spawned = std::thread::Builder::new()
@@ -38,7 +42,20 @@ impl Check {
 
     fn run(self, notifier: &TuiUpdateNotifier) {
         let current = current_version();
-        if let Some(newer) = check(&self.client, &self.data_dir, &current, now_ms()) {
+        let client = match (self.client)() {
+            Ok(client) => client,
+            Err(error) => {
+                log::debug!("update check: {}", error.kind());
+                return;
+            }
+        };
+        if let Some(newer) = check(
+            &client,
+            &self.data_dir,
+            &current,
+            now_ms(),
+            self.previous_check,
+        ) {
             notifier.notify(notice(&newer, &self.installation.action()));
         }
     }
@@ -51,6 +68,7 @@ pub(super) fn check(
     data_dir: &Path,
     current: &Version,
     now_ms: u64,
+    previous_check: Option<u64>,
 ) -> Option<Version> {
     let release = match client.latest_blocking() {
         Ok(release) => release,
@@ -60,7 +78,11 @@ pub(super) fn check(
         }
     };
     let latest = release.version;
-    remember(data_dir, &latest, now_ms);
+    if !remember(data_dir, &latest, now_ms, |cache| {
+        cache.checked_at_ms == previous_check
+    }) {
+        return None;
+    }
     is_newer(&latest, current).then_some(latest)
 }
 

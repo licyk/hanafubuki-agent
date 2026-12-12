@@ -76,6 +76,25 @@ fn a_notice_from_the_check_updates_the_header_without_occupying_the_footer() {
 }
 
 #[test]
+fn a_late_startup_notice_cannot_replace_a_manual_check() {
+    use crate::agent_bridge::{AgentReply, TurnUpdate};
+    use crate::app_event::AppEvent;
+
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("directory:");
+    harness.app.maintenance.checked_locally = true;
+    harness.notifier().notify(notice("0.3.0"));
+    harness
+        .app
+        .app_event_tx
+        .send(AppEvent::AgentReply(AgentReply::Update(Box::new(
+            TurnUpdate::Notice("Checked.".into()),
+        ))));
+    let screen = harness.pump_until_screen_shows("Checked.");
+    assert!(!screen.contains(SHORT), "{screen}");
+}
+
+#[test]
 fn a_daemon_disconnect_after_a_completed_turn_does_not_report_an_interruption() {
     use crate::agent_bridge::{AgentReply, TurnUpdate};
     use crate::app_event::AppEvent;

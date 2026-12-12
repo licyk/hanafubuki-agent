@@ -78,6 +78,10 @@ impl UpdateCache {
     /// Reads the cache in `data_dir` again, lets `change` set its fields,
     /// and writes it.
     pub(crate) fn update(data_dir: &Path, change: impl FnOnce(&mut Self)) -> Result<(), String> {
+        // The startup check runs in the CLI and manual checks in the daemon.
+        // Serialize the read-modify-write, never the network request.
+        let _guard = hanafubuki_agent::FileLock::exclusive(&data_dir.join("update-check.lock"))
+            .map_err(|error| error.to_string())?;
         let path = cache_path(data_dir);
         let mut cache = Self::load(data_dir);
         if cache.unreadable {

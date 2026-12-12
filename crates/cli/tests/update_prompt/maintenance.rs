@@ -31,9 +31,11 @@ exec "$FIXTURE_CLI" "$@"
         s.contains("Done.") && !s.contains("esc to interrupt")
     });
     term.submit("/maintenance");
-    term.wait_for("Check for updates");
+    let daemon = format!("Local daemon {}", current_version());
+    term.wait_for_screen("the maintenance page with its connected daemon", |s| {
+        s.contains("Check for updates") && s.contains(&daemon)
+    });
     let page = term.contents();
-    assert!(page.contains(&format!("Local daemon {}", current_version())));
     assert!(!page.contains("Server maintenance"));
     term.send("\r");
     term.wait_for("Update available · 99.0.0");

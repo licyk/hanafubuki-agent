@@ -87,6 +87,7 @@ pub use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
 /// The secure store a host hands the Agent (`AgentHostPorts::secrets`), and
 /// the blocking boundary its calls run on (`ContainedRuntime::blocking_port`).
 pub use hanafubuki_agent_foundation::blocking::{run_blocking_operation, BlockingOperationPort};
+pub use hanafubuki_agent_foundation::file_lock::FileLock;
 /// Path identity and lexical normalization, for a host that compares the
 /// paths the Agent reports (a session's `cwd`).
 pub use hanafubuki_agent_foundation::paths::{normalize_path, relative_below, PathKey};

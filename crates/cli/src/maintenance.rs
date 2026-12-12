@@ -24,7 +24,7 @@ pub(crate) fn handler(standalone: &crate::agent::Standalone, safe_mode: bool) ->
                 crate::update::report(installation, &client, Some(&paths.root), installed)
             }
             MaintenanceAction::Update => {
-                crate::update::install_report(installation, &client, false)
+                crate::update::install_report(installation, &client, false, Some(&paths.root))
             }
             MaintenanceAction::Doctor => unreachable!(),
         }

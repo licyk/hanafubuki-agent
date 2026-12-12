@@ -21,8 +21,9 @@ pub(crate) fn update(
     installation: &Installation,
     client: &ReleaseClient,
     force: bool,
+    data_dir: Option<&std::path::Path>,
 ) -> Result<u8, Failure> {
-    let report = install_report(installation, client, force)?;
+    let report = install_report(installation, client, force, data_dir)?;
     println!("{}", report.output);
     Ok(report.code)
 }
@@ -31,12 +32,16 @@ pub(crate) fn install_report(
     installation: &Installation,
     client: &ReleaseClient,
     force: bool,
+    data_dir: Option<&std::path::Path>,
 ) -> Result<MaintenanceReport, Failure> {
     let release = client.latest_blocking().map_err(failure)?;
     let latest = &release.version;
     let current = current_version();
     let action = installation.action();
     let report = |code, output, version: Option<&Version>| {
+        if let (SUCCESS, Some(dir)) = (code, data_dir) {
+            super::notices::remember(dir, latest, super::notices::now_ms(), |_| true);
+        }
         Ok(MaintenanceReport {
             code,
             output,

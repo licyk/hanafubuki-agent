@@ -92,7 +92,7 @@ fn a_dismissal_and_a_concurrent_check_keep_each_other_s_fields() {
 
     // The dismissal, then a check another instance makes.
     dismiss(dir.path(), &version("0.3.0"));
-    check(&client, dir.path(), &version("0.2.0"), NOW);
+    check(&client, dir.path(), &version("0.2.0"), NOW, None);
     let cache = UpdateCache::load(dir.path());
     assert_eq!(cache.dismissed_version, Some(version("0.3.0")));
     assert_eq!(cache.latest_version, Some(version("0.3.1")));
@@ -100,7 +100,7 @@ fn a_dismissal_and_a_concurrent_check_keep_each_other_s_fields() {
 
     // A check written while the prompt was up, then the dismissal.
     let dir = tempfile::tempdir().unwrap();
-    check(&client, dir.path(), &version("0.2.0"), NOW);
+    check(&client, dir.path(), &version("0.2.0"), NOW, None);
     dismiss(dir.path(), &version("0.3.0"));
     let cache = UpdateCache::load(dir.path());
     assert_eq!(cache.dismissed_version, Some(version("0.3.0")));

@@ -29,7 +29,13 @@ fn check_against(
     let release = FakeRelease::start();
     release.answer_latest(answer);
     let dir = tempfile::tempdir().unwrap();
-    let newer = check(&release.client(None), dir.path(), &version(current), NOW);
+    let newer = check(
+        &release.client(None),
+        dir.path(),
+        &version(current),
+        NOW,
+        None,
+    );
     (newer, UpdateCache::load(dir.path()), release)
 }
 
@@ -52,6 +58,27 @@ fn a_newer_release_is_cached_and_returned_with_one_anonymous_request() {
     );
     assert!(!requests[0].headers.contains_key("authorization"));
     assert!(!requests[0].headers.contains_key("cookie"));
+}
+
+#[test]
+fn a_launch_check_finishing_after_a_manual_update_does_not_roll_it_back() {
+    let release = FakeRelease::start();
+    release.answer_latest(published("v0.3.0"));
+    let dir = tempfile::tempdir().unwrap();
+    let observed = UpdateCache::load(dir.path()).checked_at_ms;
+    let manual = version("0.4.0");
+    remember(dir.path(), &manual, NOW, |_| true);
+    let before = cache_text(dir.path());
+    let answer = check(
+        &release.client(None),
+        dir.path(),
+        &version("0.2.0"),
+        NOW + 1,
+        observed,
+    );
+    assert_eq!(release.requests().len(), 1);
+    assert_eq!(answer, None);
+    assert_eq!(cache_text(dir.path()), before);
 }
 
 /// Up to date, or a build newer than the latest release: the answer is
@@ -93,7 +120,13 @@ fn a_failed_lookup_leaves_the_cache_as_it_was() {
         let earlier = r#"{"latestVersion": "0.2.5", "checkedAtMs": 5}"#;
         fs::write(dir.path().join(UPDATE_CHECK_FILE), earlier).unwrap();
         release.answer_latest(answer.clone());
-        let newer = check(&release.client(None), dir.path(), &version("0.2.0"), NOW);
+        let newer = check(
+            &release.client(None),
+            dir.path(),
+            &version("0.2.0"),
+            NOW,
+            None,
+        );
         assert_eq!(newer, None, "{answer:?}");
         assert_eq!(
             cache_text(dir.path()).as_deref(),
@@ -110,13 +143,19 @@ fn an_unreachable_or_slow_server_leaves_no_cache() {
     let client = gone.client(None);
     drop(gone);
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(check(&client, dir.path(), &version("0.2.0"), NOW), None);
+    assert_eq!(
+        check(&client, dir.path(), &version("0.2.0"), NOW, None),
+        None
+    );
     assert_eq!(cache_text(dir.path()), None);
 
     let slow = FakeRelease::start();
     slow.answer_latest(published("v0.3.0").delayed(Duration::from_secs(10)));
     let client = slow.client_with_timeout(None, Duration::from_millis(300));
-    assert_eq!(check(&client, dir.path(), &version("0.2.0"), NOW), None);
+    assert_eq!(
+        check(&client, dir.path(), &version("0.2.0"), NOW, None),
+        None
+    );
     assert_eq!(cache_text(dir.path()), None);
 }
 
@@ -128,7 +167,13 @@ fn an_unwritable_cache_still_shows_a_newer_release() {
     release.answer_latest(published("v0.3.0"));
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join(UPDATE_CHECK_FILE)).unwrap();
-    let newer = check(&release.client(None), dir.path(), &version("0.2.0"), NOW);
+    let newer = check(
+        &release.client(None),
+        dir.path(),
+        &version("0.2.0"),
+        NOW,
+        None,
+    );
     assert_eq!(newer, Some(version("0.3.0")));
     assert!(dir.path().join(UPDATE_CHECK_FILE).is_dir());
 }
@@ -152,7 +197,8 @@ fn child_starts_a_check_and_returns() {
     let installation = Installation::at(&std::env::current_exe().unwrap()).unwrap();
     let events = TuiEvents::new();
     Check {
-        client,
+        client: move || Ok(client),
+        previous_check: None,
         data_dir,
         installation,
     }

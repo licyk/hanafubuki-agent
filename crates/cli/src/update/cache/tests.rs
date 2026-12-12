@@ -197,11 +197,12 @@ fn a_dismissal_written_meanwhile_is_kept() {
 fn a_write_is_atomic_and_private() {
     let dir = tempfile::tempdir().unwrap();
     record(dir.path(), "0.3.0", NOW);
-    let names: Vec<_> = fs::read_dir(dir.path())
+    let mut names: Vec<_> = fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(names, [UPDATE_CHECK_FILE]);
+    names.sort();
+    assert_eq!(names, [UPDATE_CHECK_FILE, "update-check.lock"]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

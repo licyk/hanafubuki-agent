@@ -1,7 +1,6 @@
 //! Blocking one-shot runs for callers that only need output and an exit code.
 
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{
     dispose_executor, read_executor_output, start_executor, terminate_executor, ExecutorManager,
@@ -17,8 +16,6 @@ pub struct RunOutcome {
     pub output: String,
 }
 
-const RUN_POLL: Duration = Duration::from_millis(25);
-
 /// Start an execution and block until it finishes (or `wait` elapses), returning
 /// the final status, exit code, and combined output, then dispose the session.
 /// Ordinary Rust helper for backend callers that only need argv + output + exit
@@ -30,22 +27,14 @@ pub fn run_and_wait(
 ) -> Result<RunOutcome, String> {
     let info = start_executor(manager, request)?;
     let id = info.executor_id;
-    let deadline = Instant::now() + wait;
-
-    let outcome = loop {
-        let out = read_executor_output(manager, &id, Some(0), None)?;
-        if out.status.is_terminal() {
-            break outcome_from(&out);
+    // Take a session reference under the registry lock, then let the waiter
+    // signal after both output readers have drained.
+    if !manager.get(&id)?.wait_for_completion(wait) {
+        if let Err(error) = terminate_executor(manager, &id) {
+            log::warn!("terminate timed-out executor {id} failed: {error}");
         }
-        if Instant::now() >= deadline {
-            if let Err(error) = terminate_executor(manager, &id) {
-                log::warn!("terminate timed-out executor {id} failed: {error}");
-            }
-            let out = read_executor_output(manager, &id, Some(0), None)?;
-            break outcome_from(&out);
-        }
-        thread::sleep(RUN_POLL);
-    };
+    }
+    let outcome = outcome_from(&read_executor_output(manager, &id, Some(0), None)?);
 
     if let Err(error) = dispose_executor(manager, &id) {
         log::warn!("dispose executor {id} after run_and_wait failed: {error}");

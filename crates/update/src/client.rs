@@ -60,6 +60,11 @@ impl fmt::Debug for ReleaseClient {
 }
 
 impl ReleaseClient {
+    /// Whether a launch may offer a cached release without opening a client.
+    pub fn has_release_source() -> bool {
+        cfg!(not(debug_assertions)) || this_build_endpoint().is_ok()
+    }
+
     /// GitHub's API in a release build; in a debug build the test release
     /// URL, or [`UpdateError::DebugBuild`] without it (D16). `token`
     /// (`GITHUB_TOKEN`) is sent to the API only, and only when given.

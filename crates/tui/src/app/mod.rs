@@ -378,6 +378,9 @@ impl App {
             }
             AppEvent::SetRawOutput(raw) => self.set_raw_output(raw),
             AppEvent::Command(command) => self.run_app_command(tui, command),
+            AppEvent::Appearance(crate::appearance::AppearanceEvent::UpdateNotice(_))
+                if self.maintenance.checked_locally
+                    || self.bridge.server_version().is_some_and(|s| !s.local) => {}
             AppEvent::Appearance(event) => self.apply_appearance(event),
             AppEvent::CommandStep(step) => self.chat_widget.run_command_step(step),
             AppEvent::Peer(..) | AppEvent::Second(..) | AppEvent::Workspace(_) => {}

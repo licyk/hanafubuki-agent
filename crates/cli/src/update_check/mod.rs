@@ -66,13 +66,11 @@ pub(crate) fn at_launch(
         current: current_version(),
         now_ms: now_ms(),
     };
+    let check_proxy = proxy.clone();
     let started = launch.start(
-        allowed,
-        || {
-            ReleaseClient::for_this_build(
-                &hanafubuki_agent::resolve_http_proxy(proxy.clone()),
-                None,
-            )
+        allowed && ReleaseClient::has_release_source(),
+        move || {
+            ReleaseClient::for_this_build(&hanafubuki_agent::resolve_http_proxy(check_proxy), None)
         },
         (!prompt_argument).then_some(prompt::ask),
         notifier,
@@ -81,8 +79,9 @@ pub(crate) fn at_launch(
         Started::Interface(notice) => AtLaunch::Interface(notice),
         // A fresh lookup, with the token `update` sends.
         Started::UpdateNow(installation) => AtLaunch::Exit(
-            crate::update::client(&hanafubuki_agent::resolve_http_proxy(proxy))
-                .and_then(|client| crate::update::update(&installation, &client, false)),
+            crate::update::client(&hanafubuki_agent::resolve_http_proxy(proxy)).and_then(
+                |client| crate::update::update(&installation, &client, false, Some(data_dir)),
+            ),
         ),
     }
 }
@@ -102,16 +101,12 @@ enum Started {
 }
 
 impl Launch {
-    /// On Windows, the executables earlier updates moved aside removed,
-    /// whether the check is on or not. Then the prompt, put to `ask` when
-    /// there is one; then the cache's notice and, when due, the check over
-    /// the client `client` makes. Nothing of the check when not `allowed`
-    /// or without a client (a debug build without the test release URL); no
-    /// prompt without `ask` (a prompt argument).
+    /// Cached choices are resolved before any network preparation. The
+    /// anonymous client and its system proxy belong to the due check only.
     fn start(
         self,
         allowed: bool,
-        client: impl FnOnce() -> Result<ReleaseClient, UpdateError>,
+        client: impl FnOnce() -> Result<ReleaseClient, UpdateError> + Send + 'static,
         ask: Option<impl FnOnce(TuiUpdatePrompt) -> TuiUpdateChoice>,
         notifier: TuiUpdateNotifier,
     ) -> Started {
@@ -120,13 +115,6 @@ impl Launch {
         if !allowed {
             return Started::Interface(None);
         }
-        let client = match client() {
-            Ok(client) => client,
-            Err(error) => {
-                log::debug!("update check: {}", error.kind());
-                return Started::Interface(None);
-            }
-        };
         let cache = UpdateCache::load(&self.data_dir);
         let newer = cache
             .latest_version
@@ -153,6 +141,7 @@ impl Launch {
         if cache.is_due(self.now_ms) {
             Check {
                 client,
+                previous_check: cache.checked_at_ms,
                 data_dir: self.data_dir,
                 installation: self.installation,
             }

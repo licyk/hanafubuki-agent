@@ -43,17 +43,17 @@ pub(crate) fn run(global: &GlobalArgs, check: bool, force: bool) -> Result<u8, F
         }
     };
     let result = client(&proxy).and_then(|client| {
+        let data_dir = standalone
+            .as_ref()
+            .ok()
+            .map(|standalone| standalone.runtime.storage_paths().root.clone());
         if check {
-            let data_dir = standalone
-                .as_ref()
-                .ok()
-                .map(|standalone| standalone.runtime.storage_paths().root.clone());
             report(&installation, &client, data_dir.as_deref(), None).map(|report| {
                 println!("{}", report.output);
                 report.code
             })
         } else {
-            update(&installation, &client, force)
+            update(&installation, &client, force, data_dir.as_deref())
         }
     });
     if let Ok(standalone) = standalone {

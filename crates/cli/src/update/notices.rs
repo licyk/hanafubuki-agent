@@ -22,7 +22,7 @@ pub(crate) fn record(
     latest: &Version,
 ) -> Option<UpdateNotice> {
     if let Some(data_dir) = data_dir {
-        remember(data_dir, latest, now_ms());
+        remember(data_dir, latest, now_ms(), |_| true);
     }
     is_newer(latest, current).then(|| notice(latest, action))
 }
@@ -40,14 +40,27 @@ pub(crate) fn action_text(action: &UpdateAction) -> &'static str {
     }
 }
 
-pub(crate) fn remember(data_dir: &Path, latest: &Version, now_ms: u64) {
+/// An older launch result must not replace a manual lookup or installation
+/// that finished while the launch was waiting for a proxy or release.
+pub(crate) fn remember(
+    data_dir: &Path,
+    latest: &Version,
+    now_ms: u64,
+    still_current: impl FnOnce(&UpdateCache) -> bool,
+) -> bool {
+    let mut current = true;
     let written = UpdateCache::update(data_dir, |cache| {
+        current = still_current(cache);
+        if !current {
+            return;
+        }
         cache.latest_version = Some(latest.clone());
         cache.checked_at_ms = Some(now_ms);
     });
     if written.is_err() {
         log::debug!("update check: the cache was not written");
     }
+    current
 }
 
 pub(crate) fn now_ms() -> u64 {

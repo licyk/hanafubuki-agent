@@ -103,6 +103,29 @@ fn request(command: Vec<String>) -> ExecutorStartRequest {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn one_shot_waits_for_the_readers_and_disposes_a_timed_out_command() {
+    let manager = ExecutorManager::default();
+    let run = |script: &str, wait| {
+        let command = vec!["/bin/sh".into(), "-c".into(), script.into()];
+        run_and_wait(&manager, request(command), wait).unwrap()
+    };
+    for code in [0, 7] {
+        let outcome = run(
+            &format!("printf tail; exit {code}"),
+            Duration::from_secs(10),
+        );
+        assert_eq!(outcome.exit_code, Some(code));
+        assert_eq!(outcome.output, "tail");
+        assert!(outcome.status.is_terminal());
+        assert_eq!(executor_registry_counts(&manager), (0, 0, 0));
+    }
+    let outcome = run("exec sleep 30", Duration::ZERO);
+    assert!(outcome.status.is_terminal());
+    assert_eq!(executor_registry_counts(&manager), (0, 0, 0));
+}
+
 fn insert_fake_session(
     manager: &ExecutorManager,
     executor_id: &str,

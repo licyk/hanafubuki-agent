@@ -119,8 +119,8 @@ mod launch {
                 now_ms: NOW,
             };
             launch.start(
-                allowed,
-                || client.ok_or(UpdateError::DebugBuild),
+                allowed && client.is_some(),
+                move || client.ok_or(UpdateError::DebugBuild),
                 ask,
                 TuiEvents::new().update_notifier(),
             )
@@ -205,7 +205,7 @@ mod launch {
         }
         .start(
             true,
-            || Ok(fixture.release.client(None)),
+            || panic!("a fresh cache must not construct a release client"),
             Some(|prompt: TuiUpdatePrompt| {
                 assert_eq!(prompt.latest, latest.to_string());
                 prompted = true;
@@ -284,6 +284,38 @@ mod launch {
             r#"{{"latestVersion": "{version}", "checkedAtMs": {}, "dismissedVersion": "{dismissed}"}}"#,
             NOW - HOUR_MS
         ))
+    }
+
+    #[test]
+    fn only_a_due_check_prepares_the_proxy_and_client_on_its_own_thread() {
+        use std::sync::mpsc;
+        for due in [false, true] {
+            let fixture = Fixture::new(if due { None } else { cached("0.3.0", NOW) });
+            let launch = Launch {
+                data_dir: fixture.dir.path().to_path_buf(),
+                installation: Installation::at(&fixture.executable()).unwrap(),
+                current: "0.2.0".parse().unwrap(),
+                now_ms: NOW,
+            };
+            let (send, receive) = mpsc::channel();
+            let started = launch.start(
+                true,
+                move || {
+                    send.send(std::thread::current().name().map(str::to_owned))
+                        .unwrap();
+                    Err(UpdateError::DebugBuild)
+                },
+                None::<fn(TuiUpdatePrompt) -> TuiUpdateChoice>,
+                TuiEvents::new().update_notifier(),
+            );
+            assert!(matches!(started, Started::Interface(_)));
+            let result = receive.recv_timeout(Duration::from_secs(5));
+            if due {
+                assert_eq!(result.unwrap().as_deref(), Some("update-check"));
+            } else {
+                assert_eq!(result, Err(mpsc::RecvTimeoutError::Disconnected));
+            }
+        }
     }
 
     /// A newer release in the cache is put to the person, worded for a

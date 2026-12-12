@@ -16,6 +16,7 @@ use crate::TuiMaintenanceAction as Action;
 pub(crate) struct Maintenance {
     pub(crate) local_cli_version: Option<crate::TuiLocalCliVersion>,
     pub(crate) snapshot: Snapshot,
+    pub(super) checked_locally: bool,
     pub(crate) restart_tui: bool,
 }
 
@@ -44,6 +45,7 @@ impl App {
             Event::Finished(action, report, cli) => {
                 let local_update = snapshot.local() && action != Action::Doctor;
                 if local_update && report.as_ref().is_ok_and(|report| report.code == 0) {
+                    self.maintenance.checked_locally = true;
                     snapshot.installed_cli = cli;
                     let notice = report
                         .as_ref()
