@@ -19,7 +19,7 @@ fn nothing_executes_without_a_binding_a_target_and_plain_input() {
     ] {
         let mut draft = editor();
         draft.paste(text.into());
-        draft.key(key(KeyCode::Enter), bound);
+        draft.key(key(KeyCode::Enter), bound, Instant::now());
         let mut ready = editor();
         assert!(draft.install(&mut ready.editor, allowed).is_none());
         assert_eq!(ready.text().0, text);
@@ -31,13 +31,13 @@ fn a_pending_message_keeps_later_edits_separate_and_is_consumed_once() {
     let mut draft = editor();
     let long = "粘贴".repeat(850);
     draft.paste(long.clone());
-    draft.key(key(KeyCode::Enter), true);
+    draft.key(key(KeyCode::Enter), true, Instant::now());
     draft.paste("next\r\n你好".into());
-    draft.key(key(KeyCode::Left), true);
-    draft.key(key(KeyCode::Enter), true);
+    draft.key(key(KeyCode::Left), true, Instant::now());
+    draft.key(key(KeyCode::Enter), true, Instant::now());
     let mut ready = editor();
     assert_eq!(draft.install(&mut ready.editor, true).unwrap().text, long);
-    ready.key(key(KeyCode::Char('一')), true);
+    ready.key(key(KeyCode::Char('一')), true, Instant::now());
     assert_eq!(ready.text().0, "next\n你一好");
     assert!(!ready.waiting());
 }
@@ -47,15 +47,46 @@ fn escape_restores_placeholders_and_keeps_any_later_draft() {
     let mut draft = editor();
     let long = "a".repeat(2300);
     draft.paste(long.clone());
-    draft.key(key(KeyCode::Enter), true);
-    draft.key(key(KeyCode::Esc), true);
+    draft.key(key(KeyCode::Enter), true, Instant::now());
+    draft.key(key(KeyCode::Esc), true, Instant::now());
     assert_eq!(draft.editor.pending_pastes.len(), 1);
-    draft.key(key(KeyCode::Enter), true);
+    draft.key(key(KeyCode::Enter), true, Instant::now());
     draft.paste("next".into());
-    draft.key(key(KeyCode::Esc), true);
+    draft.key(key(KeyCode::Esc), true, Instant::now());
     assert!(!draft.waiting());
     assert_eq!(
         draft.editor.current_text_with_pending(),
         format!("{long}\nnext")
     );
+}
+
+#[test]
+fn provider_setup_keeps_the_launch_prompt_and_the_separate_unsubmitted_draft() {
+    let mut target = editor();
+    target.paste("from the CLI".into());
+    let mut draft = editor();
+    let text = "early paste".repeat(180);
+    draft.paste(text.clone());
+    assert!(draft.install(&mut target.editor, false).is_none());
+    assert_eq!(target.text().0, "from the CLI");
+    assert_eq!(target.editor.history.navigate_up().unwrap().text, text);
+}
+
+#[test]
+fn a_plain_paste_cannot_submit_a_prefix_during_or_across_startup() {
+    let now = Instant::now();
+    let mut draft = editor();
+    for ch in "pasted".chars() {
+        draft.key(key(KeyCode::Char(ch)), true, now);
+    }
+    draft.key(key(KeyCode::Enter), true, now);
+    assert!(!draft.waiting());
+    let mut target = editor();
+    assert!(draft.install(&mut target.editor, true).is_none());
+    assert_eq!(target.text().0, "pasted\n");
+    target.key(key(KeyCode::Enter), true, now);
+    assert!(!target.waiting());
+    target.paste("end".into());
+    target.key(key(KeyCode::Enter), true, now);
+    assert!(target.waiting());
 }

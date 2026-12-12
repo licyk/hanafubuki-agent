@@ -249,3 +249,29 @@ fn a_multiplexer_over_ssh_skips_device_identification() {
     assert_eq!(term.exit_code(), 0);
     assert!(!term.written().contains("\x1b[>c"));
 }
+
+#[test]
+fn setup_keeps_an_early_enter_out_of_the_picker_and_the_cli_prompt_out_of_the_draft() {
+    let installed = Installed::new();
+    std::fs::remove_file(installed.home().join("providers.toml")).unwrap();
+    let blocked = hold_launch(&installed);
+    let mut term = installed.launch(Path::new(BINARY), &["from the CLI"], &[]);
+    term.wait_for("Starting local daemon");
+    term.submit("private draft");
+    term.wait_for("private draft");
+    drop(blocked);
+    term.wait_for("Add a Provider");
+    term.send("\x1b");
+    term.wait_for("General");
+    term.send("\x1b");
+    term.wait_for("from the CLI");
+    assert!(!term.contents().contains("private draft"));
+    term.send("\x12pri");
+    term.wait_for("private draft");
+    term.send("\x1b");
+    term.wait_for("from the CLI");
+    term.send("\x15");
+    term.submit("/quit");
+    assert_eq!(term.exit_code(), 0);
+    assert!(installed.model.requests().is_empty());
+}

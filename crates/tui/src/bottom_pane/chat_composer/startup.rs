@@ -6,7 +6,8 @@ use crate::app_event::AppEventSender;
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
 use crate::user_message::UserMessage;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::time::Instant;
 
 pub(crate) struct StartupDraft {
     editor: ChatComposer,
@@ -47,13 +48,19 @@ impl StartupDraft {
 
     pub(crate) fn paste(&mut self, text: String) {
         self.editor.insert_paste(normalize_paste(&text), false);
+        self.editor.paste_burst.clear_after_explicit_paste();
     }
 
-    pub(crate) fn key(&mut self, key: KeyEvent, can_submit: bool) {
+    pub(crate) fn key(&mut self, key: KeyEvent, can_submit: bool, now: Instant) {
+        let burst = &mut self.editor.paste_burst;
         if key.code == KeyCode::Esc {
+            burst.clear_window_after_non_char();
             self.cancel();
         } else if keymap::matches(Action::Submit, &key) {
-            if can_submit && self.pending.is_none() && key.kind == KeyEventKind::Press {
+            if key.code == KeyCode::Enter && burst.newline_should_insert_instead_of_submit(now) {
+                self.editor.textarea.insert_str("\n");
+                burst.extend_window(now);
+            } else if can_submit && self.pending.is_none() && key.kind == KeyEventKind::Press {
                 let text = self.editor.current_text_with_pending();
                 let text = text.trim();
                 if !text.is_empty() && !text.starts_with(['/', '!']) {
@@ -61,6 +68,19 @@ impl StartupDraft {
                 }
             }
         } else {
+            // Echo immediately while keeping the normal composer's protection
+            // against Enter in a paste without terminal paste delimiters.
+            if matches!(key.code, KeyCode::Char(_))
+                && !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                if burst.on_plain_char_no_hold(now).is_some() {
+                    burst.extend_window(now);
+                }
+            } else {
+                burst.clear_window_after_non_char();
+            }
             self.editor.input_keeping_elements(key);
         }
     }
@@ -94,13 +114,18 @@ impl StartupDraft {
             message
         });
         if message.is_some() || !self.editor.is_empty() {
-            let previous =
-                (message.is_none() && !target.is_empty()).then(|| target.draft_message());
+            // Setup may already have put an unsent CLI prompt in the
+            // composer. Keep it first and make the separate draft recallable.
+            if message.is_none() && !target.is_empty() {
+                target
+                    .history
+                    .record_local_submission(self.editor.draft_message());
+                return None;
+            }
             target.put_draft(self.editor.take_draft(TextArea::new()));
             target.large_paste_counters = self.editor.large_paste_counters;
-            if let Some(previous) = previous {
-                target.prepend_message(previous);
-            }
+            target.paste_burst = self.editor.paste_burst;
+            target.sync_popups();
         }
         message
     }

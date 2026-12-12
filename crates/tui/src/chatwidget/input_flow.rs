@@ -41,6 +41,11 @@ impl ChatWidget {
             && !self.session_open
             && !self.is_task_running()
             && self.no_modal_or_popup_active();
+        if !self.bottom_pane.composer.is_empty() && !draft.text().0.is_empty() {
+            self.add_info_message(
+                "The command-line prompt is in the composer. Your separate startup draft is in this TUI's input history.".into(),
+            );
+        }
         if let Some(message) = draft.install(&mut self.bottom_pane.composer, submit) {
             self.submit_user_message(message);
         }

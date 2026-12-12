@@ -187,7 +187,11 @@ impl Screen {
         let draft = self.draft.as_mut().expect("startup draft");
         if !self.focused || self.prompt.is_none() {
             match event {
-                AppEvent::Key(key) => draft.key(key, self.focused && self.allow_send),
+                AppEvent::Key(key) => draft.key(
+                    key,
+                    self.focused && self.allow_send,
+                    std::time::Instant::now(),
+                ),
                 AppEvent::Paste(text) => draft.paste(text),
                 _ => {}
             }
