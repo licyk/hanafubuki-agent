@@ -984,3 +984,36 @@ fn an_apply_patch_call_ends_the_preview_it_runs() {
     assert!(text.contains("Called apply_patch: src/lib.rs"), "{text}");
     assert!(text.contains("M src/lib.rs"), "{text}");
 }
+
+#[test]
+fn losing_the_connection_freezes_the_tool_without_inventing_a_cancellation() {
+    let (mut chat, _events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.on_tool_started(
+        "shell".into(),
+        "exec_command".into(),
+        Some("cargo test".into()),
+        true,
+        None,
+    );
+    let cell = chat.running_tools[0].1.clone();
+    cell.update(|cell| {
+        cell.execution_status(
+            "shell",
+            hanafubuki_agent::AgentExecutionProgressStatus::Running,
+            None,
+        );
+        cell.push_output("shell", "compiling", false);
+    });
+    chat.handle_turn_update(TurnUpdate::Ended(TurnEnd::Disconnected));
+    let text = cell_lines(cell.as_ref(), true);
+    assert!(
+        text.contains("Status unknown") && text.contains("cargo test"),
+        "{text}"
+    );
+    assert!(
+        text.contains("compiling") && !text.contains("cancelled"),
+        "{text}"
+    );
+    assert!(!chat.is_task_running());
+}

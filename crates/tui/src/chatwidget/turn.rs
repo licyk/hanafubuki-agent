@@ -572,13 +572,22 @@ impl ChatWidget {
         // A call the turn's end overtook is written as it stood.
         let mut ended: Vec<Arc<LiveCell<ToolCallCell>>> =
             self.tool_group.take().into_iter().collect();
-        for (_, cell) in std::mem::take(&mut self.running_tools) {
+        let mut calls = std::mem::take(&mut self.running_tools);
+        if matches!(end, TurnEnd::Disconnected) {
+            calls.append(&mut self.executing_tools);
+            calls.append(&mut self.awaiting_display);
+        }
+        for (_, cell) in calls {
             if !ended.iter().any(|other| Arc::ptr_eq(other, &cell)) {
                 ended.push(cell);
             }
         }
         for cell in ended {
-            cell.update(ToolCallCell::end_running);
+            if matches!(end, TurnEnd::Disconnected) {
+                cell.update(ToolCallCell::detach);
+            } else {
+                cell.update(ToolCallCell::end_running);
+            }
             self.complete_settled_tool(cell);
         }
         // A message may be progress text, or a final answer followed by a

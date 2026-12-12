@@ -74,7 +74,8 @@ impl ToolCall {
     }
 
     pub(super) fn is_running(&self) -> bool {
-        self.command_exit_code().is_none()
+        !self.detached
+            && self.command_exit_code().is_none()
             && self
                 .execution
                 .as_ref()

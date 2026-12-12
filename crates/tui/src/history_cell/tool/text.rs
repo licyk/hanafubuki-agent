@@ -28,6 +28,15 @@ pub(super) fn running(call: &ToolCall) -> View {
     View::title(title, false)
 }
 
+pub(super) fn detached(call: &ToolCall) -> View {
+    if call.name == EXEC_COMMAND && call.subject.is_some() {
+        return command_title(call, "Status unknown", false);
+    }
+    let mut title = vec!["Status unknown ".dim()];
+    title.extend(named(call));
+    View::title(title, false)
+}
+
 /// `Called` (or `Failed`) and the tool, with nothing more to show; a
 /// command `Ran` (the person's, `You ran`) and its command line, as it ran.
 pub(super) fn called(call: &ToolCall, failed: bool) -> View {

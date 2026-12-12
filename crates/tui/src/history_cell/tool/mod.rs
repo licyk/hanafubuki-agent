@@ -84,6 +84,7 @@ struct ToolCall {
     revision: u64,
     start_time: Instant,
     outcome: Option<Outcome>,
+    detached: bool,
     /// What its process printed, retained when its result yields a session id.
     live: Option<LiveOutput>,
     execution: Option<execution::Execution>,
@@ -118,6 +119,7 @@ pub(crate) fn new_tool_call(
             subject,
             start_time: Instant::now(),
             outcome: None,
+            detached: false,
             live: None,
             execution: None,
             by_user: false,
@@ -172,6 +174,16 @@ impl ToolCallCell {
             call.live
                 .get_or_insert_with(LiveOutput::default)
                 .push(text, truncated);
+        }
+    }
+
+    pub(crate) fn detach(&mut self) {
+        for shared in &self.calls {
+            let mut call = shared.write();
+            if call.is_running() {
+                call.revision = call.revision.wrapping_add(1);
+                call.detached = true;
+            }
         }
     }
 
@@ -437,6 +449,13 @@ impl View {
 
 impl ToolCall {
     fn view(&self, extent: Extent) -> View {
+        if self.detached {
+            let header = text::detached(self);
+            return match &self.live {
+                Some(live) => command::streamed(self, header, live, extent),
+                None => header,
+            };
+        }
         if let Some(view) = self.execution_view(extent) {
             return view;
         }
@@ -575,7 +594,9 @@ impl ToolCall {
     }
 
     fn bullet(&self, failed: bool) -> Span<'static> {
-        if self.is_running() {
+        if self.detached {
+            "•".dim()
+        } else if self.is_running() {
             spinner(Some(self.start_time), true)
         } else if failed {
             "•".red().bold()

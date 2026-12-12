@@ -34,6 +34,9 @@ impl AgentBridge {
             return None;
         }
         let message = self.backend.stopped_reason()?;
+        if self.backend.is_remote() {
+            return self.reply(super::AgentReply::ConnectionLost);
+        }
         if self.review_running() {
             return self.review_ended(ReviewEnd::Failed(message));
         }

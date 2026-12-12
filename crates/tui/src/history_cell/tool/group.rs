@@ -146,6 +146,10 @@ pub(super) fn summary(
     if running > 0 {
         spans.push(format!(" · {running} running").dim())
     }
+    let detached = calls.iter().filter(|c| c.detached).count();
+    if detached > 0 {
+        spans.push(format!(" · {detached} unknown").dim());
+    }
     if errors > 0 {
         spans.push(format!(" · {errors} failed").red())
     }
@@ -199,6 +203,9 @@ fn group_frame(
     let mut title = vec![group.title(running.is_some(), calls.len()).bold()];
     if failed > 0 {
         title.push(format!(" · {failed} failed").red());
+    }
+    if calls.iter().any(|call| call.detached) {
+        title.push(" · status unknown".dim());
     }
     let bullet = match running {
         Some(call) => call.bullet(false),
@@ -269,7 +276,9 @@ fn rows(
         }
         if reads == 1 {
             row.extend(extent(call));
-            if group != ToolGroup::Exploration && call.outcome.is_none() {
+            if call.detached {
+                row.push(" (status unknown)".dim());
+            } else if group != ToolGroup::Exploration && call.is_running() {
                 row.push(" (running)".dim());
             }
         }
