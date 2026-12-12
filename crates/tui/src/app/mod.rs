@@ -54,7 +54,6 @@ use crate::appearance::terminal_title::{TerminalTitle, TitleEncoding};
 use crate::chatwidget::ChatWidget;
 use crate::clipboard::Clipboard;
 use crate::external_editor::EditorVariables;
-use crate::file_search::FileSearchManager;
 use crate::history_cell::{HistoryCell, HistoryRenderMode};
 use crate::keymap::ChordState;
 use crate::pager_overlay::Overlay;
@@ -83,7 +82,6 @@ pub(crate) struct App {
     pub(crate) bridge: AgentBridge,
     pub(crate) maintenance: maintenance::Maintenance,
     pub(crate) app_event_tx: AppEventSender,
-    file_search: FileSearchManager,
     /// The session's cells as committed: the owned transcript's entries,
     /// or what the terminal-mode transcript overlay opens on.
     transcript_cells: Vec<Arc<dyn HistoryCell>>,
@@ -141,7 +139,6 @@ impl App {
             chat_widget,
             bridge,
             maintenance: Default::default(),
-            file_search: FileSearchManager::default(),
             app_event_tx,
             transcript_cells: Vec::new(),
             mode,
@@ -383,13 +380,16 @@ impl App {
             }
             AppEvent::StreamUpdate(update) => self.apply_stream_update(update),
             AppEvent::ConsolidateStream(consolidation) => self.consolidate_stream(consolidation),
-            AppEvent::StartFileSearch(query) => self.file_search.on_user_query(query, &self.bridge),
+            AppEvent::StartFileSearch(query) => self
+                .chat_widget
+                .file_search
+                .on_user_query(query, &self.bridge),
             AppEvent::FileSearchResult {
                 key,
                 query,
                 matches,
             } => {
-                if self.file_search.accepts(key) {
+                if self.chat_widget.file_search.accepts(key) {
                     self.chat_widget.apply_file_search_result(query, matches)
                 }
             }
@@ -450,11 +450,11 @@ impl App {
         self.trajectory_status(&update);
         self.update_sidebar_agents(&update);
         if matches!(&update, TurnUpdate::Session(reply) if reply.working_directory().is_some()) {
-            self.file_search.clear();
+            self.chat_widget.reset_mention_search();
         }
         if let TurnUpdate::SessionOpened(opened) = &update {
             self.deferred_history_lines.clear();
-            self.file_search.clear();
+            self.chat_widget.reset_mention_search();
             self.transcript_cells.clear();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());
             let history = if self.older_transcript.is_some() {

@@ -159,6 +159,9 @@ impl App {
             | AppEvent::ConsolidateStream(_)
             | AppEvent::CommandStep(_)
             | AppEvent::Command(_)
+            | AppEvent::StartFileSearch(_)
+            | AppEvent::FileSearchResult { .. }
+            | AppEvent::ReadRecentMessages
             | AppEvent::RecentMessagesRead(_)
                 if owner.is_none() || focus.is_some_and(|focus| Some(focus) != owner) =>
             {

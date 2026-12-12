@@ -138,6 +138,7 @@ pub(crate) struct ChatComposer {
     dismissed_mention_token: Option<dismissed::DismissedToken>,
     mention_catalog: crate::mentions::Catalog,
     mention_catalog_requested: bool,
+    skill_completion_space: Option<usize>,
     mention_usage: HashMap<String, usize>,
     /// The commands turned off after they panicked.
     windows_setup: bool,
@@ -213,6 +214,7 @@ impl ChatComposer {
             dismissed_mention_token: None,
             mention_catalog: Default::default(),
             mention_catalog_requested: false,
+            skill_completion_space: None,
             mention_usage: HashMap::new(),
             windows_setup: cfg!(windows),
             disabled_commands: Vec::new(),
@@ -244,6 +246,7 @@ impl ChatComposer {
     /// In all cases, clears any paste-burst Enter suppression state so a real paste cannot affect
     /// the next user Enter key.
     pub fn handle_paste(&mut self, pasted: String) -> bool {
+        self.skill_completion_space = None;
         self.history.cancel_pending_navigation();
         let pasted = startup::normalize_paste(&pasted);
         if self.paste_into_history_search(&pasted) {
@@ -363,6 +366,9 @@ impl ChatComposer {
 
     /// Handle a key event coming from the main UI.
     pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+        if !matches!(key_event.code, KeyCode::Char(_)) && key_event.kind != KeyEventKind::Release {
+            self.skill_completion_space = None;
+        }
         if key_event.code == KeyCode::Enter && key_event.modifiers == KeyModifiers::SHIFT {
             self.use_shift_enter_hint = true;
         }
@@ -552,6 +558,7 @@ impl ChatComposer {
             FlushResult::Typed(ch) => {
                 // Mirror insert_str() behavior so popups stay in sync when a
                 // pending fast char flushes as normal typed input.
+                self.consume_completion_space(ch);
                 self.insert_visible(&ch.to_string());
                 self.sync_popups();
                 true
@@ -609,7 +616,8 @@ impl ChatComposer {
             if !has_ctrl_or_alt(modifiers) {
                 // Non-ASCII characters (e.g., from IMEs) can arrive in quick bursts, so avoid
                 // holding the first char while still allowing burst detection for paste input.
-                if !ch.is_ascii() {
+                if !ch.is_ascii() && !self.completion_punctuation(ch) {
+                    self.skill_completion_space = None;
                     return self.handle_non_ascii_char(input, now);
                 }
 
@@ -679,6 +687,12 @@ impl ChatComposer {
             self.prefix = Prefix::Normal;
             return;
         }
+        if let KeyCode::Char(ch) = input.code {
+            if !has_ctrl_or_alt(input.modifiers) {
+                self.consume_completion_space(ch);
+            }
+        }
+        self.skill_completion_space = None;
         let at_start = self.textarea.cursor() == 0;
         let len = self.textarea.text().len();
         self.textarea.input(input);

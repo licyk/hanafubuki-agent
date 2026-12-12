@@ -119,7 +119,14 @@ impl SkillPopup {
     }
 
     pub(crate) fn set_mentions(&mut self, mentions: Vec<MentionItem>) {
+        let selected = self.selected_mention().and_then(|m| m.path.clone());
         self.mentions = mentions;
+        if let Some(path) = selected {
+            self.state.selected_idx = self
+                .filtered_items()
+                .iter()
+                .position(|&i| self.mentions[i].path.as_ref() == Some(&path));
+        }
         self.clamp_selection();
     }
 

@@ -155,6 +155,7 @@ impl ChatComposer {
         self.images.clear();
         self.prefix = super::Prefix::Normal;
         self.dismissed_command = None;
+        self.skill_completion_space = None;
         self.command = message.command.clone();
         self.prepend_message(message);
         self.textarea.set_cursor(self.textarea.text().len());

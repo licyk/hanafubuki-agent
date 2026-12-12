@@ -378,6 +378,6 @@ impl App {
         self.chat_widget.apply_mention_usage(&[]);
         self.chat_widget
             .set_windows_setup(self.bridge.windows_setup());
-        self.file_search.clear();
+        self.chat_widget.reset_mention_search();
     }
 }

@@ -146,6 +146,7 @@ pub(crate) struct ChatWidget {
     /// The hooks waiting to be trusted were looked for, once per run.
     hooks_checked: bool,
     /// What the person sent that the conversation has not taken yet.
+    pub(crate) file_search: crate::file_search::FileSearchManager,
     input_queue: input_queue::InputQueue,
     server_inputs: Vec<server_inputs::Pending>,
     acknowledging_inputs: std::collections::BTreeSet<String>,
@@ -219,6 +220,7 @@ impl ChatWidget {
             setup_needed: SetupNeeded::default(),
             model_override,
             hooks_checked: false,
+            file_search: Default::default(),
             input_queue: input_queue::InputQueue::default(),
             server_inputs: Vec::new(),
             acknowledging_inputs: Default::default(),
@@ -498,6 +500,11 @@ impl ChatWidget {
     #[cfg(test)]
     pub(crate) fn set_composer_text(&mut self, text: String) {
         self.set_composer_message(UserMessage::interactive(text));
+    }
+
+    pub(crate) fn reset_mention_search(&mut self) {
+        self.file_search.clear();
+        self.bottom_pane.composer.reset_mention_search();
     }
 
     /// Matches for the `@` token being typed, from the file search.

@@ -256,3 +256,105 @@ fn successive_history_navigation_uses_visible_labels_and_restores_exact_bindings
     );
     assert!(matches!(c.active_popup, ActivePopup::None));
 }
+
+#[test]
+fn only_the_space_just_inserted_for_a_skill_yields_to_punctuation() {
+    for (key_code, expected) in [
+        ('，', "$shared，"),
+        ('。', "$shared。"),
+        (')', "$shared)"),
+        ('a', "$shared a"),
+    ] {
+        let (mut c, _) = composer();
+        c.set_text_content("$sha".into());
+        key(&mut c, KeyCode::Tab);
+        key(&mut c, KeyCode::Char(key_code));
+        c.handle_paste_burst_flush(std::time::Instant::now() + std::time::Duration::from_secs(1));
+        assert_eq!(c.textarea.text(), expected);
+        assert!(c
+            .current_text_with_pending()
+            .starts_with("[$shared](skill://system:one)"));
+    }
+    for move_first in [true, false] {
+        let (mut c, _) = composer();
+        c.set_text_content("$sha".into());
+        key(&mut c, KeyCode::Enter);
+        if move_first {
+            key(&mut c, KeyCode::Left);
+            key(&mut c, KeyCode::Right);
+            key(&mut c, KeyCode::Char('。'));
+        } else {
+            c.handle_paste("。".into());
+        }
+        assert_eq!(c.textarea.text(), "$shared 。");
+    }
+}
+
+#[test]
+fn removing_a_search_does_not_leave_an_old_file_selectable() {
+    let (mut c, _) = composer();
+    c.set_text_content("@alpha".into());
+    c.on_file_search_result(
+        "alpha".into(),
+        vec![FileMatch {
+            path: "alpha.rs".into(),
+            absolute_path: "/project/alpha.rs".into(),
+            is_image: false,
+            is_dir: false,
+            primary: true,
+            indices: vec![],
+            score: 10,
+        }],
+    );
+    c.insert_str("zz");
+    assert!(matches!(key(&mut c, KeyCode::Enter), InputResult::Submitted(m) if m.text=="@alphazz"));
+}
+
+#[test]
+fn confirming_a_skill_in_the_unified_picker_updates_usage_and_keeps_its_identity() {
+    let (mut c, rx) = composer();
+    c.set_text_content("@sha".into());
+    key(&mut c, KeyCode::Tab);
+    assert_eq!(
+        c.current_text_with_pending(),
+        "[$shared](skill://system:one) "
+    );
+    assert!(rx
+        .try_iter()
+        .any(|e| matches!(e,AppEvent::RecordMention(ref path) if path=="skill://system:one")));
+    key(&mut c, KeyCode::Char('，'));
+    c.handle_paste_burst_flush(std::time::Instant::now() + std::time::Duration::from_secs(1));
+    assert_eq!(
+        c.current_text_with_pending(),
+        "[$shared](skill://system:one)，"
+    );
+}
+
+#[test]
+fn refreshed_skills_keep_the_chosen_identity_and_usage_affects_new_menus() {
+    let (mut c, _) = composer();
+    c.set_text_content("$sha".into());
+    key(&mut c, KeyCode::Down);
+    let mut revised = c.mention_catalog.clone();
+    revised.dollar.reverse();
+    c.set_mention_catalog(revised);
+    key(&mut c, KeyCode::Enter);
+    assert!(c.current_text_with_pending().contains("skill://system:two"));
+    c.set_text_content("$sha".into());
+    c.set_mention_usage(&["skill://system:one".into()]);
+    key(&mut c, KeyCode::Enter);
+    assert!(c.current_text_with_pending().contains("skill://system:one"));
+}
+
+#[test]
+fn punctuation_starting_a_paste_burst_leaves_the_skill_separator_intact() {
+    let (mut c, _) = composer();
+    c.set_text_content("$sha".into());
+    key(&mut c, KeyCode::Tab);
+    let now = std::time::Instant::now();
+    for ch in ['。', 'x'] {
+        c.handle_input_basic_with_time(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE), now);
+    }
+    c.handle_paste_burst_flush(now + std::time::Duration::from_secs(1));
+    assert_eq!(c.textarea.text(), "$shared 。x");
+}

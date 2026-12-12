@@ -15,6 +15,7 @@ pub(super) fn filtered_candidates(
     query: &str,
     search_mode: SearchMode,
     show_file_matches: bool,
+    usage: &std::collections::HashMap<String, usize>,
 ) -> Vec<SearchResult> {
     let filter = query.trim();
     let mut out = Vec::new();
@@ -42,7 +43,7 @@ pub(super) fn filtered_candidates(
         );
     }
 
-    sort_rows(&mut out, filter);
+    sort_rows(&mut out, filter, usage);
     out
 }
 
@@ -60,7 +61,15 @@ fn best_tool_match(candidate: &Candidate, filter: &str) -> Option<(Option<Vec<us
         .map(|score| (None, score))
 }
 
-fn sort_rows(rows: &mut [SearchResult], filter: &str) {
+fn sort_rows(
+    rows: &mut [SearchResult],
+    filter: &str,
+    usage: &std::collections::HashMap<String, usize>,
+) {
+    let frequency = |row: &SearchResult| match &row.selection {
+        Selection::Tool { path: Some(id), .. } => usage.get(id).copied().unwrap_or_default(),
+        _ => 0,
+    };
     let type_order = |mention_type: MentionType| match mention_type {
         MentionType::Plugin => 0,
         MentionType::Skill => 1,
@@ -75,6 +84,7 @@ fn sort_rows(rows: &mut [SearchResult], filter: &str) {
         type_order(a.mention_type)
             .cmp(&type_order(b.mention_type))
             .then_with(|| compare_within_rank(a, b, filter))
+            .then_with(|| frequency(b).cmp(&frequency(a)))
             .then_with(|| a.display_name.cmp(&b.display_name))
     });
 }
@@ -84,7 +94,7 @@ fn compare_within_rank(a: &SearchResult, b: &SearchResult, filter: &str) -> std:
         return b.score.cmp(&a.score);
     }
     if filter.is_empty() {
-        return a.display_name.cmp(&b.display_name);
+        return std::cmp::Ordering::Equal;
     }
 
     a.match_indices

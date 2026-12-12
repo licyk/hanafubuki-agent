@@ -21,6 +21,7 @@ pub(crate) struct Popup {
     query: String,
     file_search: FileSearch,
     candidates: Vec<Candidate>,
+    usage: std::collections::HashMap<String, usize>,
     rows: Vec<SearchResult>,
     search_mode: SearchMode,
     tabs: std::cell::RefCell<Vec<(usize, Rect)>>,
@@ -67,6 +68,7 @@ impl Popup {
             query: query.to_string(),
             file_search,
             candidates,
+            usage: Default::default(),
             rows: Vec::new(),
             search_mode: SearchMode::Results,
             tabs: Default::default(),
@@ -74,6 +76,11 @@ impl Popup {
         };
         popup.refresh_rows();
         popup
+    }
+
+    pub(crate) fn set_usage(&mut self, usage: std::collections::HashMap<String, usize>) {
+        self.usage = usage;
+        self.refresh_rows();
     }
 
     pub(crate) fn set_candidates(&mut self, candidates: Vec<Candidate>) {
@@ -142,6 +149,7 @@ impl Popup {
             &self.query,
             self.search_mode,
             self.file_search.should_show_matches(),
+            &self.usage,
         );
         let len = self.rows.len();
         self.state.clamp_selection(len);
@@ -195,7 +203,7 @@ impl FileSearch {
     }
 
     fn should_show_matches(&self) -> bool {
-        !self.matches.is_empty()
+        self.pending_query == self.display_query && !self.matches.is_empty()
     }
 
     fn empty_message(&self) -> &'static str {

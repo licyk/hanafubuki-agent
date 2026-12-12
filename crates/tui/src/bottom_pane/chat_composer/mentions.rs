@@ -15,10 +15,26 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::ops::Range;
 
 impl ChatComposer {
+    pub(crate) fn reset_mention_search(&mut self) {
+        self.current_file_query = None;
+        self.mention_catalog = Default::default();
+        self.mention_catalog_requested = false;
+        if matches!(
+            self.active_popup,
+            ActivePopup::Mention(_) | ActivePopup::Skill(_)
+        ) {
+            self.active_popup = ActivePopup::None;
+            self.sync_popups();
+        }
+    }
+
     pub(crate) fn set_mention_usage(&mut self, recent: &[String]) {
         self.mention_usage.clear();
         for identity in recent {
             *self.mention_usage.entry(identity.clone()).or_default() += 1;
+        }
+        if let ActivePopup::Mention(popup) = &mut self.active_popup {
+            popup.set_usage(self.mention_usage.clone());
         }
         if let ActivePopup::Skill(popup) = &mut self.active_popup {
             popup.set_frequencies(self.mention_usage.clone());
@@ -45,7 +61,9 @@ impl ChatComposer {
     }
 
     pub(crate) fn set_mention_tasks(&mut self, query: String, candidates: Vec<Candidate>) {
-        if self.editable_token('@').as_ref().map(|(_, q)| q) != Some(&query) {
+        if !matches!(self.active_popup, ActivePopup::Mention(_))
+            || self.current_file_query.as_ref() != Some(&query)
+        {
             return;
         }
         self.mention_catalog
@@ -151,10 +169,9 @@ impl ChatComposer {
                     popup.set_candidates(self.mention_catalog.at.clone());
                 }
                 _ => {
-                    self.active_popup = ActivePopup::Mention(MentionPopup::new(
-                        self.mention_catalog.at.clone(),
-                        query,
-                    ))
+                    let mut popup = MentionPopup::new(self.mention_catalog.at.clone(), query);
+                    popup.set_usage(self.mention_usage.clone());
+                    self.active_popup = ActivePopup::Mention(popup);
                 }
             }
         } else {
@@ -240,14 +257,12 @@ impl ChatComposer {
                 }
                 self.active_popup = ActivePopup::None;
             }
-            KeyEvent {
-                code: KeyCode::Tab, ..
-            }
-            | KeyEvent {
-                code: KeyCode::Enter,
-                modifiers: KeyModifiers::NONE,
-                ..
-            } => {
+            _ if crate::keymap::matches(crate::keymap::Action::Queue, &key)
+                || crate::keymap::matches(crate::keymap::Action::Submit, &key) =>
+            {
+                if key.kind != ratatui::crossterm::event::KeyEventKind::Press {
+                    return (InputResult::None, true);
+                }
                 let selected = match &self.active_popup {
                     ActivePopup::Mention(p) => p.selected(),
                     ActivePopup::Skill(p) => p.selected_mention().map(|m| Selection::Tool {
@@ -256,7 +271,8 @@ impl ChatComposer {
                     }),
                     _ => None,
                 };
-                let submit = unified && selected.is_none() && key.code == KeyCode::Enter;
+                let submit = selected.is_none()
+                    && crate::keymap::matches(crate::keymap::Action::Submit, &key);
                 if let (Some(selected), Some((range, _))) = (selected, self.editable_token(prefix))
                 {
                     match selected {
@@ -272,11 +288,9 @@ impl ChatComposer {
                         ),
                         Selection::Tool { insert_text, path } => {
                             self.complete_mention(range, &insert_text, path.as_deref());
-                            if !unified {
-                                if let Some(path) = path {
-                                    *self.mention_usage.entry(path.clone()).or_default() += 1;
-                                    self.app_event_tx.send(AppEvent::RecordMention(path));
-                                }
+                            if let Some(path) = path.filter(|p| !p.starts_with("thread://")) {
+                                *self.mention_usage.entry(path.clone()).or_default() += 1;
+                                self.app_event_tx.send(AppEvent::RecordMention(path));
                             }
                         }
                     }
@@ -333,7 +347,25 @@ impl ChatComposer {
         } else {
             self.textarea.mark_element(range);
         }
-        self.completion_separator();
+        let inserted = self.completion_separator();
+        self.skill_completion_space =
+            inserted.filter(|_| path.is_some_and(|p| p.starts_with("skill://")));
+    }
+
+    pub(super) fn completion_punctuation(&self, ch: char) -> bool {
+        ",.;:!?)]}。，、！？》".contains(ch)
+            && self.skill_completion_space.is_some_and(|at| {
+                self.textarea.cursor() == at + 1
+                    && self.textarea.text().get(at..at + 1) == Some(" ")
+            })
+    }
+
+    pub(super) fn consume_completion_space(&mut self, ch: char) {
+        if self.completion_punctuation(ch) {
+            let cursor = self.textarea.cursor();
+            self.textarea.replace_range(cursor - 1..cursor, "");
+        }
+        self.skill_completion_space = None;
     }
 
     fn separate_completion(&mut self, mut range: Range<usize>) -> Range<usize> {
@@ -349,7 +381,7 @@ impl ChatComposer {
         range
     }
 
-    fn completion_separator(&mut self) {
+    fn completion_separator(&mut self) -> Option<usize> {
         let cursor = self.textarea.cursor();
         let next = self.textarea.text()[cursor..].chars().next();
         let separator = next.filter(|c| {
@@ -369,10 +401,12 @@ impl ChatComposer {
                 self.textarea.insert_str_at(cursor, " ");
             } else {
                 self.textarea.set_cursor(after);
+                return None;
             }
         } else {
             self.textarea.insert_str_at(cursor, " ");
         }
+        Some(cursor)
     }
 }
 
