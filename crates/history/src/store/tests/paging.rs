@@ -1,5 +1,55 @@
 use super::*;
 
+#[test]
+fn a_fork_cuts_between_records_even_when_their_session_revisions_match() {
+    let (_temporary, _paths, workers, store) = open_store();
+    let parent = store.allocate_session_id().unwrap();
+    let child = store.allocate_session_id().unwrap();
+    let commit = |session, id, text| AgentConversationCommit {
+        runtime: runtime(session, 1, id + 1),
+        history_mutations: vec![AgentHistoryMutation::AppendItem {
+            item: item(id, 0, text),
+        }],
+    };
+    store.create_session(commit(parent, 1, "visible")).unwrap();
+    store.append_commit(commit(parent, 2, "hidden")).unwrap();
+    let mut branch = commit(child, 2, "child");
+    branch.runtime.forked_from_session_id = Some(parent);
+    store
+        .create_fork(
+            parent,
+            AgentHistoryForkPoint::ThroughItem(AgentHistoryItemId::new(1)),
+            branch,
+        )
+        .unwrap();
+    let mut request = AgentTranscriptPageRequest {
+        session_id: child,
+        page_size: 1,
+        cursor: None,
+        direction: AgentHistorySortDirection::Descending,
+        through_revision: None,
+    };
+    for (source, id) in [(child, 2), (parent, 1)] {
+        let page = store.list_items_page(request.clone()).unwrap();
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(
+            (
+                page.items[0].source_session_id,
+                page.items[0].item_id.value()
+            ),
+            (source, id)
+        );
+        request.through_revision = Some(page.through_revision);
+        request.cursor = page.older_cursor;
+    }
+    assert!(request.cursor.is_none());
+    store.shutdown_session(parent).unwrap();
+    store.shutdown_session(child).unwrap();
+    assert!(workers
+        .shutdown(Instant::now() + Duration::from_secs(2))
+        .is_empty());
+}
+
 /// A request for the sessions of `cwd` (`None` for every workspace), the
 /// first page.
 fn cwd_request(cwd: Option<&str>) -> AgentSessionListRequest {

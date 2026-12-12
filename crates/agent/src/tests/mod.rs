@@ -70,6 +70,7 @@ mod tool_encoding;
 mod tool_list;
 mod tool_search_live;
 mod tools;
+mod trajectory;
 mod user_shell;
 mod wake;
 mod wake_golden;
