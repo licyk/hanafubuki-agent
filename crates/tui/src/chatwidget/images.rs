@@ -13,9 +13,9 @@ use super::ChatWidget;
 use crate::user_message::UserMessage;
 
 impl ChatWidget {
-    pub(crate) fn paste_clipboard(&mut self, quiet: bool) {
-        if self.bottom_pane.composer_takes_images() {
-            self.bottom_pane.composer.paste_clipboard(quiet);
+    pub(crate) fn paste_clipboard(&mut self, trigger: crate::clipboard::reading::Trigger) {
+        if self.bottom_pane.no_modal_or_popup_active() && self.bottom_pane.composer_takes_images() {
+            self.bottom_pane.composer.paste_clipboard(trigger);
             self.request_redraw();
         }
     }

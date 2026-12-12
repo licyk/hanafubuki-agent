@@ -1,7 +1,7 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
 use super::TextArea;
-use crate::clipboard::reading::Slot;
+use crate::clipboard::reading::{Read, Slot, Trigger};
 use std::ops::Range;
 
 /// A pasted path is already visible, whereas clipboard text replaces the
@@ -10,20 +10,20 @@ use std::ops::Range;
 pub(in crate::bottom_pane) struct Pending {
     pub(in crate::bottom_pane) range: Range<usize>,
     pub(in crate::bottom_pane) slot: Slot,
-    pub(in crate::bottom_pane) path: bool,
+    pub(in crate::bottom_pane) trigger: Option<Trigger>,
 }
 
 impl TextArea {
-    pub(in crate::bottom_pane) fn mark_paste(&mut self, path: Option<Range<usize>>) -> Slot {
+    pub(in crate::bottom_pane) fn mark_paste(
+        &mut self,
+        range: Range<usize>,
+        trigger: Option<Trigger>,
+    ) -> Slot {
         let slot = Slot::default();
-        let range = path
-            .clone()
-            .or_else(|| self.selected())
-            .unwrap_or(self.cursor()..self.cursor());
         self.pending.push(Pending {
             range,
             slot: slot.clone(),
-            path: path.is_some(),
+            trigger,
         });
         slot
     }
@@ -33,7 +33,18 @@ impl TextArea {
     }
 
     pub(in crate::bottom_pane) fn awaiting_clipboard(&self) -> bool {
-        self.pending.iter().any(|p| !p.path)
+        self.pending.iter().any(|p| p.trigger.is_some())
+    }
+
+    pub(in crate::bottom_pane) fn terminal_paste(&mut self) {
+        self.pending.retain(|p| {
+            if p.trigger == Some(Trigger::RightClick) {
+                p.slot.finish(Ok(Read::Unchanged));
+                false
+            } else {
+                true
+            }
+        });
     }
 
     pub(in crate::bottom_pane) fn ready_paste(&mut self) -> Option<Pending> {
@@ -47,9 +58,7 @@ impl TextArea {
     pub(in crate::bottom_pane) fn cancel_paste(&mut self) -> bool {
         let had = self.has_pending_paste();
         for pending in self.pending.drain(..) {
-            pending
-                .slot
-                .finish(Ok(crate::clipboard::reading::Read::Unchanged));
+            pending.slot.finish(Ok(Read::Unchanged));
         }
         had
     }

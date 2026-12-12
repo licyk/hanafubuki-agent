@@ -30,7 +30,7 @@ impl ChatComposer {
         {
             return false;
         }
-        self.paste_clipboard(false);
+        self.paste_clipboard(crate::clipboard::reading::Trigger::Key);
         true
     }
 

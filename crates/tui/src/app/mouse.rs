@@ -2,6 +2,44 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
 use super::App;
+use crate::terminal_detection::{self, TerminalName};
+use hanafubuki_agent_settings_types::AgentRightClickPaste;
+
+pub(super) struct Environment {
+    pub(super) forwards_copy: bool,
+    pub(super) terminal: TerminalName,
+    pub(super) ssh: bool,
+    pub(super) wsl: bool,
+}
+
+impl Environment {
+    pub(super) fn detect() -> Self {
+        let terminal = terminal_detection::terminal_info();
+        Self {
+            forwards_copy: terminal_detection::forwards_copy_shortcut(
+                &terminal,
+                std::env::var("TERM_PROGRAM_VERSION").ok().as_deref(),
+            ),
+            terminal: terminal.name,
+            ssh: crate::transcript_mode::is_ssh_session(),
+            wsl: crate::clipboard::paste::is_probably_wsl(),
+        }
+    }
+
+    pub(super) fn paste(&self, mode: AgentRightClickPaste) -> bool {
+        if self.ssh || self.terminal == TerminalName::VsCode || cfg!(target_os = "android") {
+            return false;
+        }
+        match mode {
+            AgentRightClickPaste::Off => false,
+            AgentRightClickPaste::On => true,
+            AgentRightClickPaste::Auto => {
+                cfg!(any(target_os = "windows", target_os = "linux"))
+                    && !(self.wsl && self.terminal == TerminalName::Unknown)
+            }
+        }
+    }
+}
 use crate::{pager_overlay::Overlay, tui::Tui};
 use ratatui::{backend::Backend, crossterm::event::MouseEvent};
 use std::io::{self, Write};
@@ -10,7 +48,7 @@ impl App {
     pub(super) fn mouse_settings(&self) -> crate::text_selection::MouseSettings {
         crate::text_selection::MouseSettings::new(
             self.chat_widget.preferences(),
-            self.forwards_copy,
+            self.mouse_env.forwards_copy,
         )
     }
     pub(super) fn copy_composer_selection(
@@ -97,9 +135,25 @@ impl App {
         }
         if self.overlay.is_none()
             && mouse.kind == MouseEventKind::Down(MouseButton::Right)
-            && self.copy_composer_selection(Some((mouse.column, mouse.row).into()))
+            && mouse.modifiers.is_empty()
         {
-            return;
+            if self.copy_composer_selection(Some((mouse.column, mouse.row).into())) {
+                return;
+            }
+            if self.mode.is_owned()
+                && !self.workspace.center_dock.focused
+                && !self.workspace.sidebar.owns_input()
+                && !self.transcript_view.has_active_interaction()
+                && self.chat_widget.selected_text(None).is_none()
+                && self
+                    .mouse_env
+                    .paste(self.chat_widget.preferences().right_click_paste)
+                && self.chat_widget.no_modal_or_popup_active()
+            {
+                self.chat_widget
+                    .paste_clipboard(crate::clipboard::reading::Trigger::RightClick);
+                return;
+            }
         }
         if self.overlay.is_none()
             && self.resume_picker.is_none()

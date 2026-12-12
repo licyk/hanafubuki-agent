@@ -329,3 +329,72 @@ fn a_slow_clipboard_never_blocks_editing_and_requires_a_fresh_submit() {
     assert_eq!(h.server.requests().len(), 1);
     assert_eq!(png_data_urls(&h.request_body(0)), 1);
 }
+
+fn prepare_pointer(h: &mut Harness) {
+    h.app.mouse_env.terminal = crate::terminal_detection::TerminalName::WindowsTerminal;
+    h.app.mouse_env.ssh = false;
+    h.app.mouse_env.wsl = false;
+    let mut p = h.app.chat_widget.preferences().clone();
+    p.right_click_paste = hanafubuki_agent_settings_types::AgentRightClickPaste::On;
+    h.app.apply_mapped_preferences(p);
+}
+
+fn right_click(h: &mut Harness) {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    assert!(h.app.handle_event(
+        &mut h.tui,
+        AppEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Right),
+            row: 4,
+            column: 5,
+            modifiers: KeyModifiers::NONE
+        })
+    ));
+}
+
+#[test]
+fn a_terminal_paste_supersedes_a_pending_right_click() {
+    let mut h = Harness::owned(Vec::new());
+    h.pump_until_screen_shows("fixture-model");
+    prepare_pointer(&mut h);
+    h.copy(Ok(ClipboardContent::Text("terminal supplied".into())));
+    right_click(&mut h);
+    assert!(h.app.chat_widget.paste_pending());
+    h.app.handle_paste("terminal supplied".into());
+    assert!(!h.app.chat_widget.paste_pending());
+    h.wait_for_paste();
+    assert_eq!(h.composer_text(), "terminal supplied");
+}
+
+#[test]
+fn right_click_obeys_fullscreen_terminal_ownership_and_live_preferences() {
+    use crate::terminal_detection::TerminalName;
+    use hanafubuki_agent_settings_types::AgentRightClickPaste::{Auto, Off, On};
+    let mut h = Harness::owned(Vec::new());
+    h.pump_until_screen_shows("fixture-model");
+    prepare_pointer(&mut h);
+    h.app.mouse_env.terminal = TerminalName::VsCode;
+    assert!(!h.app.mouse_env.paste(On));
+    h.app.mouse_env.terminal = TerminalName::Unknown;
+    h.app.mouse_env.wsl = true;
+    assert!(!h.app.mouse_env.paste(Auto));
+    h.app.mouse_env.ssh = true;
+    assert!(!h.app.mouse_env.paste(On));
+    h.app.mouse_env.ssh = false;
+    h.copy(Ok(ClipboardContent::Text("pointer".into())));
+    right_click(&mut h);
+    h.wait_for_paste();
+    assert_eq!(h.composer_text(), "pointer");
+    let mut p = h.app.chat_widget.preferences().clone();
+    p.right_click_paste = Off;
+    h.app.apply_mapped_preferences(p);
+    right_click(&mut h);
+    assert!(!h.app.chat_widget.paste_pending());
+    assert_eq!(h.composer_text(), "pointer");
+    drop(h);
+    let mut h = Harness::start(Vec::new());
+    h.pump_until_screen_shows("fixture-model");
+    prepare_pointer(&mut h);
+    right_click(&mut h);
+    assert!(!h.app.chat_widget.paste_pending());
+}

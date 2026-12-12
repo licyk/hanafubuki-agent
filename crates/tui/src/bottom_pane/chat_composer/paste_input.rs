@@ -30,6 +30,7 @@ impl ChatComposer {
     }
 
     pub fn handle_paste(&mut self, pasted: String) -> bool {
+        self.textarea.terminal_paste();
         self.flush_pending_paste();
         self.apply_paste(pasted);
         true

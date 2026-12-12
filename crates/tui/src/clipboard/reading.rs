@@ -16,6 +16,13 @@ pub(crate) enum Read {
     Unchanged,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Trigger {
+    Key,
+    RightClick,
+    EmptyPaste,
+}
+
 #[derive(Debug)]
 pub(crate) enum Source {
     Path(PathBuf),

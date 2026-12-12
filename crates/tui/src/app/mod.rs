@@ -97,7 +97,7 @@ pub(crate) struct App {
     /// owned transcript loads as the reader nears its start.
     older_transcript: Option<OlderTranscript>,
     clipboard: Clipboard,
-    forwards_copy: bool,
+    mouse_env: mouse::Environment,
     /// What the last copy said, shown in the owned transcript until then.
     copy_notice: Option<(String, Instant)>,
     overlay: Option<Overlay>,
@@ -149,10 +149,7 @@ impl App {
             render_mode,
             older_transcript: None,
             clipboard: Clipboard::default(),
-            forwards_copy: crate::terminal_detection::forwards_copy_shortcut(
-                &crate::terminal_detection::terminal_info(),
-                std::env::var("TERM_PROGRAM_VERSION").ok().as_deref(),
-            ),
+            mouse_env: mouse::Environment::detect(),
             copy_notice: None,
             overlay: None,
             paused_trajectory: None,

@@ -32,6 +32,7 @@ pub struct AgentTuiPreferences {
     pub theme: Option<String>,
     /// Animate sparse stars in an empty composer.
     pub composer_stars: bool,
+    pub right_click_paste: AgentRightClickPaste,
     pub copy_on_select: AgentCopyOnSelect,
     pub copy_on_select_clear_selection: bool,
     pub mouse_scroll_speed: AgentMouseScrollSpeed,
@@ -132,6 +133,7 @@ impl Default for AgentTuiPreferences {
             collapse_turn_details: true,
             theme: None,
             composer_stars: true,
+            right_click_paste: AgentRightClickPaste::Auto,
             copy_on_select: AgentCopyOnSelect::Auto,
             copy_on_select_clear_selection: false,
             mouse_scroll_speed: Default::default(),
@@ -297,6 +299,15 @@ impl AgentMouseScrollSpeed {
     pub fn rows(self) -> f64 {
         self.0
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentRightClickPaste {
+    #[default]
+    Auto,
+    On,
+    Off,
 }
 
 /// When Scrollback takes the mouse, which also takes the wheel from the

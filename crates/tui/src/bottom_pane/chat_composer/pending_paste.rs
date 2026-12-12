@@ -5,23 +5,25 @@ use crate::{
     app_event::AppEvent,
     clipboard::{
         paste::normalize_pasted_path,
-        reading::{Job, Read, Source},
+        reading::{Job, Read, Source, Trigger},
     },
 };
 use std::ops::Range;
 
 impl ChatComposer {
-    pub(crate) fn paste_clipboard(&mut self, quiet: bool) {
+    pub(crate) fn paste_clipboard(&mut self, trigger: Trigger) {
         if !self.takes_images() || self.textarea.awaiting_clipboard() {
             return;
         }
         self.flush_pending_paste();
         self.direct_edit(|c| {
-            let slot = c.textarea.mark_paste(None);
+            let pos = c.textarea.cursor();
+            let range = c.textarea.selected().unwrap_or(pos..pos);
+            let slot = c.textarea.mark_paste(range, Some(trigger));
             c.app_event_tx.send(AppEvent::ReadPaste(Job {
                 slot,
                 source: Source::Clipboard {
-                    quiet,
+                    quiet: trigger == Trigger::EmptyPaste,
                     refusal: c.image_attachable().err(),
                 },
             }));
@@ -51,7 +53,7 @@ impl ChatComposer {
         if self.prefix != Prefix::Shell {
             let slot = self
                 .textarea
-                .mark_paste(Some(start..self.textarea.cursor()));
+                .mark_paste(start..self.textarea.cursor(), None);
             self.app_event_tx.send(AppEvent::ReadPaste(Job {
                 slot,
                 source: Source::Path(path),
@@ -90,7 +92,7 @@ impl ChatComposer {
                     }
                     self.insert_at_target(pending.range, |c| {
                         c.insert_image(image.clone());
-                        if pending.path {
+                        if pending.trigger.is_none() {
                             c.textarea.insert_str(" ");
                         }
                     });

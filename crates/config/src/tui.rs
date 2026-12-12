@@ -70,9 +70,9 @@ const STATUS_LINE_COLORS: &[&str] = &[
 
 pub use hanafubuki_agent_settings_types::{
     AgentAgentsGrouping, AgentAlternateScreen, AgentCopyOnSelect, AgentMouseScrollSpeed,
-    AgentResumeCwd, AgentScrollbackMouse, AgentStatusLineOverflow, AgentStatusLinePlace,
-    AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset, AgentTuiRendering,
-    AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
+    AgentResumeCwd, AgentRightClickPaste, AgentScrollbackMouse, AgentStatusLineOverflow,
+    AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset,
+    AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
 };
 
 /// The keys it changes, as the `[tui]` table of `config.toml`.
@@ -213,6 +213,7 @@ pub(crate) fn section() -> SettingsSection {
             described(SettingSpec::new("tui.mouseScrollSpeed", "Transcript scroll speed", SettingKind::Number {minimum:Some(f64::from_bits(1)),maximum:None}),"Rows per wheel event in the transcript. Positive fractions slow scrolling."),
             described(SettingSpec::new("tui.copyOnSelectClearSelection", "Clear after automatic copy", SettingKind::Boolean),"Clear read-only selections after a confirmed automatic copy. Drafts stay selected."),
             described(SettingSpec::new("tui.copyOnSelect", "Copy on selection", choice(&[("auto","Automatic"),("always","Always"),("never","Never")])),"Automatically copy mouse selections when the terminal takes the copy shortcut, always, or never."),
+            described(SettingSpec::new("tui.rightClickPaste", "Right-click paste", choice(&[("auto","Automatic"),("on","On"),("off","Off")])),"Paste in fullscreen when the terminal delegates right clicks to the application."),
             described(
                 SettingSpec::new("tui.welcomeEnabled", "Welcome mascot", SettingKind::Boolean),
                 "Show Hana in empty new conversations",

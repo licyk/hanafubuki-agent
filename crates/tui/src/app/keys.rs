@@ -71,7 +71,9 @@ impl App {
             None => {
                 self.transcript_view.clear_activity_focus();
                 if text.is_empty() {
-                    return self.chat_widget.paste_clipboard(true);
+                    return self
+                        .chat_widget
+                        .paste_clipboard(crate::clipboard::reading::Trigger::EmptyPaste);
                 }
                 self.chat_widget.handle_paste(text);
                 return;
