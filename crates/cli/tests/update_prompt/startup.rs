@@ -101,7 +101,9 @@ fn ssh_and_inline_position_replies_keep_the_interleaved_draft() {
     let bytes = term.written();
     assert!(bytes.contains("\x1b[>c") && bytes.contains("\x1b[6n"));
     term.wait_for("尾输入");
-    term.submit("");
+    // An empty bracketed paste requests a clipboard image. The draft
+    // already arrived with paste delimiters, so press just Enter here.
+    term.send("\r");
     term.wait_for("Done.");
     let requests = installed.model.requests();
     assert_eq!(requests.len(), 1);

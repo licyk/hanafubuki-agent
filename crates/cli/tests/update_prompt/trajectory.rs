@@ -22,7 +22,11 @@ fn trajectory_uses_the_live_daemon_and_persisted_requests_in_both_terminal_modes
         term.send("?");
         term.wait_for("Trajectory shortcuts");
         term.send("\x1b");
-        term.wait_for("Timeline");
+        // Help also has a "Timeline & pointer" heading. Sending m before
+        // Esc has been processed can turn the two keys into Alt+m.
+        term.wait_for_screen("the timeline after closing help", |screen| {
+            screen.contains("Timeline") && !screen.contains("Trajectory shortcuts")
+        });
         term.send("m");
         term.wait_for("Clock");
         term.send("+");

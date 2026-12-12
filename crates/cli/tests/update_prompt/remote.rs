@@ -90,7 +90,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
     assert!(host.model.requests().iter().any(|request| {
         request.method == "POST" && request.path == format!("{provider}/responses")
     }));
-    first.submit("/config network");
+    first.submit_after_turn("/config network");
     first.wait_for("› Proxy mode");
     first.send("\r");
     first.wait_for("2. Manual proxy");
@@ -130,7 +130,7 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
             && request.path == format!("{provider}/responses")
             && String::from_utf8_lossy(&request.body).contains("Confirm the route")
     }));
-    first.submit("/tui");
+    first.submit_after_turn("/tui");
     first.wait_for("Group tool calls");
     first.send(&"\x1b[B".repeat(5));
     first.wait_for("› Group tool calls");
@@ -238,4 +238,12 @@ fn remote_launch_runs_without_a_local_core_and_resumes_on_the_same_endpoint() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(server.0.wait().unwrap().success());
+}
+
+impl Term {
+    fn submit_after_turn(&self, command: &str) {
+        // The answer can be visible before the turn ends. Finish the
+        // command token, then use Tab to run it as soon as the turn is idle.
+        self.send(&format!("\x1b[200~{command} \x1b[201~\t"));
+    }
 }
