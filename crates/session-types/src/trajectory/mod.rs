@@ -9,7 +9,7 @@ use crate::{
     AgentHistoryItemId, AgentHistorySortDirection, AgentRevision, AgentSessionId,
     AgentTranscriptPageRequest, AgentTurnId, AgentTurnPhase, AgentTurnTiming,
 };
-pub use request::{RequestSample, RequestUsage};
+pub use request::{RequestFailure, RequestSample, RequestUsage, RetryLink};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

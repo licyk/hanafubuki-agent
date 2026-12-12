@@ -274,6 +274,7 @@ impl AgentService {
                 return Ok(None);
             }
         }
+        record.conversation.measurements.end_turn(transition.phase);
         let synthetic_outputs =
             interrupted_tool_outputs(&history_contents(&record.conversation.history))?;
         let history_event = if synthetic_outputs.is_empty() {

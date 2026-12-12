@@ -84,7 +84,12 @@ async fn response_stream_retry_reuses_turn_session_without_duplicate_history() {
         deterministic_assistant_events("recovered"),
     )]);
     let model = Arc::new(EstablishmentFailingModel::new(inner, true));
-    let service = AgentService::new(model.clone(), FakeTools::new([]).await.registries());
+    use hanafubuki_agent_kernel::test_support::{measurements, with_measurements};
+    use hanafubuki_agent_kernel::trajectory::{Measurement, RequestFailure, RowStatus};
+    let service = AgentService::new(
+        model.clone(),
+        with_measurements(FakeTools::new([]).await.registries()),
+    );
     let mut session_config = config();
     session_config.sampling_retry_policy = hanafubuki_agent_kernel::AgentSamplingRetryPolicy {
         maximum_retries: 2,
@@ -124,6 +129,20 @@ async fn response_stream_retry_reuses_turn_session_without_duplicate_history() {
             _ => None,
         });
     assert_eq!(retry, Some((1, 2, 7)));
+    let observations = measurements(&service, session.id);
+    let [Measurement::Request(first), Measurement::Request(second)] = observations.as_slice()
+    else {
+        panic!("{observations:?}")
+    };
+    assert_eq!(first.status, Some(RowStatus::Failed));
+    assert_eq!(first.failure, Some(RequestFailure::Stream));
+    assert!(first.reported.is_none());
+    assert_eq!(second.status, Some(RowStatus::Completed));
+    assert_eq!(second.attempt, Some(2));
+    let retry = second.retry.unwrap();
+    assert_eq!(retry.step, first.step);
+    assert_eq!(Some(retry.attempt), first.attempt);
+    assert_eq!(retry.reason, RequestFailure::Stream);
 }
 
 #[tokio::test]

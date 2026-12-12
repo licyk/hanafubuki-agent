@@ -48,3 +48,36 @@ pub fn canonicalize_tool_output_for_test(
 ) {
     crate::tool_output::canonicalize_tool_output(output, maximum_bytes)
 }
+
+/// Enable the real capture path without requiring a facade in kernel contracts.
+pub fn with_measurements(registries: crate::AgentKernelRegistries) -> crate::AgentKernelRegistries {
+    use hanafubuki_agent_contracts::{MeasurementRegistry, RegistryService};
+    registries
+        .measurements
+        .registry()
+        .register_permanent("test-history", (), MeasurementRegistry::admit)
+        .unwrap();
+    registries
+}
+
+pub fn measurements(
+    service: &crate::AgentService,
+    session: crate::AgentSessionId,
+) -> Vec<crate::trajectory::Measurement> {
+    let mut query = crate::trajectory::TrajectoryPageRequest::latest(
+        session,
+        crate::AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
+    );
+    query.history.direction = crate::AgentHistorySortDirection::Ascending;
+    let mut measurements = Vec::new();
+    loop {
+        let page = service.read_record_page(&query, false).unwrap().unwrap();
+        measurements.extend(page.records.into_iter().flat_map(|r| r.measurements));
+        query.history.through_revision = Some(page.revision);
+        query.history.cursor = page.newer;
+        if query.history.cursor.is_none() {
+            break;
+        }
+    }
+    measurements
+}

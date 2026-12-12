@@ -254,6 +254,7 @@ struct RecordingHistoryStore {
     deltas: Mutex<Vec<hanafubuki_agent_kernel::AgentConversationDelta>>,
     fail_next_append: AtomicBool,
     fail_permission_review_completion: AtomicBool,
+    fail_measured_response: AtomicBool,
     append_gate: Mutex<Option<Arc<AppendGate>>>,
     /// Holds the acknowledgement of the next queued delta until the gate
     /// opens; the append itself is made at once, as by a writer.
@@ -336,6 +337,11 @@ impl AgentHistoryStore for RecordingHistoryStore {
             return Err(AgentHistoryStoreError::Io(
                 "injected durable append failure".to_string(),
             ));
+        }
+        if self.fail_measured_response.load(Ordering::SeqCst)
+            && commit.measurements.iter().any(|m| matches!(m, hanafubuki_agent_kernel::trajectory::Measurement::Request(s) if s.status == Some(hanafubuki_agent_kernel::trajectory::RowStatus::Completed))) {
+            self.fail_measured_response.store(false, Ordering::SeqCst);
+            return Err(AgentHistoryStoreError::Io("response write failed".into()));
         }
         let completes_permission_review = commit.history_mutations.iter().any(|mutation| {
             matches!(

@@ -1,22 +1,91 @@
 //! Optional observations travel with staged conversation mutations. A
 //! rolled-back response restores the active request, never a success row.
 use super::*;
-use crate::trajectory::{Measurement, RequestSample, RequestUsage, RowStatus};
+use crate::trajectory::{
+    Measurement, RequestFailure, RequestSample, RequestUsage, RetryLink, RowStatus,
+};
 use hanafubuki_agent_model_api::ModelUsage;
+use std::sync::OnceLock;
 
 #[derive(Clone, Default)]
 pub(super) struct Measurements {
     pub(super) pending: Vec<Measurement>,
-    active: Option<Arc<RequestSample>>,
+    active: Option<Arc<Attempt>>,
+    previous_failure: Option<(Instant, RetryLink)>,
+}
+
+struct Attempt {
+    sample: RequestSample,
+    clock: Arc<OutputClock>,
+}
+
+impl Attempt {
+    fn snapshot(&self) -> RequestSample {
+        let mut sample = self.sample.clone();
+        sample.first_output_ms = self.clock.first.get().copied();
+        sample.last_output_ms = sample
+            .first_output_ms
+            .map(|_| self.clock.last.load(Ordering::Relaxed));
+        sample.elapsed_ms = self.clock.elapsed.get().copied();
+        sample
+    }
 }
 
 impl Measurements {
-    pub(super) fn start(&mut self, sample: RequestSample) {
-        self.active = Some(Arc::new(sample));
+    pub(super) fn start(&mut self, mut sample: RequestSample) -> Arc<OutputClock> {
+        if let Some((when, mut retry)) = self.previous_failure.take() {
+            retry.wait_ms = when.elapsed().as_millis() as u64;
+            sample.retry = Some(retry);
+        }
+        let clock = Arc::new(OutputClock::start());
+        self.active = Some(Arc::new(Attempt {
+            sample,
+            clock: clock.clone(),
+        }));
+        clock
     }
 
     pub(super) fn live(&self) -> Option<Box<RequestSample>> {
-        self.active.as_deref().cloned().map(Box::new)
+        self.active
+            .as_ref()
+            .map(|active| Box::new(active.snapshot()))
+    }
+
+    fn fail(&mut self, reason: RequestFailure) {
+        let Some(active) = self.active.take() else {
+            return;
+        };
+        let mut sample = active.snapshot();
+        sample
+            .elapsed_ms
+            .get_or_insert_with(|| active.clock.start.elapsed().as_millis() as u64);
+        sample.failure = Some(reason);
+        sample.status = Some(if reason == RequestFailure::Cancelled {
+            RowStatus::Cancelled
+        } else {
+            RowStatus::Failed
+        });
+        if let Some(attempt) = sample.attempt {
+            self.previous_failure = Some((
+                Instant::now(),
+                RetryLink {
+                    step: sample.step,
+                    attempt,
+                    reason,
+                    wait_ms: 0,
+                },
+            ));
+        }
+        self.pending.push(Measurement::Request(Box::new(sample)));
+    }
+
+    pub(super) fn end_turn(&mut self, phase: crate::AgentTurnPhase) {
+        self.fail(if phase == crate::AgentTurnPhase::Cancelled {
+            RequestFailure::Cancelled
+        } else {
+            RequestFailure::Unknown
+        });
+        self.previous_failure = None;
     }
 
     pub(super) fn complete(
@@ -27,7 +96,7 @@ impl Measurements {
         let Some(sample) = self.active.take() else {
             return;
         };
-        let mut sample = Arc::unwrap_or_clone(sample);
+        let mut sample = sample.snapshot();
         sample.status = Some(if response.incomplete {
             RowStatus::Incomplete
         } else {
@@ -42,11 +111,6 @@ impl Measurements {
         sample.estimated_output = Some(response.estimated_output);
         sample.cumulative_input = usage.map(|u| u.cumulative_input_tokens);
         sample.cumulative_output = usage.map(|u| u.cumulative_output_tokens);
-        if let Some(clock) = &response.clock {
-            sample.first_output_ms = clock.first;
-            sample.last_output_ms = clock.last;
-            sample.elapsed_ms = clock.elapsed;
-        }
         self.pending.push(Measurement::Request(Box::new(sample)));
     }
 }
@@ -56,27 +120,26 @@ pub(super) struct ResponseUsage {
     pub(super) estimated_input: u64,
     pub(super) estimated_output: u64,
     pub(super) incomplete: bool,
-    pub(super) clock: Option<OutputClock>,
 }
 
 pub(super) struct OutputClock {
     start: Instant,
-    first: Option<u64>,
-    last: Option<u64>,
-    elapsed: Option<u64>,
+    first: OnceLock<u64>,
+    last: AtomicU64,
+    elapsed: OnceLock<u64>,
 }
 
 impl OutputClock {
     pub(super) fn start() -> Self {
         Self {
             start: Instant::now(),
-            first: None,
-            last: None,
-            elapsed: None,
+            first: OnceLock::new(),
+            last: AtomicU64::new(0),
+            elapsed: OnceLock::new(),
         }
     }
 
-    pub(super) fn observe(&mut self, event: &ModelEvent) {
+    pub(super) fn observe(&self, event: &ModelEvent) {
         match event {
             ModelEvent::AssistantTextDelta { delta, .. }
             | ModelEvent::ReasoningDelta { delta, .. }
@@ -84,13 +147,56 @@ impl OutputClock {
                 if !delta.is_empty() =>
             {
                 let ms = self.start.elapsed().as_millis() as u64;
-                self.first.get_or_insert(ms);
-                self.last = Some(ms);
+                self.last.store(ms, Ordering::Relaxed);
+                self.first.get_or_init(|| ms);
             }
             ModelEvent::ResponseCompleted { .. } | ModelEvent::ResponseIncomplete { .. } => {
-                self.elapsed = Some(self.start.elapsed().as_millis() as u64);
+                self.elapsed
+                    .get_or_init(|| self.start.elapsed().as_millis() as u64);
             }
             _ => {}
         }
+    }
+}
+
+impl AgentService {
+    /// An error after a durable response (e.g. in a tool) has no active
+    /// request. Never rewrite the status or usage of the committed response.
+    pub(super) async fn fail_request(&self, identity: TurnIdentity, error: &AgentError) {
+        let Ok(cell) = self.session(identity.session_id) else {
+            return;
+        };
+        let Ok(mut record) = cell.lock_after_persistence().await else {
+            return;
+        };
+        let Ok(turn) = exact_turn_identity(&record, identity) else {
+            return;
+        };
+        let reason = if turn.cancellation.is_cancelled() {
+            RequestFailure::Cancelled
+        } else {
+            match error {
+                AgentError::UnsupportedImageInput { .. } => RequestFailure::Image,
+                AgentError::UnsupportedReasoning { .. } => RequestFailure::Reasoning,
+                AgentError::UnsupportedToolEncoding { .. } => RequestFailure::ToolEncoding,
+                AgentError::ProviderContextWindowExceeded { .. } => RequestFailure::ContextWindow,
+                AgentError::ModelStreamInterrupted(_)
+                | AgentError::ModelStreamInterruptedAfterResponseStarted { .. } => {
+                    RequestFailure::Stream
+                }
+                AgentError::ModelRequestRetriesExhausted { .. } | AgentError::Model(_) => {
+                    RequestFailure::Provider
+                }
+                AgentError::Cancelled => RequestFailure::Cancelled,
+                AgentError::Persistence(_) => RequestFailure::Persistence,
+                AgentError::Protocol(_) => RequestFailure::Protocol,
+                AgentError::LimitExceeded {
+                    resource: "model stream idle timeout seconds",
+                    ..
+                } => RequestFailure::Timeout,
+                _ => RequestFailure::Unknown,
+            }
+        };
+        record.conversation.measurements.fail(reason);
     }
 }

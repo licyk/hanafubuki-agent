@@ -4,6 +4,34 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RequestFailure {
+    Image,
+    Reasoning,
+    ToolEncoding,
+    ContextWindow,
+    Stream,
+    Provider,
+    Protocol,
+    Persistence,
+    Cancelled,
+    Timeout,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetryLink {
+    pub step: u32,
+    pub attempt: u32,
+    pub reason: RequestFailure,
+    /// Actual time between the failed attempt and the next dispatch,
+    /// including any re-planning, fallback or compaction.
+    pub wait_ms: u64,
+}
+
 /// Counters from a single response. Cache reads and writes are included in input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,6 +141,18 @@ pub struct RequestSample {
         skip_serializing_if = "Option::is_none"
     )]
     pub composition: Option<crate::AgentContextComposition>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub failure: Option<RequestFailure>,
+    #[serde(
+        default,
+        deserialize_with = "super::measurement::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub retry: Option<RetryLink>,
 }
 
 impl RequestSample {
@@ -144,6 +184,8 @@ impl RequestSample {
             first_output_ms: None,
             last_output_ms: None,
             composition: None,
+            failure: None,
+            retry: None,
         }
     }
 

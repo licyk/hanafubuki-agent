@@ -68,7 +68,7 @@ impl AgentService {
             .bytes_per_token();
         let composition = compose_request(&request, &tool_plan, bytes_per_token)?;
         let estimated_input_tokens = composition.total_tokens;
-        let mut clock = self
+        let clock = self
             .capture_sent_request(identity, attempt, composition)
             .await?;
         let mut stream = model
@@ -105,7 +105,7 @@ impl AgentService {
         let mut previews = preview::InputPreviews::default();
         let (end_turn, completed_usage) = loop {
             let event = self
-                .next_stream_event(identity, &mut stream, &response, &mut clock)
+                .next_stream_event(identity, &mut stream, &response, clock.as_deref())
                 .await?;
             self.check_cancelled(identity)?;
             if let Some(update) = previews.observe(
@@ -144,7 +144,6 @@ impl AgentService {
                 estimated_input: estimated_input_tokens,
                 estimated_output: estimated_output_tokens,
                 incomplete,
-                clock,
             },
             event_sink,
         )
@@ -235,7 +234,7 @@ impl AgentService {
         identity: TurnIdentity,
         stream: &mut hanafubuki_agent_model_api::ModelStream,
         response: &StreamedResponse,
-        clock: &mut Option<measurements::OutputClock>,
+        clock: Option<&measurements::OutputClock>,
     ) -> Result<ModelEvent, AgentError> {
         let stream_idle_timeout = self
             .turn_budget_policy(identity)?

@@ -322,7 +322,7 @@ impl AgentService {
                 return Err(AgentError::Cancelled);
             }
             attempt = attempt.saturating_add(1);
-            match self
+            let result = self
                 .run_sampling_request_once(
                     identity,
                     attempt,
@@ -333,8 +333,11 @@ impl AgentService {
                     cancellation.clone(),
                     event_sink,
                 )
-                .await
-            {
+                .await;
+            if let Err(error) = &result {
+                self.fail_request(identity, error).await;
+            }
+            match result {
                 Err(
                     AgentError::UnsupportedImageInput { .. }
                     | AgentError::UnsupportedReasoning { .. },

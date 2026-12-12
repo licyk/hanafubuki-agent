@@ -184,9 +184,11 @@ async fn confirmed_cancellation_aborts_only_the_exact_uncooperative_managed_turn
 
 #[tokio::test]
 async fn dropping_the_execution_future_still_commits_a_terminal_state() {
+    use hanafubuki_agent_kernel::test_support::{measurements, with_measurements};
+    use hanafubuki_agent_kernel::trajectory::{Measurement, RowStatus};
     let service = AgentService::new(
         Arc::new(CancellationOnlyModel),
-        FakeTools::new([]).await.registries(),
+        with_measurements(FakeTools::new([]).await.registries()),
     );
     let session = service.create_session(config()).unwrap();
     let executing_service = service.clone();
@@ -196,9 +198,27 @@ async fn dropping_the_execution_future_still_commits_a_terminal_state() {
             .await
     });
     wait_for_active_turn(&service, session.id).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while service
+            .trajectory_state(session.id)
+            .unwrap()
+            .1
+            .and_then(|t| t.request)
+            .is_none()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
 
     execution.abort();
     let _ = execution.await;
+    assert!(service.trajectory_state(session.id).unwrap().1.is_none());
+    let observations = measurements(&service, session.id);
+    assert!(
+        matches!(observations.as_slice(), [Measurement::Request(r)] if r.status == Some(RowStatus::Cancelled))
+    );
 
     let snapshot = test_session_view(&service, session.id).unwrap();
     assert_eq!(

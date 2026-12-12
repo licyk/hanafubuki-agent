@@ -558,3 +558,34 @@ fn session_mutation_waits_for_inflight_execution_progress_commit() {
     assert_eq!(snapshot.revision.value(), initial_revision.value() + 2);
     assert_eq!(snapshot.active_activities.len(), 1);
 }
+
+#[tokio::test]
+async fn failed_response_commit_rolls_back_the_success_measurement() {
+    use hanafubuki_agent_kernel::test_support::with_measurements;
+    use hanafubuki_agent_kernel::trajectory::{Measurement, RequestFailure, RowStatus};
+    let store = Arc::new(RecordingHistoryStore::default());
+    let service = AgentService::with_history_store(
+        Arc::new(ScriptedPersistenceModel {
+            responses: Mutex::new(VecDeque::from([final_answer_events("discarded")
+                .into_iter()
+                .collect()])),
+            requests: AtomicUsize::new(0),
+        }),
+        with_measurements(AgentKernelRegistries::default()),
+        store.clone(),
+    );
+    let session = service.create_session(text_session_config()).unwrap();
+    store.fail_measured_response.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        service.start_turn(session.id, "test").await,
+        Err(hanafubuki_agent_kernel::AgentError::Persistence(_))
+    ));
+    let commits = store.commits.lock().unwrap();
+    let samples: Vec<_> = commits.iter().flat_map(|c| &c.measurements).collect();
+    assert!(
+        matches!(samples.as_slice(),[Measurement::Request(s)] if s.status == Some(RowStatus::Failed) && s.failure == Some(RequestFailure::Persistence)),
+        "{samples:?}"
+    );
+    assert!(commits.iter().all(|c| c.runtime.usage.is_none()));
+    assert!(service.trajectory_state(session.id).unwrap().1.is_none());
+}

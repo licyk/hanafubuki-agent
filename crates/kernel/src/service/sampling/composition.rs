@@ -76,12 +76,12 @@ impl AgentService {
         identity: TurnIdentity,
         attempt: u32,
         composition: AgentContextComposition,
-    ) -> Result<Option<measurements::OutputClock>, AgentError> {
+    ) -> Result<Option<Arc<measurements::OutputClock>>, AgentError> {
         let cell = self.session(identity.session_id)?;
         let mut record = cell.lock_after_persistence().await?;
         let captured_at_ms = now_millis_u64();
         let recording = self.inner.registries.measurements.subscribed();
-        if recording {
+        let clock = if recording {
             let step = exact_turn_identity(&record, identity)?.sampling_step;
             let mut sample = crate::trajectory::RequestSample::new(
                 identity.turn_id,
@@ -95,14 +95,16 @@ impl AgentService {
             sample.status = Some(crate::trajectory::RowStatus::Running);
             sample.estimated_input = Some(composition.total_tokens);
             sample.composition = Some(composition.clone());
-            record.conversation.measurements.start(sample);
-        }
+            Some(record.conversation.measurements.start(sample))
+        } else {
+            None
+        };
         record.runtime.sent_request = Some(Arc::new(AgentSentRequest {
             composition,
             captured_at_ms,
             reported: None,
         }));
-        Ok(recording.then(measurements::OutputClock::start))
+        Ok(clock)
     }
 }
 
