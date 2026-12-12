@@ -26,3 +26,21 @@ pub(super) fn think(chat: &mut ChatWidget, id: u64, text: &str, duration_millis:
         duration_millis,
     });
 }
+
+pub(super) fn opened(
+    session_id: Option<hanafubuki_agent::AgentSessionId>,
+) -> crate::agent_bridge::OpenedSession {
+    crate::agent_bridge::OpenedSession {
+        replay: Default::default(),
+        status: None,
+        directory: None,
+        running: None,
+        work: None,
+        session_id,
+        model: "fixture-model".to_string(),
+        mode: hanafubuki_agent::AgentSessionMode::Default,
+        transcript: Vec::new(),
+        older: None,
+        setup_needed: Default::default(),
+    }
+}

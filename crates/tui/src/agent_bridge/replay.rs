@@ -14,6 +14,7 @@ use crate::app_event::{AppEvent, AppEventSender};
 /// session yet (at the start, after `/new`), which the next message creates.
 #[derive(Debug)]
 pub(crate) struct OpenedSession {
+    pub(crate) replay: Replay,
     pub(crate) status: Option<Box<super::SessionStatus>>,
     pub(crate) directory: Option<String>,
     pub(crate) running: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
@@ -160,6 +161,111 @@ impl Drop for DisplayReply {
                 call_id: std::mem::take(&mut self.call_id),
                 display: self.display.take(),
             }));
+    }
+}
+
+/// Notifications before the snapshot were already represented by it.
+/// When a commit overtook the first page, the refreshed snapshot may
+/// also cover new, still uncommitted output from the active turn.
+#[derive(Default, Debug)]
+pub(crate) struct Replay {
+    first: u64,
+    next: u64,
+    active: Option<Box<ActiveReplay>>,
+}
+
+#[derive(Debug, Default)]
+struct ActiveReplay {
+    turn: (u64, u64),
+    messages: std::collections::BTreeSet<hanafubuki_agent_session_types::AgentMessageId>,
+    calls: std::collections::BTreeSet<String>,
+}
+
+impl Replay {
+    pub(super) fn at(
+        first: u64,
+        next: u64,
+        items: &[ReplayedItem],
+        running: Option<(u64, u64)>,
+    ) -> Self {
+        let active = running.filter(|_| next > first).map(|turn| {
+            let mut active = Box::new(ActiveReplay {
+                turn,
+                ..Default::default()
+            });
+            for item in items {
+                match item {
+                    ReplayedItem::Assistant {
+                        turn: Some(owner),
+                        message_id: Some(id),
+                        ..
+                    }
+                    | ReplayedItem::Plan {
+                        turn: Some(owner),
+                        message_id: Some(id),
+                        ..
+                    } if *owner == turn => {
+                        active.messages.insert(*id);
+                    }
+                    ReplayedItem::Tool {
+                        turn: Some(owner),
+                        call_id,
+                        ..
+                    } if *owner == turn => {
+                        active.calls.insert(call_id.clone());
+                    }
+                    _ => {}
+                }
+            }
+            active
+        });
+        Self {
+            first,
+            next,
+            active,
+        }
+    }
+
+    pub(super) fn accepts(&mut self, event: &hanafubuki_agent_session_types::AgentEvent) -> bool {
+        use hanafubuki_agent_session_types::AgentEventKind::*;
+        let sequence = event.sequence.value();
+        if sequence >= self.next {
+            self.active = None;
+            return true;
+        }
+        if sequence < self.first {
+            return false;
+        }
+        // These resolve requests delivered on the dedicated interaction channel.
+        if matches!(
+            event.kind,
+            ApprovalResolved { .. } | UserInputResolved { .. }
+        ) {
+            return true;
+        }
+        let Some(active) = self.active.as_ref() else {
+            return false;
+        };
+        if event
+            .turn_id
+            .map(|id| (event.session_id.value(), id.value()))
+            != Some(active.turn)
+        {
+            return false;
+        }
+        match &event.kind {
+            AssistantMessageStarted { message_id, .. }
+            | AssistantTextDelta { message_id, .. }
+            | AssistantMessageCompleted { message_id, .. }
+            | ProposedPlanStarted { message_id, .. }
+            | ProposedPlanDelta { message_id, .. }
+            | ProposedPlanCompleted { message_id, .. } => !active.messages.contains(message_id),
+            ToolInputPreview { call_id, .. }
+            | ToolStarted { call_id, .. }
+            | ToolCompleted { call_id, .. } => !active.calls.contains(call_id),
+            ExecutionProgress { .. } | AsyncQuestionsAsked { .. } | SteeringConsumed { .. } => true,
+            _ => false,
+        }
     }
 }
 

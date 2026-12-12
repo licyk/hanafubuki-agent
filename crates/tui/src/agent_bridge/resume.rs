@@ -21,22 +21,39 @@ pub(super) async fn present(
     loaded: LoadedSession,
     page_size: usize,
 ) -> Result<(OpenedSession, AgentSessionRuntimeSnapshot), String> {
-    let LoadedSession { runtime, has_model } = loaded;
+    let LoadedSession {
+        mut runtime,
+        has_model,
+    } = loaded;
     let session_id = runtime.id;
     let side = runtime.origin == Some(AgentSessionOrigin::Side);
-    let mut page = backend
-        .presented_page(
+    let first = runtime.next_event_sequence.value();
+    let read = |through_revision| {
+        backend.presented_page(
             AgentTranscriptPageRequest {
                 session_id,
                 page_size,
                 cursor: None,
                 direction: AgentHistorySortDirection::Descending,
-                // A running turn can be ahead of the committed history.
-                through_revision: None,
+                through_revision,
             },
             side,
         )
-        .await?;
+    };
+    // Live revisions can be ahead of storage. Only if the page overtook
+    // the snapshot do we need to reconcile the running turn with history.
+    let mut page = read(None).await?;
+    if page.through_revision > runtime.revision {
+        runtime = backend.read_snapshot(session_id).await?;
+        if page.through_revision < runtime.revision {
+            page = read(None).await?;
+        }
+        if page.through_revision > runtime.revision {
+            // Storage has now demonstrably passed this revision. Pin it so
+            // another commit during the refresh cannot cause a retry loop.
+            page = read(Some(runtime.revision)).await?;
+        }
+    }
     hanafubuki_agent_foundation::startup_timings::mark("history_page");
     let work = runtime.compaction.as_ref().and_then(|snapshot| {
         super::WorkSnapshot::from_event(
@@ -47,6 +64,16 @@ pub(super) async fn present(
     });
     super::replay::restore_latest_completion(&mut page.items, &runtime);
     let session = OpenedSession {
+        replay: super::replay::Replay::at(
+            first,
+            runtime.next_event_sequence.value(),
+            &page.items,
+            runtime
+                .turn
+                .as_ref()
+                .filter(|turn| !turn.phase.is_terminal())
+                .map(|turn| (session_id.value(), turn.id.value())),
+        ),
         status: Some(super::SessionStatus::initial(&runtime)),
         directory: None,
         running: runtime

@@ -431,16 +431,8 @@ fn a_turn_that_ends_while_thinking_completes_the_thinking_so_far() {
 
 fn replay(chat: &mut ChatWidget, transcript: Vec<ReplayedItem>) {
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
-        status: None,
-        directory: None,
-        running: None,
-        work: None,
-        session_id: Some(hanafubuki_agent::AgentSessionId::new(7)),
-        model: "fixture-model".to_string(),
-        mode: hanafubuki_agent::AgentSessionMode::Default,
         transcript,
-        older: None,
-        setup_needed: Default::default(),
+        ..opened(Some(hanafubuki_agent::AgentSessionId::new(7)))
     }));
 }
 

@@ -63,6 +63,7 @@ fn reopening_failed_work_keeps_partial_text_and_completed_history_is_not_duplica
         }
         .to_string();
         chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+            replay: Default::default(),
             status: None,
             directory: None,
             running: None,

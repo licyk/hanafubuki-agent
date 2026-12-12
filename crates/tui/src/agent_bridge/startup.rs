@@ -61,6 +61,7 @@ impl AgentBridge {
             page_size: commands::REPLAYED_ITEMS,
             mcp_login: None,
             status: status::StatusCache::default(),
+            replay: Default::default(),
             review: None,
             denials: permissions::RecentDenials::default(),
             pending_worktree: None,

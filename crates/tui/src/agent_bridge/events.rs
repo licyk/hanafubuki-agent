@@ -53,7 +53,7 @@ impl AgentBridge {
 
     /// What the chat widget makes of one of the Agent's events, if anything.
     pub(crate) fn event(&mut self, event: AgentEvent) -> Option<TurnUpdate> {
-        if Some(event.session_id) != self.session_id {
+        if Some(event.session_id) != self.session_id || !self.replay.accepts(&event) {
             return None;
         }
         if self.watch_only

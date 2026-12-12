@@ -109,7 +109,7 @@ fn command(name: &str) -> &'static CommandSpec {
     commands::find(name).unwrap()
 }
 
-use fixtures::{reasoning_id, replayed_assistant, think};
+use fixtures::{opened, reasoning_id, replayed_assistant, think};
 mod fixtures;
 
 #[test]
@@ -171,6 +171,7 @@ fn an_opened_session_replays_its_transcript_after_its_header() {
     let (mut chat, events) = chat();
     drain(&events);
     chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
+        replay: Default::default(),
         status: None,
         directory: None,
         running: None,
@@ -606,18 +607,6 @@ fn the_settings_commands_open_the_center_at_their_page() {
 fn the_hooks_are_checked_once_a_run_and_waiting_ones_are_a_warning() {
     let (mut chat, events) = chat();
     drain(&events);
-    let opened = |session_id| OpenedSession {
-        status: None,
-        directory: None,
-        running: None,
-        work: None,
-        session_id,
-        model: "fixture-model".to_string(),
-        mode: hanafubuki_agent::AgentSessionMode::Default,
-        transcript: Vec::new(),
-        older: None,
-        setup_needed: Default::default(),
-    };
     chat.handle_turn_update(TurnUpdate::SessionOpened(opened(None)));
     assert_eq!(
         drain(&events).1,
@@ -898,18 +887,7 @@ fn a_session_opened_drops_what_waited_for_the_previous_one() {
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Started);
     chat.queue_user_message(super::input_queue::Queued::text("for the old session"));
-    chat.handle_turn_update(TurnUpdate::SessionOpened(OpenedSession {
-        status: None,
-        directory: None,
-        running: None,
-        work: None,
-        session_id: None,
-        model: "fixture-model".to_string(),
-        mode: hanafubuki_agent::AgentSessionMode::Default,
-        transcript: Vec::new(),
-        older: None,
-        setup_needed: Default::default(),
-    }));
+    chat.handle_turn_update(TurnUpdate::SessionOpened(opened(None)));
     assert!(!chat.has_pending_input());
     assert!(!screen(&chat, 80).contains("Queued follow-up inputs"));
     drain(&events);

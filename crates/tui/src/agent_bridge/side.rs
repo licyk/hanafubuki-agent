@@ -127,6 +127,7 @@ impl AgentBridge {
                     parent,
                     saved,
                     session: OpenedSession {
+                        replay: Default::default(),
                         status: None,
                         directory: None,
                         running: None,

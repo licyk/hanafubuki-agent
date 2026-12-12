@@ -53,3 +53,67 @@ fn a_display_reply_is_sent_when_dropped_with_or_without_a_display() {
         ]
     );
 }
+
+use hanafubuki_agent_session_types::{AgentEvent, AgentEventKind, AgentMessageId};
+use serde_json::json;
+
+fn event(sequence: u64, turn: u64, kind: serde_json::Value) -> AgentEvent {
+    serde_json::from_value(
+        json!({"sessionId":1,"turnId":turn,"generation":1,"sequence":sequence,"kind":kind}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_refresh_keeps_only_uncommitted_streams_from_the_running_turn() {
+    let turn = Some((1, 3));
+    let items = [
+        ReplayedItem::Assistant {
+            message_id: Some(AgentMessageId::new(5)),
+            turn,
+            text: "done".into(),
+            phase: None,
+        },
+        ReplayedItem::Tool {
+            turn,
+            call_id: "done".into(),
+            name: "read".into(),
+            subject: None,
+            group: None,
+            is_error: false,
+            display: None,
+        },
+    ];
+    let mut replay = Replay::at(5, 12, &items, turn);
+    let delta = |id| json!({"type":"assistant_text_delta","messageId":id,"delta":"text"});
+    assert!(!replay.accepts(&event(4, 3, delta(6))));
+    assert!(!replay.accepts(&event(5, 3, delta(5))));
+    assert!(!replay.accepts(&event(6, 2, delta(6))));
+    assert!(!replay.accepts(&event(
+        7,
+        3,
+        json!({"type":"tool_completed","callId":"done","isError":false})
+    )));
+    assert!(replay.accepts(&event(8, 3, delta(6))));
+    assert!(replay.accepts(&event(
+        9,
+        3,
+        json!({"type":"tool_completed","callId":"new","isError":false})
+    )));
+    assert!(replay.accepts(&event(
+        12,
+        4,
+        json!(AgentEventKind::TurnStarted { role: None })
+    )));
+}
+
+#[test]
+fn a_turn_finished_while_reading_history_is_not_finished_twice() {
+    let mut replay = Replay::at(2, 5, &[], None);
+    assert!(!replay.accepts(&event(
+        4,
+        1,
+        json!({"type":"assistant_message_completed","messageId":1})
+    )));
+    assert!(replay.accepts(&event(5, 2, json!({"type":"sampling_started","step":1}))));
+}

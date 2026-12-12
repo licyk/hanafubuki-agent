@@ -377,6 +377,7 @@ pub(crate) struct AgentBridge {
     /// Dropped to cancel the MCP login waiting for the browser.
     mcp_login: Option<oneshot::Sender<()>>,
     status: status::StatusCache,
+    replay: replay::Replay,
     /// The review that runs, if one does.
     review: Option<review::RunningReview>,
     /// The latest denials of automatic review, for `/approve`.
@@ -603,6 +604,7 @@ impl AgentBridge {
                 }
                 self.pending_remote_workspace = None;
                 self.session_id = Some(session_id);
+                self.replay = Default::default();
                 self.load_session_status(None);
                 for op in self.creating.take().unwrap_or_default() {
                     if let Some(update) = self.submit(op) {
@@ -614,7 +616,8 @@ impl AgentBridge {
             }
             // A message waiting for the session started no turn.
             AgentReply::SessionNotCreated(message) => self.creation_failed(message),
-            AgentReply::SessionOpened(opened) => {
+            AgentReply::SessionOpened(mut opened) => {
+                self.replay = std::mem::take(&mut opened.replay);
                 if opened.session_id.is_some() {
                     self.pending_worktree = None;
                 }
