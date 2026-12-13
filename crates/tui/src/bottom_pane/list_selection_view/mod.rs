@@ -10,7 +10,6 @@ use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
-use ratatui::widgets::Paragraph;
 use ratatui::widgets::Widget;
 
 use super::selection_popup_common::column_header;
@@ -592,18 +591,7 @@ impl Renderable for ListSelectionView {
             .areas(content_area);
 
         Line::from(self.state.position(rows.len()).dim()).render(position_area, buf);
-        if header_area.height < header_height {
-            let [header_area, elision_area] =
-                Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(header_area);
-            self.header.render(header_area, buf);
-            Paragraph::new(vec![Line::from(format!(
-                "[… {header_height} lines] ctrl + a view all"
-            ))
-            .dim()])
-            .render(elision_area, buf);
-        } else {
-            self.header.render(header_area, buf);
-        }
+        self.header.render(header_area, buf);
 
         if self.is_searchable {
             let query_span: Span<'static> = if self.search_query.is_empty() {

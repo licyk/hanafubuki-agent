@@ -75,6 +75,30 @@ fn renders_blank_line_between_title_and_items_without_subtitle() {
 }
 
 #[test]
+fn a_short_picker_uses_the_last_header_row_for_content() {
+    let mut view = make_selection_view(None);
+    view.header = Box::new(ratatui::widgets::Paragraph::new(
+        "Heading\nFirst note\nSecond note\nLast note",
+    ));
+    let area = Rect::new(0, 0, 62, view.desired_height(62) - 2);
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let text = area
+        .positions()
+        .map(|p| buf[p].symbol())
+        .collect::<String>();
+    assert!(
+        text.contains("Heading") && text.contains("First note"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Read Only") && text.contains("esc back"),
+        "{text}"
+    );
+    assert!(!text.contains("view all"), "{text}");
+}
+
+#[test]
 fn renders_blank_line_between_subtitle_and_items() {
     let view = make_selection_view(Some("Switch between Codex approval presets"));
     assert_snapshot!("list_selection_spacing_with_subtitle", render_lines(&view));
