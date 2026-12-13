@@ -6,7 +6,7 @@
 //! most urgent of it and its children waits on you for and what it does
 //! now; its children, each with its status, which `c` (or a click) selects
 //! to open or stop; and the latest answer and the message that asked for
-//! it. From 90 columns it stands beside the list; narrower, it takes the
+//! it. From 90 inner columns it stands beside the list; narrower, it takes the
 //! list's place while a child is selected.
 
 use hanafubuki_agent_session_types::AgentSessionSummary;

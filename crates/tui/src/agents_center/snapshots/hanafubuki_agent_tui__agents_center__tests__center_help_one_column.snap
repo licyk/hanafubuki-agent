@@ -2,10 +2,10 @@
 source: crates/tui/src/agents_center/tests.rs
 expression: screen
 ---
-  Agent command center  Grou
+  Agent command center
    All 0    Needs you 0
   ──────────────────────────
-  Task shortcuts
+  Command center shortcuts
 
   Navigate
   ↑       Up

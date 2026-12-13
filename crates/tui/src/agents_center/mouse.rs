@@ -9,6 +9,7 @@ use super::{status::Filter, AgentsCenter, CenterAction, Mode};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Target {
     Extensions,
+    Grouping(hanafubuki_agent_settings_types::AgentAgentsGrouping),
     Filter(Filter),
     Row(AgentSessionId),
     Child(AgentSessionId),
@@ -122,6 +123,11 @@ impl AgentsCenter {
             Target::Stop(child) => {
                 if self.child_selected == Some(child) {
                     return self.stop_child();
+                }
+            }
+            Target::Grouping(previous) => {
+                if self.grouping == previous && self.child_selected.is_none() {
+                    return self.session_action(crate::keymap::Action::AgentsToggleGrouping);
                 }
             }
             Target::Extensions => return Some(CenterAction::Extensions),

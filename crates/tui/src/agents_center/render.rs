@@ -4,7 +4,7 @@
 //! `rows.rs` and `hints.rs`): its title and grouping, the filter tabs with
 //! their counts, the search or rename being typed, the sessions under their
 //! headings in the title, status and updated columns (the last two from 56
-//! columns), the details pane beside them from 90 columns, and the keys or
+//! columns), the details pane beside them from 90 inner columns, and the keys or
 //! the last notice; `?` shows every key in place of the list, and a
 //! confirmation is drawn over it. A pinned session is under `Pinned`, an
 //! unread one has a blue dot, and a hidden one (listed only by a search)
@@ -83,16 +83,15 @@ impl AgentsCenter {
             Constraint::Length(hints.height()),
         ])
         .areas(area);
-        self.title_line().render(title, buf);
-        if self.browsing() && !crate::commands::directory::sidebar().is_empty() && title.width >= 36
-        {
-            let extensions = Rect::new(title.right() - 15, title.y, 15, title.height);
-            self.layout.controls.push((extensions, Target::Extensions));
-            Line::from(" e  Extensions ".bold()).render(extensions, buf);
-        }
+        self.render_title(title, buf);
         self.render_tabs(tabs, buf);
         Line::from("─".repeat(usize::from(rule.width)).dim()).render(rule, buf);
-        self.edit_line().render(edit, buf);
+        let entry = self.edit_line();
+        if entry.width() > usize::from(edit.width) {
+            entry.right_aligned().render(edit, buf);
+        } else {
+            entry.render(edit, buf);
+        }
         if let Some(message) = message {
             Line::from(message).render(status, buf);
         }
@@ -150,12 +149,57 @@ impl AgentsCenter {
         }
     }
 
-    fn title_line(&self) -> Line<'static> {
-        let key = keymap::current().label(Action::AgentsToggleGrouping);
-        Line::from(vec![
-            "Agent command center".bold(),
-            format!("  Group: {}  {key}", grouping::label(self.grouping)).dim(),
-        ])
+    fn render_title(&mut self, area: Rect, buf: &mut Buffer) {
+        if area.is_empty() {
+            return;
+        }
+        let title = "Agent command center";
+        let mut end = area.right();
+        let actions = self.browsing() && self.child_selected.is_none();
+        let extension = crate::footer_hint::shortcut("e", "Extensions");
+        if actions
+            && !super::help::claimed(KeyCode::Char('e'))
+            && usize::from(area.width) > title.len() + extension.width()
+            && !crate::commands::directory::sidebar().is_empty()
+        {
+            let width = extension.width() as u16;
+            let rect = Rect::new(end - width, area.y, width, 1);
+            self.layout.controls.push((rect, Target::Extensions));
+            extension.render(rect, buf);
+            end = rect.x.saturating_sub(1);
+        }
+        let title = if title.len() <= usize::from(area.width) {
+            title
+        } else {
+            "Agents"
+        };
+        title.bold().render(area, buf);
+        let start = area.x.saturating_add(title.len() as u16 + 2);
+        let available = usize::from(end.saturating_sub(start));
+        let group = grouping::label(self.grouping);
+        let key = actions
+            .then(|| keymap::current().primary_label(Action::AgentsToggleGrouping))
+            .flatten();
+        let mut label = Line::from(group.dim());
+        if let Some(key) = key {
+            let mut action = Line::from(crate::key_hint::key_label_spans(&key));
+            if label.width() + 2 + action.width() <= available {
+                label.push_span("  ");
+                label.spans.append(&mut action.spans);
+            }
+        }
+        if label.width() + "Group: ".len() <= available {
+            label.spans.insert(0, "Group: ".dim());
+        }
+        if label.width() <= available {
+            let rect = Rect::new(start, area.y, label.width() as u16, 1);
+            if actions {
+                self.layout
+                    .controls
+                    .push((rect, Target::Grouping(self.grouping)));
+            }
+            label.render(rect, buf);
+        }
     }
 
     /// The filters with their counts; where each is drawn is kept.
@@ -211,7 +255,11 @@ impl AgentsCenter {
             Mode::Rename { title, .. } => ("Rename › ", title.clone()),
             _ => return Line::default(),
         };
-        Line::from(vec![prompt.cyan().bold(), text.into(), " ".reversed()])
+        Line::from(vec![
+            prompt.fg(crate::style::accent_color()).bold(),
+            text.into(),
+            " ".reversed(),
+        ])
     }
 
     fn footer(&self, width: u16, height: u16, selected: Option<&Row>) -> Footer<Target> {

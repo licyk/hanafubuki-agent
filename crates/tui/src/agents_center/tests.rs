@@ -828,7 +828,7 @@ fn help_flows_into_two_or_one_column_and_scrolls_in_short_windows() {
     assert_help_snapshot("center_help_two_columns", screen(&mut center, 50, 26));
     assert_help_snapshot("center_help_one_column", screen(&mut center, 30, 38));
     let top = screen(&mut center, 30, 12);
-    assert!(top.contains("Task shortcuts"));
+    assert!(top.contains("Command center shortcuts"));
     assert!(!top.contains("Pin/unpin"));
     key(&mut center, KeyCode::End);
     let bottom = screen(&mut center, 30, 12);
@@ -843,7 +843,7 @@ fn help_flows_into_two_or_one_column_and_scrolls_in_short_windows() {
     });
     assert_ne!(screen(&mut center, 30, 12), top);
     key(&mut center, KeyCode::Esc);
-    assert!(!screen(&mut center, 80, 24).contains("Task shortcuts"));
+    assert!(!screen(&mut center, 80, 24).contains("Command center shortcuts"));
     assert_eq!(
         key(&mut center, KeyCode::Char('o')),
         Some(CenterAction::Resume)
@@ -940,4 +940,24 @@ fn narrow_center_keeps_the_active_filter_and_wrapped_buttons_reachable() {
             assert!(!rect.is_empty() && rect.right() <= w && rect.bottom() <= h);
         }
     }
+}
+
+#[test]
+fn a_short_dock_keeps_group_controls_and_the_tail_of_an_edit_on_screen() {
+    let mut c = center(vec![summary(1, "original", "completed", 1)], vec![]);
+    let narrow = screen(&mut c, 36, 14);
+    let (x, y) = find(&narrow, "Status  g");
+    assert!(matches!(
+        click(&mut c, x, y),
+        Some(CenterAction::Grouping(_))
+    ));
+    key(&mut c, KeyCode::Char('r'));
+    typed(&mut c, " long title ending here");
+    let editing = screen(&mut c, 23, 12);
+    assert!(editing.contains("ending here"), "{editing}");
+    key(&mut c, KeyCode::Esc);
+    key(&mut c, KeyCode::Char('/'));
+    typed(&mut c, "a long search string at the end");
+    let search = screen(&mut c, 18, 10);
+    assert!(search.contains("at the end"), "{search}");
 }

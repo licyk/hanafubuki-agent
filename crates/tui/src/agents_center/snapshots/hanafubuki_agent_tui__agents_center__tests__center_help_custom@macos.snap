@@ -2,10 +2,10 @@
 source: crates/tui/src/agents_center/tests.rs
 expression: screen
 ---
-  Agent command center  Group: Status  g
+  Agent command center  Group: Status
    All 0    Needs you 0    Working 0    Ready 0    Inactive 0    Archived
   ────────────────────────────────────────────────────────────────────────────────────────────────
-  Task shortcuts
+  Command center shortcuts
 
   Navigate             Tasks                     View
   ↓       Down         ctrl+y    New             shift+tab  Filter

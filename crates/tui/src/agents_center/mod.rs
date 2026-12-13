@@ -10,7 +10,7 @@
 //! filtered by status (Tab) or by the title (`/`), and the actions on the
 //! one selected: open it, start a new session (in a new worktree with `w`),
 //! fork, rename, stop it, pin or hide it, archive or delete it (each after a
-//! confirmation). A details pane beside the list (from 90 columns) says
+//! confirmation). A details pane beside the list (from 90 inner columns) says
 //! more of the one selected and lists its children, which open and stop
 //! from there.
 //!

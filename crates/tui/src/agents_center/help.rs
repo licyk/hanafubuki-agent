@@ -1,6 +1,6 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-//! Task shortcuts, adapted from `agent_center/hints.rs`.
+//! Command center shortcuts, adapted from `agent_center/hints.rs`.
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -120,7 +120,7 @@ fn help_lines(width: u16, dock: bool, details: bool) -> Vec<Line<'static>> {
             push_action(&mut view, action, label);
         }
     }
-    let mut lines = vec!["Task shortcuts".bold().into(), Line::default()];
+    let mut lines = vec!["Command center shortcuts".bold().into(), Line::default()];
     lines.extend(shortcut_help::group_lines([navigate, tasks, view], width));
     crate::wrapping::word_wrap_lines(lines, usize::from(width.max(1)))
 }
