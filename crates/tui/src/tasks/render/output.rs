@@ -1,7 +1,7 @@
 use super::super::{
     output::State,
     status::{elapsed, Status},
-    Tasks,
+    Target, Tasks,
 };
 use super::clip;
 use ratatui::{
@@ -11,6 +11,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Widget,
 };
+use unicode_width::UnicodeWidthStr;
 
 impl Tasks {
     pub(super) fn render_output(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
@@ -31,13 +32,28 @@ impl Tasks {
         .areas(area);
         let width = usize::from(area.width);
         let id = output.target.execution_id;
-        let heading = format!("Background tasks › Terminals › #{id}");
-        let heading = if heading.chars().count() <= width {
-            heading
+        let trail = [
+            "Background tasks".to_string(),
+            "Terminals".to_string(),
+            format!("#{id}"),
+        ];
+        // A narrow terminal cannot hold the trail; the terminal itself still
+        // names the page, with nothing to go back to.
+        let needed = trail.iter().map(|title| title.width()).sum::<usize>() + 3 * (trail.len() - 1);
+        let trail = if needed <= width {
+            trail.to_vec()
         } else {
-            format!("Terminal #{id}")
+            vec![format!("Terminal #{id}")]
         };
-        Line::from(heading.bold()).render(title, buf);
+        let (links, _) = crate::breadcrumb::paint(title, buf, &trail);
+        // Every title above the last goes back to the list, as Esc does.
+        let last = trail.len().saturating_sub(1);
+        self.screen.hits.extend(
+            links
+                .into_iter()
+                .filter(|(_, index)| *index < last)
+                .map(|(rect, index)| (rect, Target::Ancestor(index))),
+        );
         let following = if matches!(output.state, State::Live) {
             if output.text.following() {
                 if width < 40 {

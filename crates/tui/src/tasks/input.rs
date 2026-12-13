@@ -131,6 +131,11 @@ impl Tasks {
         let click = self.press.update(mouse, target);
         let key = match mouse.kind {
             MouseEventKind::Up(MouseButton::Left) => match click?.0 {
+                Target::Ancestor(_) => {
+                    // The list is where both ancestors of an output live.
+                    self.output_key(KeyCode::Esc);
+                    return None;
+                }
                 Target::Key(key) => key,
                 Target::Primary => {
                     self.focus = None;

@@ -11,17 +11,12 @@ use hanafubuki_agent_foundation::settings::SettingApply;
 use hanafubuki_agent_settings_types::SettingsWriteOutcome;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
-use ratatui::text::Line;
-use ratatui::widgets::Widget;
-use unicode_width::UnicodeWidthStr;
 
 use super::form::FormTarget;
 use super::{
     collection, values, Attach, CenterRequest, Notice, Page, PageOverride, Pending, SettingsCenter,
 };
 use crate::agent_bridge::CatalogOutcome;
-use crate::text_formatting::truncate_to_width;
 
 impl SettingsCenter {
     /// What a call answered: a field saved, a record added or an action
@@ -133,11 +128,10 @@ impl SettingsCenter {
         area: Rect,
         buf: &mut Buffer,
     ) -> (Vec<(Rect, usize)>, u16) {
-        let mut hits = Vec::new();
-        let mut x = area.x;
-        let mut y = area.y;
-        for (index, page) in self.pages.iter().enumerate() {
-            let title = match page {
+        let titles = self
+            .pages
+            .iter()
+            .map(|page| match page {
                 Page::Main(_) => "Settings".to_string(),
                 Page::Collection(page) => page.title(catalog),
                 Page::Form(page) => page.title(catalog),
@@ -145,45 +139,9 @@ impl SettingsCenter {
                 Page::Tool(_) => "Choose a tool".into(),
                 Page::List(page) => page.spec.label.clone(),
                 Page::Hosted { title, .. } => title.clone(),
-            };
-            let title = truncate_to_width(&title, usize::from(area.width));
-            let width = title.width() as u16;
-            if index > 0 {
-                if x.saturating_add(3).saturating_add(width) > area.right() {
-                    x = area.x;
-                    if y + 1 >= area.bottom() {
-                        break;
-                    }
-                    y += 1;
-                } else {
-                    Line::from(" › ".dim()).render(
-                        Rect {
-                            x,
-                            y,
-                            width: 3,
-                            height: 1,
-                        },
-                        buf,
-                    );
-                    x += 3;
-                }
-            }
-            let rect = Rect {
-                x,
-                y,
-                width,
-                height: 1,
-            };
-            let title = if index + 1 < self.pages.len() {
-                title.fg(crate::style::accent_color()).underlined()
-            } else {
-                title.bold()
-            };
-            Line::from(title).render(rect, buf);
-            hits.push((rect, index));
-            x += width;
-        }
-        (hits, y)
+            })
+            .collect::<Vec<_>>();
+        crate::breadcrumb::paint(area, buf, &titles)
     }
 }
 

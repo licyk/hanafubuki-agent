@@ -15,6 +15,7 @@ mod app;
 mod app_event;
 mod appearance;
 mod bottom_pane;
+mod breadcrumb;
 mod chatwidget;
 mod clipboard;
 mod color;

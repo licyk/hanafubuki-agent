@@ -55,6 +55,8 @@ pub(crate) enum Section {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
+    /// A breadcrumb above the open output, at its place in the trail.
+    Ancestor(usize),
     Row(usize),
     Primary,
     Related(links::Related),

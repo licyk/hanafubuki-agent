@@ -874,3 +874,56 @@ fn eviction_keeps_the_paused_row_and_reindexes_only_the_visible_tail() {
     let end = screen(&mut tasks);
     assert!(end.contains("added\n  final text"), "{end}");
 }
+
+#[test]
+fn an_open_output_goes_back_through_each_breadcrumb_but_keeps_its_own_title() {
+    let mut tasks = fixture();
+    let read = output_read(&mut tasks);
+    tasks.output_page(read.id, Ok(Some(output_chunk(&read, "first line\n"))));
+    let shown = screen(&mut tasks);
+    assert!(
+        shown.contains("Background tasks › Terminals › #"),
+        "{shown}"
+    );
+    // The terminal's own title is where the reader is, not a link.
+    assert!(
+        !tasks
+            .screen
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Target::Ancestor(index) if *index == 2)),
+        "the page's own title is not a way back"
+    );
+    assert!(tasks.output.is_some());
+    for ancestor in [0, 1] {
+        let mut tasks = fixture();
+        let read = output_read(&mut tasks);
+        tasks.output_page(read.id, Ok(Some(output_chunk(&read, "first line\n"))));
+        screen(&mut tasks);
+        assert!(click(&mut tasks, Target::Ancestor(ancestor)).is_none());
+        assert!(
+            tasks.output.is_none(),
+            "ancestor {ancestor} kept the output"
+        );
+        // The list it returns to is the one the reader left.
+        assert!(screen(&mut tasks).contains("Background tasks"));
+    }
+}
+
+#[test]
+fn a_narrow_output_page_names_its_terminal_without_a_trail_to_click() {
+    let mut tasks = fixture();
+    let read = output_read(&mut tasks);
+    tasks.output_page(read.id, Ok(Some(output_chunk(&read, "first line\n"))));
+    let shown = screen_at(&mut tasks, 28, 24);
+    assert!(shown.contains("Terminal #"), "{shown}");
+    assert!(!shown.contains("Background tasks ›"), "{shown}");
+    assert!(
+        !tasks
+            .screen
+            .hits
+            .iter()
+            .any(|(_, hit)| matches!(hit, Target::Ancestor(_))),
+        "a one-title trail has no ancestor to click"
+    );
+}
