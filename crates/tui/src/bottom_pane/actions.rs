@@ -1,12 +1,10 @@
 use std::cell::RefCell;
 
+use crate::footer_hint::Footer;
 use ratatui::{
     buffer::Buffer,
     crossterm::event::{KeyCode, MouseEvent},
     layout::Rect,
-    style::Stylize,
-    text::Line,
-    widgets::Widget,
 };
 
 #[derive(Default)]
@@ -16,23 +14,31 @@ pub(crate) struct ActionButtons {
 }
 
 impl ActionButtons {
-    pub(crate) fn render(&self, area: Rect, buffer: &mut Buffer, buttons: &[(&str, KeyCode)]) {
-        let mut hits = self.hits.borrow_mut();
-        hits.clear();
-        let mut x = area.x;
-        for &(label, key) in buttons {
-            let line = Line::from(label.dim());
-            let rect = Rect::new(x, area.y, line.width() as u16, 1).intersection(area);
-            line.render(rect, buffer);
-            if !rect.is_empty() {
-                hits.push((rect, key));
-            }
-            x = rect.right().saturating_add(2);
+    /// Draw the fitted controls at the bottom and give the remaining rows to the body.
+    pub(crate) fn render(
+        &self,
+        area: Rect,
+        buffer: &mut Buffer,
+        indent: u16,
+        buttons: Footer<KeyCode>,
+    ) -> Rect {
+        let indent = indent.min(area.width);
+        let height = buttons.height().min(area.height);
+        let footer = Rect::new(
+            area.x + indent,
+            area.bottom() - height,
+            area.width - indent,
+            height,
+        );
+        *self.hits.borrow_mut() = buttons.paint(footer, buffer);
+        Rect {
+            height: area.height - height,
+            ..area
         }
     }
 
-    pub(crate) fn clear(&self) {
-        self.hits.borrow_mut().clear();
+    pub(crate) fn cancel(&mut self) {
+        self.press.cancel();
     }
 
     pub(crate) fn hover_targets(&self, out: &mut Vec<Rect>) {

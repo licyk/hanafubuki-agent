@@ -70,7 +70,7 @@ fn space_toggles_arrows_reorder_and_enter_confirms_the_order() {
     // `b` moves above `a`, the cursor with it.
     key(&mut picker, KeyCode::Left);
     key(&mut picker, KeyCode::Left);
-    let preview: Vec<Line<'static>> = picker.footer_lines(80);
+    let preview: Vec<Line<'static>> = picker.preview(80);
     assert_eq!(preview.first(), Some(&Line::from("b | a")));
     key(&mut picker, KeyCode::Down);
     key(&mut picker, KeyCode::Down);
@@ -89,7 +89,7 @@ fn a_callers_keys_are_said_after_the_lists_in_the_footer() {
     let (picker, _) = picker();
     let plain = render(&picker, 80);
     assert!(
-        plain.contains("Enter confirm  Esc cancel") && !plain.contains("l/r side"),
+        plain.contains("enter confirm · esc cancel") && !plain.contains("l/r side"),
         "{plain}"
     );
 
@@ -125,4 +125,45 @@ fn the_picker_shows_its_items_preview_and_keys() {
     key(&mut picker, KeyCode::Down);
     key(&mut picker, KeyCode::Char(' '));
     assert_snapshot!(render(&picker, 60));
+}
+
+#[test]
+fn a_wrapped_button_accepts_its_label_and_keeps_the_same_action_as_its_key() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Up},
+    };
+    let (mut picker, confirmed) = picker();
+    let area = Rect::new(7, 3, 10, picker.desired_height(10));
+    let mut buf = Buffer::empty(area);
+    picker.render(area, &mut buf);
+    let mut hits = Vec::new();
+    picker.hover_targets(&mut hits);
+    assert!(hits
+        .iter()
+        .all(|rect| !rect.is_empty() && rect.intersection(area) == *rect));
+    let locate = |name| {
+        hits.iter()
+            .find(|hit| hit.positions().map(|p| buf[p].symbol()).collect::<String>() == name)
+            .copied()
+            .expect("wrapped control")
+    };
+    let key = locate("enter");
+    let label = locate("confirm");
+    assert!(key.y < label.y);
+    let mouse = |kind, rect: Rect| MouseEvent {
+        kind,
+        row: rect.y,
+        column: rect.x,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    assert_eq!(picker.pointer_key(mouse(Down(Left), label)), None);
+    assert_eq!(picker.pointer_key(mouse(Up(Left), locate("cancel"))), None);
+    assert_eq!(picker.pointer_key(mouse(Down(Left), key)), None);
+    assert!(confirmed.borrow().is_none());
+    let pressed = picker.pointer_key(mouse(Up(Left), label)).unwrap();
+    assert_eq!(pressed, KeyCode::Enter);
+    picker.handle_key_event(pressed.into());
+    assert_eq!(confirmed.borrow().as_deref(), Some(&["a".to_string()][..]));
 }

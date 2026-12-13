@@ -125,14 +125,24 @@ impl PromptView {
             (None, None, Some(note)) => lines.push(Line::from(format!("  {note}").dim())),
             (None, None, None) => {}
         }
-        lines.push(Line::from(vec![
-            "  ".into(),
-            key_hint::plain(KeyCode::Enter).into(),
-            " to confirm   ".dim(),
-            key_hint::plain(KeyCode::Esc).into(),
-            " to cancel".dim(),
-        ]));
         (lines, cursor)
+    }
+
+    fn controls(&self, width: u16, height: u16) -> crate::footer_hint::Footer<KeyCode> {
+        use crate::footer_hint::{Footer, Hint};
+        let mut actions = vec![
+            Hint::key(
+                "enter",
+                "confirm",
+                (!self.field.text().trim().is_empty()).then_some(KeyCode::Enter),
+                7,
+            ),
+            Hint::key("esc", "cancel", Some(KeyCode::Esc), 9),
+        ];
+        if self.suggestion.is_some() {
+            actions.push(Hint::key("tab", "use suggestion", Some(KeyCode::Tab), 4));
+        }
+        Footer::fit(actions, width.saturating_sub(INDENT), height)
     }
 }
 
@@ -149,6 +159,7 @@ impl BottomPaneView for PromptView {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.buttons.cancel();
         match key.code {
             KeyCode::Esc => self.done = true,
             KeyCode::Enter if key.modifiers == KeyModifiers::NONE => {
@@ -200,32 +211,24 @@ impl BottomPaneView for PromptView {
 
 impl Renderable for PromptView {
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        let controls = self.controls(area.width, area.height.saturating_sub(1));
+        let body = self.buttons.render(area, buf, INDENT, controls);
         let (mut lines, _) = self.lines(area.width);
-        lines.pop();
-        let buttons = Rect::new(
-            area.x + 2,
-            area.y.saturating_add(lines.len() as u16),
-            area.width.saturating_sub(2),
-            1,
-        )
-        .intersection(area);
-        Paragraph::new(lines).render(area, buf);
-        let mut actions = vec![
-            ("Enter confirm", KeyCode::Enter),
-            ("Esc cancel", KeyCode::Esc),
-        ];
-        if self.suggestion.is_some() {
-            actions.push(("Tab use suggestion", KeyCode::Tab));
+        if body.height == 1 {
+            lines.remove(0);
         }
-        self.buttons.render(buttons, buf, &actions);
+        Paragraph::new(lines).render(body, buf);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.lines(width).0.len() as u16
+        self.lines(width).0.len() as u16 + self.controls(width, u16::MAX).height()
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
         let column = self.lines(area.width).1?;
-        (area.height > 1).then(|| (area.x + INDENT + column, area.y + 1))
+        let controls = self.controls(area.width, area.height.saturating_sub(1));
+        let row = area.y + u16::from(area.height.saturating_sub(controls.height()) > 1);
+        (area.height != 0 && area.width > INDENT)
+            .then(|| (area.x + INDENT + column.min(area.width - INDENT - 1), row))
     }
 }

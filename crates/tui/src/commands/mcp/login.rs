@@ -28,6 +28,24 @@ pub(super) struct LoginView {
 }
 
 impl LoginView {
+    fn controls(&self, width: u16, height: u16) -> crate::footer_hint::Footer<KeyCode> {
+        use crate::footer_hint::{Footer, Hint};
+        let mut hints = vec![Hint::key(
+            "esc",
+            if self.error.is_some() {
+                "close"
+            } else {
+                "cancel"
+            },
+            Some(KeyCode::Esc),
+            9,
+        )];
+        if self.url.is_some() {
+            hints.push(Hint::key("c", "copy address", Some(KeyCode::Char('c')), 6));
+        }
+        Footer::fit(hints, width, height)
+    }
+
     pub(super) fn new(server_id: McpServerId, tx: AppEventSender) -> Self {
         Self {
             server_id,
@@ -56,8 +74,6 @@ impl LoginView {
         ];
         if let Some(error) = &self.error {
             lines.push(Line::from(format!("The login failed: {error}").red()));
-            lines.push(Line::default());
-            lines.push(crate::key_hint::hint_line("esc closes"));
             return lines;
         }
         match &self.url {
@@ -65,11 +81,9 @@ impl LoginView {
                 lines.push("Open this address in a browser on this machine:".into());
                 lines.push(Line::from(url.clone().cyan()));
                 lines.push(Line::default());
-                lines.push(Line::from(
-                    "Waiting for the browser… c copies the address · esc cancels".dim(),
-                ));
+                lines.push(Line::from("Waiting for the browser…".dim()));
             }
-            None => lines.push(Line::from("Starting the login… esc cancels".dim())),
+            None => lines.push(Line::from("Starting the login…".dim())),
         }
         lines
     }
@@ -88,6 +102,7 @@ impl BottomPaneView for LoginView {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.buttons.cancel();
         match key.code {
             KeyCode::Esc => self.close(),
             KeyCode::Char('c') => {
@@ -122,25 +137,17 @@ impl BottomPaneView for LoginView {
 
 impl Renderable for LoginView {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        let [body, buttons] = ratatui::layout::Layout::vertical([
-            ratatui::layout::Constraint::Fill(1),
-            ratatui::layout::Constraint::Length(1),
-        ])
-        .areas(area);
+        let controls = self.controls(area.width, area.height.saturating_sub(1));
+        let body = self.buttons.render(area, buf, 0, controls);
         Paragraph::new(self.lines())
             .wrap(Wrap { trim: false })
             .render(body, buf);
-        let mut actions = vec![("Esc close", KeyCode::Esc)];
-        if self.url.is_some() {
-            actions.push(("c copy address", KeyCode::Char('c')));
-        }
-        self.buttons.render(buttons, buf, &actions);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
         Paragraph::new(self.lines())
             .wrap(Wrap { trim: false })
             .line_count(width.max(1)) as u16
-            + 1
+            + self.controls(width, u16::MAX).height()
     }
 }

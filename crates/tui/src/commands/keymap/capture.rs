@@ -84,21 +84,29 @@ impl KeymapCapture {
         }
     }
 
+    fn controls(width: u16, height: u16) -> crate::footer_hint::Footer<KeyCode> {
+        crate::footer_hint::Footer::fit(
+            vec![crate::footer_hint::Hint::key(
+                "esc",
+                "cancel",
+                Some(KeyCode::Esc),
+                9,
+            )],
+            width,
+            height,
+        )
+    }
+
     fn lines(&self) -> Vec<Line<'static>> {
         let keymap = keymap::current();
         let instructions = match (self.capture, self.first) {
-            (Capture::Key, _) => "Press the new key now. Esc cancels.".to_string(),
-            (Capture::Chord, None) => {
-                "Press the first key, then the second. Esc cancels.".to_string()
-            }
+            (Capture::Key, _) => "Press the new key now.".to_string(),
+            (Capture::Chord, None) => "Press the first key, then the second.".to_string(),
             (Capture::Chord, Some(first)) => {
-                format!(
-                    "First key: {}. Press the second key. Esc cancels.",
-                    first.spec()
-                )
+                format!("First key: {}. Press the second key.", first.spec())
             }
             (Capture::Leader, _) => format!(
-                "Press the key that follows the leader ({}). Esc cancels.",
+                "Press the key that follows the leader ({}).",
                 keymap.label(Action::Leader)
             ),
         };
@@ -145,6 +153,7 @@ impl BottomPaneView for KeymapCapture {
         if key.kind != KeyEventKind::Press {
             return;
         }
+        self.buttons.cancel();
         if key.code == KeyCode::Esc && key.modifiers.is_empty() {
             self.complete = true;
             return;
@@ -179,16 +188,15 @@ impl BottomPaneView for KeymapCapture {
 impl Renderable for KeymapCapture {
     fn render(&self, area: Rect, buf: &mut Buffer) {
         let content = render_menu_surface(area, buf);
-        let [body, buttons] = ratatui::layout::Layout::vertical([
-            ratatui::layout::Constraint::Fill(1),
-            ratatui::layout::Constraint::Length(1),
-        ])
-        .areas(content);
+        let body = self.buttons.render(
+            content,
+            buf,
+            0,
+            Self::controls(content.width, content.height.saturating_sub(1)),
+        );
         Paragraph::new(self.lines())
             .wrap(Wrap { trim: false })
             .render(body, buf);
-        self.buttons
-            .render(buttons, buf, &[("Esc cancel", KeyCode::Esc)]);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
@@ -198,6 +206,7 @@ impl Renderable for KeymapCapture {
             .iter()
             .map(|line| (line.width() as u16).div_ceil(width).max(1))
             .sum();
-        rows + 3
+        rows.saturating_add(2)
+            .saturating_add(Self::controls(width, u16::MAX).height())
     }
 }

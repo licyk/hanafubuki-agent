@@ -20,6 +20,7 @@ use super::selection_popup_common::{
     measure_rows_height, render_menu_surface, render_rows, GenericDisplayRow,
 };
 use super::CancellationEvent;
+use crate::footer_hint::{Footer, Hint};
 use crate::render::renderable::Renderable;
 
 /// One item of the list.
@@ -236,16 +237,28 @@ impl MultiSelectPicker {
         )
     }
 
-    /// The preview wrapped to `width`, then a blank row for the keys.
-    fn footer_lines(&self, width: u16) -> Vec<Line<'static>> {
-        let mut lines = match &self.on_preview {
-            Some(preview) => preview(&self.items, width),
-            None => Vec::new(),
-        };
-        // The keys' own row is drawn by `ActionButtons` in `render`, which
-        // knows where each lands.
-        lines.push(Line::default());
-        lines
+    fn preview(&self, width: u16) -> Vec<Line<'static>> {
+        self.on_preview
+            .as_ref()
+            .map_or_else(Vec::new, |preview| preview(&self.items, width))
+    }
+
+    fn controls(&self, width: u16, height: u16) -> Footer<KeyCode> {
+        let mut hints = vec![
+            Hint::key("space", "toggle", Some(KeyCode::Char(' ')), 6),
+            Hint::key("←", "earlier", Some(KeyCode::Left), 3),
+            Hint::key("→", "later", Some(KeyCode::Right), 3),
+            Hint::key("enter", "confirm", Some(KeyCode::Enter), 7),
+            Hint::key("esc", "cancel", Some(KeyCode::Esc), 9),
+        ];
+        if let Some(extra) = &self.extra_keys {
+            hints.extend(extra.split(" · ").map(|part| Hint {
+                line: crate::key_hint::hint_line(part),
+                action: None,
+                priority: 1,
+            }));
+        }
+        Footer::fit(hints, width.saturating_sub(2), height)
     }
 }
 
@@ -269,6 +282,7 @@ impl BottomPaneView for MultiSelectPicker {
             return;
         }
         self.state.press.cancel();
+        self.buttons.cancel();
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Up | KeyCode::Char('k') if !control => self.move_cursor(false),
@@ -310,32 +324,37 @@ impl Renderable for MultiSelectPicker {
         2 + header
             + 1
             + self.rows_height(rows_width)
-            + self.footer_lines(width.saturating_sub(2)).len() as u16
+            + self.preview(width.saturating_sub(2)).len() as u16
+            + self.controls(width, u16::MAX).height()
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.state.hits.borrow_mut().clear();
-        self.buttons.clear();
+        let controls = self.controls(area.width, area.height.saturating_sub(1));
+        let area = self.buttons.render(area, buf, 2, controls);
         if area.is_empty() {
             return;
         }
-        let footer = self.footer_lines(area.width.saturating_sub(2));
-        let [content_area, footer_area] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(footer.len() as u16)])
-                .areas(area);
+        let mut preview = self.preview(area.width.saturating_sub(2));
+        preview.truncate(usize::from(area.height.saturating_sub(1)));
+        let [content_area, footer_area] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length(preview.len() as u16),
+        ])
+        .areas(area);
         let content_area = render_menu_surface(content_area, buf);
         let header = self.header_lines();
         let [header_area, _, list_area] = Layout::vertical([
-            Constraint::Length(header.len() as u16),
-            Constraint::Length(1),
+            Constraint::Length((header.len() as u16).min(content_area.height.saturating_sub(1))),
+            Constraint::Length(u16::from(content_area.height as usize > header.len() + 1)),
             Constraint::Fill(1),
         ])
         .areas(content_area);
         Paragraph::new(header).render(header_area, buf);
         if list_area.height > 0 {
             let rows_area = Rect {
-                x: list_area.x.saturating_sub(2),
-                width: list_area.width.saturating_add(2),
+                x: area.x,
+                width: list_area.right().saturating_sub(area.x),
                 ..list_area
             };
             render_rows(
@@ -352,49 +371,7 @@ impl Renderable for MultiSelectPicker {
             width: footer_area.width.saturating_sub(2),
             ..footer_area
         };
-        let buttons = Rect::new(
-            footer_area.x,
-            footer_area.y.saturating_add(footer.len() as u16 - 1),
-            footer_area.width,
-            1,
-        )
-        .intersection(footer_area);
-        let mut footer = footer;
-        footer.pop();
-        Paragraph::new(footer).render(footer_area, buf);
-        let actions = vec![
-            ("Space toggle", KeyCode::Char(' ')),
-            ("← earlier", KeyCode::Left),
-            ("→ later", KeyCode::Right),
-            ("Enter confirm", KeyCode::Enter),
-            ("Esc cancel", KeyCode::Esc),
-        ];
-        self.buttons.render(buttons, buf, &actions);
-        // A caller's own keys are named after these, without a button of
-        // their own: the footer says what the view takes beyond its list,
-        // and a click has nothing to answer.
-        if let Some(extra) = &self.extra_keys {
-            let rest = Rect {
-                x: buttons.x,
-                y: buttons.y,
-                width: footer_area.width,
-                height: 1,
-            };
-            let used: u16 = actions.iter().fold(buttons.x, |x, (label, _)| {
-                let width = Line::from(label.dim()).width() as u16;
-                x.saturating_add(width).saturating_add(2)
-            }) - buttons.x;
-            let line = Line::from(format!(" {extra}").dim());
-            let width = line.width() as u16;
-            line.render(
-                Rect {
-                    x: rest.x.saturating_add(used),
-                    width: width.min(rest.width.saturating_sub(used)),
-                    ..rest
-                },
-                buf,
-            );
-        }
+        Paragraph::new(preview).render(footer_area, buf);
     }
 }
 

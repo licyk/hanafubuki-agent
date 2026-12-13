@@ -172,6 +172,12 @@ impl ThemePicker {
 }
 
 impl BottomPaneView for ThemePicker {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        if self.loading.is_none() {
+            self.list.hover_targets(out);
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -241,10 +247,11 @@ impl Renderable for ThemePicker {
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
         if area.is_empty() {
+            self.list.render(area, buf);
             return;
         }
         if self.loading.is_some() {
-            Widget::render(Line::from("Loading themes…  Esc back"), area, buf);
+            Widget::render(Line::from("Loading themes…"), area, buf);
             return;
         }
         let mut body = area;

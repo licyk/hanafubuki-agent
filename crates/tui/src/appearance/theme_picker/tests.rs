@@ -154,14 +154,18 @@ fn resizing_keeps_the_selection_visible_and_pages_by_the_painted_list() {
         .positions()
         .find(|p| buf[*p].symbol() == "›")
         .unwrap();
-    let key = picker
-        .pointer_key(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: arrow.x,
-            row: arrow.y,
-            modifiers: KeyModifiers::NONE,
-        })
-        .unwrap();
+    let mut mouse = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: arrow.x,
+        row: arrow.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let mut targets = Vec::new();
+    picker.hover_targets(&mut targets);
+    assert!(targets.iter().any(|r| r.contains(arrow)));
+    assert_eq!(picker.pointer_key(mouse), None);
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    let key = picker.pointer_key(mouse).unwrap();
     press(&mut picker, key);
     assert_eq!(saved(&events), [AppearanceEvent::ThemeSaved(expected)]);
 }

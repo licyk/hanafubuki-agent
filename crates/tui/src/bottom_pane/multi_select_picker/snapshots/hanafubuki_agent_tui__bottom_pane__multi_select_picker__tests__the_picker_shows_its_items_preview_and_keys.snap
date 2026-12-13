@@ -11,4 +11,5 @@ expression: "render(&picker, 60)"
   [ ] c  the c
 
   a | b
-  Space toggle  ← earlier  → later  Enter confirm  Esc cance
+  space toggle · ← earlier · → later · enter confirm
+  esc cancel
