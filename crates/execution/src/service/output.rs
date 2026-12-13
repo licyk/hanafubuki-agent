@@ -24,15 +24,38 @@ impl AgentExecutionService {
     ) -> Result<AgentExecutionOutput, AgentExecutionError> {
         let max_bytes = read_bound(max_bytes)?;
         let receipt = self.receipt_for_scope(scope, execution_id)?;
+        let output = self.read_receipt_output(execution_id, &receipt, from_offset, max_bytes)?;
+        if let Some(record) = self.inner.registry.lock().records.get_mut(&execution_id) {
+            record.updated_at_ms = now_millis();
+        }
+        Ok(output)
+    }
+
+    /// Read the viewer's byte range without touching the model's cursor,
+    /// terminal screen, or the last activity time of the execution.
+    pub fn read_background_output(
+        &self,
+        scope: &AgentExecutionScope,
+        execution_id: AgentExecutionId,
+        generation: AgentExecutionGeneration,
+        offset: u64,
+    ) -> Result<AgentExecutionOutput, AgentExecutionError> {
+        let receipt = self.receipt_for(scope, execution_id, Some(generation))?;
+        self.read_receipt_output(execution_id, &receipt, Some(offset), DEFAULT_READ_BYTES)
+    }
+
+    fn read_receipt_output(
+        &self,
+        execution_id: AgentExecutionId,
+        receipt: &ProcessReceipt,
+        from_offset: Option<u64>,
+        max_bytes: usize,
+    ) -> Result<AgentExecutionOutput, AgentExecutionError> {
         let output = self
             .inner
             .process
-            .read(&receipt, from_offset, Some(max_bytes))
+            .read(receipt, from_offset, Some(max_bytes))
             .map_err(|error| self.port_error(execution_id, error))?;
-        let now = now_millis();
-        if let Some(record) = self.inner.registry.lock().records.get_mut(&execution_id) {
-            record.updated_at_ms = now;
-        }
         Ok(AgentExecutionOutput {
             execution_id,
             status: output.status.into(),

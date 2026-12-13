@@ -124,7 +124,7 @@ fn background_terminal_listing_is_scope_and_kind_bound_with_bounded_recent_outpu
         .unwrap();
     process.set_output("agent-command-1", b"one\ntwo\nthree\nfour\n".to_vec());
     let ordinary = command_request();
-    service
+    let command = service
         .start(
             scope.clone(),
             ordinary.clone(),
@@ -137,6 +137,29 @@ fn background_terminal_listing_is_scope_and_kind_bound_with_bounded_recent_outpu
     assert_eq!(terminals[0].execution_id, started.execution_id);
     assert_eq!(terminals[0].command, "printf unified");
     assert_eq!(terminals[0].recent_output, ["two", "three", "four"]);
+    let read = |owner, id, generation| service.read_background_output(owner, id, generation, 0);
+    assert!(matches!(
+        read(&foreign, started.execution_id, started.generation),
+        Err(AgentExecutionError::CrossScope)
+    ));
+    let stale = hanafubuki_agent_execution::AgentExecutionGeneration::from_untrusted(
+        started.generation.value() + 1,
+    )
+    .unwrap();
+    assert!(matches!(
+        read(&scope, started.execution_id, stale),
+        Err(AgentExecutionError::StaleGeneration)
+    ));
+    assert!(matches!(
+        read(&scope, command.execution_id, command.generation),
+        Err(AgentExecutionError::InvalidRequest(_))
+    ));
+    let full = read(&scope, started.execution_id, started.generation).unwrap();
+    assert_eq!(full.chunks[0].text, "one\ntwo\nthree\nfour\n");
+    assert_eq!(
+        read(&scope, started.execution_id, started.generation).unwrap(),
+        full
+    );
     let encoded = serde_json::to_value(&terminals[0]).unwrap();
     assert!(encoded.get("executionId").is_some());
     assert!(encoded.get("createdAtMs").is_some());
@@ -149,6 +172,10 @@ fn background_terminal_listing_is_scope_and_kind_bound_with_bounded_recent_outpu
         .unwrap()
         .is_empty());
     service.stop_background_terminals_confirmed(&scope);
+    assert!(matches!(
+        read(&scope, started.execution_id, started.generation),
+        Err(AgentExecutionError::NotFound)
+    ));
 }
 
 #[test]

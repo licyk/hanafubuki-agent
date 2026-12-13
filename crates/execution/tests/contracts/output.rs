@@ -310,3 +310,62 @@ fn assert_lines_whole_and_gaps_marked(results: &[UnifiedExecResult], lines: usiz
     }
     assert_eq!(expected, lines + 1, "{output:?}");
 }
+
+#[test]
+fn a_viewer_pages_through_retained_utf8_without_consuming_the_model_read() {
+    let service = AgentExecutionService::new(ExecutorManager::default());
+    let scope = AgentExecutionScope::for_agent_session(82).unwrap();
+    let request = request(
+        "awk 'BEGIN { for (i = 0; i < 16000; i++) print i \" 检查\" }'",
+        false,
+        None,
+    );
+    let action = service.prepare_exec_command_action(&request).unwrap();
+    let cancel = CancellationToken::default();
+    let started = service
+        .start_exec_command(
+            scope.clone(),
+            request,
+            Some(&approve_action(&action)),
+            &cancel,
+        )
+        .unwrap();
+    let finished = service
+        .wait(&scope, started.execution_id, 30_000, &cancel)
+        .unwrap();
+    assert!(finished.completed);
+    let mut text = String::new();
+    let mut offset = 0;
+    let mut reads = 0;
+    loop {
+        let page = service
+            .read_background_output(&scope, started.execution_id, started.generation, offset)
+            .unwrap();
+        assert!(!page.truncated);
+        assert_eq!(page.start_offset, offset);
+        if page.chunks.is_empty() {
+            break;
+        }
+        for chunk in page.chunks {
+            text.push_str(&chunk.text);
+        }
+        assert!(page.next_offset > offset);
+        offset = page.next_offset;
+        reads += 1;
+    }
+    assert!(reads > 1);
+    assert_eq!(text.len() as u64, offset);
+    assert_eq!(text.lines().count(), 16000);
+    assert!(text.starts_with("0 检查\n") && text.ends_with("15999 检查\n"));
+    let model = service
+        .wait_unified_execution(
+            &scope,
+            started.execution_id,
+            10_000,
+            Some(text.len()),
+            &cancel,
+        )
+        .unwrap();
+    assert_eq!(model.output, text);
+    assert!(!model.truncated);
+}

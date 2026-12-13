@@ -124,6 +124,15 @@ impl AgentExecutionService {
         scope: &AgentExecutionScope,
         execution_id: AgentExecutionId,
     ) -> Result<ProcessReceipt, AgentExecutionError> {
+        self.receipt_for(scope, execution_id, None)
+    }
+
+    pub(super) fn receipt_for(
+        &self,
+        scope: &AgentExecutionScope,
+        execution_id: AgentExecutionId,
+        terminal_generation: Option<AgentExecutionGeneration>,
+    ) -> Result<ProcessReceipt, AgentExecutionError> {
         let registry = self.inner.registry.lock();
         let record = registry
             .records
@@ -132,6 +141,16 @@ impl AgentExecutionService {
             .ok_or(AgentExecutionError::NotFound)?;
         if &record.scope != scope {
             return Err(AgentExecutionError::CrossScope);
+        }
+        if let Some(expected) = terminal_generation {
+            if record.kind != AgentExecutionKind::UnifiedExec {
+                return Err(AgentExecutionError::InvalidRequest(
+                    "Not a background terminal".into(),
+                ));
+            }
+            if record.generation != expected {
+                return Err(AgentExecutionError::StaleGeneration);
+            }
         }
         record.receipt.clone().ok_or(AgentExecutionError::NotFound)
     }
