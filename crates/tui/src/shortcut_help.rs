@@ -50,13 +50,6 @@ pub(crate) struct Group {
 }
 
 impl Group {
-    /// Adds `action` under `key`; nothing for an action with no key.
-    pub(crate) fn push(&mut self, key: Option<KeyBinding>, action: &'static str) {
-        if let Some(key) = key {
-            self.entries.push(Shortcut::new(key, action));
-        }
-    }
-
     fn lines(&self) -> Vec<Line<'static>> {
         let key_width = self
             .entries

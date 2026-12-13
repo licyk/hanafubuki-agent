@@ -1,5 +1,5 @@
 use super::*;
-use crate::footer_hint::{shortcut, HintLine};
+use crate::footer_hint::{Footer, Hint};
 use crate::keymap::{self, Action as Binding};
 use crate::shortcut_help::{group_lines, label, Group, Shortcut};
 use crate::style::session_title_color;
@@ -12,11 +12,16 @@ use ratatui::{
     widgets::{Paragraph, Widget},
 };
 
+fn key_label(binding: Binding) -> Option<String> {
+    keymap::hint(binding)
+        .map(label)
+        .or_else(|| keymap::current().primary_label(binding))
+}
+
 fn keys(up: Binding, down: Binding) -> String {
     [up, down]
         .into_iter()
-        .filter_map(keymap::hint)
-        .map(label)
+        .filter_map(key_label)
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -36,7 +41,11 @@ fn shortcut_group(title: &'static str, shortcuts: &[(&str, &'static str)]) -> Gr
 
 impl View {
     pub(super) fn draw_help(&mut self, area: Rect, buf: &mut Buffer) {
-        self.layout.list = area;
+        self.layout.list = Rect {
+            y: area.y.saturating_add(1),
+            height: area.height.saturating_sub(1),
+            ..area
+        };
         let mut nav = shortcut_group(
             "Navigate",
             &[
@@ -54,7 +63,12 @@ impl View {
             (Binding::JumpTop, "Read earlier records"),
             (Binding::JumpBottom, "Follow latest activity"),
         ] {
-            nav.push(keymap::hint(binding), description);
+            if let Some(key) = key_label(binding) {
+                nav.entries.push(Shortcut {
+                    key,
+                    action: description,
+                });
+            }
         }
         let search = shortcut_group(
             "Search & details",
@@ -84,8 +98,18 @@ impl View {
                 ("Wheel", "Scroll or zoom the plot"),
             ],
         );
-        let mut lines = group_lines([nav, search, chart], area.width);
-        let height = usize::from(area.height.saturating_sub(2));
+        if area.width >= 92 && (self.detail.is_some() || self.tab != Tab::Trajectory) {
+            nav.entries.extend(crate::shortcut_help::divider_keys());
+            nav.entries.push(Shortcut {
+                key: "Drag │".into(),
+                action: "Resize panes",
+            });
+        }
+        let mut lines = crate::wrapping::word_wrap_lines(
+            group_lines([nav, search, chart], area.width),
+            usize::from(area.width),
+        );
+        let height = usize::from(self.layout.list.height);
         let offset = self.help.get_or_insert(0);
         *offset = (*offset).min(lines.len().saturating_sub(height));
         let mut content = vec![Line::from("Trajectory shortcuts")
@@ -95,89 +119,130 @@ impl View {
         Paragraph::new(content).render(area, buf);
     }
 
-    pub(super) fn footer(&mut self, area: Rect, buf: &mut Buffer) {
+    pub(super) fn draw_query(&self, area: Rect, buf: &mut Buffer) {
         if let Some(query) = &self.editing {
-            let mut line = Line::from(vec![
+            let line = Line::from(vec![
                 "Find  ".bold().fg(session_title_color()),
                 query.clone().into(),
                 "▏".bold(),
             ]);
-            if line.width() + 31 < usize::from(area.width) {
-                line.push_span("  ");
-                line.extend(shortcut("Enter", "find").spans);
-                line.push_span("  ");
-                line.extend(shortcut("Esc", "cancel").spans);
-            }
-            let scroll = line.width().saturating_sub(usize::from(area.width));
-            Paragraph::new(line)
-                .scroll((0, scroll as u16))
-                .render(area, buf);
-            return;
-        }
-        let mut hints = Vec::new();
-        let mut action = Vec::new();
-        let mut add = |label: &str, description: &str, code: KeyCode| {
-            if !label.is_empty() {
-                hints.push(shortcut(label, description));
-                action.push(code);
-            }
-        };
-        let scroll = keys(Binding::ScrollUp, Binding::ScrollDown);
-        if self.help.is_some() {
-            add("Esc", "close help", KeyCode::Esc);
-            // Only the close button acts on clicks in help.
-            hints.push(shortcut(&scroll, "scroll"));
-        } else if let Some(inspector) = &self.detail {
-            add("Esc", "back", KeyCode::Esc);
-            add("Tab", "section", KeyCode::Tab);
-            if inspector.next.is_some() {
-                add("Enter", "more", KeyCode::Enter);
-            }
-            add("c", "copy", KeyCode::Char('c'));
-            add("?", "help", KeyCode::Char('?'));
-            add(&scroll, "scroll", KeyCode::Down);
-            add("r", "reload", KeyCode::Char('r'));
-        } else {
-            if self.search.is_some() {
-                add("Esc", "end search", KeyCode::Esc);
-                add("n / N", "hits", KeyCode::Char('n'));
-            } else if self.timeline.has_range() {
-                add("Esc", "clear range", KeyCode::Esc);
+            if line.width() > usize::from(area.width) {
+                line.right_aligned().render(area, buf);
             } else {
-                add("Esc", "close", KeyCode::Esc);
+                line.render(area, buf);
             }
-            add("?", "help", KeyCode::Char('?'));
-            add("Tab", "view", KeyCode::Tab);
-            add("Enter", "detail", KeyCode::Enter);
-            add("/", "find", KeyCode::Char('/'));
-            add("m", "scale", KeyCode::Char('m'));
-            if self.tab == Tab::Trajectory {
-                add("← →", "fold", KeyCode::Left);
-            } else {
-                add("[ ]", "requests", KeyCode::Char(']'));
-                add("d", "changes", KeyCode::Char('d'));
-            }
-            add(&scroll, "select", KeyCode::Down);
-            if let Some(end) = keymap::hint(Binding::JumpBottom) {
-                add(&label(end), "follow", KeyCode::End);
-            }
-            add("r", "reload", KeyCode::Char('r'));
-        }
-        let footer = HintLine::new(hints, area.width);
-        footer.line.render(area, buf);
-        for (range, key) in footer.items.into_iter().zip(action) {
-            self.target(
-                Rect::new(area.x + range.start, area.y, range.end - range.start, 1),
-                Action::Key(key),
-                buf,
-            );
         }
     }
 
-    pub(super) fn target(&mut self, rect: Rect, action: Action, buf: &mut Buffer) {
-        if self.pointer.is_some_and(|p| rect.contains(p)) {
-            buf.set_style(rect, crate::style::selection_style());
-        }
-        self.layout.targets.push((rect, action));
+    pub(super) fn footer(&self, area: Rect) -> Footer<Action> {
+        let mut hints = Vec::new();
+        let mut add = |keys: &str, description: &str, code: KeyCode, priority| {
+            if !keys.is_empty() {
+                hints.push(Hint::key(
+                    keys,
+                    description,
+                    Some(Action::Key(code)),
+                    priority,
+                ));
+            }
+        };
+        let scroll = keys(Binding::ScrollUp, Binding::ScrollDown);
+        let short = |description: &str| {
+            crate::footer_hint::shortcut("Esc", description).width() > usize::from(area.width)
+        };
+        let reserve = if self.help.is_some() {
+            add(
+                "Esc",
+                if short("close help") {
+                    "close"
+                } else {
+                    "close help"
+                },
+                KeyCode::Esc,
+                9,
+            );
+            if !scroll.is_empty() {
+                hints.push(Hint::key(&scroll, "scroll", None, 1));
+            }
+            2
+        } else if self.editing.is_some() {
+            add("Esc", "cancel", KeyCode::Esc, 9);
+            add("Enter", "find", KeyCode::Enter, 7);
+            2
+        } else if let Some(inspector) = &self.detail {
+            add("Esc", "back", KeyCode::Esc, 9);
+            if self.sections().len() > 1 {
+                add("Tab", "section", KeyCode::Tab, 5);
+            }
+            if inspector.next.is_some() && inspector.pending.is_none() {
+                add("Enter", "more", KeyCode::Enter, 7);
+            }
+            if !inspector.text.is_empty() {
+                add("c", "copy", KeyCode::Char('c'), 4);
+            }
+            add("?", "help", KeyCode::Char('?'), 6);
+            add(&scroll, "scroll", KeyCode::Down, 3);
+            add("r", "reload", KeyCode::Char('r'), 2);
+            // Leave space for the main tabs, section tabs, and the detail.
+            3
+        } else {
+            if self.search.is_some() {
+                add(
+                    "Esc",
+                    if short("end search") {
+                        "back"
+                    } else {
+                        "end search"
+                    },
+                    KeyCode::Esc,
+                    9,
+                );
+                add("n / N", "hits", KeyCode::Char('n'), 6);
+            } else if self.timeline.has_range() {
+                add(
+                    "Esc",
+                    if short("clear range") {
+                        "back"
+                    } else {
+                        "clear range"
+                    },
+                    KeyCode::Esc,
+                    9,
+                );
+            } else {
+                add("Esc", "close", KeyCode::Esc, 9);
+            }
+            add("?", "help", KeyCode::Char('?'), 6);
+            add("Tab", "view", KeyCode::Tab, 5);
+            if self.selected_entry().is_some() {
+                add("Enter", "detail", KeyCode::Enter, 7);
+            }
+            add("/", "find", KeyCode::Char('/'), 4);
+            add("m", "scale", KeyCode::Char('m'), 1);
+            if self.tab == Tab::Trajectory {
+                add("← →", "fold", KeyCode::Left, 2);
+            } else {
+                add("[ ]", "requests", KeyCode::Char(']'), 2);
+                if self
+                    .sections()
+                    .iter()
+                    .any(|(s, _)| *s == DetailSection::Changes)
+                {
+                    add("d", "changes", KeyCode::Char('d'), 4);
+                }
+            }
+            add(&scroll, "select", KeyCode::Down, 3);
+            if let Some(end) = key_label(Binding::JumpBottom) {
+                add(&end, "follow", KeyCode::End, 2);
+            }
+            add("r", "reload", KeyCode::Char('r'), 2);
+            2
+        };
+        let available = if area.height > 1 {
+            area.height.saturating_sub(reserve).max(1)
+        } else {
+            0
+        };
+        Footer::fit(hints, area.width, available)
     }
 }

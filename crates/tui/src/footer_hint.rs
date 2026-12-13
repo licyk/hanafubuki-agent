@@ -1,75 +1,38 @@
 // Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).
 
-use std::ops::Range;
-
-use ratatui::{style::Stylize, text::Line};
+use ratatui::{
+    buffer::Buffer,
+    layout::Rect,
+    style::Stylize,
+    text::{Line, Span},
+    widgets::Widget,
+};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 pub(crate) fn shortcut(keys: &str, label: &str) -> Line<'static> {
     Line::from(crate::key_hint::hint_spans(keys, label))
 }
 
-/// Measured columns keep pointer targets in step with the hints that fit.
-pub(crate) struct HintLine {
-    pub(crate) line: Line<'static>,
-    pub(crate) items: Vec<Range<u16>>,
+/// Non-interactive instructions share the button layout and never make hits.
+pub(crate) fn guidance(
+    hints: impl IntoIterator<Item = Line<'static>>,
+    width: u16,
+) -> Vec<Line<'static>> {
+    Footer::fit(
+        hints
+            .into_iter()
+            .map(|line| Hint::<()> {
+                line,
+                action: None,
+                priority: 0,
+            })
+            .collect(),
+        width,
+        u16::MAX,
+    )
+    .lines
 }
-
-impl HintLine {
-    /// The hints on one row, cut with `…` where they do not fit: a surface
-    /// with a single row to give asks for this.
-    pub(crate) fn new(hints: impl IntoIterator<Item = Line<'static>>, width: u16) -> Self {
-        let mut hints = hints.into_iter().peekable();
-        let mut line = Line::default();
-        let mut items = Vec::new();
-        let mut end = 0;
-        while let Some(hint) = hints.next() {
-            let start = end + if items.is_empty() { 0 } else { 3 };
-            let next = start + hint.width();
-            if next + usize::from(hints.peek().is_some()) * 2 > usize::from(width) {
-                if width > 0 {
-                    line.push_span(if items.is_empty() { "…" } else { " …" }.dim());
-                }
-                break;
-            }
-            if !items.is_empty() {
-                line.push_span(" · ".dim());
-            }
-            line.extend(hint.spans);
-            items.push(start as u16..next as u16);
-            end = next;
-        }
-        Self { line, items }
-    }
-
-    /// The hints in the rows `width` allows, whole hint by whole hint: a row
-    /// ends before the hint that would not fit, so a shortcut and its label
-    /// are never parted. A surface with rows to spare asks for this.
-    pub(crate) fn wrapped(hints: impl IntoIterator<Item = Line<'static>>, width: u16) -> Vec<Self> {
-        Footer::fit(
-            hints
-                .into_iter()
-                .map(|line| Hint::<()> {
-                    line,
-                    action: None,
-                    priority: 0,
-                })
-                .collect(),
-            width,
-            u16::MAX,
-        )
-        .lines
-        .into_iter()
-        .map(|line| Self {
-            line,
-            items: Vec::new(),
-        })
-        .collect()
-    }
-}
-
-use ratatui::{buffer::Buffer, layout::Rect, text::Span, widgets::Widget};
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 /// The action travels with the hint, including any continuation lines.
 /// Plain guidance has no target.

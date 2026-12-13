@@ -27,30 +27,49 @@ impl View {
             width: area.width - 2 * pad,
             ..area
         };
+        let footer = self.footer(area);
+        let buttons = Rect {
+            y: area.bottom() - footer.height(),
+            height: footer.height(),
+            ..area
+        };
+        let mut body = Rect {
+            height: area.height - buttons.height,
+            ..area
+        };
         if self.help.is_some() {
             self.divider.bind(None);
-            self.draw_help(area, buf);
+            self.draw_help(body, buf);
         } else {
-            self.draw_body(area, buf);
+            if self.editing.is_some() {
+                body.height = body.height.saturating_sub(1);
+                self.draw_query(
+                    Rect {
+                        y: body.bottom(),
+                        height: 1,
+                        ..body
+                    },
+                    buf,
+                );
+            }
+            self.draw_body(body, buf);
             if self.editing.is_some() {
                 self.layout.targets.clear();
             }
         }
-        if area.height >= 2 {
-            self.footer(Rect::new(area.x, area.bottom() - 1, area.width, 1), buf);
-        }
+        self.layout.targets.extend(footer.paint(buttons, buf));
     }
 
-    fn draw_body(&mut self, area: Rect, buf: &mut Buffer) {
-        let mut body = Rect {
-            height: area.height.saturating_sub(1),
-            ..area
-        };
-        self.tabs(take_line(&mut body), buf);
-        if body.height >= 2 {
+    fn draw_body(&mut self, mut body: Rect, buf: &mut Buffer) {
+        let details = self.detail.is_some();
+        let min_rows = if details { 2 } else { 1 };
+        if body.height > min_rows {
+            self.tabs(take_line(&mut body), buf);
+        }
+        if body.height > min_rows {
             self.header().render(take_line(&mut body), buf);
         }
-        if body.height >= 2 {
+        if body.height > min_rows {
             if let Some(message) = &self.notice {
                 Line::from(summary::clean(message))
                     .fg(session_title_color())

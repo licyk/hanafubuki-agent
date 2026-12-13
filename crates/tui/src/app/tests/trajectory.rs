@@ -528,3 +528,56 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         assert_eq!(track(h).unwrap().x, moved.x);
     });
 }
+
+#[test]
+fn trajectory_wrapped_buttons_own_their_rows_in_search_and_help() {
+    Harness::owned(vec![assistant_events("inspect hints")]).with_trajectory(|h| {
+        h.type_and_submit("read the trail");
+        h.pump_until_screen_shows("inspect hints");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        h.tui.terminal.backend_mut().resize(34, 18);
+        h.app.draw(&mut h.tui).unwrap();
+        let (close, start) = h.find("close");
+        let (detail, _) = h.find("detail");
+        assert!(detail > close, "{}", h.screen());
+        h.click(start + 6, close);
+        assert!(h.screen().contains("detail"));
+        h.click_on("find");
+        assert!(h.screen().contains("Find"));
+        h.send(AppEvent::Paste(format!("{}终点", "测试".repeat(50))));
+        assert!(h.screen().contains("终点▏"), "{}", h.screen());
+        h.click_on("cancel");
+        assert!(!h.screen().contains("终点"));
+        h.click_on("help");
+        assert!(
+            h.screen().contains("Trajectory shortcuts"),
+            "{}",
+            h.screen()
+        );
+        h.key(KeyCode::PageDown);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(h.screen().contains("close help"));
+        h.click_on("close help");
+        assert!(!h.screen().contains("Trajectory shortcuts"));
+        h.click_on("detail");
+        h.pump_until_screen_shows("Overview");
+        h.tui.terminal.backend_mut().resize(18, 4);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(h.screen().contains("back"), "{}", h.screen());
+        h.click_on("back");
+        h.tui.terminal.backend_mut().resize(WIDTH, HEIGHT);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(h.screen().contains("close"));
+        h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("Session total");
+        h.key(KeyCode::Char('?'));
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(
+            h.screen().contains("Equal widths") && h.screen().contains("Resize panes"),
+            "{}",
+            h.screen()
+        );
+    });
+}

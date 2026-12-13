@@ -10,7 +10,12 @@ use ratatui::{
 
 impl View {
     pub(in crate::plugins::trajectory) fn draw_chart(&mut self, body: &mut Rect, buf: &mut Buffer) {
-        if body.width < 48 || body.height < 12 {
+        // Keep the chart anchored as the footer switches between list and
+        // inspector actions. It needs its title, three lanes and readable rows.
+        if body.width < 48
+            || body.height < 6
+            || self.last_frame.is_none_or(|(area, _)| area.height < 15)
+        {
             self.timeline.plot = Rect::default();
             return;
         }

@@ -48,6 +48,7 @@ impl View {
                     }
                     _ => {}
                 }
+                self.layout.targets.clear();
                 return;
             }
         }

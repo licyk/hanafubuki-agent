@@ -150,15 +150,12 @@ fn dimmed(text: &str) -> Span<'static> {
 /// hint ends there. A surface with a row to spare asks for this rather than
 /// cutting its hint off at the right edge.
 pub(crate) fn hint_lines(text: &str, width: u16) -> Vec<Line<'static>> {
-    crate::footer_hint::HintLine::wrapped(
+    crate::footer_hint::guidance(
         text.split(" · ")
             .filter(|part| !part.is_empty())
             .map(hint_line),
         width,
     )
-    .into_iter()
-    .map(|row| row.line)
-    .collect()
 }
 
 /// One ` · `-separated part of a written hint, as [`hint_line`] shows it.
