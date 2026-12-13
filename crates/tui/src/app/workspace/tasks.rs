@@ -36,7 +36,7 @@ impl App {
                     .workspace
                     .tasks
                     .as_mut()
-                    .filter(|tasks| tasks.page == page)
+                    .filter(|tasks| tasks.page == page && !tasks.leaving())
                 else {
                     return;
                 };
@@ -59,7 +59,7 @@ impl App {
                     .workspace
                     .tasks
                     .as_mut()
-                    .filter(|tasks| tasks.page == page)
+                    .filter(|tasks| tasks.page == page && !tasks.leaving())
                 {
                     let root = tasks.root;
                     tasks.control_done(result);
@@ -75,7 +75,7 @@ impl App {
             .workspace
             .tasks
             .as_mut()
-            .filter(|tasks| tasks.root == root)
+            .filter(|tasks| tasks.root == root && !tasks.leaving())
         else {
             return;
         };
@@ -128,10 +128,19 @@ impl App {
     ) {
         match action {
             Some(TaskAction::Leave) => {
-                self.workspace.tasks = None;
-                self.leave_alt_screen(tui);
+                self.chords.clear();
+                if !self
+                    .workspace
+                    .tasks
+                    .as_mut()
+                    .is_some_and(Tasks::start_leaving)
+                {
+                    self.workspace.tasks = None;
+                    self.leave_alt_screen(tui);
+                }
             }
             Some(TaskAction::Open(child)) => {
+                self.chords.clear();
                 self.workspace.tasks = None;
                 self.leave_alt_screen(tui);
                 self.open_child(tui, child);
@@ -150,19 +159,35 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) -> io::Result<bool> {
+        if self.workspace.tasks.as_ref().is_some_and(|tasks| {
+            self.chat_widget.has_blocking_request() || self.main_session_id() != Some(tasks.root)
+        }) {
+            self.workspace.tasks = None;
+            self.chords.clear();
+            self.leave_alt_screen(tui);
+        }
         let Some(tasks) = self.workspace.tasks.as_mut() else {
             return Ok(false);
         };
+        let start = Instant::now();
+        let size = tui.terminal.size()?;
+        let area = ratatui::layout::Rect::new(0, 0, size.width, size.height);
+        tasks.prepare_frame(area, start, Some(tui.terminal.previous_buffer()));
+        if tasks.finished() {
+            self.workspace.tasks = None;
+            self.leave_alt_screen(tui);
+            return Ok(true);
+        }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
         tui.draw(u16::MAX, |frame| {
-            tasks.render(frame.area(), frame.buffer_mut(), now);
+            tasks.render_frame(frame.area(), frame.buffer_mut(), now);
             frame.hover_targets.extend(tasks.hover_targets());
         })?;
         if let Some(delay) = tasks.next_frame() {
-            self.schedule_frame(Instant::now() + delay);
+            self.schedule_frame(start + delay);
         }
         Ok(true)
     }

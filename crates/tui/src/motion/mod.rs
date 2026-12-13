@@ -7,7 +7,9 @@
 //!
 //! A reversal starts from the last painted width.
 
+mod slide;
 mod snapshot;
+pub(crate) use slide::Slide;
 pub(crate) use snapshot::PaneSnapshot;
 use std::time::{Duration, Instant};
 

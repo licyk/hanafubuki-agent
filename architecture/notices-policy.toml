@@ -2607,3 +2607,11 @@ reason = "Verifies layout stability and the cancel hint at different confirmatio
 [[original]]
 path = "crates/tui/src/tasks/tests/panes.rs"
 reason = "Task target, selection and sizing contracts over the background task manager."
+
+[[original]]
+path = "crates/tui/src/motion/slide.rs"
+reason = "Draws cached terminal cells and maps hit rectangles as task and trajectory layers move."
+
+[[original]]
+path = "crates/tui/src/tasks/transition.rs"
+reason = "Task page lifetime and frames for the list, assignment and terminal output."

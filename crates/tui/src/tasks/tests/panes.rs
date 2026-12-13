@@ -101,3 +101,94 @@ fn a_reordered_task_and_a_dragged_button_are_not_clicks() {
     screen(&mut tasks);
     assert!(!tasks.in_details && !tasks.divider.visible());
 }
+
+use crate::motion::{SLIDE_DURATION, SLIDE_FRAME};
+use std::time::Instant;
+
+fn frame(tasks: &mut Tasks, prev: &Buffer, at: Instant) -> Buffer {
+    let mut buf = Buffer::empty(prev.area);
+    tasks.prepare_frame(buf.area, at, Some(prev));
+    tasks.render_frame(buf.area, &mut buf, 202_000);
+    buf
+}
+
+#[test]
+fn quiet_details_slide_once_and_retain_the_lists_and_keys_on_the_way_out() {
+    let mut tasks = fixture();
+    for agent in &mut tasks.view.as_mut().unwrap().tasks.agents {
+        agent.status = AgentSubagentState::Idle;
+    }
+    let now = Instant::now();
+    let blank = Buffer::empty(Rect::new(0, 0, 120, 24));
+    let first = frame(&mut tasks, &blank, now);
+    let list = tasks.screen.list;
+    assert_eq!(list, tasks.screen.body);
+    assert!(tasks.screen.details.is_empty());
+    assert_eq!(tasks.next_frame(), Some(SLIDE_FRAME));
+    let half = frame(&mut tasks, &first, now + SLIDE_DURATION / 2);
+    let middle = tasks.screen.list;
+    assert!(middle.width < list.width && tasks.screen.details.width > 0);
+    assert_eq!((middle.y, middle.height), (list.y, list.height));
+    assert!(!tasks.can_resize());
+    let end = frame(&mut tasks, &half, now + SLIDE_DURATION);
+    assert!(tasks.screen.list.width < middle.width && tasks.can_resize());
+    assert_eq!(tasks.next_frame(), None);
+    press(&mut tasks, KeyCode::Down);
+    let selected = frame(&mut tasks, &end, now + SLIDE_DURATION);
+    assert_eq!(tasks.next_frame(), None);
+    assert!(tasks.start_leaving());
+    let leave = frame(&mut tasks, &selected, now + SLIDE_DURATION);
+    assert!(!tasks.can_resize() && tasks.hover_targets().next().is_none());
+    assert!(press(&mut tasks, KeyCode::Enter).is_none());
+    let last = frame(&mut tasks, &leave, now + SLIDE_DURATION * 2);
+    assert!(tasks.finished());
+    assert_eq!(tasks.next_frame(), None);
+    assert_eq!(first.area, last.area);
+}
+
+#[test]
+fn narrow_details_and_output_reverse_without_waiting_for_another_read() {
+    let mut tasks = fixture();
+    press(&mut tasks, KeyCode::Right);
+    let now = Instant::now();
+    let blank = Buffer::empty(Rect::new(0, 0, 50, 16));
+    let first = frame(&mut tasks, &blank, now);
+    assert!(tasks.motion.list.moving());
+    let mid = frame(&mut tasks, &first, now + SLIDE_DURATION / 2);
+    let list = frame(&mut tasks, &mid, now + SLIDE_DURATION);
+    assert_eq!(tasks.screen.list, tasks.screen.body);
+    let now = now + SLIDE_DURATION;
+    press(&mut tasks, KeyCode::Enter);
+    let first = frame(&mut tasks, &list, now);
+    let mid = frame(&mut tasks, &first, now + SLIDE_DURATION / 2);
+    let width = tasks.screen.details.width;
+    assert!(width > 0 && width < tasks.screen.body.width);
+    press(&mut tasks, KeyCode::Esc);
+    let back = frame(&mut tasks, &mid, now + SLIDE_DURATION / 2);
+    assert!(tasks.motion.details.closing());
+    assert_eq!(tasks.screen.list.width + width, tasks.screen.body.width);
+    press(&mut tasks, KeyCode::Enter);
+    let reverse = frame(&mut tasks, &back, now + SLIDE_DURATION / 2);
+    assert_eq!(tasks.screen.details.width, width);
+    let now = now + SLIDE_DURATION * 2;
+    let details = frame(&mut tasks, &reverse, now);
+    let Some(TaskAction::ReadOutput(mut read)) = press(&mut tasks, KeyCode::Enter) else {
+        panic!()
+    };
+    let first = frame(&mut tasks, &details, now);
+    let mid = frame(&mut tasks, &first, now + SLIDE_DURATION / 2);
+    assert!(tasks.motion.output.moving() && tasks.screen.details.width > 0);
+    press(&mut tasks, KeyCode::Esc);
+    assert_eq!(
+        read.cancelled.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+    );
+    assert!(tasks
+        .output_page(read.id, Ok(Some(output_chunk(&read, "late"))))
+        .is_none());
+    let back = frame(&mut tasks, &mid, now + SLIDE_DURATION / 2);
+    assert!(tasks.motion.output.closing() && tasks.in_details && tasks.output.is_none());
+    let _ = frame(&mut tasks, &back, now + SLIDE_DURATION * 2);
+    assert!(!tasks.motion.moving());
+    assert_eq!(tasks.screen.details, tasks.screen.body);
+}

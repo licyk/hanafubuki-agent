@@ -7,6 +7,7 @@ mod links;
 mod output;
 mod render;
 mod status;
+mod transition;
 
 pub(crate) use hanafubuki_agent_client_types::AgentTaskView as TaskView;
 
@@ -64,6 +65,7 @@ enum Target {
 struct Screen {
     hits: Vec<(Rect, Target)>,
     links: Vec<(links::Related, String)>,
+    body: Rect,
     list: Rect,
     details: Rect,
     split: bool,
@@ -97,6 +99,7 @@ pub(crate) struct Tasks {
     pub(crate) page: Uuid,
     pub(crate) view: Option<TaskView>,
     screen: Screen,
+    motion: transition::Transitions,
     pub(crate) divider: crate::split_pane::Divider,
     press: crate::interaction::Press<(Target, Option<links::Related>)>,
     section: Section,
@@ -122,6 +125,7 @@ impl Tasks {
             page: Uuid::new_v4(),
             view: None,
             screen: Screen::default(),
+            motion: Default::default(),
             divider: Default::default(),
             press: Default::default(),
             section: section.unwrap_or_default(),

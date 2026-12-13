@@ -38,7 +38,7 @@ impl Tasks {
             format!("Terminal #{id}")
         };
         Line::from(heading.bold()).render(title, buf);
-        let following = if output.active() {
+        let following = if matches!(output.state, State::Live) {
             if output.text.following() {
                 if width < 40 {
                     "Following"
@@ -89,11 +89,13 @@ impl Tasks {
         if output.text.gap {
             clip(Line::from("… Earlier output unavailable".yellow()), width).render(gap, buf);
         }
+        self.screen.body = body;
         self.screen.details = body;
         output.text.reflow(body.width);
         for (rect, text) in body.rows().zip(output.text.rows(usize::from(body.height))) {
             Line::from(text).render(rect, buf);
         }
+        self.screen.details = self.motion.output.reveal(body, buf);
         self.screen.hits.extend(footer.paint(keys, buf));
     }
 }

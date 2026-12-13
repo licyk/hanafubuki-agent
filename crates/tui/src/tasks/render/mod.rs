@@ -27,8 +27,23 @@ pub(super) fn fits(width: u16) -> bool {
     width >= LIST_MIN + DIVIDER + DETAILS_MIN
 }
 
+pub(super) fn inner(area: Rect) -> Rect {
+    let margin = match area.width {
+        0..=23 => 0,
+        24..=49 => 1,
+        _ => 2,
+    };
+    area.inner(Margin::new(margin, 0))
+}
+
 impl Tasks {
-    pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
+    #[cfg(test)]
+    pub(super) fn render(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
+        self.prepare_frame(area, std::time::Instant::now(), None);
+        self.render_frame(area, buf, now);
+    }
+
+    pub(crate) fn render_frame(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
         self.screen = Screen::default();
         Clear.render(area, buf);
         if area.is_empty()
@@ -41,12 +56,7 @@ impl Tasks {
         if area.is_empty() {
             return;
         }
-        let margin = match area.width {
-            0..=23 => 0,
-            24..=49 => 1,
-            _ => 2,
-        };
-        let inner = area.inner(Margin::new(margin, 0));
+        let inner = inner(area);
         if self.help.is_some() {
             self.render_help(inner, buf);
             return;
@@ -59,9 +69,6 @@ impl Tasks {
         self.screen.split = self.len() > 0 && fits(inner.width);
         if !self.screen.split {
             self.divider.bind(None);
-        }
-        if self.screen.split {
-            self.in_details = false;
         }
         if self.screen.split || self.in_details {
             self.screen.links = self.links();
@@ -90,30 +97,71 @@ impl Tasks {
         if let Some(notice) = notice {
             clip(notice, usize::from(message.width)).render(message, buf);
         }
-        if rows.is_empty() {
-            Paragraph::new(self.empty_message().dim())
-                .wrap(Wrap { trim: true })
-                .render(body, buf);
-        } else {
-            self.layout_body(body, &rows, buf);
-            self.render_list(&rows, buf, now);
-            self.render_details(buf, now);
+        self.screen.body = body;
+        self.paint_body(body, &rows, buf, now);
+        if self.motion.output.closing() {
+            let covered = self.motion.output.retire(body, buf);
+            self.screen.uncover(covered);
         }
         self.screen.hits.extend(footer.paint(keys, buf));
+        if self.leaving() {
+            self.screen.hits.clear();
+        }
         if self.confirmation.is_some() {
             self.render_confirmation(area, buf);
         }
     }
 
-    fn layout_body(&mut self, body: Rect, rows: &[Row], buf: &mut Buffer) {
-        if !self.screen.split {
-            if self.in_details {
-                self.screen.details = body;
+    fn paint_body(&mut self, body: Rect, rows: &[Row], buf: &mut Buffer, now: u128) {
+        if self.screen.split {
+            let split = self.task_split(body, rows);
+            let frame = split.slide(self.motion.details.fraction());
+            if self.motion.details.closing() {
+                self.motion.details.retire(body, buf);
+            } else {
+                self.screen.details = split.right;
+                self.render_details(buf, now);
+                self.screen.details = self.motion.details.reveal(split.right, buf);
+                self.motion.details.translate(&mut self.screen.hits);
+            }
+            self.screen.list = frame.left;
+            self.render_list(rows, buf, now);
+            self.divider
+                .bind((self.confirmation.is_none() && !self.motion.moving()).then_some(split));
+            crate::split_pane::paint_divider(frame.divider, buf, self.divider.dragging());
+        } else if self.in_details {
+            self.screen.details = body;
+            self.render_details(buf, now);
+            self.screen.details = self.motion.details.reveal(body, buf);
+            self.motion.details.translate(&mut self.screen.hits);
+        } else if self.motion.list.closing() {
+            self.motion.list.retire(body, buf);
+        } else {
+            if rows.is_empty() {
+                Paragraph::new(self.empty_message().dim())
+                    .wrap(Wrap { trim: true })
+                    .render(body, buf);
             } else {
                 self.screen.list = body;
+                self.render_list(rows, buf, now);
             }
-            return;
+            if self.motion.list.moving() {
+                let visible = self.motion.list.reveal(body, buf);
+                if !rows.is_empty() {
+                    self.screen.list = visible;
+                }
+                self.motion.list.translate(&mut self.screen.hits);
+            } else if !fits(body.width) {
+                self.motion.list.reveal(body, buf);
+            }
+            if self.motion.details.closing() {
+                let covered = self.motion.details.retire(body, buf);
+                self.screen.uncover(covered);
+            }
         }
+    }
+
+    fn task_split(&self, body: Rect, rows: &[Row]) -> crate::split_pane::Split {
         let preferred = rows
             .iter()
             .map(Row::preferred_width)
@@ -122,19 +170,14 @@ impl Tasks {
         let min = LIST_MIN.max(body.width / 3);
         let max = (body.width - DETAILS_MIN - DIVIDER).min(body.width / 2);
         let width = preferred.clamp(usize::from(min), usize::from(max)) as u16;
-        let split = self.divider.split(
+        self.divider.split(
             body,
             crate::split_pane::Edge::Right,
             body.width - DIVIDER - width,
             DETAILS_MIN,
             LIST_MIN,
             DIVIDER,
-        );
-        self.divider
-            .bind(self.confirmation.is_none().then_some(split));
-        self.screen.list = split.left;
-        self.screen.details = split.right;
-        crate::split_pane::paint_divider(split.divider, buf, self.divider.dragging());
+        )
     }
 
     fn header(&mut self, title: Rect, tabs: Rect, rows: &[Row], buf: &mut Buffer) {
@@ -170,7 +213,9 @@ impl Tasks {
             let rect = Rect::new(x, tabs.y, width, tabs.height);
             let span = Span::styled(label, style::section_tab_style(self.section == section));
             Line::from(span).render(rect, buf);
-            self.screen.hits.push((rect, Target::Key(key)));
+            if !rect.is_empty() {
+                self.screen.hits.push((rect, Target::Key(key)));
+            }
             x = x.saturating_add(width + 2);
         }
         if let Some(view) = &self.view {
@@ -238,5 +283,22 @@ impl Tasks {
                     .map(|(rect, key)| (rect, Target::Key(KeyCode::Char(key)))),
             );
         }
+    }
+}
+
+impl Screen {
+    fn uncover(&mut self, covered: Rect) {
+        let visible = Rect {
+            width: covered.x.saturating_sub(self.body.x),
+            ..self.body
+        };
+        self.list = self.list.intersection(visible);
+        self.details = self.details.intersection(visible);
+        self.hits.retain_mut(|(rect, _)| {
+            if self.body.intersects(*rect) {
+                *rect = rect.intersection(visible);
+            }
+            !rect.is_empty()
+        });
     }
 }

@@ -73,7 +73,12 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.pump_until_screen_shows("Wake on");
         harness.pump_until_screen_shows("View output");
         harness.click_on("View output");
-        let output = harness.pump_until_screen_shows("row-7");
+        harness.pump_until_screen_shows("Following output");
+        harness.pump_until("the output page has replaced the preview", |h| {
+            let screen = h.screen();
+            screen.contains("row-7") && !screen.contains("View output") && !screen.contains('│')
+        });
+        let output = harness.screen();
         assert!(
             output.contains("row-1") && output.contains("Following output"),
             "{output}"
@@ -93,7 +98,9 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
             agent.list_background_terminals(root).unwrap().is_empty()
         });
         harness.pump_until_screen_shows("Terminals (0)");
-        assert!(!harness.screen().contains(command));
+        harness.pump_until("the terminal details to slide away", |h| {
+            !h.screen().contains(command)
+        });
         harness.key(KeyCode::Esc);
         harness.pump_until("the terminal's wake answer", |h| {
             h.transcript().contains("The terminal was stopped.")

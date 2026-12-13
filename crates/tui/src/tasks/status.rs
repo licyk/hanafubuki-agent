@@ -101,6 +101,9 @@ pub(super) fn elapsed(ms: u128) -> String {
 
 impl Tasks {
     pub(crate) fn next_frame(&self) -> Option<Duration> {
+        if self.motion.moving() {
+            return Some(crate::motion::SLIDE_FRAME);
+        }
         (self.confirmation.is_none() && self.screen.active).then(|| {
             if shimmer::supports_color_pulse() {
                 shimmer::FRAME_INTERVAL

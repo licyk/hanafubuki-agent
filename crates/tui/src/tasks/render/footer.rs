@@ -34,7 +34,7 @@ impl Tasks {
             add(KeyCode::Esc, "esc", "back", 9);
             return Footer::fit(hints, area.width, area.height.saturating_sub(6).max(1));
         }
-        if !self.in_details {
+        if !self.single_detail() {
             add(KeyCode::Tab, "←/→", "switch", 2);
             if self.len() > 1 {
                 add(KeyCode::Down, "↑/↓", "select", 1);

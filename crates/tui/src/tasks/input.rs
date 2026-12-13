@@ -4,7 +4,7 @@ use super::{AgentTaskAction, Section, Target, TaskAction, Tasks};
 
 impl Tasks {
     pub(crate) fn key(&mut self, key: KeyEvent) -> Option<TaskAction> {
-        if key.kind == KeyEventKind::Release {
+        if key.kind == KeyEventKind::Release || self.leaving() {
             return None;
         }
         self.press.cancel();
@@ -43,7 +43,7 @@ impl Tasks {
                 self.screen.hits.clear();
             }
             KeyCode::Esc if self.focus.is_some() => self.focus = None,
-            KeyCode::Esc if self.in_details => self.in_details = false,
+            KeyCode::Esc if self.single_detail() => self.in_details = false,
             KeyCode::Esc => return Some(TaskAction::Leave),
             KeyCode::Left => self.select_section(Section::Agents),
             KeyCode::Right => self.select_section(Section::Terminals),
@@ -52,10 +52,10 @@ impl Tasks {
                 Section::Terminals => Section::Agents,
             }),
             KeyCode::Char('[' | ']') => self.cycle_link(key.code == KeyCode::Char('[')),
-            KeyCode::Up | KeyCode::Char('k') if !self.in_details => {
+            KeyCode::Up | KeyCode::Char('k') if !self.single_detail() => {
                 self.select(selected.saturating_sub(1))
             }
-            KeyCode::Down | KeyCode::Char('j') if !self.in_details => {
+            KeyCode::Down | KeyCode::Char('j') if !self.single_detail() => {
                 self.select((selected + 1).min(self.len().saturating_sub(1)))
             }
             KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
@@ -113,6 +113,9 @@ impl Tasks {
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<TaskAction> {
         use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+        if self.leaving() {
+            return None;
+        }
         if self.can_resize() && self.divider.mouse(mouse) {
             self.press.cancel();
             return None;
