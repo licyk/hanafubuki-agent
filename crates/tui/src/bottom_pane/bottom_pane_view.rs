@@ -117,7 +117,7 @@ impl super::BottomPane {
         if let Some(view) = self.view_stack.last() {
             view.hover_targets(out)
         } else if !self.shortcut_help_open() && !self.composer.history_search_active() {
-            self.composer.completion_hover(out);
+            self.composer.hover_targets(out);
         }
     }
 

@@ -22,7 +22,8 @@ use uuid::Uuid;
 #[derive(Default)]
 pub(super) struct Rows {
     selected: Option<Selected>,
-    hits: RefCell<Vec<(Rect, usize)>>,
+    press: crate::interaction::Press<(usize, ImageSource)>,
+    hits: RefCell<Vec<(Rect, (usize, ImageSource))>>,
     placement: RefCell<Option<ImagePlacement>>,
 }
 
@@ -151,25 +152,41 @@ impl ChatComposer {
         }
     }
 
+    pub(super) fn attachment_hover(&self, out: &mut Vec<Rect>) {
+        out.extend(
+            self.attachment_rows
+                .hits
+                .borrow()
+                .iter()
+                .map(|(rect, _)| *rect),
+        );
+    }
+
+    pub(super) fn cancel_attachment_press(&mut self) {
+        self.attachment_rows.press.cancel();
+    }
+
     pub(super) fn attachment_mouse(&mut self, event: MouseEvent) -> bool {
-        if event.kind != MouseEventKind::Down(MouseButton::Left) {
-            return false;
-        }
-        let hit = self
-            .attachment_rows
-            .hits
-            .borrow()
-            .iter()
-            .find(|(r, _)| r.contains((event.column, event.row).into()))
-            .map(|(_, i)| *i);
-        if let Some(index) = hit {
-            self.flush_pending_paste();
-            self.focus_attachment(index);
-            true
-        } else {
+        let rows = &mut self.attachment_rows;
+        let target = rows.press.click(event, rows.hits.get_mut());
+        if event.kind == MouseEventKind::Down(MouseButton::Left) {
+            if rows.press.origin().is_some() {
+                return true;
+            }
             self.clear_attachment_focus();
-            false
         }
+        if let Some((index, source)) = target {
+            if self
+                .images
+                .get(index)
+                .is_some_and(|img| img.source == source)
+            {
+                self.flush_pending_paste();
+                self.focus_attachment(index);
+            }
+            return true;
+        }
+        false
     }
 
     pub(super) fn attachment_height(&self) -> u16 {
@@ -208,7 +225,7 @@ impl ChatComposer {
                 row = Line::from(format!("{title} · {row}")).cyan().reversed();
             }
             row.render(area, buf);
-            hits.push((area, i));
+            hits.push((area, (i, self.images[i].source.clone())));
         }
         if let Some(Selected {
             preview: Preview::Ready(image),

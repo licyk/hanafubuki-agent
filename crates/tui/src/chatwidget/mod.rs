@@ -155,6 +155,7 @@ pub(crate) struct ChatWidget {
     acknowledging_inputs: std::collections::BTreeSet<String>,
     async_questions: async_questions::Questions,
     /// A `!command` was sent and its turn has not ended.
+    footer_press: crate::interaction::Press<crate::appearance::SideItem>,
     user_shell: bool,
     active_turn: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     welcome: crate::welcome::Welcome,
@@ -230,6 +231,7 @@ impl ChatWidget {
             unresolved_inputs: Default::default(),
             acknowledging_inputs: Default::default(),
             async_questions: Default::default(),
+            footer_press: Default::default(),
             user_shell: false,
             active_turn: None,
         }
@@ -297,10 +299,13 @@ impl ChatWidget {
     /// the terminals' or the agents' section, or `/warnings`.
     fn handle_footer_mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-            return false;
+        let hit = self.bottom_pane.footer_side_at(mouse);
+        let action = self.footer_press.update(mouse, hit);
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            return hit.is_some();
         }
-        let Some(side) = self.bottom_pane.footer_side_at(mouse) else {
+        let Some(side) = action.filter(|_| mouse.kind == MouseEventKind::Up(MouseButton::Left))
+        else {
             return false;
         };
         match side {

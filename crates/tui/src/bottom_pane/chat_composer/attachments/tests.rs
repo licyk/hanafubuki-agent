@@ -639,12 +639,16 @@ fn selected_server_rows_renumber_both_sources_and_mouse_deletion_is_undoable() {
     assert_eq!(c.current_text_with_pending(), "[Image #3]");
     let area = Rect::new(4, 3, 46, c.desired_height(46));
     c.render(area, &mut Buffer::empty(area));
-    assert!(c.handle_textarea_mouse(MouseEvent {
+    let mut click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         row: area.y + 1,
         column: area.x + 3,
-        modifiers: KeyModifiers::NONE
-    }));
+        modifiers: KeyModifiers::NONE,
+    };
+    assert!(c.handle_textarea_mouse(click));
+    assert!(!c.attachment_selected());
+    click.kind = MouseEventKind::Up(MouseButton::Left);
+    assert!(c.handle_textarea_mouse(click));
     c.handle_key_event(key(KeyCode::Delete));
     assert_eq!(names(&c.images), ["second", "local.png"]);
     assert_eq!(c.current_text_with_pending(), "[Image #2]");

@@ -28,7 +28,10 @@ fn place(chat: &mut crate::chatwidget::ChatWidget, rect: Rect, item: SideItem) {
 fn a_click_on_the_terminals_opens_the_task_manager_at_its_terminals_section() {
     let (mut chat, events) = chat();
     place(&mut chat, Rect::new(10, 4, 11, 1), SideItem::Terminals);
-    assert!(chat.handle_picker_mouse(click(12, 4)));
+    let mut mouse = click(12, 4);
+    assert!(chat.handle_picker_mouse(mouse));
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    assert!(chat.handle_picker_mouse(mouse));
     let opened = events
         .try_iter()
         .find_map(|event| match event {
@@ -46,7 +49,10 @@ fn a_click_on_the_terminals_opens_the_task_manager_at_its_terminals_section() {
 fn a_click_on_the_agents_opens_the_task_manager_at_its_agents_section() {
     let (mut chat, events) = chat();
     place(&mut chat, Rect::new(10, 4, 9, 1), SideItem::Agents);
-    assert!(chat.handle_picker_mouse(click(11, 4)));
+    let mut mouse = click(11, 4);
+    assert!(chat.handle_picker_mouse(mouse));
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    assert!(chat.handle_picker_mouse(mouse));
     let opened = events
         .try_iter()
         .find_map(|event| match event {
@@ -64,7 +70,10 @@ fn a_click_on_the_agents_opens_the_task_manager_at_its_agents_section() {
 fn a_click_on_the_warnings_asks_for_them_as_slash_warnings_does() {
     let (mut chat, events) = chat();
     place(&mut chat, Rect::new(10, 4, 9, 1), SideItem::Warnings);
-    assert!(chat.handle_picker_mouse(click(11, 4)));
+    let mut mouse = click(11, 4);
+    assert!(chat.handle_picker_mouse(mouse));
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    assert!(chat.handle_picker_mouse(mouse));
     let asked = events.try_iter().any(|event| {
         matches!(
             event,
@@ -87,4 +96,22 @@ fn a_click_beside_the_counts_opens_nothing() {
             .any(|event| matches!(event, AppEvent::Op(Op::Command(_)))),
         "nothing was asked"
     );
+}
+
+#[test]
+fn a_repaint_between_press_and_release_cannot_redirect_a_count_click() {
+    let (mut chat, events) = chat();
+    let rect = Rect::new(10, 4, 9, 1);
+    let mut mouse = click(11, 4);
+    place(&mut chat, rect, SideItem::Agents);
+    assert!(chat.handle_picker_mouse(mouse));
+    assert!(events
+        .try_iter()
+        .all(|e| !matches!(e, AppEvent::Workspace(WorkspaceEvent::Tasks(_)))));
+    place(&mut chat, rect, SideItem::Terminals);
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    assert!(!chat.handle_picker_mouse(mouse));
+    assert!(events
+        .try_iter()
+        .all(|e| !matches!(e, AppEvent::Workspace(WorkspaceEvent::Tasks(_)))));
 }

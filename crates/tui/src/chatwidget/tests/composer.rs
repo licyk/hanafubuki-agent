@@ -388,12 +388,15 @@ fn clicking_a_command_or_an_argument_is_independent_of_keyboard_bindings() {
             .find(|(_, line)| line.contains(label))
             .unwrap_or_else(|| panic!("no {label} in {drawn}"));
         let column = line[..line.find(label).unwrap()].chars().count();
-        assert!(chat.handle_picker_mouse(MouseEvent {
+        let mut mouse = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             row: row as u16,
             column: column as u16,
             modifiers: KeyModifiers::NONE,
-        }));
+        };
+        assert!(chat.handle_picker_mouse(mouse));
+        mouse.kind = MouseEventKind::Up(MouseButton::Left);
+        assert!(chat.handle_picker_mouse(mouse));
     }
     let (mut chat, events) = chat();
     let (map, warnings) = keymap::Keymap::resolve(

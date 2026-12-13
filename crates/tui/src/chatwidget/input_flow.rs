@@ -33,6 +33,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn cancel_input_drag(&mut self) {
+        self.footer_press.cancel();
         self.bottom_pane.composer.cancel_drag();
     }
 

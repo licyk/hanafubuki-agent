@@ -8,7 +8,13 @@ use ratatui::{
 };
 
 impl ChatComposer {
-    pub(in crate::bottom_pane) fn completion_hover(&self, out: &mut Vec<ratatui::layout::Rect>) {
+    pub(in crate::bottom_pane) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        out.extend(self.footer_hits.borrow().iter().map(|(r, _)| *r));
+        self.attachment_hover(out);
+        self.completion_hover(out);
+    }
+
+    fn completion_hover(&self, out: &mut Vec<ratatui::layout::Rect>) {
         match &self.active_popup {
             ActivePopup::Command(p) => p.hover_targets(out),
             ActivePopup::Skill(p) => p.hover_targets(out),
@@ -27,8 +33,19 @@ impl ChatComposer {
             ActivePopup::Command(p) => p.pointer_key(mouse),
             ActivePopup::Skill(p) => p.pointer_key(mouse),
             ActivePopup::Mention(p) => p.pointer_key(mouse),
-            ActivePopup::None => None,
-        }?;
+            ActivePopup::None => return None,
+        };
+        if code.is_none() && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            let mut targets = Vec::new();
+            self.completion_hover(&mut targets);
+            if targets
+                .iter()
+                .any(|area| area.contains((mouse.column, mouse.row).into()))
+            {
+                return Some(InputResult::None);
+            }
+        }
+        let code = code?;
         if !matches!(code, KeyCode::Enter | KeyCode::Tab) {
             self.dispatch_input_key(
                 KeyEvent::new(code, ratatui::crossterm::event::KeyModifiers::NONE),
@@ -58,6 +75,7 @@ impl ChatComposer {
     }
 
     pub(crate) fn cancel_drag(&mut self) {
+        self.cancel_attachment_press();
         self.textarea.cancel_drag();
     }
 
