@@ -1,28 +1,28 @@
 ---
 source: crates/tui/src/tasks/tests.rs
-expression: screen(&tasks)
+expression: screen(&mut tasks)
 ---
-Background tasks
-
-Agents Terminals
-
-Agents · 1/2
-
-› explore_api  waiting (1 agent · 1 terminal) · 3m12s · test│ Details
-    check_tests  running · 3m12s · test-model · default     │explore_api
-                                                            │fixture · test-model · default
-                                                            │Role: explorer · 0 terminals
-                                                            │
-                                                            │Inspect the API and delegate its tests.
-                                                            │
-                                                            │The first pass is complete.
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-wake: on
-← agents · → terminals · tab switch section · enter inspect · x close · X stop terminals · r resume · esc return
+  Background tasks                                                                               1 running · 1 waiting
+  Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › • explore_api                 3m 12s │ explore_api
+      Waiting for 1 agent · 1 terminal   │ explorer · test-model
+    └ • check_tests               3m 12s │ Provider fixture · Reasoning default
+        Running                          │ › Open conversation
+                                         │
+                                         │ Task
+                                         │ Inspect the API and delegate its tests.
+                                         │
+                                         │ Latest response
+                                         │ The first pass is complete.
+                                         │
+                                         │ Background work
+                                         │ check_tests
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+  1/2 · ←/→ switch · ↑/↓ select · enter open · x close · esc back

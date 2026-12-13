@@ -1,0 +1,16 @@
+---
+source: crates/tui/src/tasks/tests.rs
+expression: "screen_at(&mut tasks, 32, 12)"
+---
+ Background tasks     1 running
+ Agents (2)  Terminals (1)
+ › • #12  cargo test --… 3m 02s
+     Running · check_tests
+
+
+
+
+
+
+ 1/1 · enter details · x stop
+ esc back

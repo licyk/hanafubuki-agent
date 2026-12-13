@@ -2,6 +2,7 @@
 
 mod input;
 mod render;
+mod status;
 
 pub(crate) use hanafubuki_agent_client_types::AgentTaskView as TaskView;
 
@@ -9,7 +10,7 @@ use hanafubuki_agent_client_types::{
     AgentBackgroundTerminal, AgentSubagentState, AgentTerminalTarget,
 };
 use hanafubuki_agent_session_types::AgentSessionId;
-use std::cell::{Cell, RefCell};
+use ratatui::layout::Rect;
 use uuid::Uuid;
 
 #[derive(Clone, Debug)]
@@ -43,11 +44,20 @@ pub(crate) enum Section {
     Terminals,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Row(usize),
-    Details,
     Key(ratatui::crossterm::event::KeyCode),
+}
+
+#[derive(Default)]
+struct Screen {
+    hits: Vec<(Rect, Target)>,
+    list: Rect,
+    details: Rect,
+    split: bool,
+    detail_max: usize,
+    active: bool,
 }
 
 struct Confirmation {
@@ -59,7 +69,7 @@ struct Confirmation {
 #[derive(Default)]
 struct Cursor {
     index: usize,
-    first: Cell<usize>,
+    first: usize,
 }
 
 impl Cursor {
@@ -70,8 +80,8 @@ impl Cursor {
             new.iter().position(|row| key(row) == id)
         });
         self.index = found.unwrap_or_else(|| previous.min(new.len().saturating_sub(1)));
-        let offset = previous.saturating_sub(self.first.get());
-        self.first.set(self.index.saturating_sub(offset));
+        let offset = previous.saturating_sub(self.first);
+        self.first = self.index.saturating_sub(offset);
         found.is_some()
     }
 }
@@ -81,13 +91,14 @@ pub(crate) struct Tasks {
     /// The same conversation can be reopened before a previous read returns.
     pub(crate) page: Uuid,
     pub(crate) view: Option<TaskView>,
-    hits: RefCell<Vec<(ratatui::layout::Rect, Target)>>,
+    screen: Screen,
     section: Section,
     auto_section: bool,
     agents: Cursor,
     terminals: Cursor,
     expanded: bool,
-    detail_scroll: u16,
+    in_details: bool,
+    detail_scroll: usize,
     confirmation: Option<Confirmation>,
     pub(crate) loading: bool,
     pub(crate) refresh_pending: bool,
@@ -101,12 +112,13 @@ impl Tasks {
             root,
             page: Uuid::new_v4(),
             view: None,
-            hits: Default::default(),
+            screen: Screen::default(),
             section: section.unwrap_or_default(),
             auto_section: section.is_none(),
             agents: Cursor::default(),
             terminals: Cursor::default(),
             expanded: false,
+            in_details: false,
             detail_scroll: 0,
             confirmation: None,
             loading: false,
@@ -170,7 +182,10 @@ impl Tasks {
                 self.action_error = Some("The selected task is no longer available.".into());
             }
         }
-        self.hits.get_mut().clear();
+        self.screen.hits.clear();
+        if self.len() == 0 {
+            self.in_details = false;
+        }
         self.view = Some(view);
         self.error = None;
     }
@@ -200,6 +215,27 @@ impl Tasks {
     fn reset_details(&mut self) {
         self.expanded = false;
         self.detail_scroll = 0;
+    }
+
+    fn can_stop_root(&self) -> bool {
+        self.section == Section::Terminals
+            && self.view.as_ref().is_some_and(|view| {
+                view.tasks
+                    .terminals
+                    .iter()
+                    .any(|row| row.owner == self.root)
+            })
+    }
+
+    fn can_close(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| match self.section {
+            Section::Agents => view
+                .tasks
+                .agents
+                .get(self.selected())
+                .is_some_and(|agent| agent.status != AgentSubagentState::Closed),
+            Section::Terminals => self.selected() < view.tasks.terminals.len(),
+        })
     }
 
     fn len(&self) -> usize {

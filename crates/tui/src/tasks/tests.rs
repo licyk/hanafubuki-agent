@@ -33,7 +33,7 @@ fn fixture() -> Tasks {
                 terminal: serde_json::from_value(serde_json::json!({
                     "executionId":12,"generation":1,"command":"cargo test --workspace","cwd":"/work/repo",
                     "status":"running","exitCode":null,"createdAtMs":20_000,"updatedAtMs":21_000,
-                    "cleanupRequired":false,"recentOutput":["Compiling example","Running tests","test first ... ok","test second ... ok"]
+                    "cleanupRequired":false,"recentOutput":["Running tests","test first ... ok","test second ... ok"]
                 })).unwrap(),
             }], pending_wake_events: 2, wake: AgentWakeState::On,
             work: AgentBackgroundWork { agents: 2, terminals: 1 },
@@ -47,30 +47,154 @@ fn press(tasks: &mut Tasks, key: KeyCode) -> Option<TaskAction> {
     tasks.key(KeyEvent::new(key, KeyModifiers::NONE))
 }
 
-fn screen(tasks: &Tasks) -> String {
-    let area = Rect::new(0, 0, 120, 24);
+fn screen(tasks: &mut Tasks) -> String {
+    screen_at(tasks, 120, 24)
+}
+
+fn screen_at(tasks: &mut Tasks, width: u16, height: u16) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
     tasks.render(area, &mut buffer, 202_000);
     (0..area.height)
         .map(|y| {
-            (0..area.width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-                .trim_end()
-                .to_string()
+            let mut line = String::new();
+            let mut x = 0;
+            while x < width {
+                let symbol = buffer[(x, y)].symbol();
+                line.push_str(symbol);
+                x += symbol.width().max(1) as u16;
+            }
+            line.trim_end().to_string()
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 #[test]
+fn adaptive_layout_reserves_clocks_and_wraps_multilingual_details() {
+    let mut tasks = fixture();
+    let view = tasks.view.as_mut().unwrap();
+    view.tasks.agents[1].title = "检查测试和日志 • check all of the integration tests".into();
+    view.tasks.agents[1].depth = 18;
+    let terminal = &mut view.tasks.terminals[0].terminal;
+    terminal.command = "cargo test --workspace --all-features --test 检查输出\nprintf 结束".into();
+    terminal.cwd = "/work/项目\n子目录".into();
+    press(&mut tasks, KeyCode::Down);
+    for (width, height) in [
+        (140, 32),
+        (100, 24),
+        (80, 24),
+        (50, 16),
+        (32, 12),
+        (100, 24),
+    ] {
+        let text = screen_at(&mut tasks, width, height);
+        assert!(text.contains("检查") && text.contains("3m 12s"), "{text}");
+        assert_eq!(tasks.selected(), 1);
+        assert_eq!(tasks.screen.split, width >= 80);
+    }
+    press(&mut tasks, KeyCode::Right);
+    let wide = screen_at(&mut tasks, 140, 32);
+    assert!(wide.contains("printf 结束") && wide.contains("子目录"));
+    assert_eq!(wide.matches("test second ... ok").count(), 1);
+    assert!(!wide.contains("exit None"));
+    insta::assert_snapshot!("tasks_medium", screen_at(&mut tasks, 80, 24));
+    insta::assert_snapshot!("tasks_compact", screen_at(&mut tasks, 50, 16));
+    insta::assert_snapshot!("tasks_small", screen_at(&mut tasks, 32, 12));
+    press(&mut tasks, KeyCode::Enter);
+    insta::assert_snapshot!("tasks_compact_details", screen_at(&mut tasks, 50, 16));
+    assert!(screen_at(&mut tasks, 100, 24).contains("Working directory"));
+}
+
+#[test]
+fn inactive_rows_have_no_clock_and_cleanup_is_not_counted_as_running() {
+    let mut tasks = fixture();
+    let view = tasks.view.as_mut().unwrap();
+    view.tasks.agents[0].status = AgentSubagentState::Closed;
+    view.tasks.agents[1].status = AgentSubagentState::Failed;
+    view.tasks.terminals[0].terminal.cleanup_required = true;
+    view.tasks.terminals[0].terminal.exit_code = Some(3);
+    let agents = screen(&mut tasks);
+    assert!(agents.contains("1 failed · 1 closed") && !agents.contains("3m 12s"));
+    assert!(!agents.contains("x close"));
+    assert!(tasks.next_frame().is_none());
+    press(&mut tasks, KeyCode::Right);
+    let terminals = screen(&mut tasks);
+    assert!(terminals.contains("Cleanup required") && terminals.contains("Exit code 3"));
+    assert!(!terminals.contains("running") && !terminals.contains("3m 02s"));
+    assert!(tasks.next_frame().is_none());
+}
+
+#[test]
+fn status_dots_keep_their_meaning_without_animation_or_a_selection_background() {
+    use super::status::Status;
+    use ratatui::style::{Color, Modifier};
+    assert_eq!(Status::Failed.dot(0).style.fg, Some(Color::Red));
+    assert_eq!(Status::Cleanup.dot(0).style.fg, Some(Color::Yellow));
+    assert!(Status::Closed
+        .dot(0)
+        .style
+        .add_modifier
+        .contains(Modifier::DIM));
+    for state in [Status::Waiting, Status::Running] {
+        let bright = state.dot(0).style.fg;
+        let faint = state.dot(600).style.fg;
+        if crate::shimmer::supports_color_pulse() {
+            assert_ne!(bright, faint);
+        } else {
+            assert_eq!(
+                bright,
+                Some(if state == Status::Waiting {
+                    Color::Yellow
+                } else {
+                    Color::Green
+                })
+            );
+        }
+    }
+    let mut tasks = fixture();
+    let mut buf = Buffer::empty(Rect::new(0, 0, 100, 24));
+    tasks.render(buf.area, &mut buf, 0);
+    let list = tasks.screen.list;
+    assert_eq!(buf[(list.x, list.y)].symbol(), "›");
+    assert_eq!(buf[(list.x + 4, list.y)].bg, Color::Reset);
+    assert!(tasks.next_frame().is_some());
+}
+
+#[test]
+fn loading_failure_empty_and_refresh_remain_distinct() {
+    let mut tasks = Tasks::new(AgentSessionId::new(1), None);
+    tasks.loading = true;
+    assert!(screen(&mut tasks).contains("Loading"));
+    tasks.ingest(Err("read failed".into()));
+    let text = screen(&mut tasks);
+    assert!(text.contains("read failed") && !text.contains("No background tasks"));
+    tasks.ingest(Ok(TaskView {
+        tasks: AgentBackgroundTasks::idle(),
+        details: Default::default(),
+    }));
+    let text = screen(&mut tasks);
+    assert!(
+        text.contains("No background tasks") && !text.contains("enter") && !text.contains("close")
+    );
+    tasks.ingest(Ok(fixture().view.unwrap()));
+    tasks.loading = true;
+    let text = screen(&mut tasks);
+    assert!(text.contains("Refreshing") && text.contains("explore_api"));
+    tasks.ingest(Err("refresh failed".into()));
+    let text = screen(&mut tasks);
+    assert!(text.contains("refresh failed") && text.contains("explore_api"));
+}
+
+#[test]
 fn tree_details_and_paused_footer() {
     let mut tasks = fixture();
-    insta::assert_snapshot!("tasks_tree", screen(&tasks));
+    insta::assert_snapshot!("tasks_tree", screen(&mut tasks));
     tasks.view.as_mut().unwrap().tasks.wake = AgentWakeState::Paused {
         reason: AgentWakePause::PersonInterrupted,
     };
-    insta::assert_snapshot!("tasks_paused", screen(&tasks));
+    insta::assert_snapshot!("tasks_paused", screen(&mut tasks));
     assert!(matches!(
         press(&mut tasks, KeyCode::Char('r')),
         Some(TaskAction::Resume)
@@ -84,7 +208,7 @@ fn tree_details_and_paused_footer() {
 fn agent_close_requires_confirmation_and_shows_descendants() {
     let mut tasks = fixture();
     assert!(press(&mut tasks, KeyCode::Char('x')).is_none());
-    insta::assert_snapshot!("tasks_close_agent", screen(&tasks));
+    insta::assert_snapshot!("tasks_close_agent", screen(&mut tasks));
     assert!(press(&mut tasks, KeyCode::Enter).is_none());
     assert!(tasks.confirmation.is_none());
     press(&mut tasks, KeyCode::Char('x'));
@@ -99,12 +223,15 @@ fn terminals_expand_close_and_stop_all() {
     let mut tasks = fixture();
     press(&mut tasks, KeyCode::Tab);
     press(&mut tasks, KeyCode::Enter);
-    insta::assert_snapshot!("tasks_terminal", screen(&tasks));
+    insta::assert_snapshot!("tasks_terminal", screen(&mut tasks));
     press(&mut tasks, KeyCode::Char('x'));
-    insta::assert_snapshot!("tasks_close_terminal", screen(&tasks));
+    insta::assert_snapshot!("tasks_close_terminal", screen(&mut tasks));
     assert!(
         matches!(press(&mut tasks,KeyCode::Char('y')),Some(TaskAction::CloseTerminal(t)) if t.owner==AgentSessionId::new(3))
     );
+    press(&mut tasks, KeyCode::Char('X'));
+    assert!(tasks.confirmation.is_none());
+    tasks.view.as_mut().unwrap().tasks.terminals[0].owner = tasks.root;
     press(&mut tasks, KeyCode::Char('X'));
     assert!(matches!(
         press(&mut tasks, KeyCode::Char('y')),
@@ -135,9 +262,9 @@ fn terminal_selection_stays_visible_with_silent_and_mixed_output_rows() {
             .collect();
         press(&mut tasks, KeyCode::Tab);
         for selected in 0..12 {
-            let screen = screen(&tasks);
+            let screen = screen(&mut tasks);
             assert!(
-                screen.contains(&format!("› #12 task-{selected}")),
+                screen.contains(&format!("› • #12  task-{selected}")),
                 "{screen}"
             );
             press(&mut tasks, KeyCode::Down);
@@ -155,12 +282,12 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
         row,
         modifiers: KeyModifiers::NONE,
     };
-    screen(&tasks);
-    // The title, a blank row, then the tabs.
-    tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), 13, 2));
-    assert!(screen(&tasks).contains("Terminals · 1/1"));
+    screen(&mut tasks);
+    // Tabs sit directly below the title.
+    tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), 16, 1));
+    assert!(screen(&mut tasks).contains("Terminal #12"));
     press(&mut tasks, KeyCode::Char('x'));
-    let before = screen(&tasks);
+    let before = screen(&mut tasks);
     let (y, row) = before
         .lines()
         .enumerate()
@@ -169,7 +296,7 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     let column = |line: &str, label: &str| line[..line.find(label).unwrap()].chars().count() as u16;
     let x = column(row, "Yes, close");
     tasks.mouse(pointer(MouseEventKind::ScrollDown, x, y as u16));
-    let after = screen(&tasks);
+    let after = screen(&mut tasks);
     let selected = after.lines().nth(y).unwrap();
     assert!(selected.contains("› Yes, close"));
     assert_eq!(column(selected, "Yes, close"), x);
@@ -192,7 +319,13 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
 fn idle_agents_have_no_running_clock() {
     let mut tasks = fixture();
     tasks.view.as_mut().unwrap().tasks.agents[0].status = AgentSubagentState::Idle;
-    assert!(screen(&tasks).contains("explore_api  idle · test-model"));
+    let text = screen(&mut tasks);
+    assert!(text.contains("Idle"));
+    assert!(!text
+        .lines()
+        .find(|line| line.contains("explore_api"))
+        .unwrap()
+        .contains("3m"));
 }
 
 #[test]
@@ -220,7 +353,7 @@ fn wrapped_footer_keys_are_highlighted_and_each_visible_hint_remains_clickable()
     use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     use ratatui::style::Modifier;
 
-    for width in [120, 32, 15] {
+    for width in [120, 50, 32] {
         let mut tasks = fixture();
         let area = Rect::new(0, 0, width, 24);
         let mut buf = Buffer::empty(area);
@@ -240,17 +373,17 @@ fn wrapped_footer_keys_are_highlighted_and_each_visible_hint_remains_clickable()
             kind: MouseEventKind::Down(MouseButton::Left),
             modifiers: KeyModifiers::NONE,
         };
-        let (x, y) = hint("→ terminals");
+        let (x, y) = hint("←/→ switch");
         assert!(buf[(x, y)].modifier.contains(Modifier::BOLD));
-        assert!(buf[(x + 2, y)].modifier.contains(Modifier::DIM));
-        tasks.mouse(click((x + 2, y)));
+        assert!(buf[(x + 4, y)].modifier.contains(Modifier::DIM));
+        tasks.mouse(click((x + 4, y)));
         assert_eq!(tasks.section, Section::Terminals);
         if width >= 32 {
-            tasks.mouse(click(hint("tab switch section")));
+            tasks.mouse(click(hint("←/→ switch")));
             assert_eq!(tasks.section, Section::Agents);
         }
         assert!(matches!(
-            tasks.mouse(click(hint("esc return"))),
+            tasks.mouse(click(hint("esc back"))),
             Some(TaskAction::Leave)
         ));
     }

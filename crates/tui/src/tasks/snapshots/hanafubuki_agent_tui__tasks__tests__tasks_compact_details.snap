@@ -1,0 +1,20 @@
+---
+source: crates/tui/src/tasks/tests.rs
+expression: "screen_at(&mut tasks, 50, 16)"
+---
+  Background tasks                     1 running
+  Agents (2)  Terminals (1)
+  ──────────────────────────────────────────────
+  Terminal #12 · Running
+  check_tests
+  3m 02s
+
+  Command
+  cargo test --workspace --all-features --test
+  检查输出
+  printf 结束
+
+  Working directory
+  /work/项目
+  子目录
+  1/1 · enter output · x stop · esc back

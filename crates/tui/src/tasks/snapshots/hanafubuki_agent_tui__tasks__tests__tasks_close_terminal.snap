@@ -1,26 +1,28 @@
 ---
 source: crates/tui/src/tasks/tests.rs
-expression: screen(&tasks)
+expression: screen(&mut tasks)
 ---
-Background tasks
+  Background tasks                                                                                           1 running
+  Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › • #12  cargo test --workspace  3m 02s │ Terminal #12 · Running
+      Running · check_tests               │ check_tests
+                                          │
+                                          │ Command
+                                          │ cargo test --workspace
 
-Agents Terminals
-
-Terminals · 1/1
-
-› #12 cargo test --workspace · running · 3m02s · check_tests│ Details
-    Running tests                                           │cargo test --workspace
-    test first ... ok
-    test second ... ok    Close terminal #12? Its agent is told it was stopped.
+                          Close terminal #12? Its agent is told it was stopped.
 
 
                           › No, keep running
                             Yes, close
                           ↑/↓ choose · enter confirm · esc cancel
 
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
+                                          │ › View output
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+  1/1 · ←/→ switch · enter output · x stop · esc back

@@ -139,7 +139,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) -> io::Result<bool> {
-        let Some(tasks) = self.workspace.tasks.as_ref() else {
+        let Some(tasks) = self.workspace.tasks.as_mut() else {
             return Ok(false);
         };
         let now = SystemTime::now()
@@ -149,6 +149,9 @@ impl App {
         tui.draw(u16::MAX, |frame| {
             tasks.render(frame.area(), frame.buffer_mut(), now)
         })?;
+        if let Some(delay) = tasks.next_frame() {
+            self.schedule_frame(Instant::now() + delay);
+        }
         Ok(true)
     }
 }

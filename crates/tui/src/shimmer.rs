@@ -31,12 +31,7 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
 
 impl Palette {
     fn bullet(self, elapsed: Duration) -> Span<'static> {
-        // Keep the previous 600 ms half-period, fading a single glyph both ways.
-        let phase = (elapsed.as_secs_f64() % 1.2) / 1.2;
-        Span::styled(
-            "•",
-            self.style(0.5 + 0.5 * (phase * std::f64::consts::TAU).cos()),
-        )
+        Span::styled("•", self.style(pulse(elapsed)))
     }
 
     fn style(self, intensity: f64) -> Style {
@@ -51,6 +46,28 @@ impl Palette {
             StdoutColorLevel::Ansi16 | StdoutColorLevel::Unknown => Style::default().dim(),
         }
     }
+}
+
+fn pulse(elapsed: Duration) -> f64 {
+    let phase = (elapsed.as_secs_f64() % 1.2) / 1.2;
+    0.5 + 0.5 * (phase * std::f64::consts::TAU).cos()
+}
+
+pub(crate) fn supports_color_pulse() -> bool {
+    matches!(
+        PALETTE.depth,
+        StdoutColorLevel::TrueColor | StdoutColorLevel::Ansi256
+    )
+}
+
+pub(crate) fn pulsing_color(elapsed: Duration, color: (u8, u8, u8)) -> ratatui::style::Color {
+    let background = if PALETTE.light_background {
+        (255, 255, 255)
+    } else {
+        (0, 0, 0)
+    };
+    let color = crate::color::blend(color, background, 0.55 + 0.45 * pulse(elapsed) as f32);
+    crate::terminal_palette::best_color_for_level(color, PALETTE.depth)
 }
 
 pub(crate) fn pulsing_bullet(elapsed: Duration) -> Span<'static> {

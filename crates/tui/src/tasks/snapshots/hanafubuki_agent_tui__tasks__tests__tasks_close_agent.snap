@@ -1,26 +1,28 @@
 ---
 source: crates/tui/src/tasks/tests.rs
-expression: screen(&tasks)
+expression: screen(&mut tasks)
 ---
-Background tasks
+  Background tasks                                                                               1 running · 1 waiting
+  Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › • explore_api                 3m 12s │ explore_api
+      Waiting for 1 agent · 1 terminal   │ explorer · test-model
+    └ • check_tests               3m 12s │ Provider fixture · Reasoning default
+        Running                          │ › Open conversation
 
-Agents Terminals
-
-Agents · 1/2
-
-› explore_api  waiting (1 agent · 1 terminal) · 3m12s · test│ Details
-    check_tests  running
                           Close explore_api and its 1 sub-agents? Its parent is told it was
                           closed.
 
-                                                                                                sts.
+
                           › No, keep running
                             Yes, close
                           ↑/↓ choose · enter confirm · esc cancel
 
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+                                         │
+  1/2 · ←/→ switch · ↑/↓ select · enter open · x close · esc back

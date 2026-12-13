@@ -1,28 +1,28 @@
 ---
 source: crates/tui/src/tasks/tests.rs
-expression: screen(&tasks)
+expression: screen(&mut tasks)
 ---
-Background tasks
-
-Agents Terminals
-
-Terminals · 1/1
-
-› #12 cargo test --workspace · running · 3m02s · check_tests│ Details
-    Running tests                                           │cargo test --workspace
-    test first ... ok                                       │in /work/repo · exit None
-    test second ... ok                                      │
-                                                            │Compiling example
-                                                            │Running tests
-                                                            │test first ... ok
-                                                            │test second ... ok
-                                                            │− Hide details (Enter)
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-                                                            │
-wake: on
-← agents · → terminals · tab switch section · enter inspect · x close · X stop terminals · r resume · esc return
+  Background tasks                                                                                           1 running
+  Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › • #12  cargo test --workspace  3m 02s │ Terminal #12 · Running
+      Running · check_tests               │ check_tests
+                                          │
+                                          │ Command
+                                          │ cargo test --workspace
+                                          │
+                                          │ Working directory
+                                          │ /work/repo
+                                          │
+                                          │ Recent output
+                                          │ Running tests
+                                          │ test first ... ok
+                                          │ test second ... ok
+                                          │ › View output
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+                                          │
+  1/1 · ←/→ switch · enter output · x stop · esc back

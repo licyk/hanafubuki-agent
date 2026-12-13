@@ -1,0 +1,197 @@
+mod details;
+mod footer;
+mod list;
+
+use hanafubuki_agent_client_types::{AgentWakePause, AgentWakeState};
+use ratatui::{
+    buffer::Buffer,
+    crossterm::event::KeyCode,
+    layout::{Constraint, Layout, Margin, Rect},
+    style::Stylize,
+    text::{Line, Span},
+    widgets::{Clear, Paragraph, Widget, Wrap},
+};
+
+use super::{Screen, Section, Target, Tasks};
+use crate::{line_truncation::truncate_line_with_ellipsis_if_overflow as clip, style};
+use list::Row;
+
+// The list needs a gutter, a readable name and a clock. Reserve enough
+// detail columns for a command and its arguments to read together.
+const LIST_MIN: u16 = 32;
+const DETAILS_MIN: u16 = 38;
+const DIVIDER: u16 = 3;
+
+impl Tasks {
+    pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
+        self.screen = Screen::default();
+        Clear.render(area, buf);
+        if area.is_empty() {
+            return;
+        }
+        let margin = match area.width {
+            0..=23 => 0,
+            24..=49 => 1,
+            _ => 2,
+        };
+        let inner = area.inner(Margin::new(margin, 0));
+        self.screen.split = inner.width >= LIST_MIN + DIVIDER + DETAILS_MIN;
+        if self.screen.split {
+            self.in_details = false;
+        }
+        let rows = self.rows(now);
+        let footer = self.footer(inner);
+        let notice = self.notice();
+        let [title, tabs, rule, message, body, keys] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(u16::from(inner.height >= 14)),
+            Constraint::Length(u16::from(notice.is_some())),
+            Constraint::Min(1),
+            Constraint::Length(footer.height()),
+        ])
+        .areas(inner);
+        self.header(title, tabs, &rows, buf);
+        if !rule.is_empty() {
+            Line::from("─".repeat(usize::from(rule.width)))
+                .style(style::table_separator_style())
+                .render(rule, buf);
+        }
+        if let Some(notice) = notice {
+            clip(notice, usize::from(message.width)).render(message, buf);
+        }
+        if rows.is_empty() {
+            Paragraph::new(self.empty_message().dim())
+                .wrap(Wrap { trim: true })
+                .render(body, buf);
+        } else {
+            self.layout_body(body, &rows, buf);
+            self.render_list(&rows, buf, now);
+            self.render_details(buf, now);
+        }
+        footer.paint(keys, buf, self);
+        if self.confirmation.is_some() {
+            self.render_confirmation(area, buf);
+        }
+    }
+
+    fn layout_body(&mut self, body: Rect, rows: &[Row], buf: &mut Buffer) {
+        if !self.screen.split {
+            if self.in_details {
+                self.screen.details = body;
+            } else {
+                self.screen.list = body;
+            }
+            return;
+        }
+        let preferred = rows
+            .iter()
+            .map(Row::preferred_width)
+            .max()
+            .unwrap_or_default();
+        let min = LIST_MIN.max(body.width / 3);
+        let max = (body.width - DETAILS_MIN - DIVIDER).min(body.width / 2);
+        let width = preferred.clamp(usize::from(min), usize::from(max)) as u16;
+        let [list, divider, details] = Layout::horizontal([
+            Constraint::Length(width),
+            Constraint::Length(DIVIDER),
+            Constraint::Fill(1),
+        ])
+        .areas(body);
+        self.screen.list = list;
+        self.screen.details = details;
+        for y in divider.y..divider.bottom() {
+            buf[(divider.x + 1, y)]
+                .set_symbol("│")
+                .set_style(style::table_separator_style());
+        }
+    }
+
+    fn header(&mut self, title: Rect, tabs: Rect, rows: &[Row], buf: &mut Buffer) {
+        let heading = match (self.view.is_some(), self.loading) {
+            (true, true) => "Background tasks · Refreshing…",
+            (false, true) => "Background tasks · Loading…",
+            _ => "Background tasks",
+        };
+        Line::from(heading.bold()).render(title, buf);
+        let counts = Row::summary(rows);
+        if counts.len() + heading.len() + 2 <= usize::from(title.width) {
+            Line::from(counts.dim()).right_aligned().render(title, buf);
+        }
+        let mut x = tabs.x;
+        for (section, label, key) in [
+            (Section::Agents, "Agents", KeyCode::Left),
+            (Section::Terminals, "Terminals", KeyCode::Right),
+        ] {
+            let label = if let Some(view) = &self.view {
+                let count = match section {
+                    Section::Agents => view.tasks.agents.len(),
+                    Section::Terminals => view.tasks.terminals.len(),
+                };
+                if tabs.width < 24 {
+                    format!("{label} {count}")
+                } else {
+                    format!("{label} ({count})")
+                }
+            } else {
+                label.to_owned()
+            };
+            let width = (label.len() as u16).min(tabs.right().saturating_sub(x));
+            let rect = Rect::new(x, tabs.y, width, tabs.height);
+            let span = Span::styled(label, style::section_tab_style(self.section == section));
+            Line::from(span).render(rect, buf);
+            self.screen.hits.push((rect, Target::Key(key)));
+            x = x.saturating_add(width + 2);
+        }
+        if let Some(view) = &self.view {
+            let wake = match view.tasks.wake {
+                AgentWakeState::On => "Wake on",
+                AgentWakeState::Off => "Wake off",
+                AgentWakeState::Paused { .. } => return,
+            };
+            let mut text = wake.to_owned();
+            if view.tasks.pending_wake_events > 0 {
+                text.push_str(&format!(" · {} pending", view.tasks.pending_wake_events));
+            }
+            if text.len() <= usize::from(tabs.right().saturating_sub(x)) {
+                Line::from(text.dim()).right_aligned().render(tabs, buf);
+            }
+        }
+    }
+
+    fn notice(&self) -> Option<Line<'static>> {
+        if let Some(error) = self.error.as_ref().or(self.action_error.as_ref()) {
+            return Some(Line::from(error.clone().red()));
+        }
+        match self.view.as_ref()?.tasks.wake {
+            AgentWakeState::Paused { reason } => Some(Line::from(
+                match reason {
+                    AgentWakePause::PersonInterrupted => "Wakes paused · you interrupted",
+                    AgentWakePause::RunawayBound => "Wakes paused · wake limit reached",
+                }
+                .yellow(),
+            )),
+            _ => None,
+        }
+    }
+
+    fn render_confirmation(&mut self, area: Rect, buf: &mut Buffer) {
+        if let Some(confirm) = &self.confirmation {
+            let buttons = crate::confirmation::paint(
+                area,
+                buf,
+                &confirm.question,
+                "",
+                ["No, keep running", "Yes, close"],
+                confirm.accepted,
+            );
+            self.screen.hits.clear();
+            self.screen.hits.extend(
+                buttons
+                    .into_iter()
+                    .zip(['n', 'y'])
+                    .map(|(rect, key)| (rect, Target::Key(KeyCode::Char(key)))),
+            );
+        }
+    }
+}

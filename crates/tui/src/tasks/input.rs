@@ -27,6 +27,7 @@ impl Tasks {
         }
         let selected = self.selected();
         match key.code {
+            KeyCode::Esc if self.in_details => self.in_details = false,
             KeyCode::Esc => return Some(TaskAction::Leave),
             KeyCode::Left => self.select_section(Section::Agents),
             KeyCode::Right => self.select_section(Section::Terminals),
@@ -38,8 +39,15 @@ impl Tasks {
             KeyCode::Down | KeyCode::Char('j') => {
                 self.select((selected + 1).min(self.len().saturating_sub(1)))
             }
-            KeyCode::PageDown => self.detail_scroll = self.detail_scroll.saturating_add(10),
-            KeyCode::PageUp => self.detail_scroll = self.detail_scroll.saturating_sub(10),
+            KeyCode::PageDown => {
+                self.detail_scroll = (self.detail_scroll + usize::from(self.screen.details.height))
+                    .min(self.screen.detail_max)
+            }
+            KeyCode::PageUp => {
+                self.detail_scroll = self
+                    .detail_scroll
+                    .saturating_sub(usize::from(self.screen.details.height))
+            }
             KeyCode::Char('r')
                 if self.view.as_ref().is_some_and(|view| {
                     matches!(
@@ -49,6 +57,12 @@ impl Tasks {
                 }) =>
             {
                 return Some(TaskAction::Resume)
+            }
+            KeyCode::Enter if self.len() == 0 => {}
+            KeyCode::Enter
+                if !self.screen.split && !self.in_details && self.screen.list.height > 0 =>
+            {
+                self.in_details = true;
             }
             KeyCode::Enter if self.section == Section::Agents => {
                 return self
@@ -63,8 +77,8 @@ impl Tasks {
                 self.expanded = !self.expanded;
                 self.detail_scroll = 0;
             }
-            KeyCode::Char('x') => self.confirm_close(),
-            KeyCode::Char('X') if self.section == Section::Terminals => {
+            KeyCode::Char('x') if self.can_close() => self.confirm_close(),
+            KeyCode::Char('X') if self.can_stop_root() => {
                 self.confirmation = Some(Confirmation {
                     action: TaskAction::CloseTerminals,
                     question: "Stop every terminal of this conversation? Its agent is told.".into(),
@@ -82,8 +96,8 @@ impl Tasks {
     ) -> Option<TaskAction> {
         use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
         let target = self
+            .screen
             .hits
-            .borrow()
             .iter()
             .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))
             .map(|(_, target)| *target);
@@ -100,13 +114,16 @@ impl Tasks {
                     self.select(index);
                     return None;
                 }
-                super::Target::Details => KeyCode::Enter,
             },
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let down = mouse.kind == MouseEventKind::ScrollDown;
-                if matches!(target, Some(super::Target::Details)) {
+                if self
+                    .screen
+                    .details
+                    .contains((mouse.column, mouse.row).into())
+                {
                     self.detail_scroll = if down {
-                        self.detail_scroll.saturating_add(1)
+                        (self.detail_scroll + 1).min(self.screen.detail_max)
                     } else {
                         self.detail_scroll.saturating_sub(1)
                     };
@@ -127,6 +144,7 @@ impl Tasks {
         self.auto_section = false;
         if self.section != section {
             self.section = section;
+            self.in_details = false;
             self.reset_details();
         }
     }

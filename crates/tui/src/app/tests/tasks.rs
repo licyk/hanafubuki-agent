@@ -70,7 +70,7 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
             .unwrap();
         harness.answered("Start the background command", "The terminal is running.");
         harness.type_and_submit("/tasks");
-        harness.pump_until_screen_shows("wake: on");
+        harness.pump_until_screen_shows("Wake on");
         harness.pump_until_screen_shows(command);
         harness.key(KeyCode::Char('x'));
         harness.pump_until_screen_shows("Close terminal #");
@@ -78,7 +78,7 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.pump_until("the terminal is disposed", |_| {
             agent.list_background_terminals(root).unwrap().is_empty()
         });
-        harness.pump_until_screen_shows("Terminals · 0/0");
+        harness.pump_until_screen_shows("Terminals (0)");
         assert!(!harness.screen().contains(command));
         harness.key(KeyCode::Esc);
         harness.pump_until("the terminal's wake answer", |h| {
@@ -111,7 +111,7 @@ fn task_manager_closes_an_agent_and_its_parent_receives_the_update() {
         assert!(!harness.screen().contains("Confirm"));
         harness.key(KeyCode::Char('x'));
         harness.key(KeyCode::Char('y'));
-        harness.pump_until_screen_shows("closed");
+        harness.pump_until_screen_shows("Closed");
         harness.key(KeyCode::Esc);
         harness.pump_until("the parent's wake answer", |h| {
             h.transcript().contains("The worker was closed.")
@@ -131,7 +131,7 @@ fn reopening_tasks_discards_the_previous_pages_late_response() {
     let page = h.app.workspace.tasks.as_ref().unwrap().page;
     h.key(KeyCode::Esc);
     h.type_and_submit("/tasks");
-    h.pump_until_screen_shows("wake: on");
+    h.pump_until_screen_shows("Wake on");
     let event = TasksEvent::Read {
         page,
         result: Err("stale snapshot".into()),
@@ -193,9 +193,9 @@ fn task_manager_resumes_a_paused_wake_in_both_transcript_modes() {
             .unwrap()
             .unwrap();
         harness.type_and_submit("/tasks");
-        harness.pump_until_screen_shows("wake: paused");
+        harness.pump_until_screen_shows("Wakes paused");
         harness.key(KeyCode::Char('r'));
-        harness.pump_until_screen_shows("wake: on");
+        harness.pump_until_screen_shows("Wake on");
         harness.key(KeyCode::Esc);
         harness.pump_until("the resumed answer", |h| {
             h.transcript().contains("The queued update was read.")
