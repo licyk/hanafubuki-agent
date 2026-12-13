@@ -54,8 +54,8 @@ impl View {
                         title.push_span("  ");
                     }
                     title.push_span(summary::clean(&row.label).bold());
-                    if let Some(ms) = row.elapsed_ms {
-                        title.push_span(format!("  {}", summary::duration(ms)).fg(accent_color()));
+                    if let Some(time) = summary::elapsed(row) {
+                        title.push_span(format!("  {time}").fg(accent_color()));
                     }
                 } else {
                     title.push_span("Live request".fg(accent_color()));
@@ -76,15 +76,21 @@ impl View {
                     continue;
                 };
                 let entry = self.entries.get(raw);
-                let failed = entry.is_some_and(|e| {
-                    matches!(e.row.status, Some(RowStatus::Failed | RowStatus::Rejected))
-                });
+                let outcome = match entry.and_then(|e| display_status(&e.row)) {
+                    Some(RowStatus::Failed | RowStatus::Rejected) => {
+                        Some(("×", Style::default().red()))
+                    }
+                    Some(RowStatus::Cancelled | RowStatus::Interrupted) => {
+                        Some(("■", Style::default().yellow()))
+                    }
+                    _ => None,
+                };
                 let style = if hover == Some(raw) || current == Some(raw) {
                     selection_style().bold()
                 } else if timeline.contains(raw) {
                     Style::default().reversed()
-                } else if failed {
-                    Style::default().red()
+                } else if let Some((_, style)) = outcome {
+                    style
                 } else {
                     match lane {
                         0 => Style::default().fg(session_title_color()),
@@ -93,8 +99,8 @@ impl View {
                     }
                 };
                 cell.set_style(style);
-                cell.set_symbol(if failed {
-                    "×"
+                cell.set_symbol(if let Some((symbol, _)) = outcome {
+                    symbol
                 } else if entry.is_none() {
                     "◇"
                 } else if timeline.mode != Mode::Sequence

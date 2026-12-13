@@ -1,6 +1,71 @@
 use super::*;
 use crate::{AgentToolCallDisplay, AgentToolDisplay};
 
+#[cfg(test)]
+mod tests;
+
+pub(super) fn describe_result(row: &mut TrajectoryRow, output: &crate::ToolOutput) {
+    row.status = Some(if output.is_error {
+        RowStatus::Failed
+    } else {
+        RowStatus::Completed
+    });
+    let Some(data) = hanafubuki_agent_contracts::structured_output(output) else {
+        return;
+    };
+    if data.get("type").and_then(|v| v.as_str()) == Some("unified_exec") {
+        row.elapsed_ms = data.get("wallTimeMs").and_then(|v| v.as_u64());
+        row.historical_timing = row.elapsed_ms.map(|_| HistoricalTiming::Command);
+        row.terminal_id = data.get("sessionId").and_then(|v| v.as_u64());
+        row.terminal_exit_code = data
+            .get("exitCode")
+            .and_then(|v| v.as_i64())
+            .and_then(|code| i32::try_from(code).ok());
+        row.truncated |= data
+            .get("truncated")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    }
+    row.child_session = data
+        .get("agent_id")
+        .and_then(|v| v.as_str())
+        .and_then(|v| v.parse().ok());
+}
+
+pub(super) fn settle_result(
+    row: &mut TrajectoryRow,
+    header: &crate::trajectory::records::Header,
+    measurement: Option<crate::trajectory::ToolSample>,
+) {
+    if let Some(tool) = measurement {
+        row.status = Some(tool.status);
+        row.step = Some(tool.step);
+        row.started_ms = Some(tool.started_ms);
+        row.elapsed_ms = Some(tool.elapsed_ms);
+        row.historical_timing = None;
+        row.tool = Some(tool);
+        return;
+    }
+
+    if let Some((_, span)) = header
+        .tool_spans
+        .iter()
+        .find(|(id, _)| Some(*id) == row.item_id)
+    {
+        row.started_ms = Some(span.started_ms);
+        row.elapsed_ms = Some(span.elapsed_ms);
+        row.historical_timing = Some(HistoricalTiming::Activity);
+    }
+    // A terminal commit fills pending calls with synthetic interrupted outputs,
+    // including when the user explicitly cancelled the turn.
+    if let Some((_, phase, _)) = header.ended.filter(|(turn, _, _)| Some(*turn) == row.turn) {
+        row.status = Some(match phase {
+            crate::AgentTurnPhase::Cancelled => RowStatus::Cancelled,
+            _ => RowStatus::Interrupted,
+        });
+    }
+}
+
 impl Reader {
     /// Follow just the selected call across a page break, starting on
     /// its page. Never use the physical source as the requested session.

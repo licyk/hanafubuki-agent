@@ -284,8 +284,8 @@ impl View {
                         line.push_span(format!("  {}", summary::clean(&sample.model)).dim());
                     }
                 }
-                if let Some(ms) = row.elapsed_ms {
-                    line.push_span(format!("  {}", summary::duration(ms)).dim());
+                if let Some(time) = summary::elapsed(row) {
+                    line.push_span(format!("  {time}").dim());
                 }
                 if row.truncated {
                     line.push_span("  truncated".yellow());
@@ -328,7 +328,7 @@ pub(super) fn take_line(area: &mut Rect) -> Rect {
 }
 
 fn status(row: &TrajectoryRow) -> Span<'static> {
-    match row.status {
+    match display_status(row) {
         Some(RowStatus::Completed) => "✓".green(),
         Some(RowStatus::Failed) => "×".red(),
         Some(RowStatus::Rejected) => "⊘".red(),

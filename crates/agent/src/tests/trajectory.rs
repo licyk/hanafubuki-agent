@@ -55,7 +55,7 @@ async fn recorded_tool_step_survives_page_breaks_and_the_terminal_update() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_pages() {
-    use crate::trajectory::{RowKind, TrajectoryPageRequest};
+    use crate::trajectory::{HistoricalTiming, RowKind, TrajectoryPageRequest};
     let (service, paths) = service_with("trajectory-pages", |paths, _| {
         copy_tree(&golden_path("history"), &agent_history_dir(paths));
     });
@@ -81,6 +81,28 @@ async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_
         }
     }
     assert_eq!(pages, 12);
+    // The old tool activity predates call IDs. It cannot identify the result.
+    let result = rows.iter().find(|r| r.kind == RowKind::Result).unwrap();
+    assert_eq!((result.started_ms, result.elapsed_ms), (None, None));
+    let spans = rows
+        .iter()
+        .filter_map(|row| {
+            let sample = row.request.as_ref()?;
+            assert_eq!(row.historical_timing, Some(HistoricalTiming::Activity));
+            assert_eq!(sample.attempt, None);
+            assert_eq!(sample.first_output_ms, None);
+            assert_eq!(row.started_ms, sample.started_ms);
+            assert_eq!(row.elapsed_ms, sample.elapsed_ms);
+            Some((sample.started_ms, sample.elapsed_ms))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        spans,
+        [
+            (Some(1_793_881_428_182), Some(20)),
+            (Some(1_793_881_428_371), Some(18))
+        ]
+    );
     let requests = rows
         .iter()
         .filter_map(|r| {
@@ -135,14 +157,16 @@ async fn trajectory_reads_each_legacy_response_once_even_across_checkpoint_only_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn measurements_can_be_paused_and_reset_without_disabling_queries() {
-    use crate::trajectory::TrajectoryPageRequest;
+    use crate::trajectory::{CompactionStage, HistoricalTiming, RowKind, TrajectoryPageRequest};
     use hanafubuki_agent_config::{SettingChange, SettingWriteOp, SettingsWrite};
     use hanafubuki_agent_contracts::RegistryService;
-    let server = FakeServer::start(
-        (0..3)
-            .map(|_| (assistant_events("answer"), Duration::ZERO))
-            .collect(),
-    )
+    let server = FakeServer::start(vec![
+        (assistant_events("answer"), Duration::ZERO),
+        (tool_events("skills_list", "{}"), Duration::ZERO),
+        (assistant_events("done"), Duration::ZERO),
+        (assistant_events("summary"), Duration::ZERO),
+        (assistant_events("continued"), Duration::ZERO),
+    ])
     .await;
     let (service, paths) = configured_service("trajectory-setting", &server.base_url);
     service.start_plugins().await;
@@ -206,15 +230,49 @@ async fn measurements_can_be_paused_and_reset_without_disabling_queries() {
             .start_turn(id, format!("Turn {index}").into())
             .await
             .unwrap();
+        if !recording {
+            let before = service.snapshot(id).unwrap();
+            service
+                .compact_session(id, before.generation, before.revision)
+                .await
+                .unwrap();
+        }
         let page = service.trajectory_page(query.clone()).await.unwrap();
         let samples = page
             .rows
             .iter()
             .filter_map(|r| r.request.as_ref())
             .collect::<Vec<_>>();
-        assert_eq!(samples.len(), index + 1);
-        assert_eq!(samples.last().unwrap().composition.is_some(), recording);
+        assert_eq!(samples.len(), [1, 3, 4][index]);
+        let latest = samples.last().unwrap();
+        assert_eq!(latest.composition.is_some(), recording);
+        assert_eq!(latest.attempt.is_some(), recording);
+        assert!(latest.started_ms.is_some() && latest.elapsed_ms.is_some());
         assert!(samples[0].composition.is_some());
+        if !recording {
+            for kind in [RowKind::Tool, RowKind::Result] {
+                let tool = page.rows.iter().find(|r| r.kind == kind).unwrap();
+                assert!(tool.tool.is_none());
+                assert_eq!(tool.historical_timing, Some(HistoricalTiming::Activity));
+                assert!(tool.started_ms.is_some() && tool.elapsed_ms.is_some());
+            }
+            let mut spans = page
+                .rows
+                .iter()
+                .filter(|r| r.compaction.is_some() && r.elapsed_ms.is_some());
+            let generated = spans.next().unwrap();
+            let info = generated.compaction.as_deref().unwrap();
+            assert_eq!(info.stage, CompactionStage::Generated);
+            assert_eq!(
+                generated.historical_timing,
+                Some(HistoricalTiming::Compaction)
+            );
+            assert_eq!(
+                generated.started_ms.unwrap() + generated.elapsed_ms.unwrap(),
+                info.at_ms
+            );
+            assert!(spans.next().is_none());
+        }
     }
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
@@ -286,6 +344,7 @@ async fn cross_page_tools_and_request_changes_use_the_original_step() {
                     assert_eq!(row.step, Some(1));
                     if row.kind == RowKind::Result {
                         assert!(row.tool.is_some());
+                        assert_eq!(row.historical_timing, None);
                     }
                     tools.push(row.kind);
                     DetailSection::Overview

@@ -195,7 +195,10 @@ impl CompactionInfo {
         }
     }
 
-    pub(super) fn transition(state: &PersistedAgentRuntimeState) -> Option<Self> {
+    pub(super) fn transition(
+        state: &PersistedAgentRuntimeState,
+        previous: Option<(AgentCompactionId, AgentCompactionStatus)>,
+    ) -> Option<Self> {
         let c = state.compaction.as_ref()?;
         let stage = match c.status {
             AgentCompactionStatus::Reserved => CompactionStage::Reserved,
@@ -211,6 +214,15 @@ impl CompactionInfo {
         info.phase = Some(c.phase);
         info.implementation = Some(c.implementation);
         info.source_revision = Some(c.source_revision);
+        // Generation can be followed by a failed or cancelled installation.
+        // Attribute the interval only once, at the end of generation.
+        if matches!(
+            stage,
+            CompactionStage::Generated | CompactionStage::Failed | CompactionStage::Cancelled
+        ) && previous != Some((c.id, AgentCompactionStatus::ReadyToInstall))
+        {
+            info.elapsed_ms = c.updated_at.checked_sub(c.created_at);
+        }
         if c.phase != AgentCompactionPhase::StandaloneTurn {
             info.turn = state
                 .turn

@@ -27,6 +27,17 @@ use uuid::Uuid;
 pub(crate) const OWNER: &str = "trajectory";
 pub(crate) const COMMAND: &str = "trajectory:open";
 
+// A successful tool dispatch can report a failed process. Keep the original
+// tool status in the record and show the command outcome in the terminal.
+fn display_status(row: &TrajectoryRow) -> Option<RowStatus> {
+    match row.status {
+        Some(RowStatus::Completed) if row.terminal_exit_code.is_some_and(|code| code != 0) => {
+            Some(RowStatus::Failed)
+        }
+        status => status,
+    }
+}
+
 pub(crate) fn plugin() -> PluginDef {
     ui_plugin(
         OWNER,

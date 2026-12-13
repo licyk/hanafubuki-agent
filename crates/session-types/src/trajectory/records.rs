@@ -1,7 +1,8 @@
 //! Storage contract. These values are not wire or persistence formats.
 use super::{RequestSample, TrajectoryPageRequest};
 use crate::{
-    AgentHistoryItem, AgentHistoryMutation, AgentHistorySortDirection, AgentHistoryStoreError,
+    AgentActivityKind, AgentActivityPhase, AgentActivitySnapshot, AgentHistoryItem,
+    AgentHistoryItemId, AgentHistoryMutation, AgentHistorySortDirection, AgentHistoryStoreError,
     AgentModelUsage, AgentRevision, AgentSessionId, AgentTurnId, AgentTurnPhase, AgentTurnTiming,
     ConversationItem, PersistedAgentRuntimeState, AGENT_TRANSCRIPT_PAGE_SIZE_MAX,
 };
@@ -31,8 +32,29 @@ pub struct Header {
     pub compaction: Option<Box<super::CompactionInfo>>,
     pub step: Option<u32>,
     pub response: Option<RequestSample>,
+    pub tool_spans: Vec<(AgentHistoryItemId, ActivitySpan)>,
     pub terminal_origins: Vec<(u64, String)>,
     pub ended: Option<(AgentTurnId, AgentTurnPhase, AgentTurnTiming)>,
+}
+
+#[derive(Clone, Copy)]
+pub struct ActivitySpan {
+    pub started_ms: u64,
+    pub elapsed_ms: u64,
+}
+
+impl ActivitySpan {
+    fn finished(activity: &AgentActivitySnapshot, turn_start: u128) -> Option<Self> {
+        if activity.started_at < turn_start || !activity.phase.is_terminal() {
+            return None;
+        }
+        let started_ms = u64::try_from(activity.started_at).ok()?;
+        let end = u64::try_from(activity.finished_at?).ok()?;
+        Some(Self {
+            started_ms,
+            elapsed_ms: end.checked_sub(started_ms)?,
+        })
+    }
 }
 
 /// A response checkpoint may have simply retained the last reported
@@ -65,31 +87,49 @@ impl Previous {
         let previous = std::mem::replace(self, Self::from_checkpoint(state));
         let mut header = Header::default();
         if self.compaction != previous.compaction {
-            header.compaction = super::CompactionInfo::transition(state).map(Box::new);
+            header.compaction =
+                super::CompactionInfo::transition(state, previous.compaction).map(Box::new);
         }
         let Some(turn) = state.turn.as_ref() else {
             return header;
         };
         header.turn_started = u64::try_from(turn.created_at).ok().map(|at| (turn.id, at));
+        header.step = (turn.sampling_step > 0).then_some(turn.sampling_step);
+        let mut response = false;
+        for change in changes {
+            let AgentHistoryMutation::AppendItem { item } = change else {
+                continue;
+            };
+            if item.turn_id != Some(turn.id) {
+                continue;
+            }
+            match &item.content {
+                ConversationItem::AssistantMessage { .. }
+                | ConversationItem::ToolCall { .. }
+                | ConversationItem::Reasoning { .. } => response = true,
+                ConversationItem::ToolOutput { call_id, .. } => {
+                    let span = state
+                        .activities
+                        .iter()
+                        .rev()
+                        .find(|a| {
+                            a.kind == AgentActivityKind::ToolInvocation
+                                && a.call_id.as_ref() == Some(call_id)
+                        })
+                        .and_then(|a| ActivitySpan::finished(a, turn.created_at));
+                    if let Some(span) = span {
+                        header.tool_spans.push((item.item_id, span));
+                    }
+                }
+                _ => {}
+            }
+        }
         if turn.phase.is_terminal() {
             if previous.terminal != Some(turn.id) {
                 header.ended = Some((turn.id, turn.phase, turn.completion_timing()));
             }
             return header;
         }
-        header.step = (turn.sampling_step > 0).then_some(turn.sampling_step);
-        let response = changes.iter().any(|m| {
-            let AgentHistoryMutation::AppendItem { item } = m else {
-                return false;
-            };
-            item.turn_id == Some(turn.id)
-                && matches!(
-                    item.content,
-                    ConversationItem::AssistantMessage { .. }
-                        | ConversationItem::ToolCall { .. }
-                        | ConversationItem::Reasoning { .. }
-                )
-        });
         if response {
             header.terminal_origins = state
                 .activities
@@ -112,6 +152,22 @@ impl Previous {
                 &state.config,
                 state.context_window.window_id,
             );
+            // HistoryCommitted settles sampling at the same instant as the turn
+            // update. A retained activity from a previous step is not evidence.
+            if let Some(span) = state
+                .activities
+                .iter()
+                .rev()
+                .find(|a| a.kind == AgentActivityKind::Sampling)
+                .filter(|a| {
+                    a.phase == AgentActivityPhase::Succeeded
+                        && a.finished_at == Some(turn.updated_at)
+                })
+                .and_then(|a| ActivitySpan::finished(a, turn.created_at))
+            {
+                sample.started_ms = Some(span.started_ms);
+                sample.elapsed_ms = Some(span.elapsed_ms);
+            }
             if let Some(u) = state.usage {
                 let input = u
                     .cumulative_input_tokens

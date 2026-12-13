@@ -190,6 +190,17 @@ pub enum RowStatus {
     Unknown,
 }
 
+/// A duration recovered from history when no dedicated measurement is available.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoricalTiming {
+    Activity,
+    Command,
+    Compaction,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrajectoryRow {
@@ -226,6 +237,8 @@ pub struct TrajectoryRow {
     pub child_session: Option<u64>,
     pub started_ms: Option<u64>,
     pub elapsed_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub historical_timing: Option<HistoricalTiming>,
     #[serde(default)]
     pub truncated: bool,
 }
@@ -247,6 +260,7 @@ impl TrajectoryRow {
         self.status = result.status;
         self.started_ms = result.started_ms.or(self.started_ms);
         self.elapsed_ms = result.elapsed_ms;
+        self.historical_timing = result.historical_timing;
         self.truncated = result.truncated;
         self.tool.clone_from(&result.tool);
         self.terminal_id = result.terminal_id.or(self.terminal_id);
@@ -288,6 +302,7 @@ impl TrajectoryRow {
             child_session: None,
             started_ms: None,
             elapsed_ms: None,
+            historical_timing: None,
             truncated: false,
         }
     }

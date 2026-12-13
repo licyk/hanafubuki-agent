@@ -73,6 +73,9 @@ async fn compacted_request_matches_golden() {
         DecisionSource::Manual
     );
     assert!(compact[2].1.elapsed_ms.is_some());
+    assert!(compact
+        .iter()
+        .all(|(row, _)| row.historical_timing.is_none()));
     let (installed, info) = compact[3];
     assert_ne!(Some(info.window), info.target);
     assert!(info.next_estimate.is_some());

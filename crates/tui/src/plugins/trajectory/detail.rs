@@ -161,8 +161,13 @@ impl View {
                     tool.complete(
                         &id,
                         matches!(
-                            row.status,
-                            Some(RowStatus::Failed | RowStatus::Rejected | RowStatus::Interrupted)
+                            display_status(row),
+                            Some(
+                                RowStatus::Failed
+                                    | RowStatus::Rejected
+                                    | RowStatus::Interrupted
+                                    | RowStatus::Cancelled
+                            )
                         ),
                     );
                     tool.show(&id, shown);

@@ -698,7 +698,7 @@ Select a record and press Enter or click its detail heading. At 94 columns or mo
 
 To investigate a jump in context usage, press `Tab` for **Context**, select the request and press `d` to compare it with the preceding one. Press `Esc` then `g` to find the linked tool with the largest change. Use `[` and `]` to visit the requests on either side.
 
-- **Timeline** lists requests, retries, visible thoughts, replies, tools and results by turn. Separate lanes track input, model activity and tools. A command tool can return before its process exits. Waiting to commit a result is timed separately.
+- **Timeline** lists requests, retries, visible thoughts, replies, tools and results by turn. Separate lanes track input, model activity and tools. A command tool can return before its process exits. Waiting to commit a result is timed separately. A nonzero exit code marks the command as failed even when the tool successfully returned the result.
 - **Context** separates provider reports, local estimates, cache reads and writes, and session totals. Input already includes the cache. Groups are estimates. `≈` marks an estimate, `—` a missing value and `0` a measured zero. A change in model, route, window or estimation method starts a new comparison.
 - **Compaction** shows the trigger, decision count, threshold and stages. Press `d` for the surrounding requests. A background summary changes the window only when adopted. Hierarchical folds appear separately.
 
@@ -714,7 +714,9 @@ To investigate a jump in context usage, press `Tab` for **Context**, select the 
 | `v`, `0`                                           | Press `v` twice or drag to select a range. `0` resets the zoom and range                                                                                        |
 | `r`, `?`, `Esc`                                    | Reload, show shortcuts or go back one level. Closing the view leaves the turn running                                                                           |
 
-Saved measurements survive a resume. Older sessions and periods when recording was paused can show only what history retained. `/context` remains a quick look at the current request and may estimate the next one after a restart. If the command is missing, check [plugin settings](/docs/config-reference#plugin-options) and server support. Use `/trajectory:open` if another command owns the short name.
+Saved measurements survive a resume. In older sessions or while recording was paused, **Activity span** shows the time between the recorded start and end of a sampling or tool activity. A sampling activity may include several attempts. **Compaction span** covers work up to summary generation, failure or cancellation. **Command time** comes from the command result. A duration without a known start appears in the list and details but has no position on the Clock or Active chart.
+
+`/context` remains a quick look at the current request and may estimate the next one after a restart. If the command is missing, check [plugin settings](/docs/config-reference#plugin-options) and server support. Use `/trajectory:open` if another command owns the short name.
 
 ## The transcript [#transcript]
 

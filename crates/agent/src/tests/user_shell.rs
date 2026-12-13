@@ -652,12 +652,13 @@ async fn resume_standalone_shell_turns_with_either_exit_status() {
             .collect();
         assert_eq!(shells.len(), 1);
         let command = shells[0];
-        let expected = if command.preview == "exit 3" {
-            RowStatus::Failed
+        let (expected, code) = if command.preview == "exit 3" {
+            (RowStatus::Failed, 3)
         } else {
-            RowStatus::Completed
+            (RowStatus::Completed, 0)
         };
         assert_eq!(command.status, Some(expected));
+        assert_eq!(command.terminal_exit_code, Some(code));
         assert!(command.elapsed_ms.is_some());
         assert_eq!(
             restarted

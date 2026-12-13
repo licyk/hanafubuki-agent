@@ -153,6 +153,26 @@ async fn a_cancel_mid_step_commits_the_finished_call_and_interrupts_the_running_
         .unwrap();
     assert!(turn.await.unwrap().is_err());
     assert!(!tool_events_of(&service, session.id).contains(&"completed call-2".to_string()));
+    use crate::trajectory::{RowKind, RowStatus, TrajectoryPageRequest};
+    let page = service
+        .trajectory_page(TrajectoryPageRequest::latest(session.id, 64))
+        .await
+        .unwrap();
+    for kind in [RowKind::Tool, RowKind::Result] {
+        let statuses = page
+            .rows
+            .iter()
+            .filter(|r| r.kind == kind)
+            .map(|r| (r.call_id.as_deref(), r.status))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            statuses,
+            [
+                (Some("call-1"), Some(RowStatus::Completed)),
+                (Some("call-2"), Some(RowStatus::Cancelled)),
+            ]
+        );
+    }
 
     service
         .start_turn(session.id, "Go on.".into())

@@ -4,8 +4,8 @@ mod compaction;
 mod tools;
 use super::AgentApplicationService;
 use crate::trajectory::{
-    RowKind, RowStatus, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryKey, TrajectoryPage,
-    TrajectoryPageRequest, TrajectoryRow,
+    HistoricalTiming, RowKind, RowStatus, TrajectoryDetail, TrajectoryDetailRequest, TrajectoryKey,
+    TrajectoryPage, TrajectoryPageRequest, TrajectoryRow,
 };
 use crate::{AgentError, AgentHistorySortDirection, ConversationItem};
 use hanafubuki_agent_kernel::{AgentHistoryItem, AgentService};
@@ -155,7 +155,12 @@ impl Reader {
         };
         let mut samples = Vec::new();
         let mut tools = std::collections::HashMap::new();
-        let mut transition = record.header.compaction;
+        let mut header = record.header;
+        let mut transition = header.compaction.take();
+        let mut compaction_timing = transition
+            .as_ref()
+            .and_then(|info| info.elapsed_ms)
+            .map(|_| HistoricalTiming::Compaction);
         let mut phases = Vec::new();
         for entry in record.measurements {
             match entry {
@@ -167,22 +172,24 @@ impl Reader {
                 crate::trajectory::Measurement::CompactionElapsed(ms) => {
                     if let Some(info) = transition.as_mut() {
                         info.elapsed_ms = Some(ms);
+                        compaction_timing = None;
                     }
                 }
-                crate::trajectory::Measurement::Compaction(info) => phases.push(info),
-                crate::trajectory::Measurement::Request(sample) => samples.push(sample),
+                crate::trajectory::Measurement::Compaction(info) => phases.push((info, None)),
+                crate::trajectory::Measurement::Request(sample) => samples.push((sample, None)),
                 crate::trajectory::Measurement::Tool(tool) => {
                     tools.insert(tool.call_id.clone(), tool);
                 }
             }
         }
-        if let Some(legacy) = record.header.response {
-            if !samples.iter().any(|r| {
+        if let Some(legacy) = header.response.take() {
+            if !samples.iter().any(|(r, _)| {
                 r.turn == legacy.turn
                     && r.step == legacy.step
                     && matches!(r.status, Some(RowStatus::Completed | RowStatus::Incomplete))
             }) {
-                samples.push(Box::new(legacy));
+                let timing = legacy.elapsed_ms.map(|_| HistoricalTiming::Activity);
+                samples.push((Box::new(legacy), timing));
             }
         }
         let mut installed = None;
@@ -195,12 +202,12 @@ impl Reader {
             {
                 installed = Some(info);
             } else {
-                phases.push(info);
+                phases.push((info, compaction_timing));
             }
         }
         let sample_count = samples.len();
         let item_offset = sample_count + phases.len();
-        for (position, sample) in samples.into_iter().enumerate() {
+        for (position, (sample, timing)) in samples.into_iter().enumerate() {
             let mut row = TrajectoryRow::new(
                 key(position),
                 Some(sample.turn),
@@ -211,6 +218,7 @@ impl Reader {
             row.status = sample.status.or(Some(RowStatus::Completed));
             row.started_ms = sample.started_ms;
             row.elapsed_ms = sample.elapsed_ms;
+            row.historical_timing = timing;
             row.request = Some(sample);
             entries.push(Fact {
                 row,
@@ -218,7 +226,7 @@ impl Reader {
                 output: String::new(),
             });
         }
-        for (position, info) in phases.into_iter().enumerate() {
+        for (position, (info, timing)) in phases.into_iter().enumerate() {
             let mut row = TrajectoryRow::new(
                 key(sample_count + position),
                 info.turn,
@@ -226,6 +234,7 @@ impl Reader {
                 "",
             );
             compaction::describe(&mut row, info);
+            row.historical_timing = timing;
             entries.push(Fact {
                 row,
                 input: String::new(),
@@ -240,23 +249,21 @@ impl Reader {
                     entry.row.kind,
                     RowKind::Tool | RowKind::Result | RowKind::Selection | RowKind::Permission
                 ) {
-                    entry.row.step = record.header.step;
+                    entry.row.step = header.step;
                 }
                 if let Some(terminal) = entry
                     .row
                     .terminal_id
                     .filter(|_| entry.row.kind == RowKind::Tool)
                 {
-                    entry.row.terminal_origin = record
-                        .header
+                    entry.row.terminal_origin = header
                         .terminal_origins
                         .iter()
                         .find(|(id, _)| *id == terminal)
                         .map(|(_, call)| call.clone());
                 }
                 if entry.row.kind == RowKind::Turn {
-                    entry.row.started_ms = record
-                        .header
+                    entry.row.started_ms = header
                         .turn_started
                         .filter(|(id, _)| Some(*id) == entry.row.turn)
                         .map(|(_, at)| at);
@@ -267,20 +274,13 @@ impl Reader {
                     }
                 }
                 if entry.row.kind == RowKind::Result {
-                    if let Some(tool) = entry.row.call_id.as_ref().and_then(|id| tools.remove(id)) {
-                        entry.row.status = Some(tool.status);
-                        entry.row.step = Some(tool.step);
-                        entry.row.started_ms = Some(tool.started_ms);
-                        entry.row.elapsed_ms = Some(tool.elapsed_ms);
-                        entry.row.tool = Some(tool);
-                    } else if record.header.ended.is_some() {
-                        entry.row.status = Some(RowStatus::Interrupted);
-                    }
+                    let measurement = entry.row.call_id.as_ref().and_then(|id| tools.remove(id));
+                    tools::settle_result(&mut entry.row, &header, measurement);
                 }
                 entries.push(entry);
             }
         }
-        if let Some((turn, phase, timing)) = record.header.ended {
+        if let Some((turn, phase, timing)) = header.ended {
             let mut row = TrajectoryRow::new(
                 key(last),
                 Some(turn),
@@ -404,30 +404,9 @@ impl Reader {
                 truncation,
                 ..
             } => {
-                row.status = Some(if result.is_error {
-                    RowStatus::Failed
-                } else {
-                    RowStatus::Completed
-                });
                 row.call_id = Some(call_id);
                 row.truncated = truncation.is_some();
-                if let Some(data) = hanafubuki_agent_contracts::structured_output(&result) {
-                    if data.get("type").and_then(|v| v.as_str()) == Some("unified_exec") {
-                        row.terminal_id = data.get("sessionId").and_then(|v| v.as_u64());
-                        row.terminal_exit_code = data
-                            .get("exitCode")
-                            .and_then(|v| v.as_i64())
-                            .and_then(|code| i32::try_from(code).ok());
-                        row.truncated |= data
-                            .get("truncated")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
-                    }
-                    row.child_session = data
-                        .get("agent_id")
-                        .and_then(|v| v.as_str())
-                        .and_then(|v| v.parse().ok());
-                }
+                tools::describe_result(&mut row, &result);
                 (RowKind::Result, "Tool result".into())
             }
             ConversationItem::ToolSelection { call_id, tools } => {
@@ -470,6 +449,7 @@ impl Reader {
                 input = command;
                 output = text;
                 row.truncated = truncated;
+                row.terminal_exit_code = exit_code;
                 row.elapsed_ms =
                     (exit_code.is_some() || duration_millis > 0).then_some(duration_millis);
                 row.status = Some(match exit_code {

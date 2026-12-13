@@ -2,7 +2,7 @@ use super::*;
 use crate::style::{accent_color, session_title_color};
 use hanafubuki_agent_foundation::terminal_text::render_plain_text;
 use hanafubuki_agent_session_types::trajectory::{
-    CompactionInfo, RequestDifference, RequestSample,
+    CompactionInfo, HistoricalTiming, RequestDifference, RequestSample,
 };
 use ratatui::{style::Stylize, text::Line};
 
@@ -38,6 +38,24 @@ pub(super) fn duration(ms: u64) -> String {
     } else {
         format!("{:.2} s", ms as f64 / 1000.)
     }
+}
+
+fn elapsed_label(row: &TrajectoryRow) -> &'static str {
+    match row.historical_timing {
+        Some(HistoricalTiming::Activity) => "Activity span",
+        Some(HistoricalTiming::Command) => "Command time",
+        Some(HistoricalTiming::Compaction) => "Compaction span",
+        _ => "Elapsed",
+    }
+}
+
+pub(super) fn elapsed(row: &TrajectoryRow) -> Option<String> {
+    let value = duration(row.elapsed_ms?);
+    Some(if row.historical_timing.is_some() {
+        format!("{} {value}", elapsed_label(row))
+    } else {
+        value
+    })
 }
 
 pub(super) fn clock(ms: u64) -> String {
@@ -88,7 +106,7 @@ pub(super) fn short(row: &TrajectoryRow) -> Line<'static> {
         }
         line.push_span(format!("  {}", clean(&info.model)).dim());
     } else {
-        if let Some(status) = row.status.filter(|_| row.kind != RowKind::TurnEnd) {
+        if let Some(status) = display_status(row).filter(|_| row.kind != RowKind::TurnEnd) {
             line.push_span(format!("  {status:?}").fg(accent_color()));
         }
         if let Some(id) = row.terminal_id {
@@ -101,8 +119,8 @@ pub(super) fn short(row: &TrajectoryRow) -> Line<'static> {
         if let Some(id) = row.child_session {
             line.push_span(format!("  agent {id}"));
         }
-        if let Some(ms) = row.elapsed_ms {
-            line.push_span(format!("  {}", duration(ms)).dim());
+        if let Some(time) = elapsed(row) {
+            line.push_span(format!("  {time}").dim());
         }
         if !row.preview.is_empty() {
             line.push_span(format!("  {}", clean(&row.preview)).dim());
@@ -121,7 +139,7 @@ pub(super) fn overview(row: &TrajectoryRow, width: u16) -> Vec<Line<'static>> {
         if let Some(attempt) = row.request.as_ref().and_then(|s| s.attempt) {
             label.push_str(&format!(" · attempt {attempt}"))
         }
-        if let Some(status) = row.status {
+        if let Some(status) = display_status(row) {
             label.push_str(&format!(" · {status:?}"))
         }
         out.push(Line::from(label).dim());
@@ -145,7 +163,7 @@ pub(super) fn overview(row: &TrajectoryRow, width: u16) -> Vec<Line<'static>> {
         out.push(metric("Started", clock(ms)));
     }
     if let Some(ms) = row.elapsed_ms {
-        out.push(metric("Elapsed", duration(ms)));
+        out.push(metric(elapsed_label(row), duration(ms)));
     }
     if let Some(ms) = row.timing.turn_working_millis {
         out.push(metric("Turn work", duration(ms)));
