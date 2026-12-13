@@ -201,10 +201,10 @@ fn arrows_select_sections_and_tab_cycles_without_letter_shortcuts() {
     press(&mut tasks, KeyCode::Down);
     for key in [KeyCode::Char('t'), KeyCode::Left] {
         press(&mut tasks, key);
-        assert_eq!((tasks.section, tasks.selected), (Section::Agents, 1));
+        assert_eq!((tasks.section, tasks.selected()), (Section::Agents, 1));
     }
     press(&mut tasks, KeyCode::Right);
-    assert_eq!((tasks.section, tasks.selected), (Section::Terminals, 0));
+    assert_eq!((tasks.section, tasks.selected()), (Section::Terminals, 0));
     press(&mut tasks, KeyCode::Char('a'));
     assert_eq!(tasks.section, Section::Terminals);
     press(&mut tasks, KeyCode::Left);
@@ -278,4 +278,78 @@ fn retained_output_is_not_a_live_terminal_and_stale_confirmation_is_dismissed() 
     view.tasks.terminals.push(ended);
     tasks.ingest(Ok(view));
     assert_eq!(tasks.view.unwrap().tasks.terminals.len(), 1);
+}
+
+#[test]
+fn the_first_successful_refresh_respects_explicit_and_manual_sections() {
+    let mut terminals = fixture().view.unwrap();
+    terminals.tasks.agents.clear();
+    let root = AgentSessionId::new(1);
+    let mut tasks = Tasks::new(root, None);
+    tasks.ingest(Err("read failed".into()));
+    tasks.ingest(Ok(terminals.clone()));
+    assert_eq!(tasks.section, Section::Terminals);
+    tasks.ingest(Ok(fixture().view.unwrap()));
+    assert_eq!(tasks.section, Section::Terminals);
+    let mut explicit = Tasks::new(root, Some(Section::Agents));
+    explicit.ingest(Ok(terminals.clone()));
+    assert_eq!(explicit.section, Section::Agents);
+    let mut manual = Tasks::new(root, None);
+    press(&mut manual, KeyCode::Left);
+    manual.ingest(Ok(terminals));
+    assert_eq!(manual.section, Section::Agents);
+    let mut empty = Tasks::new(root, None);
+    empty.ingest(Ok(TaskView {
+        tasks: hanafubuki_agent::AgentBackgroundTasks::idle(),
+        details: Default::default(),
+    }));
+    assert_eq!(empty.section, Section::Agents);
+}
+
+#[test]
+fn refresh_tracks_both_selections_and_invalidates_replaced_targets() {
+    use hanafubuki_agent_execution::{AgentExecutionGeneration, AgentExecutionId};
+    let mut tasks = fixture();
+    let mut view = tasks.view.clone().unwrap();
+    let row = view.tasks.terminals[0].clone();
+    view.tasks.terminals = (12..=14)
+        .map(|id| {
+            let mut row = row.clone();
+            row.terminal.execution_id = AgentExecutionId::from_untrusted(id).unwrap();
+            row
+        })
+        .collect();
+    tasks.ingest(Ok(view.clone()));
+    for key in [
+        KeyCode::Down,
+        KeyCode::Tab,
+        KeyCode::Down,
+        KeyCode::Char('x'),
+    ] {
+        press(&mut tasks, key);
+    }
+    view.tasks.terminals.remove(0);
+    view.tasks.agents.remove(0);
+    tasks.ingest(Ok(view.clone()));
+    assert_eq!(tasks.selected(), 0);
+    assert!(tasks.confirmation.is_some());
+    view.tasks.terminals[0].terminal.generation =
+        AgentExecutionGeneration::from_untrusted(2).unwrap();
+    tasks.ingest(Ok(view.clone()));
+    assert!(tasks.confirmation.is_none());
+    assert!(press(&mut tasks, KeyCode::Char('y')).is_none());
+    press(&mut tasks, KeyCode::Down);
+    press(&mut tasks, KeyCode::Left);
+    assert!(
+        matches!(press(&mut tasks, KeyCode::Enter), Some(TaskAction::Open(id)) if id.value() == 3)
+    );
+    press(&mut tasks, KeyCode::Char('x'));
+    view.tasks.agents[0].status = AgentSubagentState::Closed;
+    tasks.ingest(Ok(view.clone()));
+    assert!(tasks.confirmation.is_none());
+    press(&mut tasks, KeyCode::Right);
+    assert_eq!(tasks.selected(), 1);
+    view.tasks.terminals.pop();
+    tasks.ingest(Ok(view));
+    assert_eq!(tasks.selected(), 0);
 }

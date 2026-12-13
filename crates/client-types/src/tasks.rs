@@ -1,7 +1,7 @@
 use hanafubuki_agent_contracts::AgentBackgroundWork;
 use hanafubuki_agent_contracts::AgentSessionId;
 use hanafubuki_agent_execution::AgentBackgroundTerminalSnapshot;
-use hanafubuki_agent_execution::AgentExecutionId;
+use hanafubuki_agent_execution::{AgentExecutionGeneration, AgentExecutionId};
 use hanafubuki_agent_model_api::ModelReasoningEffort;
 use hanafubuki_agent_session_types::AgentEvent;
 use serde::Deserialize;
@@ -143,6 +143,25 @@ pub struct AgentBackgroundTerminal {
     pub owner: AgentSessionId,
     pub owner_title: Option<String>,
     pub terminal: AgentBackgroundTerminalSnapshot,
+}
+
+/// A specific execution within its owning session, independent of list order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTerminalTarget {
+    pub owner: AgentSessionId,
+    pub execution_id: AgentExecutionId,
+    pub generation: AgentExecutionGeneration,
+}
+
+impl AgentBackgroundTerminal {
+    pub fn target(&self) -> AgentTerminalTarget {
+        AgentTerminalTarget {
+            owner: self.owner,
+            execution_id: self.terminal.execution_id,
+            generation: self.terminal.generation,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

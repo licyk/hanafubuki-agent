@@ -7,7 +7,7 @@ mod tasks;
 pub use tasks::{
     AgentBackgroundEvent, AgentBackgroundStatus, AgentBackgroundTasks, AgentBackgroundTerminal,
     AgentSubagentState, AgentSubagentStatus, AgentTaskAction, AgentTaskDetails, AgentTaskView,
-    AgentWakePause, AgentWakeState,
+    AgentTerminalTarget, AgentWakePause, AgentWakeState,
 };
 mod sessions;
 pub use sessions::{

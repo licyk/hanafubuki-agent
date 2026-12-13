@@ -25,7 +25,7 @@ impl Tasks {
             }
             return None;
         }
-        let selected = self.selected;
+        let selected = self.selected();
         match key.code {
             KeyCode::Esc => return Some(TaskAction::Leave),
             KeyCode::Left => self.select_section(Section::Agents),
@@ -34,9 +34,9 @@ impl Tasks {
                 Section::Agents => Section::Terminals,
                 Section::Terminals => Section::Agents,
             }),
-            KeyCode::Up | KeyCode::Char('k') => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Up | KeyCode::Char('k') => self.select(selected.saturating_sub(1)),
             KeyCode::Down | KeyCode::Char('j') => {
-                self.selected = (self.selected + 1).min(self.len().saturating_sub(1))
+                self.select((selected + 1).min(self.len().saturating_sub(1)))
             }
             KeyCode::PageDown => self.detail_scroll = self.detail_scroll.saturating_add(10),
             KeyCode::PageUp => self.detail_scroll = self.detail_scroll.saturating_sub(10),
@@ -56,7 +56,7 @@ impl Tasks {
                     .as_ref()?
                     .tasks
                     .agents
-                    .get(self.selected)
+                    .get(self.selected())
                     .map(|agent| TaskAction::Open(agent.session_id));
             }
             KeyCode::Enter => {
@@ -72,10 +72,6 @@ impl Tasks {
                 });
             }
             _ => {}
-        }
-        if self.selected != selected {
-            self.detail_scroll = 0;
-            self.expanded = false;
         }
         None
     }
@@ -101,9 +97,7 @@ impl Tasks {
             MouseEventKind::Down(MouseButton::Left) => match target? {
                 super::Target::Key(key) => key,
                 super::Target::Row(index) => {
-                    self.selected = index;
-                    self.expanded = false;
-                    self.detail_scroll = 0;
+                    self.select(index);
                     return None;
                 }
                 super::Target::Details => KeyCode::Enter,
@@ -130,11 +124,10 @@ impl Tasks {
     }
 
     fn select_section(&mut self, section: Section) {
+        self.auto_section = false;
         if self.section != section {
             self.section = section;
-            self.selected = 0;
-            self.expanded = false;
-            self.detail_scroll = 0;
+            self.reset_details();
         }
     }
 
@@ -144,7 +137,7 @@ impl Tasks {
         };
         let (action, question) = match self.section {
             Section::Agents => {
-                let Some(agent) = view.tasks.agents.get(self.selected) else {
+                let Some(agent) = view.tasks.agents.get(self.selected()) else {
                     return;
                 };
                 let children = view
@@ -162,11 +155,11 @@ impl Tasks {
                 )
             }
             Section::Terminals => {
-                let Some(terminal) = view.tasks.terminals.get(self.selected) else {
+                let Some(terminal) = view.tasks.terminals.get(self.selected()) else {
                     return;
                 };
                 (
-                    TaskAction::CloseTerminal(terminal.clone()),
+                    TaskAction::CloseTerminal(terminal.target()),
                     format!(
                         "Close terminal #{}? Its agent is told it was stopped.",
                         terminal.terminal.execution_id.value()

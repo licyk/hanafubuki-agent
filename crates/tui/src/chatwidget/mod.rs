@@ -308,7 +308,7 @@ impl ChatWidget {
                 };
                 self.app_event_tx
                     .send(AppEvent::Workspace(crate::app::WorkspaceEvent::Tasks(
-                        Box::new(crate::tasks::TasksEvent::Open(section)),
+                        Box::new(crate::tasks::TasksEvent::Open(Some(section))),
                     )));
             }
             crate::appearance::SideItem::Warnings => {

@@ -7,12 +7,17 @@ use crate::app_event::{AppEvent, AppEventSender};
 use crate::tasks::{TaskAction, TasksEvent};
 
 impl AgentBridge {
-    pub(crate) fn read_tasks(&self, root: AgentSessionId, sender: AppEventSender) {
+    pub(crate) fn read_tasks(
+        &self,
+        root: AgentSessionId,
+        page: uuid::Uuid,
+        sender: AppEventSender,
+    ) {
         let backend = self.backend.clone();
         self.spawn(async move {
             let result = backend.task_view(root).await;
             sender.send(AppEvent::Workspace(WorkspaceEvent::Tasks(Box::new(
-                TasksEvent::Read { root, result },
+                TasksEvent::Read { page, result },
             ))));
             Ok(None)
         });
@@ -21,6 +26,7 @@ impl AgentBridge {
     pub(crate) fn task_action(
         &self,
         root: AgentSessionId,
+        page: uuid::Uuid,
         action: TaskAction,
         sender: AppEventSender,
     ) {
@@ -38,7 +44,7 @@ impl AgentBridge {
                             root,
                             AgentTaskAction::CloseTerminal {
                                 owner: terminal.owner,
-                                execution_id: terminal.terminal.execution_id,
+                                execution_id: terminal.execution_id,
                             },
                         )
                         .await
@@ -59,7 +65,7 @@ impl AgentBridge {
                 TaskAction::Leave | TaskAction::Open(_) => return Ok(None),
             };
             sender.send(AppEvent::Workspace(WorkspaceEvent::Tasks(Box::new(
-                TasksEvent::Done { root, result },
+                TasksEvent::Done { page, result },
             ))));
             Ok(None)
         });

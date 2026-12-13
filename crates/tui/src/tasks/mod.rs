@@ -5,30 +5,33 @@ mod render;
 
 pub(crate) use hanafubuki_agent_client_types::AgentTaskView as TaskView;
 
-use hanafubuki_agent_client_types::AgentBackgroundTerminal;
+use hanafubuki_agent_client_types::{
+    AgentBackgroundTerminal, AgentSubagentState, AgentTerminalTarget,
+};
 use hanafubuki_agent_session_types::AgentSessionId;
+use std::cell::{Cell, RefCell};
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub(crate) enum TaskAction {
     Leave,
     Open(AgentSessionId),
     CloseAgent(AgentSessionId),
-    CloseTerminal(AgentBackgroundTerminal),
+    CloseTerminal(AgentTerminalTarget),
     CloseTerminals,
     Resume,
 }
 
 #[derive(Debug)]
 pub(crate) enum TasksEvent {
-    /// Opens the task manager at a section: the Agents' by default, the
-    /// Terminals' when the footer's count of them is clicked.
-    Open(Section),
+    /// The footer selects a section. A command chooses from the first successful snapshot.
+    Open(Option<Section>),
     Read {
-        root: AgentSessionId,
+        page: Uuid,
         result: Result<TaskView, String>,
     },
     Done {
-        root: AgentSessionId,
+        page: Uuid,
         result: Result<(), String>,
     },
 }
@@ -53,12 +56,36 @@ struct Confirmation {
     accepted: bool,
 }
 
+#[derive(Default)]
+struct Cursor {
+    index: usize,
+    first: Cell<usize>,
+}
+
+impl Cursor {
+    fn restore<T, K: Eq>(&mut self, old: &[T], new: &[T], key: impl Fn(&T) -> K) -> bool {
+        let previous = self.index;
+        let found = old.get(previous).and_then(|selected| {
+            let id = key(selected);
+            new.iter().position(|row| key(row) == id)
+        });
+        self.index = found.unwrap_or_else(|| previous.min(new.len().saturating_sub(1)));
+        let offset = previous.saturating_sub(self.first.get());
+        self.first.set(self.index.saturating_sub(offset));
+        found.is_some()
+    }
+}
+
 pub(crate) struct Tasks {
     pub(crate) root: AgentSessionId,
+    /// The same conversation can be reopened before a previous read returns.
+    pub(crate) page: Uuid,
     pub(crate) view: Option<TaskView>,
-    hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, Target)>>,
+    hits: RefCell<Vec<(ratatui::layout::Rect, Target)>>,
     section: Section,
-    selected: usize,
+    auto_section: bool,
+    agents: Cursor,
+    terminals: Cursor,
     expanded: bool,
     detail_scroll: u16,
     confirmation: Option<Confirmation>,
@@ -69,13 +96,16 @@ pub(crate) struct Tasks {
 }
 
 impl Tasks {
-    pub(crate) fn new(root: AgentSessionId, section: Section) -> Self {
+    pub(crate) fn new(root: AgentSessionId, section: Option<Section>) -> Self {
         Self {
             root,
+            page: Uuid::new_v4(),
             view: None,
             hits: Default::default(),
-            section,
-            selected: 0,
+            section: section.unwrap_or_default(),
+            auto_section: section.is_none(),
+            agents: Cursor::default(),
+            terminals: Cursor::default(),
             expanded: false,
             detail_scroll: 0,
             confirmation: None,
@@ -88,31 +118,88 @@ impl Tasks {
 
     pub(crate) fn ingest(&mut self, result: Result<TaskView, String>) {
         self.loading = false;
-        match result {
-            Ok(mut view) => {
-                // Completed executions can retain unread output for a later write_stdin.
-                view.tasks.terminals.retain(|row| {
-                    !row.terminal.status.is_terminal() || row.terminal.cleanup_required
-                });
-                if let Some(Confirmation {
-                    action: TaskAction::CloseTerminal(target),
-                    ..
-                }) = &self.confirmation
-                {
-                    if !view.tasks.terminals.iter().any(|row| {
-                        row.owner == target.owner
-                            && row.terminal.execution_id == target.terminal.execution_id
-                            && row.terminal.generation == target.terminal.generation
-                    }) {
-                        self.confirmation = None;
-                    }
-                }
-                self.view = Some(view);
-                self.error = None;
+        let mut view = match result {
+            Ok(view) => view,
+            Err(error) => {
+                self.error = Some(error);
+                return;
             }
-            Err(error) => self.error = Some(error),
+        };
+        // Completed executions can retain unread output for a later write_stdin.
+        let rows = &mut view.tasks;
+        rows.terminals
+            .retain(|row| !row.terminal.status.is_terminal() || row.terminal.cleanup_required);
+        if std::mem::take(&mut self.auto_section)
+            && rows.agents.is_empty()
+            && !rows.terminals.is_empty()
+        {
+            self.section = Section::Terminals;
         }
-        self.selected = self.selected.min(self.len().saturating_sub(1));
+        if let Some(previous) = &self.view {
+            let agents = self
+                .agents
+                .restore(&previous.tasks.agents, &rows.agents, |row| row.session_id);
+            let terminals = self.terminals.restore(
+                &previous.tasks.terminals,
+                &rows.terminals,
+                AgentBackgroundTerminal::target,
+            );
+            if !(match self.section {
+                Section::Agents => agents,
+                Section::Terminals => terminals,
+            }) {
+                self.reset_details();
+            }
+        }
+        if let Some(confirm) = &self.confirmation {
+            let current = match confirm.action {
+                TaskAction::CloseTerminal(target) => {
+                    rows.terminals.iter().any(|row| row.target() == target)
+                }
+                TaskAction::CloseAgent(id) => rows
+                    .agents
+                    .iter()
+                    .any(|row| row.session_id == id && row.status != AgentSubagentState::Closed),
+                TaskAction::CloseTerminals => {
+                    rows.terminals.iter().any(|row| row.owner == self.root)
+                }
+                _ => false,
+            };
+            if !current {
+                self.confirmation = None;
+                self.action_error = Some("The selected task is no longer available.".into());
+            }
+        }
+        self.hits.get_mut().clear();
+        self.view = Some(view);
+        self.error = None;
+    }
+
+    fn cursor(&self) -> &Cursor {
+        match self.section {
+            Section::Agents => &self.agents,
+            Section::Terminals => &self.terminals,
+        }
+    }
+
+    fn selected(&self) -> usize {
+        self.cursor().index
+    }
+
+    fn select(&mut self, index: usize) {
+        if index == self.selected() {
+            return;
+        }
+        match self.section {
+            Section::Agents => self.agents.index = index,
+            Section::Terminals => self.terminals.index = index,
+        }
+        self.reset_details();
+    }
+
+    fn reset_details(&mut self) {
+        self.expanded = false;
+        self.detail_scroll = 0;
     }
 
     fn len(&self) -> usize {

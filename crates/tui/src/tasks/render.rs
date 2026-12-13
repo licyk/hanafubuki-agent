@@ -40,7 +40,7 @@ impl Tasks {
         Paragraph::new(
             format!(
                 "{selected_section} · {}/{}",
-                usize::from(self.len() > 0) + self.selected,
+                usize::from(self.len() > 0) + self.selected(),
                 self.len()
             )
             .bold(),
@@ -105,10 +105,10 @@ impl Tasks {
                 Section::Agents => {
                     for (index, agent) in view.tasks.agents.iter().enumerate() {
                         rows.push((lines.len(), index));
-                        if index == self.selected {
+                        if index == self.selected() {
                             selected_start = lines.len();
                         }
-                        let marker = if self.selected == index { "›" } else { " " };
+                        let marker = if self.selected() == index { "›" } else { " " };
                         let indent = "  ".repeat(agent.depth.saturating_sub(1));
                         let elapsed = agent
                             .state_since
@@ -159,12 +159,12 @@ impl Tasks {
                             "{marker} {indent}{}  {state}{elapsed} · {} · {role}",
                             agent.title, agent.model
                         );
-                        lines.push(if self.selected == index {
+                        lines.push(if self.selected() == index {
                             line.fg(crate::style::accent_color()).into()
                         } else {
                             line.into()
                         });
-                        if index == self.selected {
+                        if index == self.selected() {
                             selected_end = lines.len();
                         }
                     }
@@ -172,7 +172,7 @@ impl Tasks {
                 Section::Terminals => {
                     for (index, terminal) in view.tasks.terminals.iter().enumerate() {
                         rows.push((lines.len(), index));
-                        if index == self.selected {
+                        if index == self.selected() {
                             selected_start = lines.len();
                         }
                         let t = &terminal.terminal;
@@ -181,7 +181,7 @@ impl Tasks {
                         } else {
                             format!("{:?}", t.status).to_lowercase()
                         };
-                        let marker = if self.selected == index { "›" } else { " " };
+                        let marker = if self.selected() == index { "›" } else { " " };
                         let owner = terminal
                             .owner_title
                             .clone()
@@ -207,7 +207,7 @@ impl Tasks {
                         {
                             lines.push(format!("    {output}").dim().into());
                         }
-                        if index == self.selected {
+                        if index == self.selected() {
                             selected_end = lines.len();
                         }
                     }
@@ -217,9 +217,18 @@ impl Tasks {
         if self.len() == 0 {
             lines.push("None".dim().into());
         }
-        let scroll = selected_end
-            .saturating_sub(usize::from(body[0].height))
-            .min(selected_start);
+        let first = self.cursor().first.get().min(self.selected());
+        let mut scroll = rows.get(first).map_or(0, |&(row, _)| row);
+        if selected_end > scroll + usize::from(body[0].height) {
+            scroll = selected_end
+                .saturating_sub(usize::from(body[0].height))
+                .min(selected_start);
+        }
+        self.cursor().first.set(
+            rows.iter()
+                .rposition(|&(row, _)| row <= scroll)
+                .unwrap_or(0),
+        );
         for y in 0..body[0].height {
             let line = scroll + usize::from(y);
             if line < lines.len() {
@@ -299,7 +308,7 @@ impl Tasks {
         };
         match self.section {
             Section::Agents => {
-                let Some(agent) = view.tasks.agents.get(self.selected) else {
+                let Some(agent) = view.tasks.agents.get(self.selected()) else {
                     return vec![];
                 };
                 let detail = view.details.get(&agent.session_id);
@@ -351,7 +360,7 @@ impl Tasks {
                 lines
             }
             Section::Terminals => {
-                let Some(terminal) = view.tasks.terminals.get(self.selected) else {
+                let Some(terminal) = view.tasks.terminals.get(self.selected()) else {
                     return vec![];
                 };
                 let t = &terminal.terminal;

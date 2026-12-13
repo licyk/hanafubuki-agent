@@ -37,7 +37,7 @@ fn a_click_on_the_terminals_opens_the_task_manager_at_its_terminals_section() {
         })
         .expect("the click opened the task manager");
     assert!(
-        matches!(opened, TasksEvent::Open(Section::Terminals)),
+        matches!(opened, TasksEvent::Open(Some(Section::Terminals))),
         "{opened:?}"
     );
 }
@@ -55,7 +55,7 @@ fn a_click_on_the_agents_opens_the_task_manager_at_its_agents_section() {
         })
         .expect("the click opened the task manager");
     assert!(
-        matches!(opened, TasksEvent::Open(Section::Agents)),
+        matches!(opened, TasksEvent::Open(Some(Section::Agents))),
         "{opened:?}"
     );
 }

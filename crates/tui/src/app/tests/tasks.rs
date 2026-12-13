@@ -71,7 +71,6 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.answered("Start the background command", "The terminal is running.");
         harness.type_and_submit("/tasks");
         harness.pump_until_screen_shows("wake: on");
-        harness.key(KeyCode::Right);
         harness.pump_until_screen_shows(command);
         harness.key(KeyCode::Char('x'));
         harness.pump_until_screen_shows("Close terminal #");
@@ -120,6 +119,30 @@ fn task_manager_closes_an_agent_and_its_parent_receives_the_update() {
         assert_eq!(harness.app.bridge.session_id(), Some(root));
         assert!(harness.transcript().contains("Background updates"));
     }
+}
+
+#[test]
+fn reopening_tasks_discards_the_previous_pages_late_response() {
+    use crate::{app::WorkspaceEvent, app_event::AppEvent, tasks::TasksEvent};
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    h.answered("Start", "Ready.");
+    h.type_and_submit("/tasks");
+    h.pump_until_screen_shows("Background tasks");
+    let page = h.app.workspace.tasks.as_ref().unwrap().page;
+    h.key(KeyCode::Esc);
+    h.type_and_submit("/tasks");
+    h.pump_until_screen_shows("wake: on");
+    let event = TasksEvent::Read {
+        page,
+        result: Err("stale snapshot".into()),
+    };
+    assert!(h.app.handle_event(
+        &mut h.tui,
+        AppEvent::Workspace(WorkspaceEvent::Tasks(Box::new(event)))
+    ));
+    let tasks = h.app.workspace.tasks.as_ref().unwrap();
+    assert_ne!(tasks.page, page);
+    assert!(tasks.error.is_none());
 }
 
 #[test]

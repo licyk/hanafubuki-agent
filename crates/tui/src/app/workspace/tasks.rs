@@ -29,28 +29,30 @@ impl App {
                 self.workspace.tasks = Some(Tasks::new(root, section));
                 self.refresh_tasks(root);
             }
-            TasksEvent::Read { root, result } => {
+            TasksEvent::Read { page, result } => {
                 let Some(tasks) = self
                     .workspace
                     .tasks
                     .as_mut()
-                    .filter(|tasks| tasks.root == root)
+                    .filter(|tasks| tasks.page == page)
                 else {
                     return;
                 };
+                let root = tasks.root;
                 tasks.ingest(result);
                 if std::mem::take(&mut tasks.refresh_pending) {
                     self.refresh_tasks(root);
                 }
             }
-            TasksEvent::Done { root, result } => {
+            TasksEvent::Done { page, result } => {
                 self.bridge.send_session_status();
                 if let Some(tasks) = self
                     .workspace
                     .tasks
                     .as_mut()
-                    .filter(|tasks| tasks.root == root)
+                    .filter(|tasks| tasks.page == page)
                 {
+                    let root = tasks.root;
                     tasks.action_error = result.err();
                     self.refresh_tasks(root);
                 }
@@ -73,7 +75,8 @@ impl App {
             return;
         }
         tasks.loading = true;
-        self.bridge.read_tasks(root, self.bridge.workspace_sender());
+        self.bridge
+            .read_tasks(root, tasks.page, self.bridge.workspace_sender());
     }
 
     pub(crate) fn handle_tasks_key<B: Backend<Error = io::Error> + Write>(
@@ -85,8 +88,9 @@ impl App {
             return false;
         };
         let root = tasks.root;
+        let page = tasks.page;
         let action = tasks.key(key);
-        self.apply_tasks_action(tui, root, action);
+        self.apply_tasks_action(tui, root, page, action);
         true
     }
 
@@ -99,8 +103,9 @@ impl App {
             return false;
         };
         let root = tasks.root;
+        let page = tasks.page;
         let action = tasks.mouse(mouse);
-        self.apply_tasks_action(tui, root, action);
+        self.apply_tasks_action(tui, root, page, action);
         true
     }
 
@@ -108,6 +113,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
         root: AgentSessionId,
+        page: uuid::Uuid,
         action: Option<TaskAction>,
     ) {
         match action {
@@ -120,9 +126,10 @@ impl App {
                 self.leave_alt_screen(tui);
                 self.open_child(tui, child);
             }
-            Some(action) => self
-                .bridge
-                .task_action(root, action, self.bridge.workspace_sender()),
+            Some(action) => {
+                self.bridge
+                    .task_action(root, page, action, self.bridge.workspace_sender())
+            }
             None => {}
         }
         self.schedule_frame(Instant::now());
