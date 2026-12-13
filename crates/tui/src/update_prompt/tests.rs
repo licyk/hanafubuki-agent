@@ -105,7 +105,7 @@ fn the_highlighted_option_and_the_hint_stay_on_a_short_screen() {
                 let hint = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
                 assert!(marked, "{highlighted} at {width}x{height}:\n{rendered}");
                 assert!(
-                    hint.contains(HINT),
+                    hint.contains("enter continue") && hint.contains("esc skip"),
                     "{highlighted} at {width}x{height}:\n{rendered}"
                 );
             }
@@ -241,4 +241,32 @@ fn the_loop_redraws_and_clears_the_viewport_when_a_choice_is_made() {
     assert_eq!(written.matches("\x1b[?2026h").count(), 4, "{written:?}");
     assert!(written.contains("Update available"));
     assert_eq!(contents(&tui).trim(), "");
+}
+
+#[test]
+fn clicking_an_update_option_requires_matching_press_and_release() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Up},
+    };
+    let mut screen = screen();
+    let _ = drawn(&screen, 40, 14);
+    let mouse = |kind, area: Rect| MouseEvent {
+        kind,
+        row: area.y,
+        column: area.x,
+        modifiers: KeyModifiers::NONE,
+    };
+    let areas = screen.rows.borrow().clone();
+    let install = areas[0].0;
+    let skip = areas[1].0;
+    assert_eq!(screen.mouse_key(mouse(Down(Left), install)), None);
+    assert_eq!(screen.mouse_key(mouse(Up(Left), skip)), None);
+    assert_eq!(screen.mouse_key(mouse(Down(Left), install)), None);
+    assert_eq!(screen.handle_key(key(KeyCode::Down)), None);
+    assert_eq!(screen.mouse_key(mouse(Up(Left), install)), None);
+    assert_eq!(screen.mouse_key(mouse(Down(Left), skip)), None);
+    let confirm = screen.mouse_key(mouse(Up(Left), skip)).unwrap();
+    assert_eq!(screen.handle_key(key(confirm)), Some(TuiUpdateChoice::Skip));
 }

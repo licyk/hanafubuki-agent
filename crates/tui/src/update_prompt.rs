@@ -112,13 +112,18 @@ fn read_choice<B: Backend<Error = io::Error> + Write>(
     let mut choice = TuiUpdateChoice::Skip;
     while let Ok(event) = events.recv() {
         let event = match event {
-            AppEvent::Mouse(mouse) => match screen.mouse_key(mouse) {
-                Some(code) => AppEvent::Key(
-                    KeyEvent::new(code, KeyModifiers::NONE),
-                    std::time::Instant::now(),
-                ),
-                None => continue,
-            },
+            AppEvent::Mouse(mouse) => {
+                if tui.observe_hover(mouse) {
+                    screen.draw(tui)?;
+                }
+                match screen.mouse_key(mouse) {
+                    Some(code) => AppEvent::Key(
+                        KeyEvent::new(code, KeyModifiers::NONE),
+                        std::time::Instant::now(),
+                    ),
+                    None => continue,
+                }
+            }
             other => other,
         };
         match event {
@@ -140,6 +145,7 @@ fn read_choice<B: Backend<Error = io::Error> + Write>(
 
 struct UpdatePromptScreen {
     prompt: TuiUpdatePrompt,
+    press: crate::interaction::Press<usize>,
     rows: std::cell::RefCell<Vec<(Rect, usize)>>,
     /// The index in [`CHOICES`] of the highlighted row.
     highlighted: usize,
@@ -151,21 +157,25 @@ impl UpdatePromptScreen {
             prompt,
             highlighted: 0,
             rows: Default::default(),
+            press: Default::default(),
         }
     }
 
     fn mouse_key(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyCode> {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        use ratatui::crossterm::event::MouseEventKind;
+        let hits = self.rows.get_mut();
+        let choice = self.press.click(mouse, hits);
         match mouse.kind {
-            MouseEventKind::ScrollUp => Some(KeyCode::Up),
-            MouseEventKind::ScrollDown => Some(KeyCode::Down),
-            MouseEventKind::Down(MouseButton::Left) => {
-                self.highlighted = self
-                    .rows
-                    .borrow()
-                    .iter()
-                    .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))?
-                    .1;
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                crate::interaction::target_at(hits, (mouse.column, mouse.row).into())?;
+                Some(if mouse.kind == MouseEventKind::ScrollUp {
+                    KeyCode::Up
+                } else {
+                    KeyCode::Down
+                })
+            }
+            MouseEventKind::Up(_) => {
+                self.highlighted = choice?;
                 Some(KeyCode::Enter)
             }
             _ => None,
@@ -176,6 +186,7 @@ impl UpdatePromptScreen {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.press.cancel();
         if key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('c') | KeyCode::Char('d'))
         {
@@ -202,6 +213,9 @@ impl UpdatePromptScreen {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             self.render(area, frame.buffer_mut());
+            frame
+                .hover_targets
+                .extend(self.rows.borrow().iter().map(|(rect, _)| *rect));
         })
     }
 
@@ -236,19 +250,29 @@ impl UpdatePromptScreen {
             ],
             highlighted: self.highlighted,
         };
-        let hint = padded(Line::from(vec![
-            key_hint::plain(KeyCode::Enter).into(),
-            " continue · ".dim(),
-            key_hint::plain(KeyCode::Esc).into(),
-            " skip".dim(),
-        ]));
+        let hints = key_hint::fit_hints(
+            "enter continue · esc skip",
+            area.width - 4,
+            area.height.saturating_sub(1),
+        );
+        let hint_height = hints.len() as u16;
+        let hint = Paragraph::new(hints).inset(Insets::vh(0, 2));
         let column: [(bool, &dyn Renderable); 4] = [
             (true, &heading),
             (true, &notes),
             (true, &options),
             (false, &hint),
         ];
-        let desired = column.map(|(flexible, part)| (flexible, part.desired_height(area.width)));
+        let desired = column.map(|(flexible, part)| {
+            (
+                flexible,
+                if flexible {
+                    part.desired_height(area.width)
+                } else {
+                    hint_height
+                },
+            )
+        });
         let content = desired.iter().map(|(_, height)| *height).sum::<u16>();
         let panel = Rect {
             height: content.saturating_add(2).min(area.height),
@@ -376,6 +400,9 @@ impl Renderable for OptionList<'_> {
         let mut y = body.y;
         for (index, lines) in rows.iter().enumerate().skip(first) {
             let height = (lines.len() as u16).min(body.bottom().saturating_sub(y));
+            if height == 0 {
+                break;
+            }
             self.hits
                 .borrow_mut()
                 .push((Rect::new(body.x, y, body.width, height), index));
