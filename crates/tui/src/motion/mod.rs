@@ -10,7 +10,7 @@
 mod slide;
 mod snapshot;
 pub(crate) use slide::Slide;
-pub(crate) use snapshot::PaneSnapshot;
+pub(crate) use snapshot::{PaneSnapshot, Viewport};
 use std::time::{Duration, Instant};
 
 /// How long the pane takes to open or close.

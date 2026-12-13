@@ -15,6 +15,7 @@ pub(in crate::app) struct CenterDock {
     pub(in crate::app) inner_focus: bool,
     motion: PaneMotion,
     pub(in crate::app) area: Rect,
+    content_width: u16,
     pub(in crate::app) divider: Rect,
     pub(in crate::app) toggle: Rect,
     pub(in crate::app) press: crate::interaction::Press<bool>,
@@ -34,6 +35,7 @@ impl CenterDock {
         self.resize
             .bind((target && wide && !sliding).then_some(split));
         let frame = split.slide(fraction);
+        self.content_width = split.left.width;
         self.area = frame.left;
         self.divider = frame.divider;
         (frame.right, sliding)
@@ -59,7 +61,9 @@ impl CenterFrame<'_> {
         dock.toggle = if let Some(center) = self.center.filter(|_| !area.is_empty()) {
             let handle = dock.resize.visible();
             center.resizable_dock = handle;
-            center.render(area, buf, super::now_millis());
+            crate::motion::Viewport::new(area, dock.content_width).paint(buf, |area, buf| {
+                center.render(area, buf, super::now_millis())
+            });
             let exclusive = dock.focused && !center.browsing();
             if exclusive {
                 frame.hover_targets.clear();

@@ -37,6 +37,7 @@ use ratatui::widgets::Widget;
 use super::{is_transcript_key, App, LIVE_TICK, VIEW_TICK};
 use crate::chatwidget::ChatWidget;
 use crate::history_cell::HistoryCell;
+use crate::motion::Viewport;
 use crate::render::renderable::Renderable;
 use crate::text_selection::is_copy_key;
 use crate::transcript_view::TranscriptView;
@@ -142,7 +143,20 @@ impl App {
             }
         }
         let layout = self.workspace.pane_layout(conversation, leader, fraction);
-        let width = layout.focused.width;
+        let (main_width, side_width) = if sliding || center_sliding {
+            self.workspace
+                .reading_widths(if center_sliding { screen } else { conversation }, sliding)
+        } else {
+            (0, 0)
+        };
+        let second_focused = self.workspace.second_focused();
+        let (focused, other) = if second_focused {
+            (side_width, main_width)
+        } else {
+            (main_width, side_width)
+        };
+        let active = Viewport::new(layout.focused, focused);
+        let width = active.content.width;
         // Browsing's hints take the view's footer row when it has none.
         let browsing = self.backtrack.is_browsing().then(|| {
             TranscriptView::browsing_footer(
@@ -156,62 +170,53 @@ impl App {
         let right_handle = can_resize && !sliding && self.workspace.side_pane_open();
         self.prepare_sidebar_frame();
         let watch_only = self.active_sidebar_agent().is_some();
-        let second_focused = self.workspace.second_focused();
         let cells = &self.transcript_cells;
         let view = &mut self.transcript_view;
-        let (scanning, measured_footer) = prepare_pane(
-            view,
-            cells,
-            layout.focused,
-            browsing.as_ref().map_or(0, Vec::len),
-        );
-        self.chat_widget.set_navigation_footer(
-            view.footer(
-                width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
-                navigation_height(layout.focused),
-            )
-            .map(|footer| footer.lines)
-            .or_else(|| browsing.clone()),
-        );
         let chat_widget = &mut self.chat_widget;
+        let (scanning, measured_footer) =
+            prepare_pane(view, cells, active.content, chat_widget, browsing.as_ref());
         let (sidebar, parked, closing_pane, center) = self.workspace.sidebar_frame_parts();
-        let mut passive = layout.passive.zip(parked);
+        let mut passive = layout.passive.map(|r| Viewport::new(r, other)).zip(parked);
         let passive_animating = passive.as_mut().is_some_and(|(area, parked)| {
             let view = &mut parked.transcript_view;
             view.sync_history_tail(&parked.transcript_cells);
-            view.prepare_width(area.width);
+            view.prepare_width(area.content.width);
             view.advance_search(&parked.transcript_cells)
                 || (view.is_following() && parked.chat_widget.has_live_entries())
         });
         let mut footer_rows = 0;
         tui.draw(u16::MAX, |frame| {
             let buf = &mut *frame.buffer;
-            let painted = paint_pane(
-                buf,
-                layout.focused,
-                PanePaint {
-                    chat_widget,
-                    cells,
-                    view,
-                    notice,
-                    browsing,
-                    watch_only: watch_only && second_focused,
-                    bounded: layout.strip.is_some(),
-                },
-            );
+            let painted = active.paint(buf, |area, buf| {
+                paint_pane(
+                    buf,
+                    area,
+                    PanePaint {
+                        chat_widget,
+                        cells,
+                        view,
+                        notice,
+                        browsing,
+                        watch_only: watch_only && second_focused,
+                        bounded: layout.strip.is_some(),
+                    },
+                )
+            });
             footer_rows = painted.footer_rows;
             sidebar.reader_controls = painted.reader_controls;
             if !chat_widget.modal_open() {
                 chat_widget.popup_hover(&mut frame.hover_targets);
             }
-            if let Some((area, parked)) = passive {
-                let transcript =
+            if let Some((viewport, parked)) = passive {
+                viewport.paint(buf, |area, buf| {
+                    let transcript =
+                        parked
+                            .chat_widget
+                            .paint_parked(area, buf, watch_only && !second_focused);
                     parked
-                        .chat_widget
-                        .paint_parked(area, buf, watch_only && !second_focused);
-                parked
-                    .transcript_view
-                    .render(transcript, buf, &parked.transcript_cells);
+                        .transcript_view
+                        .render(transcript, buf, &parked.transcript_cells);
+                });
             }
             if let Some(area) = layout.closing {
                 if let Some(snapshot) = closing_pane {
@@ -219,9 +224,6 @@ impl App {
                 }
             }
             super::workspace::paint_chrome(buf, &layout, right_drag);
-            if right_handle {
-                frame.hover_targets.extend(layout.divider);
-            }
             if chat_widget.no_modal_or_popup_active()
                 && !dragging
                 && layout.hud.is_none()
@@ -229,19 +231,32 @@ impl App {
             {
                 view.collect_hover_targets(&mut frame.hover_targets, true);
             }
-            let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
+            active.clip_hits(&mut frame.hover_targets);
+            if right_handle {
+                frame.hover_targets.extend(layout.divider);
+            }
+            let sidebar_image = sidebar.paint(&layout, side_width, buf, &mut frame.hover_targets);
             frame.suppress_link_hover = sidebar.confirming();
             center.paint(frame, painted.center_toggle, center_sliding, can_resize);
             if chat_widget.modal_open() {
                 frame.suppress_link_hover = true;
                 frame.hover_targets.clear();
                 chat_widget.popup_hover(&mut frame.hover_targets);
+                active.clip_hits(&mut frame.hover_targets);
             }
-            frame.sidebar_image = chat_widget.take_attachment_placement().or(sidebar_image);
+            frame.sidebar_image = chat_widget
+                .take_attachment_placement()
+                .filter(|_| active.visible == active.content)
+                .or(sidebar_image);
             let cursor = if sidebar.owns_input() {
-                sidebar.document_cursor().map(|pos| (pos.x, pos.y))
+                sidebar
+                    .document_cursor()
+                    .filter(|pos| layout.panel.is_some_and(|area| area.contains(*pos)))
+                    .map(|pos| (pos.x, pos.y))
             } else {
-                painted.cursor
+                painted
+                    .cursor
+                    .filter(|p| layout.focused.contains((*p).into()))
             };
             if let Some((x, y)) = cursor.filter(|_| layout.hud.is_none() && !center_focused) {
                 frame.set_cursor_position((x, y));
@@ -315,18 +330,22 @@ fn prepare_pane(
     view: &mut TranscriptView,
     cells: &[Arc<dyn HistoryCell>],
     area: Rect,
-    browsing_rows: usize,
+    chat: &mut ChatWidget,
+    browsing: Option<&Vec<Line<'static>>>,
 ) -> (bool, usize) {
     let width = area.width;
     view.sync_history_tail(cells);
     view.prepare_width(width);
     let scanning = view.advance_search(cells);
-    let measured = view
+    let footer = view
         .footer(
             width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
             navigation_height(area),
         )
-        .map_or(browsing_rows, |footer| footer.lines.len());
+        .map(|footer| footer.lines)
+        .or_else(|| browsing.cloned());
+    let measured = footer.as_ref().map_or(0, Vec::len);
+    chat.set_navigation_footer(footer);
     (scanning, measured)
 }
 

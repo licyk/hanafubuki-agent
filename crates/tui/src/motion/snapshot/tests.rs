@@ -63,3 +63,20 @@ fn a_slide_never_leaves_half_a_wide_character_in_the_next_pane() {
     assert_eq!(buf[(3, 0)].symbol(), " ");
     assert_eq!(buf[(4, 0)].symbol(), "n");
 }
+
+#[test]
+fn sliding_content_uses_stable_columns_while_only_visible_cells_and_hits_cross_the_edge() {
+    let mut buf = drawn("xyz neighbor");
+    let viewport = Viewport::new(Rect::new(1, 0, 2, 1), 17);
+    let mut hits = viewport.paint(&mut buf, |area, pane| {
+        assert_eq!(area.width, 17);
+        Line::from("a中文").render(area, pane);
+        vec![Rect::new(1, 0, 3, 1), Rect::new(4, 0, 2, 1)]
+    });
+    viewport.clip_hits(&mut hits);
+    assert_eq!(hits, vec![viewport.visible]);
+    assert_eq!(buf[(0, 0)].symbol(), "x");
+    assert_eq!(buf[(1, 0)].symbol(), "a");
+    assert_eq!(buf[(2, 0)].symbol(), " ");
+    assert_eq!(buf[(4, 0)].symbol(), "n");
+}

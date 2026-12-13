@@ -221,16 +221,44 @@ impl Sidebar {
     pub(in crate::app) fn paint(
         &mut self,
         layout: &PaneLayout,
+        content_width: u16,
         buf: &mut Buffer,
         hover_targets: &mut Vec<Rect>,
     ) -> Option<crate::sidebar_files::ImagePlacement> {
         self.paint_restore(layout.restore, buf);
         let strip = layout.strip?;
-        let pane = Rect {
-            x: strip.x,
-            width: strip.width,
-            ..layout.screen
+        let visible = if layout.panel.is_some() || self.confirming() {
+            Rect {
+                x: strip.x,
+                width: strip.width,
+                ..layout.screen
+            }
+        } else {
+            strip
         };
+        let viewport = crate::motion::Viewport::new(visible, content_width);
+        let image = viewport.paint(buf, |pane, buf| {
+            let strip = Rect {
+                width: pane.width,
+                ..strip
+            };
+            let body = layout.panel.map(|body| Rect {
+                width: pane.width,
+                ..body
+            });
+            self.paint_tabs(strip, body, pane, buf, hover_targets)
+        });
+        image.filter(|_| viewport.content == visible)
+    }
+
+    fn paint_tabs(
+        &mut self,
+        strip: Rect,
+        body: Option<Rect>,
+        pane: Rect,
+        buf: &mut Buffer,
+        hover_targets: &mut Vec<Rect>,
+    ) -> Option<crate::sidebar_files::ImagePlacement> {
         if let Some(close) = self.close.as_mut() {
             Clear.render(pane, buf);
             close.buttons = close.paint(pane, buf);
@@ -239,7 +267,7 @@ impl Sidebar {
             return None;
         }
         hover_targets.extend(self.reader_controls.iter().map(|(r, _)| *r));
-        let image = match (&self.page, layout.panel) {
+        let image = match (&self.page, body) {
             (Some(Page::Document(path)), Some(body)) => {
                 self.files
                     .paint(path, body, buf, self.focused, true, hover_targets)

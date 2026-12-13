@@ -111,6 +111,20 @@ impl Workspace {
             .split(screen, Edge::Right, screen.width / 3, MIN_SIDE, MIN_MAIN, 1)
     }
 
+    /// Both sides of a moving edge use the width they have when fully
+    /// exposed. A second simultaneous slide is relative to the full screen.
+    pub(in crate::app) fn reading_widths(&self, screen: Rect, sliding: bool) -> (u16, u16) {
+        let Some((main, side, _)) = self.split_panes_at(screen, 1.0) else {
+            return (screen.width, screen.width);
+        };
+        let main = if sliding || !self.side_pane_open() {
+            screen.width
+        } else {
+            main.width
+        };
+        (main, side.width)
+    }
+
     /// The panes on `screen`; with no second conversation, the focused
     /// one fills it. `leader`: the leader waits for its second key, and a
     /// box lists the panes' keys.
