@@ -118,11 +118,11 @@ path = "crates/tui/src/agent_bridge/approvals/tests.rs"
 reason = "Tests the adapter above: the person's choice is what the peer is answered, and what cannot be shown is refused."
 
 [[original]]
-path = "crates/tui/src/app/workspace/panes/snapshot.rs"
+path = "crates/tui/src/motion/snapshot.rs"
 reason = "A closed pane's last picture, copied from ratatui's buffer and drawn narrowed as the pane slides out; Codex tears a closing pane down without a slide."
 
 [[original]]
-path = "crates/tui/src/app/workspace/panes/snapshot/tests.rs"
+path = "crates/tui/src/motion/snapshot/tests.rs"
 reason = "Tests the snapshot above."
 
 [[original]]

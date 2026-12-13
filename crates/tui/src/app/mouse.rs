@@ -125,6 +125,15 @@ impl App {
             self.chat_widget.handle_picker_mouse(mouse);
             return;
         }
+        if self.overlay.is_none()
+            && self.workspace.can_resize()
+            && self.chat_widget.no_modal_or_popup_active()
+            && (self.workspace.side_divider.mouse(mouse)
+                || self.workspace.center_dock.resize.mouse(mouse))
+        {
+            self.schedule_frame(std::time::Instant::now());
+            return;
+        }
         if self.handle_agents_mouse(tui, mouse) {
             return;
         }

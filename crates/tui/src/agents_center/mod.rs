@@ -195,6 +195,10 @@ impl AgentsCenter {
         self.grouping = grouping;
     }
 
+    pub(crate) fn browsing(&self) -> bool {
+        self.mode == Mode::Browse
+    }
+
     pub(crate) fn help_open(&self) -> bool {
         self.mode == Mode::Help
     }

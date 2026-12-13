@@ -53,3 +53,13 @@ fn the_pane_is_drawn_where_it_now_is() {
     assert_eq!(target[(6, 0)].symbol(), "s");
     assert_eq!(target[(0, 0)].symbol(), " ");
 }
+
+#[test]
+fn a_slide_never_leaves_half_a_wide_character_in_the_next_pane() {
+    let snapshot = PaneSnapshot::take(Rect::new(0, 0, 12, 1), &drawn("a中文"));
+    let mut buf = drawn("    neighbor");
+    snapshot.paint(Rect::new(2, 0, 2, 1), &mut buf);
+    assert_eq!(buf[(2, 0)].symbol(), "a");
+    assert_eq!(buf[(3, 0)].symbol(), " ");
+    assert_eq!(buf[(4, 0)].symbol(), "n");
+}

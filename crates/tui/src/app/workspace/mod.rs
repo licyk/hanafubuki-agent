@@ -15,7 +15,6 @@ pub(in crate::app) use agents::now_millis;
 mod center_dock;
 mod child;
 mod keys;
-mod pane_motion;
 mod panes;
 mod routing;
 mod settings;
@@ -23,8 +22,8 @@ mod side_tabs;
 mod sidebar;
 mod tasks;
 
-pub(in crate::app) use pane_motion::SLIDE_FRAME;
-pub(in crate::app) use panes::PaneSnapshot;
+pub(in crate::app) use crate::motion::PaneSnapshot;
+use crate::split_pane::{Divider, Resize};
 
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -191,16 +190,13 @@ pub(super) struct Workspace {
     closing_tabs: std::collections::BTreeSet<AgentSessionId>,
     child: Option<Child>,
     next_id: u64,
-    /// The terminal width and sidebar columns last chosen by moving the divider.
-    side_width: Option<(u16, u16)>,
+    pub(super) side_divider: Divider,
     /// The side pane's share of its width as it slides open or shut.
-    pub(super) motion: pane_motion::PaneMotion,
+    pub(super) motion: crate::motion::PaneMotion,
     /// The picture a closing pane last showed, drawn while it slides out.
-    pub(super) closing_pane: Option<panes::PaneSnapshot>,
+    pub(super) closing_pane: Option<PaneSnapshot>,
     /// The focused pane fills the screen.
     zoomed: bool,
-    /// The divider is being dragged.
-    dragging: bool,
     /// The panes as last drawn, for the pointer.
     pub(super) layout: Option<PaneLayout>,
     /// The parked conversation whose event is being handled.
@@ -293,8 +289,16 @@ impl Workspace {
         self.child.as_ref().map(|child| &child.parked)
     }
 
+    pub(super) fn can_resize(&self) -> bool {
+        !self.sidebar.confirming()
+            && self
+                .agents
+                .as_ref()
+                .is_none_or(|center| !self.center_dock.focused || center.browsing())
+    }
+
     pub(super) fn is_dragging(&self) -> bool {
-        self.dragging
+        self.side_divider.dragging() || self.center_dock.resize.dragging()
     }
 
     #[cfg(test)]
@@ -579,7 +583,7 @@ impl App {
         self.workspace.second = None;
         self.leave_panel(tui);
         self.workspace.zoomed = false;
-        self.workspace.dragging = false;
+        self.workspace.side_divider.bind(None);
         self.workspace.layout = None;
         self.schedule_frame(Instant::now());
     }
@@ -678,12 +682,14 @@ impl App {
                 self.set_focus(tui, Focus::Main)
             }
             PaneAction::ToggleFocus => self.set_focus(tui, Focus::Second),
-            PaneAction::DividerLeft => self.workspace.move_divider(4),
-            PaneAction::DividerRight => self.workspace.move_divider(-4),
-            PaneAction::EqualWidths => {
-                if let Ok(size) = tui.terminal.size() {
-                    self.workspace
-                        .set_side_width(size.width, i32::from(size.width.saturating_sub(1) / 2));
+            PaneAction::DividerLeft | PaneAction::DividerRight | PaneAction::EqualWidths => {
+                let change = match action {
+                    PaneAction::DividerLeft => Resize::Left,
+                    PaneAction::DividerRight => Resize::Right,
+                    _ => Resize::Equal,
+                };
+                if !self.workspace.side_divider.adjust(change) {
+                    self.workspace.center_dock.resize.adjust(change);
                 }
             }
             PaneAction::ToggleZoom => self.workspace.zoomed = !self.workspace.zoomed,

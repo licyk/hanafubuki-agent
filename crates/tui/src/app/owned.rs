@@ -117,20 +117,20 @@ impl App {
         let leader = self.chords.leader_pending();
         // The side pane slides to where it should be, a frame at a time.
         let screen = Rect::new(0, 0, size.width, size.height);
-        let (conversation, center_sliding) =
-            self.workspace.center_dock.layout(screen, Instant::now());
+        let now = Instant::now();
+        let (conversation, center_sliding) = self.workspace.center_dock.layout(screen, now);
         let dock = &self.workspace.center_dock;
         let center_area = dock.area;
         let center_divider = dock.divider;
         let center_focused = dock.focused;
+        let center_drag = dock.resize.dragging();
+        let center_handle = dock.resize.visible();
         if !dock.open && !center_sliding && self.workspace.agents_mut().is_some() {
             self.workspace.finish_center_slide();
         }
-        let (fraction, sliding) = self
-            .workspace
-            .advance_pane_motion(conversation.width, Instant::now());
+        let (fraction, sliding) = self.workspace.advance_pane_motion(conversation.width, now);
         if sliding || center_sliding {
-            self.schedule_frame(Instant::now() + crate::app::workspace::SLIDE_FRAME);
+            self.schedule_frame(now + crate::motion::SLIDE_FRAME);
         }
         if self.workspace.side_pane_open() || !sliding {
             self.workspace.closing_pane = None;
@@ -148,6 +148,9 @@ impl App {
             .is_browsing()
             .then(|| super::backtrack::browsing_footer(width));
         let dragging = self.workspace.is_dragging();
+        let right_drag = self.workspace.side_divider.dragging();
+        let can_resize = self.workspace.can_resize() && self.chat_widget.no_modal_or_popup_active();
+        let right_handle = can_resize && !sliding && self.workspace.side_pane_open();
         self.prepare_sidebar_frame();
         let watch_only = self.active_sidebar_agent().is_some();
         let second_focused = self.workspace.second_focused();
@@ -201,7 +204,10 @@ impl App {
                     snapshot.paint(area, buf);
                 }
             }
-            super::workspace::paint_chrome(buf, &layout, dragging);
+            super::workspace::paint_chrome(buf, &layout, right_drag);
+            if right_handle {
+                frame.hover_targets.extend(layout.divider);
+            }
             if chat_widget.no_modal_or_popup_active()
                 && !dragging
                 && layout.hud.is_none()
@@ -212,10 +218,9 @@ impl App {
             let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
             if let Some(center) = center.filter(|_| !center_area.is_empty()) {
                 center.render(center_area, buf, super::workspace::now_millis());
-                for y in center_divider.y..center_divider.bottom() {
-                    if center_divider.width > 0 {
-                        buf[(center_divider.x, y)].set_symbol("│");
-                    }
+                crate::split_pane::paint_divider(center_divider, buf, center_drag);
+                if can_resize && center_handle {
+                    frame.hover_targets.push(center_divider);
                 }
                 center_toggle =
                     Rect::new(center_area.x, center_area.y, center_area.width.min(2), 1);

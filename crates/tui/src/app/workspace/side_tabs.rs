@@ -88,7 +88,7 @@ impl App {
             if second.kind.is_chat() {
                 self.workspace.hidden.push(second);
             }
-            self.workspace.dragging = false;
+            self.workspace.side_divider.bind(None);
             self.workspace.layout = None;
         }
     }

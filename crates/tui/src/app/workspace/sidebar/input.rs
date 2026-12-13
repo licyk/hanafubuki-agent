@@ -384,6 +384,7 @@ impl App {
     ) -> bool {
         let pos = Position::new(mouse.column, mouse.row);
         let click = mouse.kind == MouseEventKind::Down(MouseButton::Left);
+        let dragging = self.workspace.is_dragging();
         let wheel = match mouse.kind {
             MouseEventKind::ScrollUp => -3,
             MouseEventKind::ScrollDown => 3,
@@ -409,7 +410,7 @@ impl App {
                 .as_ref()
                 .and_then(|l| l.panel)
                 .is_some_and(|area| area.contains(pos)))
-            && !self.workspace.dragging;
+            && !dragging;
         match mouse.kind {
             MouseEventKind::Down(button) => {
                 sidebar.press = hit
@@ -452,7 +453,7 @@ impl App {
             .as_ref()
             .and_then(|l| l.panel)
             .is_some_and(|area| area.contains(pos))
-            && !self.workspace.dragging
+            && !dragging
         {
             if click {
                 sidebar.focused = true

@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::workspace::pane_motion::SLIDE_DURATION;
+use crate::motion::SLIDE_DURATION;
 
 #[test]
 fn center_uses_remaining_space_and_reverses_from_the_last_frame() {

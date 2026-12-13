@@ -139,6 +139,10 @@ impl Sidebar {
         self.page.is_some()
     }
 
+    pub(in crate::app) fn confirming(&self) -> bool {
+        self.close.is_some()
+    }
+
     pub(in crate::app) fn owns_input(&self) -> bool {
         self.close.is_some() || (self.showing_panel() && self.focused)
     }

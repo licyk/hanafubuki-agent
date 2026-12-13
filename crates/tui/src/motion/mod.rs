@@ -7,18 +7,20 @@
 //!
 //! A reversal starts from the last painted width.
 
+mod snapshot;
+pub(crate) use snapshot::PaneSnapshot;
 use std::time::{Duration, Instant};
 
 /// How long the pane takes to open or close.
-pub(in crate::app) const SLIDE_DURATION: Duration = Duration::from_millis(180);
+pub(crate) const SLIDE_DURATION: Duration = Duration::from_millis(180);
 
 /// How often the pane is repainted while it slides.
-pub(in crate::app) const SLIDE_FRAME: Duration = Duration::from_millis(16);
+pub(crate) const SLIDE_FRAME: Duration = Duration::from_millis(16);
 
 /// The share of the side pane painted now, between 0 (closed) and 1 (its
 /// full width).
 #[derive(Clone, Debug, Default)]
-pub(in crate::app) struct PaneMotion {
+pub(crate) struct PaneMotion {
     fraction: f64,
     target: f64,
     slide: Option<(Instant, f64)>,
@@ -28,12 +30,7 @@ impl PaneMotion {
     /// The share for this frame, `open` being whether the pane should show.
     /// Returns it with whether a frame is still needed: the share keeps
     /// moving until it reaches the target, and then stays.
-    pub(in crate::app) fn advance(
-        &mut self,
-        open: bool,
-        now: Instant,
-        animate: bool,
-    ) -> (f64, bool) {
+    pub(crate) fn advance(&mut self, open: bool, now: Instant, animate: bool) -> (f64, bool) {
         let target = f64::from(u8::from(open));
         if !animate {
             self.fraction = target;

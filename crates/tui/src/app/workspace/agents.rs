@@ -84,6 +84,14 @@ impl App {
             self.schedule_frame(Instant::now());
             return true;
         }
+        if center.browsing() {
+            if let Some(change) = crate::split_pane::Resize::of(&key) {
+                if self.workspace.center_dock.resize.adjust(change) {
+                    self.schedule_frame(Instant::now());
+                    return true;
+                }
+            }
+        }
         let action = center.handle_key(key);
         if let Some(action) = action {
             self.run_center_action(tui, action);
@@ -119,19 +127,6 @@ impl App {
                 } else {
                     self.open_agents_center(tui)
                 }
-                return true;
-            }
-            if down && dock.open && dock.divider.contains(pos) {
-                dock.dragging = true;
-                return true;
-            }
-            if dock.dragging {
-                match mouse.kind {
-                    MouseEventKind::Drag(MouseButton::Left) => dock.preferred = Some(mouse.column),
-                    MouseEventKind::Up(MouseButton::Left) => dock.dragging = false,
-                    _ => {}
-                }
-                self.schedule_frame(Instant::now());
                 return true;
             }
             if !dock.open || !dock.area.contains(pos) {
@@ -350,7 +345,7 @@ impl App {
     fn close_agents_center<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         self.workspace.center_dock.open = false;
         self.workspace.center_dock.focused = false;
-        self.workspace.center_dock.dragging = false;
+        self.workspace.center_dock.resize.bind(None);
         if !self.mode.is_owned() {
             self.workspace.agents = None;
             self.workspace.agents_reads = None;
