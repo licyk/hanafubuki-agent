@@ -36,6 +36,15 @@ impl Choice {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.name.as_str()).chain(self.aliases.iter().map(String::as_str))
     }
+
+    /// A plugin without an available short alias still needs a visible row.
+    pub(crate) fn completion_names(&self, qualified: bool) -> impl Iterator<Item = &str> {
+        let short_only = !qualified
+            && self.name.contains(':')
+            && self.aliases.iter().any(|alias| !alias.contains(':'));
+        self.names()
+            .filter(move |name| !short_only || !name.contains(':'))
+    }
 }
 impl fmt::Debug for Choice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

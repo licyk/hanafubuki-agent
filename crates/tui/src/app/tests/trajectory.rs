@@ -32,7 +32,7 @@ fn trajectory_opens_in_both_modes_without_creating_a_session_or_replaying_a_turn
                 h.type_and_submit("request to inspect");
                 h.pump_until_screen_shows("answer shown");
                 h.pump_until_turn_ends();
-                h.type_and_submit("/trajectory");
+                h.type_and_submit("/trajectory:open");
                 let screen = h.pump_until_screen_shows("Step 1");
                 assert!(
                     screen.contains("Trajectory") && screen.contains("request to inspect"),

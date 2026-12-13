@@ -1265,4 +1265,4 @@ Vim 有 `vim_normal`、`vim_operator`、`vim_text_object` 和 `vim_search` 四�
 
 `/statusline` 在内置项旁列出扩展发布的模型或目录字段。包暂时不可用时，已经保存的完整 ID 会保留。`/keymap` 可以为命令绑定按键或组合键；对应配置路径为 `tui.keymap.composer."owner:command"`。在 `tui.hiddenComponents` 中填入完整 ID 可以隐藏组件，默认列表为空。这些偏好来自当前服务器。
 
-设置 `tui.commandAliases = ["guide=field-guide@local:guide"]` 后即可输入 `/guide`。补全会列出这个短名，停用、重新启用包时短名也随之消失和恢复。已有命令名优先，冲突原因见 `/warnings`。
+设置 `tui.commandAliases = ["guide=field-guide@local:guide"]` 后即可输入 `/guide`。补全列表中每条命令只占一行。插件命令有短别名时默认显示短名，输入命名空间和冒号（如 `/field-guide@local:`）后显示完整名称，两种写法都能执行同一条命令。多个别名匹配时，优先显示完全匹配的别名，其次按配置顺序显示首个匹配项。没有可用短别名的命令仍显示完整名称。停用、重新启用包时别名也随之消失和恢复。已有命令名优先，冲突原因见 `/warnings`。

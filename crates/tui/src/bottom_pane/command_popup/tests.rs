@@ -1,6 +1,12 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
 use super::*;
+use crate::commands::{directory, parse_input, ParsedInput};
+use hanafubuki_agent_app_server_protocol::extensions::{
+    ActionCatalog, ActionDescriptor, ActionId, ActionPlacement,
+};
+use hanafubuki_agent_ui_host::UiHost;
+use std::time::{Duration, Instant};
 
 fn filtered(text: &str) -> Vec<String> {
     filtered_without(text, Vec::new())
@@ -65,6 +71,75 @@ fn prefix_filter_limits_matches_for_ac() {
 fn quit_hidden_in_empty_filter_but_shown_for_prefix() {
     assert!(!filtered("/").contains(&"quit".into()));
     assert!(filtered("/qu").contains(&"quit".into()));
+}
+
+#[tokio::test]
+async fn trajectory_completes_once_and_uses_the_spelling_the_user_requested() {
+    let host = Arc::new(
+        UiHost::start(
+            directory::builtin_plugin(),
+            vec![crate::plugins::trajectory::plugin()],
+            false,
+        )
+        .await
+        .unwrap(),
+    );
+    let _installed = directory::install(host.clone());
+    let names = filtered("/");
+    assert!(names.contains(&"trajectory".into()));
+    assert!(!names.contains(&"trajectory:open".into()));
+    for filter in ["/tra", "/TRAJ", "/trajectory"] {
+        assert_eq!(filtered(filter), ["trajectory"]);
+    }
+    for filter in ["/trajectory:", "/trajectory:o", "/trajectory:open"] {
+        assert_eq!(filtered(filter), ["trajectory:open"]);
+    }
+    assert!(filtered_without("/tra", vec!["trajectory:open"]).is_empty());
+    host.shutdown(Instant::now() + Duration::from_secs(5))
+        .await
+        .unwrap();
+}
+
+#[test]
+fn server_aliases_complete_once_per_action_and_respect_reserved_names() {
+    let action = |local_id: &str| ActionDescriptor {
+        id: ActionId {
+            owner: "guide@local".into(),
+            local_id: local_id.into(),
+        },
+        title: local_id.into(),
+        input: Default::default(),
+        placements: vec![ActionPlacement::Slash],
+        status_pages: vec![],
+        status_field: None,
+    };
+    directory::replace_peer(ActionCatalog {
+        revision: 1,
+        actions: vec![action("show"), action("edit")],
+    });
+    directory::set_preferences(
+        &[],
+        &[
+            "guidebook=guide@local:show".into(),
+            "guide=guide@local:show".into(),
+            "pwd=guide@local:edit".into(),
+        ],
+    );
+    let names = filtered("/");
+    assert!(names.contains(&"guidebook".into()));
+    assert!(!names.contains(&"guide@local:show".into()));
+    assert!(names.contains(&"guide@local:edit".into()));
+    assert_eq!(filtered("/guid"), ["guidebook", "guide@local:edit"]);
+    assert_eq!(filtered("/guide"), ["guide", "guide@local:edit"]);
+    assert_eq!(filtered("/guide@local:s"), ["guide@local:show"]);
+    assert_eq!(filtered("/pwd"), ["pwd"]);
+    assert!(directory::conflicts().iter().any(|s| s.contains("/pwd")));
+    for name in ["/guide", "/guidebook", "/guide@local:show"] {
+        assert!(matches!(parse_input(name), ParsedInput::Command(command, _)
+            if command.name == "guide@local:show" && command.is_current()));
+    }
+    directory::set_preferences(&[], &[]);
+    directory::reset_peer(true);
 }
 
 #[test]

@@ -218,12 +218,13 @@ pub(crate) fn find(name: &str) -> Option<&'static CommandSpec> {
 /// it keeps the popup open.
 pub(crate) fn has_prefix(name: &str, disabled: &[&str]) -> bool {
     let name = name.to_lowercase();
+    let qualified = name.contains(':');
     choices()
         .iter()
         .filter(|command| !disabled.contains(&command.name.as_str()))
         .any(|command| {
-            command.names().any(|known| {
-                let mut characters = known.chars();
+            command.completion_names(qualified).any(|known| {
+                let mut characters = known.chars().flat_map(char::to_lowercase);
                 name.chars().all(|wanted| characters.any(|c| c == wanted))
             })
         })

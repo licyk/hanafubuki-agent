@@ -17,8 +17,7 @@ use crate::render::Insets;
 use crate::render::RectExt;
 use std::sync::Arc;
 
-/// A row of the popup: a command under one of its names. The unfiltered
-/// list shows each command once, by its name; its aliases show once typed.
+/// One row per command. The displayed spelling is also the one inserted.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CommandMatch {
     pub(crate) command: Arc<Choice>,
@@ -122,51 +121,39 @@ impl CommandPopup {
                 })
                 .collect();
         }
-        let commands = &self.entries;
-        let enabled = commands
-            .iter()
-            .filter(|command| !self.disabled.contains(&command.name));
         let filter = self.command_filter.trim();
-        if filter.is_empty() {
-            return enabled
-                .map(|command| {
-                    let name = command.name.clone();
-                    (
-                        CommandMatch {
-                            command: command.clone(),
-                            name: name.to_string(),
-                        },
-                        None,
-                    )
-                })
-                .collect();
-        }
-
-        let filter_lower = filter.to_lowercase();
         let filter_chars = filter.chars().count();
+        let filter = filter.to_lowercase();
+        let qualified = filter.contains(':');
         let mut exact = Vec::new();
         let mut prefix = Vec::new();
-        for command in enabled {
-            for name in command.names() {
-                let display_lower = name.to_lowercase();
-                let indices = Some((0..filter_chars).collect());
-                if display_lower == filter_lower {
-                    exact.push((
-                        CommandMatch {
-                            command: command.clone(),
-                            name: name.to_string(),
-                        },
-                        indices,
-                    ));
-                } else if display_lower.starts_with(&filter_lower) {
-                    prefix.push((
-                        CommandMatch {
-                            command: command.clone(),
-                            name: name.to_string(),
-                        },
-                        indices,
-                    ));
-                }
+        for command in self
+            .entries
+            .iter()
+            .filter(|c| !self.disabled.contains(&c.name))
+        {
+            let mut names = command.completion_names(qualified);
+            let matched = if filter.is_empty() {
+                names.next().map(|name| (name, false))
+            } else {
+                names
+                    .filter_map(|name| {
+                        let lower = name.to_lowercase();
+                        lower
+                            .starts_with(&filter)
+                            .then_some((name, lower == filter))
+                    })
+                    .min_by_key(|(_, exact)| !exact)
+            };
+            if let Some((name, is_exact)) = matched {
+                let rows = if is_exact { &mut exact } else { &mut prefix };
+                rows.push((
+                    CommandMatch {
+                        command: command.clone(),
+                        name: name.to_owned(),
+                    },
+                    (!filter.is_empty()).then(|| (0..filter_chars).collect()),
+                ));
             }
         }
         exact.extend(prefix);
