@@ -2615,3 +2615,7 @@ reason = "Draws cached terminal cells and maps hit rectangles as task and trajec
 [[original]]
 path = "crates/tui/src/tasks/transition.rs"
 reason = "Task page lifetime and frames for the list, assignment and terminal output."
+
+[[original]]
+path = "crates/tui/src/plugins/trajectory/pane.rs"
+reason = "Composes the trajectory timeline and persistent context summaries with an animated inspector."

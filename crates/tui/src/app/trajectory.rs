@@ -119,7 +119,8 @@ impl App {
         }
         if self.chat_widget.has_blocking_request() {
             if active {
-                if let Some(Overlay::Trajectory(view)) = self.overlay.take() {
+                if let Some(Overlay::Trajectory(mut view)) = self.overlay.take() {
+                    view.suspend();
                     self.paused_trajectory = Some(view);
                 }
                 self.leave_alt_screen(tui);

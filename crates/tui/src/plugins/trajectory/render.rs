@@ -5,11 +5,12 @@ use ratatui::{
     buffer::Buffer,
     style::Stylize,
     text::{Line, Span},
-    widgets::{Clear, Paragraph, Widget},
+    widgets::{Clear, Widget},
 };
 
 impl View {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
+        self.placement = None;
         Clear.render(area, buf);
         if self.refresh && self.loading.is_none() && self.search.is_none() && self.editing.is_none()
         {
@@ -76,55 +77,7 @@ impl View {
             return;
         }
         self.draw_chart(&mut body, buf);
-        let mut list = body;
-        let mut detail = Rect::default();
-        let inspecting = self.detail.is_some();
-        let split = body.width >= 92;
-        if inspecting || (self.tab != Tab::Trajectory && split) {
-            if !split {
-                list = Rect::default();
-                detail = body;
-            } else {
-                list.width = body.width / 5 * 2;
-                detail = Rect::new(
-                    list.right() + 2,
-                    body.y,
-                    body.width - list.width - 2,
-                    body.height,
-                );
-                for y in body.y..body.bottom() {
-                    buf[(list.right(), y)]
-                        .set_symbol("│")
-                        .set_style(crate::style::table_separator_style());
-                }
-            }
-        } else if list.height > 4 {
-            if let Some(row) = self.selected_entry().map(|e| &e.row) {
-                let rect = take_line(&mut list);
-                summary::short(row).render(rect, buf);
-                self.target(rect, Action::Detail(DetailSection::Overview), buf);
-            }
-        }
-        self.layout.list = list;
-        self.layout.detail = detail;
-        if !list.is_empty() {
-            self.reveal();
-            self.draw_rows(list, buf);
-        }
-        if !detail.is_empty() {
-            if inspecting {
-                self.detail_tabs(take_line(&mut detail), buf);
-                if let (Some(inspector), Some(raw)) =
-                    (&mut self.detail, self.visible.get(self.selected))
-                {
-                    self.placement = inspector.render(detail, buf, &self.entries[*raw].row);
-                }
-            } else if let Some(entry) = self.selected_entry() {
-                let summary = summary::overview(&entry.row, detail.width);
-                Paragraph::new(summary).render(detail, buf);
-                self.target(detail, Action::Detail(DetailSection::Overview), buf);
-            }
-        }
+        self.draw_panes(body, buf);
     }
 
     fn tabs(&mut self, mut area: Rect, buf: &mut Buffer) {
@@ -151,7 +104,7 @@ impl View {
         }
     }
 
-    fn detail_tabs(&mut self, mut area: Rect, buf: &mut Buffer) {
+    pub(super) fn detail_tabs(&mut self, mut area: Rect, buf: &mut Buffer) {
         let active = self.detail.as_ref().map(|v| v.section);
         let tabs = self.sections();
         let total: usize = tabs.iter().map(|(_, s)| s.len() + 3).sum();
@@ -225,7 +178,7 @@ impl View {
         line
     }
 
-    fn draw_rows(&self, area: Rect, buf: &mut Buffer) {
+    pub(super) fn draw_rows(&self, area: Rect, buf: &mut Buffer) {
         if let Some(error) = &self.error {
             Line::from(summary::clean(error)).red().render(area, buf);
             return;

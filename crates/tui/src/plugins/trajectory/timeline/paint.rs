@@ -10,7 +10,7 @@ use ratatui::{
 
 impl View {
     pub(in crate::plugins::trajectory) fn draw_chart(&mut self, body: &mut Rect, buf: &mut Buffer) {
-        if body.width < 48 || body.height < 12 || self.detail.is_some() {
+        if body.width < 48 || body.height < 12 {
             self.timeline.plot = Rect::default();
             return;
         }

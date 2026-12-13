@@ -90,6 +90,7 @@ impl View {
             let step = usize::from(self.layout.detail.height.saturating_sub(1).max(1));
             match code {
                 KeyCode::Esc => self.detail = None,
+                KeyCode::Char('m' | '=' | '+' | '-' | 'h' | 'l' | '0') => self.chart_key(code),
                 KeyCode::Down => detail.scroll = detail.scroll.saturating_add(1),
                 KeyCode::Up => detail.scroll = detail.scroll.saturating_sub(1),
                 KeyCode::PageDown => detail.scroll = detail.scroll.saturating_add(step),

@@ -302,3 +302,121 @@ fn trajectory_previous_request_crosses_a_page_boundary_with_one_key() {
         assert_eq!(h.server.requests().len(), 19);
     });
 }
+
+fn trajectory_frame(
+    h: &mut Harness,
+    last: &mut ratatui::buffer::Buffer,
+    now: Instant,
+    ticking: bool,
+) {
+    let Some(Overlay::Trajectory(view)) = h.app.overlay.as_mut() else {
+        panic!("lost the trajectory overlay");
+    };
+    let area = last.area;
+    assert_eq!(view.prepare_frame(area, now, last), ticking);
+    last.reset();
+    view.render(area, last);
+}
+
+fn cell_position(buffer: &ratatui::buffer::Buffer, label: &str) -> Option<(u16, u16)> {
+    let rect = buffer.area;
+    let count = label.chars().count() as u16;
+    for y in rect.y..rect.bottom() {
+        for x in rect.left()..=rect.right().saturating_sub(count) {
+            if label
+                .chars()
+                .enumerate()
+                .all(|(i, ch)| buffer[(x + i as u16, y)].symbol().starts_with(ch))
+            {
+                return Some((x, y));
+            }
+        }
+    }
+    None
+}
+
+fn trajectory_key(h: &mut Harness, code: KeyCode) {
+    let Some(Overlay::Trajectory(view)) = h.app.overlay.as_mut() else {
+        panic!("lost the trajectory overlay");
+    };
+    view.key_event(
+        KeyEvent::new(code, KeyModifiers::NONE),
+        &mut h.app.clipboard,
+    );
+}
+
+#[test]
+fn trajectory_slides_only_the_inspector_reverses_in_place_and_stops_requesting_frames() {
+    use crate::motion::SLIDE_DURATION as slide;
+    use ratatui::{buffer::Buffer, layout::Rect};
+
+    Harness::owned(vec![assistant_events("trail")]).with_trajectory(|h| {
+        h.type_and_submit("move the inspector");
+        h.pump_until_screen_shows("trail");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        let mut now = Instant::now();
+        for width in [91, 92, 93, 158] {
+            let mut buf = Buffer::empty(Rect::new(0, 0, width + 2, 24));
+            trajectory_frame(h, &mut buf, now, false);
+            let chart = cell_position(&buf, "Order").unwrap();
+            assert!(cell_position(&buf, "│").is_none());
+            trajectory_key(h, KeyCode::Enter);
+            trajectory_frame(h, &mut buf, now, true);
+            assert!(cell_position(&buf, "Overview").is_none());
+            now += slide / 2;
+            trajectory_frame(h, &mut buf, now, true);
+            let half = cell_position(&buf, "Overview").unwrap();
+            assert_eq!(cell_position(&buf, "Order"), Some(chart));
+            trajectory_key(h, KeyCode::Esc);
+            trajectory_frame(h, &mut buf, now, true);
+            assert_eq!(cell_position(&buf, "Overview"), Some(half));
+            trajectory_key(h, KeyCode::Enter);
+            trajectory_frame(h, &mut buf, now, true);
+            assert_eq!(cell_position(&buf, "Overview"), Some(half));
+            now += slide;
+            trajectory_frame(h, &mut buf, now, false);
+            let open = cell_position(&buf, "Overview").unwrap();
+            assert!(open.0 < half.0);
+            assert_eq!(open.0, if width >= 92 { width / 5 * 2 + 4 } else { 2 });
+            assert_eq!(cell_position(&buf, "│").is_some(), width >= 92);
+            assert_eq!(cell_position(&buf, "Order"), Some(chart));
+            trajectory_key(h, KeyCode::Char('r'));
+            trajectory_frame(h, &mut buf, now, false);
+            assert_eq!(cell_position(&buf, "Overview"), Some(open));
+            trajectory_key(h, KeyCode::Esc);
+            trajectory_frame(h, &mut buf, now, true);
+            now += slide / 2;
+            trajectory_frame(h, &mut buf, now, true);
+            assert_eq!(cell_position(&buf, "Overview"), Some(half));
+            now += slide;
+            trajectory_frame(h, &mut buf, now, false);
+            assert!(cell_position(&buf, "Overview").is_none());
+            assert!(cell_position(&buf, "│").is_none());
+        }
+
+        trajectory_key(h, KeyCode::Tab);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 138, 24));
+        trajectory_frame(h, &mut buf, now, false);
+        let summary = cell_position(&buf, "│").unwrap();
+        for key in [KeyCode::Char('d'), KeyCode::Esc] {
+            trajectory_key(h, key);
+            trajectory_frame(h, &mut buf, now, true);
+            now += slide / 2;
+            trajectory_frame(h, &mut buf, now, true);
+            assert_eq!(cell_position(&buf, "│"), Some(summary));
+            now += slide;
+            trajectory_frame(h, &mut buf, now, false);
+            assert_eq!(cell_position(&buf, "│"), Some(summary));
+        }
+        trajectory_key(h, KeyCode::Enter);
+        trajectory_frame(h, &mut buf, now, true);
+        let mut narrow = Buffer::empty(Rect::new(0, 0, 36, 10));
+        trajectory_frame(h, &mut narrow, now, false);
+        assert_eq!(cell_position(&narrow, "Overview").unwrap().0, 2);
+        assert!(cell_position(&narrow, "│").is_none());
+        trajectory_frame(h, &mut buf, now, false);
+        assert_eq!(cell_position(&buf, "│"), Some(summary));
+    });
+}

@@ -5,6 +5,7 @@ mod detail;
 mod hints;
 mod input;
 mod navigate;
+mod pane;
 mod render;
 mod search;
 mod summary;
@@ -98,6 +99,7 @@ struct Entry {
 
 #[derive(Default)]
 struct Layout {
+    body: Rect,
     list: Rect,
     detail: Rect,
     targets: Vec<(Rect, input::Action)>,
@@ -132,6 +134,7 @@ pub(crate) struct View {
     unavailable: bool,
     done: bool,
     layout: Layout,
+    pane: pane::Pane,
     pub(crate) placement: Option<crate::sidebar_files::ImagePlacement>,
     detail: Option<detail::Inspector>,
 }
@@ -167,6 +170,7 @@ impl View {
             unavailable: false,
             done: false,
             layout: Layout::default(),
+            pane: pane::Pane::default(),
             placement: None,
             detail: None,
         };

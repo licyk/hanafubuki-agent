@@ -106,6 +106,13 @@ impl App {
             return Ok(());
         };
         let mut ticking = false;
+        let start = Instant::now();
+        let mut sliding = false;
+        if let Overlay::Trajectory(view) = overlay {
+            let size = tui.terminal.size()?;
+            let area = ratatui::layout::Rect::new(0, 0, size.width, size.height);
+            sliding = view.prepare_frame(area, start, tui.terminal.previous_buffer());
+        }
         if let Overlay::Transcript(transcript) = overlay {
             let width = tui.terminal.size()?.width;
             if self.backtrack.is_browsing() {
@@ -129,6 +136,9 @@ impl App {
                 frame.sidebar_image = view.placement.take();
             }
         })?;
+        if sliding {
+            self.schedule_frame(start + crate::motion::SLIDE_FRAME);
+        }
         if ticking {
             self.schedule_frame(Instant::now() + VIEW_TICK);
         }
