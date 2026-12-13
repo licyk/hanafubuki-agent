@@ -80,6 +80,18 @@ pub(crate) struct Hint<A> {
 }
 
 impl<A> Hint<A> {
+    pub(crate) fn control(focused: bool, keys: &str, label: &str, action: A, priority: u8) -> Self {
+        if focused {
+            Self::key(keys, label, Some(action), priority)
+        } else {
+            Self {
+                line: Line::from(label.to_owned()).underlined(),
+                action: Some(action),
+                priority,
+            }
+        }
+    }
+
     pub(crate) fn key(keys: &str, label: &str, action: Option<A>, priority: u8) -> Self {
         Self {
             line: shortcut(keys, label),

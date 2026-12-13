@@ -68,14 +68,13 @@ pub(in crate::app) struct Sidebar {
     active: Option<Tab>,
     strip: Vec<(TabTarget<usize>, Rect)>,
     pointer: Option<Position>,
-    press: Option<(input::PointerTarget, ratatui::crossterm::event::MouseButton)>,
+    press: crate::interaction::Press<input::PointerTarget>,
     chooser: Chooser,
     prompts: std::collections::HashMap<AgentSessionId, Option<String>>,
     pub(in crate::app) chooser_dirty: bool,
     close: Option<ConfirmClose>,
     pub(super) closing: std::collections::HashSet<AgentSessionId>,
     pub(super) notice: Option<String>,
-    pressed_link: Option<(Position, FileTarget)>,
 }
 
 #[derive(Clone)]
@@ -156,6 +155,9 @@ impl Sidebar {
     }
 
     fn select(&mut self, tab: Option<Tab>) {
+        if self.active != tab {
+            self.press.cancel();
+        }
         if let Some(tab) = &tab {
             if self.visited.last() != Some(tab) {
                 self.visited.retain(|seen| seen != tab);
@@ -181,6 +183,7 @@ impl Sidebar {
         if let Some(close) = self.close.as_mut() {
             Clear.render(pane, buf);
             close.buttons = close.paint(pane, buf);
+            hover_targets.extend(close.buttons);
             return None;
         }
         let image = match (&self.page, layout.panel) {
@@ -195,6 +198,7 @@ impl Sidebar {
                     self.focused,
                     self.notice.as_deref().or(self.files.notice()),
                 );
+                self.chooser.hover_targets(hover_targets);
                 None
             }
             _ => None,
@@ -394,6 +398,7 @@ impl App {
         self.enter_alt_screen(tui, true);
         let owner = self.main_session_id();
         let sidebar = &mut self.workspace.sidebar;
+        sidebar.press.cancel();
         sidebar.hidden = false;
         sidebar.owner = owner;
         sidebar.docked = false;
@@ -409,6 +414,7 @@ impl App {
     fn enter_dock<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         self.enter_alt_screen(tui, true);
         self.workspace.sidebar.hidden = false;
+        self.workspace.sidebar.press.cancel();
         self.workspace.sidebar.page = None;
         self.workspace.sidebar.close = None;
         self.workspace.sidebar.docked = true;
@@ -416,6 +422,7 @@ impl App {
 
     pub(super) fn leave_panel<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         let open = self.workspace.sidebar.uses_fullscreen();
+        self.workspace.sidebar.cancel_pointer();
         self.workspace.sidebar.docked = false;
         self.workspace.sidebar.close = None;
         self.workspace.sidebar.strip.clear();

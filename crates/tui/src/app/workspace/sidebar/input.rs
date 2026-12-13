@@ -16,11 +16,43 @@ pub(super) enum PointerTarget {
     Close(Tab),
     Row(Choice),
     Footer(FooterAction, Option<Choice>),
-    Confirm(bool),
+    Confirm(AgentSessionId, bool, bool),
+    Link(FileTarget),
 }
 
 impl Sidebar {
-    fn target_at(&mut self, pos: Position, button: MouseButton) -> Option<PointerTarget> {
+    pub(in crate::app) fn cancel_pointer(&mut self) {
+        self.press.cancel();
+        self.pointer = None;
+    }
+
+    pub(in crate::app) fn cancel_press(&mut self) {
+        self.press.cancel();
+    }
+
+    fn hover_rect(&self, pos: Position) -> Option<Rect> {
+        if self.confirming() {
+            return None;
+        }
+        self.strip
+            .iter()
+            .find_map(|(_, r)| r.contains(pos).then_some(*r))
+            .or_else(|| {
+                matches!(self.page, Some(Page::Chooser))
+                    .then(|| self.chooser.hit(pos))
+                    .flatten()
+            })
+    }
+
+    pub(in crate::app) fn observe_pointer(&mut self, mouse: MouseEvent) -> bool {
+        let pointer = (!matches!(mouse.kind, MouseEventKind::Drag(_)))
+            .then_some(Position::new(mouse.column, mouse.row));
+        let old = std::mem::replace(&mut self.pointer, pointer);
+        old != pointer
+            && old.and_then(|p| self.hover_rect(p)) != pointer.and_then(|p| self.hover_rect(p))
+    }
+
+    fn target_at(&self, pos: Position, button: MouseButton) -> Option<PointerTarget> {
         use PointerTarget as T;
         if let Some(close) = &self.close {
             return close
@@ -28,7 +60,7 @@ impl Sidebar {
                 .iter()
                 .position(|r| r.contains(pos))
                 .filter(|_| button == MouseButton::Left)
-                .map(|i| T::Confirm(i == 1));
+                .map(|i| T::Confirm(close.id, close.archive, i == 1));
         }
         if let Some((target, _)) = self.strip.iter().find(|(_, r)| r.contains(pos)) {
             return match (button, target) {
@@ -68,9 +100,18 @@ impl App {
             T::Chooser => self.open_sidebar(tui),
             T::Tab(tab) => self.choose_tab(tui, tab),
             T::Close(tab) => self.close_tab(tui, tab, false),
-            T::Row(choice) => self.activate_choice(tui, choice),
+            T::Link(file) => self.choose_file(tui, file),
+            T::Row(choice) => {
+                self.workspace.sidebar.focused = true;
+                self.workspace.sidebar.chooser.select(&choice);
+                self.activate_choice(tui, choice);
+            }
             T::Footer(action, _) => {
                 let key = match action {
+                    FooterAction::Focus => {
+                        self.workspace.sidebar.focused = true;
+                        return;
+                    }
                     FooterAction::Help => return self.open_overlay(tui, super::help::overlay()),
                     FooterAction::Hide => return self.hide_sidebar(tui),
                     FooterAction::Open => KeyCode::Enter,
@@ -78,9 +119,10 @@ impl App {
                     FooterAction::Path => KeyCode::Char('p'),
                     FooterAction::Back => KeyCode::Esc,
                 };
+                self.workspace.sidebar.focused = true;
                 self.panel_content_key(tui, KeyEvent::new(key, KeyModifiers::NONE));
             }
-            T::Confirm(confirm) => {
+            T::Confirm(_, _, confirm) => {
                 if let Some(close) = self.workspace.sidebar.close.as_mut() {
                     close.confirm = confirm;
                 }
@@ -126,6 +168,7 @@ impl App {
                 {
                     self.open_sidebar(tui);
                 }
+                self.workspace.sidebar.cancel_pointer();
                 self.workspace.sidebar.close = Some(ConfirmClose {
                     id,
                     archive,
@@ -151,7 +194,7 @@ impl App {
         sidebar.strip.clear();
         sidebar.tabs.retain(|(t, _)| t != tab);
         sidebar.visited.retain(|t| t != tab);
-        if sidebar.active.as_ref().is_some_and(|t| t != tab) {
+        if sidebar.active.as_ref() != Some(tab) {
             return;
         }
         match sidebar.visited.last().cloned() {
@@ -391,17 +434,7 @@ impl App {
             _ => 0,
         };
         let sidebar = &mut self.workspace.sidebar;
-        if mouse.kind == MouseEventKind::Moved
-            && sidebar.pointer.is_some_and(|old| {
-                sidebar
-                    .strip
-                    .iter()
-                    .any(|(_, rect)| rect.contains(old) && !rect.contains(pos))
-            })
-        {
-            self.app_event_tx.send(crate::app_event::AppEvent::Redraw);
-        }
-        sidebar.pointer = Some(pos);
+
         let hit = (sidebar.close.is_some()
             || sidebar.strip.iter().any(|(_, area)| area.contains(pos))
             || self
@@ -411,27 +444,32 @@ impl App {
                 .and_then(|l| l.panel)
                 .is_some_and(|area| area.contains(pos)))
             && !dragging;
-        match mouse.kind {
-            MouseEventKind::Down(button) => {
-                sidebar.press = hit
-                    .then(|| sidebar.target_at(pos, button))
-                    .flatten()
-                    .map(|action| (action, button));
+        let main = self
+            .workspace
+            .layout
+            .as_ref()
+            .is_some_and(|l| l.focused.contains(pos));
+        if mouse.kind == MouseEventKind::Moved {
+            return hit;
+        }
+        let target = match mouse.kind {
+            MouseEventKind::Down(button) | MouseEventKind::Up(button) if hit => {
+                sidebar.target_at(pos, button)
             }
-            MouseEventKind::Up(button) => {
-                if let Some((pressed, pressed_button)) = sidebar.press.take() {
-                    if hit
-                        && button == pressed_button
-                        && sidebar.target_at(pos, button).as_ref() == Some(&pressed)
-                    {
-                        self.pointer_action(tui, pressed);
-                    }
-                    self.schedule_frame(std::time::Instant::now());
-                    return true;
-                }
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
+                if main && !dragging =>
+            {
+                self.transcript_view
+                    .file_link_at(pos.x, pos.y)
+                    .map(PointerTarget::Link)
             }
-            MouseEventKind::Drag(_) => sidebar.press = None,
-            _ => {}
+            _ => None,
+        };
+        let blank = target.is_none();
+        if let Some(action) = sidebar.press.update(mouse, target) {
+            self.pointer_action(tui, action);
+            self.schedule_frame(std::time::Instant::now());
+            return true;
         }
         if sidebar.close.is_some() {
             // The confirmation owns the whole sidebar until a button is activated.
@@ -455,7 +493,7 @@ impl App {
             .is_some_and(|area| area.contains(pos))
             && !dragging
         {
-            if click {
+            if click && blank {
                 sidebar.focused = true
             }
             match sidebar.page.clone() {
@@ -474,35 +512,9 @@ impl App {
                 _ => {}
             }
         } else {
-            if click
-                && self
-                    .workspace
-                    .layout
-                    .as_ref()
-                    .is_some_and(|l| l.focused.contains(pos))
-            {
-                self.workspace.sidebar.focused = false;
-                self.workspace.sidebar.pressed_link = self
-                    .transcript_view
-                    .file_link_at(mouse.column, mouse.row)
-                    .map(|link| (pos, link));
-            }
-            if mouse.kind == MouseEventKind::Drag(MouseButton::Left) {
-                self.workspace.sidebar.pressed_link = None
-            }
-            if mouse.kind == MouseEventKind::Up(MouseButton::Left) {
-                if let Some((down, target)) = self.workspace.sidebar.pressed_link.take() {
-                    if down == pos
-                        && self
-                            .transcript_view
-                            .file_link_at(mouse.column, mouse.row)
-                            .as_ref()
-                            == Some(&target)
-                    {
-                        self.choose_file(tui, target);
-                        return true;
-                    }
-                }
+            if click && main && sidebar.focused {
+                sidebar.focused = false;
+                self.schedule_frame(std::time::Instant::now());
             }
             return false;
         }

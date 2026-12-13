@@ -327,3 +327,51 @@ fn a_narrow_sidebar_slides_to_full_width_and_preserves_its_closing_frame() {
         });
     }
 }
+
+#[test]
+fn chooser_drag_does_not_change_the_keyboard_target_and_the_footer_can_use_two_rows() {
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    h.answered("Start", "Ready.");
+    h.tui.terminal.backend_mut().resize(120, 24);
+    h.type_and_submit("/sidebar");
+    h.settle_sidebar();
+    let (first, col) = h.find("New side chat");
+    let (second, _) = h.find("Main agent");
+    let right = h
+        .app
+        .workspace
+        .last_layout()
+        .unwrap()
+        .strip
+        .unwrap()
+        .right()
+        - 3;
+    let before = h.tui.terminal.previous_buffer()[(col, first)].style();
+    pointer(&mut h, right, second + 1, MouseEventKind::Moved);
+    let frame = h.tui.terminal.previous_buffer();
+    assert_eq!(frame[(col, first)].style(), before);
+    let emphasis = frame[(right, second + 1)].style();
+    assert_eq!(emphasis.bg, frame[(col, second)].style().bg);
+    assert!(
+        emphasis.bg != Some(ratatui::style::Color::Reset)
+            || emphasis
+                .add_modifier
+                .contains(ratatui::style::Modifier::UNDERLINED)
+    );
+    pointer(
+        &mut h,
+        right,
+        second + 1,
+        MouseEventKind::Down(MouseButton::Left),
+    );
+    assert!(h.screen().contains("› + New side chat"), "{}", h.screen());
+    pointer(&mut h, col, second, MouseEventKind::Drag(MouseButton::Left));
+    pointer(&mut h, col, first, MouseEventKind::Up(MouseButton::Left));
+    assert!(h.screen().contains("› + New side chat"), "{}", h.screen());
+    assert!(h.screen().contains("ctrl-x x hide pane"), "{}", h.screen());
+    assert!(h.find("Esc back").0 < h.find("ctrl-x x hide pane").0);
+    click_text(&mut h, "ctrl-x x hide pane");
+    h.pump_until("the chooser's second footer row hid the pane", |h| {
+        h.app.workspace.sidebar.hidden
+    });
+}

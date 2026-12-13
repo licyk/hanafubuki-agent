@@ -2591,3 +2591,7 @@ reason = "Exercises click identity across redraws, drags and changes of input la
 [[original]]
 path = "crates/tui/src/app/workspace/sidebar/strip/tests.rs"
 reason = "Tests the spacing and independent pointer feedback of sidebar controls in their painted terminal cells."
+
+[[original]]
+path = "crates/tui/src/app/workspace/sidebar/chooser/tests.rs"
+reason = "Exercises keyboard identity, logical row hover and the visible actions produced by the workspace chooser."

@@ -95,6 +95,7 @@ impl App {
         if keymap::ignore_key(&key) {
             return true;
         }
+        self.workspace.sidebar.cancel_press();
         self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {

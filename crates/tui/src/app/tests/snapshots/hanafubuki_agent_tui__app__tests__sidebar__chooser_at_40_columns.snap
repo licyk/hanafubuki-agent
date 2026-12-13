@@ -22,5 +22,5 @@ expression: sidebar(&narrow)
 
 
 
-
- ? help · Enter open · Esc back …
+ ? help · Enter open · Esc back
+ ↑/↓ move · ctrl-x x hide pane

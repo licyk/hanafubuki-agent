@@ -29,6 +29,7 @@ pub(super) enum Choice {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FooterAction {
+    Focus,
     Help,
     Open,
     Path,
@@ -47,7 +48,7 @@ pub(super) struct Chooser {
     wheel_scrolled: bool,
     can_start: bool,
     full_path: Option<(String, usize)>,
-    footer: Vec<(FooterAction, Rect)>,
+    footer: Vec<(Rect, FooterAction)>,
 }
 
 impl Chooser {
@@ -155,13 +156,32 @@ impl Chooser {
         self.full_path = None;
     }
     pub(super) fn footer_at(&self, pos: Position) -> Option<FooterAction> {
-        self.footer
-            .iter()
-            .find_map(|(a, r)| r.contains(pos).then_some(*a))
+        crate::interaction::target_at(&self.footer, pos).copied()
     }
-    pub(super) fn at(&mut self, pos: Position) -> Option<Choice> {
-        self.selected = self.hits.iter().find(|(_, rect)| rect.contains(pos))?.0;
-        self.choice()
+
+    pub(super) fn hover_targets(&self, rects: &mut Vec<Rect>) {
+        rects.extend(self.footer.iter().map(|(rect, _)| *rect));
+    }
+
+    pub(super) fn hit(&self, pos: Position) -> Option<Rect> {
+        self.hits
+            .iter()
+            .find_map(|(_, r)| r.contains(pos).then_some(*r))
+    }
+    pub(super) fn at(&self, pos: Position) -> Option<Choice> {
+        let i = self.hits.iter().find(|(_, r)| r.contains(pos))?.0;
+        Some(self.entries[i].choice.clone())
+    }
+
+    pub(super) fn select(&mut self, choice: &Choice) {
+        if let Some((i, _)) = self
+            .hits
+            .iter()
+            .find(|(i, _)| self.entries[*i].choice == *choice)
+        {
+            self.selected = *i;
+            self.wheel_scrolled = false;
+        }
     }
 
     pub(super) fn step(&mut self, delta: isize) {
@@ -217,7 +237,7 @@ impl Chooser {
 
     pub(super) fn paint(
         &mut self,
-        area: Rect,
+        mut area: Rect,
         buf: &mut Buffer,
         pointer: Option<Position>,
         focused: bool,
@@ -225,16 +245,17 @@ impl Chooser {
     ) {
         self.hits.clear();
         self.footer.clear();
-        if area.is_empty() {
+        self.height = 0;
+        if area.is_empty() || chrome::body_row(area, area.y).is_empty() {
             return;
         }
         if let Some((path, top)) = &mut self.full_path {
+            let footer = chrome::footer(area, focused, chrome::Mode::Path);
+            self.footer = chrome::paint_footer(&mut area, buf, footer);
             self.height = chrome::file_path(area, buf, path, top);
-            self.footer = chrome::footer(area, buf, chrome::Footer::Path);
             return;
         }
         let wide = chrome::body_row(area, area.y).width >= 58;
-        self.height = usize::from(area.height.saturating_sub(3));
         let mut line = 4;
         for row in &mut self.entries {
             if row.header.is_some() {
@@ -244,12 +265,54 @@ impl Chooser {
             row.lines = line..line + 1 + usize::from(subtitle);
             line = row.lines.end;
         }
+        let waiting = !self.can_start && self.entries.len() == 1;
+        let movement = !waiting && self.entries.len() > 1;
+        let selected = self
+            .entries
+            .get(self.selected)
+            .filter(|_| self.enabled(self.selected));
+        let mut footer = chrome::footer(
+            area,
+            focused,
+            chrome::Mode::Browse {
+                choice: selected.map(|row| &row.choice),
+                movement,
+            },
+        );
+        let available = usize::from(area.height.saturating_sub(1 + footer.height()));
+        self.height = available;
         self.top = self.top.min(self.max_top());
+        if self.wheel_scrolled
+            && selected.is_some_and(|row| {
+                row.lines.end <= self.top + 1 || row.lines.start >= self.top + 1 + self.height
+            })
+        {
+            footer = chrome::footer(
+                area,
+                focused,
+                chrome::Mode::Browse {
+                    choice: None,
+                    movement,
+                },
+            );
+        }
+        self.footer = chrome::paint_footer(&mut area, buf, footer);
+        self.height = usize::from(area.height.saturating_sub(1));
+        // Hiding a row's action must not bring that same row back into view.
+        if self.wheel_scrolled {
+            if let Some(row) = selected.filter(|r| r.lines.start >= self.top + 1 + available) {
+                self.height = self
+                    .height
+                    .min(row.lines.start.saturating_sub(self.top + 1));
+                area.height = self.height as u16 + 1;
+            }
+            self.top = self.top.min(self.max_top());
+        }
         if !self.wheel_scrolled && self.height > 0 {
             if let Some(row) = self.entries.get(self.selected) {
                 let latest = row.lines.start - 1;
                 let earliest = row.lines.end.saturating_sub(1 + self.height);
-                if self.top != 0 || self.selected != 0 {
+                if self.top != 0 || self.selected != 0 || earliest > 0 {
                     self.top = self
                         .top
                         .clamp(earliest.min(latest), latest)
@@ -263,29 +326,12 @@ impl Chooser {
             self.top,
             notice.map(|n| (n, !n.starts_with("Loading"))),
         );
-        let waiting = !self.can_start && self.entries.len() == 1;
         if waiting {
             chrome::waiting(area, buf);
         } else {
             self.paint_rows(area, buf, pointer, focused, wide);
             chrome::arrows(area, buf, self.top > 0, self.top < self.max_top());
         }
-        let choice = self.visible_choice();
-        self.footer = chrome::footer(
-            area,
-            buf,
-            chrome::Footer::Browse {
-                open: choice.as_ref().map(|_| "open"),
-                file_path: matches!(
-                    choice,
-                    Some(Choice::File(
-                        FileTarget::Document { .. } | FileTarget::Directory(_)
-                    ))
-                ),
-                archive: matches!(choice, Some(Choice::Chat(_))),
-                movement: !waiting && self.entries.len() > 1,
-            },
-        );
     }
 
     fn paint_rows(
@@ -349,3 +395,6 @@ impl Chooser {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

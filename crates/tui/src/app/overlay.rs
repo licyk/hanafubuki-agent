@@ -21,6 +21,7 @@ impl App {
         // The transcript view reads the pointer; the pager leaves the
         // wheel to the terminal, which turns it into arrow keys.
         self.enter_alt_screen(tui, true);
+        self.workspace.sidebar.cancel_pointer();
         self.overlay = Some(overlay);
         self.schedule_frame(Instant::now());
     }

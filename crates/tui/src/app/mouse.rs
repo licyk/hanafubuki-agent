@@ -131,10 +131,17 @@ impl App {
             && (self.workspace.side_divider.mouse(mouse)
                 || self.workspace.center_dock.resize.mouse(mouse))
         {
+            self.workspace.sidebar.cancel_pointer();
             self.schedule_frame(std::time::Instant::now());
             return;
         }
-        if self.handle_agents_mouse(tui, mouse) {
+        if self.overlay.is_none() && self.workspace.sidebar.observe_pointer(mouse) {
+            self.schedule_frame(std::time::Instant::now());
+        }
+        if !self.workspace.sidebar.confirming() && self.handle_agents_mouse(tui, mouse) {
+            if mouse.kind != MouseEventKind::Moved {
+                self.workspace.sidebar.cancel_press();
+            }
             return;
         }
         if self.overlay.is_none()
