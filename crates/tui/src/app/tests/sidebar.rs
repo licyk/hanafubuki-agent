@@ -11,7 +11,7 @@ impl Harness {
         self.pump_until("the sidebar to reach its full width", |h| {
             h.app.workspace.last_layout().is_some_and(|layout| {
                 layout.strip.is_some()
-                    && layout.strip == h.app.workspace.pane_layout(layout.screen, false, 1.0).strip
+                    && layout.strip == h.app.workspace.pane_layout(layout.screen, None, 1.0).strip
             })
         });
     }
@@ -317,7 +317,7 @@ fn a_narrow_sidebar_slides_to_full_width_and_preserves_its_closing_frame() {
         assert_eq!(strip.right(), width);
         if width < 100 {
             assert_eq!(strip.width, width);
-            let halfway = h.app.workspace.pane_layout(layout.screen, false, 0.5);
+            let halfway = h.app.workspace.pane_layout(layout.screen, None, 0.5);
             assert_eq!(halfway.strip.unwrap().x, width / 2);
             assert!(halfway.divider.is_none());
         } else {

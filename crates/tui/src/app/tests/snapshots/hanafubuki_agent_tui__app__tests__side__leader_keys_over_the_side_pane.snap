@@ -3,16 +3,16 @@ source: crates/tui/src/app/tests/side.rs
 expression: harness.snapshot_screen()
 ---
 ╭──────────────────────────────╮                               │ What is 2… ×                 +  ›
-│ >_ hanafubuki-agent (v0.1.0) │                               │┌ ctrl-x ──────────────────────────┐
-│                              │                               ││ left   main conversation         │
-│ model:     fixture-model     │                               ││ right  side pane                 │
-│ directory: /project          │                               ││ tab    other pane                │
-╰──────────────────────────────╯                               ││ <      divider left              │
-                                                               ││ >      divider right             │
-› Hello.                                                       ││ =      equal widths              │
-                                                               ││ z      zoom pane                 │
-                                                               ││ x      close the side pane       │
-• Hi.                                                          │└──────────────────────────────────┘
+│ >_ hanafubuki-agent (v0.1.0) │                               │
+│                              │                               │  ctrl-x pane keys
+│ model:     fixture-model     │                               │  left main conversation
+│ directory: /project          │                               │  right side pane · tab other pane
+╰──────────────────────────────╯                               │  < divider left · > divider right
+                                                               │  = equal widths · z zoom pane
+› Hello.                                                       │  x close the side pane
+                                                               │  esc cancel
+                                                               │
+• Hi.                                                          │
                                                                │• Four.
                                                                │
                                                                │

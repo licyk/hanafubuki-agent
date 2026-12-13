@@ -157,6 +157,20 @@ impl App {
             return;
         }
         if self.overlay.is_none() {
+            if self.chords.leader_pending().is_some()
+                && self
+                    .workspace
+                    .layout
+                    .as_ref()
+                    .is_some_and(|layout| layout.hud.is_some())
+            {
+                if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                    self.chords.clear();
+                    self.cancel_workspace_gesture();
+                    self.schedule_frame(std::time::Instant::now());
+                }
+                return;
+            }
             if self.chat_widget.modal_open() {
                 self.cancel_workspace_gesture();
                 if mouse.kind != MouseEventKind::Down(MouseButton::Right)

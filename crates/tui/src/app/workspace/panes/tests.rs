@@ -49,3 +49,43 @@ fn a_sliding_side_pane_takes_the_share_of_the_width_it_has_reached() {
     assert_eq!(side(0.5), Some((99, 20, 1)));
     assert_eq!(side(0.0), None);
 }
+#[test]
+fn the_leader_only_names_available_continuations_and_leaves_room_to_cancel() {
+    use crate::keymap::{self, Keymap};
+    use std::collections::BTreeMap;
+
+    let (map, warnings) = Keymap::resolve(&BTreeMap::from([(
+        "global".to_owned(),
+        BTreeMap::from([
+            ("move_divider_left".to_owned(), vec!["f9".to_owned()]),
+            (
+                "move_divider_right".to_owned(),
+                vec!["leader ctrl-shift-right".to_owned()],
+            ),
+        ]),
+    )]));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let leader = KeyStroke::parse("ctrl-x").unwrap();
+    keymap::install(map);
+    let entry = |split| hud_entries(leader, split, true);
+    let hints = entry(true);
+    let small = entry(false);
+    let short = entry(false);
+    keymap::install(Keymap::default());
+    let (area, lines) = pane_keys(Rect::new(17, 4, 24, 32), hints);
+    let text = lines
+        .iter()
+        .map(Line::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(area.right(), 41);
+    assert!(text.contains("ctrl-shift-right"), "{text}");
+    assert!(!text.contains("f9") && !text.contains("divider left"));
+    assert!(text.contains("hide pane") && text.contains("esc cancel"));
+    assert!(small
+        .iter()
+        .all(|hint| !hint.line.to_string().contains("divider")));
+    let (_, lines) = pane_keys(Rect::new(4, 3, 15, 3), short);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].to_string(), "esc cancel");
+}

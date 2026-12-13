@@ -216,8 +216,11 @@ impl ChordState {
     }
 
     /// The leader was pressed and waits for its second key.
-    pub(crate) fn leader_pending(&self) -> bool {
-        self.pending.as_ref().is_some_and(|pending| pending.leader)
+    pub(crate) fn leader_pending(&self) -> Option<KeyStroke> {
+        self.pending
+            .as_ref()
+            .filter(|pending| pending.leader)
+            .map(|pending| pending.first)
     }
 
     #[cfg(test)]

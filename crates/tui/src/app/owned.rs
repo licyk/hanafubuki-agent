@@ -118,7 +118,9 @@ impl App {
             self.copy_notice = None;
         }
         let notice = self.copy_notice.as_ref().map(|(notice, _)| notice.clone());
-        let leader = self.chords.leader_pending();
+        let leader = self.chords.leader_pending().filter(|_| {
+            !self.workspace.center_dock.focused && self.chat_widget.no_modal_or_popup_active()
+        });
         // The side pane slides to where it should be, a frame at a time.
         let screen = Rect::new(0, 0, size.width, size.height);
         let now = Instant::now();
@@ -238,9 +240,11 @@ impl App {
                 frame.hover_targets.extend(layout.divider);
             }
             let sidebar_image = sidebar.paint(&layout, side_width, buf, &mut frame.hover_targets);
-            frame.suppress_link_hover = sidebar.confirming();
+            frame.suppress_link_hover = sidebar.confirming() || layout.hud.is_some();
             center.paint(frame, painted.center_toggle, center_sliding, can_resize);
-            if chat_widget.modal_open() {
+            if layout.hud.is_some() {
+                frame.hover_targets.clear();
+            } else if chat_widget.modal_open() {
                 frame.suppress_link_hover = true;
                 frame.hover_targets.clear();
                 chat_widget.popup_hover(&mut frame.hover_targets);

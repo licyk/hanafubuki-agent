@@ -307,7 +307,19 @@ fn in_fullscreen_the_side_conversation_is_a_pane_the_leader_and_pointer_focus() 
     harness.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
     harness.pump_until_screen_shows("main conversation");
     insta::assert_snapshot!("leader_keys_over_the_side_pane", harness.snapshot_screen());
-    harness.key(KeyCode::Left);
+    harness.click(5, 5);
+    harness.pump_until("the leader menu to dismiss", |h| {
+        h.app
+            .workspace
+            .last_layout()
+            .is_some_and(|layout| layout.hud.is_none())
+    });
+    assert_eq!(harness.session(), side);
+    harness.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+    harness.pump_until_screen_shows("esc cancel");
+    harness.key(KeyCode::Esc);
+    assert_eq!(harness.session(), side);
+    harness.leader(KeyCode::Left);
     harness.pump_until("the main conversation to have the focus", |h| {
         h.session() == parent
     });

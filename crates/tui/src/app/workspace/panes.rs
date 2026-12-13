@@ -21,13 +21,13 @@ use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Block, Clear, Paragraph, Widget};
+use ratatui::widgets::{Clear, Widget};
 
 use super::keys::{hint, hud_entries};
 use super::{Focus, Workspace, WorkspaceEvent};
 use crate::app::App;
 use crate::app_event::AppEvent;
-use crate::keymap::{self, Action};
+use crate::keymap::{Action, KeyStroke};
 
 /// The narrowest screen the panes share (Codex's).
 pub(in crate::app) const SPLIT_MIN_WIDTH: u16 = 100;
@@ -35,8 +35,6 @@ pub(in crate::app) const SPLIT_MIN_WIDTH: u16 = 100;
 const MIN_SIDE: u16 = 36;
 /// The narrowest the main pane gets.
 const MIN_MAIN: u16 = 64;
-/// The HUD's width.
-const HUD_WIDTH: u16 = 40;
 
 /// Where the panes are drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +52,7 @@ pub(crate) struct PaneLayout {
     pub(crate) closing: Option<Rect>,
     pub(crate) restore: Option<Rect>,
     /// The leader's box.
-    pub(crate) hud: Option<Rect>,
+    pub(crate) hud: Option<(Rect, Vec<Line<'static>>)>,
 }
 
 impl Workspace {
@@ -130,7 +128,12 @@ impl Workspace {
     /// box lists the panes' keys.
     /// The panes on `screen`; `fraction` is how much of the side pane the
     /// slide has drawn (1: all of it).
-    pub(crate) fn pane_layout(&self, screen: Rect, leader: bool, fraction: f64) -> PaneLayout {
+    pub(crate) fn pane_layout(
+        &self,
+        screen: Rect,
+        leader: Option<KeyStroke>,
+        fraction: f64,
+    ) -> PaneLayout {
         let mut layout = PaneLayout {
             screen,
             focused: screen,
@@ -194,12 +197,10 @@ impl Workspace {
         if layout.strip.is_none() && !self.zoomed {
             layout.reserve_restore_header();
         }
-        if leader {
-            let height = u16::try_from(hud_entries().len() + 2).unwrap_or(u16::MAX);
-            let width = HUD_WIDTH.min(layout.focused.width);
-            let x = layout.focused.right().saturating_sub(width);
-            layout.hud =
-                Some(Rect::new(x, layout.focused.y, width, height).intersection(layout.focused));
+        if let Some(leader) = leader {
+            let split = layout.divider.is_some() || self.center_dock.resize.visible();
+            let hints = hud_entries(leader, split, self.sidebar.uses_fullscreen());
+            layout.hud = Some(pane_keys(layout.focused, hints));
         }
         layout
     }
@@ -273,6 +274,13 @@ pub(super) fn split_title(area: Rect) -> (Rect, Rect) {
     (title, body)
 }
 
+fn pane_keys(area: Rect, hints: Vec<crate::footer_hint::Hint<()>>) -> (Rect, Vec<Line<'static>>) {
+    let space = crate::bottom_pane::menu_surface_inset(area);
+    let footer = crate::footer_hint::Footer::fit(hints, space.width, space.height);
+    let height = footer.height() + (area.height - space.height);
+    (Rect { height, ..area }, footer.lines)
+}
+
 /// The titles, the divider and the leader's box over the panes.
 pub(crate) fn paint_chrome(buf: &mut Buffer, layout: &PaneLayout, dragging: bool) {
     for (area, title) in &layout.titles {
@@ -282,22 +290,12 @@ pub(crate) fn paint_chrome(buf: &mut Buffer, layout: &PaneLayout, dragging: bool
     if let Some(divider) = layout.divider {
         paint_divider(divider, buf, dragging);
     }
-    if let Some(hud) = layout.hud {
-        Clear.render(hud, buf);
-        let lines: Vec<Line<'static>> = hud_entries()
-            .into_iter()
-            .map(|(keys, label)| {
-                Line::from(vec![
-                    format!(" {keys:<6} ").fg(crate::style::accent_color()),
-                    label.into(),
-                ])
-            })
-            .collect();
-        Paragraph::new(lines)
-            .block(
-                Block::bordered().title(format!(" {} ", keymap::current().label(Action::Leader))),
-            )
-            .render(hud, buf);
+    if let Some((hud, lines)) = &layout.hud {
+        Clear.render(*hud, buf);
+        let space = crate::bottom_pane::render_menu_surface(*hud, buf);
+        for (line, row) in lines.iter().zip(space.rows()) {
+            line.clone().render(row, buf);
+        }
     }
 }
 

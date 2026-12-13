@@ -18,7 +18,8 @@ use ratatui::backend::Backend;
 use ratatui::crossterm::event::KeyEvent;
 
 use crate::app::App;
-use crate::keymap::{self, Action, Binding};
+use crate::footer_hint::Hint;
+use crate::keymap::{self, Action, Context, KeyStroke};
 use crate::tui::Tui;
 
 const NO_SUBAGENTS: &str = "This session has no subagents.";
@@ -149,27 +150,28 @@ pub(super) fn hint(action: Action) -> String {
         .unwrap_or_else(|| "unbound".to_string())
 }
 
-/// The HUD's lines: each action's keys as the keymap has them, the leader
-/// left out (it was just pressed), and what it does.
-pub(super) fn hud_entries() -> Vec<(String, &'static str)> {
+/// Only advertise continuations of the actual pending prefix. A standalone
+/// binding for the same action cannot complete this chord.
+pub(super) fn hud_entries(leader: KeyStroke, split: bool, sidebar: bool) -> Vec<Hint<()>> {
     let keymap = keymap::current();
-    PaneAction::ALL
-        .into_iter()
-        .map(|(_, action, label)| {
-            let leader_keys: Vec<_> = keymap
-                .bindings(action)
-                .iter()
-                .filter_map(|binding| match binding {
-                    Binding::Leader(key) => Some(key.spec()),
-                    _ => None,
-                })
-                .collect();
-            let keys = if leader_keys.is_empty() {
-                keymap.label(action)
-            } else {
-                leader_keys.join(", ")
-            };
-            (keys, label)
-        })
-        .collect()
+    let mut hints = vec![Hint::key(&leader.spec(), "pane keys", None, 6)];
+    for (pane, action, mut label) in PaneAction::ALL {
+        match pane {
+            PaneAction::DividerLeft | PaneAction::DividerRight | PaneAction::EqualWidths
+                if !split =>
+            {
+                continue
+            }
+            PaneAction::Close if sidebar => label = "hide pane",
+            _ => {}
+        }
+        if let Some(chord) = keymap
+            .chords_in(&[Context::Global])
+            .find(|chord| chord.first == leader && chord.action == action)
+        {
+            hints.push(Hint::key(&chord.second.spec(), label, None, 2));
+        }
+    }
+    hints.push(Hint::key("esc", "cancel", None, 9));
+    hints
 }
