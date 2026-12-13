@@ -184,7 +184,6 @@ pub(super) struct Workspace {
     pub(in crate::app) sidebar: sidebar::Sidebar,
     second: Option<Second>,
     hidden: Vec<Second>,
-    reading_tab: Option<AgentSessionId>,
     pub(in crate::app) saved_chats: Vec<(AgentSessionId, String)>,
     pub(in crate::app) sidebar_agents: Vec<crate::agent_bridge::NavigationAgent>,
     closing_tabs: std::collections::BTreeSet<AgentSessionId>,
@@ -343,18 +342,7 @@ impl App {
                 parent,
                 saved,
                 agents,
-            } => {
-                if self.main_session_id() == Some(parent) {
-                    match saved {
-                        Ok(saved) => self.workspace.saved_chats = saved,
-                        Err(error) => self.workspace.sidebar.notice = Some(error),
-                    }
-                    match agents {
-                        Ok(agents) => self.workspace.sidebar_agents = agents,
-                        Err(error) => self.workspace.sidebar.notice = Some(error),
-                    }
-                }
-            }
+            } => self.sidebar_sessions_read(parent, saved, agents),
             WorkspaceEvent::OpenChild(child) => self.open_child(tui, child),
             WorkspaceEvent::StepAgent { forward } => self.list_agents_to_step(forward),
             WorkspaceEvent::StepAgentListed {

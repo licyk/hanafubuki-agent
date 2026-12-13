@@ -40,6 +40,7 @@ pub(super) enum FooterAction {
 
 #[derive(Default)]
 pub(super) struct Chooser {
+    pub(super) opening: Option<super::Opening>,
     entries: Vec<Entry>,
     selected: usize,
     top: usize,
@@ -123,7 +124,9 @@ impl Chooser {
     }
 
     fn enabled(&self, index: usize) -> bool {
-        self.can_start || !matches!(self.entries[index].choice, Choice::New | Choice::Chat(_))
+        let choice = &self.entries[index].choice;
+        (self.can_start || !matches!(choice, Choice::New | Choice::Chat(_)))
+            && !matches!(self.opening,Some(state) if state.busy(choice))
     }
 
     pub(super) fn visible_choice(&self) -> Option<Choice> {
@@ -241,7 +244,7 @@ impl Chooser {
         buf: &mut Buffer,
         pointer: Option<Position>,
         focused: bool,
-        notice: Option<&str>,
+        notice: Option<&crate::sidebar_files::ListingNotice>,
     ) {
         self.hits.clear();
         self.footer.clear();
@@ -320,12 +323,7 @@ impl Chooser {
                 }
             }
         }
-        chrome::header(
-            area,
-            buf,
-            self.top,
-            notice.map(|n| (n, !n.starts_with("Loading"))),
-        );
+        chrome::header(area, buf, self.top, notice);
         if waiting {
             chrome::waiting(area, buf);
         } else {
@@ -381,7 +379,14 @@ impl Chooser {
                 self.hits.push((i, hit));
             }
             for y in start..end {
-                let line = entry.line(y == entry.lines.start, wide, width, selected, style);
+                let line = entry.line(
+                    y == entry.lines.start,
+                    wide,
+                    width,
+                    selected,
+                    style,
+                    self.opening,
+                );
                 let r = rect(y);
                 buf.set_style(r, line.style);
                 line.render(

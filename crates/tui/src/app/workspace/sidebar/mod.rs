@@ -26,7 +26,7 @@ use std::{
 use super::{panes::split_title, App, PaneLayout, Parked, Workspace};
 use crate::agent_bridge::AgentBridge;
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
-use crate::sidebar_files::{FileTarget, SidebarFiles};
+use crate::sidebar_files::{FileTarget, ListingNotice, SidebarFiles};
 use crate::text_formatting::strip_terminal_controls;
 use crate::tui::Tui;
 use chooser::{Choice, Chooser};
@@ -55,6 +55,38 @@ impl PartialEq for Tab {
 }
 impl Eq for Tab {}
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Opening {
+    New(uuid::Uuid),
+    Reading(AgentSessionId),
+    Failed(Option<AgentSessionId>),
+}
+
+impl Opening {
+    fn busy(self, choice: &Choice) -> bool {
+        match (self, choice) {
+            (Self::New(_), Choice::New) => true,
+            (Self::Reading(id), Choice::Chat(target) | Choice::Agent(target)) => id == *target,
+            _ => false,
+        }
+    }
+
+    fn label(self, choice: &Choice) -> &'static str {
+        if self.busy(choice) {
+            return "Opening… ";
+        }
+        match (self, choice) {
+            (Self::Failed(None), Choice::New) => "Open failed · ",
+            (Self::Failed(Some(id)), Choice::Chat(target) | Choice::Agent(target))
+                if id == *target =>
+            {
+                "Open failed · "
+            }
+            _ => "",
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::app) struct Sidebar {
     pub(in crate::app) files: SidebarFiles,
@@ -74,7 +106,7 @@ pub(in crate::app) struct Sidebar {
     pub(in crate::app) chooser_dirty: bool,
     close: Option<ConfirmClose>,
     pub(super) closing: std::collections::HashSet<AgentSessionId>,
-    pub(super) notice: Option<String>,
+    pub(super) notice: Option<ListingNotice>,
 }
 
 #[derive(Clone)]
@@ -130,6 +162,21 @@ impl Workspace {
 }
 
 impl Sidebar {
+    pub(super) fn opening(&self) -> Option<Opening> {
+        self.chooser.opening
+    }
+
+    pub(super) fn set_opening(&mut self, opening: Option<Opening>) {
+        if matches!(self.chooser.opening, Some(Opening::Failed(_))) {
+            self.notice = None;
+        }
+        self.chooser.opening = opening;
+    }
+
+    pub(super) fn choosing(&self) -> bool {
+        matches!(self.page, Some(Page::Chooser))
+    }
+
     pub(in crate::app) fn uses_fullscreen(&self) -> bool {
         self.docked || self.showing_panel()
     }
@@ -196,7 +243,7 @@ impl Sidebar {
                     buf,
                     self.pointer,
                     self.focused,
-                    self.notice.as_deref().or(self.files.notice()),
+                    self.notice.as_ref().or(self.files.notice()),
                 );
                 self.chooser.hover_targets(hover_targets);
                 None
@@ -411,7 +458,7 @@ impl App {
         self.schedule_frame(std::time::Instant::now());
     }
 
-    fn enter_dock<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
+    pub(super) fn enter_dock<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         self.enter_alt_screen(tui, true);
         self.workspace.sidebar.hidden = false;
         self.workspace.sidebar.press.cancel();
@@ -457,13 +504,12 @@ impl App {
         match tab {
             Tab::Document(path) => self.enter_panel(tui, Page::Document(path)),
             Tab::Chat(id) => {
-                self.enter_dock(tui);
                 self.select_side_chat(tui, id);
+                if self.active_sidebar_chat() == Some(id) {
+                    self.enter_dock(tui);
+                }
             }
-            Tab::Agent(id) => {
-                self.enter_dock(tui);
-                self.dock_subagent(tui, id);
-            }
+            Tab::Agent(id) => self.dock_subagent(tui, id),
         }
     }
 
@@ -488,10 +534,7 @@ impl App {
                 self.leave_child(tui);
                 self.hide_sidebar(tui);
             }
-            Choice::New => {
-                self.enter_dock(tui);
-                self.new_side_chat(tui, true);
-            }
+            Choice::New => self.new_side_chat(tui, true),
             Choice::Chat(id) => self.choose_tab(tui, Tab::Chat(id)),
             Choice::Agent(id) => self.choose_tab(tui, Tab::Agent(id)),
             Choice::Extension(id) => {

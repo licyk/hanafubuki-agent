@@ -102,13 +102,19 @@ pub(crate) enum FileUpdate {
     },
 }
 
+pub(crate) enum ListingNotice {
+    Loading(&'static str),
+    Failed(String),
+}
+
 #[derive(Default)]
 pub(crate) struct SidebarFiles {
     session: Option<AgentSessionId>,
     roots: Vec<PathBuf>,
     inventory: Vec<FileEntry>,
     folder: Option<(PathBuf, Vec<FileEntry>)>,
-    notice: Option<String>,
+    inventory_notice: Option<ListingNotice>,
+    directory_notice: Option<ListingNotice>,
     documents: Vec<Document>,
     inventory_request: u64,
     history: Option<tokio::sync::watch::Sender<()>>,
@@ -127,6 +133,7 @@ impl SidebarFiles {
             self.note_commit();
             if let Some((path, _)) = &self.folder {
                 self.directory_request = next_request();
+                self.directory_notice = Some(ListingNotice::Loading("Refreshing directory…"));
                 bridge.sidebar_directory(path.clone(), self.directory_request);
             }
             return;
@@ -139,7 +146,11 @@ impl SidebarFiles {
             self.session = bridge.session_id();
         }
         self.inventory_request = next_request();
-        self.notice = Some("Loading files…".into());
+        self.inventory_notice = Some(ListingNotice::Loading(if self.inventory.is_empty() {
+            "Loading files…"
+        } else {
+            "Refreshing files…"
+        }));
         self.history = Some(bridge.sidebar_inventory(self.inventory_request));
     }
 
@@ -162,8 +173,12 @@ impl SidebarFiles {
             .map_or(&self.inventory, |(_, entries)| entries)
     }
 
-    pub(crate) fn notice(&self) -> Option<&str> {
-        self.notice.as_deref()
+    pub(crate) fn notice(&self) -> Option<&ListingNotice> {
+        if self.folder.is_some() {
+            self.directory_notice.as_ref()
+        } else {
+            self.inventory_notice.as_ref()
+        }
     }
 
     pub(crate) fn apply(&mut self, update: FileUpdate) {
@@ -174,7 +189,7 @@ impl SidebarFiles {
                 error,
             } if request == self.inventory_request => {
                 self.roots = roots;
-                self.notice = error;
+                self.inventory_notice = error.map(ListingNotice::Failed);
                 let root_entries = self.roots.iter().map(|root| FileEntry {
                     label: format!("Browse {}/", root.display()),
                     target: FileTarget::Directory(root.clone()),
@@ -203,16 +218,16 @@ impl SidebarFiles {
                         self.inventory.extend(older);
                     }
                 }
-                Err(error) => self.notice = Some(error),
+                Err(error) => self.inventory_notice = Some(ListingNotice::Failed(error)),
             },
             FileUpdate::Directory { request, entries } if request == self.directory_request => {
                 if let Some((_, list)) = &mut self.folder {
                     match entries {
                         Ok(entries) => {
                             *list = entries;
-                            self.notice = None;
+                            self.directory_notice = None;
                         }
-                        Err(error) => self.notice = Some(error),
+                        Err(error) => self.directory_notice = Some(ListingNotice::Failed(error)),
                     }
                 }
             }
@@ -236,13 +251,13 @@ impl SidebarFiles {
         match target {
             FileTarget::Roots => {
                 self.folder = None;
-                self.notice = None;
+                self.directory_notice = None;
                 None
             }
             FileTarget::Directory(path) => {
                 self.directory_request = next_request();
                 self.folder = Some((path.clone(), Vec::new()));
-                self.notice = Some("Loading directory…".into());
+                self.directory_notice = Some(ListingNotice::Loading("Loading directory…"));
                 bridge.sidebar_directory(path, self.directory_request);
                 None
             }

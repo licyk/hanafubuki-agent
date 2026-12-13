@@ -169,6 +169,7 @@ impl App {
                     self.open_sidebar(tui);
                 }
                 self.workspace.sidebar.cancel_pointer();
+                self.workspace.sidebar.set_opening(None);
                 self.workspace.sidebar.close = Some(ConfirmClose {
                     id,
                     archive,

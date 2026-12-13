@@ -10,7 +10,7 @@ use ratatui::widgets::{Paragraph, Widget};
 use super::{Choice, FooterAction};
 use crate::footer_hint::{Footer, Hint};
 use crate::keymap::{self, Action};
-use crate::sidebar_files::FileTarget;
+use crate::sidebar_files::{FileTarget, ListingNotice};
 use crate::text_formatting::strip_terminal_controls;
 
 /// Leaves the tab strip's left margin and the scroll arrows' right margin.
@@ -30,17 +30,16 @@ fn paint_offset(area: Rect, buf: &mut Buffer, top: usize, offset: usize, line: L
 }
 
 /// A fetching or error notice shares the row between the title and the list.
-pub(super) fn header(area: Rect, buf: &mut Buffer, top: usize, status: Option<(&str, bool)>) {
+pub(super) fn header(area: Rect, buf: &mut Buffer, top: usize, status: Option<&ListingNotice>) {
     paint_offset(area, buf, top, 2, Line::from("Open in sidebar").bold());
-    if let Some((message, failed)) = status {
-        let line = Line::from(strip_terminal_controls(message));
-        paint_offset(
-            area,
-            buf,
-            top,
-            3,
-            if failed { line.red() } else { line.dim() },
-        );
+    if let Some(notice) = status {
+        let line = match notice {
+            ListingNotice::Failed(message) => Line::from(strip_terminal_controls(message)).red(),
+            ListingNotice::Loading(message) => {
+                Line::from(*message).style(crate::style::workspace().secondary)
+            }
+        };
+        paint_offset(area, buf, top, 3, line);
     }
 }
 

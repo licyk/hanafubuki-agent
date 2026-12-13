@@ -375,3 +375,50 @@ fn chooser_drag_does_not_change_the_keyboard_target_and_the_footer_can_use_two_r
         h.app.workspace.sidebar.hidden
     });
 }
+
+#[test]
+fn a_slow_side_read_keeps_the_list_and_only_its_own_reply_can_mark_the_row_failed() {
+    use crate::app::WorkspaceEvent;
+    use hanafubuki_agent_session_types::AgentSessionId;
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    let parent = h.answered("Start", "Ready.");
+    h.tui.terminal.backend_mut().resize(150, 26);
+    h.type_and_submit("/sidebar");
+    h.settle_sidebar();
+    let a = AgentSessionId::new(771);
+    let b = AgentSessionId::new(880);
+    h.send(AppEvent::Workspace(WorkspaceEvent::SidebarSessions {
+        parent,
+        saved: Ok(vec![(a, "First".into()), (b, "Second".into())]),
+        agents: Ok(vec![]),
+    }));
+    let read_error = |id| {
+        AppEvent::Workspace(WorkspaceEvent::SidebarSession {
+            parent,
+            id,
+            read: Err("Loading a conversation failed".into()),
+        })
+    };
+    let (row, column) = h.find("First");
+    for kind in [
+        MouseEventKind::Down(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        pointer(&mut h, column, row, kind);
+    }
+    assert!(h.screen().contains("Opening… First"), "{}", h.screen());
+    assert!(h.screen().contains("Second"));
+    h.app.select_side_chat(&mut h.tui, b);
+    h.send(read_error(a));
+    assert!(h.screen().contains("Opening… Second"));
+    assert!(!h.screen().contains("failed"));
+    h.send(read_error(b));
+    assert!(
+        h.screen().contains("Open failed · Second"),
+        "{}",
+        h.screen()
+    );
+    assert!(h.screen().contains("Loading a conversation failed"));
+    assert!(h.screen().contains("Open in sidebar"));
+    assert_eq!(h.app.bridge.session_id(), Some(parent));
+}

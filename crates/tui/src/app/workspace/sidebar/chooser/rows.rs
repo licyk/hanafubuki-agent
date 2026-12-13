@@ -136,6 +136,7 @@ impl Entry {
         width: usize,
         selected: bool,
         fill: Style,
+        opening: Option<super::super::Opening>,
     ) -> Line<'static> {
         let secondary = if fill == Style::default() {
             crate::style::workspace().secondary
@@ -178,7 +179,8 @@ impl Entry {
             Choice::Chat(id) if !selected => crate::style::workspace().conversation_title(id, fill),
             _ => fill,
         };
-        let title = Line::from(format!("{marker} {} {}", self.symbol, self.title));
+        let status = opening.map_or("", |state| state.label(&self.choice));
+        let title = Line::from(format!("{marker} {} {status}{}", self.symbol, self.title));
         if wide && !matches!(self.choice, Choice::Chat(_)) {
             let mut line = truncate_line_with_ellipsis_if_overflow(
                 title,

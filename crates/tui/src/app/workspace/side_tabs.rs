@@ -7,8 +7,9 @@ use std::io::{self, Write};
 use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::backend::Backend;
 
-use super::{App, Focus, Second};
+use super::{sidebar::Opening, App, Focus, Second};
 use crate::agent_bridge::{AgentReply, SidebarSession};
+use crate::sidebar_files::ListingNotice;
 use crate::tui::Tui;
 use crate::user_message::UserMessage;
 
@@ -71,9 +72,42 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn request_sidebar_sessions(&self) {
+    pub(in crate::app) fn request_sidebar_sessions(&mut self) {
         if let Some(parent) = self.main_session_id() {
+            if self.workspace.sidebar.choosing() {
+                let first = self.workspace.saved_chats.is_empty()
+                    && self.workspace.sidebar_agents.is_empty()
+                    && self.workspace.hidden.is_empty();
+                self.workspace.sidebar.notice = Some(ListingNotice::Loading(if first {
+                    "Loading conversations…"
+                } else {
+                    "Refreshing conversations…"
+                }));
+            }
             self.main_bridge().list_sidebar_sessions(parent);
+        }
+    }
+
+    pub(super) fn sidebar_sessions_read(
+        &mut self,
+        parent: AgentSessionId,
+        saved: Result<Vec<(AgentSessionId, String)>, String>,
+        agents: Result<Vec<crate::agent_bridge::NavigationAgent>, String>,
+    ) {
+        if self.main_session_id() != Some(parent) {
+            return;
+        }
+        let ws = &mut self.workspace;
+        if matches!(ws.sidebar.notice, Some(ListingNotice::Loading(_))) {
+            ws.sidebar.notice = None;
+        }
+        match saved {
+            Ok(saved) => ws.saved_chats = saved,
+            Err(error) => ws.sidebar.notice = Some(ListingNotice::Failed(error)),
+        }
+        match agents {
+            Ok(agents) => ws.sidebar_agents = agents,
+            Err(error) => ws.sidebar.notice = Some(ListingNotice::Failed(error)),
         }
     }
 
@@ -81,7 +115,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) {
-        self.workspace.reading_tab = None;
+        self.workspace.sidebar.set_opening(None);
         self.set_focus(tui, Focus::Main);
         if let Some(second) = self.workspace.second.take() {
             // Agent journals can be reopened; only a conversation owns a draft and live sink.
@@ -99,7 +133,7 @@ impl App {
         saved: bool,
     ) {
         if let Err(error) = self.begin_opening_side(saved, None) {
-            self.side_open_error(tui, error);
+            self.side_open_error(tui, None, error);
         }
     }
 
@@ -129,6 +163,11 @@ impl App {
             return Err(error);
         }
         self.main_chat_mut().opening_side = Some((request, message));
+        if saved {
+            self.workspace
+                .sidebar
+                .set_opening(Some(Opening::New(request)));
+        }
         Ok(())
     }
 
@@ -148,10 +187,22 @@ impl App {
             return;
         };
         match opened {
-            Ok(side) => self.side_opened(tui, *side, message),
+            Ok(side) => {
+                if side.saved {
+                    if self.workspace.sidebar.opening() != Some(Opening::New(request)) {
+                        // A later navigation owns focus. The saved chat is still in the list.
+                        self.request_sidebar_sessions();
+                        return;
+                    }
+                    if self.workspace.sidebar.choosing() {
+                        self.enter_dock(tui);
+                    }
+                }
+                self.side_opened(tui, *side, message)
+            }
             Err(error) => {
                 chat.return_side_message(message);
-                self.side_open_error(tui, error);
+                self.side_open_error(tui, None, error);
             }
         }
     }
@@ -161,7 +212,7 @@ impl App {
         tui: &mut Tui<B>,
         id: AgentSessionId,
     ) {
-        self.workspace.reading_tab = None;
+        self.workspace.sidebar.set_opening(None);
         if self.active_sidebar_chat() == Some(id) {
             self.set_focus(tui, Focus::Second);
             return;
@@ -181,7 +232,9 @@ impl App {
         let Some(parent) = self.main_session_id() else {
             return;
         };
-        self.workspace.reading_tab = Some(id);
+        self.workspace
+            .sidebar
+            .set_opening(Some(Opening::Reading(id)));
         self.main_bridge().read_sidebar_session(parent, id, false);
     }
 
@@ -191,6 +244,7 @@ impl App {
         id: AgentSessionId,
     ) {
         if self.active_sidebar_agent() == Some(id) {
+            self.workspace.sidebar.set_opening(None);
             self.set_focus(tui, Focus::Second);
             return;
         }
@@ -205,7 +259,9 @@ impl App {
         {
             return;
         }
-        self.workspace.reading_tab = Some(id);
+        self.workspace
+            .sidebar
+            .set_opening(Some(Opening::Reading(id)));
         self.main_bridge().read_sidebar_session(parent, id, true);
     }
 
@@ -216,36 +272,48 @@ impl App {
         id: AgentSessionId,
         read: Result<SidebarSession, String>,
     ) {
-        if self.workspace.reading_tab != Some(id) || self.main_session_id() != Some(parent) {
+        if self.workspace.sidebar.opening() != Some(Opening::Reading(id))
+            || self.main_session_id() != Some(parent)
+        {
             return;
         }
-        self.workspace.reading_tab = None;
+        self.workspace.sidebar.set_opening(None);
+        let read = match read {
+            Ok(read) => read,
+            Err(error) => return self.side_open_error(tui, Some(id), error),
+        };
+        self.enter_dock(tui);
         match read {
-            Ok(SidebarSession::Saved(session, title)) => {
+            SidebarSession::Saved(session, title) => {
                 self.install_second(tui, parent, id, TabKind::Saved, title);
                 if let Some(update) = self.bridge.reply(AgentReply::SessionOpened(session)) {
                     self.show_update(update);
                 }
             }
-            Ok(SidebarSession::Agent(opened)) => {
+            SidebarSession::Agent(opened) => {
                 self.install_second(tui, parent, id, TabKind::Agent, opened.title.clone());
                 self.bridge.watch_only = true;
                 for update in self.bridge.show_child(*opened) {
                     self.show_update(update);
                 }
             }
-            Err(error) => self.side_open_error(tui, error),
         }
     }
 
     pub(super) fn side_open_error<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
+        target: Option<AgentSessionId>,
         error: String,
     ) {
         if self.workspace.second.is_none() && self.workspace.sidebar.uses_fullscreen() {
-            self.open_sidebar(tui);
-            self.workspace.sidebar.notice = Some(error);
+            if !self.workspace.sidebar.choosing() {
+                self.open_sidebar(tui);
+            }
+            self.workspace
+                .sidebar
+                .set_opening(Some(Opening::Failed(target)));
+            self.workspace.sidebar.notice = Some(ListingNotice::Failed(error));
         } else {
             self.chat_widget
                 .show_result("side", crate::history_cell::new_error_event(error));
@@ -321,7 +389,7 @@ impl App {
         self.workspace.closing_tabs.remove(&id);
         if let Err(error) = result {
             if self.workspace.sidebar.closing.remove(&id) {
-                self.workspace.sidebar.notice = Some(error);
+                self.workspace.sidebar.notice = Some(ListingNotice::Failed(error));
             } else {
                 self.chat_widget
                     .show_result("close", crate::history_cell::new_error_event(error));
