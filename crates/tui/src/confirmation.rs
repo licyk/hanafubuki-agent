@@ -19,6 +19,18 @@ pub(crate) fn paint(
     labels: [&str; 2],
     accepted: bool,
 ) -> [Rect; 2] {
+    paint_choice(area, buf, question, about, labels, accepted, "cancel")
+}
+
+pub(crate) fn paint_choice(
+    area: Rect,
+    buf: &mut Buffer,
+    question: &str,
+    about: &str,
+    labels: [&str; 2],
+    second: bool,
+    escape: &str,
+) -> [Rect; 2] {
     if area.is_empty() {
         return Default::default();
     }
@@ -51,7 +63,7 @@ pub(crate) fn paint(
         vec![
             Hint::<()>::key("↑/↓", "choose", None, 1),
             Hint::key("enter", "confirm", None, 7),
-            Hint::key("esc", "cancel", None, 9),
+            Hint::key("esc", escape, None, 9),
         ],
         space.width,
         budget as u16,
@@ -72,7 +84,12 @@ pub(crate) fn paint(
     let inset = crate::bottom_pane::render_menu_surface(modal, buf);
     let body = if padding { inset } else { modal };
     if body.height < 4 || body.width < 3 {
-        crate::key_hint::hint_line("esc cancel").render(body, buf);
+        Footer::fit(
+            vec![Hint::<()>::key("esc", escape, None, 9)],
+            body.width,
+            body.height,
+        )
+        .paint(body, buf);
         return Default::default();
     }
     let foot = Rect {
@@ -94,7 +111,7 @@ pub(crate) fn paint(
     }
     let mut buttons = [Rect::default(); 2];
     for (i, parts) in options.into_iter().enumerate() {
-        let selected = i == usize::from(accepted);
+        let selected = i == usize::from(second);
         let style = if selected {
             crate::style::selection_style()
         } else {

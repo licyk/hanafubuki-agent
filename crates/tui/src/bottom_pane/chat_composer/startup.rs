@@ -28,7 +28,7 @@ impl StartupDraft {
         }
     }
 
-    pub(crate) fn editor(&mut self, can_submit: bool) -> &ChatComposer {
+    pub(crate) fn editor(&mut self, can_submit: bool, width: u16) -> &ChatComposer {
         let hint = if self.waiting() {
             "esc cancel · ctrl+c quit".to_string()
         } else if can_submit && self.can_confirm() {
@@ -45,7 +45,10 @@ impl StartupDraft {
             hint
         };
         self.editor
-            .set_navigation_footer(Some(vec![crate::key_hint::hint_line(&hint)]));
+            .set_navigation_footer(Some(crate::key_hint::hint_lines(
+                &hint,
+                width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+            )));
         &self.editor
     }
 

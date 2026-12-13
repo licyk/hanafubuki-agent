@@ -3,7 +3,7 @@ use super::line::Line;
 use super::{Change, TuiEvents, TuiExit, TuiOptions, TuiResume, TuiStartup};
 use crate::agent_bridge::Prepared;
 use crate::app_event::AppEvent;
-use crate::bottom_pane::StartupDraft;
+use crate::bottom_pane::{BottomPaneView, StartupDraft};
 use crate::cwd_prompt::{CwdChoice, CwdPrompt};
 use crate::daemon_prompt::{DaemonRestart, Decision, Recovery};
 use crate::keymap;
@@ -197,16 +197,22 @@ impl Screen {
             }
             return Ok(());
         }
+        if let (Some((_, tui)), AppEvent::Mouse(mouse)) = (&mut self.viewport, &event) {
+            tui.observe_hover(*mouse);
+        }
         match self.prompt.take().expect("active choice") {
             Prompt::Directory(mut prompt, send) => {
-                if let AppEvent::Key(key, _) = event {
-                    if let Some(choice) = prompt.handle_key(key) {
-                        let _ = send.send(match choice {
-                            Some(CwdChoice::Session) => AgentResumeCwd::Session,
-                            _ => AgentResumeCwd::Current,
-                        });
-                        return Ok(());
-                    }
+                let key = match event {
+                    AppEvent::Key(key, _) => Some(key),
+                    AppEvent::Mouse(mouse) => prompt.mouse_key(mouse),
+                    _ => None,
+                };
+                if let Some(choice) = key.and_then(|key| prompt.handle_key(key)) {
+                    let _ = send.send(match choice {
+                        Some(CwdChoice::Session) => AgentResumeCwd::Session,
+                        _ => AgentResumeCwd::Current,
+                    });
+                    return Ok(());
                 }
                 self.prompt = Some(Prompt::Directory(prompt, send));
             }
@@ -236,8 +242,13 @@ impl Screen {
             return tui.draw(u16::MAX, |frame| {
                 let area = frame.area();
                 match prompt {
-                    Prompt::Daemon(prompt, _) => prompt.view.render(area, frame.buffer_mut()),
-                    Prompt::Directory(prompt, _) => prompt.render(area, frame.buffer_mut()),
+                    Prompt::Daemon(prompt, _) => {
+                        prompt.view.render(area, frame.buffer_mut());
+                        prompt.view.hover_targets(&mut frame.hover_targets);
+                    }
+                    Prompt::Directory(prompt, _) => {
+                        prompt.render(area, frame.buffer, &mut frame.hover_targets)
+                    }
                 }
             });
         }
@@ -246,8 +257,8 @@ impl Screen {
         } else {
             format!("{}…", self.stage)
         };
-        let editor = draft.editor(self.allow_send);
         let width = tui.terminal.size()?.width;
+        let editor = draft.editor(self.allow_send, width);
         let height = editor.desired_height(width).saturating_add(1);
         tui.draw(if mode.is_owned() { u16::MAX } else { height }, |frame| {
             let mut area = frame.area();

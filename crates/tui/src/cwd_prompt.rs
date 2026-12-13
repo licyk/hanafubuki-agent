@@ -6,10 +6,9 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
-use ratatui::style::Stylize as _;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph, Widget};
+use ratatui::widgets::{Clear, Widget};
 
 /// What the person chose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,13 +19,13 @@ pub(crate) enum CwdChoice {
     Session,
 }
 
-/// Only the arrows and Enter: the prompt holds no text, so every other key
-/// is ignored rather than taken for a message.
-#[derive(Debug, Default)]
+/// The previous working directory is selected initially. Esc stays here.
+#[derive(Debug)]
 pub(crate) struct CwdPrompt {
     /// `false` while the session's directory is highlighted.
     current_highlighted: bool,
-    choice: Option<CwdChoice>,
+    hits: std::cell::Cell<[(Rect, CwdChoice); 2]>,
+    press: crate::interaction::Press<CwdChoice>,
     current_cwd: String,
     session_cwd: String,
 }
@@ -35,7 +34,11 @@ impl CwdPrompt {
     pub(crate) fn new(current_cwd: String, session_cwd: String) -> Self {
         Self {
             current_highlighted: false,
-            choice: None,
+            hits: std::cell::Cell::new([
+                (Rect::default(), CwdChoice::Current),
+                (Rect::default(), CwdChoice::Session),
+            ]),
+            press: Default::default(),
             current_cwd,
             session_cwd,
         }
@@ -47,69 +50,60 @@ impl CwdPrompt {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.press.cancel();
         match key.code {
-            KeyCode::Esc => {
-                self.choice = None;
-                Some(None)
-            }
-            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.choice = None;
-                Some(None)
-            }
+            KeyCode::Esc => Some(None),
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(None),
             KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::Tab => {
                 self.current_highlighted = !self.current_highlighted;
                 None
             }
-            KeyCode::Char('1') => {
-                self.current_highlighted = true;
-                self.choice = Some(CwdChoice::Current);
-                Some(self.choice)
-            }
-            KeyCode::Char('2') => {
-                self.current_highlighted = false;
-                self.choice = Some(CwdChoice::Session);
-                Some(self.choice)
-            }
-            KeyCode::Enter if key.modifiers.is_empty() => {
-                self.choice = Some(if self.current_highlighted {
-                    CwdChoice::Current
-                } else {
-                    CwdChoice::Session
-                });
-                Some(self.choice)
-            }
+            KeyCode::Char('1') => Some(Some(CwdChoice::Current)),
+            KeyCode::Char('2') => Some(Some(CwdChoice::Session)),
+            KeyCode::Enter if key.modifiers.is_empty() => Some(Some(if self.current_highlighted {
+                CwdChoice::Current
+            } else {
+                CwdChoice::Session
+            })),
             _ => None,
         }
     }
 
-    pub(crate) fn render(&self, area: Rect, buf: &mut Buffer) {
-        Clear.render(area, buf);
-        let marker = |highlighted: bool| {
-            if highlighted {
-                Span::from("› ").cyan()
-            } else {
-                Span::from("  ")
+    pub(crate) fn mouse_key(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
+        let hits = self.hits.get();
+        let choice = self.press.click(mouse, &hits);
+        let code = match mouse.kind {
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                crate::interaction::target_at(&hits, (mouse.column, mouse.row).into())?;
+                KeyCode::Tab
             }
+            _ => match choice? {
+                CwdChoice::Current => KeyCode::Char('1'),
+                CwdChoice::Session => KeyCode::Char('2'),
+            },
         };
-        let lines = vec![
-            Line::from("Resume in which directory?".bold().cyan()),
-            Line::from(""),
-            Line::from(vec![
-                marker(!self.current_highlighted),
-                Span::from("Where the session worked").bold(),
-                Span::from("  "),
-                Span::from(self.session_cwd.clone()).dim(),
-            ]),
-            Line::from(vec![
-                marker(self.current_highlighted),
-                Span::from("Where I launched it").bold(),
-                Span::from("  "),
-                Span::from(self.current_cwd.clone()).dim(),
-            ]),
-            Line::from(""),
-            crate::key_hint::hint_line("enter choose · esc stay where I launched it"),
-        ];
-        Paragraph::new(lines).render(area, buf);
+        Some(KeyEvent::from(code))
+    }
+
+    pub(crate) fn render(&self, area: Rect, buf: &mut Buffer, hover: &mut Vec<Rect>) {
+        Clear.render(area, buf);
+        let choices = crate::confirmation::paint_choice(
+            area,
+            buf,
+            "Resume in which directory?",
+            "",
+            [
+                &format!("1. Launch · {}", self.current_cwd),
+                &format!("2. Session · {}", self.session_cwd),
+            ],
+            !self.current_highlighted,
+            "keep launch directory",
+        );
+        self.hits.set([
+            (choices[0], CwdChoice::Current),
+            (choices[1], CwdChoice::Session),
+        ]);
+        hover.extend(choices.into_iter().filter(|rect| !rect.is_empty()));
     }
 }
 

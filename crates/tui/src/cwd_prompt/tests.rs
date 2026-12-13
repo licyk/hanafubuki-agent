@@ -44,3 +44,34 @@ fn keys_that_are_not_the_prompts_are_ignored() {
         None
     );
 }
+
+#[test]
+fn wrapped_paths_are_selectable_and_a_press_cannot_cross_directories() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEventKind::{Down, Up},
+    };
+    let mut prompt = CwdPrompt::new(
+        "/work/这里/with a long name".into(),
+        "/work/there/another name".into(),
+    );
+    let area = Rect::new(4, 7, 32, 15);
+    let mut hover = Vec::new();
+    let mut buf = Buffer::empty(area);
+    prompt.render(area, &mut buf, &mut hover);
+    let [first, second] = hover.as_slice() else {
+        panic!("both choices should be visible");
+    };
+    assert!(first.height > 1 && second.height > 1);
+    let click = |kind, rect: Rect| MouseEvent {
+        kind,
+        column: rect.x + 1,
+        row: rect.bottom() - 1,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(prompt.mouse_key(click(Down(Left), *first)), None);
+    assert_eq!(prompt.mouse_key(click(Up(Left), *second)), None);
+    assert_eq!(prompt.mouse_key(click(Down(Left), *first)), None);
+    let key = prompt.mouse_key(click(Up(Left), *first)).unwrap();
+    assert_eq!(prompt.handle_key(key), Some(Some(CwdChoice::Current)));
+}
