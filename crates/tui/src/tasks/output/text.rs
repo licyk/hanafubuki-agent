@@ -34,10 +34,8 @@ impl OutputText {
         if page.chunks.is_empty() {
             return;
         }
-        let changed = if page.terminal_size.is_some() {
-            let screen = self
-                .screen
-                .get_or_insert_with(|| TerminalScreen::for_output(page).unwrap());
+        let changed = if let Some(size) = page.terminal_size {
+            let screen = self.screen.get_or_insert_with(|| TerminalScreen::new(size));
             screen.push_output(page);
             let update = screen.take();
             if update.rewrites_last_line {
@@ -49,14 +47,22 @@ impl OutputText {
         } else {
             self.push_pipe(page)
         };
+        self.starts
+            .truncate(self.starts.partition_point(|at| *at < changed));
         let removed = trim(&mut self.text);
         if removed != 0 {
             self.gap = true;
             self.anchor = self.anchor.map(|at| at.saturating_sub(removed));
-            self.starts.clear();
-        } else {
-            self.starts
-                .truncate(self.starts.partition_point(|at| *at < changed));
+            // Keep the wraps of the surviving rows. A cut inside a long
+            // logical line leaves part of its first display row visible.
+            let first = self
+                .starts
+                .partition_point(|at| *at <= removed)
+                .saturating_sub(1);
+            self.starts.drain(..first);
+            for at in &mut self.starts {
+                *at = at.saturating_sub(removed);
+            }
         }
         if self.width > 0 {
             self.index_tail();
@@ -112,9 +118,19 @@ impl OutputText {
 
     fn index_tail(&mut self) {
         let from = self.starts.pop().unwrap_or(0);
+        let tail = &self.text[from..];
+        if tail.is_ascii() {
+            let mut start = from;
+            for line in tail.split_inclusive('\n') {
+                let len = line.trim_end_matches('\n').len().max(1);
+                self.starts.extend((start..start + len).step_by(self.width));
+                start += line.len();
+            }
+            return;
+        }
         let mut column = 0;
         let mut new_line = true;
-        for (i, g) in self.text[from..].grapheme_indices(true) {
+        for (i, g) in tail.grapheme_indices(true) {
             let width = if g == "\n" { 0 } else { g.width() };
             if new_line || (column > 0 && column + width > self.width) {
                 self.starts.push(from + i);

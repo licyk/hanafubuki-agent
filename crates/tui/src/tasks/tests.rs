@@ -824,3 +824,35 @@ fn leaving_or_disconnecting_cancels_the_read_and_rejects_its_late_result() {
     assert!(tasks.output_page(again.id, Ok(None)).is_none());
     assert!(screen(&mut tasks).contains("terminal released"));
 }
+
+#[test]
+fn eviction_keeps_the_paused_row_and_reindexes_only_the_visible_tail() {
+    use hanafubuki_agent_execution::EXEC_RETAINED_OUTPUT_BYTES;
+    let mut tasks = fixture();
+    let read = output_read(&mut tasks);
+    let prefix = "discarded\nkeep this row\n";
+    let mut old = prefix.to_owned();
+    old.push_str(
+        &("x".repeat(127) + "\n").repeat((EXEC_RETAINED_OUTPUT_BYTES - prefix.len()) / 128),
+    );
+    old.push_str(&"a".repeat(EXEC_RETAINED_OUTPUT_BYTES - old.len() - 1));
+    old.push('\n');
+    let next = tasks
+        .output_page(read.id, Ok(Some(output_chunk(&read, &old))))
+        .unwrap();
+    screen(&mut tasks);
+    press(&mut tasks, KeyCode::Home);
+    press(&mut tasks, KeyCode::Down);
+    let before = screen(&mut tasks);
+    assert!(before.contains("keep this row") && !before.contains("discarded"));
+    let last = tasks
+        .output_page(next.id, Ok(Some(output_chunk(&next, "added\n"))))
+        .unwrap();
+    let shifted = screen(&mut tasks);
+    assert!(shifted.contains("Earlier output unavailable") && shifted.contains("keep this row"));
+    tasks.output_page(last.id, Ok(Some(output_chunk(&last, "final text\n"))));
+    assert!(!screen(&mut tasks).contains("keep this row"));
+    press(&mut tasks, KeyCode::End);
+    let end = screen(&mut tasks);
+    assert!(end.contains("added\n  final text"), "{end}");
+}
