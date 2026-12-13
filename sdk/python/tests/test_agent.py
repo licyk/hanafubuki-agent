@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -22,7 +23,11 @@ def binary() -> str:
 
 
 def available() -> bool:
-    return shutil.which(binary()) is not None or os.path.exists(binary())
+    if shutil.which(binary()) is not None or os.path.exists(binary()):
+        return True
+    if "HANAFUBUKI_AGENT" in os.environ:
+        raise FileNotFoundError(binary())
+    return False
 
 
 def models_available() -> bool:
@@ -100,6 +105,7 @@ class TheAgent(unittest.TestCase):
 
 
 @unittest.skipUnless(available(), "the hanafubuki-agent binary is not on this machine")
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "this Python has no AF_UNIX sockets")
 class TheAgentAtASocket(unittest.TestCase):
     """The path a host on this machine takes: a daemon's control socket.
 
@@ -111,7 +117,7 @@ class TheAgentAtASocket(unittest.TestCase):
 
     def setUp(self) -> None:
         self.directory = tempfile.mkdtemp(prefix="hanafubuki-sdk-socket-")
-        self.path = os.path.join(self.directory, "app-server.sock")
+        self.path = os.path.join(self.directory, "s", "agent.sock")
         self.server = subprocess.Popen(
             [
                 binary(),

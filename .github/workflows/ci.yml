@@ -256,13 +256,15 @@ jobs:
           requestHeaders = []
           TOML
           echo "HANAFUBUKI_AGENT_HOME=$home" >> "$GITHUB_ENV"
-      # The binary's own path, resolved by the shell that just built it: a
-      # Windows runner's workspace is a `D:\` path, which the environment
-      # variable would otherwise carry with its separators intact into Node
-      # and Python.
+      # Bun and Python run outside Git Bash and cannot resolve its /d/... paths.
       - name: Point the SDKs at the built binary
         shell: bash
-        run: echo "HANAFUBUKI_AGENT=$(cd target/debug && pwd)/hanafubuki-agent$( [ "$RUNNER_OS" = Windows ] && echo .exe )" >> "$GITHUB_ENV"
+        run: |
+          binary="$PWD/target/debug/hanafubuki-agent"
+          if [ "$RUNNER_OS" = Windows ]; then
+            binary=$(cygpath -m "$binary.exe")
+          fi
+          printf 'HANAFUBUKI_AGENT=%s\n' "$binary" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
         if: needs.changes.outputs.typescript == 'true'
         with:

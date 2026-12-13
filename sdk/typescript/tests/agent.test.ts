@@ -19,12 +19,13 @@ function binary(): string {
   return process.env.HANAFUBUKI_AGENT ?? "hanafubuki-agent";
 }
 
-/** Whether the binary can be run at all: without it, these tests skip. */
+/** An absent local install may skip the suite. A configured binary must work. */
 function available(): boolean {
   try {
     execFileSync(binary(), ["--version"], { stdio: "ignore" });
     return true;
-  } catch {
+  } catch (error) {
+    if (process.env.HANAFUBUKI_AGENT !== undefined) throw error;
     return false;
   }
 }
@@ -129,7 +130,7 @@ describe.skipIf(!available())("a session at a socket", () => {
 
   beforeAll(async () => {
     directory = mkdtempSync(join(tmpdir(), "hanafubuki-sdk-socket-"));
-    const path = join(directory, "app-server.sock");
+    const path = join(directory, "s", "agent.sock");
     server = spawn(
       binary(),
       [
