@@ -1,0 +1,77 @@
+name: MSYS shell discovery
+
+# The Windows sandbox test runs every Git for Windows and MSYS2 bash it finds
+# and must never take WSL's launcher for one: a runner that installs WSL has
+# `bash.exe` under `System32`, and running it fails with E_ACCESSDENIED. This
+# workflow checks that search on its own, against the shells a Windows runner
+# really has, so a mistake there fails here rather than in the whole test run.
+
+on:
+  push:
+    branches: [test/msys-shell-discovery]
+  pull_request:
+    paths:
+      - 'crates/sandbox/tests/windows.rs'
+      - '.github/workflows/msys-shell-discovery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msys-shell-discovery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  discovery:
+    name: Discovery (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: msys-shell-discovery
+          cache-on-failure: true
+
+      # What the search has to work with on this machine. Printed, not asserted:
+      # a runner without WSL is still a valid machine to test the search on.
+      - name: Report the shells this runner has
+        shell: pwsh
+        run: |
+          "--- bash.exe on PATH ---"
+          $env:PATH -split ';' |
+            Where-Object { $_ -and (Test-Path (Join-Path $_ 'bash.exe') -ErrorAction SilentlyContinue) } |
+            ForEach-Object { (Resolve-Path $_).Path }
+          "--- WSL launcher ---"
+          foreach ($launcher in @(
+            "$env:SystemRoot\System32\bash.exe",
+            "$env:SystemRoot\system32\bash.exe"
+          )) {
+            "$launcher : $(Test-Path $launcher)"
+          }
+          "--- usual installations ---"
+          foreach ($root in @("$env:ProgramFiles\Git", "${env:ProgramFiles(x86)}\Git", "$env:SystemDrive\msys64")) {
+            "$root\usr\bin\bash.exe : $(Test-Path "$root\usr\bin\bash.exe")"
+          }
+
+      # The bug this guards: `contains("System32")` is case sensitive, and the
+      # runner spells the launcher's directory `system32`. The check builds the
+      # launcher paths itself, so it fails here whatever this runner has. The
+      # elevated pass then actually starts each found shell, where WSL's
+      # launcher used to surface as E_ACCESSDENIED.
+      - name: The search and the shells it found
+        run: cargo test -p hanafubuki-agent-sandbox --test windows -- --nocapture
+        env:
+          HANAFUBUKI_TEST_ELEVATED_SANDBOX: ${{ runner.os == 'Windows' && '1' || '' }}
+
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: msys-shell-discovery-log
+          path: ${{ runner.temp }}/hanafubuki-agent/sandbox
+          if-no-files-found: ignore
