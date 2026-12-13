@@ -1176,8 +1176,48 @@ path = "crates/tui/src/tasks/mod.rs"
 reason = "Background task manager over the Agent task snapshot and event feed, written for this port."
 
 [[original]]
-path = "crates/tui/src/tasks/render.rs"
-reason = "Background task manager over the Agent task snapshot and event feed, written for this port."
+path = "crates/tui/src/tasks/control.rs"
+reason = "Task action availability, instance-bound confirmation and feedback for this Agent."
+
+[[original]]
+path = "crates/tui/src/tasks/help.rs"
+reason = "Task manager keyboard help built from this interface's shortcut groups."
+
+[[original]]
+path = "crates/tui/src/tasks/links.rs"
+reason = "Navigation between sub-agent sessions, owners and terminal instances in the Agent task tree."
+
+[[original]]
+path = "crates/tui/src/tasks/output/mod.rs"
+reason = "The task viewer's read-only offset and request lifetime over Agent terminal output."
+
+[[original]]
+path = "crates/tui/src/tasks/output/text.rs"
+reason = "A bounded, scrollable text view over the Agent's existing pipe and PTY renderers."
+
+[[original]]
+path = "crates/tui/src/tasks/render/mod.rs"
+reason = "Responsive layout over this Agent's task snapshots and wake state."
+
+[[original]]
+path = "crates/tui/src/tasks/render/details.rs"
+reason = "Details and linked work from the Agent's task view."
+
+[[original]]
+path = "crates/tui/src/tasks/render/footer.rs"
+reason = "Contextual task actions using the existing footer hint API."
+
+[[original]]
+path = "crates/tui/src/tasks/render/list.rs"
+reason = "Task tree rows, status counts and selection over Agent background work."
+
+[[original]]
+path = "crates/tui/src/tasks/render/output.rs"
+reason = "The Agent's terminal output view and follow indicators."
+
+[[original]]
+path = "crates/tui/src/tasks/status.rs"
+reason = "Status labels, timers and pulse colors for Agent-owned tasks."
 
 [[original]]
 path = "crates/tui/src/tasks/input.rs"
