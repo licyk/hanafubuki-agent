@@ -213,7 +213,8 @@ async fn the_socket_advertises_trajectory_and_reports_plugin_availability_separa
     service.start_plugins().await;
     let agent = Arc::new(service.clone());
     let root = tempfile::tempdir().unwrap();
-    let socket = root.path().join("agent.sock");
+    // The listener sets the Windows DACL when it creates the socket directory.
+    let socket = root.path().join("s").join("agent.sock");
     let listening = listen(socket.clone(), move |carrier| {
         let agent = agent.clone();
         async move {
