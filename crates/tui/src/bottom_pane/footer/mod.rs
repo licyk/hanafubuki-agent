@@ -27,6 +27,7 @@ pub(crate) use goal::GoalStatus;
 pub(crate) use shortcut_overlay::ShortcutView;
 
 use crate::appearance::{SideCount, SideItem};
+use crate::footer_hint::{Footer, Hint};
 use crate::key_hint;
 use crate::key_hint::KeyBinding;
 use crate::keymap::{self, Action};
@@ -161,7 +162,7 @@ pub(crate) fn footer_height(props: FooterProps<'_>, width: u16) -> u16 {
             shortcut_overlay::lines(&props, width.saturating_sub(FOOTER_INDENT_COLS as u16)).len()
                 + status_rows(props, width.saturating_sub(FOOTER_INDENT_COLS as u16)).len()
         }
-        _ => wrapped_footer(props, width).len(),
+        _ => wrapped_footer(props, width, u16::MAX).0.len(),
     };
     rows as u16
 }
@@ -181,7 +182,7 @@ pub(crate) fn render_footer(area: Rect, buf: &mut Buffer, props: FooterProps<'_>
         };
         for status in status_rows(props, area.width)
             .into_iter()
-            .take(usize::from(area.height))
+            .take(usize::from(area.height.saturating_sub(1)))
         {
             paint_line(buf, area.x, area.y, &status, area.width);
             area.y = area.y.saturating_add(1);
@@ -189,8 +190,10 @@ pub(crate) fn render_footer(area: Rect, buf: &mut Buffer, props: FooterProps<'_>
         }
         return shortcut_overlay::render(&props, area, buf, goal_line(props));
     }
-    let lines = wrapped_footer(props, area.width);
-    record_count_hits(area, props, &lines);
+    let (lines, counts) = wrapped_footer(props, area.width, area.height);
+    if let Some((row, left)) = counts.filter(|(row, _)| *row < usize::from(area.height)) {
+        record_count_hits(area, props, row, left);
+    }
     Paragraph::new(prefix_lines(
         lines,
         " ".repeat(FOOTER_INDENT_COLS).into(),
@@ -201,31 +204,7 @@ pub(crate) fn render_footer(area: Rect, buf: &mut Buffer, props: FooterProps<'_>
 
 /// Where each count landed, so a click on it opens what it counts: the
 /// counts share the row their own text ends on.
-fn record_count_hits(area: Rect, props: FooterProps<'_>, lines: &[Line<'static>]) {
-    if props.counts.is_empty() {
-        return;
-    }
-    let Some(text) = props
-        .counts
-        .iter()
-        .map(SideCount::text)
-        .reduce(|all, text| format!("{all} · {text}"))
-    else {
-        return;
-    };
-    let Some((row, left)) =
-        lines
-            .iter()
-            .take(area.height.into())
-            .enumerate()
-            .find_map(|(row, line)| {
-                let text_line = line.to_string();
-                let before = text_line.rfind(&text)?;
-                Some((row, text_line[..before].width()))
-            })
-    else {
-        return;
-    };
+fn record_count_hits(area: Rect, props: FooterProps<'_>, row: usize, left: usize) {
     let mut hits = props.hits.borrow_mut();
     let mut x = area.x + (FOOTER_INDENT_COLS + left) as u16;
     for (index, count) in props.counts.iter().enumerate() {
@@ -242,27 +221,40 @@ fn record_count_hits(area: Rect, props: FooterProps<'_>, lines: &[Line<'static>]
     }
 }
 
-fn wrapped_footer(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
+type LayoutRows = (Vec<Line<'static>>, Option<(usize, usize)>);
+fn wrapped_footer(props: FooterProps<'_>, width: u16, height: u16) -> LayoutRows {
     let width = width.saturating_sub(FOOTER_INDENT_COLS as u16).max(1);
-    let (lines, right) = footer_sides(props, width);
-    let mut arranged = lines;
-    place_right(&mut arranged, width, props.overflow, right);
-    arranged
-        .into_iter()
-        .flat_map(|line| {
-            if line.width() <= usize::from(width) {
-                return vec![line];
-            }
-            crate::wrapping::word_wrap_lines([line], usize::from(width))
-        })
-        .collect()
+    let (mut arranged, right) = footer_sides(props, width, height);
+    let position = place_right(&mut arranged, width, props.overflow, right);
+    let mut counts = None;
+    let mut lines = Vec::with_capacity(arranged.len());
+    for (row, line) in arranged.into_iter().enumerate() {
+        if let Some((_, left)) = position.filter(|(index, _)| *index == row) {
+            counts = Some((lines.len(), left));
+        }
+        if line.width() <= usize::from(width) {
+            lines.push(line);
+        } else {
+            lines.extend(crate::wrapping::word_wrap_lines([line], usize::from(width)));
+        }
+    }
+    (lines, counts)
 }
 
 /// The footer's left side, a row each, and its right side: the counts and
 /// the goal, `None` when there is neither.
-fn footer_sides(props: FooterProps<'_>, width: u16) -> (Vec<Line<'static>>, Option<Line<'static>>) {
+fn footer_sides(
+    props: FooterProps<'_>,
+    width: u16,
+    height: u16,
+) -> (Vec<Line<'static>>, Option<Line<'static>>) {
     let mut lines = status_rows(props, width);
-    lines.extend(footer_lines(props, width));
+    let hints = footer_lines(
+        props,
+        width,
+        height.saturating_sub(lines.len() as u16).max(1),
+    );
+    lines.extend(hints);
     let mut right = Line::default();
     for (index, count) in props.counts.iter().enumerate() {
         if index > 0 {
@@ -305,20 +297,20 @@ fn place_right(
     width: u16,
     overflow: Overflow,
     right: Option<Line<'static>>,
-) {
-    let Some(right) = right else {
-        return;
-    };
+) -> Option<(usize, usize)> {
+    let right = right?;
+    let previous = lines.len().saturating_sub(1);
     let width = usize::from(width);
+    let start = width.saturating_sub(right.width());
     let Some(left) = lines.last_mut() else {
         lines.push(right);
-        return;
+        return Some((0, 0));
     };
     let used = left.width() + right.width();
     if used + 2 <= width {
         left.push_span(" ".repeat(width - used));
         left.spans.extend(right.spans);
-        return;
+        return Some((previous, start));
     }
     match overflow {
         // The right side keeps the row, and the left side moves under it.
@@ -326,14 +318,18 @@ fn place_right(
             let left = std::mem::take(left);
             *lines.last_mut().expect("the row is there") = right;
             lines.push(left);
+            Some((previous, 0))
         }
         // Both sides move: the right side keeps its own row, the left side
         // follows it.
-        Overflow::WrapAll => lines.push(right),
+        Overflow::WrapAll => {
+            lines.push(right);
+            Some((previous + 1, 0))
+        }
         // The left side is cut where the right side begins, and shares the
         // right side's row.
         Overflow::Truncate => {
-            let room = width.saturating_sub(right.width() + 2).max(1);
+            let room = width.saturating_sub(right.width() + 2);
             let mut row = Line::default();
             let mut used = 0;
             for span in std::mem::take(&mut left.spans) {
@@ -359,6 +355,7 @@ fn place_right(
             row.push_span(" ".repeat(pad));
             row.spans.extend(right.spans);
             *lines.last_mut().expect("the row is there") = row;
+            Some((previous, start))
         }
     }
 }
@@ -447,68 +444,64 @@ pub(crate) fn render_footer_line(area: Rect, buf: &mut Buffer, line: Line<'stati
 }
 
 /// The canonical FooterMode-to-text mapping.
-fn footer_lines(props: FooterProps<'_>, width: u16) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
+fn footer_lines(props: FooterProps<'_>, width: u16, height: u16) -> Vec<Line<'static>> {
     if let Some(navigation) = props.navigation.filter(|_| {
         !matches!(
             props.mode,
             FooterMode::QuitShortcutReminder | FooterMode::EscHint
         )
     }) {
-        lines.extend_from_slice(navigation);
-        return lines;
+        return navigation
+            .iter()
+            .take(usize::from(height))
+            .cloned()
+            .collect();
     }
-    lines.extend(match props.mode {
-        FooterMode::QuitShortcutReminder => {
-            vec![quit_shortcut_reminder_line(props.quit_shortcut_key)]
+    let mut hints = match props.mode {
+        FooterMode::QuitShortcutReminder => vec![Hint {
+            line: Line::from(vec![props.quit_shortcut_key.into(), " again to quit".dim()]),
+            action: None,
+            priority: 9,
+        }],
+        FooterMode::ComposerEmpty => {
+            let mut items = Vec::new();
+            if props.agents_hint {
+                items.push(Hint::key("←", "for agents", None, 2));
+            }
+            if let Some(key) = keymap::current().primary_label(Action::ShowShortcuts) {
+                items.push(Hint::key(&key, "for shortcuts", None, 6));
+            }
+            items
         }
-        FooterMode::ComposerEmpty => vec![composer_empty_line(props)],
-        FooterMode::ShortcutOverlay => shortcut_overlay::lines(&props, u16::MAX),
-        FooterMode::ComposerHasDraft => props.draft.lines(width),
-        FooterMode::EscHint => vec![Line::from(vec![
-            keymap::hint(Action::EditPrevious)
-                .unwrap_or(key_hint::plain(KeyCode::Esc))
-                .into(),
-            " again to edit a previous message".into(),
-        ])
-        .dim()],
-    });
+        FooterMode::ShortcutOverlay => return shortcut_overlay::lines(&props, width),
+        FooterMode::ComposerHasDraft => props.draft.hints(width),
+        FooterMode::EscHint => vec![Hint {
+            line: Line::from(vec![
+                keymap::hint(Action::EditPrevious)
+                    .unwrap_or(key_hint::plain(KeyCode::Esc))
+                    .into(),
+                " again to edit a previous message".dim(),
+            ]),
+            action: None,
+            priority: 9,
+        }],
+    };
     if let Some(mode) = props.vim.filter(|_| {
         matches!(
             props.mode,
             FooterMode::ComposerEmpty | FooterMode::ComposerHasDraft
         )
     }) {
-        if let Some(line) = lines.first_mut() {
-            line.spans
-                .splice(0..0, [format!("{mode} ").bold(), "· ".dim()]);
-        }
+        hints.insert(
+            0,
+            Hint {
+                line: Line::from(mode.bold()),
+                action: None,
+                priority: 8,
+            },
+        );
     }
-    lines
-}
-
-/// The available shortcuts below the session information.
-fn composer_empty_line(props: FooterProps<'_>) -> Line<'static> {
-    let agents = [key_hint::plain(KeyCode::Left).into(), " for agents".dim()];
-    let shortcuts = keymap::hint(Action::ShowShortcuts)
-        .map(|key| vec![key.into(), " for shortcuts".dim()])
-        .unwrap_or_default();
-    let mut spans = if props.agents_hint {
-        agents.to_vec()
-    } else {
-        Vec::new()
-    };
-    if !shortcuts.is_empty() {
-        if !spans.is_empty() {
-            spans.push(" · ".dim());
-        }
-        spans.extend(shortcuts);
-    }
-    Line::from(spans)
-}
-
-fn quit_shortcut_reminder_line(key: KeyBinding) -> Line<'static> {
-    Line::from(vec![key.into(), " again to quit".into()]).dim()
+    Footer::fit(hints, width, height).lines
 }
 
 #[cfg(test)]

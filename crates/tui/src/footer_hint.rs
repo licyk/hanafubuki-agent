@@ -202,7 +202,11 @@ impl<A: Clone> Footer<A> {
                 action.clone(),
             ));
         }
-        line.extend(part.spans);
+        let style = part.style;
+        line.extend(part.spans.into_iter().map(|mut span| {
+            span.style = style.patch(span.style);
+            span
+        }));
     }
 }
 

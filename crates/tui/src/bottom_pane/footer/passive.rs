@@ -3,7 +3,7 @@
 //! A mode label and the bindings that actually apply to this draft.
 //! Try a shorter mode label before dropping a lower-priority action.
 
-use crate::key_hint;
+use crate::footer_hint::Hint;
 use crate::keymap::{self, Action};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -18,33 +18,39 @@ pub(crate) enum DraftHints {
 }
 
 impl DraftHints {
-    pub(super) fn lines(self, width: u16) -> Vec<Line<'static>> {
+    pub(super) fn hints(self, width: u16) -> Vec<Hint<()>> {
         let mut hints = Vec::new();
-        let mut push = |action, label| {
+        let mut push = |action, label, priority| {
             if let Some(key) = keymap::current().primary_label(action) {
-                hints.push(Line::from(key_hint::hint_spans(&key, label)));
+                hints.push(Hint::key(&key, label, None, priority));
             }
         };
         match self {
             Self::Shell(verb, busy) | Self::Action(verb, busy) => {
-                push(Action::Submit, verb);
+                push(Action::Submit, verb, 7);
                 if busy && verb != "queue" {
-                    push(Action::Queue, "queue");
+                    push(Action::Queue, "queue", 5);
                 }
             }
-            Self::Restricted(reason) => return vec![Line::from(reason.dim())],
+            Self::Restricted(reason) => {
+                return vec![Hint {
+                    line: Line::from(reason.dim()),
+                    action: None,
+                    priority: 9,
+                }]
+            }
             Self::Attachment => {
-                push(Action::DeleteForward, "remove");
-                hints.push(key_hint::hint_line("esc back"));
+                push(Action::DeleteForward, "remove", 7);
+                hints.push(Hint::key("esc", "back", None, 9));
             }
             Self::Popup(submit, tab) => {
                 if let Some(verb) = submit {
-                    push(Action::Submit, verb);
+                    push(Action::Submit, verb, 7);
                 }
                 if let Some(verb) = tab {
-                    push(Action::Queue, verb);
+                    push(Action::Queue, verb, 5);
                 }
-                hints.push(key_hint::hint_line("esc close"));
+                hints.push(Hint::key("esc", "close", None, 9));
             }
         }
         if matches!(self, Self::Shell(..)) {
@@ -52,27 +58,26 @@ impl DraftHints {
                 "Shell mode".light_red().bold(),
                 " · session sandbox".dim(),
             ]);
-            let combined = long.width() + hints.iter().map(|line| line.width() + 3).sum::<usize>();
+            let combined = long.width()
+                + hints
+                    .iter()
+                    .map(|hint| hint.line.width() + 3)
+                    .sum::<usize>();
             let mode = if combined <= usize::from(width) {
                 long
             } else {
                 Line::from("Shell".light_red().bold())
             };
-            hints.insert(0, mode);
+            hints.insert(
+                0,
+                Hint {
+                    line: mode,
+                    action: None,
+                    priority: 8,
+                },
+            );
         }
-        let mut rows = vec![Line::default()];
-        for hint in hints {
-            let row = rows.last_mut().expect("first row");
-            if row.width() == 0 {
-                *row = hint;
-            } else if row.width() + 3 + hint.width() <= usize::from(width) {
-                row.push_span(" · ".dim());
-                row.extend(hint.spans);
-            } else if rows.len() < 2 {
-                rows.push(hint);
-            }
-        }
-        rows
+        hints
     }
 
     pub(crate) fn message(busy: bool, held: bool) -> Self {

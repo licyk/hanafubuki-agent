@@ -189,7 +189,7 @@ fn configured_status_values_reach_the_right_edge_of_their_own_rows() {
         further_rows: &further,
         ..props(FooterMode::ComposerEmpty)
     };
-    let lines = wrapped_footer(props, 70);
+    let (lines, _) = wrapped_footer(props, 70, u16::MAX);
     assert!(lines[0].to_string().ends_with("branch"));
     assert!(lines[1].to_string().starts_with("model"));
     assert!(lines[1].to_string().ends_with("remote project"));
@@ -632,4 +632,36 @@ fn the_guide_uses_modal_bindings_only_when_vim_is_enabled() {
         ordinary.contains("ctrl + q Toggle Vim") && !ordinary.contains("z Insert mode"),
         "{ordinary}"
     );
+}
+
+#[test]
+fn status_text_that_repeats_a_count_is_never_a_button() {
+    let status = Line::from("3 warnings");
+    let counts = counts();
+    let hits = std::cell::RefCell::new(Vec::new());
+    let props = FooterProps {
+        status_line: Some(&status),
+        counts: &counts[2..],
+        hits: &hits,
+        ..props(FooterMode::ComposerEmpty)
+    };
+    draw(props, 60, 1);
+    assert!(hits.borrow().is_empty());
+    draw(props, 60, 3);
+    assert_eq!(hits.borrow().len(), 1);
+    assert_eq!(hits.borrow()[0].0.y, 1);
+}
+
+#[test]
+fn a_narrow_completion_footer_preserves_exit_and_all_available_bindings() {
+    let props = FooterProps {
+        draft: DraftHints::Popup(Some("select"), Some("complete")),
+        ..props(FooterMode::ComposerHasDraft)
+    };
+    let lines = rows(props, 16, footer_height(props, 16));
+    assert_eq!(
+        lines.iter().map(|s| s.trim()).collect::<Vec<_>>(),
+        ["enter select", "tab complete", "esc close"]
+    );
+    assert_eq!(rows(props, 16, 1)[0].trim(), "esc close");
 }

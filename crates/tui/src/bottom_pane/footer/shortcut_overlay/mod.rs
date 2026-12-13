@@ -548,15 +548,20 @@ pub(super) fn render(
 }
 
 fn footer_lines(width: usize) -> Vec<Line<'static>> {
-    word_wrap_lines(
-        [Line::from(vec![
-            key_hint::plain(KeyCode::Esc).into(),
-            " close · ".dim(),
-            "/keymap".fg(accent_color()),
-            " customize".dim(),
-        ])],
-        width,
+    use crate::footer_hint::{Footer, Hint};
+    Footer::fit(
+        vec![
+            Hint::<()>::key("esc", "close", None, 9),
+            Hint {
+                line: Line::from(vec!["/keymap".fg(accent_color()), " customize".dim()]),
+                action: None,
+                priority: 2,
+            },
+        ],
+        width as u16,
+        u16::MAX,
     )
+    .lines
 }
 
 /// The key that inserts a new line: Shift+Enter where the terminal reports
