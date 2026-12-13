@@ -141,10 +141,13 @@ fn a_wide_surface_keeps_one_row() {
     );
 }
 
-/// A hint wider than the surface still occupies a row of its own rather
-/// than vanishing.
 #[test]
-fn a_hint_wider_than_the_surface_still_gets_a_row() {
+fn a_long_hint_keeps_the_complete_key_and_continues_its_label() {
     let rows = hint_lines("enter resume · esc back", 5);
-    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.width() <= 5));
+    assert_eq!(rows[0].to_string(), "enter");
+    assert_eq!(
+        rows.iter().map(Line::to_string).collect::<String>(),
+        "enterresumeescback"
+    );
 }

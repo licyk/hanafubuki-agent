@@ -1,42 +1,21 @@
-use ratatui::{
-    buffer::Buffer, crossterm::event::KeyCode, layout::Rect, style::Stylize, text::Line,
-    widgets::Widget,
-};
+use ratatui::{crossterm::event::KeyCode, layout::Rect, style::Stylize, text::Line};
 
 use super::super::{Section, Target, Tasks};
-use crate::footer_hint::{shortcut, HintLine};
-
-struct Hint {
-    line: Line<'static>,
-    key: Option<KeyCode>,
-    priority: u8,
-}
-
-pub(super) struct Footer {
-    rows: Vec<HintLine>,
-    hints: Vec<Hint>,
-}
+use crate::footer_hint::{Footer, Hint};
 
 impl Tasks {
-    pub(super) fn footer(&self, area: Rect) -> Footer {
+    pub(super) fn footer(&self, area: Rect) -> Footer<Target> {
         let mut hints = vec![];
         let has_rows = self.output.is_none() && self.len() > 0;
         if has_rows {
             hints.push(Hint {
                 line: Line::from(format!("{}/{}", self.selected() + 1, self.len()).dim()),
-                key: None,
+                action: None,
                 priority: 3,
             });
         }
         let mut add = |key, keys: &str, label: &str, priority| {
-            let line = shortcut(keys, label);
-            if line.width() <= usize::from(area.width) {
-                hints.push(Hint {
-                    line,
-                    key: Some(key),
-                    priority,
-                });
-            }
+            hints.push(Hint::key(keys, label, Some(Target::Key(key)), priority));
         };
         if let Some(output) = &self.output {
             add(KeyCode::Up, "↑/↓", "scroll", 4);
@@ -53,7 +32,7 @@ impl Tasks {
             }
             add(KeyCode::Char('?'), "?", "help", 6);
             add(KeyCode::Esc, "esc", "back", 9);
-            return Footer::fit(hints, area);
+            return Footer::fit(hints, area.width, area.height.saturating_sub(6).max(1));
         }
         if !self.in_details {
             add(KeyCode::Tab, "←/→", "switch", 2);
@@ -98,41 +77,6 @@ impl Tasks {
             },
             9,
         );
-        Footer::fit(hints, area)
-    }
-}
-
-impl Footer {
-    fn fit(mut hints: Vec<Hint>, area: Rect) -> Self {
-        // Keep most of a short screen available to the selected task.
-        let max_rows = usize::from((area.height / 5).clamp(1, 3));
-        loop {
-            let rows = HintLine::wrapped(hints.iter().map(|hint| hint.line.clone()), area.width);
-            if rows.len() <= max_rows {
-                return Self { rows, hints };
-            }
-            let (index, _) = hints
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, hint)| hint.priority)
-                .unwrap();
-            hints.remove(index);
-        }
-    }
-
-    pub(super) fn height(&self) -> u16 {
-        self.rows.len() as u16
-    }
-
-    pub(super) fn paint(self, area: Rect, buf: &mut Buffer, tasks: &mut Tasks) {
-        let mut actions = self.hints.into_iter();
-        for (y, hint) in (area.y..area.bottom()).zip(self.rows) {
-            hint.line.render(Rect::new(area.x, y, area.width, 1), buf);
-            for (columns, action) in hint.items.into_iter().zip(&mut actions) {
-                let Some(key) = action.key else { continue };
-                let rect = Rect::new(area.x + columns.start, y, columns.end - columns.start, 1);
-                tasks.screen.hits.push((rect, Target::Key(key)));
-            }
-        }
+        Footer::fit(hints, area.width, area.height.saturating_sub(6).max(1))
     }
 }

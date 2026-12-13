@@ -94,6 +94,6 @@ impl Tasks {
         for (rect, text) in body.rows().zip(output.text.rows(usize::from(body.height))) {
             Line::from(text).render(rect, buf);
         }
-        footer.paint(keys, buf, self);
+        self.screen.hits.extend(footer.paint(keys, buf));
     }
 }

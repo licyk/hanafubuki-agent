@@ -1,6 +1,6 @@
 use super::{Target, Tasks};
 use crate::{
-    footer_hint::{shortcut, HintLine},
+    footer_hint::{Footer, Hint},
     shortcut_help::{group_lines, Group, Shortcut},
     wrapping::word_wrap_lines,
 };
@@ -15,10 +15,28 @@ use ratatui::{
 
 impl Tasks {
     pub(super) fn render_help(&mut self, area: Rect, buf: &mut Buffer) {
+        let footer = Footer::fit(
+            vec![
+                Hint::key(
+                    "esc",
+                    if area.width < 16 {
+                        "close"
+                    } else {
+                        "close help"
+                    },
+                    Some(Target::Key(KeyCode::Esc)),
+                    3,
+                ),
+                Hint::key("↑/↓", "scroll", Some(Target::Key(KeyCode::Down)), 2),
+                Hint::key("pgup/pgdn", "page", Some(Target::Key(KeyCode::PageDown)), 1),
+            ],
+            area.width,
+            area.height.saturating_sub(2),
+        );
         let [title, body, keys] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(1),
+            Constraint::Length(footer.height()),
         ])
         .areas(area);
         Line::from("Background task shortcuts".bold()).render(title, buf);
@@ -67,33 +85,7 @@ impl Tasks {
         for (rect, line) in body.rows().zip(lines.into_iter().skip(top)) {
             line.render(rect, buf);
         }
-        let footer = HintLine::new(
-            [
-                shortcut(
-                    "esc",
-                    if keys.width < 16 {
-                        "close"
-                    } else {
-                        "close help"
-                    },
-                ),
-                shortcut("↑/↓", "scroll"),
-                shortcut("pgup/pgdn", "page"),
-            ],
-            keys.width,
-        );
-        footer.line.render(keys, buf);
-        for (range, key) in
-            footer
-                .items
-                .into_iter()
-                .zip([KeyCode::Esc, KeyCode::Down, KeyCode::PageDown])
-        {
-            self.screen.hits.push((
-                Rect::new(keys.x + range.start, keys.y, range.end - range.start, 1),
-                Target::Key(key),
-            ));
-        }
+        self.screen.hits.extend(footer.paint(keys, buf));
     }
 }
 

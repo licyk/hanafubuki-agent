@@ -85,7 +85,7 @@ impl Tasks {
             self.render_list(&rows, buf, now);
             self.render_details(buf, now);
         }
-        footer.paint(keys, buf, self);
+        self.screen.hits.extend(footer.paint(keys, buf));
         if self.confirmation.is_some() {
             self.render_confirmation(area, buf);
         }

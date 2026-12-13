@@ -150,49 +150,31 @@ fn dimmed(text: &str) -> Span<'static> {
 /// hint ends there. A surface with a row to spare asks for this rather than
 /// cutting its hint off at the right edge.
 pub(crate) fn hint_lines(text: &str, width: u16) -> Vec<Line<'static>> {
-    let width = usize::from(width.max(1));
-    let mut rows: Vec<Vec<Span<'static>>> = Vec::new();
-    let mut used = 0usize;
-    for part in text.split(" · ") {
-        if part.is_empty() {
-            continue;
-        }
-        let spans = part_spans(part);
-        let part_width = spans
-            .iter()
-            .map(|span| display_width(&span.content))
-            .sum::<usize>();
-        let separator = if rows.last().is_some_and(|row| !row.is_empty()) {
-            3
-        } else {
-            0
-        };
-        if rows.is_empty() || (separator > 0 && used + separator + part_width > width) {
-            rows.push(Vec::new());
-            used = 0;
-        }
-        let row = rows.last_mut().expect("a row is open");
-        if !row.is_empty() {
-            row.push(dimmed(" · "));
-            used += 3;
-        }
-        row.extend(spans);
-        used += part_width;
-    }
-    rows.into_iter().map(Line::from).collect()
+    crate::footer_hint::HintLine::wrapped(
+        text.split(" · ")
+            .filter(|part| !part.is_empty())
+            .map(hint_line),
+        width,
+    )
+    .into_iter()
+    .map(|row| row.line)
+    .collect()
 }
 
 /// One ` · `-separated part of a written hint, as [`hint_line`] shows it.
 fn part_spans(part: &str) -> Vec<Span<'static>> {
-    match part.split_once(' ') {
+    let split = part
+        .rsplit_once(" + ")
+        .and_then(|(_, tail)| {
+            let end = part.len() - tail.len() + tail.find(' ')?;
+            Some((&part[..end], &part[end + 1..]))
+        })
+        .or_else(|| part.split_once(' '));
+    match split {
         Some((keys, action)) if looks_like_keys(keys) => hint_spans(keys, action),
         None if looks_like_keys(part) => key_label_spans(part),
         _ => vec![dimmed(part)],
     }
-}
-
-fn display_width(text: &str) -> usize {
-    ratatui::text::Line::from(text).width()
 }
 
 /// Whether `part` can be a key label: short, and shaped like one. A written
