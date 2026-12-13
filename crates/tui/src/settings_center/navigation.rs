@@ -151,7 +151,10 @@ impl SettingsCenter {
             if index > 0 {
                 if x.saturating_add(3).saturating_add(width) > area.right() {
                     x = area.x;
-                    y = y.saturating_add(1);
+                    if y + 1 >= area.bottom() {
+                        break;
+                    }
+                    y += 1;
                 } else {
                     Line::from(" › ".dim()).render(
                         Rect {
@@ -164,9 +167,6 @@ impl SettingsCenter {
                     );
                     x += 3;
                 }
-            }
-            if y >= buf.area.bottom() {
-                break;
             }
             let rect = Rect {
                 x,

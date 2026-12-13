@@ -575,7 +575,7 @@ impl FormPage {
                             &self.name
                         };
                         let mut row = Row::open(label, value, "");
-                        row.hint = "enter edit".to_string();
+                        row.enter = "edit";
                         row
                     }
                     Line::Field(field) => {
@@ -587,14 +587,13 @@ impl FormPage {
                         let mut row = Row::setting(spec, value.as_ref(), secret_set, false);
                         if let FormTarget::Record { collection, .. } = &self.target {
                             if registry::page_of_record_field(collection, &spec.key).is_some() {
-                                row.hint = "enter choose".to_string();
+                                row.enter = "choose";
                             }
                         }
                         if drafted && matches!(self.target, FormTarget::Record { .. }) {
                             row.source = Some("unsaved".to_string());
                         }
                         if !editable {
-                            row.hint = "read-only".to_string();
                             row.style = RowStyle::Disabled;
                         }
                         row
@@ -603,7 +602,7 @@ impl FormPage {
                         let label = collection
                             .map_or("", |collection| collection.actions[action].label.as_str());
                         let mut row = Row::open(label, "", "");
-                        row.hint = "enter run".to_string();
+                        row.enter = "run";
                         row
                     }
                     Line::Page(page) => {
@@ -612,7 +611,7 @@ impl FormPage {
                             _ => page.id,
                         };
                         let mut row = Row::open(label, "›", "");
-                        row.hint = "enter open".to_string();
+                        row.enter = "open";
                         row
                     }
                     Line::Submit => {
@@ -623,7 +622,7 @@ impl FormPage {
                             _ => "Save",
                         };
                         let mut row = Row::open(label, "", "");
-                        row.hint = "enter save".to_string();
+                        row.enter = "save";
                         row
                     }
                 };

@@ -49,3 +49,97 @@ fn successful_notices_expire_to_blank_but_errors_remain() {
     assert!(screen(&mut center, 140, 20).contains("Could not save"));
     assert!(center.notice_deadline().is_none());
 }
+
+#[test]
+fn a_short_settings_page_keeps_search_focus_and_return_keys_inside_its_bounds() {
+    use ratatui::{buffer::Buffer, layout::Rect};
+    let mut center = center_with(catalog(), None);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 150, 36));
+    for (w, h) in [(0, 0), (1, 1), (15, 3), (32, 12), (50, 16), (120, 26)] {
+        let area = Rect::new(4, 3, w, h);
+        buf.reset();
+        center.render(area, &mut buf);
+        let mut hover = Vec::new();
+        center.hover_targets(&mut hover);
+        assert!(hover
+            .iter()
+            .all(|r| !r.is_empty() && r.intersection(area) == *r));
+        assert!(buf
+            .area
+            .positions()
+            .filter(|pos| !area.contains(*pos))
+            .all(|pos| buf[pos].symbol() == " "));
+        if w >= 15 {
+            assert!(!center.layout.rows.is_empty(), "{area:?}");
+            let &(back, _) = center
+                .layout
+                .footer
+                .iter()
+                .find(|(_, code)| *code == KeyCode::Esc)
+                .unwrap();
+            assert!(back.y >= center.layout.list.bottom());
+        }
+    }
+    press(&mut center, KeyCode::Char('/'));
+    super::type_text(&mut center, "终点🌸");
+    for (w, h) in [(50, 16), (1, 1), (15, 4), (32, 12)] {
+        let area = Rect::new(3, 2, w, h);
+        center.render(area, &mut buf);
+        assert!(area.contains(center.cursor().unwrap().into()));
+        if w > 1 {
+            let mut hover = Vec::new();
+            center.hover_targets(&mut hover);
+            assert_eq!(hover.len(), center.layout.footer.len());
+        }
+    }
+    let (cancel, _) = *center
+        .layout
+        .footer
+        .iter()
+        .find(|(_, code)| *code == KeyCode::Esc)
+        .unwrap();
+    super::click(&mut center, cancel.x, cancel.y);
+    let shown = screen(&mut center, 80, 22);
+    assert!(
+        !shown.contains("终点") && shown.contains("esc close"),
+        "{shown}"
+    );
+    assert!(calls(&mut center).is_empty());
+}
+
+#[test]
+fn page_navigation_uses_the_rows_left_after_the_footer_and_description() {
+    let mut center = center_with(catalog(), Some("memory"));
+    for (width, height) in [(50, 13), (32, 12), (140, 16)] {
+        press(&mut center, KeyCode::Home);
+        screen(&mut center, width, height);
+        let count = usize::from(center.layout.list.height);
+        let first = center
+            .pages
+            .last_mut()
+            .unwrap()
+            .list_mut()
+            .unwrap()
+            .selected;
+        press(&mut center, KeyCode::PageDown);
+        let selected = center
+            .pages
+            .last_mut()
+            .unwrap()
+            .list_mut()
+            .unwrap()
+            .selected;
+        assert_eq!(selected, first + count);
+        press(&mut center, KeyCode::PageUp);
+        assert_eq!(
+            center
+                .pages
+                .last_mut()
+                .unwrap()
+                .list_mut()
+                .unwrap()
+                .selected,
+            first
+        );
+    }
+}

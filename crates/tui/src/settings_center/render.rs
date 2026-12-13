@@ -40,8 +40,8 @@ pub(super) struct Row<'a> {
     pub(super) description: String,
     pub(super) style: RowStyle,
     pub(super) selectable: bool,
-    /// What its keys do (`enter toggle`).
-    pub(super) hint: String,
+    pub(super) enter: &'static str,
+    pub(super) shortcuts: Vec<(char, &'static str)>,
     /// The editor in its value column, while it is edited.
     pub(super) editor: Option<&'a LineEditor>,
 }
@@ -72,7 +72,8 @@ impl<'a> Row<'a> {
             description: description.to_string(),
             style: RowStyle::Plain,
             selectable: true,
-            hint: "enter open".to_string(),
+            enter: "open",
+            shortcuts: Vec::new(),
             editor: None,
         }
     }
@@ -86,12 +87,12 @@ impl<'a> Row<'a> {
         opens: bool,
     ) -> Self {
         let mut text = value_text(spec, value, secret_set);
-        let hint = match &spec.kind {
-            _ if opens => "enter open",
-            SettingKind::Boolean => "enter toggle",
-            SettingKind::Choice { .. } | SettingKind::ChoiceOrText { .. } => "enter choose",
-            SettingKind::TextList { .. } => "enter edit the list",
-            _ => "enter edit",
+        let enter = match &spec.kind {
+            _ if opens => "open",
+            SettingKind::Boolean => "toggle",
+            SettingKind::Choice { .. } | SettingKind::ChoiceOrText { .. } => "choose",
+            SettingKind::TextList { .. } => "edit the list",
+            _ => "edit",
         };
         if opens
             || matches!(
@@ -104,7 +105,7 @@ impl<'a> Row<'a> {
             text.push_str(" ›");
         }
         Self {
-            hint: hint.to_string(),
+            enter,
             ..Self::open(&spec.label, &text, &spec.summary)
         }
     }
@@ -120,6 +121,7 @@ pub(super) struct Layout {
     pub(super) rows: Vec<(u16, usize)>,
     pub(super) list: Rect,
     pub(super) cursor: Option<(u16, u16)>,
+    pub(super) footer: Vec<(Rect, ratatui::crossterm::event::KeyCode)>,
 }
 
 impl SettingsCenter {
@@ -128,182 +130,228 @@ impl SettingsCenter {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<Rect> {
         self.expire_notice(std::time::Instant::now());
         Clear.render(area, buf);
-        let area = Rect {
-            x: area.x + 2,
-            width: area.width.saturating_sub(4),
-            ..area
+        let margin = crate::ui_consts::LIVE_PREFIX_COLS;
+        let inset = if usize::from(area.width.saturating_sub(2 * margin)) >= "Settings".width() {
+            margin
+        } else {
+            0
         };
-        let line = |y: u16| Rect {
-            y,
-            height: 1,
+        let area = Rect {
+            x: area.x + inset,
+            width: area.width - 2 * inset,
             ..area
         };
         let mut layout = Layout::default();
+        if area.is_empty() {
+            self.layout = layout;
+            return None;
+        }
         let Some(catalog) = self.catalog.as_ref() else {
-            Line::from("Settings".bold()).render(line(area.y + 1), buf);
+            let mut rows = area.rows();
+            if area.height >= 4 {
+                rows.next();
+            }
+            if area.height >= 3 {
+                Line::from("Settings".bold()).render(rows.next().unwrap_or_default(), buf);
+            }
             let text = match &self.read_error {
                 Some(error) => format!("The settings could not be read: {error}").red(),
                 None => "Reading the settings…".dim(),
             };
-            Line::from(text).render(line(area.y + 2), buf);
+            Line::from(text).render(rows.next().unwrap_or_default(), buf);
+            if area.height > 1 {
+                let footer = crate::footer_hint::Footer::fit(
+                    vec![crate::footer_hint::Hint::key(
+                        "esc",
+                        "back",
+                        Some(ratatui::crossterm::event::KeyCode::Esc),
+                        1,
+                    )],
+                    area.width,
+                    1,
+                );
+                layout.footer = footer.paint(
+                    Rect {
+                        y: area.bottom() - 1,
+                        height: 1,
+                        ..area
+                    },
+                    buf,
+                );
+            }
             self.layout = layout;
             return None;
         };
         let top = self.pages.len() - 1;
-        let mut y = area.y + 1;
-        let (breadcrumbs, last_row) = self.render_breadcrumbs(catalog, line(y), buf);
-        layout.breadcrumbs = breadcrumbs;
-        y = last_row;
-        let mut notice = word_wrap_lines(
-            [notice_line(&self.notice, self.editor_error())],
-            usize::from(area.width),
-        );
-        if matches!(self.pages[top], Page::Hosted { .. }) {
-            // Leave room for the question, the choices and the footer.
-            let space = area.bottom().saturating_sub(last_row + 1);
-            notice.truncate(usize::from(space.saturating_sub(4)));
-        }
-        for (offset, text) in notice.iter().enumerate() {
-            text.render(line(y + 1 + offset as u16), buf);
-        }
-        y += notice.len().max(1) as u16 + 2;
-        let bottom = area.bottom().saturating_sub(1);
+        let page = &self.pages[top];
         let items = self.list_items(top);
-        let (view, mut list, hint, empty) = match &self.pages[top] {
+        let (view, mut list) = match page {
+            Page::Main(page) => (page.view(catalog, &page.rows(catalog)), page.list),
+            Page::Collection(page) => (page.view(catalog), page.list),
+            Page::Form(page) => (page.view(catalog), page.list),
+            Page::Choice(page) => (page.view(), page.list),
+            Page::Tool(page) => (page.view(&items), page.list),
+            Page::List(page) => (page.view(&items), page.list),
             Page::Hosted { .. } => {
-                let notice_rows = if matches!(self.notice, Notice::Ready) {
-                    0
-                } else {
-                    notice.len() as u16
-                };
-                y = last_row + 1 + notice_rows + u16::from(area.height >= 16);
+                let body = self.page_body(area, catalog, &mut layout, buf);
                 self.layout = layout;
-                return Some(Rect {
-                    y,
-                    height: area.bottom().saturating_sub(y),
-                    ..area
-                });
-            }
-            Page::Main(page) => {
-                if page.search.is_none() {
-                    layout.tabs = render_tabs(catalog, page.tab, line(y), buf);
-                }
-                y += 2;
-                if let Some(search) = &page.search {
-                    let (query, cursor) = search.query.line(
-                        "type to search every tab",
-                        search.query.display(true),
-                        area.width.saturating_sub(SEARCH_PREFIX),
-                    );
-                    let mut spans = vec!["Search › ".dim()];
-                    spans.extend(query.spans);
-                    Line::from(spans).render(line(y), buf);
-                    if search.editing {
-                        layout.cursor = cursor.map(|cursor| (area.x + SEARCH_PREFIX + cursor, y));
-                    }
-                    y += 2;
-                }
-                let rows = page.rows(catalog);
-                let view = page.view(catalog, &rows);
-                let hint = match &page.search {
-                    _ if page.editor.is_some() => page.editor.as_ref().map(LineEditor::hint),
-                    Some(search) if search.editing => {
-                        Some("type to search · enter results · esc clear".to_string())
-                    }
-                    Some(_) => Some(row_hint(
-                        &view,
-                        page.list.selected,
-                        "/ search · ",
-                        "esc clear search",
-                    )),
-                    None => Some(row_hint(
-                        &view,
-                        page.list.selected,
-                        "←/→ tab · / search · ",
-                        "esc close",
-                    )),
-                };
-                let empty = if page.search.is_some() {
-                    "Nothing matches."
-                } else {
-                    ""
-                };
-                (view, page.list, hint, empty)
-            }
-            page => {
-                let subtitle = match page {
-                    Page::Form(form) => form.subtitle(catalog),
-                    Page::Choice(choice) => choice.subtitle.clone(),
-                    Page::Tool(page) => page.subtitle(),
-                    Page::List(list) => list.spec.summary.clone(),
-                    _ => String::new(),
-                };
-                if !subtitle.is_empty() {
-                    Paragraph::new(subtitle.dim())
-                        .wrap(Wrap { trim: true })
-                        .render(
-                            Rect {
-                                y,
-                                height: 2,
-                                ..area
-                            },
-                            buf,
-                        );
-                    y += 3;
-                }
-                let (view, list) = match page {
-                    Page::Collection(page) => (page.view(catalog), page.list),
-                    Page::Form(page) => (page.view(catalog), page.list),
-                    Page::Choice(page) => (page.view(), page.list),
-                    Page::Tool(page) => (page.view(&items), page.list),
-                    Page::List(page) => (page.view(&items), page.list),
-                    Page::Main(_) | Page::Hosted { .. } => (Vec::new(), ListState::default()),
-                };
-                (view, list, None, "")
+                return Some(body);
             }
         };
-        let hint = hint.unwrap_or_else(|| editing_hint(&view, list.selected, "esc back"));
-        let total = view.iter().filter(|row| row.selectable).count();
-        let position = view
-            .iter()
-            .take(list.selected + 1)
-            .filter(|row| row.selectable)
-            .count();
-        // The keys wrap under the list rather than being cut at its right
-        // edge, taking the lines they need from the rows.
-        let hint = word_wrap_lines(
-            [Line::from(
-                [Span::styled(
-                    format!("{position}/{total} · "),
-                    ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
-                )]
-                .into_iter()
-                .chain(crate::key_hint::hint_line(&hint).spans)
-                .collect::<Vec<_>>(),
-            )],
-            usize::from(area.width),
-        );
-        let hint_height = hint.len().max(1) as u16;
-        let body = Rect {
-            y,
-            height: bottom.saturating_sub(y + 1).saturating_sub(hint_height - 1),
+        let footer = super::hints::footer(page, &view, list.selected, area);
+        let buttons = Rect {
+            y: area.bottom() - footer.height(),
+            height: footer.height(),
             ..area
         };
-        let header = match &self.pages[top] {
+        let body = self.page_body(
+            Rect {
+                height: area.height - buttons.height,
+                ..area
+            },
+            catalog,
+            &mut layout,
+            buf,
+        );
+        let empty = if matches!(page, Page::Main(p) if p.search.is_some()) {
+            "Nothing matches."
+        } else {
+            ""
+        };
+        let header = match page {
             Page::Tool(page) => Some(page.columns()),
             Page::List(page) => page.columns(),
             _ => None,
         };
         render_list(&mut layout, &view, &mut list, body, buf, empty, header);
-        for (offset, text) in hint.iter().enumerate() {
-            text.render(line(bottom + 1 - hint_height + offset as u16), buf);
-        }
+        layout.footer = footer.paint(buttons, buf);
         drop(view);
         if let Some(state) = self.pages[top].list_mut() {
             *state = list;
         }
         self.layout = layout;
         None
+    }
+
+    fn page_body(
+        &self,
+        area: Rect,
+        catalog: &SettingsCatalog,
+        layout: &mut Layout,
+        buf: &mut Buffer,
+    ) -> Rect {
+        let page = &self.pages[self.pages.len() - 1];
+        let hosted = matches!(page, Page::Hosted { .. });
+        let minimum = match page {
+            // Question, choices and return shortcut of a hosted page.
+            Page::Hosted { .. } => 4,
+            Page::Main(_) => 2,
+            _ => 1,
+        };
+        let notice = notice_line(&self.notice, self.editor_error());
+        let mut notice = if notice.width() == 0 {
+            Vec::new()
+        } else {
+            word_wrap_lines([notice], usize::from(area.width))
+        };
+        let spare = area.height.saturating_sub(minimum);
+        // Blank rows around the title, status, controls and footer disappear first.
+        let spacious = spare >= 7 + NARROW_LINES && !hosted;
+        let top = area.y + u16::from(spacious || (hosted && spare >= 3));
+        let header = Rect {
+            y: top,
+            height: spare
+                .saturating_sub(top - area.y)
+                .saturating_sub(u16::from(!notice.is_empty())),
+            ..area
+        };
+        let mut y = top;
+        if !header.is_empty() {
+            let (links, last) = self.render_breadcrumbs(catalog, header, buf);
+            layout.breadcrumbs = links;
+            y = last + 1;
+        }
+        let line = |y| Rect {
+            y,
+            height: 1,
+            ..area
+        };
+        notice.truncate(usize::from(
+            area.bottom().saturating_sub(y).saturating_sub(minimum),
+        ));
+        for text in &notice {
+            text.render(line(y), buf);
+            y += 1;
+        }
+        if hosted {
+            y += u16::from(area.height >= 16 && area.bottom() - y > minimum);
+            return Rect {
+                y,
+                height: area.bottom() - y,
+                ..area
+            };
+        }
+        let bottom = area.bottom() - u16::from(spacious && area.bottom() - y > minimum);
+        if spacious && bottom - y >= minimum + 2 {
+            y += 1 + u16::from(notice.is_empty());
+        }
+        if let Page::Main(main) = page {
+            if let Some(search) = &main.search {
+                if spacious && bottom - y > 4 {
+                    y += 2;
+                }
+                if bottom - y > 1 || search.editing {
+                    let prefix = if area.width > SEARCH_PREFIX {
+                        "Search › "
+                    } else {
+                        ""
+                    };
+                    let indent = prefix.width() as u16;
+                    let (query, cursor) = search.query.line(
+                        "type to search every tab",
+                        search.query.display(true),
+                        area.width - indent,
+                    );
+                    let mut spans = vec![prefix.dim()];
+                    spans.extend(query.spans);
+                    Line::from(spans).render(line(y), buf);
+                    if search.editing {
+                        layout.cursor =
+                            cursor.map(|x| ((area.x + indent + x).min(area.right() - 1), y));
+                    }
+                    y += 1;
+                }
+            } else if bottom - y > 1 {
+                layout.tabs = render_tabs(catalog, main.tab, line(y), buf);
+                y += 1;
+            }
+            if spacious && bottom - y > 1 {
+                y += 1;
+            }
+        } else if bottom - y > 1 {
+            let subtitle = match page {
+                Page::Form(form) => form.subtitle(catalog),
+                Page::Choice(choice) => choice.subtitle.clone(),
+                Page::Tool(page) => page.subtitle(),
+                Page::List(list) => list.spec.summary.clone(),
+                _ => String::new(),
+            };
+            if !subtitle.is_empty() {
+                let height = (bottom - y - 1).min(2);
+                Paragraph::new(subtitle.dim())
+                    .wrap(Wrap { trim: true })
+                    .render(Rect { y, height, ..area }, buf);
+                y += height;
+                if spacious && bottom - y > 1 {
+                    y += 1;
+                }
+            }
+        }
+        Rect {
+            y,
+            height: bottom - y,
+            ..area
+        }
     }
 
     /// Where the frame's cursor goes: in the field being edited.
@@ -364,8 +412,13 @@ fn render_tabs(
     let mut x = area.x;
     let mut hits = Vec::new();
     for (index, (label, issues)) in labels.into_iter().enumerate().skip(first) {
+        let label = if index == selected && label.width() > usize::from(area.width) {
+            truncate_to_width(label.trim(), usize::from(area.width))
+        } else {
+            label
+        };
         let width = label.width() as u16;
-        if x + width > area.right() {
+        if width > area.right().saturating_sub(x) {
             break;
         }
         let span = if index == selected {
@@ -378,7 +431,7 @@ fn render_tabs(
         let cell = Rect { x, width, ..area };
         Line::from(span).render(cell, buf);
         hits.push((cell, index));
-        x += width + 1;
+        x = cell.right().saturating_add(1);
     }
     hits
 }
@@ -411,24 +464,6 @@ fn issues_in(
     values + collections
 }
 
-fn row_hint(rows: &[Row], selected: usize, prefix: &str, suffix: &str) -> String {
-    let row = rows.get(selected).filter(|row| row.selectable);
-    match row {
-        Some(row) => format!("{prefix}{} · {suffix}", row.hint),
-        None => format!("{prefix}{suffix}"),
-    }
-}
-
-fn editing_hint(rows: &[Row], selected: usize, suffix: &str) -> String {
-    match rows.get(selected) {
-        Some(Row {
-            editor: Some(editor),
-            ..
-        }) => editor.hint(),
-        _ => row_hint(rows, selected, "", suffix),
-    }
-}
-
 /// The rows in `area`, scrolled to the selected one; under a narrow
 /// description column, the selected row's description below them. The
 /// label and value columns are as wide as their rows ask for, so a wide
@@ -443,6 +478,9 @@ fn render_list(
     empty: &str,
     header: Option<(&str, &str)>,
 ) {
+    if area.is_empty() {
+        return;
+    }
     let width = usize::from(area.width);
     let label_width = rows
         .iter()
@@ -489,12 +527,13 @@ fn render_list(
         Line::from(empty.dim().italic()).render(Rect { height: 1, ..area }, buf);
         return;
     }
-    let show_description = narrow && header.is_none();
+    let show_description = narrow && header.is_none() && area.height > NARROW_LINES + 1;
     let list_height = if show_description {
         area.height.saturating_sub(NARROW_LINES + 1)
     } else {
         area.height
     };
+    layout.list.height = list_height;
     list.keep_visible(usize::from(list_height), rows);
     for (offset, (index, row)) in rows
         .iter()
@@ -510,12 +549,20 @@ fn render_list(
             height: 1,
             ..area
         };
-        let (line, cursor) = row_line(row, selected, &columns);
+        let (line, cursor) = if let Some(editor) = row
+            .editor
+            .filter(|_| area.width <= 4 + columns.label as u16)
+        {
+            let field = editor.field();
+            field.line("", field.display(true), area.width)
+        } else {
+            row_line(row, selected, &columns)
+        };
         line.render(cell, buf);
         if let Some(cursor) = cursor {
-            layout.cursor = Some((area.x + cursor, y));
+            layout.cursor = Some(((area.x + cursor).min(area.right() - 1), y));
         }
-        if row.selectable {
+        if row.selectable && row.style != RowStyle::Disabled {
             layout.rows.push((y, index));
         }
     }

@@ -547,7 +547,7 @@ fn view_row<'a>(
                 row.description = format!("{} · {}", group_label(section.group), section.title);
             }
             if state.is_some_and(|state| state.source == SettingSource::User) {
-                row.hint.push_str(" · r reset");
+                row.shortcuts.push(('r', "reset"));
             }
             row.editor = editing;
             row

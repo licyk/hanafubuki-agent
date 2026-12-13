@@ -226,16 +226,8 @@ impl CollectionPage {
         let Some(collection) = self.collection(catalog) else {
             return Vec::new();
         };
-        let delete = if has(collection, DELETE) {
-            " · d delete"
-        } else {
-            ""
-        };
-        let add = if has(collection, ADD) {
-            " · a add"
-        } else {
-            ""
-        };
+        let delete = has(collection, DELETE);
+        let add = has(collection, ADD);
         let mut issues = collection.issues.iter();
         self.lines(collection)
             .into_iter()
@@ -248,7 +240,12 @@ impl CollectionPage {
                 }
                 Line::Record(index) => {
                     let mut row = record_row(&collection.records[index]);
-                    row.hint = format!("enter open{delete}{add}");
+                    if delete {
+                        row.shortcuts.push(('d', "delete"));
+                    }
+                    if add {
+                        row.shortcuts.push(('a', "add"));
+                    }
                     row
                 }
                 Line::Action(index) => {
@@ -259,7 +256,10 @@ impl CollectionPage {
                         action.label.clone()
                     };
                     let mut row = Row::open(&label, "", "");
-                    row.hint = format!("enter run{add}");
+                    row.enter = "run";
+                    if add {
+                        row.shortcuts.push(('a', "add"));
+                    }
                     row
                 }
             })

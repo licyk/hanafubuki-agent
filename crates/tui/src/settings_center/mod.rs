@@ -16,6 +16,7 @@
 mod collection;
 mod editor;
 mod form;
+mod hints;
 mod main_page;
 mod mouse;
 mod navigation;
@@ -293,6 +294,11 @@ impl SettingsCenter {
         self.answered = self.answered.max(reply.request);
         match reply.catalog {
             Ok(catalog) if newest => {
+                if self.catalog.is_none() {
+                    if let Some(Page::Main(page)) = self.pages.first_mut() {
+                        page.show_tab(&catalog, 0);
+                    }
+                }
                 self.catalog = Some(catalog);
                 self.read_error = None;
             }

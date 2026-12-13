@@ -22,6 +22,7 @@ use crate::model_facts::{effort_options, EffortValue};
 pub(super) struct ListState {
     pub(super) selected: usize,
     pub(super) scroll: usize,
+    viewport: usize,
 }
 
 impl ListState {
@@ -29,6 +30,7 @@ impl ListState {
         Self {
             selected,
             scroll: 0,
+            viewport: 0,
         }
     }
 
@@ -65,8 +67,19 @@ impl ListState {
         self.selected = match key.code {
             KeyCode::Up | KeyCode::Char('k') => step(-1),
             KeyCode::Down | KeyCode::Char('j') => step(1),
-            KeyCode::PageUp => step(-10),
-            KeyCode::PageDown => step(10),
+            KeyCode::PageUp => {
+                let target = self.selected.saturating_sub(self.viewport.max(1));
+                candidates[candidates
+                    .partition_point(|i| *i <= target)
+                    .saturating_sub(1)]
+            }
+            KeyCode::PageDown => {
+                let target = self.selected.saturating_add(self.viewport.max(1));
+                candidates
+                    .get(candidates.partition_point(|i| *i < target))
+                    .copied()
+                    .unwrap_or(last)
+            }
             KeyCode::Home => candidates[0],
             KeyCode::End => last,
             _ => return,
@@ -80,6 +93,7 @@ impl ListState {
     /// again. What fits goes above it, the selection staying in view.
     pub(super) fn keep_visible(&mut self, height: usize, rows: &[Row]) {
         let height = height.max(1);
+        self.viewport = height;
         let count = rows.len();
         if count == 0 {
             self.selected = 0;
@@ -154,16 +168,6 @@ impl LineEditor {
 
     pub(super) fn field(&self) -> &TextField {
         &self.field
-    }
-
-    pub(super) fn hint(&self) -> String {
-        match self.field.visibility_hint() {
-            Some(hint) => format!("{hint} · enter save · esc cancel"),
-            None if self.field.is_multiline() => {
-                "shift+enter newline · enter save · esc cancel".into()
-            }
-            None => "enter save · esc cancel".into(),
-        }
     }
 
     /// `Some(true)` on Enter, `Some(false)` on Esc; other keys edit.
@@ -422,12 +426,11 @@ impl ChoicePage {
                 }
                 let description = option.disabled.as_ref().or(option.description.as_ref());
                 let mut row = Row::open(&label, "", description.map_or("", String::as_str));
-                row.hint = if option.value.is_some() {
-                    "enter select"
+                row.enter = if option.value.is_some() {
+                    "select"
                 } else {
-                    "enter type"
-                }
-                .to_string();
+                    "type"
+                };
                 if option.disabled.is_some() {
                     row.style = RowStyle::Disabled;
                 }
@@ -571,12 +574,13 @@ impl ListPage {
             .enumerate()
             .map(|(index, item)| {
                 let mut row = Row::open(&format!("{}.", index + 1), item, "");
-                row.hint = if self.tools.as_ref().is_some_and(|t| t.has_value()) {
-                    "enter choose value · e type · d remove"
+                if self.tools.as_ref().is_some_and(|t| t.has_value()) {
+                    row.enter = "choose value";
+                    row.shortcuts.push(('e', "type"));
                 } else {
-                    "enter edit · d remove"
+                    row.enter = "edit";
                 }
-                .into();
+                row.shortcuts.push(('d', "remove"));
                 row.editor = editing(Some(index));
                 row
             })
@@ -593,7 +597,7 @@ impl ListPage {
             "",
             "",
         );
-        add.hint = "enter add".to_string();
+        add.enter = "add";
         add.editor = editing(None);
         rows.push(add);
         rows

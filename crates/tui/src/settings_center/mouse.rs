@@ -13,6 +13,7 @@ pub(super) enum Target {
     Ancestor(usize),
     Tab(usize),
     Row(usize),
+    Key(KeyCode),
 }
 
 impl SettingsCenter {
@@ -37,6 +38,12 @@ impl SettingsCenter {
                 )
             }))
             .filter(move |(rect, _)| !editing && !rect.is_empty())
+            .chain(
+                layout
+                    .footer
+                    .iter()
+                    .map(|(rect, key)| (*rect, Target::Key(*key))),
+            )
     }
 
     pub(crate) fn hover_targets(&self, out: &mut Vec<Rect>) {
@@ -76,6 +83,7 @@ impl SettingsCenter {
             }
         }
         match action {
+            Some(Target::Key(code)) => self.handle_key(KeyEvent::new(code, KeyModifiers::NONE)),
             Some(Target::Tab(index)) => {
                 if let (Some(Page::Main(page)), Some(catalog)) =
                     (self.pages.last_mut(), self.catalog.as_ref())
