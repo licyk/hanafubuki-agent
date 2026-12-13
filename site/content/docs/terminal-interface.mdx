@@ -94,8 +94,8 @@ Fullscreen 下，对话占满底部区域上方的屏幕。Scrollback 下，界�
 | Alt+Left 和 Alt+Right（输入框为空时）  | 显示会话及其[子代理](#subagents)中的上一个或下一个；输入框有内容时按词移动                           |
 | Ctrl+/                                 | 在当前选中的 agent 与已打开的[旁路对话](#side)之间切换焦点                                           |
 | Ctrl-X P                               | 打开[预设](#presets)                                                                                 |
-| Ctrl-X Left、Right、Tab、X | 切换窗格焦点、切换对话或隐藏侧栏。见[窗格操作](#pane-controls)。 |
-| Ctrl-X 后按 `<`、`>` 或 `=` | 向左、向右移动当前分隔线，或让两侧等宽。 |
+| Ctrl-X Left、Right、Tab、X             | 切换窗格焦点、切换对话或隐藏侧栏。见[窗格操作](#pane-controls)。                                     |
+| Ctrl-X 后按 `<`、`>` 或 `=`            | 向左、向右移动当前分隔线，或让两侧等宽。                                                             |
 
 Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-Space 等，见[阅读对话](#reading)；Scrollback 下，F4 聚焦尾部的活动。
 
@@ -475,10 +475,10 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 | `down`   | `global.sidebar_down`                                   | 下一个侧边栏标签                                   |
 | `right`  | `global.focus_pane_right`                               | 让旁路对话获得焦点                                 |
 | `tab`    | `global.toggle_side_conversation`                       | 切换到另一个对话                                   |
-| `<`、`>` | `global.move_divider_left`、`global.move_divider_right` | 当前分隔线左移或右移四列 |
-| `=`      | `global.equalize_pane_widths`                           | 让当前两栏尽量等宽 |
+| `<`、`>` | `global.move_divider_left`、`global.move_divider_right` | 当前分隔线左移或右移四列                           |
+| `=`      | `global.equalize_pane_widths`                           | 让当前两栏尽量等宽                                 |
 | `z`      | `global.toggle_pane_zoom`                               | 只显示获得焦点的窗格，或恢复两个窗格（Fullscreen） |
-| `x`      | `global.hide_pane`                                      | 隐藏侧栏或关闭临时旁路视图 |
+| `x`      | `global.hide_pane`                                      | 隐藏侧栏或关闭临时旁路视图                         |
 
 在 Fullscreen 打开第二个对话后，按前导键会在有焦点的窗格中显示可继续按的键。Esc 取消本次前导键。
 
@@ -710,7 +710,7 @@ Scrollback 下，对话由终端保存：用终端滚动、选择和复制。最
 | `↑` / `↓`，`PgUp` / `PgDn`，正文滚轮 | 选择或翻页，到顶部时继续加载更早的记录。`End` 回到末尾并恢复跟随                             |
 | `←` / `→`，点击折叠箭头              | 折叠或展开轮次、请求与工具                                                                   |
 | `Enter`，详情中的 `Tab` 或左右键     | 查看概览、输入、输出、变化或图片。长文本可再按 `Enter` 续读，`c` 复制已加载的内容            |
-| `leader <`、`leader >`、`leader =` | 调整可见分隔线或等分宽度。搜索框内保留编辑按键。 |
+| `leader <`、`leader >`、`leader =`   | 调整可见分隔线或等分宽度。搜索框内保留编辑按键。                                             |
 | `/`，`n` / `N`                       | 输入搜索词并回车，包含折叠行。向前或向后定位命中，`partial` 表示仍有页面未读                 |
 | `m`，`+` / `-`，`h` / `l`            | 在记录顺序、时钟时间和扣除空闲的时间之间切换，缩放或平移。图上悬停看时间，点击定位，滚轮缩放 |
 | `v`，`0`                             | 按两次 `v` 或拖动选区，`0` 重置缩放和选区                                                    |
@@ -1058,18 +1058,18 @@ Vim 有 `vim_normal`、`vim_operator`、`vim_text_object` 和 `vim_search` 四�
 | `global.find_transcript`          | `f3`                                                                                        | 在对话中查找文本                                             |
 | `global.focus_activity`           | `f4`                                                                                        | 聚焦工具调用的分组，以展开或折叠                             |
 | `global.select_transcript`        | `leader [`                                                                                  | 用键盘在对话中选择（Fullscreen）                             |
-| `global.focus_pane_left`          | `leader left`                                                                               | 回到主对话，或选中指挥中心内部分隔线 |
+| `global.focus_pane_left`          | `leader left`                                                                               | 回到主对话，或选中指挥中心内部分隔线                         |
 | `global.focus_sidebar_tabs`       | `leader s`                                                                                  | 打开侧边栏选择器                                             |
 | `global.close_sidebar_tab`        | `leader w`                                                                                  | 关闭选中的标签                                               |
 | `global.sidebar_up`               | `leader up`                                                                                 | 上一个侧边栏标签                                             |
 | `global.sidebar_down`             | `leader down`                                                                               | 下一个侧边栏标签                                             |
-| `global.focus_pane_right`         | `leader right`                                                                              | 聚焦侧栏，或从指挥中心向外切换焦点 |
+| `global.focus_pane_right`         | `leader right`                                                                              | 聚焦侧栏，或从指挥中心向外切换焦点                           |
 | `global.toggle_side_conversation` | `ctrl-/`、`leader tab`                                                                      | 在选中的 Agent 和旁路对话间切换。                            |
-| `global.move_divider_left`        | `leader <`                                                                                  | 当前分隔线左移四列 |
-| `global.move_divider_right`       | `leader >`                                                                                  | 当前分隔线右移四列 |
-| `global.equalize_pane_widths`     | `leader =`                                                                                  | 让当前两栏尽量等宽 |
+| `global.move_divider_left`        | `leader <`                                                                                  | 当前分隔线左移四列                                           |
+| `global.move_divider_right`       | `leader >`                                                                                  | 当前分隔线右移四列                                           |
+| `global.equalize_pane_widths`     | `leader =`                                                                                  | 让当前两栏尽量等宽                                           |
 | `global.toggle_pane_zoom`         | `leader z`                                                                                  | 只显示获得焦点的窗格，或恢复两个窗格（Fullscreen）           |
-| `global.hide_pane`                | `leader x`                                                                                  | 隐藏侧栏、关闭临时旁路视图或离开子代理 |
+| `global.hide_pane`                | `leader x`                                                                                  | 隐藏侧栏、关闭临时旁路视图或离开子代理                       |
 | `global.open_agents`              | 无                                                                                          | 打开指挥中心（在空输入框上按 Left 也会打开）                 |
 | `global.open_tasks`               | `leader t`                                                                                  | 打开任务管理器，仅有终端时进入 Terminals                     |
 | `global.toggle_vim_mode`          | 无                                                                                          | 切换当前 TUI 的 Vim 编辑。                                   |
