@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -43,6 +43,12 @@ function available(): boolean {
 function modelsAvailable(): boolean {
   const answered = process.env.HANAFUBUKI_SDK_MODEL;
   return typeof answered === "string" && answered.length > 0;
+}
+
+// A Windows temp path may use an 8.3 alias for the server's long path.
+function directoryId(path: string) {
+  const { dev, ino } = statSync(path, { bigint: true });
+  return { dev, ino };
 }
 
 describe.skipIf(!available())("a session and a turn", () => {
@@ -90,12 +96,13 @@ describe.skipIf(!available())("a session and a turn", () => {
   test("a session is made, listed, and resumed by its id", async () => {
     const initial = await agent.startSession();
     const initialRoots = await agent.call("fs/roots", { sessionId: initial.id }) as { roots: string[] };
-    expect(realpathSync(initialRoots.roots[0]!)).toBe(realpathSync(directory));
+    expect(directoryId(initialRoots.roots[0]!)).toEqual(directoryId(directory));
     const workspace = mkdtempSync(join(directory, "workspace-"));
+    expect(directoryId(workspace)).not.toEqual(directoryId(directory));
     const session = await agent.startSession({ model: "initial-model", workspaceRoots: [workspace] });
     expect(await session.snapshot()).toMatchObject({ model: "initial-model" });
     const roots = await agent.call("fs/roots", { sessionId: session.id }) as { roots: string[] };
-    expect(realpathSync(roots.roots[0]!)).toBe(realpathSync(workspace));
+    expect(directoryId(roots.roots[0]!)).toEqual(directoryId(workspace));
     expect(session.id).toBeGreaterThan(0);
     const listed = await agent.listSessions();
     expect(listed.some((entry) => entry.sessionId === session.id)).toBe(true);
