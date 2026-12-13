@@ -208,6 +208,10 @@ fn status_and_composer_fill_height_without_bottom_padding() {
     assert_snapshot!(
         "status_and_composer_fill_height_without_bottom_padding",
         render_snapshot(&pane, area)
+            .lines()
+            .map(|row| format!("|{row}|"))
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }
 

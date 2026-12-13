@@ -37,7 +37,7 @@ Buffer {
         x: 14, y: 8, fg: Reset, bg: Reset, underline: Reset, modifier: REVERSED,
         x: 36, y: 8, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD | REVERSED,
         x: 0, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 6, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: DIM,
+        x: 2, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: DIM,
         x: 9, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
         x: 18, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: DIM,
         x: 28, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,

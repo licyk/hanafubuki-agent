@@ -1,11 +1,11 @@
 ---
 source: crates/tui/src/bottom_pane/tests.rs
-expression: "render_snapshot(&pane, area)"
+expression: "render_snapshot(&pane,\narea).lines().map(|row| format!(\"|{row}|\")).collect::<Vec<_>>().join(\"\\n\")"
 ---
-• Working 0s • esc to interrup
-                              
-                              
-› Ask Codex to do anything    
-                              
-  ← for agents · ? for        
-  shortcuts
+|• Working 0s • esc to interrup|
+|                              |
+|                              |
+|› Ask Codex to do anything    |
+|                              |
+|  ← for agents                |
+|  ? for shortcuts             |
