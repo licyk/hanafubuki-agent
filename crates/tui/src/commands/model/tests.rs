@@ -813,3 +813,44 @@ fn thousands_of_models_arrive_draw_and_search_in_time() {
     let bound = Duration::from_secs(20);
     assert!(arrived < bound && drawn < bound && searched < bound);
 }
+
+#[test]
+fn small_model_lists_reserve_a_row_for_selection_before_metadata_and_shortcuts() {
+    let (mut picker, _) = view();
+    hear(
+        &mut picker,
+        start(&[("local", "Long provider name"), ("team", "Other")]),
+    );
+    hear(
+        &mut picker,
+        listed(
+            "local",
+            vec![model("模型/long-model-name-📁", 200_000, Some(true), None)],
+        ),
+    );
+    for (w, h) in [(32, 9), (15, 4), (40, 6), (120, 24)] {
+        let area = Rect::new(3, 2, w, h);
+        let mut buf = Buffer::empty(area);
+        picker.render(area, &mut buf);
+        let text = area
+            .rows()
+            .map(|line| {
+                line.positions()
+                    .map(|p| buf[p].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut hits = Vec::new();
+        picker.hover_targets(&mut hits);
+        assert!(
+            !hits.is_empty() && hits.iter().all(|r| area.intersection(*r) == *r),
+            "{w}x{h}: {text}"
+        );
+        assert!(text.contains("esc close"), "{text}");
+        assert!(
+            text.lines().all(|line| !line.trim().ends_with('·')),
+            "{text}"
+        );
+    }
+}

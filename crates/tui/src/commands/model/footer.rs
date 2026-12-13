@@ -21,12 +21,10 @@ pub(crate) enum Status {
 }
 
 /// The selected row's detail, when it has one, and the keys.
-pub(crate) fn notes(detail: Option<String>, hint: String) -> Vec<Line<'static>> {
-    detail
-        .map(Line::from)
-        .into_iter()
-        .chain([crate::key_hint::hint_line(&hint)])
-        .collect()
+#[derive(Default)]
+pub(crate) struct Notes {
+    pub(crate) detail: Option<String>,
+    pub(crate) hint: String,
 }
 
 /// The lines under the list at `width`: the status, then the notes,
@@ -35,23 +33,29 @@ pub(crate) fn notes(detail: Option<String>, hint: String) -> Vec<Line<'static>> 
 pub(crate) fn footer(
     loading: &LoadingLine,
     status: Option<Status>,
-    mut notes: Vec<Line<'static>>,
+    notes: Notes,
     width: u16,
+    height: u16,
     draw: bool,
 ) -> Vec<Line<'static>> {
+    let width = width.saturating_sub(2);
+    let hints = crate::key_hint::fit_hints(&notes.hint, width, height);
     let mut lines = Vec::new();
-    match status {
-        Some(Status::Loading(text)) if draw => lines.push(loading.line(&text)),
-        Some(Status::Loading(_)) => lines.push(Line::default()),
-        Some(Status::Said(text)) => notes.insert(0, Line::from(text)),
-        None => {}
+    let remaining = usize::from(height).saturating_sub(hints.len());
+    if remaining != 0 {
+        let wrap = |text| word_wrap_lines([Line::from(text)], usize::from(width.max(1)));
+        match status {
+            Some(Status::Loading(text)) if draw => lines.push(loading.line(&text)),
+            Some(Status::Loading(_)) => lines.push(Line::default()),
+            Some(Status::Said(text)) => lines.extend(wrap(text)),
+            None => {}
+        }
+        if let Some(detail) = notes.detail {
+            lines.extend(wrap(detail));
+        }
+        lines.truncate(remaining);
     }
-    let width = usize::from(width.saturating_sub(2).max(1));
-    lines.extend(
-        notes
-            .into_iter()
-            .flat_map(|line| word_wrap_lines([line], width)),
-    );
+    lines.extend(hints);
     lines
 }
 
@@ -62,9 +66,6 @@ pub(crate) fn render_footed(
     area: Rect,
     buf: &mut Buffer,
 ) {
-    if area.is_empty() {
-        return;
-    }
     let body_area = Rect {
         height: area.height.saturating_sub(footer.len() as u16),
         ..area

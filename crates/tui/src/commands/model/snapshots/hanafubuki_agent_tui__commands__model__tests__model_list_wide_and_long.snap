@@ -35,8 +35,8 @@ expression: rendered
   org/very-long-model-name-very-long-model-name-very-long-model-name-very-long-
   model-name-very-long-model-name-very-long-model-name- · 本地模型: context 2M
   (reported) · thinking not known · vision yes (reported)
-  enter choose · esc close · ? not known · models.dev can fill these: /config
-  modelMetadata
+  enter choose · esc close · ? not known
+  models.dev can fill these: /config modelMetadata
 --- 50 columns ---
 
   Select Model
@@ -58,5 +58,5 @@ expression: rendered
   long-model-name-very-long-model-name- · 本地模
   型: context 2M (reported) · thinking not known ·
   vision yes (reported)
-  enter choose · esc close · ? not known ·
+  enter choose · esc close · ? not known
   models.dev can fill these: /config modelMetadata

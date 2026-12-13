@@ -41,8 +41,8 @@ expression: at_widths(&view)
   • Listing models… 3 of 6 Providers answered
   claude-sonnet-4-5 · Anthropic: context 200K (reported) · max output 64K
   (reported) · thinking low, medium, high (reported) · vision yes (reported)
-  enter choose · esc close · ? not known · models.dev can fill these: /config
-  modelMetadata
+  enter choose · esc close · ? not known
+  models.dev can fill these: /config modelMetadata
 --- 50 columns ---
 
   Select Model
@@ -71,5 +71,5 @@ expression: at_widths(&view)
   (reported) · max output 64K (reported) ·
   thinking low, medium, high (reported) · vision
   yes (reported)
-  enter choose · esc close · ? not known ·
+  enter choose · esc close · ? not known
   models.dev can fill these: /config modelMetadata

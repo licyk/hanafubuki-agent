@@ -31,8 +31,8 @@ expression: rendered
 
   claude-haiku-4-5 · Anthropic: context 200K (reported) · max output 64K
   (reported) · thinking low, high (reported) · vision yes (reported)
-  enter choose · esc back · ? not known · models.dev can fill these: /config
-  modelMetadata
+  enter choose · esc back · ? not known
+  models.dev can fill these: /config modelMetadata
 --- 50 columns ---
 
   Choose the model
@@ -53,5 +53,5 @@ expression: rendered
   (reported) · max output 64K (reported) ·
   thinking low, high (reported) · vision yes
   (reported)
-  enter choose · esc back · ? not known ·
+  enter choose · esc back · ? not known
   models.dev can fill these: /config modelMetadata

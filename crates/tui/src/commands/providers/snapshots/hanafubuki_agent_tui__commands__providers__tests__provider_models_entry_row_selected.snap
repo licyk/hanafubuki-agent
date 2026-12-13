@@ -13,5 +13,5 @@ expression: entry
   claude-2.1                              Anthropic        ?  no        ?
 › Enter a model id…           one the Provider does not list
 
-  enter choose · esc back · ? not known · models.dev can fill these: /config
-  modelMetadata
+  enter choose · esc back · ? not known
+  models.dev can fill these: /config modelMetadata

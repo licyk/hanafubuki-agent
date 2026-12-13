@@ -31,8 +31,8 @@ expression: rendered
   org/very-long-model-name-very-long-model-name-very-long-model-name-very-long-
   model-name-very-long-model-name-very-long-model-name- · Anthropic: context 2M
   (reported) · thinking not known · vision yes (reported)
-  enter choose · esc back · ? not known · models.dev can fill these: /config
-  modelMetadata
+  enter choose · esc back · ? not known
+  models.dev can fill these: /config modelMetadata
 --- 50 columns ---
 
   Choose the model
@@ -52,5 +52,5 @@ expression: rendered
   long-model-name-very-long-model-name- ·
   Anthropic: context 2M (reported) · thinking not
   known · vision yes (reported)
-  enter choose · esc back · ? not known ·
+  enter choose · esc back · ? not known
   models.dev can fill these: /config modelMetadata

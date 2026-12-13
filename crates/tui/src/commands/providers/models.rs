@@ -23,7 +23,7 @@ use crate::bottom_pane::{
     render_menu_surface, BottomPaneView, CancellationEvent, FormEvent, FormItem, FormView,
     ListSelectionView, LoadingLine, SelectionItem, SelectionViewParams,
 };
-use crate::commands::model::footer::{footer, notes, render_footed, Status};
+use crate::commands::model::footer::{footer, render_footed, Notes, Status};
 use crate::commands::subagents::single_line;
 use crate::commands::CommandReply;
 use crate::model_facts::{choose_hint, fact_cells, fact_details, row_facts, FACTS_HEADER};
@@ -186,12 +186,12 @@ impl ModelPicker {
     }
 
     /// The lines under the list at `width` (`footer`'s `draw`).
-    fn footer(&self, width: u16, draw: bool) -> Vec<Line<'static>> {
+    fn footer(&self, width: u16, height: u16, draw: bool) -> Vec<Line<'static>> {
         let (status, notes) = match &self.stage {
             // The center's own line says what Esc does.
             Stage::Listing => (
                 Some(Status::Loading("Listing the models…".to_string())),
-                Vec::new(),
+                Notes::default(),
             ),
             Stage::List(listed) => (
                 listed.error.as_deref().map(|error| {
@@ -204,13 +204,13 @@ impl ModelPicker {
             ),
             Stage::Entry(_) => return Vec::new(),
         };
-        footer(&self.loading, status, notes, width, draw)
+        footer(&self.loading, status, notes, width, height, draw)
     }
 }
 
 impl Listed {
     /// The selected model's facts, none on the entry row, and the keys.
-    fn notes(&self) -> Vec<Line<'static>> {
+    fn notes(&self) -> Notes {
         let detail = self
             .list
             .selected_index()
@@ -221,7 +221,7 @@ impl Listed {
         } else {
             choose_hint("choose", "esc back", self.shows_unknown, self.models_dev)
         };
-        notes(detail, hint)
+        Notes { detail, hint }
     }
 }
 
@@ -331,11 +331,16 @@ impl BottomPaneView for ModelPicker {
 
 impl Renderable for ModelPicker {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        render_footed(self.content(), self.footer(area.width, true), area, buf);
+        render_footed(
+            self.content(),
+            self.footer(area.width, area.height.saturating_sub(2), true),
+            area,
+            buf,
+        );
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        let footer = self.footer(width, false).len() as u16;
+        let footer = self.footer(width, u16::MAX, false).len() as u16;
         self.content().desired_height(width).saturating_add(footer)
     }
 

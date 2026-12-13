@@ -18,7 +18,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use super::entry;
-use super::footer::{footer, notes, render_footed, Status};
+use super::footer::{footer, render_footed, Notes, Status};
 use super::purpose::Purpose;
 
 use crate::agent_bridge::model_list::{ModelListEvent, ModelListStart};
@@ -226,12 +226,15 @@ impl ModelListView {
     }
 
     /// The selected row's detail and the keys, before they are wrapped.
-    fn notes(&self) -> Vec<Line<'static>> {
+    fn notes(&self) -> Notes {
         if matches!(self.state, State::Entry(_)) {
-            return Vec::new();
+            return Notes::default();
         }
         let State::Listing(listing) = &self.state else {
-            return vec![Line::from(self.purpose.esc().dim())];
+            return Notes {
+                detail: None,
+                hint: self.purpose.esc().into(),
+            };
         };
         let selected = listing
             .list
@@ -254,11 +257,18 @@ impl ModelListView {
             Some(Row::Entry) => (None, format!("enter type a pair · {}", self.purpose.esc())),
             Some(Row::Pending { .. }) | None => (None, listing.choose_hint(&self.purpose)),
         };
-        notes(detail, hint)
+        Notes { detail, hint }
     }
 
-    fn footer(&self, width: u16, draw: bool) -> Vec<Line<'static>> {
-        footer(&self.loading, self.status(), self.notes(), width, draw)
+    fn footer(&self, width: u16, height: u16, draw: bool) -> Vec<Line<'static>> {
+        footer(
+            &self.loading,
+            self.status(),
+            self.notes(),
+            width,
+            height,
+            draw,
+        )
     }
 }
 
@@ -630,12 +640,17 @@ impl BottomPaneView for ModelListView {
 
 impl Renderable for ModelListView {
     fn desired_height(&self, width: u16) -> u16 {
-        let footer = self.footer(width, false).len() as u16;
+        let footer = self.footer(width, u16::MAX, false).len() as u16;
         self.body().desired_height(width).saturating_add(footer)
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        render_footed(self.body(), self.footer(area.width, true), area, buf);
+        render_footed(
+            self.body(),
+            self.footer(area.width, area.height.saturating_sub(2), true),
+            area,
+            buf,
+        );
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
