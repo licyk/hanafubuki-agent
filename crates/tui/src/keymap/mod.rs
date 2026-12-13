@@ -24,7 +24,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 pub(crate) use actions::{Action, Context};
 pub(crate) use catalogue::ACTIONS;
@@ -86,10 +86,29 @@ pub(crate) fn matches(action: Action, event: &KeyEvent) -> bool {
     CURRENT.with(|current| current.borrow().matches(action, event))
 }
 
+// Windows reports AltGr as Ctrl+Alt. Like Codex, give just these two
+// editor bindings priority over literal input, including in paste bursts.
+const BEFORE_ALTGR: [Action; 2] = [Action::InsertNewline, Action::DeleteBackwardWord];
+
+pub(crate) fn editor_char(event: &KeyEvent) -> Option<char> {
+    let KeyCode::Char(ch) = event.code else {
+        return None;
+    };
+    if ch.is_control()
+        || crate::key_hint::has_ctrl_or_alt(event.modifiers)
+        || (crate::key_hint::is_altgr(event.modifiers)
+            && BEFORE_ALTGR
+                .into_iter()
+                .any(|action| matches(action, event)))
+    {
+        return None;
+    }
+    Some(ch)
+}
+
 /// Repeats may move or edit text, never submit a second time, dismiss
 /// the next dialog, or interrupt the task that a key just started.
 pub(crate) fn ignore_key(key: &KeyEvent) -> bool {
-    use ratatui::crossterm::event::KeyEventKind;
     match key.kind {
         KeyEventKind::Release => true,
         KeyEventKind::Press => false,
@@ -214,6 +233,14 @@ impl Keymap {
 
     /// Whether `event` triggers `action`.
     pub(crate) fn matches(&self, action: Action, event: &KeyEvent) -> bool {
+        if crate::key_hint::is_altgr(event.modifiers)
+            && matches!(event.code, KeyCode::Char(_))
+            && BEFORE_ALTGR.contains(&action)
+        {
+            return event.kind != KeyEventKind::Release
+                && KeyStroke::new(event.code, event.modifiers)
+                    .is_some_and(|key| self.strokes[action as usize].contains(&key));
+        }
         self.strokes[action as usize]
             .iter()
             .any(|key| key.matches(event))

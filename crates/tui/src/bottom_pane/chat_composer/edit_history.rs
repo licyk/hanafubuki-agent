@@ -2,7 +2,7 @@
 
 use super::{draft::SavedDraft, ChatComposer};
 use crate::keymap::{self, Action};
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::KeyEvent;
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -180,8 +180,7 @@ impl ChatComposer {
         let pressed = |action| keymap::matches(action, &key);
         let kind = if pressed(Action::DeleteBackward) {
             Edit::Backspace
-        } else if matches!(key.code,KeyCode::Char(c) if !c.is_control() && !crate::key_hint::has_ctrl_or_alt(key.modifiers))
-        {
+        } else if keymap::editor_char(&key).is_some() {
             Edit::Typing
         } else if [
             Action::DeleteForward,

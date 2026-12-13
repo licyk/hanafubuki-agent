@@ -83,7 +83,6 @@ use super::textarea::TextAreaState;
 use super::InputResult;
 use crate::app_event::AppEventSender;
 use crate::key_hint;
-use crate::key_hint::has_ctrl_or_alt;
 use crate::key_hint::KeyBinding;
 use crate::keymap::{self, Action};
 use crate::user_message::InputKind;
@@ -539,10 +538,8 @@ impl ChatComposer {
             self.prefix = Prefix::Normal;
             return;
         }
-        if let KeyCode::Char(ch) = input.code {
-            if !has_ctrl_or_alt(input.modifiers) {
-                self.consume_completion_space(ch);
-            }
+        if let Some(ch) = keymap::editor_char(&input) {
+            self.consume_completion_space(ch);
         }
         self.skill_completion_space = None;
         let at_start = self.textarea.cursor() == 0;

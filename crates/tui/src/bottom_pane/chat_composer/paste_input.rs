@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::{ChatComposer, InputKind, InputResult, Prefix, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::bottom_pane::paste_burst::{CharDecision, FlushResult};
-use crate::key_hint::has_ctrl_or_alt;
+use crate::keymap::editor_char;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +56,7 @@ impl ChatComposer {
             return;
         }
         self.handle_paste_burst_flush(at);
-        if !matches!(key.code,KeyCode::Char(_) if !has_ctrl_or_alt(key.modifiers))
+        if editor_char(&key).is_none()
             && !(key.modifiers.is_empty() && matches!(key.code, KeyCode::Enter | KeyCode::Tab))
         {
             self.flush_pending_paste();
@@ -190,12 +190,8 @@ impl ChatComposer {
         key: KeyEvent,
         now: Instant,
     ) -> (InputResult, bool) {
-        if let KeyCode::Char(ch) = key.code {
-            if !self.vim.enabled()
-                && !self.disable_paste_burst
-                && !has_ctrl_or_alt(key.modifiers)
-                && !ch.is_control()
-            {
+        if let Some(ch) = editor_char(&key) {
+            if !self.vim.enabled() && !self.disable_paste_burst {
                 let decision = if ch.is_ascii() || self.completion_punctuation(ch) {
                     Some(self.paste_burst.on_plain_char(ch, now))
                 } else {

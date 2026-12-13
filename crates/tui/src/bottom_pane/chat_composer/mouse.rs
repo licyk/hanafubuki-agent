@@ -108,10 +108,7 @@ impl ChatComposer {
         if cut {
             self.remember_fragment(self.textarea.fragment(range));
         }
-        if delete
-            || pressed(Action::InsertNewline)
-            || matches!(key.code,KeyCode::Char(ch) if !ch.is_control()&&!crate::key_hint::has_ctrl_or_alt(key.modifiers))
-        {
+        if delete || pressed(Action::InsertNewline) || keymap::editor_char(&key).is_some() {
             self.replace_selection();
         }
         delete

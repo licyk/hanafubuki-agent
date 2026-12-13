@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app_event::AppEventSender;
-use ratatui::crossterm::event::KeyModifiers;
+use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 fn editor() -> ChatComposer {
     ChatComposer::new(
@@ -23,6 +23,51 @@ fn undo(c: &mut ChatComposer) {
 
 fn redo(c: &mut ChatComposer) {
     c.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+}
+
+#[test]
+fn ctrl_alt_h_deletes_a_word_as_a_separate_undo_step_even_during_a_paste_burst() {
+    for disabled in [false, true] {
+        let mut c = editor();
+        c.set_disable_paste_burst(disabled);
+        let now = Instant::now();
+        for ch in "hello world".chars() {
+            c.handle_key_event_at(key(KeyCode::Char(ch)), now);
+        }
+        c.handle_key_event_at(
+            KeyEvent::new(
+                KeyCode::Char('h'),
+                KeyModifiers::CONTROL | KeyModifiers::ALT,
+            ),
+            now,
+        );
+        assert_eq!(c.textarea.text(), "hello ");
+        undo(&mut c);
+        assert_eq!(c.textarea.text(), "hello world");
+    }
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "AltGr modifier only applies on Windows")]
+fn rebinding_delete_word_returns_its_old_key_to_altgr_input() {
+    let mut c = editor();
+    let (map, warnings) = keymap::Keymap::resolve(
+        &[(
+            "editor".to_owned(),
+            [("delete_backward_word".to_owned(), vec!["ctrl-alt-k".into()])].into(),
+        )]
+        .into(),
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    keymap::install(map);
+    let altgr = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL | KeyModifiers::ALT);
+    c.set_text_content("hello ".into());
+    c.handle_key_event(altgr('h'));
+    c.flush_pending_paste();
+    assert_eq!(c.textarea.text(), "hello h");
+    c.handle_key_event(altgr('k'));
+    assert_eq!(c.textarea.text(), "hello ");
+    keymap::install(keymap::Keymap::default());
 }
 
 #[test]
