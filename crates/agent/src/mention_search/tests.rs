@@ -33,6 +33,11 @@ struct RecordingReporter {
     complete_times: Mutex<Vec<Instant>>,
     complete_cv: Condvar,
     update_cv: Condvar,
+    /// Bumped by every update and completion. `wait_for_settled` sleeps on
+    /// it instead of polling: its lock is taken by the producers before they
+    /// notify, so a change cannot slip between the waiter's check and wait.
+    changed: Mutex<u64>,
+    changed_cv: Condvar,
 }
 
 impl RecordingReporter {
@@ -43,6 +48,41 @@ impl RecordingReporter {
             .wait_timeout_while(completes, timeout, |completes| completes.is_empty())
             .unwrap();
         !completes.is_empty()
+    }
+
+    /// The matches of `query`'s last update, once a completion arrived after
+    /// it: what a reader sees when the session went idle with that query on
+    /// screen. Wakes on every update and completion instead of polling.
+    fn wait_for_settled(&self, query: &str, timeout: Duration) -> Vec<FileMatch> {
+        let deadline = Instant::now() + timeout;
+        let mut seen = self.changed.lock().unwrap();
+        loop {
+            if let Some(matches) = self.settled(query) {
+                return matches;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "the search never completed");
+            let version = *seen;
+            let (guard, _) = self
+                .changed_cv
+                .wait_timeout_while(seen, remaining, |seen| *seen == version)
+                .unwrap();
+            seen = guard;
+        }
+    }
+
+    /// The matches of `query` when a completion follows its last update.
+    fn settled(&self, query: &str) -> Option<Vec<FileMatch>> {
+        let updates = self.updates.lock().unwrap();
+        let at = self.update_times.lock().unwrap();
+        let completes = self.complete_times.lock().unwrap();
+        match (at.last(), updates.last()) {
+            (Some(at), Some(snapshot)) => completes
+                .last()
+                .is_some_and(|completed| completed >= at && snapshot.query == query)
+                .then(|| snapshot.matches.clone()),
+            _ => None,
+        }
     }
     fn clear(&self) {
         self.updates.lock().unwrap().clear();
@@ -78,6 +118,10 @@ impl SessionReporter for RecordingReporter {
         self.update_times.lock().unwrap().push(Instant::now());
         updates.push(snapshot.clone());
         self.update_cv.notify_all();
+        drop(updates);
+        let mut changed = self.changed.lock().unwrap();
+        *changed += 1;
+        self.changed_cv.notify_all();
     }
 
     fn on_complete(&self) {
@@ -86,6 +130,9 @@ impl SessionReporter for RecordingReporter {
             complete_times.push(Instant::now());
         }
         self.complete_cv.notify_all();
+        let mut changed = self.changed.lock().unwrap();
+        *changed += 1;
+        self.changed_cv.notify_all();
     }
 }
 
@@ -133,6 +180,29 @@ fn session_streams_updates_before_walk_complete() {
     assert!(completed);
     let updates = reporter.updates();
     assert!(updates.iter().any(|snapshot| !snapshot.walk_complete));
+}
+
+/// `on_complete` reports the session idle; an update after it would break
+/// that contract and leave a reader that waits for "completion after the
+/// last update" waiting for a second completion the session never sends.
+#[test]
+fn nothing_is_reported_after_the_session_went_idle() {
+    let dir = create_temp_tree(40);
+    let reporter = Arc::new(RecordingReporter::default());
+    let session = session(dir.path(), &reporter);
+    session.update_query("file-0");
+    assert!(reporter.wait_for_complete(WAIT));
+    // Let any pass nucleo still had in flight finish before checking.
+    thread::sleep(Duration::from_millis(200));
+    let updates = reporter.updates();
+    let at = reporter.update_times.lock().unwrap();
+    let completes = reporter.complete_times.lock().unwrap();
+    let idle_at = *completes.last().expect("the session completed");
+    assert!(
+        at.last().is_some_and(|updated| *updated <= idle_at),
+        "an update arrived after the session completed"
+    );
+    assert!(!updates.is_empty());
 }
 
 #[test]
@@ -203,32 +273,16 @@ fn session_emits_updates_when_query_changes() {
 /// The matches of `query` once the session went idle after reporting them:
 /// the walk may finish before or after the query reaches the matcher, and
 /// either way the completion follows the query's last update.
+///
+/// Waits on the reporter itself rather than polling, and asks only that a
+/// completion arrived after the last update of this query. A waiter that
+/// compared the two timestamps could see an update land after a completion
+/// and then wait for a second completion the session never has to send.
 fn completed_matches(roots: Vec<PathBuf>, query: &str) -> Vec<FileMatch> {
     let reporter = Arc::new(RecordingReporter::default());
     let session = create_session(roots, reporter.clone());
     session.update_query(query);
-    let deadline = Instant::now() + WAIT;
-    loop {
-        {
-            let updates = reporter.updates.lock().unwrap();
-            let completes = reporter.complete_times.lock().unwrap();
-            if let (Some((at, snapshot)), Some(completed)) = (
-                reporter
-                    .update_times
-                    .lock()
-                    .unwrap()
-                    .last()
-                    .zip(updates.last()),
-                completes.last(),
-            ) {
-                if snapshot.query == query && completed >= at {
-                    return snapshot.matches.clone();
-                }
-            }
-        }
-        assert!(Instant::now() < deadline, "the search never completed");
-        thread::sleep(Duration::from_millis(10));
-    }
+    reporter.wait_for_settled(query, WAIT)
 }
 
 #[test]

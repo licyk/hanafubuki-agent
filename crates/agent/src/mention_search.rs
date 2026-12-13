@@ -238,6 +238,11 @@ fn matcher_worker(
     // When the next snapshot is due; `None` while none is.
     let mut next_notify: Option<Instant> = None;
     let mut walk_complete = false;
+    // Set once `on_complete` has reported the session idle: nucleo may still
+    // finish a pass after the walk ended, and an update after the completion
+    // would both break the reporter's "idle" contract and leave a waiter that
+    // compares the two events waiting for a completion that already happened.
+    let mut settled = false;
 
     loop {
         // A due snapshot is taken before more signals are read, so a
@@ -245,7 +250,7 @@ fn matcher_worker(
         if next_notify.is_some_and(|at| at <= Instant::now()) {
             next_notify = None;
             let status = nucleo.tick(TICK_TIMEOUT_MS);
-            if status.changed {
+            if status.changed && !settled {
                 let snapshot = snapshot(
                     &inner,
                     &nucleo,
@@ -257,6 +262,7 @@ fn matcher_worker(
                 inner.reporter.on_update(&snapshot);
             }
             if !status.running && walk_complete {
+                settled = true;
                 inner.reporter.on_complete();
             }
         }
@@ -265,6 +271,8 @@ fn matcher_worker(
         });
         match work_rx.recv_timeout(wait) {
             Ok(WorkSignal::QueryUpdated(query)) => {
+                // A new query starts the session again after it went idle.
+                settled = false;
                 let append = query.starts_with(&last_query);
                 nucleo.pattern.reparse(
                     0,
@@ -276,10 +284,11 @@ fn matcher_worker(
                 last_query = query;
                 next_notify = Some(Instant::now());
             }
-            Ok(WorkSignal::NucleoNotify) => {
+            Ok(WorkSignal::NucleoNotify) if !settled => {
                 next_notify
                     .get_or_insert_with(|| Instant::now() + Duration::from_millis(TICK_TIMEOUT_MS));
             }
+            Ok(WorkSignal::NucleoNotify) => {}
             Ok(WorkSignal::WalkComplete) => {
                 walk_complete = true;
                 next_notify.get_or_insert_with(Instant::now);
