@@ -167,7 +167,7 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | Related sessions                   | `side/create`, `side/list`, `side/prompt`, `side/close`, `review/cancel`, `advisor/consult`, `advisor/set-active`                                                                                                                                                                                                     |
 | Workspace                          | `fs/diff`, `fs/document-link`, `fs/resolve-directory`, `fs/list-directories`, `fs/mentionSearch`, `worktree/availability`, `worktree/list`, `worktree/remove`                                                                                                                                                         |
 | Settings and presentation          | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                                             |
-| Administration and background work | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                                                      |
+| Administration and background work | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, [`background/terminal-output`](#terminal-output), `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                    |
 
 `system/maintenance` requires management access. Its `action` is `checkUpdates`, `update` or `doctor`. The serving host chooses the installation and configuration. The reply keeps `output`, `code` and an optional `notice`. New servers can also send `update` with the installed and latest versions and installation details, or `checks` with a name, status and detail for each diagnostic. The running version comes from `initialize`. The Rust client waits for an installation to finish or the connection to close, even when installation exceeds the ordinary request timeout.
 
@@ -200,6 +200,14 @@ The client reconnects on its own (`reconnectDelaySeconds`), and once a connectio
 The terminal interface takes the same view. `/remote` reuses the backend of a peer it has already reached, so the session it was showing is resumed there — the transcript is read back, and the turn the peer kept running streams on into the same view. `/resume` lists the driven Agent's sessions, so a picker opened over a peer offers that peer's conversations rather than this machine's.
 
 The server routes live events to the current controller. If it disconnects during a turn, the server continues writing committed items to history and retaining recent events in the session journal. The next controller can resume from its cursor and receive subsequent streaming deltas.
+
+### Background terminal output [#terminal-output]
+
+`background/task-view` returns the conversation tree, assignments and terminal previews. To read beyond the preview, request `background/terminal-output` with `sessionId` set to the conversation this connection drives, `target` containing `owner`, `executionId` and `generation` from the terminal row, and `offset` set to 0 for the first read. The owner must be that session or its descendant. The execution must be a Unified Exec terminal of that owner and generation.
+
+The response carries the execution status, optional exit code, stream-tagged text chunks, `startOffset`, `nextOffset`, `truncated`, and PTY size and resize information when applicable. Continue at `nextOffset` in bytes. If `truncated` is true, the bytes before the returned start have fallen out of the retained window. Drain remaining pages after exit until the chunks are empty. A released terminal returns `null`. Reads use an independent cursor. Reconnect and resume the root session before reading again.
+
+For `background/control`, `closeTerminal` takes the three target fields alongside `type`. `closeRootTerminals` takes a `targets` array of confirmed instances owned by the main conversation. New terminals and sub-agent terminals are excluded from that batch.
 
 ### Session trajectory [#trajectory]
 

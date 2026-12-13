@@ -167,7 +167,7 @@ hanafubuki-agent daemon restart --force
 | 关联会话       | `side/create`, `side/list`, `side/prompt`, `side/close`, `review/cancel`, `advisor/consult`, `advisor/set-active`                                                                                                                                                                                                     |
 | 工作区         | `fs/diff`, `fs/document-link`, `fs/resolve-directory`, `fs/list-directories`, `fs/mentionSearch`, `worktree/availability`, `worktree/list`, `worktree/remove`                                                                                                                                                         |
 | 设置与呈现     | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                                             |
-| 管理与后台工作 | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                                                      |
+| 管理与后台工作 | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, [`background/terminal-output`](#terminal-output), `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                    |
 
 `system/maintenance` 需要管理权限。`action` 可取 `checkUpdates`、`update` 或 `doctor`，由服务端宿主决定使用哪份安装和配置。响应保留 `output`、`code` 和可选的 `notice`。新版服务端还可以通过 `update` 返回已安装版本、最新版本和安装详情，或通过 `checks` 返回各项诊断的名称、状态和说明。运行中的版本来自 `initialize`。即使安装耗时超过普通请求的超时时间，Rust 客户端也会等到安装结束或连接关闭。
 
@@ -200,6 +200,14 @@ hanafubuki-agent daemon restart --force
 终端界面走的是同一条线。`/remote` 对已经到达过的对端复用同一个 backend，因此它正显示的会话会被 resume 回来：transcript 重新读入，对端继续跑着的回合接着流进同一个视图。`/resume` 列出的是所驱动 Agent 的会话，所以在对端上打开的选择器给出的是对端的对话，而不是本机的。
 
 服务端把实时事件发给当前控制连接。连接在回合中断开后，服务器继续将已提交的对话项写入历史，并在会话事件日志中保留最近的事件。下一个控制连接可从其游标恢复，再接收后续的流式增量。
+
+### 后台终端输出 [#terminal-output]
+
+`background/task-view` 返回会话树、分配的任务及终端预览。要读取预览以外的输出，可调用 `background/terminal-output`。将 `sessionId` 设为当前连接驱动的会话，将终端行中的 `owner`、`executionId`、`generation` 放入 `target`，首次读取时将 `offset` 设为 0。所属会话必须是该会话或其后代，执行对象必须是该会话中代次匹配的 Unified Exec 终端。
+
+响应包含执行状态、可选的退出码、标明输出流的文本块、`startOffset`、`nextOffset`、`truncated`，以及适用时的 PTY 尺寸和调整记录。后续按字节偏移 `nextOffset` 继续读取。`truncated` 为真时，返回起点之前的字节已超出保留范围。命令结束后继续读完剩余页面，直到文本块为空。终端已释放时返回 `null`。查看器独立维护读取位置。断开重连后，先恢复根会话再继续读取。
+
+使用 `background/control` 时，`closeTerminal` 将三个目标字段与 `type` 放在同一级。`closeRootTerminals` 的 `targets` 数组列出已确认的主会话终端实例。批量停止会保留新启动的终端和子 Agent 的终端。
 
 ### 会话轨迹 [#trajectory]
 
