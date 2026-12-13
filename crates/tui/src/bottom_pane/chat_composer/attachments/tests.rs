@@ -226,6 +226,29 @@ fn a_pasted_image_path_attaches_the_file_in_each_form() {
 }
 
 #[test]
+fn a_pasted_path_only_requests_an_image_for_commands_that_accept_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("my shot.png");
+    std::fs::write(&path, png()).unwrap();
+    let quoted = format!("\"{}\"", path.display());
+
+    let (mut composer, events) = new_composer();
+    composer.set_text_content("/cd ".into());
+    composer.handle_paste(quoted.clone());
+    assert!(!asked(&events));
+    assert_eq!(composer.textarea.text(), format!("/cd {quoted}"));
+
+    for command in ["/plan ", "/side "] {
+        let (mut composer, events) = new_composer();
+        composer.set_text_content(command.into());
+        composer.handle_paste(quoted.clone());
+        resolve_paths(&mut composer, &events);
+        assert_eq!(composer.textarea.text(), format!("{command}[Image #1] "));
+        assert_eq!(names(&composer.images), ["my shot.png"]);
+    }
+}
+
+#[test]
 fn a_path_that_is_no_image_or_cannot_be_attached_is_pasted_as_text() {
     let directory = tempfile::tempdir().unwrap();
     let notes = directory.path().join("notes.txt");

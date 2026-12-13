@@ -70,6 +70,31 @@ fn tab_is_part_of_a_fast_paste_even_in_a_slash_popup() {
 }
 
 #[test]
+fn a_split_cd_path_runs_on_the_first_enter_without_an_image_probe() {
+    let text = "/cd /tmp/project/worktree";
+    let now = Instant::now();
+    for split in 0..=text.len() {
+        let mut composer = ChatComposer::new(true, sender(), false, String::new());
+        for (time, chunk) in [
+            (now, &text[..split]),
+            (now + Duration::from_secs(1), &text[split..]),
+        ] {
+            for ch in chunk.chars() {
+                composer.handle_key_event_at(key(KeyCode::Char(ch)), time);
+            }
+        }
+        let (result, _) =
+            composer.handle_key_event_at(key(KeyCode::Enter), now + Duration::from_secs(2));
+        assert!(
+            matches!(result, InputResult::Command(ref command, ref args)
+                if command.name == "cd" && args.text == "/tmp/project/worktree"),
+            "split at {split}, result {result:?}, pending paste = {}",
+            composer.paste_pending(),
+        );
+    }
+}
+
+#[test]
 fn a_slow_first_frame_does_not_change_the_enter_decision() {
     let now = Instant::now();
     for draw in [false, true] {

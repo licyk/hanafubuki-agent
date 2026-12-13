@@ -1,13 +1,14 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
 use super::paste_input::{normalize_paste, PasteTarget};
-use super::{ChatComposer, Prefix};
+use super::{ChatComposer, InputKind, Prefix};
 use crate::{
     app_event::AppEvent,
     clipboard::{
         paste::normalize_pasted_path,
         reading::{Job, Read, Source, Trigger},
     },
+    commands::{parse_input, ParsedInput},
 };
 use std::ops::Range;
 
@@ -38,8 +39,7 @@ impl ChatComposer {
         let Some(path) = normalize_pasted_path(pasted, self.wsl) else {
             return false;
         };
-        // A single pasted word or a slash command should never wait on a
-        // file lookup. An explicit path can also name an extensionless image.
+        // An explicit path can also name an extensionless image.
         if image::ImageFormat::from_path(&path).is_err()
             && !(path
                 .parent()
@@ -51,15 +51,21 @@ impl ChatComposer {
         }
         let start = self.textarea.cursor();
         self.insert_visible(pasted);
-        if self.prefix != Prefix::Shell {
-            let slot = self
-                .textarea
-                .mark_paste(start..self.textarea.cursor(), None);
-            self.app_event_tx.send(AppEvent::ReadPaste(Job {
-                slot,
-                source: Source::Path(path),
-            }));
+        // A path can arrive separately from "/cd ". An image probe would
+        // consume the next Enter even though this command takes only text.
+        if self.prefix == Prefix::Shell
+            || (self.input_kind() == InputKind::Command
+                && matches!(parse_input(self.textarea.text()), ParsedInput::Command(command, _) if !command.accepts_images()))
+        {
+            return true;
         }
+        let slot = self
+            .textarea
+            .mark_paste(start..self.textarea.cursor(), None);
+        self.app_event_tx.send(AppEvent::ReadPaste(Job {
+            slot,
+            source: Source::Path(path),
+        }));
         true
     }
 

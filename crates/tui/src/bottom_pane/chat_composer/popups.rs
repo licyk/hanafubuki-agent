@@ -155,7 +155,9 @@ impl ChatComposer {
         }
         let tab = keymap::matches(Action::Queue, &key_event);
         let submit = keymap::matches(Action::Submit, &key_event);
-        let slash = key_event.code == KeyCode::Char('/') && key_event.modifiers.is_empty();
+        let slash = key_event.code == KeyCode::Char('/')
+            && key_event.modifiers.is_empty()
+            && !self.paste_burst.is_active();
         if !tab && !submit && !slash {
             return self.handle_input_basic_with_time(key_event, now);
         }
