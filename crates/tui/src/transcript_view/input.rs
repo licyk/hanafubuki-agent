@@ -99,6 +99,7 @@ impl TranscriptView {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.cancel_header_press();
         if self.select_mode.is_some() {
             return self.handle_select_mode_input(key, cells);
         }
@@ -232,17 +233,24 @@ impl TranscriptView {
             .map(|selection| (selection.start, selection.end))
     }
 
+    pub(crate) fn dragging(&self) -> bool {
+        self.selection.as_ref().is_some_and(|s| s.dragging)
+    }
+
     fn handle_pointer(
         &mut self,
         event: MouseEvent,
         cells: &[Arc<dyn HistoryCell>],
     ) -> Option<ViewAction> {
+        if !matches!(
+            event.kind,
+            MouseEventKind::Up(MouseButton::Left) | MouseEventKind::Moved
+        ) {
+            self.cancel_header_press();
+        }
         let point = ScreenPosition::new(event.column, event.row);
         let inside = self.area.contains(point);
-        let dragging = self
-            .selection
-            .as_ref()
-            .is_some_and(|selection| selection.dragging);
+        let dragging = self.dragging();
         if !inside && !dragging {
             return None;
         }
@@ -283,7 +291,7 @@ impl TranscriptView {
                     self.end_selection(cells);
                     // A header is a button: a quick second click toggles
                     // it again rather than select a word.
-                    if self.release_header_at(cells, event.column, event.row) {
+                    if self.disclosure_mouse(event, cells) {
                         self.last_click = None;
                     }
                 } else {
@@ -351,11 +359,7 @@ impl TranscriptView {
         event: MouseEvent,
         cells: &[Arc<dyn HistoryCell>],
     ) -> Option<ViewAction> {
-        self.cancel_header_press();
         let plain = !self.is_select_mode() && event.modifiers.is_empty();
-        if plain && self.toggle_disclosure_at(cells, event.column, event.row) {
-            return Some(ViewAction::Changed);
-        }
         self.clear_activity_focus();
         let visible = self
             .visible
@@ -379,7 +383,7 @@ impl TranscriptView {
             return None;
         }
         if plain && clicks == 1 {
-            self.press_header_at(event.column, event.row);
+            self.disclosure_mouse(event, cells);
         }
         self.begin_selection(cells, event.column, event.row, clicks);
         Some(ViewAction::Changed)

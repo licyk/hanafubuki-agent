@@ -149,32 +149,12 @@ impl TranscriptView {
         }
     }
 
-    /// A left press at a cell of the screen: `true` when it toggled the
-    /// control painted there. On a header, the release decides.
-    pub(crate) fn press_tail(
+    pub(crate) fn tail_mouse(
         &mut self,
         cells: &[Arc<dyn HistoryCell>],
-        column: u16,
-        row: u16,
+        event: ratatui::crossterm::event::MouseEvent,
     ) -> bool {
-        self.cancel_header_press();
-        let toggled = self.toggle_disclosure_at(cells, column, row);
-        if !toggled {
-            self.press_header_at(column, row);
-        }
-        self.position = Position::Latest;
-        toggled
-    }
-
-    /// A left release: `true` when it ended a click on a header, which
-    /// toggled its entry.
-    pub(crate) fn release_tail(
-        &mut self,
-        cells: &[Arc<dyn HistoryCell>],
-        column: u16,
-        row: u16,
-    ) -> bool {
-        let toggled = self.release_header_at(cells, column, row);
+        let toggled = self.disclosure_mouse(event, cells);
         self.position = Position::Latest;
         toggled
     }

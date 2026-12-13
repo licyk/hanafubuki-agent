@@ -3,17 +3,17 @@
 //! The disclosure of an activity's details in the compact presentation,
 //! keyed by the activities' stable identities and apart from selection.
 //! F4 focuses the latest visible activity; the list keys then move between
-//! activities and Enter shows or hides the focused one's details. A press
-//! on an activity's control row toggles it too, and so does a click on its
-//! header row: a press and a release on the same cell of the same header,
-//! so a drag that starts on a header still selects. The thinking shortcut toggles every
+//! activities and Enter shows or hides the focused one's details. Both header and control activate
+//! on a matching release, so dragging either still selects text. The thinking shortcut toggles every
 //! thinking at once. Copying and search read the full text whatever is
 //! disclosed. A live entry keeps its disclosure as it changes, through its
 //! completion.
 
 use std::collections::HashSet;
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::style::{Modifier, Style};
 
 use super::*;
@@ -32,7 +32,7 @@ pub(super) struct Disclosure {
     focused_member: Option<String>,
     pub(super) focused: Option<Vec<String>>,
     /// A press on a header, which toggles its entry when released there.
-    pressed_header: Option<HeaderPress>,
+    pressed_header: crate::interaction::Press<HeaderPress>,
 }
 
 #[derive(PartialEq)]
@@ -115,12 +115,8 @@ impl TranscriptView {
             if file_links {
                 layout.file_link_columns(row).for_each(&mut add);
             }
-            if layout.disclosure {
-                if layout.disclosure_row() == Some(row) {
-                    add(layout.disclosure_columns());
-                } else if layout.header_row() == Some(row) || layout.member_header(row).is_some() {
-                    add(layout.text_columns(row));
-                }
+            if let Some(columns) = layout.toggle_columns(row) {
+                add(columns);
             }
         }
     }
@@ -197,57 +193,20 @@ impl TranscriptView {
         );
     }
 
-    /// Toggles the activity whose control row is under the pointer;
-    /// `false` when there is none.
-    pub(super) fn toggle_disclosure_at(
+    pub(super) fn disclosure_mouse(
         &mut self,
+        event: MouseEvent,
         cells: &[Arc<dyn HistoryCell>],
-        column: u16,
-        row: u16,
     ) -> bool {
-        if self.detailed || self.mode != HistoryRenderMode::Rich {
-            return false;
-        }
-        let Some(visible) = row
-            .checked_sub(self.area.y)
-            .and_then(|row| self.visible.get(usize::from(row)))
-        else {
+        let hit = match event.kind {
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left) => {
+                self.header_at(event.column, event.row)
+            }
+            _ => None,
+        };
+        let Some(press) = self.disclosure.pressed_header.update(event, hit) else {
             return false;
         };
-        let on_control = visible.layout.disclosure_row() == Some(visible.row)
-            && column
-                .checked_sub(self.area.x)
-                .is_some_and(|column| visible.layout.disclosure_columns().contains(&column));
-        if !on_control {
-            return false;
-        }
-        let Some(index) = self.canonical_activity_index(cells, &visible.activity_ids) else {
-            return false;
-        };
-        self.toggle_activity(cells, index);
-        true
-    }
-
-    /// A left press that toggled no control: on the header row of an
-    /// entry with a control, it is kept until the release.
-    pub(super) fn press_header_at(&mut self, column: u16, row: u16) {
-        self.disclosure.pressed_header = self.header_at(column, row);
-    }
-
-    /// A left release: toggles the entry whose header was pressed on the
-    /// same cell, when that cell still shows its header; `false` otherwise.
-    pub(super) fn release_header_at(
-        &mut self,
-        cells: &[Arc<dyn HistoryCell>],
-        column: u16,
-        row: u16,
-    ) -> bool {
-        let Some(press) = self.disclosure.pressed_header.take() else {
-            return false;
-        };
-        if self.header_at(column, row).as_ref() != Some(&press) {
-            return false;
-        }
         let Some(index) = self.canonical_activity_index(cells, &press.activity_ids) else {
             return false;
         };
@@ -261,8 +220,8 @@ impl TranscriptView {
         true
     }
 
-    pub(super) fn cancel_header_press(&mut self) {
-        self.disclosure.pressed_header = None;
+    pub(crate) fn cancel_header_press(&mut self) {
+        self.disclosure.pressed_header.cancel();
     }
 
     /// The activities of the entry whose header row, with a control, is at
@@ -278,15 +237,16 @@ impl TranscriptView {
             return None;
         }
         let visible = self.visible.get(usize::from(row - self.area.y))?;
+        let columns = visible.layout.toggle_columns(visible.row)?;
         let member = visible.layout.member_header(visible.row);
-        (visible.layout.disclosure
-            && (member.is_some() || visible.layout.header_row() == Some(visible.row)))
-        .then(|| HeaderPress {
-            column,
-            row,
-            activity_ids: Arc::clone(&visible.activity_ids),
-            member: member.map(str::to_owned),
-        })
+        columns
+            .contains(&(column - self.area.x))
+            .then(|| HeaderPress {
+                column,
+                row,
+                activity_ids: Arc::clone(&visible.activity_ids),
+                member: member.map(str::to_owned),
+            })
     }
 
     pub(super) fn handle_disclosure_key(

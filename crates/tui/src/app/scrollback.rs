@@ -28,7 +28,7 @@ use std::time::Instant;
 
 use hanafubuki_agent_settings_types::AgentScrollbackMouse;
 use ratatui::backend::Backend;
-use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
 use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
 
@@ -402,22 +402,14 @@ impl App {
     /// The wheel lets the mouse go; a click toggles the control or the
     /// header under it.
     pub(super) fn handle_tail_mouse(&mut self, mouse: MouseEvent) {
-        let changed = match mouse.kind {
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
-                self.tail_mouse.released = true;
-                true
-            }
-            MouseEventKind::Down(MouseButton::Left) => {
-                self.transcript_view
-                    .press_tail(self.tail.cells(), mouse.column, mouse.row)
-            }
-            MouseEventKind::Up(MouseButton::Left) => {
-                self.transcript_view
-                    .release_tail(self.tail.cells(), mouse.column, mouse.row)
-            }
-            _ => false,
-        };
-        if changed {
+        let changed = self.transcript_view.tail_mouse(self.tail.cells(), mouse);
+        if matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ) {
+            self.tail_mouse.released = true;
+        }
+        if changed || self.tail_mouse.released {
             self.schedule_frame(Instant::now());
         }
     }

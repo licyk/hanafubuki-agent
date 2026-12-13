@@ -2,7 +2,8 @@
 //! a header when it is taller, and the controls reached by a click and F4
 //! without it ever scrolling.
 
-use ratatui::crossterm::event::KeyCode;
+use crate::transcript_view::tests::fixtures::mouse;
+use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 
 use super::*;
 use crate::transcript_view::tests::fixtures::{cell, key, live, text, tool_call};
@@ -54,11 +55,12 @@ fn a_click_on_a_control_toggles_it_and_the_tail_stays_at_its_latest_rows() {
         .position(|line| line.contains("+ 17 lines"))
         .expect(&screen);
     let column = screen.lines().nth(row).unwrap().find('+').unwrap();
-    assert!(view.press_tail(
-        &cells,
-        u16::try_from(column).unwrap(),
-        u16::try_from(row).unwrap()
-    ));
+    let point = |kind| mouse(kind, column as u16, row as u16);
+    assert!(!view.tail_mouse(&cells, point(MouseEventKind::Down(MouseButton::Left))));
+    assert!(!view.tail_mouse(&cells, point(MouseEventKind::Drag(MouseButton::Left))));
+    assert!(!view.tail_mouse(&cells, point(MouseEventKind::Up(MouseButton::Left))));
+    assert!(!view.tail_mouse(&cells, point(MouseEventKind::Down(MouseButton::Left))));
+    assert!(view.tail_mouse(&cells, point(MouseEventKind::Up(MouseButton::Left))));
     let screen = paint(&mut view, &cells, 40, 30, false);
     assert!(screen.contains("out 10"), "{screen}");
     assert!(screen.contains("− Show less"), "{screen}");
@@ -68,7 +70,7 @@ fn a_click_on_a_control_toggles_it_and_the_tail_stays_at_its_latest_rows() {
     let screen = paint(&mut view, &cells, 40, 8, false);
     assert!(screen.trim_end().ends_with("after the toggle"), "{screen}");
     // A click elsewhere toggles nothing.
-    assert!(!view.press_tail(&cells, 0, 7));
+    assert!(!view.tail_mouse(&cells, mouse(MouseEventKind::Down(MouseButton::Left), 0, 7)));
 }
 
 #[test]
@@ -98,13 +100,19 @@ fn a_click_on_a_header_toggles_its_entry_in_the_tail() {
         .expect(&screen);
     let row = u16::try_from(row).unwrap();
     // The press waits for its release, which must be on the same cell.
-    assert!(!view.press_tail(&cells, 4, row));
-    assert!(!view.release_tail(&cells, 5, row));
+    assert!(!view.tail_mouse(
+        &cells,
+        mouse(MouseEventKind::Down(MouseButton::Left), 4, row)
+    ));
+    assert!(!view.tail_mouse(&cells, mouse(MouseEventKind::Up(MouseButton::Left), 5, row)));
     assert!(!paint(&mut view, &cells, 40, 30, false).contains("out 10"));
-    assert!(!view.press_tail(&cells, 4, row));
-    assert!(view.release_tail(&cells, 4, row));
+    assert!(!view.tail_mouse(
+        &cells,
+        mouse(MouseEventKind::Down(MouseButton::Left), 4, row)
+    ));
+    assert!(view.tail_mouse(&cells, mouse(MouseEventKind::Up(MouseButton::Left), 4, row)));
     let screen = paint(&mut view, &cells, 40, 30, false);
     assert!(screen.contains("out 10"), "{screen}");
     // A release with no press toggles nothing.
-    assert!(!view.release_tail(&cells, 4, row));
+    assert!(!view.tail_mouse(&cells, mouse(MouseEventKind::Up(MouseButton::Left), 4, row)));
 }

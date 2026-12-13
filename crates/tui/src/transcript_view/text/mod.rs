@@ -282,6 +282,18 @@ impl TextLayout {
         (row.first_column + indent).min(end) as u16..end as u16
     }
 
+    pub(super) fn toggle_columns(&self, row: usize) -> Option<Range<u16>> {
+        if !self.disclosure {
+            None
+        } else if self.disclosure_row() == Some(row) {
+            Some(self.disclosure_columns())
+        } else if self.header_row() == Some(row) || self.member_header(row).is_some() {
+            Some(self.text_columns(row))
+        } else {
+            None
+        }
+    }
+
     pub(super) fn disclosure_columns(&self) -> Range<u16> {
         let Some(row) = self.disclosure_row().and_then(|row| self.rows.get(row)) else {
             return 0..0;

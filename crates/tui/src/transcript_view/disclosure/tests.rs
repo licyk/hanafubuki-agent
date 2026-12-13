@@ -55,6 +55,10 @@ fn a_click_on_the_control_toggles_and_the_detailed_view_has_none() {
         .expect("control row");
     let click = mouse(MouseEventKind::Down(MouseButton::Left), 8, row);
     assert_eq!(view.handle_mouse(click, &cells), Some(ViewAction::Changed));
+    assert_eq!(
+        view.handle_mouse(left(MouseEventKind::Up, click.column, click.row), &cells),
+        Some(ViewAction::Changed)
+    );
     assert!(text(&render(&mut view, &cells, 30, 40)).contains("out 15"));
     view.set_presentation(true, HistoryRenderMode::Rich);
     let detailed = text(&render(&mut view, &cells, 30, 40));
@@ -73,10 +77,8 @@ fn a_command_expands_before_its_first_output_and_keeps_streaming_in_details() {
     let mut view = TranscriptView::default();
     let frame = render(&mut view, &cells, 60, 20);
     let row = row_of(&frame, "+ Show details", 0);
-    view.handle_mouse(
-        mouse(MouseEventKind::Down(MouseButton::Left), 6, row),
-        &cells,
-    );
+    view.handle_mouse(left(MouseEventKind::Down, 6, row), &cells);
+    view.handle_mouse(left(MouseEventKind::Up, 6, row), &cells);
     assert!(text(&render(&mut view, &cells, 60, 20)).contains("− Hide details"));
 
     for output in ["first\n", "second\n", "third\nfourth\nfifth\n"] {
@@ -152,6 +154,10 @@ fn each_thought_expands_alone_by_a_click_on_its_control() {
     let second = row_of(&frame, "+ Show details", 1);
     let click = mouse(MouseEventKind::Down(MouseButton::Left), 5, second);
     assert_eq!(view.handle_mouse(click, &cells), Some(ViewAction::Changed));
+    assert_eq!(
+        view.handle_mouse(left(MouseEventKind::Up, click.column, click.row), &cells),
+        Some(ViewAction::Changed)
+    );
     let shown = text(&render(&mut view, &cells, 30, 10));
     assert!(shown.contains("second plan"), "{shown}");
     assert!(!shown.contains("first plan"), "{shown}");
@@ -177,10 +183,8 @@ fn ctrl_o_expands_every_thought_with_text_then_collapses_them() {
     // One collapsed by hand: the next Ctrl-O expands it again.
     let frame = render(&mut view, &cells, 30, 40);
     let first = row_of(&frame, "− Hide details", 0);
-    view.handle_mouse(
-        mouse(MouseEventKind::Down(MouseButton::Left), 5, first),
-        &cells,
-    );
+    view.handle_mouse(left(MouseEventKind::Down, 5, first), &cells);
+    view.handle_mouse(left(MouseEventKind::Up, 5, first), &cells);
     assert!(view.toggle_thinking(&cells));
     let shown = text(&render(&mut view, &cells, 30, 40));
     assert!(shown.contains("first plan") && shown.contains("third plan"));
@@ -249,28 +253,26 @@ fn a_click_on_a_header_toggles_its_entry_alone() {
     let second = row_of(&frame, "• Thought", 1);
     // The press starts a selection as anywhere; the release on the same
     // cell makes it a click.
-    view.handle_mouse(left(MouseEventKind::Down, 12, second), &cells);
+    view.handle_mouse(left(MouseEventKind::Down, 5, second), &cells);
     assert!(!text(&render(&mut view, &cells, 30, 10)).contains("second plan"));
-    view.handle_mouse(left(MouseEventKind::Up, 12, second), &cells);
+    view.handle_mouse(left(MouseEventKind::Up, 5, second), &cells);
     let shown = text(&render(&mut view, &cells, 30, 10));
     assert!(shown.contains("second plan"), "{shown}");
     assert!(!shown.contains("first plan"), "{shown}");
 
-    // The whole row is the target, past the header's text too.
+    // The inactive space beyond the highlighted label cannot expand it.
     let frame = render(&mut view, &cells, 30, 10);
     let first = row_of(&frame, "• Thought", 0);
     view.handle_mouse(left(MouseEventKind::Down, 27, first), &cells);
     view.handle_mouse(left(MouseEventKind::Up, 27, first), &cells);
-    assert!(text(&render(&mut view, &cells, 30, 10)).contains("first plan"));
-    view.handle_mouse(left(MouseEventKind::Down, 27, first), &cells);
-    view.handle_mouse(left(MouseEventKind::Up, 27, first), &cells);
+    assert!(!text(&render(&mut view, &cells, 30, 10)).contains("first plan"));
 
     // A quick second click on the same cell toggles it back, not a double
     // click selecting a word.
     let frame = render(&mut view, &cells, 30, 10);
     let second = row_of(&frame, "• Thought", 1);
-    view.handle_mouse(left(MouseEventKind::Down, 12, second), &cells);
-    view.handle_mouse(left(MouseEventKind::Up, 12, second), &cells);
+    view.handle_mouse(left(MouseEventKind::Down, 5, second), &cells);
+    view.handle_mouse(left(MouseEventKind::Up, 5, second), &cells);
     assert!(!text(&render(&mut view, &cells, 30, 10)).contains("second plan"));
     assert_eq!(view.selected_text(&cells), None);
 }
