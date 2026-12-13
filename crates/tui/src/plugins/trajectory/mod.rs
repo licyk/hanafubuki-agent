@@ -254,8 +254,11 @@ impl View {
         self.selected_entry().map(|x| x.row.key)
     }
     fn reveal(&mut self) {
-        let height = usize::from(self.layout.list.height.max(1));
         self.selected = self.selected.min(self.visible.len().saturating_sub(1));
+        if self.layout.list.is_empty() || self.help.is_some() {
+            return;
+        }
+        let height = usize::from(self.layout.list.height);
         self.top = self
             .top
             .min(self.selected)

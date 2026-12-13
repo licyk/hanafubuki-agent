@@ -98,16 +98,16 @@ impl View {
             return;
         }
         if let Some(detail) = self.detail.as_mut() {
-            let step = usize::from(self.layout.detail.height.saturating_sub(1).max(1));
+            let step = detail.viewport.max(1) as isize;
             match code {
                 KeyCode::Esc => self.detail = None,
                 KeyCode::Char('m' | '=' | '+' | '-' | 'h' | 'l' | '0') => self.chart_key(code),
-                KeyCode::Down => detail.scroll = detail.scroll.saturating_add(1),
-                KeyCode::Up => detail.scroll = detail.scroll.saturating_sub(1),
-                KeyCode::PageDown => detail.scroll = detail.scroll.saturating_add(step),
-                KeyCode::PageUp => detail.scroll = detail.scroll.saturating_sub(step),
-                KeyCode::Home => detail.scroll = 0,
-                KeyCode::End => detail.scroll = detail.lines.len(),
+                KeyCode::Down => detail.scroll_by(1),
+                KeyCode::Up => detail.scroll_by(-1),
+                KeyCode::PageDown => detail.scroll_by(step),
+                KeyCode::PageUp => detail.scroll_by(-step),
+                KeyCode::Home => detail.scroll_to(0),
+                KeyCode::End => detail.scroll_to(usize::MAX),
                 KeyCode::Enter if detail.next.is_some() && detail.pending.is_none() => {
                     let (section, offset) = (detail.section, detail.next.unwrap_or_default());
                     self.inspect(section, offset);
@@ -254,7 +254,7 @@ impl View {
         } else if scroll != 0 {
             if self.layout.detail.contains(point) {
                 if let Some(detail) = self.detail.as_mut() {
-                    detail.scroll = detail.scroll.saturating_add_signed(scroll);
+                    detail.scroll_by(scroll);
                 }
             } else if self.layout.list.contains(point) {
                 self.select(self.selected.saturating_add_signed(scroll));

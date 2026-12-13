@@ -32,23 +32,20 @@ impl Reply {
 }
 
 use hanafubuki_agent_foundation::terminal_text::render_plain_text;
-use ratatui::{
-    buffer::Buffer,
-    style::Stylize,
-    text::Line,
-    widgets::{Paragraph, Widget},
-};
+use ratatui::{buffer::Buffer, style::Stylize, text::Line, widgets::Widget};
 
 #[derive(Default)]
 pub(super) struct Inspector {
     pub(super) pending: Option<Pending<TrajectoryDetailRequest>>,
     pub(super) section: DetailSection,
-    pub(super) scroll: usize,
+    scroll: usize,
+    reading: Option<usize>,
+    pub(super) viewport: usize,
     pub(super) next: Option<usize>,
     pub(super) error: Option<String>,
     pub(super) text: String,
     pub(super) truncated: bool,
-    pub(super) lines: Vec<Line<'static>>,
+    lines: Vec<Line<'static>>,
     width: u16,
     tool: Option<ToolCallCell>,
     image: Option<(String, ImagePreview)>,
@@ -184,6 +181,15 @@ impl View {
 }
 
 impl Inspector {
+    pub(super) fn scroll_to(&mut self, row: usize) {
+        self.scroll = row;
+        self.reading = None;
+    }
+
+    pub(super) fn scroll_by(&mut self, delta: isize) {
+        self.scroll_to(self.scroll.saturating_add_signed(delta));
+    }
+
     pub(super) fn copy_text<'a>(&'a self, row: &TrajectoryRow) -> std::borrow::Cow<'a, str> {
         if self.section != DetailSection::Overview {
             return std::borrow::Cow::Borrowed(&self.text);
@@ -234,21 +240,41 @@ impl Inspector {
             line.render(render::take_line(&mut body), buf)
         }
         if self.width != body.width {
-            self.width = body.width;
-            self.lines = self.format(row);
+            self.reflow(row, body.width);
         }
+        self.viewport = usize::from(body.height);
         self.scroll = self
             .scroll
-            .min(self.lines.len().saturating_sub(usize::from(body.height)));
-        let lines: Vec<_> = self
-            .lines
-            .iter()
-            .skip(self.scroll)
-            .take(usize::from(body.height))
-            .cloned()
-            .collect();
-        Paragraph::new(lines).render(body, buf);
+            .min(self.lines.len().saturating_sub(self.viewport));
+        for (line, rect) in self.lines.iter().skip(self.scroll).zip(body.rows()) {
+            line.render(rect, buf);
+        }
         None
+    }
+
+    fn reflow(&mut self, row: &TrajectoryRow, width: u16) {
+        // Markdown and tool displays insert different indentation on continuation
+        // lines. Count non-space characters and keep the original offset across
+        // consecutive drag frames, even when a taller viewport clamps the top.
+        if self.reading.is_none() && self.scroll > 0 && self.scroll < self.lines.len() {
+            self.reading = Some(self.lines[..self.scroll].iter().map(content_length).sum());
+        }
+        self.width = width;
+        self.lines = self.format(row);
+        if let Some(mut offset) = self.reading {
+            self.scroll = self
+                .lines
+                .iter()
+                .position(|line| {
+                    let count = content_length(line);
+                    if count > offset {
+                        return true;
+                    }
+                    offset -= count;
+                    false
+                })
+                .unwrap_or(self.lines.len());
+        }
     }
 
     fn format(&self, row: &TrajectoryRow) -> Vec<Line<'static>> {
@@ -301,3 +327,15 @@ impl Inspector {
         lines
     }
 }
+
+fn content_length(line: &Line<'_>) -> usize {
+    line.spans
+        .iter()
+        .flat_map(|span| span.content.chars())
+        .filter(|ch| !ch.is_whitespace())
+        .count()
+        .max(1)
+}
+
+#[cfg(test)]
+mod tests;

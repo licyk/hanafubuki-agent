@@ -86,8 +86,6 @@ impl View {
         if self.loading.as_ref().is_none_or(|p| p.id != id) {
             return;
         }
-        self.press.cancel();
-        self.layout.targets.clear();
         let Some(mut read) = self.loading.take() else {
             return;
         };
@@ -193,5 +191,9 @@ impl View {
         }
         self.search_page(page.matches);
         self.resume_jump();
+        if key != self.key() {
+            self.press.cancel();
+            self.layout.targets.clear();
+        }
     }
 }
