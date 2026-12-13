@@ -94,11 +94,20 @@ In the conversation your messages start with `›`; a tool call is `• Running 
 | Alt+Left and Alt+Right on an empty composer | Show the previous or the next of the session and its [subagents](#subagents); with text, they move by word                                                     |
 | Ctrl+/                                      | Switches focus between the selected agent and its open [side conversation](#side)                                                                              |
 | Ctrl-X P                                    | Opens the [presets](#presets)                                                                                                                                  |
-| Ctrl-X Left, Right, Tab, X                  | With a side conversation or a subagent open: the main conversation, the side one, the other one; closes it ([below](#side))                                    |
+| Ctrl-X Left, Right, Tab, X | Changes pane focus, switches conversations or hides the sidebar. See [pane controls](#pane-controls). |
+| Ctrl-X then `<`, `>` or `=` | Moves the active divider left or right, or equalizes the two panes. |
 
 Fullscreen has the conversation's keys too: Page Up/Page Down, F3, F4, Ctrl-Space and the others in [Reading the conversation](#reading); in Scrollback, F4 reaches the tail's activities.
 
 These defaults follow your [keymap](#keymap). Ctrl+C and Ctrl+D keep their reserved functions. A focused picker, help screen, search, approval or question handles its own keys. Closing it with Esc leaves the underlying conversation alone. Holding Enter or Tab does not repeat a submission on terminals that distinguish repeat events.
+
+### Pane controls [#pane-controls]
+
+Drag a divider or press `leader <` / `leader >` to move it four columns at a time. Press `leader =` to divide the remaining space as evenly as both panes allow. The default leader is Ctrl+X. Change these actions in [the keymap](#keymap). A divider is available only when both panes fit.
+
+This TUI remembers each width until you quit. The [sidebar](#side), [Command Center](#agents) and its inner details, [tasks](#tasks) and [trajectory](#trajectory) have separate widths. After a resize the panes retain their proportions, subject to their minimum widths. Return to the old size to restore the same divider column, even after a single-pane layout.
+
+Hover highlights a control while the keyboard selection stays put. Press and release over the same item to activate it. Dragging text, the chart or a divider keeps that gesture until release. Shortcut hints wrap with the pane. Click an active hint on any line, including its continuation. In short windows secondary hints may disappear. The keys still work. See the [TUI design rules](/docs/architecture#tui-interaction-and-visual-design).
 
 ### The shortcuts [#shortcuts]
 
@@ -430,15 +439,19 @@ Open **Open in sidebar** with `/sidebar`. Its Files section includes a **Browse*
 - Markdown renders as a document. Click a file link, or use Tab / Shift+Tab and Enter to follow it. Relative links inside a document start from its directory. A source link such as `src/lib.rs#L12C3` highlights the target line and column. Wider panes show line numbers. Arrows at the right edge indicate more content above or below. Esc clears a highlighted location or link first. Files refresh after edits and atomic replacements. The text preview supports files up to 1 MiB for wrapping and search.
 - PNG, JPEG, GIF and WebP previews show their format and dimensions. The reader uses Kitty graphics or Sixel on supported terminals and colored half-blocks elsewhere, including multiplexers. The image fits the pane as the terminal is resized.
 
+The footer keeps the available actions in view as you resize. In an unfocused reader, click an underlined action directly or use `leader right` to focus the reader. Subagent transcripts are marked **Watch only** and support search and selection. Esc leaves search, a link or a highlight before returning to the chooser.
+
 ## Side conversations [#side]
 
 Open **Open in sidebar** with `/sidebar`, `leader s` or the **+** on the tab strip. Once the main session exists, choose **Main agent** to hide the sidebar and return to the main conversation. Choose **New side chat** to create a conversation saved with this parent. **Side chats** lists open conversations and saved ones that you can reopen. **Subagents** opens a read-only live transcript. **Files** opens workspace directories and files mentioned in the parent conversation. The chooser also works before the first message, when workspace files are already available.
 
 With the main composer empty, press `?` to see the configured sidebar shortcut alongside `/sidebar`. In the sidebar chooser, a file tab or a subagent transcript, press `?` to see the full sidebar shortcut list. In a docked side chat, press `?` with the composer empty. Press Esc to return to the tab or chooser you were using.
 
-The chooser groups side chats, subagents and files with a blank line on either side of each heading. In a narrow pane the directory or agent status appears below the name. Widen the pane to see both on one line. A chat shows its latest prompt beneath its title when available. Both lines belong to the same clickable entry. After you drag the divider, resizing the terminal preserves the chosen share of the screen while both panes fit.
+The chooser groups chats, subagents and files. With 58 or more columns inside the list, the name and directory or status share a line. At smaller widths the latter moves below the name. A chat can also show its latest prompt. Hover anywhere on a row, including the second line, to highlight the whole entry. Enter still opens the keyboard selection. When reopening a saved session, the chooser shows progress and remains available if the read fails.
 
 Click a row or use ↑/↓ and Enter. Scroll the list with the wheel, and press `p` on a file to see its full path. Esc returns to the last visited tab. Click **›** at the top right or use `leader x` to hide the sidebar. Click **‹** to restore the same chooser, document or conversation. The restore button first appears after the sidebar has been used. Click a tab to switch, middle-click it or click **×** to close, or the arrows at either end of a crowded strip to reveal more tabs. The wheel over the strip also switches tabs. Each open chat keeps its draft, transcript position and running turn while you read another tab. Closing a saved tab leaves it available in **Side chats**. To archive it, highlight its row and press Delete. A confirmation describes any work or input you would lose.
+
+The close target includes the spaces on either side of **×**. Pressing there and releasing over a tab title cancels the click. If a tab has an unsent draft, cancel the confirmation to keep the draft and your current tab.
 
 In a side conversation, `/close` closes the current chat. Ctrl-C keeps its transcript functions (copy a selection, clear a draft or interrupt a turn). From the main pane, `/side close` closes the current side conversation.
 
@@ -462,12 +475,12 @@ The panes' keys are [keymap](#keymap) actions, by default the leader (Ctrl-X) th
 | `down`   | `global.sidebar_down`                                   | Next sidebar tab                                           |
 | `right`  | `global.focus_pane_right`                               | Focuses the side conversation                              |
 | `tab`    | `global.toggle_side_conversation`                       | Switches to the other conversation                         |
-| `<`, `>` | `global.move_divider_left`, `global.move_divider_right` | Moves the divider (Fullscreen)                             |
-| `=`      | `global.equalize_pane_widths`                           | Gives the panes equal widths (Fullscreen)                  |
+| `<`, `>` | `global.move_divider_left`, `global.move_divider_right` | Moves the active divider four columns left or right |
+| `=`      | `global.equalize_pane_widths`                           | Balances the active pair of panes |
 | `z`      | `global.toggle_pane_zoom`                               | The focused pane alone, or both again (Fullscreen)         |
-| `x`      | `global.hide_pane`                                      | Closes the side conversation, or leaves the subagent shown |
+| `x`      | `global.hide_pane`                                      | Hides the sidebar or closes a temporary side view |
 
-In Fullscreen, while the leader waits for its second key with a second conversation open, a box in the focused pane lists them.
+While a second conversation is open in Fullscreen, pressing the leader displays available continuations in the focused pane. Esc cancels the prefix.
 
 ## Subagents [#subagents]
 
@@ -484,6 +497,8 @@ The picker works in child views too: choose **Main agent** to return, or another
 ## Background tasks [#tasks]
 
 Open **Background tasks** with `/tasks` or `leader t` (Ctrl+X then T by default), even while an agent works. Fullscreen and Scrollback both use the whole screen. The manager opens on **Terminals** when there are terminals and no sub-agents, and on **Agents** otherwise. Clicking an agent or terminal count below the composer always opens that section.
+
+At 77 columns or more, the selected task’s details slide in beside the list. Both tabs share the [divider position](#pane-controls). A narrower window shows one pane at a time. Enter opens details, Esc returns to the list. Output slides over the body and has no divider. Resizing or moving the divider keeps your selection and reading position.
 
 - **Agents** shows the sub-agent tree, the state of each agent and how long it has been running or waiting. Details include the role, provider, model, reasoning effort, assignment, latest answer and related work. Enter opens the selected conversation.
 - **Terminals** lists the main conversation’s and its sub-agents’ terminals. Details include the command, owner, working directory and a preview of up to three recent nonempty lines. Enter opens [the output viewer](#task-output). Finished terminals leave the list unless cleanup is still needed. The tab counts include all browsable entries. The heading counts running, waiting and inactive entries separately.
@@ -504,6 +519,8 @@ The command center shortcut help uses three aligned columns when they fit, then 
 
 `/agents`, Left on an empty composer (the footer then says `← for agents`) or `global.open_agents` (no default key) opens the command center. At 86 columns or wider in Fullscreen, the center slides in on the left and leaves the conversation visible. Drag the divider to resize it or click the menu button to toggle it. A narrower terminal shows the focused pane. Scrollback opens a full-width center. Left opens it while the composer has the keys and is empty, no popup is open, `/agents` runs in that conversation, and Left is still `editor.move_left`'s key; otherwise Left moves the cursor as before.
 
+Click the grouping label or press `g` to change the grouping. When the center itself is wide enough for session details, drag its inner divider independently of the divider beside the conversation. In a focused Fullscreen center, press `leader left` to target the inner divider (marked ↔). Use the [divider keys](#pane-controls) to adjust it. Press `leader right` to return to the outer divider and again to focus the conversation. In the full-width Scrollback center the keys adjust the inner divider directly.
+
 It lists the sessions without a parent, as the resume picker does, each with a status that is the most urgent of its own and its children's (subagents and reviews):
 
 - **Needs input** (red `●`): the session, or one of its children, waits for an [approval](#approvals) or the answer to a [question](#questions).
@@ -520,7 +537,7 @@ The sessions are under headings with their count (`2 of 5` when the filter hides
 
 The pins, the hidden sessions and when each session was last shown are the interface's own, kept in the data directory's `tui-state.json` ([Data directory](/docs/data-directory#contents)); the sessions know nothing of them.
 
-From 90 columns, a details pane beside the list says more of the session selected: its title and status, its model and reasoning effort, the branch and the tokens used, its directory; its children (subagents and reviews) with their status; what the most urgent of it and its children waits on you for (an approval's subject or the question) and what it does now; its latest answer (`Last message`) and the message that asked for it (`Prompt`). `c` gives the keys to its children: Up and Down choose, Enter or Right shows the child beside its parent as [`/subagents`](#subagents) does, `x` closes a sub-agent and its active subtree, reporting the close to its parent (it can still take follow-up tasks); for another kind of child it interrupts the turn, and Esc, Left or `c` return to the sessions. Narrower than 90 columns, the details take the list's place while a child has the keys.
+When the center is at least 94 columns wide, its details pane shows the selected session’s title, status, model, reasoning effort, branch, token use and directory. It also shows children, pending approvals or questions, current work, the latest answer and the prompt. Press `c` to browse children. Up and Down select one. Enter or Right opens it beside its parent as in [subagents](#subagents). Press `x` to close a sub-agent and its active subtree and notify the parent, or interrupt a different kind of child. The sub-agent can still receive follow-up tasks. Esc, Left or `c` returns to the sessions. In a narrower center, the details replace the list while you browse children.
 
 | Key                           | Does                                                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -637,6 +654,8 @@ If the compression fails for a request (its algorithm panicked), the conversatio
 
 Open `/status` for Overview, Configuration and Session, or `/context` for Request, Composition and Cache. Click a tab or use Tab, Shift-Tab, Left and Right to change pages. Up and Down select a row, Page Up, Page Down and the mouse wheel move a page, and Home and End jump to the edges. In a diff report, Left and Right pan across a long line. The footer highlights the configured shortcuts. Click a visible shortcut to perform its action. Press `y` to copy the selected row and Esc to return to the draft.
 
+If the shortcuts span several lines, paging uses the remaining rows. Resizing keeps the selected item in view. Press and release on the same tab or shortcut. Dragging to another action cancels the click.
+
 Direct information commands such as `/pwd`, `/ps`, `/mcp verbose`, `/skills verbose` and `/diff` open a report. Choosing a model in `/model` closes the picker and writes one confirmation in the originating conversation. Choosing a review target or confirming `/stop` likewise returns the result to that conversation.
 
 ## The context [#context]
@@ -675,6 +694,8 @@ Direct information commands such as `/pwd`, `/ps`, `/mcp verbose`, `/skills verb
 
 Run `/trajectory` in an existing session, even during a turn. It opens at the latest records and follows new activity. Browsing, searching and copying leave the conversation untouched and make no model or tool calls. Grouping tools or collapsing earlier work in chat has no effect here.
 
+Select a record and press Enter or click its detail heading. At 94 columns or more, **Timeline** opens a sliding inspector beside the list. The time chart stays available. **Context** and **Compaction** keep their list width while details replace the summary. Drag the divider or use the [pane controls](#pane-controls) in any tab. The tabs share one width. In a narrower window the inspector uses the whole body. Esc closes details and restores the list or summary. Changing sections or loading more text keeps the inspector open.
+
 To investigate a jump in context usage, press `Tab` for **Context**, select the request and press `d` to compare it with the preceding one. Press `Esc` then `g` to find the linked tool with the largest change. Use `[` and `]` to visit the requests on either side.
 
 - **Timeline** lists requests, retries, visible thoughts, replies, tools and results by turn. Separate lanes track input, model activity and tools. A command tool can return before its process exits. Waiting to commit a result is timed separately.
@@ -687,6 +708,7 @@ To investigate a jump in context usage, press `Tab` for **Context**, select the 
 | `↑` / `↓`, `PgUp` / `PgDn` or scroll over the list | Select or page through rows. The top loads older records. `End` returns to the tail and follows new activity                                                    |
 | `←` / `→` or click a disclosure arrow              | Fold or expand a turn, request or tool                                                                                                                          |
 | `Enter`, then `Tab` or left and right              | Inspect the overview, input, output, changes or images. Press `Enter` again to read more text and `c` to copy the loaded content                                |
+| `leader <`, `leader >`, `leader =` | Adjust the visible divider or equalize widths. The search field keeps its own editing keys. |
 | `/`, then `n` / `N`                                | Enter a search and press Return. Visit older or newer hits, including folded rows. `partial` means there are unread pages                                       |
 | `m`, `+` / `-`, `h` / `l`                          | Switch between record order, wall time and time with idle gaps removed. Zoom or pan. Hover for timing, click to select, or use the wheel over the chart to zoom |
 | `v`, `0`                                           | Press `v` twice or drag to select a range. `0` resets the zoom and range                                                                                        |
@@ -817,6 +839,8 @@ hanafubuki-agent resume 12 "Carry on"      # resume, then send a message
 ```
 
 The resume picker lists top-level sessions by last update, newest first. It includes sessions without a turn. `resume --last` skips those sessions. Each row shows the last update and title, with Git branch and directory when available. Type to search the titles; Up/Down and Page Up/Page Down move, Enter resumes, Esc goes back (at `resume`'s start, to the interface with no session), and Ctrl-C quits.
+
+Click a row to perform the same action as Enter. The wheel moves the selection. The footer wraps and the list drops secondary columns as needed to keep titles readable. Ctrl+A and Ctrl+C are keyboard shortcuts.
 
 - **Which sessions.** The list opens on `Directory`, the working directory where the interface started. Use Left or Right, or click a tab, to switch between `Directory` and `All workspaces`. As in `/tasks`, the active tab is bold and shown in reverse video. The other tab is dimmed. An empty directory listing prompts you to press Right to see every workspace.
 - **Which directory.** A resumed session works where it worked, not where the interface was launched: the session's directory is selected when its conversation opens, so its tools, its commands and their approvals all point at the tree it was about. `tui.resumeCwd` decides without asking — `"session"` always, `"current"` never — and unset asks once, when the two differ, the session's directory highlighted and Esc keeping the launch directory. Inside a run (`/resume`) the prompt is not shown, since the interface already owns the screen: an unset setting keeps the current directory there, and `/cd` moves.
@@ -1035,18 +1059,18 @@ Vim has `vim_normal`, `vim_operator`, `vim_text_object` and `vim_search` context
 | `global.find_transcript`          | `f3`                                                                                            | Find text in the conversation                                                    |
 | `global.focus_activity`           | `f4`                                                                                            | Focus the tool calls' groups to open or close them                               |
 | `global.select_transcript`        | `leader [`                                                                                      | Select in the conversation with the keys (Fullscreen)                            |
-| `global.focus_pane_left`          | `leader left`                                                                                   | Return to the main conversation from a side conversation or a subagent           |
+| `global.focus_pane_left`          | `leader left`                                                                                   | Focus the main conversation or the Command Center’s inner divider |
 | `global.focus_sidebar_tabs`       | `leader s`                                                                                      | Open the sidebar chooser                                                         |
 | `global.close_sidebar_tab`        | `leader w`                                                                                      | Close the selected tab                                                           |
 | `global.sidebar_up`               | `leader up`                                                                                     | Previous sidebar tab                                                             |
 | `global.sidebar_down`             | `leader down`                                                                                   | Next sidebar tab                                                                 |
-| `global.focus_pane_right`         | `leader right`                                                                                  | Focus the side conversation                                                      |
+| `global.focus_pane_right`         | `leader right`                                                                                  | Focus the sidebar, or move outward from the Command Center |
 | `global.toggle_side_conversation` | `ctrl-/`, `leader tab`                                                                          | Switch between the selected agent and the side conversation.                     |
-| `global.move_divider_left`        | `leader <`                                                                                      | Move the panes' divider left: the side pane grows (Fullscreen)                   |
-| `global.move_divider_right`       | `leader >`                                                                                      | Move the panes' divider right: the side pane shrinks (Fullscreen)                |
-| `global.equalize_pane_widths`     | `leader =`                                                                                      | Give the two panes equal widths (Fullscreen)                                     |
+| `global.move_divider_left`        | `leader <`                                                                                      | Move the active divider four columns left |
+| `global.move_divider_right`       | `leader >`                                                                                      | Move the active divider four columns right |
+| `global.equalize_pane_widths`     | `leader =`                                                                                      | Give the active pair of panes equal widths |
 | `global.toggle_pane_zoom`         | `leader z`                                                                                      | The focused pane alone, or both again (Fullscreen)                               |
-| `global.hide_pane`                | `leader x`                                                                                      | Close the side conversation, or leave the subagent shown                         |
+| `global.hide_pane`                | `leader x`                                                                                      | Hide the sidebar, close the temporary side view or leave the subagent |
 | `global.open_agents`              | none                                                                                            | Open the command center (Left on an empty composer opens it too)                 |
 | `global.open_tasks`               | `leader t`                                                                                      | Open tasks, selecting Terminals for terminal-only work                           |
 | `global.toggle_vim_mode`          | none                                                                                            | Toggle Vim editing for this TUI.                                                 |
@@ -1159,6 +1183,7 @@ The title shows the full page path, such as `Settings › Model policy › Model
 - **A boolean** is saved at once with Enter or Space. **A choice** opens its values, the current one marked `(current)` and a value that cannot be chosen dimmed with why; choosing one saves it. **A choice or a text** (the model policy's reasoning effort) opens its values, then Default (unset) and Custom, which edits it in its row as a text is ([Reasoning effort](#effort)). **A text, a number or a path** is edited in its row: Enter checks it as the write does and saves it, and a refusal stays in the editor with the reason (Esc cancels). **A list of texts** opens as a list: Enter edits an item or adds one, `d` removes one, and each change is saved. The settings that are saved together (the web search provider and its URL) open as a small form with a Save.
 - **`r`** resets the selected setting: it is removed from your `config.toml`, and the layer below (or the default) applies again.
 - **Scrolling** keeps the selection in view, and the rows just above it belong with it: a section's heading, or a collection's issues, come back into view as the selection reaches the first row under them, so the top of a list is always reachable again.
+- **Paging and cancel.** Page Up and Page Down use the visible list height after the footer wraps. A confirmation receives Esc before the settings page.
 - **A collection** (Providers, model overrides, the model policy, MCP servers, MCP secrets, the plugins' MCP servers, plugins, installed plugins and their defaults, marketplaces, Skills, sandbox maintenance, hooks, roles and role files; standalone, profiles, configuration layers and projects) opens its records, each with its state and summary, and what could not be read of it above them. Enter opens a record as a form of its fields, each saved as it is changed; a field the record refused stays marked `unsaved` and goes with the next change (an MCP server's transport, then its URL). `r` on a field of a record unsets it (a profile's key, a model's window, a plugin's server back to the plugin's tools). The form's other rows are the record's actions (Make default, List models, Connect, Update, Trust, Delete…); some, such as Delete and Trust, ask first. `a` adds a record (a form saved by its Add, its fields starting from what the add writes; the MCP servers, profiles, projects and roles are named in it, an installed plugin by `PLUGIN@MARKETPLACE` or its directory; a model override is chosen from the model list instead, [per-model settings](/docs/providers-models#per-model)), `d` deletes the selected one after asking. Secrets are masked as `••••` by default. Enter opens the saved value for editing; Ctrl+R reveals or hides it without saving, Enter saves the edit, and Esc cancels. A record written elsewhere (a role of a role file, a profile or a plugin, a built-in role) is shown with where; a hook's definition is its summary, written in its file. A write over `providers.toml` or `mcp.toml` that another change overtook is refused: the records are read again and your change stays to be saved again. The model policy, a collection of one record, opens as its form.
 - **Pages**: the syntax theme, the status line and the terminal title rows open the theme picker and the two setups, and the Keymap and Presets rows (Interface), Plugin browser (Plugins), Hook review (Tools) and Memory store (Memory) open the keymap, the presets, the plugin browser, the hooks browser and the memory's status, contribution and reset. A Provider's **Choose the model** and an MCP server's **Log in** are pages of their record. Esc returns to the row that opened them. What a page saves (a key bound, a preset, a theme) is said under the title too. These pages are only in the center: the commands that had them open the center at them.
 - **The pointer**: the wheel moves the selection, a click on a tab shows it, a click on a row selects it, and a click on the selected row does what Enter does.
