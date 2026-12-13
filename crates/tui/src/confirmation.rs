@@ -1,7 +1,8 @@
 // Modified from OpenAI Codex cf3ff1530d82 (Apache-2.0).
 
 //! Shared confirmation overlay for full-screen views and the sidebar.
-use crate::footer_hint::{shortcut, HintLine};
+use crate::footer_hint::{Footer, Hint};
+use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -18,23 +19,49 @@ pub(crate) fn paint(
     labels: [&str; 2],
     accepted: bool,
 ) -> [Rect; 2] {
+    if area.is_empty() {
+        return Default::default();
+    }
     let width = area.width.min(72);
-    let columns = usize::from(width.saturating_sub(4).max(1));
+    let padded = crate::bottom_pane::menu_surface_inset(Rect { width, ..area });
+    let padding = padded.height >= 4 && padded.width >= 3;
+    let space = if padding {
+        padded
+    } else {
+        Rect { width, ..area }
+    };
+    let columns = usize::from(space.width);
     let title = textwrap::wrap(question, columns);
     let detail = if about.is_empty() {
         vec![]
     } else {
         textwrap::wrap(about, columns)
     };
-    let hints = HintLine::wrapped(
-        [
-            shortcut("↑/↓", "choose"),
-            shortcut("enter", "confirm"),
-            shortcut("esc", "cancel"),
+    let options = labels.map(|label| textwrap::wrap(label, columns.saturating_sub(2).max(1)));
+    let option_rows = options.iter().map(Vec::len).sum::<usize>();
+    let text_rows = title.len() + detail.len();
+    let wrap = option_rows + 2 <= usize::from(space.height);
+    let button_rows = if wrap { option_rows } else { 2 };
+    let max_hints = usize::from(space.height).saturating_sub(button_rows + 1);
+    let budget = usize::from(space.height)
+        .saturating_sub(text_rows + button_rows)
+        .max(1)
+        .min(max_hints);
+    let footer = Footer::fit(
+        vec![
+            Hint::<()>::key("↑/↓", "choose", None, 1),
+            Hint::key("enter", "confirm", None, 7),
+            Hint::key("esc", "cancel", None, 9),
         ],
-        columns as u16,
+        space.width,
+        budget as u16,
     );
-    let height = (title.len() + detail.len() + 6 + hints.len()).min(area.height as usize) as u16;
+    let height = (text_rows
+        + button_rows
+        + 2
+        + usize::from(footer.height())
+        + usize::from(area.height - space.height))
+    .min(usize::from(area.height)) as u16;
     let modal = Rect::new(
         area.x + (area.width - width) / 2,
         area.y + (area.height - height) / 2,
@@ -42,35 +69,58 @@ pub(crate) fn paint(
         height,
     );
     Clear.render(modal, buf);
-    let body = crate::bottom_pane::render_menu_surface(modal, buf);
-    if body.height < 4 {
-        Line::from("Resize to review · Esc to cancel").render(body, buf);
+    let inset = crate::bottom_pane::render_menu_surface(modal, buf);
+    let body = if padding { inset } else { modal };
+    if body.height < 4 || body.width < 3 {
+        crate::key_hint::hint_line("esc cancel").render(body, buf);
         return Default::default();
     }
-    let mut rows = body.rows();
-    let count = hints.len().min(usize::from(body.height - 3));
-    for hint in hints.into_iter().take(count).rev() {
-        hint.line.render(rows.next_back().unwrap(), buf);
-    }
-    let yes = rows.next_back().unwrap();
-    let no = rows.next_back().unwrap();
-    for (row, line) in rows.zip(
-        title
-            .into_iter()
-            .map(|s| Line::from(s).bold())
-            .chain(detail.into_iter().map(|s| Line::from(s).dim())),
-    ) {
+    let foot = Rect {
+        y: body.bottom() - footer.height(),
+        height: footer.height(),
+        ..body
+    };
+    footer.paint(foot, buf);
+    let mut button = Rect {
+        y: foot.y - button_rows as u16,
+        ..body
+    };
+    let lines = title
+        .into_iter()
+        .map(|s| Line::from(s).bold())
+        .chain(detail.into_iter().map(|s| Line::from(s).dim()));
+    for (row, line) in body.rows().take(usize::from(button.y - body.y)).zip(lines) {
         line.render(row, buf);
     }
-    let buttons = [no, yes];
-    for (i, (rect, label)) in buttons.into_iter().zip(labels).enumerate() {
-        if i == usize::from(accepted) {
-            Line::from(format!("› {label}"))
-                .style(crate::style::selection_style())
-                .render(rect, buf);
+    let mut buttons = [Rect::default(); 2];
+    for (i, parts) in options.into_iter().enumerate() {
+        let selected = i == usize::from(accepted);
+        let style = if selected {
+            crate::style::selection_style()
         } else {
-            Line::from(format!("  {label}")).render(rect, buf);
+            Default::default()
+        };
+        button.height = if wrap { parts.len() as u16 } else { 1 };
+        buttons[i] = button;
+        buf.set_style(button, style);
+        for (index, row) in button.rows().enumerate() {
+            let marker = if index == 0 && selected { "› " } else { "  " };
+            let label = if wrap {
+                parts[index].as_ref()
+            } else {
+                labels[i]
+            };
+            truncate_line_with_ellipsis_if_overflow(
+                Line::from(format!("{marker}{label}")),
+                columns,
+            )
+            .style(style)
+            .render(row, buf);
         }
+        button.y = button.bottom();
     }
     buttons
 }
+
+#[cfg(test)]
+mod tests;

@@ -82,7 +82,9 @@ pub(crate) use multi_select_picker::{MultiSelectItem, MultiSelectPicker};
 use paste_burst::PasteBurst;
 pub(crate) use pending_input_preview::PendingInput;
 use request_user_input::RequestUserInputOverlay;
-pub(crate) use selection_popup_common::{render_menu_surface, GenericDisplayRow, RowFacts};
+pub(crate) use selection_popup_common::{
+    menu_surface_inset, render_menu_surface, GenericDisplayRow, RowFacts,
+};
 pub(crate) use textarea::{TextArea, TextAreaState};
 
 /// How long the "press again to quit" hint stays visible.

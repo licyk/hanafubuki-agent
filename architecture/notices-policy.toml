@@ -2599,3 +2599,7 @@ reason = "Exercises keyboard identity, logical row hover and the visible actions
 [[original]]
 path = "crates/tui/src/sidebar_files/controls.rs"
 reason = "Measured navigation controls for the document reader and the agent watch pane."
+
+[[original]]
+path = "crates/tui/src/confirmation/tests.rs"
+reason = "Verifies layout stability and the cancel hint at different confirmation surface sizes."
