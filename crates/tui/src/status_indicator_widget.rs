@@ -276,35 +276,26 @@ impl StatusIndicatorWidget {
 
         out
     }
-}
+    fn header_rows(&self, width: u16, height: u16, animate: bool) -> Vec<Line<'static>> {
+        use crate::footer_hint::{Footer, Hint};
+        use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
-impl Renderable for StatusIndicatorWidget {
-    fn desired_height(&self, width: u16) -> u16 {
-        1 + u16::try_from(self.wrapped_details_lines(width).len()).unwrap_or(0)
-    }
-
-    fn render(&self, area: Rect, buf: &mut Buffer) {
-        if area.is_empty() {
-            return;
-        }
-
-        self.frame_requester.schedule_frame_in(FRAME_INTERVAL);
         let now = Instant::now();
         let elapsed_duration = self.elapsed_duration_at(now);
         let pretty_elapsed = fmt_elapsed_compact(elapsed_duration.as_secs());
 
         let mut spans = Vec::with_capacity(8);
-        spans.push(if self.animations_enabled {
+        spans.push(if animate {
             pulsing_bullet(elapsed_duration)
         } else {
             "•".dim()
         });
         spans.push(" ".into());
-        if self.animations_enabled {
+        if animate {
             spans.extend(shimmer_spans(
                 &self.header,
                 now.duration_since(self.header_started),
-                usize::from(area.width.saturating_sub(2)),
+                usize::from(width.saturating_sub(2)),
             ));
         } else if !self.header.is_empty() {
             spans.push(self.header.clone().into());
@@ -312,35 +303,71 @@ impl Renderable for StatusIndicatorWidget {
         spans.push(format!(" {pretty_elapsed}").dim());
         if let Some(thinking) = self.thinking.total_at(now) {
             spans.push(" (".dim());
-            if let Some(since) = self
-                .thinking
-                .active_since
-                .filter(|_| self.animations_enabled)
-            {
+            if let Some(since) = self.thinking.active_since.filter(|_| animate) {
                 spans.extend(shimmer_spans(
                     "Thinking",
                     now.duration_since(since),
-                    usize::from(area.width),
+                    usize::from(width),
                 ));
             } else {
                 spans.push("Thinking".dim());
             }
             spans.push(format!(" {})", fmt_elapsed_tenths(thinking)).dim());
         }
-        if let Some(key) = keymap::hint(Action::InterruptTurn).filter(|_| self.show_interrupt_hint)
-        {
-            spans.extend(vec![" • ".dim(), key.into(), " to interrupt".dim()]);
+        let cols = usize::from(width);
+        let mut line = Line::from(spans);
+        let Some(keys) = keymap::current()
+            .primary_label(Action::InterruptTurn)
+            .filter(|_| self.show_interrupt_hint)
+        else {
+            return vec![line];
+        };
+        let label = if keys.width() + " to interrupt".len() <= cols {
+            "to interrupt"
+        } else {
+            "stop"
+        };
+        let hint = Hint::<()>::key(&keys, label, None, 9);
+        if line.width() + 3 + hint.line.width() <= cols {
+            line.push_span(" • ".dim());
+            line.extend(hint.line.spans);
+            return vec![line];
         }
-
-        let mut lines = Vec::new();
-        lines.push(Line::from(spans));
-        if area.height > 1 {
-            // If there is enough space, add the details lines below the header.
-            let details = self.wrapped_details_lines(area.width);
-            let max_details = usize::from(area.height.saturating_sub(1));
-            lines.extend(details.into_iter().take(max_details));
+        if height == 1 {
+            let binding = Line::from(crate::key_hint::key_label_spans(&keys));
+            if binding.width() + 3 < cols {
+                line = truncate_line_with_ellipsis_if_overflow(line, cols - binding.width() - 3);
+                line.push_span(" • ".dim());
+                line.extend(binding.spans);
+            }
+            return vec![line];
         }
+        let mut lines = vec![line];
+        lines.extend(Footer::fit(vec![hint], width, height - 1).lines);
+        lines
+    }
+}
 
+impl Renderable for StatusIndicatorWidget {
+    fn desired_height(&self, width: u16) -> u16 {
+        let header = self.header_rows(width, u16::MAX, false);
+        (header.len() + self.wrapped_details_lines(width).len()) as u16
+    }
+
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        if area.is_empty() {
+            return;
+        }
+        self.frame_requester.schedule_frame_in(FRAME_INTERVAL);
+        let mut lines = self.header_rows(area.width, area.height, self.animations_enabled);
+        let free = usize::from(area.height).saturating_sub(lines.len());
+        if free > 0 {
+            lines.extend(
+                self.wrapped_details_lines(area.width)
+                    .into_iter()
+                    .take(free),
+            );
+        }
         Paragraph::new(Text::from(lines)).render(area, buf);
     }
 }

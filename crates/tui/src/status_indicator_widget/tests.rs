@@ -175,3 +175,22 @@ fn the_status_row_shows_the_turns_thinking_and_pauses_only_working() {
     assert_eq!(w.elapsed_seconds(), 25);
     assert_eq!(w.thinking_duration(), Some(Duration::from_millis(20_790)));
 }
+
+#[test]
+fn narrow_working_status_never_truncates_the_interrupt_binding() {
+    let (tx, _rx) = unbounded_channel::<AppEvent>();
+    let mut status = StatusIndicatorWidget::new(
+        AppEventSender::new(tx),
+        crate::tui::FrameRequester::test_dummy(),
+        false,
+    );
+    status.pause_timer();
+    assert_eq!(status.desired_height(30), 2);
+    assert_eq!(status.desired_height(31), 1);
+    assert_eq!(status.header_rows(15, 2, false)[1].to_string(), "esc stop");
+    assert!(status.header_rows(20, 1, false)[0]
+        .to_string()
+        .ends_with("• esc"));
+    status.set_interrupt_hint_visible(false);
+    assert_eq!(status.desired_height(15), 1);
+}
