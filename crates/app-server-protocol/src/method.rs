@@ -47,6 +47,7 @@ pub const METHOD_BACKGROUND_CHANGED: &str = "background.changed";
 pub const METHOD_BACKGROUND_TERMINALS: &str = "background/terminals";
 pub const METHOD_BACKGROUND_STOP_TERMINALS: &str = "background/stop-terminals";
 pub const METHOD_BACKGROUND_TASK_VIEW: &str = "background/task-view";
+pub const METHOD_BACKGROUND_TERMINAL_OUTPUT: &str = "background/terminal-output";
 pub const METHOD_BACKGROUND_CONTROL: &str = "background/control";
 pub const METHOD_BACKGROUND_TASKS: &str = "background/tasks";
 pub const METHOD_ADVISOR_STATUS: &str = "advisor/status";

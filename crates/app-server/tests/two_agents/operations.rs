@@ -311,15 +311,21 @@ async fn the_client_receives_the_browser_redirect_and_the_server_finishes_oauth(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn terminal_management_survives_disconnect_and_respects_session_ownership() {
-    use hanafubuki_agent::{AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome};
+    use hanafubuki_agent::{
+        AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentExecutionOutput,
+        AgentTaskView,
+    };
     use hanafubuki_agent_app_server_protocol::{
-        method::{METHOD_BACKGROUND_STOP_TERMINALS, METHOD_BACKGROUND_TERMINALS},
-        payload::SessionIdParams,
+        method::{
+            METHOD_BACKGROUND_STOP_TERMINALS, METHOD_BACKGROUND_TASK_VIEW,
+            METHOD_BACKGROUND_TERMINALS, METHOD_BACKGROUND_TERMINAL_OUTPUT,
+        },
+        payload::{SessionIdParams, TerminalOutputParams},
     };
     let command = if cfg!(windows) {
-        "Start-Sleep -Seconds 60"
+        "1..7 | ForEach-Object { Write-Output \"line-$_\" }; Start-Sleep -Seconds 60"
     } else {
-        "sleep 60"
+        "for i in 1 2 3 4 5 6 7; do echo line-$i; done; sleep 60"
     };
     let args = serde_json::json!({"cmd":command, "login":false, "yield_time_ms":100});
     let server = serve_responses(
@@ -349,6 +355,43 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
         drive(&first, session, "Start the process").await,
         "The process is running."
     );
+    let view: AgentTaskView = first
+        .request(
+            METHOD_BACKGROUND_TASK_VIEW,
+            &SessionIdParams {
+                session_id: session,
+            },
+        )
+        .await
+        .unwrap();
+    let target = view.tasks.terminals[0].target();
+    let read = TerminalOutputParams {
+        session_id: session,
+        target,
+        offset: 0,
+    };
+    let output = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let page: AgentExecutionOutput = first
+                .request(METHOD_BACKGROUND_TERMINAL_OUTPUT, &read)
+                .await
+                .unwrap();
+            if page
+                .chunks
+                .iter()
+                .any(|chunk| chunk.text.contains("line-7") && chunk.text.ends_with('\n'))
+            {
+                break page;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(output
+        .chunks
+        .iter()
+        .any(|chunk| chunk.text.contains("line-1")));
     first.disconnect();
 
     let second = client(server.address);
@@ -359,6 +402,18 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
     let params = SessionIdParams {
         session_id: session,
     };
+    assert!(second
+        .request::<_, AgentExecutionOutput>(METHOD_BACKGROUND_TERMINAL_OUTPUT, &read)
+        .await
+        .is_err());
+    let foreign = TerminalOutputParams {
+        session_id: other.session_id,
+        ..read.clone()
+    };
+    assert!(second
+        .request::<_, AgentExecutionOutput>(METHOD_BACKGROUND_TERMINAL_OUTPUT, &foreign)
+        .await
+        .is_err());
     assert!(second
         .request::<_, AgentBackgroundTerminalStopOutcome>(METHOD_BACKGROUND_STOP_TERMINALS, &params)
         .await
@@ -375,6 +430,19 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
         .unwrap();
     assert_eq!(running.len(), 1);
     assert_eq!(running[0].command, command);
+    assert_eq!(running[0].recent_output.len(), 3);
+    let replay: AgentExecutionOutput = second
+        .request(METHOD_BACKGROUND_TERMINAL_OUTPUT, &read)
+        .await
+        .unwrap();
+    assert_eq!(replay.start_offset, 0);
+    assert_eq!(replay.chunks, output.chunks);
+    let mut stale = serde_json::to_value(&read).unwrap();
+    stale["target"]["generation"] = serde_json::json!(target.generation.value() + 1);
+    assert!(second
+        .request::<_, AgentExecutionOutput>(METHOD_BACKGROUND_TERMINAL_OUTPUT, &stale)
+        .await
+        .is_err());
     use hanafubuki_agent_app_server_protocol::method::{
         METHOD_BACKGROUND_CONTROL, METHOD_DAEMON_FORCE_SHUTDOWN,
     };
@@ -384,6 +452,16 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
         .is_err());
     assert!(!server.shutdown.is_forced());
     server.shutdown.notify();
+    let next = TerminalOutputParams {
+        offset: replay.next_offset,
+        ..read.clone()
+    };
+    let empty: AgentExecutionOutput = second
+        .request(METHOD_BACKGROUND_TERMINAL_OUTPUT, &next)
+        .await
+        .unwrap();
+    assert!(empty.chunks.is_empty());
+    assert_eq!(empty.start_offset, replay.next_offset);
     let resume = serde_json::json!({"sessionId":session,"action":{"type":"resume"}});
     assert!(second
         .request::<_, serde_json::Value>(METHOD_BACKGROUND_CONTROL, &resume)
@@ -396,6 +474,11 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
         .unwrap();
     assert!(outcome.retained.is_empty());
     assert_eq!(outcome.disposed[0].execution_id, running[0].execution_id);
+    let disposed: Option<AgentExecutionOutput> = second
+        .request(METHOD_BACKGROUND_TERMINAL_OUTPUT, &read)
+        .await
+        .unwrap();
+    assert!(disposed.is_none());
     let remaining: Vec<AgentBackgroundTerminalSnapshot> = second
         .request(METHOD_BACKGROUND_TERMINALS, &params)
         .await

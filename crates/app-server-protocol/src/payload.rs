@@ -658,6 +658,15 @@ pub struct BackgroundControlParams<T> {
     pub action: T,
 }
 
+/// One viewer's independent byte offset in an execution owned by this session tree.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOutputParams<T> {
+    pub session_id: u64,
+    pub target: T,
+    pub offset: u64,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionExportFileParams {

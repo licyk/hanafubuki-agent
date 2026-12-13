@@ -1,6 +1,7 @@
 //! Details and controls for the background task manager, rooted at the selected conversation.
 use std::collections::BTreeMap;
 
+use hanafubuki_agent_execution::{AgentExecutionError, AgentExecutionOutput};
 use hanafubuki_agent_foundation::blocking::run_blocking_operation;
 
 use super::AgentApplicationService;
@@ -37,6 +38,30 @@ impl AgentApplicationService {
         })
         .await
         .map_err(AgentError::Internal)?
+    }
+
+    /// Read retained output from a terminal in this conversation's tree.
+    /// A disposed execution has no remaining buffer.
+    pub fn terminal_output(
+        &self,
+        root: AgentSessionId,
+        target: AgentTerminalTarget,
+        offset: u64,
+    ) -> Result<Option<AgentExecutionOutput>, AgentError> {
+        self.check_task_owner(root, target.owner)?;
+        let scope = super::background_terminals::background_terminal_scope(target.owner)?;
+        match self.executions.read_background_output(
+            &scope,
+            target.execution_id,
+            target.generation,
+            offset,
+        ) {
+            Ok(output) => Ok(Some(output)),
+            Err(AgentExecutionError::NotFound) => Ok(None),
+            Err(_) => Err(AgentError::Protocol(
+                "Cannot read output for this terminal.".into(),
+            )),
+        }
     }
 
     pub async fn control_task(

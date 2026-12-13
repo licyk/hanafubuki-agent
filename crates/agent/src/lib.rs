@@ -259,7 +259,7 @@ pub use hanafubuki_agent_config::{
 };
 pub use hanafubuki_agent_execution::{
     AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopFailure,
-    AgentBackgroundTerminalStopOutcome, AgentExecutionId,
+    AgentBackgroundTerminalStopOutcome, AgentExecutionId, AgentExecutionOutput,
 };
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
 pub use hanafubuki_agent_kernel::AgentError;

@@ -362,6 +362,7 @@ impl AppServer {
             method::METHOD_MODEL_METADATA => self.model_metadata(params).await,
             method::METHOD_ROLES_LIST => self.roles(),
             method::METHOD_BACKGROUND_TASK_VIEW => self.task_view(params).await,
+            method::METHOD_BACKGROUND_TERMINAL_OUTPUT => self.terminal_output(params),
             method::METHOD_BACKGROUND_TERMINALS => self.terminals(params),
             method::METHOD_BACKGROUND_TASKS => self.background_tasks(params).await,
             method::METHOD_ADVISOR_STATUS => self.advisor_status(params),

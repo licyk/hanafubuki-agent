@@ -299,6 +299,18 @@ category = "ipc-request"
 reason = "An authenticated client requests a typed management operation."
 
 [[types]]
+path = "crates/client-types/src/tasks.rs"
+type = "AgentTerminalTarget"
+category = "ipc-request"
+reason = "Identifies the exact terminal instance a client wants to inspect or stop."
+
+[[types]]
+path = "crates/app-server-protocol/src/payload.rs"
+type = "TerminalOutputParams"
+category = "ipc-request"
+reason = "Requests a retained byte range of a terminal within the client's conversation tree."
+
+[[types]]
 path = "crates/app-server-protocol/src/plan.rs"
 type = "ImplementPlanParams"
 category = "ipc-request"

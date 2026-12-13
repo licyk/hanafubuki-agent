@@ -13,6 +13,18 @@ impl AppServer {
         )
     }
 
+    pub(super) fn terminal_output(&self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::TerminalOutputParams<
+            hanafubuki_agent::AgentTerminalTarget,
+        > = decode(params)?;
+        let root = self.known(params.session_id)?;
+        to_value(
+            self.agent
+                .terminal_output(root, params.target, params.offset)
+                .map_err(|e| RpcError::internal(e.to_string()))?,
+        )
+    }
+
     pub(super) fn control_task(
         &self,
         id: RequestId,

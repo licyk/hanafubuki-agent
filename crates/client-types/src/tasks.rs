@@ -147,7 +147,7 @@ pub struct AgentBackgroundTerminal {
 
 /// A specific execution within its owning session, independent of list order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentTerminalTarget {
     pub owner: AgentSessionId,
     pub execution_id: AgentExecutionId,
