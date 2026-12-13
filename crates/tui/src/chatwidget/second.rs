@@ -45,15 +45,11 @@ impl ChatWidget {
         &self,
         area: ratatui::layout::Rect,
         buf: &mut ratatui::buffer::Buffer,
-        watch_only: bool,
     ) -> ratatui::layout::Rect {
         use crate::render::renderable::Renderable;
         use ratatui::layout::Rect;
 
-        let mut transcript = self
-            .bottom_pane
-            .composer
-            .paint_parked(area, buf, watch_only);
+        let mut transcript = self.bottom_pane.composer.paint_parked(area, buf);
         if let Some(status) = self.bottom_pane.status_widget() {
             let height = status.desired_height(area.width).min(transcript.height);
             transcript.height -= height;

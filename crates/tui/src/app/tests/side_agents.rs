@@ -38,6 +38,19 @@ fn scrollback_chooser_docks_a_saved_chat_and_a_read_only_subagent() {
     });
     assert!(h.tui.terminal.backend().vt100().screen().alternate_screen());
     h.pump_until_screen_shows("Watch only");
+    h.tui.terminal.backend_mut().resize(156, 24);
+    h.settle_sidebar();
+    h.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+    h.key(KeyCode::Left);
+    h.pump_until("the parent to regain focus", |h| {
+        !h.app.workspace.second_focused()
+    });
+    let idle = h.pump_until_screen_shows("Watch only");
+    assert!(idle.contains("focus · find · select · back"), "{idle}");
+    h.click_on("find · select");
+    assert!(h.app.workspace.second_focused());
+    assert!(h.app.transcript_view.is_search_editing());
+    h.key(KeyCode::Esc);
     h.key(KeyCode::Char('x'));
     assert!(h.app.chat_widget.composer_is_empty());
     h.key(KeyCode::Char('/'));

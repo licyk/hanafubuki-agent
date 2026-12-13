@@ -209,13 +209,15 @@ impl App {
             }
             if let Some((viewport, parked)) = passive {
                 viewport.paint(buf, |area, buf| {
-                    let transcript =
-                        parked
-                            .chat_widget
-                            .paint_parked(area, buf, watch_only && !second_focused);
-                    parked
-                        .transcript_view
-                        .render(transcript, buf, &parked.transcript_cells);
+                    let view = &mut parked.transcript_view;
+                    let cells = &parked.transcript_cells;
+                    if watch_only && !second_focused {
+                        sidebar.reader_controls =
+                            paint_agent_reader(area, buf, view, cells, false).reader_controls;
+                    } else {
+                        let transcript = parked.chat_widget.paint_parked(area, buf);
+                        view.render(transcript, buf, cells);
+                    }
                 });
             }
             if let Some(area) = layout.closing {
@@ -371,7 +373,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
         };
     }
     if watch_only {
-        return paint_agent_reader(area, buf, view, cells);
+        return paint_agent_reader(area, buf, view, cells, true);
     }
     let width = area.width;
     let height_limit = if bounded {
@@ -448,6 +450,7 @@ fn paint_agent_reader(
     buf: &mut Buffer,
     view: &mut TranscriptView,
     cells: &[Arc<dyn HistoryCell>],
+    focused: bool,
 ) -> Painted {
     use crate::sidebar_files::{reader_footer, ReaderPage};
     use ratatui::widgets::Paragraph;
@@ -463,8 +466,7 @@ fn paint_agent_reader(
         height: area.height - heading.height,
         ..area
     };
-    let footer = view
-        .has_active_interaction()
+    let footer = (focused && view.has_active_interaction())
         .then(|| view.footer(body.width, body.height.saturating_sub(1).max(1)))
         .flatten();
     let mut cursor = None;
@@ -484,7 +486,7 @@ fn paint_agent_reader(
             buf,
         );
     } else {
-        let hints = reader_footer(body, true, ReaderPage::Watch);
+        let hints = reader_footer(body, focused, ReaderPage::Watch);
         let height = hints.height();
         body.height -= height;
         reader_controls = hints.paint(

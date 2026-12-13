@@ -123,6 +123,9 @@ impl App {
             T::Tab(tab) => self.choose_tab(tui, tab),
             T::Close(tab) => self.close_tab(tui, tab, false),
             T::Read(action) => {
+                if self.active_sidebar_agent().is_some() && !matches!(action, ReaderAction::Back) {
+                    self.set_focus(tui, crate::app::workspace::Focus::Second);
+                }
                 self.workspace.sidebar.focused = true;
                 let code = match action {
                     ReaderAction::Focus => return,

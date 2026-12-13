@@ -27,23 +27,21 @@ use crate::style::user_message_style;
 use crate::ui_consts::{FOOTER_INDENT_COLS, LIVE_PREFIX_COLS};
 
 impl ChatComposer {
-    pub(crate) fn paint_parked(&self, area: Rect, buf: &mut Buffer, watch_only: bool) -> Rect {
+    pub(crate) fn paint_parked(&self, area: Rect, buf: &mut Buffer) -> Rect {
         let available = area.height.saturating_sub(1);
-        let composer = if watch_only { 0 } else { available.min(3) };
+        let composer = available.min(3);
         let mut above = available - composer;
-        if !watch_only {
-            let footer = FooterProps {
-                mode: FooterMode::ComposerEmpty,
-                navigation: Some(&[]),
-                ..self.footer_props()
-            };
-            let height = footer_height(footer, area.width)
-                .min(above)
-                .min(crate::ui_consts::pane_composer_height_limit(area.height).saturating_sub(1));
-            above -= height;
-            let status = Rect::new(area.x, area.y + above + composer, area.width, height);
-            render_footer(status, buf, footer);
-        }
+        let footer = FooterProps {
+            mode: FooterMode::ComposerEmpty,
+            navigation: Some(&[]),
+            ..self.footer_props()
+        };
+        let height = footer_height(footer, area.width)
+            .min(above)
+            .min(crate::ui_consts::pane_composer_height_limit(area.height).saturating_sub(1));
+        above -= height;
+        let status = Rect::new(area.x, area.y + above + composer, area.width, height);
+        render_footer(status, buf, footer);
         let composer = Rect::new(area.x, area.y + above, area.width, composer);
         buf.set_style(composer, ratatui::style::Style::default().dim());
         let text = composer.inset(Insets::tlbr(u16::from(composer.height > 1), 2, 0, 0));
