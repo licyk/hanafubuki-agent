@@ -12,26 +12,22 @@ pub(super) struct Footer {
 }
 
 impl Footer {
-    /// Both arrive styled — the note as the surface wrote it, the keys the
-    /// way every hint shows them — so a wrap keeps each span as it is and
-    /// only decides where the rows end.
     pub(super) fn new(
         note: Option<Line<'static>>,
-        hint: Option<Line<'static>>,
+        hint: Option<&str>,
         width: u16,
+        height: u16,
     ) -> Self {
-        let width = usize::from(width.max(1));
-        let note = note.map_or_else(Vec::new, |note| {
-            crate::wrapping::word_wrap_lines([note], width)
+        let hint = crate::key_hint::fit_hints(hint.unwrap_or_default(), width, height);
+        let mut note = note.map_or_else(Vec::new, |note| {
+            crate::wrapping::word_wrap_lines([note], usize::from(width.max(1)))
         });
-        let hint = hint.map_or_else(Vec::new, |hint| {
-            crate::wrapping::word_wrap_lines([hint], width)
-        });
+        note.truncate(usize::from(height).saturating_sub(hint.len()));
         Self { note, hint }
     }
 
     pub(super) fn render(self, area: Rect, buf: &mut Buffer) {
-        let indent = 2.min(area.width);
+        let indent = if area.width > 4 { 2 } else { 0 };
         let area = Rect::new(area.x + indent, area.y, area.width - indent, area.height);
         let lines = self
             .note

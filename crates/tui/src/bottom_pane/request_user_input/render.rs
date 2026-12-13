@@ -19,9 +19,7 @@ use crate::bottom_pane::selection_popup_common::{
 use crate::render::renderable::Renderable;
 use crate::text_formatting::strip_terminal_controls;
 
-use super::{
-    AutoResolution, RequestUserInputOverlay, ReviewChoice, Stage, OTHER_ROW_LABEL, TIP_SEPARATOR,
-};
+use super::{AutoResolution, RequestUserInputOverlay, ReviewChoice, Stage, OTHER_ROW_LABEL};
 
 impl RequestUserInputOverlay {
     fn question_rows(&self) -> Vec<GenericDisplayRow> {
@@ -121,57 +119,47 @@ impl RequestUserInputOverlay {
         }
     }
 
-    fn footer_line(&self) -> Line<'static> {
+    fn tips(&self, width: u16, height: u16) -> crate::footer_hint::Footer<()> {
+        use crate::footer_hint::{Footer, Hint};
+        let key = |keys, label, priority| Hint::key(keys, label, None, priority);
         let mut tips = Vec::new();
         match self.stage {
             Stage::Questions if self.is_writing() => {
-                tips.push(
-                    "enter to finish writing"
-                        .fg(crate::style::accent_color())
-                        .bold()
-                        .not_dim(),
-                );
-                tips.push(TIP_SEPARATOR.into());
-                tips.push("esc to stop writing".into());
+                tips.push(key("enter", "finish writing", 7));
+                tips.push(key("esc", "stop writing", 9));
             }
             Stage::Questions => {
-                tips.push(if self.current_idx + 1 >= self.question_count() {
-                    "enter to review"
-                        .fg(crate::style::accent_color())
-                        .bold()
-                        .not_dim()
-                } else {
-                    "enter to answer".into()
-                });
+                tips.push(key(
+                    "enter",
+                    if self.current_idx + 1 >= self.question_count() {
+                        "review"
+                    } else {
+                        "answer"
+                    },
+                    7,
+                ));
                 if self.own_answer_row().is_some() {
-                    tips.push(TIP_SEPARATOR.into());
-                    tips.push("i to write your own".into());
+                    tips.push(key("i", "write your own", 4));
                 }
                 if self.question_count() > 1 {
-                    tips.push(TIP_SEPARATOR.into());
-                    tips.push("←/→ or alt+1-9 questions".into());
+                    tips.push(key("←/→ or alt+1-9", "questions", 2));
                 }
-                tips.push(TIP_SEPARATOR.into());
-                tips.push("esc to interrupt".into());
+                tips.push(key("esc", "interrupt", 9));
             }
             Stage::Review => {
-                tips.push(
-                    "enter to choose"
-                        .fg(crate::style::accent_color())
-                        .bold()
-                        .not_dim(),
-                );
-                tips.push(TIP_SEPARATOR.into());
-                tips.push("← to go back".into());
-                tips.push(TIP_SEPARATOR.into());
-                tips.push("ctrl-c to interrupt".into());
+                tips.push(key("enter", "choose", 7));
+                tips.push(key("←/esc", "back", 9));
+                tips.push(key("ctrl + c", "interrupt", 5));
             }
         }
         if let AutoResolution::Countdown(left) = self.auto_resolution() {
-            tips.push(TIP_SEPARATOR.into());
-            tips.push(format!("answers itself in {left}s").yellow());
+            tips.push(Hint {
+                line: Line::from(format!("answers itself in {left}s").yellow()),
+                action: None,
+                priority: 8,
+            });
         }
-        Line::from(tips).dim()
+        Footer::fit(tips, width, height)
     }
 
     fn rows(&self) -> Vec<GenericDisplayRow> {
@@ -203,27 +191,44 @@ impl RequestUserInputOverlay {
         let rows_height =
             measure_rows_height(&rows, self.rows_state(&empty), rows.len().max(1), width);
         // The header, a blank row, the rows, a blank row, the tips.
-        header_height + 1 + rows_height + 1 + 1
+        header_height
+            .saturating_add(rows_height)
+            .saturating_add(2)
+            .saturating_add(self.tips(width, u16::MAX).height())
     }
 }
 
 impl Renderable for RequestUserInputOverlay {
     fn desired_height(&self, width: u16) -> u16 {
         let inner_width = menu_surface_inset(Rect::new(0, 0, width, u16::MAX)).width;
-        self.content_height(inner_width) + menu_surface_padding_height()
+        self.content_height(inner_width.max(1))
+            .saturating_add(menu_surface_padding_height())
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        self.rows_state(&ScrollState::default())
-            .hits
-            .borrow_mut()
-            .clear();
-        if area.width == 0 || area.height == 0 {
+        let empty = ScrollState::default();
+        let state = self.rows_state(&empty);
+        state.hits.borrow_mut().clear();
+        if area.is_empty() {
             return;
         }
         let content = render_menu_surface(area, buf);
+        let tips = self.tips(content.width, content.height.saturating_sub(2));
+        let footer = Rect::new(
+            content.x,
+            content.bottom() - tips.height(),
+            content.width,
+            tips.height(),
+        );
+        let body_height = content.height - tips.height();
         let header = Paragraph::new(self.header_lines()).wrap(Wrap { trim: false });
-        let header_height = (header.line_count(content.width) as u16).min(content.height);
+        let header_height =
+            (header.line_count(content.width) as u16).min(body_height.saturating_sub(1));
+        let rows = self.rows();
+        let needed = measure_rows_height(&rows, state, rows.len().max(1), content.width);
+        let gaps = body_height
+            .saturating_sub(header_height)
+            .saturating_sub(needed);
         header.render(
             Rect {
                 height: header_height,
@@ -231,18 +236,13 @@ impl Renderable for RequestUserInputOverlay {
             },
             buf,
         );
-
-        let rows = self.rows();
-        let empty = ScrollState::default();
-        let state = self.rows_state(&empty);
-        let rows_top = content.y + header_height + 1;
-        let bottom = content.y + content.height;
-        let rows_area = Rect {
-            x: content.x,
-            y: rows_top.min(bottom),
-            width: content.width,
-            height: bottom.saturating_sub(rows_top).saturating_sub(2),
-        };
+        let start = header_height + u16::from(gaps > 0);
+        let rows_area = Rect::new(
+            content.x,
+            content.y + start,
+            content.width,
+            body_height - start - u16::from(gaps > 1),
+        );
         render_rows(
             rows_area,
             buf,
@@ -251,13 +251,6 @@ impl Renderable for RequestUserInputOverlay {
             rows.len().max(1),
             "No options",
         );
-        if content.height >= 1 {
-            let footer = Rect {
-                y: bottom - 1,
-                height: 1,
-                ..content
-            };
-            self.footer_line().render(footer, buf);
-        }
+        tips.paint(footer, buf);
     }
 }

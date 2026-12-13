@@ -36,7 +36,6 @@ use crate::text_formatting::strip_terminal_controls;
 
 mod render;
 
-const TIP_SEPARATOR: &str = " | ";
 /// A row added to a question that takes an answer in the person's own words.
 const OTHER_ROW_LABEL: &str = "Write my own answer";
 /// How long a request that does not block goes unlooked-at before it starts

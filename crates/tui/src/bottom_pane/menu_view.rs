@@ -180,7 +180,10 @@ impl<M: MenuModel> Renderable for MenuView<M> {
         let rows_width = width.saturating_sub(4);
         let rows = measure_rows_height(&self.rows(), &self.state, MAX_POPUP_ROWS, rows_width);
         // The surface's padding, the header, a gap, the rows, the hints.
-        2 + self.header_lines().len() as u16 + 1 + rows + 1
+        2 + self.header_lines().len() as u16
+            + 1
+            + rows
+            + crate::key_hint::hint_lines(&self.model.hints(), width.saturating_sub(2)).len() as u16
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
@@ -188,21 +191,27 @@ impl<M: MenuModel> Renderable for MenuView<M> {
         if area.is_empty() {
             return;
         }
+        let hints = crate::key_hint::fit_hints(
+            &self.model.hints(),
+            area.width.saturating_sub(2),
+            area.height.saturating_sub(1),
+        );
         let [content_area, hints_area] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(hints.len() as u16)])
+                .areas(area);
         let content_area = render_menu_surface(content_area, buf);
         let header = self.header_lines();
         let [header_area, _, list_area] = Layout::vertical([
-            Constraint::Length(header.len() as u16),
-            Constraint::Length(1),
+            Constraint::Length((header.len() as u16).min(content_area.height.saturating_sub(1))),
+            Constraint::Length(u16::from(content_area.height as usize > header.len() + 1)),
             Constraint::Fill(1),
         ])
         .areas(content_area);
         Paragraph::new(header).render(header_area, buf);
         if list_area.height > 0 {
             let rows_area = Rect {
-                x: list_area.x.saturating_sub(2),
-                width: list_area.width.saturating_add(2),
+                x: area.x,
+                width: list_area.right().saturating_sub(area.x),
                 ..list_area
             };
             render_rows(
@@ -219,6 +228,6 @@ impl<M: MenuModel> Renderable for MenuView<M> {
             width: hints_area.width.saturating_sub(2),
             ..hints_area
         };
-        Line::from(self.model.hints().dim()).render(hints_area, buf);
+        Paragraph::new(hints).render(hints_area, buf);
     }
 }

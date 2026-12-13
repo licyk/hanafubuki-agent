@@ -58,7 +58,7 @@ pub(crate) struct SelectionViewParams {
     pub title: Option<String>,
     pub subtitle: Option<String>,
     pub footer_note: Option<Line<'static>>,
-    pub footer_hint: Option<Line<'static>>,
+    pub footer_hint: Option<String>,
     pub items: Vec<SelectionItem>,
     pub is_searchable: bool,
     pub search_placeholder: Option<String>,
@@ -88,7 +88,7 @@ impl Default for SelectionViewParams {
 pub(crate) struct ListSelectionView {
     pub(super) extension: Option<String>,
     footer_note: Option<Line<'static>>,
-    footer_hint: Option<Line<'static>>,
+    footer_hint: Option<String>,
     items: Vec<SelectionItem>,
     state: ScrollState,
     complete: bool,
@@ -106,11 +106,12 @@ pub(crate) struct ListSelectionView {
 
 impl ListSelectionView {
     /// The list's footer at `width`: its note and its keys, wrapped.
-    fn footer(&self, width: u16) -> Footer {
+    fn footer(&self, width: u16, height: u16) -> Footer {
         Footer::new(
             self.footer_note.clone(),
-            self.footer_hint.clone(),
-            width.saturating_sub(2),
+            self.footer_hint.as_deref(),
+            Self::rows_width(width),
+            height,
         )
     }
 
@@ -348,7 +349,11 @@ impl ListSelectionView {
     }
 
     fn rows_width(total_width: u16) -> u16 {
-        total_width.saturating_sub(2)
+        if total_width > 4 {
+            total_width - 2
+        } else {
+            total_width
+        }
     }
 
     /// Steps past the rows that cannot be selected, `up` or down: a moved
@@ -530,7 +535,7 @@ impl Renderable for ListSelectionView {
         if self.is_searchable {
             height = height.saturating_add(1);
         }
-        height = height.saturating_add(self.footer(width).height());
+        height = height.saturating_add(self.footer(width, u16::MAX).height());
         height
     }
 
@@ -544,7 +549,11 @@ impl Renderable for ListSelectionView {
             self.render_page_list(area, buf);
             return;
         }
-        let footer = self.footer(area.width);
+        let footer = self.footer(
+            area.width,
+            area.height
+                .saturating_sub(1 + u16::from(self.is_searchable)),
+        );
         let footer_rows = footer.height();
         let [content_area, footer_area] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_rows)]).areas(area);
@@ -566,13 +575,16 @@ impl Renderable for ListSelectionView {
             rows_width.saturating_add(1),
         );
         let facts_header = self.facts_header(&rows, outer_content_area.width);
+        let spare = content_area.height.saturating_sub(1);
+        let search = u16::from(self.is_searchable && spare > 0);
+        let facts = u16::from(facts_header.is_some() && spare > search);
         let [header_area, position_area, search_area, facts_header_area, list_area] =
             Layout::vertical([
                 Constraint::Max(header_height),
                 Constraint::Max(1),
-                Constraint::Length(if self.is_searchable { 1 } else { 0 }),
-                Constraint::Length(u16::from(facts_header.is_some())),
-                Constraint::Length(rows_height),
+                Constraint::Length(search),
+                Constraint::Length(facts),
+                Constraint::Length(rows_height.min(content_area.height - search - facts)),
             ])
             .areas(content_area);
 
@@ -591,7 +603,6 @@ impl Renderable for ListSelectionView {
         }
 
         if self.is_searchable {
-            Line::from(self.search_query.clone()).render(search_area, buf);
             let query_span: Span<'static> = if self.search_query.is_empty() {
                 self.search_placeholder
                     .as_ref()
@@ -606,7 +617,7 @@ impl Renderable for ListSelectionView {
         if let Some(facts_header) = facts_header {
             // Over the rows, which are drawn from two columns further left.
             let facts_header_area = Rect {
-                x: facts_header_area.x.saturating_sub(2),
+                x: area.x,
                 width: rows_width,
                 ..facts_header_area
             };
@@ -615,7 +626,7 @@ impl Renderable for ListSelectionView {
 
         if list_area.height > 0 {
             let render_area = Rect {
-                x: list_area.x.saturating_sub(2),
+                x: area.x,
                 y: list_area.y,
                 width: rows_width.max(1),
                 height: list_area.height,
@@ -625,7 +636,7 @@ impl Renderable for ListSelectionView {
                 buf,
                 &rows,
                 &self.state,
-                render_area.height as usize,
+                MAX_POPUP_ROWS,
                 "no matches",
             );
         }

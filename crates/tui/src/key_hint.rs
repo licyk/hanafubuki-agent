@@ -150,12 +150,31 @@ fn dimmed(text: &str) -> Span<'static> {
 /// hint ends there. A surface with a row to spare asks for this rather than
 /// cutting its hint off at the right edge.
 pub(crate) fn hint_lines(text: &str, width: u16) -> Vec<Line<'static>> {
-    crate::footer_hint::guidance(
-        text.split(" · ")
-            .filter(|part| !part.is_empty())
-            .map(hint_line),
-        width,
-    )
+    fit_hints(text, width, u16::MAX)
+}
+
+/// Short surfaces retain their exit and primary keys before navigation hints.
+pub(crate) fn fit_hints(text: &str, width: u16, height: u16) -> Vec<Line<'static>> {
+    use crate::footer_hint::{Footer, Hint};
+    let hints = text
+        .split(" · ")
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let key = part.split_whitespace().next().unwrap_or_default();
+            let priority = match key {
+                "esc" => 9,
+                "enter" | "space/enter" => 7,
+                "?" => 6,
+                _ => 0,
+            };
+            Hint::<()> {
+                line: hint_line(part),
+                action: None,
+                priority,
+            }
+        })
+        .collect();
+    Footer::fit(hints, width, height).lines
 }
 
 /// One ` · `-separated part of a written hint, as [`hint_line`] shows it.

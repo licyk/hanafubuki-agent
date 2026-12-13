@@ -14,26 +14,6 @@ pub(crate) fn shortcut(keys: &str, label: &str) -> Line<'static> {
     Line::from(crate::key_hint::hint_spans(keys, label))
 }
 
-/// Non-interactive instructions share the button layout and never make hits.
-pub(crate) fn guidance(
-    hints: impl IntoIterator<Item = Line<'static>>,
-    width: u16,
-) -> Vec<Line<'static>> {
-    Footer::fit(
-        hints
-            .into_iter()
-            .map(|line| Hint::<()> {
-                line,
-                action: None,
-                priority: 0,
-            })
-            .collect(),
-        width,
-        u16::MAX,
-    )
-    .lines
-}
-
 /// The action travels with the hint, including any continuation lines.
 /// Plain guidance has no target.
 pub(crate) struct Hint<A> {
@@ -142,9 +122,21 @@ impl<A: Clone> Footer<A> {
             return;
         }
         // shortcut() writes the entire binding, even a chord, in one span.
-        let [keys, label] = hint.line.spans.as_slice() else {
-            self.omitted();
-            return;
+        let empty_key = Span::default();
+        let (keys, label) = match hint.line.spans.as_slice() {
+            [keys, label] => (keys, label),
+            [text]
+                if !text
+                    .style
+                    .add_modifier
+                    .contains(ratatui::style::Modifier::BOLD) =>
+            {
+                (&empty_key, text)
+            }
+            _ => {
+                self.omitted();
+                return;
+            }
         };
         if keys.width() > width {
             self.omitted();

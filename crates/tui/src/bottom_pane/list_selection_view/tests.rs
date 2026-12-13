@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::app_event::AppEvent;
-use crate::key_hint;
 use insta::assert_snapshot;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
@@ -60,7 +59,7 @@ fn render_lines_with_width(view: &ListSelectionView, width: u16) -> String {
                     line.push_str(symbol);
                 }
             }
-            line
+            line.trim_end().to_string()
         })
         .collect();
     lines.join("\n")
@@ -594,14 +593,8 @@ fn a_page_steps_over_the_rows_that_cannot_be_selected() {
 }
 
 /// Codex's standard popup hint, which the tests' views carry.
-fn standard_popup_hint_line() -> Line<'static> {
-    Line::from(vec![
-        "Press ".into(),
-        key_hint::plain(KeyCode::Enter).into(),
-        " to confirm or ".into(),
-        key_hint::plain(KeyCode::Esc).into(),
-        " to go back".into(),
-    ])
+fn standard_popup_hint_line() -> String {
+    "enter confirm · esc back".into()
 }
 
 #[test]
@@ -650,4 +643,35 @@ fn only_an_enabled_row_present_at_both_ends_of_a_click_can_be_chosen() {
     let mut gone = Vec::new();
     view.hover_targets(&mut gone);
     assert!(gone.is_empty());
+}
+
+#[test]
+fn a_short_view_keeps_the_selection_even_when_one_description_would_fill_it() {
+    let mut view = make_selection_view(None);
+    view.items[0].description = Some("一段很长的说明 ".repeat(30));
+    view.handle_key_event(KeyCode::Down.into());
+    for (width, height) in [(18, 5), (32, 7), (40, 4), (15, 2), (16, 1), (1, 1), (0, 1)] {
+        let area = Rect::new(8, 3, width, height);
+        let mut buf = Buffer::empty(area);
+        view.render(area, &mut buf);
+        let mut rows = Vec::new();
+        view.hover_targets(&mut rows);
+        if width == 0 {
+            assert!(rows.is_empty());
+            continue;
+        }
+        let target = rows.last().expect("selection is visible");
+        assert_eq!(target.intersection(area), *target);
+        assert_eq!(view.state.hits.borrow().last().unwrap().1, Some(1));
+        if height > 1 {
+            let footer = area
+                .rows()
+                .next_back()
+                .unwrap()
+                .positions()
+                .map(|p| buf[p].symbol())
+                .collect::<String>();
+            assert!(footer.contains("esc back"), "{width} x {height}: {footer}");
+        }
+    }
 }

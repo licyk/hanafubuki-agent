@@ -145,7 +145,7 @@ impl HooksBrowser {
         };
         SelectionViewParams {
             header: Box::new(Paragraph::new(header).wrap(Wrap { trim: false })),
-            footer_hint: Some(Line::from(hint)),
+            footer_hint: Some(hint.to_string()),
             items,
             ..Default::default()
         }
@@ -163,7 +163,7 @@ impl HooksBrowser {
         }
         SelectionViewParams {
             header: Box::new(Paragraph::new(header).wrap(Wrap { trim: false })),
-            footer_hint: Some(Line::from("space/enter on or off · t trust · esc back")),
+            footer_hint: Some("space/enter on or off · t trust · esc back".to_string()),
             items,
             ..Default::default()
         }

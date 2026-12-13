@@ -51,7 +51,17 @@ const MENU_SURFACE_INSET_H: u16 = 2;
 /// Rendering code should generally call [`render_menu_surface`] and then lay
 /// out content inside the returned inset rect.
 pub(crate) fn menu_surface_inset(area: Rect) -> Rect {
-    area.inset(Insets::vh(MENU_SURFACE_INSET_V, MENU_SURFACE_INSET_H))
+    let vertical = if area.height > 2 {
+        MENU_SURFACE_INSET_V
+    } else {
+        0
+    };
+    let horizontal = if area.width > 4 {
+        MENU_SURFACE_INSET_H
+    } else {
+        0
+    };
+    area.inset(Insets::vh(vertical, horizontal))
 }
 
 /// Total vertical padding introduced by the menu surface treatment.
@@ -457,17 +467,15 @@ pub(crate) fn render_rows(
 
     // Render items, wrapping descriptions and aligning wrapped lines under the
     // shared description column. Stop when we run out of vertical space.
-    let mut cur_y = area.y;
+    let mut pending = std::collections::VecDeque::new();
+    let mut used = 0;
+    let selected_index = state.selected_idx.unwrap_or(start_idx);
     for (i, row) in rows_all
         .iter()
         .enumerate()
         .skip(start_idx)
         .take(visible_items)
     {
-        if cur_y >= area.y + area.height {
-            break;
-        }
-
         let selected = Some(i) == state.selected_idx;
         // Wrapped with subsequent indent aligned to the description column.
         let wrapped = laid_out_lines(row, &columns, area.width, |line| {
@@ -485,7 +493,23 @@ pub(crate) fn render_rows(
             }
         });
 
-        // Render the wrapped lines.
+        // A single description can fill the viewport. Discard earlier rows
+        // until the selected item itself is visible.
+        used += wrapped.len();
+        pending.push_back((i, row, wrapped));
+        if i == selected_index {
+            while used > usize::from(area.height) && pending.len() > 1 {
+                if let Some((_, _, lines)) = pending.pop_front() {
+                    used -= lines.len();
+                }
+            }
+        }
+        if i >= selected_index && used >= usize::from(area.height) {
+            break;
+        }
+    }
+    let mut cur_y = area.y;
+    for (i, row, wrapped) in pending {
         let start_y = cur_y;
         for line in wrapped {
             if cur_y >= area.y + area.height {

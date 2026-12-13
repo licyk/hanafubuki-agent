@@ -53,9 +53,7 @@ pub(crate) fn choices(
                 ..Default::default()
             },
         ],
-        footer_hint: Some(crate::key_hint::hint_line(
-            "↑/↓ select · enter confirm · esc cancel",
-        )),
+        footer_hint: Some("↑/↓ select · enter confirm · esc cancel".into()),
         ..Default::default()
     };
     if allow_force {
@@ -92,9 +90,7 @@ pub(crate) fn force_confirmation(pid: u32) -> SelectionViewParams {
                 ..Default::default()
             },
         ],
-        footer_hint: Some(crate::key_hint::hint_line(
-            "↑/↓ select · enter confirm · esc cancel",
-        )),
+        footer_hint: Some("↑/↓ select · enter confirm · esc cancel".into()),
         ..Default::default()
     }
 }

@@ -152,7 +152,7 @@ pub(super) fn tab_page(state: &PluginsState, tab: Tab, hits: &TabHits) -> PageVi
     PageView {
         params: SelectionViewParams {
             header: Box::new(header),
-            footer_hint: Some(Line::from(hint)),
+            footer_hint: Some(hint.to_string()),
             items,
             ..Default::default()
         },
@@ -532,7 +532,7 @@ fn page(header: Vec<Line<'static>>, hint: &str, rows: Vec<Row>) -> PageView {
     PageView {
         params: SelectionViewParams {
             header: Box::new(Paragraph::new(header).wrap(Wrap { trim: false })),
-            footer_hint: Some(Line::from(hint.to_string())),
+            footer_hint: Some(hint.to_string()),
             items,
             ..Default::default()
         },
