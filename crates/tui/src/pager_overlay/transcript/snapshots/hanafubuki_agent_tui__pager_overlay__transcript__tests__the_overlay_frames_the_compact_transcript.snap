@@ -10,5 +10,5 @@ expression: terminal.backend()
 "gamma                                                                           "
 "                                                                                "
 "                                                                                "
-"ctrl + space select · F3 find                                                   "
-" ↑/↓ scroll   pgup/pgdn page   home/end jump   ctrl + t details   q/esc close   "
+"↑/↓ scroll · pgup/pgdn page · home/end jump · ctrl-space select · f3 find       "
+"ctrl-t details · q/esc close                                                    "

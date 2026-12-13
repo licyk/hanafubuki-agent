@@ -52,3 +52,59 @@ fn pager_view_content_height_counts_renderables() {
 
     assert_eq!(pv.content_height(80), 5);
 }
+
+#[test]
+fn help_closes_only_on_matching_release_over_the_visible_close_label() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut help = StaticOverlay::with_title(
+        (1..=50).map(|i| Line::from(format!("Row {i}"))).collect(),
+        "Help".into(),
+    );
+    let area = Rect::new(8, 3, 32, 13);
+    help.render(area, &mut Buffer::empty(area));
+    let (button, ()) = help.close[0];
+    let down = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: button.x,
+        row: button.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let up = MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        ..down
+    };
+    assert_eq!(help.mouse(down), None);
+    assert_eq!(
+        help.mouse(MouseEvent {
+            column: button.right(),
+            ..up
+        }),
+        None
+    );
+    assert_eq!(help.mouse(down), None);
+    assert_eq!(
+        help.mouse(MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            ..down
+        }),
+        None
+    );
+    assert_eq!(help.mouse(up), None);
+    assert_eq!(help.mouse(down), None);
+    assert_eq!(help.mouse(up), Some(KeyCode::Esc));
+    let height = help.view.last_content_height.unwrap();
+    help.handle_key_event(KeyEvent::from(KeyCode::PageDown), area);
+    assert_eq!(help.view.scroll_offset, height);
+    for width in [0, 1, 3, 6, 15, 32, 40, 66, 120] {
+        for height in 0..=8 {
+            let rect = Rect::new(0, 1, width, height);
+            help.render(rect, &mut Buffer::empty(rect));
+            for (r, _) in &help.close {
+                assert_eq!(rect.intersection(*r), *r);
+            }
+            if rect.is_empty() {
+                assert!(help.close.is_empty());
+            }
+        }
+    }
+}

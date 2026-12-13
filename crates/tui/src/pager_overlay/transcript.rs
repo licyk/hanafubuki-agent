@@ -25,9 +25,6 @@ use crate::history_cell::{
 use crate::transcript_view::{TranscriptView, ViewAction};
 
 const TITLE: &str = "/ T R A N S C R I P T";
-/// The rows under the content: the view's footer or the status line, and
-/// the key hints.
-const BOTTOM_ROWS: u16 = 2;
 
 pub(crate) struct TranscriptOverlay {
     view: Box<TranscriptView>,
@@ -138,53 +135,79 @@ impl TranscriptOverlay {
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         Clear.render(area, buf);
-        let header = Rect::new(area.x, area.y, area.width, area.height.min(1));
+        if area.is_empty() {
+            self.content_area = Rect::default();
+            return None;
+        }
+        let header = Rect {
+            height: u16::from(area.height > 2),
+            ..area
+        };
         Span::from("/ ".repeat(area.width as usize / 2))
             .dim()
             .render(header, buf);
         TITLE.dim().render(header, buf);
-        let content_height = area.height.saturating_sub(1 + BOTTOM_ROWS);
-        self.content_area = Rect::new(area.x, area.y + header.height, area.width, content_height);
+        let available = area.height - header.height;
+        let budget = available.saturating_sub(1).max(1);
+        let (lines, caret) = if self.view.has_active_interaction() {
+            self.view
+                .footer(area.width, budget)
+                .map(|f| (f.lines, f.cursor_column))
+                .unwrap_or_default()
+        } else if let Some(browsing) = &self.browsing_footer {
+            (vec![browsing.clone()], None)
+        } else {
+            (self.navigation(area.width, budget), None)
+        };
+        let height = lines.len() as u16;
+        self.content_area = Rect {
+            height: available - height,
+            y: header.bottom(),
+            ..area
+        };
         self.view.render(self.content_area, buf, &self.cells);
-        let bottom = Rect::new(
-            area.x,
-            self.content_area.bottom(),
-            area.width,
-            area.bottom().saturating_sub(self.content_area.bottom()),
-        );
-        let status = Rect::new(bottom.x, bottom.y, bottom.width, bottom.height.min(1));
-        let hints = Rect::new(
-            bottom.x,
-            status.bottom(),
-            bottom.width,
-            bottom.height.saturating_sub(1),
-        );
-        if let Some(footer) = self.view.footer(area.width, bottom.height) {
-            Paragraph::new(footer.lines).render(bottom, buf);
-            return footer
-                .cursor_column
-                .map(|column| (bottom.x + column, bottom.y));
+        let bottom = Rect {
+            height,
+            y: self.content_area.bottom(),
+            ..area
+        };
+        Paragraph::new(lines).render(bottom, buf);
+        caret.map(|column| (bottom.x + column, bottom.y))
+    }
+
+    fn navigation(&self, width: u16, height: u16) -> Vec<Line<'static>> {
+        let keys = keymap::current();
+        let mut hints = pager_hints::<()>();
+        for (action, label, priority) in [
+            (Action::StartSelection, "select", 2),
+            (Action::FindTranscript, "find", 3),
+            (Action::CloseTranscript, "details", 5),
+            (Action::Close, "close", 9),
+        ] {
+            if action == Action::CloseTranscript && self.view.is_detailed() {
+                continue;
+            }
+            if let Some(mut binding) = keys.primary_label(action) {
+                if action == Action::Close
+                    && binding != "esc"
+                    && keymap::matches(Action::Close, &KeyEvent::from(KeyCode::Esc))
+                {
+                    binding.push_str("/esc");
+                }
+                hints.push(Hint::key(&binding, label, None, priority));
+            }
         }
-        if let Some(footer) = &self.browsing_footer {
-            footer.clone().render(status, buf);
-            return None;
-        }
-        let status_line = self
+        let mut lines = vec![];
+        if let Some(notice) = self
             .notice
-            .clone()
-            .unwrap_or_else(|| "ctrl + space select · F3 find".to_string());
-        Line::from(status_line).dim().render(status, buf);
-        let mut keys: Vec<(&[Action], &str)> = vec![
-            (&[Action::ScrollUp, Action::ScrollDown], "scroll"),
-            (&[Action::PageUp, Action::PageDown], "page"),
-            (&[Action::JumpTop, Action::JumpBottom], "jump"),
-        ];
-        if !self.view.is_detailed() {
-            keys.push((&[Action::CloseTranscript], "details"));
+            .as_deref()
+            .or_else(|| self.view.navigation_status())
+            .filter(|_| height > 1)
+        {
+            lines.push(Line::from(notice.to_owned()).dim());
         }
-        keys.push((&[Action::Close], "close"));
-        render_key_hints(hints, buf, &keys);
-        None
+        lines.extend(Footer::fit(hints, width, height - lines.len() as u16).lines);
+        lines
     }
 
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Option<ViewAction> {

@@ -91,26 +91,14 @@ impl TranscriptView {
                 height,
             ));
         }
-        let loading = matches!(
-            self.history,
-            TranscriptHistoryState::LoadingOlder | TranscriptHistoryState::LoadingBeginning
-        );
-        let failed = self.history == TranscriptHistoryState::Failed;
+        let status = self.navigation_status();
         let can_return = self.can_return_to_latest() && !self.tail_visible;
-        if !(loading || failed || self.unseen_activity || can_return) {
+        if status.is_none() && !can_return {
             return None;
         }
+        let status = status.unwrap_or_default();
         let navigation = if self.can_return_to_latest() {
             "esc latest"
-        } else {
-            ""
-        };
-        let status = if loading {
-            "↑ Loading earlier messages…"
-        } else if failed {
-            "Retry history: ctrl+home"
-        } else if self.unseen_activity {
-            "New activity"
         } else {
             ""
         };
@@ -124,6 +112,17 @@ impl TranscriptView {
             width,
             height,
         ))
+    }
+
+    pub(crate) fn navigation_status(&self) -> Option<&'static str> {
+        match self.history {
+            TranscriptHistoryState::LoadingOlder | TranscriptHistoryState::LoadingBeginning => {
+                Some("↑ Loading earlier messages…")
+            }
+            TranscriptHistoryState::Failed => Some("Retry history: ctrl+home"),
+            _ if self.unseen_activity => Some("New activity"),
+            _ => None,
+        }
     }
 
     /// The query as the editor shows it in one row, and the caret's column.

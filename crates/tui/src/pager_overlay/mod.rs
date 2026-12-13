@@ -5,8 +5,7 @@
 //!
 //! The terminal-mode transcript (`Ctrl+T`, [`transcript`]): Codex's
 //! `TranscriptOverlay`, a transcript view over the session's cells, the
-//! live ones changing in place among them. And the static overlay `/diff`
-//! shows its output in, a pager over fixed lines.
+//! live ones changing in place among them. The static pager hosts sidebar help.
 
 mod transcript;
 
@@ -24,9 +23,10 @@ use ratatui::widgets::Paragraph;
 use ratatui::widgets::Widget;
 use ratatui::widgets::Wrap;
 
+use crate::footer_hint::{Footer, Hint};
+use crate::interaction::Press;
 use crate::key_hint;
-use crate::key_hint::KeyBinding;
-use crate::keymap::{self, Action, Binding};
+use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
 pub(crate) use transcript::TranscriptOverlay;
 
@@ -65,52 +65,26 @@ impl Overlay {
     }
 }
 
-// Common pager navigation hints rendered on the first line
-const PAGER_KEY_HINTS: &[(&[Action], &str)] = &[
-    (&[Action::ScrollUp, Action::ScrollDown], "to scroll"),
-    (&[Action::PageUp, Action::PageDown], "to page"),
-    (&[Action::JumpTop, Action::JumpBottom], "to jump"),
-];
-
-/// Render a single line of key hints from (actions, description) pairs, the
-/// keys as the keymap has them: the first key of each of several actions,
-/// or every key of one.
-fn render_key_hints(area: Rect, buf: &mut Buffer, pairs: &[(&[Action], &str)]) {
-    let keymap = keymap::current();
-    let mut spans: Vec<Span<'static>> = vec![" ".into()];
-    let mut first = true;
-    for (actions, desc) in pairs {
-        let keys: Vec<KeyBinding> = match actions {
-            [action] => keymap
-                .bindings(*action)
-                .iter()
-                .filter_map(|binding| match binding {
-                    Binding::Key(key) => Some(key.hint()),
-                    _ => None,
-                })
-                .collect(),
-            actions => actions
-                .iter()
-                .filter_map(|action| keymap.hint(*action))
-                .collect(),
-        };
-        if keys.is_empty() {
-            continue;
-        }
-        if !first {
-            spans.push("   ".into());
-        }
-        for (i, key) in keys.iter().enumerate() {
-            if i > 0 {
-                spans.push("/".into());
-            }
-            spans.push(Span::from(key));
-        }
-        spans.push(" ".into());
-        spans.push(Span::from(desc.to_string()));
-        first = false;
-    }
-    Paragraph::new(vec![Line::from(spans).dim()]).render(area, buf);
+fn pager_hints<A>() -> Vec<Hint<A>> {
+    let map = keymap::current();
+    [
+        (Action::ScrollUp, Action::ScrollDown, "scroll"),
+        (Action::PageUp, Action::PageDown, "page"),
+        (Action::JumpTop, Action::JumpBottom, "jump"),
+    ]
+    .into_iter()
+    .filter_map(|(a, b, label)| {
+        let keys = [a, b]
+            .into_iter()
+            .filter_map(|a| {
+                map.hint(a)
+                    .map(|key| Span::from(key).content.into_owned())
+                    .or_else(|| map.primary_label(a))
+            })
+            .collect::<Vec<_>>();
+        (!keys.is_empty()).then(|| Hint::key(&keys.join("/"), label, None, 1))
+    })
+    .collect()
 }
 
 /// The pager action `key` triggers, of those the pagers take.
@@ -160,7 +134,13 @@ impl PagerView {
 
     fn render(&mut self, area: Rect, buf: &mut Buffer) {
         Clear.render(area, buf);
-        self.render_header(area, buf);
+        if area.is_empty() {
+            self.last_content_height = Some(0);
+            return;
+        }
+        if area.height > 1 {
+            self.render_header(Rect { height: 1, ..area }, buf);
+        }
         let content_area = self.content_area(area);
         self.update_last_content_height(content_area.height);
         let content_height = self.content_height(content_area.width);
@@ -171,7 +151,9 @@ impl PagerView {
 
         self.render_content(content_area, buf);
 
-        self.render_bottom_bar(area, content_area, buf, content_height);
+        if area.height > 2 {
+            self.render_bottom_bar(area, content_area, buf, content_height);
+        }
     }
 
     fn render_header(&self, area: Rect, buf: &mut Buffer) {
@@ -190,10 +172,10 @@ impl PagerView {
             let height = renderable.desired_height(area.width) as isize;
             y += height;
             let bottom = y;
-            if bottom < area.y as isize {
+            if bottom <= 0 {
                 continue;
             }
-            if top > area.y as isize + area.height as isize {
+            if top >= area.height as isize {
                 break;
             }
             if top < 0 {
@@ -244,17 +226,17 @@ impl PagerView {
         };
         let pct_text = format!(" {percent}% ");
         let pct_w = pct_text.chars().count() as u16;
-        let pct_x = sep_rect.x + sep_rect.width - pct_w - 1;
+        if sep_rect.width <= pct_w {
+            return;
+        }
+        let pct_x = sep_rect.right() - pct_w - 1;
         Span::from(pct_text)
             .dim()
             .render(Rect::new(pct_x, sep_rect.y, pct_w, 1), buf);
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent, viewport_area: Rect) {
-        let half_page = || {
-            let area = self.content_area(viewport_area);
-            (area.height as usize).saturating_add(1) / 2
-        };
+        let half_page = || self.page_height(viewport_area).div_ceil(2);
         match pager_action(&key_event) {
             Some(Action::ScrollUp) => self.scroll_offset = self.scroll_offset.saturating_sub(1),
             Some(Action::ScrollDown) => self.scroll_offset = self.scroll_offset.saturating_add(1),
@@ -294,8 +276,11 @@ impl PagerView {
 
     fn content_area(&self, area: Rect) -> Rect {
         let mut area = area;
-        area.y = area.y.saturating_add(1);
-        area.height = area.height.saturating_sub(2);
+        area.y += u16::from(area.height > 1);
+        area.height = area
+            .height
+            .saturating_sub(2)
+            .max(u16::from(area.height > 0));
         area
     }
 }
@@ -333,6 +318,8 @@ impl Renderable for CachedRenderable {
 
 pub(crate) struct StaticOverlay {
     view: PagerView,
+    close: Vec<(Rect, ())>,
+    press: Press<()>,
     is_done: bool,
 }
 
@@ -341,23 +328,55 @@ impl StaticOverlay {
         let paragraph = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false });
         Self {
             view: PagerView::new(vec![Box::new(CachedRenderable::new(paragraph))], title, 0),
+            close: vec![],
+            press: Press::default(),
             is_done: false,
         }
     }
 
-    fn render_hints(&self, area: Rect, buf: &mut Buffer) {
-        let line1 = Rect::new(area.x, area.y, area.width, 1);
-        let line2 = Rect::new(area.x, area.y.saturating_add(1), area.width, 1);
-        render_key_hints(line1, buf, PAGER_KEY_HINTS);
-        crate::key_hint::hint_line("esc close help").render(line2, buf);
+    pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
+        let mut hints = pager_hints();
+        hints.push(Hint::key("esc", "close help", Some(()), 9));
+        let footer = Footer::fit(
+            hints,
+            area.width,
+            area.height
+                .saturating_sub(1)
+                .max(u16::from(area.height > 0)),
+        );
+        let height = footer.height();
+        let body = Rect {
+            height: area.height - height,
+            ..area
+        };
+        self.view.render(body, buf);
+        self.close = footer.paint(
+            Rect {
+                height,
+                y: body.bottom(),
+                ..area
+            },
+            buf,
+        );
     }
 
-    pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
-        let top_h = area.height.saturating_sub(3);
-        let top = Rect::new(area.x, area.y, area.width, top_h);
-        let bottom = Rect::new(area.x, area.y + top_h, area.width, 3);
-        self.view.render(top, buf);
-        self.render_hints(bottom, buf);
+    pub(crate) fn hover_targets(&self, targets: &mut Vec<Rect>) {
+        targets.extend(self.close.iter().map(|(r, _)| *r));
+    }
+
+    pub(crate) fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+    ) -> Option<KeyCode> {
+        use ratatui::crossterm::event::MouseEventKind;
+        if self.press.click(mouse, &self.close).is_some() {
+            return Some(KeyCode::Esc);
+        }
+        match mouse.kind {
+            MouseEventKind::ScrollUp => Some(KeyCode::Up),
+            MouseEventKind::ScrollDown => Some(KeyCode::Down),
+            _ => None,
+        }
     }
 
     /// Handles a key; `viewport` is the screen the overlay is drawn on.
@@ -365,6 +384,7 @@ impl StaticOverlay {
         if key_event.kind == ratatui::crossterm::event::KeyEventKind::Release {
             return;
         }
+        self.press.cancel();
         if key_event.code == KeyCode::Esc
             || is_ctrl_c(&key_event)
             || keymap::matches(Action::ShowShortcuts, &key_event)
@@ -397,7 +417,7 @@ fn render_offset_content(
         0,
         0,
         area.width,
-        height.min(area.height + scroll_offset),
+        height.min(area.height.saturating_add(scroll_offset)),
     ));
     renderable.render(*tall_buf.area(), &mut tall_buf);
     let copy_height = area

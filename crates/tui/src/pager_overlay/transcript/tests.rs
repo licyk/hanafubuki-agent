@@ -78,10 +78,10 @@ fn a_reader_scrolled_up_keeps_its_place_when_cells_arrive() {
     overlay.handle_key(key(KeyCode::Home));
     let top = draw(&mut overlay, &mut terminal);
     assert!(top.contains("line-00"), "{top}");
-    overlay.insert_cell(cell("tail"));
+    overlay.insert_cell(cell("unseen message"));
     let after = draw(&mut overlay, &mut terminal);
     assert!(
-        after.contains("line-00") && !after.contains("tail"),
+        after.contains("line-00") && !after.contains("unseen message"),
         "{after}"
     );
 }

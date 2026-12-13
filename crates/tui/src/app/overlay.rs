@@ -121,6 +121,8 @@ impl App {
             }
             if let Overlay::Transcript(transcript) = overlay {
                 transcript.collect_hover_targets(&mut frame.hover_targets);
+            } else if let Overlay::Static(view) = overlay {
+                view.hover_targets(&mut frame.hover_targets);
             } else if let Overlay::Trajectory(view) = overlay {
                 frame.sidebar_image = view.placement.take();
             }

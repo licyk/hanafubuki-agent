@@ -77,9 +77,7 @@ impl App {
         tui: &mut Tui<B>,
         mouse: MouseEvent,
     ) {
-        use ratatui::crossterm::event::{
-            KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind,
-        };
+        use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
         if tui.observe_hover(mouse) {
             self.schedule_frame(std::time::Instant::now());
         }
@@ -99,23 +97,14 @@ impl App {
             }
             return;
         }
-        if matches!(self.overlay, Some(Overlay::Static(_))) {
-            let viewport = tui.terminal.viewport_area;
-            let code = match mouse.kind {
-                MouseEventKind::ScrollDown => KeyCode::Down,
-                MouseEventKind::ScrollUp => KeyCode::Up,
-                MouseEventKind::Down(MouseButton::Left)
-                    if mouse.row == viewport.bottom().saturating_sub(2) =>
-                {
-                    KeyCode::Esc
-                }
-                _ => return,
-            };
-            self.handle_key_event(
-                tui,
-                KeyEvent::new(code, KeyModifiers::NONE),
-                std::time::Instant::now(),
-            );
+        if let Some(Overlay::Static(view)) = &mut self.overlay {
+            if let Some(code) = view.mouse(mouse) {
+                self.handle_key_event(
+                    tui,
+                    KeyEvent::new(code, KeyModifiers::NONE),
+                    std::time::Instant::now(),
+                );
+            }
             return;
         }
         if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
