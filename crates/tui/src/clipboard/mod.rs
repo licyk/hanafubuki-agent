@@ -63,6 +63,11 @@ pub(crate) struct Clipboard {
 }
 
 impl Clipboard {
+    #[cfg(test)]
+    pub(crate) fn capture_copies(&mut self) {
+        self.captured = Some(Vec::new());
+    }
+
     pub(crate) fn copy(&mut self, text: &str) -> Result<CopyStatus, String> {
         #[cfg(test)]
         if let Some(captured) = &mut self.captured {

@@ -106,6 +106,10 @@ fn the_session_waits_and_resumes_by_itself(mode: TranscriptMode) -> Harness {
     harness.server.hold.notify_one();
     harness.pump_until_screen_shows("There are twelve.");
     harness.pump_until_turn_ends();
+    // The background status is read separately from the turn's final event.
+    harness.pump_until("the background wait indicator to clear", |harness| {
+        !harness.screen().contains("Waiting for")
+    });
 
     let transcript = harness.transcript();
     let updates = transcript.find("• Background updates").unwrap();
@@ -114,7 +118,6 @@ fn the_session_waits_and_resumes_by_itself(mode: TranscriptMode) -> Harness {
         "{transcript}"
     );
     assert!(updates < transcript.find("There are twelve.").unwrap());
-    assert!(!harness.screen().contains("Waiting for"));
     let requests = harness.server.requests();
     assert_eq!(requests.len(), 3);
     assert!(String::from_utf8_lossy(&requests[2].body).contains(UPDATES));

@@ -506,7 +506,7 @@ fn only_successful_enabled_auto_copy_can_clear_a_read_only_selection() {
         let cells = [cell("select this")];
         let mut view = TranscriptView::default();
         let mut clipboard = crate::clipboard::Clipboard::default();
-        clipboard.captured = Some(Vec::new());
+        clipboard.capture_copies();
         let prefs = AgentTuiPreferences {
             copy_on_select: mode,
             copy_on_select_clear_selection: clear,
