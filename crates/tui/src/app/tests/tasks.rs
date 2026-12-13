@@ -45,9 +45,9 @@ fn a_forked_agents_task_skips_inherited_messages_across_transcript_pages() {
 fn task_manager_closes_a_terminal_and_wakes_its_owner() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let command = if cfg!(windows) {
-            "Start-Sleep -Seconds 60"
+            "1..7|%{\"row-$_\"}; Start-Sleep -Seconds 60"
         } else {
-            "sleep 60"
+            "for i in 1 2 3 4 5 6 7; do echo row-$i; done; sleep 60"
         };
         let arguments = serde_json::json!({"cmd":command,"yield_time_ms":500}).to_string();
         let mut harness = Harness::start_with(
@@ -71,7 +71,19 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.answered("Start the background command", "The terminal is running.");
         harness.type_and_submit("/tasks");
         harness.pump_until_screen_shows("Wake on");
-        harness.pump_until_screen_shows(command);
+        harness.pump_until_screen_shows("View output");
+        harness.click_on("View output");
+        let output = harness.pump_until_screen_shows("row-7");
+        assert!(
+            output.contains("row-1") && output.contains("Following output"),
+            "{output}"
+        );
+        harness.key(KeyCode::Char('x'));
+        harness.pump_until_screen_shows("Stop terminal #");
+        harness.key(KeyCode::Esc);
+        harness.pump_until_screen_shows("Following output");
+        harness.key(KeyCode::Esc);
+        harness.pump_until_screen_shows("View output");
         harness.key(KeyCode::Char('x'));
         harness.pump_until_screen_shows("Stop terminal #");
         harness.key(KeyCode::Char('y'));

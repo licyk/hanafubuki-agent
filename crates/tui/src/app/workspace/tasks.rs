@@ -44,6 +44,13 @@ impl App {
                     self.refresh_tasks(root);
                 }
             }
+            TasksEvent::Output { id, result } => {
+                if let Some(tasks) = self.workspace.tasks.as_mut() {
+                    if let Some(read) = tasks.output_page(id, result) {
+                        self.bridge.read_terminal_output(tasks.root, read);
+                    }
+                }
+            }
             TasksEvent::Done { page, result } => {
                 self.bridge.send_session_status();
                 if let Some(tasks) = self
@@ -126,6 +133,7 @@ impl App {
                 self.leave_alt_screen(tui);
                 self.open_child(tui, child);
             }
+            Some(TaskAction::ReadOutput(read)) => self.bridge.read_terminal_output(root, read),
             Some(TaskAction::Control(action)) => {
                 self.bridge
                     .task_action(root, page, action, self.bridge.workspace_sender())

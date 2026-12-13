@@ -1,0 +1,20 @@
+---
+source: crates/tui/src/tasks/tests.rs
+expression: text
+---
+ Terminal #12
+ • Running · 3m 02s   Following
+ $ cargo test --workspace
+ … Earlier output unavailable
+ 中文
+
+ done
+ 界界界界界界界界界界界界界界界
+ 界界界界界end
+
+
+
+
+ ↑/↓ scroll · pgup/pgdn page
+ home first · end follow
+ x stop · ? help · esc back

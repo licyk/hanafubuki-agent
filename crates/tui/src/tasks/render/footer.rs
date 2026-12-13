@@ -20,7 +20,7 @@ pub(super) struct Footer {
 impl Tasks {
     pub(super) fn footer(&self, area: Rect) -> Footer {
         let mut hints = vec![];
-        let has_rows = self.len() > 0;
+        let has_rows = self.output.is_none() && self.len() > 0;
         if has_rows {
             hints.push(Hint {
                 line: Line::from(format!("{}/{}", self.selected() + 1, self.len()).dim()),
@@ -38,6 +38,23 @@ impl Tasks {
                 });
             }
         };
+        if let Some(output) = &self.output {
+            add(KeyCode::Up, "↑/↓", "scroll", 4);
+            add(KeyCode::PageDown, "pgup/pgdn", "page", 3);
+            add(KeyCode::Home, "home", "first", 2);
+            add(
+                KeyCode::End,
+                "end",
+                if output.active() { "follow" } else { "last" },
+                7,
+            );
+            if self.can_close() {
+                add(KeyCode::Char('x'), "x", "stop", 5);
+            }
+            add(KeyCode::Char('?'), "?", "help", 6);
+            add(KeyCode::Esc, "esc", "back", 9);
+            return Footer::fit(hints, area);
+        }
         if !self.in_details {
             add(KeyCode::Tab, "←/→", "switch", 2);
             if self.len() > 1 {

@@ -4,6 +4,7 @@ mod control;
 mod help;
 mod input;
 mod links;
+mod output;
 mod render;
 mod status;
 
@@ -14,14 +15,16 @@ use hanafubuki_agent_client_types::{
     AgentBackgroundTerminal, AgentTaskAction, AgentTerminalTarget,
 };
 use hanafubuki_agent_session_types::AgentSessionId;
+pub(crate) use output::OutputRead;
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) enum TaskAction {
     Leave,
     Open(AgentSessionId),
     Control(AgentTaskAction),
+    ReadOutput(OutputRead),
 }
 
 #[derive(Debug)]
@@ -31,6 +34,10 @@ pub(crate) enum TasksEvent {
     Read {
         page: Uuid,
         result: Result<TaskView, String>,
+    },
+    Output {
+        id: Uuid,
+        result: Result<Option<hanafubuki_agent_execution::AgentExecutionOutput>, String>,
     },
     Done {
         page: Uuid,
@@ -94,7 +101,7 @@ pub(crate) struct Tasks {
     auto_section: bool,
     agents: Cursor,
     terminals: Cursor,
-    expanded: bool,
+    output: Option<output::Output>,
     in_details: bool,
     detail_scroll: usize,
     focus: Option<links::Related>,
@@ -117,7 +124,7 @@ impl Tasks {
             auto_section: section.is_none(),
             agents: Cursor::default(),
             terminals: Cursor::default(),
-            expanded: false,
+            output: None,
             in_details: false,
             detail_scroll: 0,
             focus: None,
@@ -201,7 +208,6 @@ impl Tasks {
     fn reset_details(&mut self) {
         self.screen.links.clear();
         self.focus = None;
-        self.expanded = false;
         self.detail_scroll = 0;
     }
 

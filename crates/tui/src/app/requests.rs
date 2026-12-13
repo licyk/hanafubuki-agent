@@ -148,6 +148,14 @@ impl App {
         tui: &mut Tui<B>,
         reply: crate::agent_bridge::AgentReply,
     ) {
+        if let Some(tasks) = self.workspace.tasks.as_mut() {
+            use crate::agent_bridge::AgentReply;
+            if matches!(reply, AgentReply::ConnectionLost)
+                || matches!(reply, AgentReply::ControlLost(id) if id == tasks.root)
+            {
+                tasks.disconnect();
+            }
+        }
         let connected = matches!(
             reply,
             crate::agent_bridge::AgentReply::RemoteConnected { .. }

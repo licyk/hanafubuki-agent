@@ -47,7 +47,17 @@ impl Tasks {
                     .agents
                     .get(self.selected())
                     .is_some_and(|agent| agent.status != AgentSubagentState::Closed),
-                Section::Terminals => self.selected() < view.tasks.terminals.len(),
+                Section::Terminals => {
+                    view.tasks
+                        .terminals
+                        .get(self.selected())
+                        .is_some_and(|row| {
+                            self.output.as_ref().is_none_or(|output| {
+                                output.target == row.target()
+                                    && (output.active() || row.terminal.cleanup_required)
+                            })
+                        })
+                }
             })
     }
 

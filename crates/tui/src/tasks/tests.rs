@@ -671,3 +671,156 @@ fn wake_recovery_is_available_only_for_a_paused_queue_and_reports_the_outcome() 
     tasks.ingest(Ok(fixture().view.unwrap()));
     assert!(screen(&mut tasks).contains("Background wakes resumed."));
 }
+
+fn output_read(tasks: &mut Tasks) -> OutputRead {
+    press(tasks, KeyCode::Right);
+    screen(tasks);
+    let Some(TaskAction::ReadOutput(read)) = click(tasks, Target::Primary) else {
+        panic!("missing output request")
+    };
+    read
+}
+
+fn output_chunk(read: &OutputRead, text: &str) -> hanafubuki_agent_execution::AgentExecutionOutput {
+    use hanafubuki_agent_execution::{
+        AgentExecutionOutput, AgentExecutionOutputChunk, AgentExecutionOutputStream,
+        AgentExecutionStatus,
+    };
+    AgentExecutionOutput {
+        execution_id: read.target.execution_id,
+        status: AgentExecutionStatus::Running,
+        exit_code: None,
+        chunks: if text.is_empty() {
+            vec![]
+        } else {
+            vec![AgentExecutionOutputChunk {
+                stream: AgentExecutionOutputStream::Stdout,
+                text: text.into(),
+            }]
+        },
+        start_offset: read.offset,
+        next_offset: read.offset + text.len() as u64,
+        truncated: false,
+        terminal_size: None,
+        resizes: vec![],
+    }
+}
+
+#[test]
+fn output_follows_without_moving_a_paused_reader_and_ends_on_its_original_target() {
+    use ratatui::crossterm::event::MouseEventKind;
+    let mut tasks = fixture();
+    let read = output_read(&mut tasks);
+    let lines = (1..=44)
+        .map(|n| format!("第 {n:02} 行\n"))
+        .collect::<String>();
+    let next = tasks
+        .output_page(read.id, Ok(Some(output_chunk(&read, &lines))))
+        .unwrap();
+    assert_eq!(next.offset, lines.len() as u64);
+    let small = |tasks: &mut Tasks| screen_at(tasks, 50, 16);
+    let first = small(&mut tasks);
+    assert!(first.contains("Following output") && first.contains("第 44 行"));
+    tasks.mouse(pointer(MouseEventKind::ScrollUp, tasks.screen.details));
+    let paused = small(&mut tasks);
+    assert!(
+        paused.contains("Paused") && !paused.contains("第 44 行"),
+        "{paused}"
+    );
+    let latest = tasks
+        .output_page(next.id, Ok(Some(output_chunk(&next, "第 45 行\n"))))
+        .unwrap();
+    assert_eq!(small(&mut tasks), paused);
+    press(&mut tasks, KeyCode::Home);
+    assert!(small(&mut tasks).contains("第 01 行"));
+    let height = tasks.screen.details.height;
+    press(&mut tasks, KeyCode::PageDown);
+    let expected = format!("第 {:02} 行", height + 1);
+    assert!(small(&mut tasks).contains(&expected));
+    assert!(screen_at(&mut tasks, 100, 24).contains(&expected));
+    press(&mut tasks, KeyCode::End);
+    assert!(small(&mut tasks).contains("第 45 行"));
+    let mut replacement = fixture().view.unwrap();
+    replacement.tasks.terminals[0].terminal.execution_id =
+        hanafubuki_agent_execution::AgentExecutionId::from_untrusted(22).unwrap();
+    tasks.ingest(Ok(replacement));
+    let shown = small(&mut tasks);
+    assert!(shown.contains("#12") && !shown.contains("x stop"));
+    press(&mut tasks, KeyCode::Char('x'));
+    assert!(tasks.confirmation.is_none());
+    let mut last = output_chunk(&latest, "finished\n");
+    last.exit_code = Some(3);
+    last.status = hanafubuki_agent_execution::AgentExecutionStatus::Exited;
+    let drain = tasks.output_page(latest.id, Ok(Some(last))).unwrap();
+    assert!(tasks.output_page(drain.id, Ok(None)).is_none());
+    let ended = small(&mut tasks);
+    assert!(ended.contains("Output ended · exit 3") && ended.contains("finished"));
+    assert!(tasks.next_frame().is_none());
+    assert!(press(&mut tasks, KeyCode::Esc).is_none());
+    assert!(screen(&mut tasks).contains("Terminal #22"));
+}
+
+#[test]
+fn output_joins_controls_preserves_blank_and_wrapped_lines_and_marks_lost_bytes() {
+    let mut tasks = fixture();
+    let read = output_read(&mut tasks);
+    let mut first = output_chunk(&read, "中文\n\n\x1b]52;c;secret\x07progress 10%\r\x1b[");
+    first.truncated = true;
+    first.start_offset += 1000;
+    first.next_offset += 1000;
+    let next = tasks.output_page(read.id, Ok(Some(first))).unwrap();
+    let body = format!("2Kdone\n{}end\n", "界".repeat(20));
+    let idle = tasks
+        .output_page(next.id, Ok(Some(output_chunk(&next, &body))))
+        .unwrap();
+    let final_read = tasks
+        .output_page(idle.id, Ok(Some(output_chunk(&idle, ""))))
+        .unwrap();
+    assert!(final_read.idle);
+    assert_eq!(final_read.offset, idle.offset);
+    let text = screen_at(&mut tasks, 32, 16);
+    assert!(
+        text.contains("Earlier output unavailable") && text.contains("中文\n\n done"),
+        "{text}"
+    );
+    assert!(
+        text.contains("界界end") && !text.contains("secret") && !text.contains("progress"),
+        "{text}"
+    );
+    insta::assert_snapshot!("tasks_output", text);
+    assert!(tasks
+        .output_page(final_read.id, Err("reader stopped".into()))
+        .is_none());
+    let failed = screen(&mut tasks);
+    assert!(
+        failed.contains("Read failed")
+            && failed.contains("reader stopped")
+            && failed.contains("done")
+    );
+}
+
+#[test]
+fn leaving_or_disconnecting_cancels_the_read_and_rejects_its_late_result() {
+    use tokio::sync::oneshot::error::TryRecvError;
+    let mut tasks = fixture();
+    let mut previous = output_read(&mut tasks);
+    press(&mut tasks, KeyCode::Esc);
+    assert_eq!(previous.cancelled.try_recv(), Err(TryRecvError::Closed));
+    let mut current = output_read(&mut tasks);
+    assert!(tasks
+        .output_page(
+            previous.id,
+            Ok(Some(output_chunk(&previous, "late result")))
+        )
+        .is_none());
+    assert!(!screen(&mut tasks).contains("late result"));
+    tasks.disconnect();
+    assert_eq!(current.cancelled.try_recv(), Err(TryRecvError::Closed));
+    assert!(tasks.output_page(current.id, Ok(None)).is_none());
+    assert!(screen(&mut tasks).contains("Connection lost"));
+    press(&mut tasks, KeyCode::Esc);
+    let again = output_read(&mut tasks);
+    assert_eq!(again.offset, 0);
+    assert!(tasks.output_page(again.id, Ok(None)).is_none());
+    assert!(screen(&mut tasks).contains("terminal released"));
+}

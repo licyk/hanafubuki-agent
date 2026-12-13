@@ -24,6 +24,10 @@ impl Tasks {
         if !self.busy() {
             self.feedback = None;
         }
+        if self.output.is_some() && key.code != KeyCode::Char('?') {
+            self.output_key(key.code);
+            return None;
+        }
         let selected = self.selected();
         match key.code {
             KeyCode::Char('?') => {
@@ -88,10 +92,7 @@ impl Tasks {
                     .get(self.selected())
                     .map(|agent| TaskAction::Open(agent.session_id));
             }
-            KeyCode::Enter => {
-                self.expanded = !self.expanded;
-                self.detail_scroll = 0;
-            }
+            KeyCode::Enter => return self.open_output(),
             KeyCode::Char('x') if self.can_close() => self.confirm_close(false),
             KeyCode::Char('X') if self.can_stop_root() => self.confirm_close(true),
             _ => {}
@@ -135,6 +136,12 @@ impl Tasks {
                 }
                 let point = (mouse.column, mouse.row).into();
                 let key = if down { KeyCode::Down } else { KeyCode::Up };
+                if self.output.is_some() && self.help.is_none() {
+                    if self.screen.details.contains(point) {
+                        self.output_key(key);
+                    }
+                    return None;
+                }
                 if self.help.is_none() && self.screen.details.contains(point) {
                     self.focus = None;
                     scroll_text(&mut self.detail_scroll, key, 1, self.screen.detail_max);

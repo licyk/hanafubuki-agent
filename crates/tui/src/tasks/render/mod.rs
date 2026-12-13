@@ -1,6 +1,7 @@
 mod details;
 mod footer;
 mod list;
+mod output;
 
 use hanafubuki_agent_client_types::{AgentWakePause, AgentWakeState};
 use ratatui::{
@@ -37,6 +38,11 @@ impl Tasks {
         let inner = area.inner(Margin::new(margin, 0));
         if self.help.is_some() {
             self.render_help(inner, buf);
+            return;
+        }
+        if self.output.is_some() {
+            self.render_output(inner, buf, now);
+            self.render_confirmation(area, buf);
             return;
         }
         self.screen.split = inner.width >= LIST_MIN + DIVIDER + DETAILS_MIN;

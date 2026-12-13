@@ -2,9 +2,11 @@
 use super::Local;
 use super::{BackendFuture, Remote};
 use hanafubuki_agent_app_server_protocol::{method, payload::SessionIdParams};
-use hanafubuki_agent_client_types::{AgentBackgroundTasks, AgentTaskAction, AgentTaskView};
+use hanafubuki_agent_client_types::{
+    AgentBackgroundTasks, AgentTaskAction, AgentTaskView, AgentTerminalTarget,
+};
 use hanafubuki_agent_execution::{
-    AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome,
+    AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentExecutionOutput,
 };
 use hanafubuki_agent_session_types::AgentSessionId;
 
@@ -17,6 +19,12 @@ pub trait BackgroundBackend {
         &self,
     ) -> BackendFuture<'_, Vec<hanafubuki_agent_client_types::AgentLiveSession>>;
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView>;
+    fn terminal_output(
+        &self,
+        root: AgentSessionId,
+        target: AgentTerminalTarget,
+        offset: u64,
+    ) -> BackendFuture<'_, Option<AgentExecutionOutput>>;
     fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()>;
     fn terminals(
         &self,
@@ -49,6 +57,18 @@ impl BackgroundBackend for Local {
 
     fn task_view(&self, root: AgentSessionId) -> BackendFuture<'_, AgentTaskView> {
         Box::pin(async move { self.agent.task_view(root).await.map_err(|e| e.to_string()) })
+    }
+    fn terminal_output(
+        &self,
+        root: AgentSessionId,
+        target: AgentTerminalTarget,
+        offset: u64,
+    ) -> BackendFuture<'_, Option<AgentExecutionOutput>> {
+        Box::pin(async move {
+            self.agent
+                .terminal_output(root, target, offset)
+                .map_err(|e| e.to_string())
+        })
     }
     fn control_task(&self, root: AgentSessionId, action: AgentTaskAction) -> BackendFuture<'_, ()> {
         Box::pin(async move {
@@ -84,6 +104,13 @@ impl BackgroundBackend for Local {
 }
 
 impl Remote {
+    fn peer_terminal(&self, target: AgentTerminalTarget) -> Result<AgentTerminalTarget, String> {
+        Ok(AgentTerminalTarget {
+            owner: AgentSessionId::new(self.peer_of(target.owner)?),
+            ..target
+        })
+    }
+
     pub(super) fn map_task_ids(&self, tasks: &mut AgentBackgroundTasks) {
         for agent in &mut tasks.agents {
             agent.session_id = self.local_id(agent.session_id.value());
@@ -147,6 +174,26 @@ impl BackgroundBackend for Remote {
             Ok(view)
         })
     }
+    fn terminal_output(
+        &self,
+        root: AgentSessionId,
+        target: AgentTerminalTarget,
+        offset: u64,
+    ) -> BackendFuture<'_, Option<AgentExecutionOutput>> {
+        Box::pin(async move {
+            self.service
+                .request(
+                    method::METHOD_BACKGROUND_TERMINAL_OUTPUT,
+                    &hanafubuki_agent_app_server_protocol::payload::TerminalOutputParams {
+                        session_id: self.peer_of(root)?,
+                        target: self.peer_terminal(target)?,
+                        offset,
+                    },
+                )
+                .await
+        })
+    }
+
     fn control_task(
         &self,
         root: AgentSessionId,
@@ -157,12 +204,10 @@ impl BackgroundBackend for Remote {
                 AgentTaskAction::CloseAgent { session_id } => {
                     *session_id = AgentSessionId::new(self.peer_of(*session_id)?)
                 }
-                AgentTaskAction::CloseTerminal(target) => {
-                    target.owner = AgentSessionId::new(self.peer_of(target.owner)?)
-                }
+                AgentTaskAction::CloseTerminal(target) => *target = self.peer_terminal(*target)?,
                 AgentTaskAction::CloseRootTerminals { targets } => {
                     for target in targets {
-                        target.owner = AgentSessionId::new(self.peer_of(target.owner)?);
+                        *target = self.peer_terminal(*target)?;
                     }
                 }
                 AgentTaskAction::Resume => {}
