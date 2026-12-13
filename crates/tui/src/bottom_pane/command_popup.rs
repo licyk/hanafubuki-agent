@@ -102,7 +102,7 @@ impl CommandPopup {
         use super::selection_popup_common::measure_rows_height;
         let rows = self.rows_from_matches(self.filtered());
 
-        1 + measure_rows_height(&rows, &self.state, MAX_POPUP_ROWS, width)
+        1 + measure_rows_height(&rows, &self.state, MAX_POPUP_ROWS, width.saturating_sub(1))
     }
 
     /// Compute exact/prefix matches over the commands' names, paired with
@@ -236,7 +236,7 @@ impl Widget for &CommandPopup {
         let rows = self.rows_from_matches(self.filtered());
         let [rows_area, footer] = ratatui::layout::Layout::vertical([
             ratatui::layout::Constraint::Fill(1),
-            ratatui::layout::Constraint::Length(1),
+            ratatui::layout::Constraint::Length(u16::from(area.height > 1)),
         ])
         .areas(area);
         ratatui::text::Line::from(format!("  {}", self.state.position(rows.len())))

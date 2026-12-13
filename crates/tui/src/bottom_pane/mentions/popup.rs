@@ -148,8 +148,8 @@ impl Popup {
         self.refresh_rows();
     }
 
-    pub(crate) fn calculate_required_height(&self, _width: u16) -> u16 {
-        POPUP_HEIGHT
+    pub(crate) fn calculate_required_height(&self, width: u16) -> u16 {
+        POPUP_HEIGHT - 1 + super::footer::footer(width, u16::MAX).height()
     }
 
     /// Rebuilds cached rows and keeps selection valid after search inputs change.

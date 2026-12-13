@@ -6,6 +6,6 @@ expression: text(&buffer)
   Files, directories, plugins, skills
    All Results   Filesystem Only     ›
   Type to search mentions
-  界.rs      src/                 File
 › plain.rs   src/                 File
-  enter/tab insert · esc close · ↑/↓ …
+  enter/tab insert · esc close
+  ↑/↓ select · ←/→ filter

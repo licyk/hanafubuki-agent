@@ -22,7 +22,7 @@ use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use super::candidate::MentionType;
 use super::candidate::SearchResult;
 use super::candidate::Selection;
-use super::footer::render_footer;
+use super::footer::footer;
 use super::layout::picker_areas;
 use super::layout::PickerLayoutSizes;
 use super::search_mode::SearchMode;
@@ -56,8 +56,9 @@ pub(super) fn render_popup(
         return Vec::new();
     }
 
+    let hints = footer(area.width, area.height.saturating_sub(3));
     let content = Rect {
-        height: area.height - 1,
+        height: area.height - hints.height(),
         ..area
     };
     let [header, _, tabs, _, search, above, list, below, _, _] = picker_areas(
@@ -125,14 +126,8 @@ pub(super) fn render_popup(
             rendered,
         );
     }
-    render_footer(
-        inset(Rect {
-            y: area.bottom() - 1,
-            height: 1,
-            ..area
-        }),
-        buf,
-    );
+    let foot = Rect::new(area.x, content.bottom(), area.width, hints.height());
+    hints.paint(inset(foot), buf);
     tab_hits
 }
 

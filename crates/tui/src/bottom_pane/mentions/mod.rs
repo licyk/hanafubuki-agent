@@ -4,6 +4,7 @@
 mod candidate;
 mod filter;
 mod footer;
+pub(super) use footer::insert_hint;
 mod layout;
 mod popup;
 mod render;

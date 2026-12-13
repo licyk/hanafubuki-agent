@@ -2,7 +2,7 @@
 source: crates/tui/src/bottom_pane/chat_composer/popups/tests.rs
 expression: terminal.backend()
 ---
-"  1/2                                                       "
+"  /model  choose what model to use                          "
 "                                                            "
 "› /mo                                                       "
 "                                                            "

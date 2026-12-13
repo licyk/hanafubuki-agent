@@ -1,9 +1,6 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::KeyCode;
-use ratatui::layout::Constraint;
-use ratatui::layout::Layout;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -13,8 +10,8 @@ use std::collections::HashMap;
 
 use super::popup_consts::MAX_POPUP_ROWS;
 use super::scroll_state::ScrollState;
+use crate::footer_hint::{Footer, Hint};
 use crate::fuzzy_match::fuzzy_match;
-use crate::key_hint;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MentionItem {
@@ -139,9 +136,21 @@ impl SkillPopup {
         self.clamp_selection();
     }
 
-    pub(crate) fn calculate_required_height(&self, _width: u16) -> u16 {
-        let visible = self.filtered().len().clamp(1, MAX_POPUP_ROWS);
-        (visible as u16).saturating_add(/*rhs*/ 3)
+    pub(crate) fn calculate_required_height(&self, width: u16) -> u16 {
+        let count = self.filtered().len();
+        let visible = count.clamp(1, MAX_POPUP_ROWS);
+        visible as u16 + 2 + self.footer(count, width, u16::MAX).height()
+    }
+
+    fn footer(&self, count: usize, width: u16, height: u16) -> Footer<()> {
+        let mut hints = vec![Hint {
+            line: Line::from(self.state.position(count)).dim(),
+            action: None,
+            priority: 2,
+        }];
+        hints.extend(super::mentions::insert_hint());
+        hints.push(Hint::key("esc", "close", None, 9));
+        Footer::fit(hints, width.saturating_sub(2), height)
     }
 
     pub(crate) fn move_up(&mut self) {
@@ -218,40 +227,26 @@ impl SkillPopup {
 
 impl Widget for &SkillPopup {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let (list_area, hint_area) = if area.height > 1 {
-            let [list_area, hint_area] =
-                Layout::vertical([Constraint::Length(area.height - 1), Constraint::Length(1)])
-                    .areas(area);
-            (list_area, Some(hint_area))
-        } else {
-            (area, None)
+        let hints = self.footer(
+            self.filtered().len(),
+            area.width,
+            area.height.saturating_sub(1),
+        );
+        let list = Rect {
+            height: area.height - hints.height(),
+            ..area
         };
-        self.render_rows(list_area, buf);
-        if let Some(hint_area) = hint_area {
-            let hint_area = Rect {
-                x: hint_area.x + 2,
-                y: hint_area.y,
-                width: hint_area.width.saturating_sub(2),
-                height: hint_area.height,
-            };
-            let mut hint = Line::from(format!("{} · ", self.state.position(self.filtered().len())));
-            hint.spans.extend(skill_popup_hint_line().spans);
-            hint.render(hint_area, buf);
-        }
+        self.render_rows(list, buf);
+        hints.paint(
+            Rect::new(
+                area.x + 2.min(area.width),
+                list.bottom(),
+                area.width.saturating_sub(2),
+                area.bottom() - list.bottom(),
+            ),
+            buf,
+        );
     }
-}
-
-fn skill_popup_hint_line() -> Line<'static> {
-    Line::from(vec![
-        ratatui::text::Span::raw(
-            ratatui::text::Span::from(key_hint::plain(KeyCode::Enter)).content,
-        )
-        .bold(),
-        " insert · ".dim(),
-        ratatui::text::Span::raw(ratatui::text::Span::from(key_hint::plain(KeyCode::Esc)).content)
-            .bold(),
-        " close".dim(),
-    ])
 }
 
 #[cfg(test)]
