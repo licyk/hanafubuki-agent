@@ -19,7 +19,7 @@ pub struct Options {
 /// `cargo xtask update`: every package that is not a workspace member moves to
 /// the newest version its requirement allows.
 pub fn update(root: &Path, options: &Options) -> Result<(), String> {
-    cargo_update(root, options, &["--workspace"])
+    cargo_update(root, options, &[])
 }
 
 /// `cargo xtask lock`: `Cargo.lock` rewritten to agree with the manifests,
@@ -29,7 +29,7 @@ pub fn lock(root: &Path, options: &Options) -> Result<(), String> {
     if !root.join("Cargo.lock").exists() {
         println!("Cargo.lock is missing: it is written with the newest versions allowed");
     }
-    cargo_update(root, options, &[])
+    cargo_update(root, options, &["--workspace"])
 }
 
 fn cargo_update(root: &Path, options: &Options, selection: &[&str]) -> Result<(), String> {
@@ -57,3 +57,6 @@ fn cargo_update(root: &Path, options: &Options, selection: &[&str]) -> Result<()
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
