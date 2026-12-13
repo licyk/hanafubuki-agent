@@ -72,6 +72,8 @@ The terminal interface's [`/config`](/docs/terminal-interface#config) is the set
 
 In **Interface**, Group tool calls controls the working display and Collapse tools at final answer controls completed turns. Both apply immediately and use the connected server’s configuration. [Tool calls](/docs/terminal-interface#tools)
 
+The [composer](/docs/terminal-interface#composer) uses these **Interface** preferences. Turn on `tui.vimModeDefault` to start future launches in Vim Insert mode, or use `/vim` just for this TUI. `tui.disablePasteBurst` disables grouping of rapid keystrokes. `tui.questionEscBack` controls whether Esc leaves an optional question. `tui.rightClickPaste`, `tui.copyOnSelect` and `tui.copyOnSelectClearSelection` govern pointer and clipboard behavior. `tui.mouseScrollSpeed` sets conversation lines per wheel event. For accepted values and defaults see [TUI settings](/docs/config-reference#tui).
+
 The settings center also provides these management operations:
 
 - **Skills** (also `/skills`): inspect source and instructions, enable/disable, install from a local directory with an explicit overwrite choice, and remove user-installed Skills. Protected sources remain protected.

@@ -138,7 +138,7 @@ hanafubuki-agent daemon restart --force
 | `goal/set`                                                        | `sessionId`、`objective`、`budgets?`                                  | 目标                                                                                     |
 | `goal/clear` / `goal/pause` / `goal/resume`                       | `sessionId`                                                           | — / 目标 / 目标                                                                          |
 | `history/transcript`                                              | 分页请求                                                              | 一页 transcript                                                                          |
-| `history/recent-messages`                                         | `maximum`、`after?`                                                   | 此人最近的消息                                                                           |
+| `history/recent-messages`                                         | `maximum`、`after?`、`includeOrigin?`                                 | 最近输入的字符串列表，或带有消息、Shell 类型的条目。                                     |
 | `settings/catalog` / `settings/view`                              | —                                                                     | 隐藏密钥的设置目录 / 终端使用的生效设置字段                                              |
 | `settings/write`                                                  | `changes`                                                             | 写了什么、被哪层遮蔽、何时生效                                                           |
 | `settings/action`                                                 | 动作请求                                                              | 动作的结果                                                                               |
@@ -160,18 +160,24 @@ hanafubuki-agent daemon restart --force
 | `packages/set-settings`                                           | `id`, `settings`, `preserveSecrets?`                                  | —                                                                                        |
 | `shutdown`                                                        | —                                                                     | —                                                                                        |
 
-| 领域           | 其他方法                                                                                                                                                                                                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 会话与输入     | `session/live`, `session/status-view`, `session/context`, `session/set-instructions-file`, `session/title-suggest`, `session/image-chunk`, `session/input/submit`, `session/input/list`, `session/input/release`, `session/shell`, `session/compact`, `session/compression`, `session/recap` |
-| 历史与导出     | `history/open`, `history/presented-page`, `history/file-references`, `history/tool-display`, `session/export`, `session/export-file`, `session/export-path`, `session/last-answer`                                                                                                           |
-| 关联会话       | `side/create`, `side/list`, `side/prompt`, `side/close`, `review/cancel`, `advisor/consult`, `advisor/set-active`                                                                                                                                                                            |
-| 工作区         | `fs/diff`, `fs/document-link`, `fs/resolve-directory`, `fs/list-directories`, `fs/mentionSearch`, `worktree/availability`, `worktree/list`, `worktree/remove`                                                                                                                                |
-| 设置与呈现     | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                    |
-| 管理与后台工作 | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                             |
+| 领域           | 其他方法                                                                                                                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 会话与输入     | `session/live`, `session/status-view`, `session/context`, `session/set-instructions-file`, `session/title-suggest`, `session/image-chunk`, `session/image-preview`, `session/input/submit`, `session/input/list`, `session/input/release`, `session/shell`, `session/compact`, `session/compression`, `session/recap` |
+| 历史与导出     | `history/open`, `history/presented-page`, `history/file-references`, `history/tool-display`, `session/export`, `session/export-file`, `session/export-path`, `session/last-answer`                                                                                                                                    |
+| 关联会话       | `side/create`, `side/list`, `side/prompt`, `side/close`, `review/cancel`, `advisor/consult`, `advisor/set-active`                                                                                                                                                                                                     |
+| 工作区         | `fs/diff`, `fs/document-link`, `fs/resolve-directory`, `fs/list-directories`, `fs/mentionSearch`, `worktree/availability`, `worktree/list`, `worktree/remove`                                                                                                                                                         |
+| 设置与呈现     | `settings/secret`, `settings/tui-preferences`, `settings/tui-patch`, `interface/state`, `interface/patch`, `interface/themes`, `providers/models`, `model/forget-learned`                                                                                                                                             |
+| 管理与后台工作 | `management/apply`, `system/maintenance`, `diagnostics/warnings`, `background/control`, `background/task-view`, `background/terminals`, `background/stop-terminals`, `mcp/oauth/start`, `mcp/oauth/complete`, `mcp/oauth/cancel`                                                                                      |
 
 `system/maintenance` 需要管理权限。`action` 可取 `checkUpdates`、`update` 或 `doctor`，由服务端宿主决定使用哪份安装和配置。响应保留 `output`、`code` 和可选的 `notice`。新版服务端还可以通过 `update` 返回已安装版本、最新版本和安装详情，或通过 `checks` 返回各项诊断的名称、状态和说明。运行中的版本来自 `initialize`。即使安装耗时超过普通请求的超时时间，Rust 客户端也会等到安装结束或连接关闭。
 
-提交需要跨断线恢复的输入时，对同一输入复用同一个 `operationId`。服务拥有会话队列，发送 `session.inputChanged`，并保留可用 `session/input/list` 查询的回执，直到客户端释放。通知丢失时，客户端用回执列表核对结果。终端上的图片按会话分块上传。工作区图片路径及导出目标都由服务器解析。
+**排队输入**。调用 `session/input/submit` 时传入 `sessionId`、唯一的 `operationId` 和带类型的 `input`。`message` 携带 `contentBlocks`，`shell` 携带 `command`。`whenIdle` 可指定等当前回合结束。回执丢失时，用 `session/input/list` 核对 `session.inputChanged` 通知。回执仍存在时，同一待办复用同一操作 ID。撤回时调用 `session/input/release` 并传入 `queuedOnly: true`，确认成功后才能编辑。队列和回执可跨客户端断线保留，生命周期限于当前服务端进程。`/model` 等斜杠命令由 TUI 处理，操作完成后再放行后续输入。
+
+**即时命令**。`session/shell` 接收 `sessionId` 和去掉前导 `!` 的 `command`。省略 `turn` 时启动独立回合。要与当前回合并行运行，在 `turn` 中传入观察到的 `turnId` 和 `generation`，可选传入全新的 UUID 作为 `operationId`。服务端核对目标回合，拒绝该回合内的重复操作，返回 `turnId`、`generation` 和插入命令的 `callId`。该标识用于关联执行、事件和历史。回复丢失时，先在快照和历史中核对 `user-shell-UUID`，避免自动重发或改投另一回合。
+
+**恢复输入**。回合快照可以标识独立命令（`standaloneShellCallId`）、已完成但仍待放入历史的命令（`pendingShellCallIds`）和模型最后读取的补充序号（`lastConsumedSteeringSequence`）。使用前先匹配会话、回合与代次。`history/recent-messages` 默认返回字符串。设置 `includeOrigin: true` 后，`type` 为 `message` 的条目带 `text`，`shell` 条目带 `command`。只有后者恢复 Shell 模式。旧服务端返回的字符串按文字处理。
+
+**图片**。客户端图片按会话分块上传。已保存附件的预览使用 `session/image-preview`，传入 `sessionId` 和 `attachment` 描述，服务端核对会话的访问权限后返回 PNG 数据 URL。工作区路径和导出目标由服务端解析。
 
 `session/list` 默认包含空会话，另可选传 `parent`、`lifecycle` 和 `includeProjects`。传入 `withTurns: true` 会在分页前筛出已有回合的会话。翻页时保持筛选条件不变。TypeScript 调用 `listSessions({ withTurns: true })`，Python 调用 `list_sessions(with_turns=True)`。TUI 的 `resume --last` 使用此筛选项，连接旧服务时仍可翻页查找有回合的会话。
 
@@ -246,6 +252,8 @@ hanafubuki-agent daemon restart --force
 没有这个方法给 `-32601`，参数不可用给 `-32602`（`data` 指出字段名），方法出错给 `-32603` 并附消息。两边协议版本不一致是 `-32010`，它的 `data` 给出双方版本，客户端据此说明该升级哪一边，而不是猜。
 
 对 `session/resume`，找不到会话时返回 `-32602`，`data` 为 `"sessionId"`；已找到但无法激活时返回 `-32012` 和恢复失败原因。权限不足使用 `-32011`。
+
+对于回合内的 `session/shell`，`-32014` 表示目标回合未接收输入，可把命令放回草稿供修改。`-32015` 表示操作已取消。仅凭连接失败无法推断这两种结果。
 
 TUI 在 `initialize` 中声明 `capabilities.richHistory: true`。支持该能力的服务端回应 `richHistory: true`，并在该连接的 `history/presented-page` 中返回带归属的助手消息、最终回答 ID 和回合计时。省略该能力时使用已发布 0.20.0 的展示格式，助手回复为字符串，完成标记没有消息 ID。两种格式使用相同的分页请求与游标。读取端兼容两种表示，包括协商机制引入前的开发版直接返回的富格式。上下文压缩、权限审查等工作条目携带来源会话和回合 ID。计划和后台更新保留原有的字符串或列表，并在旁边附带回合信息。重连时重新协商。如果开发版客户端要求富格式却还不会声明该能力，请更新客户端。
 

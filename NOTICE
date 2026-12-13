@@ -53,7 +53,10 @@ Third-party notices
     and asynchronous questions `cf3ff1530d82`. Its status heading shimmer
     follows `codex-rs/tui/src/summary_shimmer.rs` and `summary_shimmer_tests.rs`.
     The empty composer follows `codex-rs/tui/src/bottom_pane/chat_composer/sparkle_field.rs`.
-    Both use revision `e03a040551`. Its file search
+    Both use revision `e03a040551`. Composer input handling, undo and Vim
+    editing, mouse selection and the keyboard guide draw on that revision's
+    `codex-rs/tui/src/bottom_pane` and `codex-rs/tui/src/chatwidget`.
+    Its file search
     (`crates/tui/src/file_search`) comes from
     Codex's `codex-rs/file-search` (`rust-v0.93.0`): every file of it
     derived from Codex says so, and from which revision, in its first line

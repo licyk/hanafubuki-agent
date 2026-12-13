@@ -104,7 +104,7 @@ hanafubuki-agent 的许可证是 **GPL-3.0-only**（[LICENSE](https://github.com
   - 补丁的 shell 调用识别和 25 个文件树对照场景移植自 Codex `e03a040551` 的 `codex-rs/apply-patch`。
   - 记忆读取、提取和整合提示词，以及本地列出、搜索、读取和写笔记工具，取自 Codex `af71942309` 的 `ext/memories` 和 `memories/write`。
   - 环境选择、POSIX Shell 启动捕获及本地 MCP 继承（`crates/foundation/src/environment_policy.rs`、`crates/execution/src/snapshot.rs`、`crates/mcp/src/stdio/environment.rs`），来自 Codex `57a808a392`；这里的快照保存在内存中，通过 Agent 进程管理器运行；
-  - 终端界面 `crates/tui`，来自 `codex-rs/tui`（`rust-v0.93.0`，之后的工作来自 `57a808a392`，侧边栏与异步提问来自 `cf3ff1530d82`），它的文件搜索（`crates/tui/src/file_search`）来自 `codex-rs/file-search`；
+  - 终端界面 `crates/tui`，来自 `codex-rs/tui`（`rust-v0.93.0`，之后的工作来自 `57a808a392`，侧边栏与异步提问来自 `cf3ff1530d82`，输入框编辑、Vim、键盘帮助和输入分派来自 `e03a040551`），它的文件搜索（`crates/tui/src/file_search`）来自 `codex-rs/file-search`；
   - `crates/config/src/overrides.rs` 及其测试，来自 `codex-rs/common/src/config_override.rs`；
   - `recap` 插件的提示词和对话选取（`crates/agent/src/plugins/recap/prompt.rs`、`history.rs`），来自 `codex-rs/context-fragments/src/recap_prompt.rs`、`codex-rs/tui/src/app/recap.rs` 和 `recap_history.rs`（`57a808a392`）；
   - MCP OAuth 的本机回调（`crates/foundation/src/oauth_callback.rs`），来自 `codex-rs/rmcp-client/src/perform_oauth_login.rs`（`57a808a392`）；

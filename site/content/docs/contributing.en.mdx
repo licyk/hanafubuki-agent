@@ -104,7 +104,7 @@ Some code is derived from other projects and keeps their attribution as their li
   - Patch shell invocation recognition and the 25 filesystem scenarios come from `codex-rs/apply-patch` at Codex `e03a040551`.
   - The memory read, extraction and consolidation prompts, and the local list, search, read and note tools, come from Codex `af71942309` (`ext/memories` and `memories/write`).
   - environment selection, POSIX shell startup capture and local MCP inheritance (`crates/foundation/src/environment_policy.rs`, `crates/execution/src/snapshot.rs`, `crates/mcp/src/stdio/environment.rs`), from Codex at `57a808a392`; the snapshot here stays in memory and uses the Agent process manager;
-  - the terminal interface, `crates/tui`, from `codex-rs/tui` (`rust-v0.93.0`, later work from `57a808a392`, and the sidebar and asynchronous questions from `cf3ff1530d82`), and its file search (`crates/tui/src/file_search`) from `codex-rs/file-search`;
+  - the terminal interface, `crates/tui`, from `codex-rs/tui` (`rust-v0.93.0`, later work from `57a808a392`, and the sidebar and asynchronous questions from `cf3ff1530d82`, with composer editing, Vim, keyboard help and input dispatch from `e03a040551`), and its file search (`crates/tui/src/file_search`) from `codex-rs/file-search`;
   - `crates/config/src/overrides.rs` and its tests, from `codex-rs/common/src/config_override.rs`;
   - the `recap` plugin's prompt and conversation selection (`crates/agent/src/plugins/recap/prompt.rs`, `history.rs`), from `codex-rs/context-fragments/src/recap_prompt.rs`, `codex-rs/tui/src/app/recap.rs` and `recap_history.rs` (`57a808a392`);
   - the MCP OAuth loopback (`crates/foundation/src/oauth_callback.rs`), from `codex-rs/rmcp-client/src/perform_oauth_login.rs` (`57a808a392`);
