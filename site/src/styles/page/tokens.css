@@ -1,73 +1,67 @@
-/*
- * Page design tokens.
- *
- * `--page-nav` lives on `:root` because `html:has(.paged)` needs it for
- * `scroll-padding-top`, and custom properties on `.paged` are not visible
- * to the `html` element.
- */
-
 :root {
-  /* fumadocs HomeLayout header is `sticky h-14 top-0` */
-  --page-nav: 3.5rem;
-
-  /*
-   * Motion timing lives on :root because shared controls (the theme toggle)
-   * render outside `.paged` and must resolve the same tokens.
-   *
-   * The leave duration is deliberately longer than the enter duration so a
-   * pointer leaving an element reads as a settle rather than a cut.
-   */
+  /* Shared by the site header and documentation controls. */
   --page-in: 200ms;
   --page-out: 340ms;
   --page-ease-in: cubic-bezier(0.32, 0.72, 0, 1);
   --page-ease-out: cubic-bezier(0.33, 0, 0.2, 1);
-  --page-enter: 620ms;
   --page-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .paged {
-  /* palette */
-  --page-accent: #4f5fe8;
-  --page-accent-strong: #3442c4;
-  --page-on-accent: #ffffff;
-  --page-accent-soft: color-mix(in srgb, var(--page-accent) 12%, transparent);
-  --page-surface: color-mix(in srgb, var(--color-fd-card) 88%, transparent);
-  --page-surface-strong: color-mix(in srgb, var(--color-fd-card) 96%, transparent);
-  --page-ink: #181a2b;
-
-  /* layout */
-  --page-section-min: calc(100svh - var(--page-nav));
-  --page-gutter: clamp(1.25rem, 4vw, 3rem);
-  --page-shell-width: 1200px;
-
-  /*
-   * Dual-axis fluid unit. It contracts when EITHER axis is tight, so a short
-   * wide window (1920x720) scales type down instead of clipping content.
-   */
-  --page-fluid: min(1vw, 1.7vh);
-  --page-display: clamp(2.25rem, calc(1.6rem + 3.4 * var(--page-fluid)), 4.25rem);
-  --page-lead: clamp(0.9rem, calc(0.86rem + 0.3 * var(--page-fluid)), 1.12rem);
-
-  color: var(--color-fd-foreground);
+  --paper: #faf7f0;
+  --page-ink: #202222;
+  --page-muted: #505452;
+  --page-accent: #ce3927;
+  --page-accent-strong: #ad291b;
+  --page-on-accent: #fff;
+  --page-line: rgb(58 48 33 / 19%);
+  --page-surface: rgb(255 254 250 / 75%);
+  --page-surface-strong: #fffdf8;
+  --page-serif: "Newsreader Variable", Georgia, "Songti SC", "STSong", serif;
+  --page-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --page-edge: max(5vw, (100% - 98rem) / 2);
+  --nav-height: clamp(4.75rem, 10vh, 6.25rem);
+  --page-shadow: 0 1.25rem 4rem -1.5rem rgb(57 33 21 / 17%);
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--page-ink);
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* The dark accent is light, so text on it turns dark. */
 .dark .paged {
-  --page-accent: #9ba6ff;
-  --page-accent-strong: #c2c9ff;
-  --page-on-accent: #12152e;
-  --page-accent-soft: color-mix(in srgb, var(--page-accent) 14%, transparent);
-  --page-surface: color-mix(in srgb, #171a26 88%, transparent);
-  --page-surface-strong: #161924;
-  --page-ink: #f5f6ff;
+  --paper: #17191e;
+  --page-ink: #fff6e5;
+  --page-muted: #c8c4bd;
+  --page-accent: #ff7156;
+  --page-accent-strong: #ff947b;
+  --page-on-accent: #27150e;
+  --page-line: rgb(247 228 207 / 23%);
+  --page-surface: rgb(41 42 46 / 85%);
+  --page-surface-strong: #26272c;
+  --page-shadow: 0 1.25rem 4rem -1.5rem rgb(0 0 0 / 55%);
 }
 
-/*
- * Below a real height floor, filling the viewport produces a stretched, mostly
- * empty page. Fall back to content-driven height there.
- */
-@media (max-height: 600px) {
+.paged :is(a, button):focus-visible {
+  outline: 2px solid var(--page-accent-strong);
+  outline-offset: 4px;
+}
+
+.paged button {
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
   .paged {
-    --page-section-min: auto;
+    --nav-height: 4rem;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .paged {
+    --nav-height: 3.25rem;
   }
 }

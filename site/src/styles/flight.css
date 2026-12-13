@@ -1,0 +1,250 @@
+.tour-sky {
+  --journey: 0;
+  pointer-events: none;
+}
+
+.crane-definitions {
+  position: absolute;
+}
+
+/* A single grain tile stays over the ink, the folds and the sky. */
+.tour-sky::after,
+.light-wash,
+.petals {
+  position: fixed;
+  inset: 0;
+}
+
+.tour-sky::after {
+  z-index: 4;
+  content: "";
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' width='180' height='180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23paper)' opacity='.3' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+  opacity: 0.21;
+}
+
+.light-wash {
+  background: radial-gradient(ellipse 50% 50%, rgb(247 132 84 / 13%), transparent);
+  transform: translate3d(calc(cos(var(--journey) * 1.5) * 21vw), 0, 0);
+}
+
+.ridges {
+  position: fixed;
+  width: 104%;
+  max-width: none;
+  height: min(35vw, 55svh);
+  bottom: 0;
+  left: -2%;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(transparent, black 35%);
+  transform-origin: 78% 100%;
+  transform: translate3d(calc(sin(var(--journey) * 1.6) * 2%), 0, 0)
+    scale(calc(1 + var(--journey) * 0.075));
+  opacity: calc(0.65 - 0.31 * sin(var(--journey) * 0.63));
+}
+
+.dark .ridges {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+  opacity: calc(0.48 - 0.24 * sin(var(--journey) * 0.63));
+}
+
+.petals {
+  overflow: hidden;
+}
+
+.petals i {
+  position: absolute;
+  aspect-ratio: 1.8;
+  transform: translate3d(
+      calc(sin(var(--journey) * 2) * var(--drift)),
+      calc(-1 * var(--journey) * var(--drift) / 2),
+      0
+    )
+    rotate(calc(var(--start) + var(--journey) * 130deg));
+}
+
+.petals i::before {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, #ffb69c, #ec6952 65%, #d83728);
+  border-radius: 100% 0 100% 0;
+  clip-path: polygon(0 0, 100% 0, 76% 24%, 100% 16%, 100% 100%, 0 100%);
+  content: "";
+  opacity: 0.6;
+  animation: petal-fall 8s ease-in-out var(--delay) infinite alternate;
+}
+
+.petals i:nth-child(3n)::before {
+  animation-duration: 5.5s;
+  opacity: 0.32;
+  filter: blur(1.2px);
+}
+
+.petals i:nth-child(4n)::before {
+  background: linear-gradient(165deg, #ffdcc2, #f38a72);
+  opacity: 0.64;
+}
+
+.sun,
+.wind,
+.flight,
+.perch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.sun {
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #fbc2a3 5%, #fcdfc7 50%, transparent 87%);
+  transform: translate(-47%, -53%) scale(calc(1 + var(--offset) * 0.54));
+  opacity: calc(0.88 * var(--view));
+  animation: sunrise 1.4s var(--page-ease-enter) both;
+}
+
+.dark .sun {
+  background: linear-gradient(155deg, #ab3828, #642424 48%, transparent 85%);
+}
+
+.wind {
+  width: 126%;
+  max-width: none;
+  color: #c47d44;
+  opacity: calc(0.65 * var(--view));
+  transform: translate(-49%, -50%) rotate(calc(var(--offset) * 65deg));
+  animation: wind-turn 16s ease-in-out infinite alternate;
+}
+
+.dark .wind {
+  color: #e9b282;
+}
+
+.perch {
+  width: 110%;
+  height: 0;
+  translate: -50% 0;
+}
+
+.perch .paper-crane {
+  position: absolute;
+  top: 0;
+  translate: 0 -50%;
+}
+
+.paper-crane {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.flight {
+  position: fixed;
+  display: none;
+  z-index: 2;
+  width: 800px;
+  height: 560px;
+  left: -400px;
+  top: -280px;
+  transform-origin: center;
+  will-change: transform;
+}
+
+[data-flying] .flight {
+  display: block;
+}
+
+[data-flying] .perch .paper-crane {
+  display: none;
+}
+
+.flight .paper-crane {
+  animation: glide 5s ease-in-out infinite;
+}
+
+.far-wing,
+.near-wing {
+  transform-origin: 275px 347px;
+  animation: beat 5s ease-in-out infinite;
+}
+
+.near-wing {
+  animation-name: lift;
+}
+
+@keyframes beat {
+  50% {
+    transform: rotate(-10deg) scaleY(0.84) rotate(10deg);
+  }
+}
+
+@keyframes lift {
+  50% {
+    transform: rotate(-10deg) scaleY(1.2) rotate(10deg);
+  }
+}
+
+@keyframes glide {
+  0%,
+  100% {
+    transform: translateY(-8px) rotate(0.75deg);
+  }
+  50% {
+    transform: translateY(10px) rotate(-1deg);
+  }
+}
+
+@keyframes petal-fall {
+  from {
+    transform: translate(0.8rem, -1rem) rotate(12deg) rotateX(0);
+  }
+  to {
+    transform: translate(-1rem, 1.4rem) rotate(-38deg) rotateX(58deg);
+  }
+}
+
+@keyframes sunrise {
+  from {
+    translate: 0 9%;
+  }
+}
+
+@keyframes wind-turn {
+  from {
+    rotate: -3deg;
+  }
+  to {
+    rotate: 3deg;
+  }
+}
+
+@media (max-width: 640px), (orientation: portrait) {
+  .ridges {
+    width: 152%;
+    height: auto;
+    left: -48%;
+    mask-image: linear-gradient(transparent 10%, black);
+  }
+
+  .petals i {
+    scale: 0.66;
+  }
+
+  .petals i:nth-child(odd) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour .chapter {
+    --view: 1 !important;
+    --offset: 0 !important;
+    --turn: 0 !important;
+  }
+
+  .tour-sky {
+    --journey: 0 !important;
+  }
+}

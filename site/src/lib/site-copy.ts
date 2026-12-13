@@ -3,6 +3,16 @@ import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n";
 
 const zhCN = {
+  nav: {
+    label: "网站导航",
+    home: "首页",
+    features: "特性",
+    download: "下载",
+    docs: "文档",
+    search: "搜索文档",
+    language: "Switch to English",
+    close: "关闭菜单",
+  },
   theme: {
     hint: "点击切换主题",
     modes: { system: "主题：跟随系统", light: "主题：浅色", dark: "主题：深色" },
@@ -21,6 +31,7 @@ const zhCN = {
   },
   download: {
     title: "下载 Hanafubuki Agent",
+    heading: "下载与安装",
     description: "选择适合你的安装方式，开始使用终端里的 Agent。",
     methods: "安装方式",
     scripts: "一键安装",
@@ -50,14 +61,57 @@ const zhCN = {
   },
   home: {
     title: "hanafubuki-agent — 终端里的编程与运维 Agent",
-    description: "终端里的编程与运维 Agent，也可以嵌入到应用中。",
+    description:
+      "终端里的 AI 编程与运维助手。读懂代码、修改文件、运行命令，也能嵌入你的 Rust 应用。",
     installation: "下载与安装",
     quickStart: "快速开始",
-    github: "GitHub",
-    footer: {
-      label: "页脚导航",
-      docs: "文档",
-      github: "GitHub",
+    scroll: "向下探索",
+    back: "回到开头",
+    sections: "章节导航",
+    chapters: {
+      overview: "概览",
+      terminal: "终端交互",
+      agents: "多代理协作",
+      sessions: "会话恢复",
+      integrate: "扩展与嵌入",
+      install: "安装",
+    },
+    terminal: {
+      title: ["从一句话", "到一份补丁"],
+      body: "在终端描述遇到的问题。Agent 会查找相关代码、展示修改差异，再运行测试。哪些操作需要先征得同意，由你设定。",
+      guide: "终端操作",
+      permissions: "权限与审批",
+      prompt: "修复空列表报错，运行测试。",
+      result: "全部测试通过",
+    },
+    agents: {
+      title: ["多个代理", "各有分工"],
+      body: "让一个子代理追踪调用路径，另一个核对测试覆盖。你可以为每个角色指定模型、指令和工具范围，主代理负责汇总结果。",
+      guide: "配置角色",
+      lead: "主代理",
+      read: "追踪调用",
+      review: "检查测试",
+    },
+    sessions: {
+      title: ["关掉终端", "任务还在继续"],
+      body: "默认的后台服务会继续处理已接收的任务。重新打开终端，用一行命令接回上次会话，查看进度和结果。",
+      guide: "恢复会话",
+      remote: "远程连接",
+      start: "开始运行测试",
+      leave: "终端断开",
+      done: "测试完成",
+      return: "重新连接",
+    },
+    integrate: {
+      title: ["接入你的工具", "嵌入你的应用"],
+      body: "用 MCP 连接服务，用 Skills 复用工作流程。通过 exec\u00a0--json 将事件流交给 CI，或把同一套运行时嵌入 Rust 应用。",
+      tools: "连接 MCP",
+      scripts: "脚本自动化",
+      embed: "嵌入指南",
+    },
+    install: {
+      title: "从一行命令开始",
+      options: "更多下载方式",
     },
   },
 } as const;
@@ -73,6 +127,16 @@ type TranslationShape<T> = T extends string
 export type SiteCopy = TranslationShape<typeof zhCN>;
 
 const en = {
+  nav: {
+    label: "Site navigation",
+    home: "Home",
+    features: "Features",
+    download: "Download",
+    docs: "Docs",
+    search: "Search docs",
+    language: "切换至简体中文",
+    close: "Close menu",
+  },
   theme: {
     hint: "Click to switch theme",
     modes: { system: "Theme: follow system", light: "Theme: light", dark: "Theme: dark" },
@@ -91,6 +155,7 @@ const en = {
   },
   download: {
     title: "Download Hanafubuki Agent",
+    heading: "Download & install",
     description: "Choose an installation method and get started with the agent in your terminal.",
     methods: "Installation methods",
     scripts: "One-command install",
@@ -124,14 +189,57 @@ const en = {
   },
   home: {
     title: "hanafubuki-agent — A coding and operations agent for the terminal",
-    description: "A coding and operations agent for the terminal, embeddable in applications.",
+    description:
+      "An AI coding and operations agent for your terminal. Explore code, edit files and run commands, or embed it in your Rust app.",
     installation: "Download",
     quickStart: "Quick start",
-    github: "GitHub",
-    footer: {
-      label: "Footer navigation",
-      docs: "Docs",
-      github: "GitHub",
+    scroll: "Scroll to explore",
+    back: "Back to the start",
+    sections: "Chapters",
+    chapters: {
+      overview: "Overview",
+      terminal: "Terminal",
+      agents: "Sub-agents",
+      sessions: "Sessions",
+      integrate: "Integrations",
+      install: "Install",
+    },
+    terminal: {
+      title: ["From a prompt", "to a patch"],
+      body: "Describe a bug in your terminal. The agent finds the code, shows you the diff and runs the tests. You choose which actions need approval.",
+      guide: "Terminal guide",
+      permissions: "Permissions",
+      prompt: "Fix the empty list error and run tests.",
+      result: "All tests passed",
+    },
+    agents: {
+      title: ["One task,", "several roles"],
+      body: "Send one sub-agent to trace a call and another to check test coverage. Pick a model, instructions and tools for each role. The lead agent brings their findings together.",
+      guide: "Configure roles",
+      lead: "Lead agent",
+      read: "Trace calls",
+      review: "Check tests",
+    },
+    sessions: {
+      title: ["Close the terminal.", "Keep working."],
+      body: "The default background service keeps accepted tasks running after you disconnect. Come back with one command to see progress and pick up the conversation.",
+      guide: "Resume a session",
+      remote: "Connect remotely",
+      start: "Tests started",
+      leave: "Disconnected",
+      done: "Tests passed",
+      return: "Reconnected",
+    },
+    integrate: {
+      title: ["Your tools,", "your runtime"],
+      body: "Connect services with MCP and reuse workflows with Skills. Stream events to CI with exec\u00a0--json or embed the same runtime in your Rust app.",
+      tools: "Connect MCP",
+      scripts: "Automate",
+      embed: "Embed in Rust",
+    },
+    install: {
+      title: "One command to start",
+      options: "More downloads",
     },
   },
 } as const satisfies SiteCopy;

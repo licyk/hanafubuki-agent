@@ -13,7 +13,7 @@
   gap: 0.45rem;
   min-height: 2.75rem;
   padding: 0.5rem 0.85rem;
-  border: 1px solid var(--color-fd-border);
+  border: 1px solid var(--page-line);
   border-radius: 0.65rem;
   cursor: pointer;
   font-size: 0.85rem;
@@ -25,18 +25,11 @@
   color: var(--page-on-accent);
 }
 
-.platform-picker button:focus-visible,
-.command-toolbar button:focus-visible,
-.download-nav a:focus-visible {
-  outline: 2px solid var(--page-accent-strong);
-  outline-offset: 3px;
-}
-
 .command-block {
   min-width: 0;
   margin-block: 0.8rem;
   overflow: hidden;
-  border: 1px solid var(--color-fd-border);
+  border: 1px solid var(--page-line);
   border-radius: 0.9rem;
   background: var(--page-surface-strong);
 }
@@ -47,8 +40,8 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.4rem 0.8rem;
-  border-bottom: 1px solid var(--color-fd-border);
-  color: var(--color-fd-muted-foreground);
+  border-bottom: 1px solid var(--page-line);
+  color: var(--page-muted);
   font-size: 0.8rem;
 }
 
@@ -56,7 +49,7 @@
   flex-shrink: 0;
   max-width: 75%;
   border-color: transparent;
-  color: var(--color-fd-foreground);
+  color: var(--page-ink);
 }
 
 .command-block pre {
@@ -64,14 +57,21 @@
   padding: 1rem;
   font-size: 0.85rem;
   line-height: 1.8;
+  font-family: var(--page-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .platform-hint {
-  color: var(--color-fd-muted-foreground);
+  color: var(--page-muted);
   font-size: 0.8rem;
   line-height: 1.7;
+}
+
+.download {
+  background:
+    radial-gradient(ellipse 40rem 30rem at 80% 14rem, rgb(248 112 71 / 13%), transparent),
+    var(--paper);
 }
 
 .download-page {
@@ -81,25 +81,36 @@
 }
 
 .download-header {
+  position: relative;
+  padding-right: 27%;
   margin-bottom: 2.5rem;
 }
 
-.download-eyebrow {
-  color: var(--page-accent-strong);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.85rem;
+.download-crane {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 24%;
+  translate: 0 -50%;
+  rotate: -8deg;
+  animation: glide 5s ease-in-out infinite;
 }
 
 .download-header h1 {
-  margin-block: 0.75rem 1rem;
-  font-size: clamp(2rem, 5vw, 3.5rem);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
+  margin-block: 1.4rem 1rem;
+  font: 520 clamp(2.25rem, 6vw, 5rem) / 1 var(--page-serif);
+  letter-spacing: -0.045em;
+}
+
+.download-header h1:lang(zh) {
+  font-family: inherit;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.15;
 }
 
 .download-header > p {
-  color: var(--color-fd-muted-foreground);
+  color: var(--page-muted);
   font-size: 1.1rem;
   line-height: 1.8;
 }
@@ -115,7 +126,7 @@
 
 .download-nav a {
   padding: 0.55rem 0.85rem;
-  border: 1px solid var(--color-fd-border);
+  border: 1px solid var(--page-line);
   border-radius: 999px;
   background: var(--page-surface);
   font-size: 0.9rem;
@@ -125,10 +136,10 @@
   min-width: 0;
   margin-bottom: 1.25rem;
   padding: clamp(1.1rem, 3vw, 2rem);
-  border: 1px solid var(--color-fd-border);
+  border: 1px solid var(--page-line);
   border-radius: 1.25rem;
   background: var(--page-surface);
-  scroll-margin-top: 6rem;
+  scroll-margin-top: calc(var(--nav-height) + 1rem);
 }
 
 .download-card h2 {
@@ -146,7 +157,7 @@
 .download-card p,
 .download-footer p {
   margin-block: 0.65rem;
-  color: var(--color-fd-muted-foreground);
+  color: var(--page-muted);
   font-size: 0.9rem;
   line-height: 1.8;
 }
@@ -170,7 +181,7 @@
 
 .download-asset {
   padding: 1.1rem;
-  border: 1px solid var(--color-fd-border);
+  border: 1px solid var(--page-line);
   border-radius: 0.9rem;
   background: var(--page-surface-strong);
 }
@@ -202,11 +213,21 @@
   .platform-picker .page-interactive:not([aria-pressed="true"]):hover,
   .command-toolbar .page-interactive:hover,
   .download-nav .page-interactive:hover {
-    background: var(--color-fd-muted);
+    background: var(--page-line);
   }
 }
 
 @media (max-width: 700px) {
+  .download-header {
+    padding-right: 0;
+  }
+
+  .download-crane {
+    width: 21%;
+    top: 0;
+    translate: 0 -12%;
+  }
+
   .download-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -220,5 +241,13 @@
 @media (max-width: 420px) {
   .download-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .download-nav {
+    gap: 0.5rem;
+  }
+
+  .download-nav a {
+    font-size: 0.84rem;
   }
 }

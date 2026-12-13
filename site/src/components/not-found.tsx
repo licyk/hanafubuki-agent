@@ -1,14 +1,14 @@
-import { baseOptions } from "@/lib/layout.shared";
-import { HomeLayout } from "fumadocs-ui/layouts/home";
 import { DefaultNotFound } from "fumadocs-ui/layouts/home/not-found";
-import { useSiteLocale } from "@/lib/site-copy";
+
+import { SiteHeader } from "@/components/site-header";
 
 export function NotFound() {
-  const locale = useSiteLocale();
-
   return (
-    <HomeLayout {...baseOptions(locale)}>
-      <DefaultNotFound />
-    </HomeLayout>
+    <div className="paged flex flex-1 flex-col">
+      <SiteHeader />
+      <main className="flex flex-1">
+        <DefaultNotFound />
+      </main>
+    </div>
   );
 }

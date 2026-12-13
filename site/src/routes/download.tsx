@@ -1,16 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import Link from "fumadocs-core/link";
-import { HomeLayout } from "fumadocs-ui/layouts/home";
 import { ArrowDownToLine, ArrowRight, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import CommandBlock from "@/components/command-block";
+import { SiteHeader } from "@/components/site-header";
+import { CraneDrawing, PaperCrane } from "@/components/tour/crane";
 import { useDocumentMetadata } from "@/lib/document-metadata";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { CARGO_INSTALL, POWERSHELL_INSTALL, SHELL_INSTALL, SOURCE_INSTALL } from "@/lib/install";
-import { baseOptions } from "@/lib/layout.shared";
 import { fetchRelease, RELEASES_URL, type ReleaseResult } from "@/lib/releases";
-import { getSiteCopy, useSiteCopy, useSiteLocale } from "@/lib/site-copy";
+import { getSiteCopy, useSiteCopy } from "@/lib/site-copy";
 
 export const Route = createFileRoute("/download")({
   head: () => {
@@ -21,7 +21,6 @@ export const Route = createFileRoute("/download")({
 });
 
 function DownloadPage() {
-  const locale = useSiteLocale();
   const text = useSiteCopy().download;
   const [result, setResult] = useState<ReleaseResult | { status: "loading" | "error" }>({
     status: "loading",
@@ -50,11 +49,16 @@ function DownloadPage() {
   }, [attempt]);
 
   return (
-    <HomeLayout {...baseOptions(locale)} className="paged">
-      <div className="download-page">
+    <div className="paged download">
+      <SiteHeader />
+      <main className="download-page">
         <header className="download-header">
+          <CraneDrawing />
+          <div className="download-crane" aria-hidden="true">
+            <PaperCrane />
+          </div>
           <span className="download-eyebrow">Hanafubuki Agent</span>
-          <h1>{text.title}</h1>
+          <h1>{text.heading}</h1>
           <p>{text.description}</p>
           <nav className="download-nav" aria-label={text.methods}>
             <Link className="page-interactive" href="#scripts">
@@ -173,7 +177,7 @@ function DownloadPage() {
             </Link>
           </div>
         </footer>
-      </div>
-    </HomeLayout>
+      </main>
+    </div>
   );
 }
