@@ -17,6 +17,7 @@
 //! ([`ResumePicker::take_archive_request`]). Enter on an archived session
 //! restores it too, where Codex also resumes it.
 
+mod controls;
 mod filter_tabs;
 mod loading;
 pub(crate) use loading::{Reply, Request};
@@ -107,6 +108,7 @@ pub(crate) struct ResumePicker {
     selected: usize,
     scroll_top: usize,
     list_area: Rect,
+    controls: controls::Controls,
     query: String,
     view_rows: Option<usize>,
     /// Opened by `hanafubuki-agent resume`, before any session was shown.
@@ -148,6 +150,7 @@ impl ResumePicker {
             selected: 0,
             scroll_top: 0,
             list_area: Rect::default(),
+            controls: controls::Controls::default(),
             query: String::new(),
             view_rows: None,
             at_startup,
@@ -167,50 +170,11 @@ impl ResumePicker {
         self
     }
 
-    pub(crate) fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-            let at = (mouse.column, mouse.row);
-            if let Some(hit) = self
-                .filter_tabs
-                .iter()
-                .find(|hit| hit.area.contains(at.into()))
-            {
-                // The tabs and the arrows are one control: a click is the
-                // arrow that reaches the tab, and none when it is the one
-                // already shown.
-                if hit.filter == self.filter {
-                    return None;
-                }
-                return Some(match hit.filter {
-                    SessionFilter::Cwd => KeyCode::Left,
-                    SessionFilter::All => KeyCode::Right,
-                });
-            }
-        }
-        if !self.list_area.contains((mouse.column, mouse.row).into()) {
-            return None;
-        }
-        match mouse.kind {
-            MouseEventKind::ScrollUp => Some(KeyCode::Up),
-            MouseEventKind::ScrollDown => Some(KeyCode::Down),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let index = self.scroll_top + usize::from(mouse.row - self.list_area.y);
-                self.rows.get(index)?;
-                self.selected = index;
-                Some(KeyCode::Enter)
-            }
-            _ => None,
-        }
-    }
-
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Option<SessionSelection> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.controls.cancel();
         self.notice = None;
         match key.code {
             KeyCode::Esc => return Some(SessionSelection::StartFresh),
@@ -293,6 +257,7 @@ impl ResumePicker {
 
     /// `session_id` was archived (or restored): it leaves the list.
     pub(crate) fn archive_done(&mut self, session_id: AgentSessionId, result: Result<(), String>) {
+        self.controls.cancel();
         let verb = if self.archived {
             "restored"
         } else {
@@ -336,6 +301,7 @@ impl ResumePicker {
         if let Some(pending) = &mut self.pending {
             pending.stale = true;
         }
+        self.controls.cancel();
         self.rows.clear();
         self.loaded = false;
         self.next_cursor = None;
@@ -373,30 +339,29 @@ impl ResumePicker {
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
         Clear.render(area, buf);
-        let hints = self.hint_text();
-        // The keys wrap rather than being cut at the right edge, taking the
-        // rows they need from the list.
-        let hint_lines = crate::key_hint::hint_lines(&hints, area.width);
-        let hint_height = hint_lines.len().max(1) as u16;
-        // The title, and the filter tabs on the row under it.
-        let header_height = 2;
+        let inset = filter_tabs::inset(area.width);
+        let area = Rect {
+            x: area.x + inset,
+            width: area.width - 2 * inset,
+            ..area
+        };
+        let footer = self.footer(area);
+        let remaining = area.height - footer.height();
+        let header_rows = if remaining >= 4 {
+            2
+        } else {
+            u16::from(remaining == 3)
+        };
         let [header, search, columns, list, hint] = Layout::vertical([
-            Constraint::Length(header_height),
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(
-                area.height
-                    .saturating_sub(2)
-                    .saturating_sub(header_height)
-                    .saturating_sub(hint_height),
-            ),
-            Constraint::Length(hint_height),
+            Constraint::Length(header_rows),
+            Constraint::Length(u16::from(remaining >= 2)),
+            Constraint::Length(u16::from(remaining >= 5)),
+            Constraint::Min(u16::from(remaining > 0)),
+            Constraint::Length(footer.height()),
         ])
         .areas(area);
         self.list_area = list;
         self.update_view_rows(list.height as usize);
-
-        // The title, and the filter tabs under it
         self.header(header, buf);
 
         // Search line, or what the last archiving said
@@ -405,53 +370,31 @@ impl ResumePicker {
             None if self.query.is_empty() => Line::from("Type to search".dim()),
             None => Line::from(format!("Search: {}", self.query)),
         };
-        line.render(search, buf);
-
-        let metrics = calculate_column_metrics(&self.rows);
+        if !self.query.is_empty()
+            && self.notice.is_none()
+            && line.width() > usize::from(search.width)
+        {
+            line.right_aligned().render(search, buf);
+        } else {
+            line.render(search, buf);
+        }
+        let mut metrics = calculate_column_metrics(&self.rows);
+        metrics.fit(area.width);
 
         // Column headers and list
         render_column_headers(buf, columns, &metrics);
         self.render_list(buf, list, &metrics);
 
-        // Hint lines
-        for (offset, line) in hint_lines.into_iter().enumerate() {
-            if offset as u16 >= hint.height {
-                break;
-            }
-            line.render(
-                Rect::new(hint.x, hint.y + offset as u16, hint.width, 1),
-                buf,
-            );
-        }
+        self.bind_controls(footer.paint(hint, buf));
     }
 
-    /// The keys under the list, written the one way they are shown.
-    fn hint_text(&self) -> String {
-        let esc_label = if self.at_startup { "start new" } else { "back" };
-        let (enter_label, tab_label, archive_label) = if self.archived {
-            ("restore", "others", "restore")
-        } else {
-            ("resume", "archived", "archive")
-        };
-        format!(
-            "enter {enter_label} · esc {esc_label} · tab {tab_label} · ←/→ filter · \
-             ctrl + a {archive_label} · ctrl + c quit"
-        )
-    }
-
-    /// The title on one row and the filter tabs on the next, as Codex's
-    /// picker keeps its toolbar below the title. Where the tabs were drawn
-    /// comes back for the pointer, since a tab is clicked as well as moved
-    /// between with the arrows.
     fn header(&mut self, area: Rect, buf: &mut Buffer) {
-        let title = Line::from(self.title().bold().fg(crate::style::accent_color()));
-        title.render(Rect { height: 1, ..area }, buf);
-        let tabs = Rect {
-            y: area.y + 1,
-            height: area.height.saturating_sub(1),
-            ..area
-        };
-        self.filter_tabs = filter_tabs::render(self.filter, tabs, buf);
+        let mut rows = area.rows();
+        if area.height > 1 {
+            Line::from(self.title().bold().fg(crate::style::accent_color()))
+                .render(rows.next().unwrap_or_default(), buf);
+        }
+        self.filter_tabs = filter_tabs::render(self.filter, rows.next().unwrap_or_default(), buf);
     }
 
     fn title(&self) -> &'static str {
@@ -485,11 +428,19 @@ impl ResumePicker {
             .enumerate()
         {
             let is_sel = start + idx == self.selected;
-            let marker = if is_sel { "> ".bold() } else { "  ".into() };
+            let marker = if is_sel {
+                "› ".bold().fg(crate::style::accent_color())
+            } else {
+                "  ".into()
+            };
             let marker_width = 2usize;
-            let updated_span = Span::from(format!("{updated_label:<max_updated_width$}")).dim();
-            let mut spans = vec![marker, updated_span, "  ".into()];
-            let mut used = marker_width + max_updated_width + 2;
+            let mut spans = vec![marker];
+            let mut used = marker_width;
+            if max_updated_width > 0 {
+                spans.push(Span::from(format!("{updated_label:<max_updated_width$}")).dim());
+                spans.push("  ".into());
+                used += max_updated_width + 2;
+            }
             if metrics.branch_width > 0 {
                 let branch = truncate_text(row.branch.as_deref().unwrap_or("-"), BRANCH_WIDTH);
                 spans.push(
@@ -505,7 +456,9 @@ impl ResumePicker {
                 used += metrics.directory_width + 2;
             }
             let preview_width = (area.width as usize).saturating_sub(used);
-            spans.push(truncate_text(&row.preview, preview_width).into());
+            let preview =
+                truncate_text(&row.preview, preview_width).fg(crate::style::session_title_color());
+            spans.push(if is_sel { preview.bold() } else { preview });
             let line: Line = spans.into();
             line.render(Rect::new(area.x, y, area.width, 1), buf);
             y = y.saturating_add(1);
@@ -586,7 +539,11 @@ fn render_column_headers(buf: &mut Buffer, area: Rect, metrics: &ColumnMetrics) 
         text = "Updated",
         width = metrics.max_updated_width
     );
-    let mut spans: Vec<Span> = vec!["  ".into(), Span::from(label).bold(), "  ".into()];
+    let mut spans = vec!["  ".into()];
+    if metrics.max_updated_width > 0 {
+        spans.push(Span::from(label).bold());
+        spans.push("  ".into());
+    }
     if metrics.branch_width > 0 {
         spans.push(Span::from(pad("Branch", metrics.branch_width)).bold());
         spans.push("  ".into());
@@ -606,6 +563,26 @@ struct ColumnMetrics {
     /// out.
     branch_width: usize,
     directory_width: usize,
+}
+
+impl ColumnMetrics {
+    fn fit(&mut self, width: u16) {
+        let mut available = usize::from(width).saturating_sub("› Conversation".width());
+        for column in [
+            &mut self.max_updated_width,
+            &mut self.directory_width,
+            &mut self.branch_width,
+        ] {
+            if *column == 0 {
+                continue;
+            }
+            if *column + 2 <= available {
+                available -= *column + 2;
+            } else {
+                *column = 0;
+            }
+        }
+    }
 }
 
 fn calculate_column_metrics(rows: &[Row]) -> ColumnMetrics {

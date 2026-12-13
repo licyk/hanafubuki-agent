@@ -607,6 +607,7 @@ impl App {
             tui.draw(u16::MAX, |frame| {
                 let area = frame.area();
                 picker.render(area, frame.buffer_mut());
+                picker.hover_targets(&mut frame.hover_targets);
             })?;
             // The list's height is known once it is drawn; a list it
             // leaves unfilled asks for more.

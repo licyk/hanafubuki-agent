@@ -33,7 +33,7 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
-fn click(column: u16, row: u16) -> ratatui::crossterm::event::MouseEvent {
+fn down(column: u16, row: u16) -> ratatui::crossterm::event::MouseEvent {
     use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -41,6 +41,14 @@ fn click(column: u16, row: u16) -> ratatui::crossterm::event::MouseEvent {
         row,
         modifiers: KeyModifiers::NONE,
     }
+}
+
+fn click(picker: &mut ResumePicker, column: u16, row: u16) -> Option<KeyCode> {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+    let mut event = down(column, row);
+    assert_eq!(picker.pointer_key(event), None);
+    event.kind = MouseEventKind::Up(MouseButton::Left);
+    picker.pointer_key(event)
 }
 
 /// The picker narrows to the working directory until the arrows widen it,
@@ -92,16 +100,17 @@ fn clicking_a_tab_selects_its_filter() {
         .find(|hit| hit.filter == SessionFilter::All)
         .expect("the every-workspace tab");
     assert_eq!(
-        picker.pointer_key(click(all.area.x + 1, all.area.y)),
+        click(&mut picker, all.area.x + 1, all.area.y),
         Some(KeyCode::Right)
     );
     assert_eq!(
-        picker.pointer_key(click(all.area.x + 1, all.area.y)),
+        click(&mut picker, all.area.x + 1, all.area.y),
         Some(KeyCode::Right),
         "the tab shown is still the directory's until the key is handled"
     );
 
     picker.handle_key(key(KeyCode::Right));
+    picker.render(area, &mut buffer);
     assert_eq!(picker.filter, SessionFilter::All);
     let selected = *picker
         .filter_tabs
@@ -109,7 +118,7 @@ fn clicking_a_tab_selects_its_filter() {
         .find(|hit| hit.filter == SessionFilter::All)
         .expect("the every-workspace tab");
     assert_eq!(
-        picker.pointer_key(click(selected.area.x + 1, selected.area.y)),
+        click(&mut picker, selected.area.x + 1, selected.area.y),
         None,
         "the filter already shown"
     );
@@ -119,7 +128,7 @@ fn clicking_a_tab_selects_its_filter() {
         .find(|hit| hit.filter == SessionFilter::Cwd)
         .expect("the directory tab");
     assert_eq!(
-        picker.pointer_key(click(directory.area.x + 1, directory.area.y)),
+        click(&mut picker, directory.area.x + 1, directory.area.y),
         Some(KeyCode::Left)
     );
 }
@@ -213,7 +222,13 @@ fn resume_table_snapshot() {
     }
     terminal.flush().expect("flush");
 
-    let snapshot = terminal.backend().to_string();
+    let snapshot = terminal
+        .backend()
+        .to_string()
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_snapshot!("resume_picker_table", snapshot);
 }
 
@@ -235,12 +250,18 @@ fn resume_picker_screen_snapshot() {
     }
     terminal.flush().expect("flush");
 
-    let snapshot = terminal.backend().to_string();
+    let snapshot = terminal
+        .backend()
+        .to_string()
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_snapshot!("resume_picker_screen", snapshot);
 }
 
 /// The keys take the rows they need rather than being cut at the right
-/// edge: a narrow picker shows every one of them, on two rows.
+/// edge. A narrow picker shows every one of them.
 #[test]
 fn resume_picker_wraps_its_keys_on_a_narrow_screen() {
     let mut picker = picker_with(rows(3), 3);
@@ -259,7 +280,13 @@ fn resume_picker_wraps_its_keys_on_a_narrow_screen() {
     }
     terminal.flush().expect("flush");
 
-    let snapshot = terminal.backend().to_string();
+    let snapshot = terminal
+        .backend()
+        .to_string()
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_snapshot!("resume_picker_narrow_wraps_keys", snapshot);
 }
 
@@ -465,4 +492,73 @@ fn a_pending_archive_is_sent_once_and_refreshes_the_current_filter() {
     assert!(
         matches!(picker.next_request(), Some((_,Request::Page(q))) if q.lifecycle == AgentSessionLifecycle::Archived)
     );
+}
+
+#[test]
+fn row_release_requires_the_same_visible_session_and_a_click() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind};
+    let mut picker = picker_with(rows(8), 4);
+    let area = Rect::new(4, 3, 55, 13);
+    let mut buf = Buffer::empty(area);
+    picker.render(area, &mut buf);
+    let mut event = down(picker.list_area.x + 1, picker.list_area.y + 1);
+    assert_eq!(picker.pointer_key(event), None);
+    picker.rows.swap(1, 2);
+    picker.render(area, &mut buf);
+    event.kind = MouseEventKind::Up(Left);
+    assert_eq!(picker.pointer_key(event), None);
+    assert_eq!(picker.selected, 0);
+    for kind in [
+        MouseEventKind::Down(Left),
+        MouseEventKind::Drag(Left),
+        MouseEventKind::Up(Left),
+    ] {
+        event.kind = kind;
+        assert_eq!(picker.pointer_key(event), None);
+    }
+    let code = click(&mut picker, event.column, event.row).unwrap();
+    assert_eq!(
+        picker.handle_key(key(code)),
+        Some(SessionSelection::Resume(AgentSessionId::new(3)))
+    );
+}
+
+#[test]
+fn adaptive_columns_keep_the_session_and_the_back_action_in_a_short_view() {
+    let mut picker = picker_with(rows(8), 4);
+    picker.at_startup = false;
+    picker.selected = 6;
+    picker.rows[6].branch = Some("release/🌸-preview".into());
+    picker.rows[6].cwd = Some("/a/very/long/workspace/name".into());
+    for (width, height) in [
+        (0, 0),
+        (1, 1),
+        (15, 3),
+        (32, 12),
+        (40, 9),
+        (66, 12),
+        (120, 18),
+    ] {
+        let area = Rect::new(0, 0, width, height);
+        let mut buf = Buffer::empty(area);
+        picker.render(area, &mut buf);
+        let mut targets = Vec::new();
+        picker.hover_targets(&mut targets);
+        assert!(targets
+            .iter()
+            .all(|r| r.intersection(area) == *r && !r.is_empty()));
+        if width < 15 {
+            continue;
+        }
+        let text: String = buf.content.iter().map(|c| c.symbol()).collect();
+        assert!(
+            text.contains("item-6") && text.contains("esc back"),
+            "{text}"
+        );
+        assert!(picker.list_area.height > 0);
+        let at = text.find("esc back").unwrap();
+        let cell = text[..at].chars().count() as u16;
+        let key = click(&mut picker, cell % width, cell / width);
+        assert_eq!(key, Some(KeyCode::Esc));
+    }
 }
