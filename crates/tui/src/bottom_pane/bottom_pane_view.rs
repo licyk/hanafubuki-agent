@@ -11,8 +11,14 @@ use crate::render::renderable::Renderable;
 /// Trait implemented by every view that can be shown in the bottom pane.
 pub(crate) trait BottomPaneView: Renderable {
     /// The shared footer when this view is a page in Settings.
-    fn settings_hint(&self) -> &'static str {
-        "esc back"
+    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<ratatui::crossterm::event::KeyCode>> {
+        use ratatui::crossterm::event::KeyCode;
+        vec![crate::footer_hint::Hint::key(
+            "esc",
+            "back",
+            Some(KeyCode::Esc),
+            9,
+        )]
     }
 
     fn hover_targets(&self, _out: &mut Vec<ratatui::layout::Rect>) {}

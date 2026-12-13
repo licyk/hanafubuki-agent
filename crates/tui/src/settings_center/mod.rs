@@ -39,6 +39,7 @@ use collection::CollectionPage;
 use editor::{ChoicePage, ListPage, ListState};
 use form::FormPage;
 use main_page::MainPage;
+pub(crate) use mouse::MouseRoute;
 pub(crate) use registry::{Attach, PageOverride};
 use render::Layout;
 

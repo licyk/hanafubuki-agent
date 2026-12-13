@@ -300,12 +300,15 @@ fn calls(center: &mut SettingsCenter) -> Vec<(u64, CatalogCall)> {
 fn click(center: &mut SettingsCenter, column: u16, row: u16) {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
     for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
-        assert!(center.handle_mouse(MouseEvent {
-            kind,
-            column,
-            row,
-            modifiers: KeyModifiers::NONE
-        }));
+        assert!(matches!(
+            center.handle_mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE
+            }),
+            super::MouseRoute::Center
+        ));
     }
 }
 

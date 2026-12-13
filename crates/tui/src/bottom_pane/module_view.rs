@@ -57,8 +57,8 @@ impl BottomPaneView for ModuleView {
         self.guard.run(false, || self.view.on_deadline())
     }
 
-    fn settings_hint(&self) -> &'static str {
-        self.guard.run("esc back", || self.view.settings_hint())
+    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<ratatui::crossterm::event::KeyCode>> {
+        self.guard.run(Vec::new(), || self.view.settings_hints())
     }
 
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {

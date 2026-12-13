@@ -16,7 +16,24 @@ pub(super) enum Target {
     Key(KeyCode),
 }
 
+pub(crate) enum MouseRoute {
+    Center,
+    Hosted,
+    HostedKey(KeyCode),
+}
+
 impl SettingsCenter {
+    pub(crate) fn cancel_press(&mut self) {
+        self.press.cancel();
+    }
+
+    pub(crate) fn hosted_controls(&mut self, buttons: Vec<(Rect, KeyCode)>, modal: bool) {
+        if modal {
+            self.layout.breadcrumbs.clear();
+        }
+        self.layout.footer = buttons;
+    }
+
     fn targets(&self) -> impl Iterator<Item = (Rect, Target)> + '_ {
         let layout = &self.layout;
         let ancestors = self.pages.len().saturating_sub(1);
@@ -52,7 +69,7 @@ impl SettingsCenter {
 
     /// A hosted command owns its own body. Only the ancestors above it
     /// belong to Settings. A new catalog or a key cancels any held row.
-    pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> bool {
+    pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> MouseRoute {
         let at = Position::new(mouse.column, mouse.row);
         let hit = match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left) => self
@@ -64,10 +81,14 @@ impl SettingsCenter {
         let action = self.press.update(mouse, hit);
         if let Some(Target::Ancestor(index)) = action {
             self.return_to(index);
-            return true;
+            return MouseRoute::Center;
         }
         if self.hosted_command().is_some() {
-            return held || self.press.origin().is_some();
+            return match action {
+                Some(Target::Key(code)) => MouseRoute::HostedKey(code),
+                _ if held || self.press.origin().is_some() => MouseRoute::Center,
+                _ => MouseRoute::Hosted,
+            };
         }
         if !self.editing() && self.layout.list.contains(at) {
             let key = match mouse.kind {
@@ -79,7 +100,7 @@ impl SettingsCenter {
                 for _ in 0..WHEEL_ROWS {
                     self.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
                 }
-                return true;
+                return MouseRoute::Center;
             }
         }
         match action {
@@ -102,6 +123,6 @@ impl SettingsCenter {
             }
             _ => {}
         }
-        true
+        MouseRoute::Center
     }
 }

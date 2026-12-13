@@ -9,15 +9,15 @@
 use std::io::{self, Write};
 use std::time::Instant;
 
+use crate::footer_hint::Footer;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
-use ratatui::widgets::Widget;
 
 use super::{SettingsPageAction, WorkspaceEvent};
 use crate::agent_bridge::CatalogReply;
 use crate::app::App;
 use crate::app_event::AppEvent;
-use crate::settings_center::{CenterRequest, SettingsCenter};
+use crate::settings_center::{CenterRequest, MouseRoute, SettingsCenter};
 use crate::tui::Tui;
 
 impl App {
@@ -62,6 +62,7 @@ impl App {
         let Some(center) = self.workspace.settings.as_mut() else {
             return false;
         };
+        center.cancel_press();
         match center.hosted_command() {
             Some(_) => {
                 // Ctrl-C closes the view as Esc does, never the interface.
@@ -91,13 +92,19 @@ impl App {
         let Some(center) = self.workspace.settings.as_mut() else {
             return false;
         };
-        if center.handle_mouse(mouse) {
-            self.run_settings_requests(tui);
-            self.schedule_frame(Instant::now());
-        } else if self.chat_widget.handle_picker_mouse(mouse) {
-            self.queue_settings_page_check();
-            self.schedule_frame(Instant::now());
+        match center.handle_mouse(mouse) {
+            MouseRoute::Center => self.run_settings_requests(tui),
+            MouseRoute::HostedKey(code) => {
+                return self.handle_settings_key(tui, KeyEvent::new(code, KeyModifiers::NONE))
+            }
+            MouseRoute::Hosted => {
+                if !self.chat_widget.handle_picker_mouse(mouse) {
+                    return true;
+                }
+                self.queue_settings_page_check();
+            }
         }
+        self.schedule_frame(Instant::now());
         true
     }
 
@@ -106,6 +113,7 @@ impl App {
         let Some(center) = self.workspace.settings.as_mut() else {
             return false;
         };
+        center.cancel_press();
         match center.hosted_command() {
             Some(_) => self.chat_widget.handle_paste(text.to_string()),
             None => center.handle_paste(text),
@@ -127,34 +135,33 @@ impl App {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             let hosted = center.render(area, frame.buffer_mut());
-            center.hover_targets(&mut frame.hover_targets);
             let mut cursor = center.cursor();
             if let (Some(body), Some(command)) = (hosted, center.hosted_command()) {
                 if let Some(view) = chat.command_view(command) {
-                    let hints = crate::key_hint::hint_lines(view.settings_hint(), body.width);
-                    let footer = hints
-                        .len()
-                        .min(body.height.saturating_sub(3).max(1) as usize)
-                        .min(body.height.saturating_sub(1) as usize);
-                    for (offset, hint) in hints.iter().rev().take(footer).enumerate() {
-                        hint.render(
-                            ratatui::layout::Rect {
-                                y: body.bottom() - 1 - offset as u16,
-                                height: 1,
-                                ..body
-                            },
-                            frame.buffer_mut(),
-                        );
-                    }
+                    let available = body
+                        .height
+                        .saturating_sub(3)
+                        .max(u16::from(body.height > 1));
+                    let footer = Footer::fit(view.settings_hints(), body.width, available);
+                    let buttons = ratatui::layout::Rect {
+                        y: body.bottom() - footer.height(),
+                        height: footer.height(),
+                        ..body
+                    };
+                    center.hosted_controls(
+                        footer.paint(buttons, frame.buffer_mut()),
+                        view.captures_keys(),
+                    );
                     let height = view
                         .desired_height(body.width)
-                        .min(body.height - footer as u16);
+                        .min(body.height - buttons.height);
                     let body = ratatui::layout::Rect { height, ..body };
                     view.render(body, frame.buffer_mut());
                     view.hover_targets(&mut frame.hover_targets);
                     cursor = view.cursor_pos(body);
                 }
             }
+            center.hover_targets(&mut frame.hover_targets);
             if let Some(position) = cursor {
                 frame.set_cursor_position(position);
             }

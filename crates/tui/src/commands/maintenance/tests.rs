@@ -38,14 +38,17 @@ fn paint(view: &View, width: u16, height: u16) -> String {
 }
 
 fn click(view: &mut View, kind: MouseEventKind, column: u16, row: u16) {
-    let key = view
-        .pointer_key(MouseEvent {
-            kind,
-            column,
-            row,
-            modifiers: KeyModifiers::NONE,
-        })
-        .unwrap();
+    let mut mouse = MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    if let MouseEventKind::Down(button) = kind {
+        assert_eq!(view.pointer_key(mouse), None);
+        mouse.kind = MouseEventKind::Up(button);
+    }
+    let key = view.pointer_key(mouse).unwrap();
     view.handle_key_event(key.into());
 }
 
@@ -65,7 +68,7 @@ fn a_resize_reflows_the_menu_and_uses_the_new_hit_areas_for_confirmation() {
         .lines()
         .position(|l| l.contains("Install latest"))
         .unwrap();
-    let left = MouseEventKind::Down(MouseButton::Left);
+    let left = MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left);
     click(&mut view, left, 4, 3 + install as u16);
     assert!(paint(&view, 34, 6).contains("› Cancel"));
     view.handle_key_event(KeyCode::Enter.into());
@@ -81,6 +84,54 @@ fn a_resize_reflows_the_menu_and_uses_the_new_hit_areas_for_confirmation() {
         events.try_recv().unwrap(),
         AppEvent::Maintenance(Event::Run(Action::Update))
     ));
+}
+
+#[test]
+fn an_install_press_cannot_cross_rows_leave_the_page_or_outlive_confirmation() {
+    use ratatui::crossterm::event::MouseButton::Left;
+    let (mut view, events) = page(true);
+    view.follow(Next::Install);
+    paint(&view, 36, 8);
+    let row = |index| {
+        view.geometry
+            .borrow()
+            .hits
+            .iter()
+            .find(|(_, i)| *i == index)
+            .unwrap()
+            .0
+    };
+    let yes = row(1);
+    let no = row(0);
+    let mouse = |kind, area: Rect| MouseEvent {
+        kind,
+        column: area.x,
+        row: area.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let down = mouse(MouseEventKind::Down(Left), yes);
+    let up = mouse(MouseEventKind::Up(Left), yes);
+    for destination in [no, Rect::default()] {
+        assert_eq!(view.pointer_key(down), None);
+        assert_eq!(
+            view.pointer_key(mouse(MouseEventKind::Up(Left), destination)),
+            None
+        );
+        assert!(view.confirm.is_some());
+    }
+    assert_eq!(view.pointer_key(down), None);
+    assert_eq!(
+        view.pointer_key(mouse(MouseEventKind::Drag(Left), no)),
+        None
+    );
+    assert_eq!(view.pointer_key(up), None);
+    assert_eq!(view.pointer_key(down), None);
+    view.handle_key_event(KeyCode::Esc.into());
+    assert!(view.confirm.is_none());
+    view.follow(Next::Install);
+    paint(&view, 36, 8);
+    assert_eq!(view.pointer_key(up), None);
+    assert!(events.try_recv().is_err());
 }
 
 #[test]

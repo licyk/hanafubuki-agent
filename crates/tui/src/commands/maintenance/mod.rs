@@ -12,9 +12,7 @@ use std::time::Instant;
 
 use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceReport;
 use hanafubuki_agent_settings_types::SettingsGroup;
-use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
-};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use super::{CommandReply, CommandSpec};
@@ -151,6 +149,7 @@ struct View {
     confirm: Option<Next>,
     choice: usize,
     geometry: RefCell<Geometry>,
+    press: crate::interaction::Press<usize>,
     done: bool,
 }
 
@@ -163,6 +162,7 @@ impl View {
             confirm: None,
             choice: 0,
             geometry: Default::default(),
+            press: Default::default(),
             done: false,
         }
     }
@@ -311,32 +311,69 @@ impl BottomPaneView for View {
         self.done
     }
 
-    fn settings_hint(&self) -> &'static str {
+    fn captures_keys(&self) -> bool {
+        self.confirm.is_some()
+    }
+
+    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<KeyCode>> {
+        use crate::footer_hint::Hint;
+        let mut hints = Vec::new();
+        let mut esc = "back";
         if self.confirm.is_some() {
-            return "↑/↓ choose · enter confirm · esc cancel";
-        }
-        match self.snapshot.status {
-            Status::Idle => "↑/↓ select · enter run · esc back",
-            Status::Running(..) => "esc back",
-            Status::Finished(_, Err(_)) => "pgup/pgdn scroll · y copy · r retry · esc back",
-            Status::Finished(Action::Doctor, _) => "pgup/pgdn scroll · y copy · r rerun · esc back",
-            Status::Finished(..) => match self.snapshot.follow_up() {
-                Some(Next::Install) => "enter install… · pgup/pgdn scroll · y copy · esc back",
-                Some(Next::RestartTui) => {
-                    "enter restart TUI… · pgup/pgdn scroll · y copy · esc later"
+            hints.push(Hint::key("↑/↓", "choose", Some(KeyCode::Down), 4));
+            hints.push(Hint::key("enter", "confirm", Some(KeyCode::Enter), 8));
+            esc = "cancel";
+        } else {
+            match &self.snapshot.status {
+                Status::Idle => {
+                    hints.push(Hint::key("↑/↓", "select", Some(KeyCode::Down), 4));
+                    hints.push(Hint::key("enter", "run", Some(KeyCode::Enter), 8));
                 }
-                Some(Next::RestartDaemon(_)) => {
-                    "enter review restart · pgup/pgdn scroll · y copy · esc later"
+                Status::Running(..) => {}
+                Status::Finished(action, result) => {
+                    let next = self.snapshot.follow_up();
+                    if let Some(next) = next {
+                        let label = match next {
+                            Next::Install => "install…",
+                            Next::RestartTui => {
+                                esc = "later";
+                                "restart TUI…"
+                            }
+                            Next::RestartDaemon(_) => {
+                                esc = "later";
+                                "review restart"
+                            }
+                        };
+                        hints.push(Hint::key("enter", label, Some(KeyCode::Enter), 8));
+                    }
+                    hints.push(Hint::key("pgup/pgdn", "scroll", Some(KeyCode::PageDown), 2));
+                    hints.push(Hint::key("y", "copy", Some(KeyCode::Char('y')), 4));
+                    if next.is_none() {
+                        let label = if result.is_err() {
+                            "retry"
+                        } else if *action == Action::Doctor {
+                            "rerun"
+                        } else {
+                            "recheck"
+                        };
+                        hints.push(Hint::key("r", label, Some(KeyCode::Char('r')), 6));
+                    }
                 }
-                None => "pgup/pgdn scroll · y copy · r recheck · esc back",
-            },
+            }
         }
+        hints.push(Hint::key("esc", esc, Some(KeyCode::Esc), 9));
+        hints
+    }
+
+    fn hover_targets(&self, out: &mut Vec<Rect>) {
+        out.extend(self.geometry.borrow().hits.iter().map(|(rect, _)| *rect));
     }
 
     fn take_command_reply(&mut self, reply: CommandReply) -> Option<CommandReply> {
         let CommandReply::Maintenance(snapshot) = reply else {
             return Some(reply);
         };
+        self.press.cancel();
         self.snapshot = *snapshot;
         self.confirm = None;
         *self.geometry.get_mut() = Geometry::default();
@@ -347,6 +384,7 @@ impl BottomPaneView for View {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.press.cancel();
         if let Some(action) = self.confirm {
             self.confirm_key(action, key.code);
             return;
@@ -361,6 +399,7 @@ impl BottomPaneView for View {
     fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
         let at = Position::new(mouse.column, mouse.row);
         let geo = self.geometry.get_mut();
+        let target = self.press.click(mouse, &geo.hits);
         if !geo.area.contains(at) {
             return None;
         }
@@ -371,18 +410,18 @@ impl BottomPaneView for View {
             MouseEventKind::ScrollDown if scrolling => KeyCode::PageDown,
             MouseEventKind::ScrollUp => KeyCode::Up,
             MouseEventKind::ScrollDown => KeyCode::Down,
-            MouseEventKind::Down(MouseButton::Left) => {
-                let (_, index) = geo.hits.iter().find(|(rect, _)| rect.contains(at))?;
+            MouseEventKind::Up(_) => {
+                let index = target?;
                 if self.confirm.is_some() {
-                    self.choice = *index;
+                    self.choice = index;
                 } else if scrolling {
                     return Some(KeyCode::Enter);
                 } else {
-                    self.selected = *index;
+                    self.selected = index;
                 }
                 KeyCode::Enter
             }
-            _ => KeyCode::Null,
+            _ => return None,
         })
     }
 }
