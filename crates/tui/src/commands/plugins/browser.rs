@@ -16,13 +16,14 @@ use ratatui::widgets::{Paragraph, Widget};
 
 use super::options;
 use super::pages::{self, After, Choice, OptionsOf, Page, PageView, Prompt, Tab};
-use super::tabs::TabHits;
+use super::tabs::{self, TabHits};
 use crate::agent_bridge::{PluginsCall, PluginsDone, PluginsReply, PluginsState};
 use crate::app_event::{AgentCommand, AppEvent, AppEventSender, Op};
 use crate::bottom_pane::{
     BottomPaneView, CancellationEvent, FormEvent, FormItem, FormView, ListSelectionView,
 };
 use crate::commands::CommandReply;
+use crate::footer_hint::Hint;
 use crate::render::renderable::Renderable;
 use hanafubuki_agent_client_types::AgentPackageStatus;
 
@@ -123,7 +124,7 @@ impl PluginsBrowser {
                 return;
             }
         }
-        let Some(view) = page_view(state, &self.page, &self.tabs) else {
+        let Some(view) = page_view(state, &self.page) else {
             let tab = self.tab();
             self.back.clear();
             return self.show(Page::Tab(tab), None);
@@ -390,6 +391,59 @@ impl PluginsBrowser {
 }
 
 impl BottomPaneView for PluginsBrowser {
+    fn settings_hints(&self) -> Vec<Hint<KeyCode>> {
+        let mut hints = Vec::new();
+        let mut exit = "back";
+        if let (Page::Tab(tab), Some(state)) = (&self.page, &self.state) {
+            exit = "close";
+            let selected = self.selected();
+            let has_options = match tab {
+                Tab::Installed => {
+                    if let Some(package) = self.selected_package() {
+                        hints.push(Hint::key("enter", "details", Some(KeyCode::Enter), 7));
+                        hints.push(Hint::key("space", "on/off", Some(KeyCode::Char(' ')), 3));
+                        options::of_package(package).is_some()
+                    } else {
+                        hints.push(Hint::key("enter", "install…", Some(KeyCode::Enter), 7));
+                        false
+                    }
+                }
+                Tab::Marketplaces => {
+                    if selected.is_some_and(|i| i < state.marketplaces.len()) {
+                        hints.push(Hint::key("enter", "plugins", Some(KeyCode::Enter), 7));
+                        hints.push(Hint::key("ctrl+u", "upgrade", None, 2));
+                        hints.push(Hint::key("ctrl+r", "remove", None, 2));
+                    } else {
+                        hints.push(Hint::key("enter", "add…", Some(KeyCode::Enter), 7));
+                    }
+                    false
+                }
+                Tab::BuiltIn => {
+                    if let Some(plugin) = selected.and_then(|i| state.builtins.get(i)) {
+                        hints.push(Hint::key("space/enter", "on/off", Some(KeyCode::Enter), 7));
+                        hints.push(Hint::key("r", "retry", Some(KeyCode::Char('r')), 2));
+                        options::of_builtin(plugin).is_some()
+                    } else {
+                        false
+                    }
+                }
+            };
+            if has_options {
+                hints.push(Hint::key("o", "options", Some(KeyCode::Char('o')), 3));
+            }
+            hints.push(Hint::key("←/→", "tabs", Some(KeyCode::Right), 6));
+        } else if self.list.is_some() {
+            let action = if matches!(self.page, Page::Marketplace(_)) {
+                "details"
+            } else {
+                "select"
+            };
+            hints.push(Hint::key("enter", action, Some(KeyCode::Enter), 7));
+        }
+        hints.push(Hint::key("esc", exit, Some(KeyCode::Esc), 9));
+        hints
+    }
+
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
         if let Some(form) = &self.form {
             form.hover_targets(out);
@@ -475,11 +529,22 @@ impl BottomPaneView for PluginsBrowser {
 
 impl Renderable for PluginsBrowser {
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.tabs.borrow_mut().clear();
         if let Some(form) = &self.form {
             return form.render(area, buf);
         }
         match &self.list {
-            Some(list) => list.render(area, buf),
+            Some(list) => {
+                let mut body = area;
+                if let (Page::Tab(tab), Some(state)) = (&self.page, &self.state) {
+                    if body.height > 1 {
+                        *self.tabs.borrow_mut() = tabs::paint(state, *tab, area, buf);
+                        body.y += 1;
+                        body.height -= 1;
+                    }
+                }
+                list.render(body, buf);
+            }
             None => Paragraph::new(vec![
                 Line::from("Plugins".bold()),
                 Line::from("Reading the plugins…".dim()),
@@ -492,9 +557,10 @@ impl Renderable for PluginsBrowser {
         if let Some(form) = &self.form {
             return form.desired_height(width);
         }
-        self.list
-            .as_ref()
-            .map_or(2, |list| list.desired_height(width))
+        self.list.as_ref().map_or(2, |list| {
+            list.desired_height(width)
+                .saturating_add(u16::from(matches!(self.page, Page::Tab(_))))
+        })
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
@@ -503,7 +569,7 @@ impl Renderable for PluginsBrowser {
 }
 
 /// The list of `page` over `state`; `None` when its subject is gone.
-fn page_view(state: &PluginsState, page: &Page, tabs: &TabHits) -> Option<PageView> {
+fn page_view(state: &PluginsState, page: &Page) -> Option<PageView> {
     let package = |id: &str| state.packages.iter().find(|package| package.id == id);
     let marketplace = |name: &str| {
         state
@@ -512,7 +578,7 @@ fn page_view(state: &PluginsState, page: &Page, tabs: &TabHits) -> Option<PageVi
             .find(|marketplace| marketplace.name == name)
     };
     Some(match page {
-        Page::Tab(tab) => pages::tab_page(state, *tab, tabs),
+        Page::Tab(tab) => pages::tab_page(state, *tab),
         Page::Package(id) => pages::package_page(package(id)?),
         Page::Marketplace(name) => pages::marketplace_page(marketplace(name)?),
         Page::Offered {

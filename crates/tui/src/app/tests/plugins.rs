@@ -152,6 +152,32 @@ fn a_clicked_tab_shows_its_page() {
 }
 
 #[test]
+fn short_plugin_browser_keeps_tabs_and_selection_above_one_action_bar() {
+    let mut h = Harness::start(Vec::new());
+    h.type_and_submit("/plugins");
+    h.pump_until_screen_shows("Installed (0)");
+    h.tui.terminal.backend_mut().resize(15, 12);
+    let screen = h.pump_until_screen_shows("› Install");
+    assert!(screen.contains("Installed"), "{screen}");
+    assert!(
+        screen.contains("esc close") && !screen.contains("esc back"),
+        "{screen}"
+    );
+    assert!(!screen.contains("on/off"), "{screen}");
+    h.click_on("←/→ tabs");
+    let screen = h.pump_until_screen_shows("› 1. Add");
+    assert!(screen.contains("Market"), "{screen}");
+    assert!(screen.contains("add…"), "{screen}");
+    h.click_on("add…");
+    h.tui.terminal.backend_mut().resize(80, 24);
+    h.pump_until_screen_shows("Add a marketplace");
+    h.key(KeyCode::Esc);
+    h.pump_until_screen_shows("Marketplaces (0)");
+    h.click_on("Installed (0)");
+    h.pump_until_screen_shows("enter install…");
+}
+
+#[test]
 fn a_built_in_plugin_is_turned_off_refused_a_retry_and_turned_on() {
     let mut harness = Harness::start(Vec::new());
     harness.type_and_submit("/plugins");

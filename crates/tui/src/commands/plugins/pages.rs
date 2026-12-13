@@ -13,10 +13,8 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
 use super::builtin;
-use super::tabs::{TabHits, Tabs};
 use crate::agent_bridge::{PluginsCall, PluginsState};
 use crate::bottom_pane::{SelectionItem, SelectionViewParams};
-use crate::render::renderable::{ColumnRenderable, Renderable};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tab {
@@ -119,21 +117,18 @@ pub(super) fn call(call: PluginsCall, busy: &str, after: After) -> Choice {
     }
 }
 
-pub(super) fn tab_page(state: &PluginsState, tab: Tab, hits: &TabHits) -> PageView {
-    let (rows, hint, subtitle) = match tab {
+pub(super) fn tab_page(state: &PluginsState, tab: Tab) -> PageView {
+    let (rows, subtitle) = match tab {
         Tab::Installed => (
             installed_rows(state),
-            "enter details · space on/off · o options · ←/→ tabs · esc close",
             "Plugins installed from a marketplace or a directory.",
         ),
         Tab::Marketplaces => (
             marketplace_rows(state),
-            "enter plugins · ctrl+u upgrade · ctrl+r remove · ←/→ tabs · esc close",
             "The marketplaces plugins are installed from.",
         ),
         Tab::BuiltIn => (
             builtin::builtin_rows(state),
-            "space/enter on/off · r retry · o options · ←/→ tabs · esc close",
             "The plugins compiled into the Agent (disabledPlugins).",
         ),
     };
@@ -143,21 +138,7 @@ pub(super) fn tab_page(state: &PluginsState, tab: Tab, hits: &TabHits) -> PageVi
             "Safe mode: no installed plugin is loaded, and only the core runs.".yellow(),
         ));
     }
-    let header = ColumnRenderable::with([
-        Box::new(Line::from("Plugins".bold())) as Box<dyn Renderable>,
-        Box::new(Tabs::new(state, tab, hits)),
-        Box::new(Paragraph::new(notes).wrap(Wrap { trim: false })),
-    ]);
-    let (items, choices) = rows.into_iter().unzip();
-    PageView {
-        params: SelectionViewParams {
-            header: Box::new(header),
-            footer_hint: Some(hint.to_string()),
-            items,
-            ..Default::default()
-        },
-        choices,
-    }
+    page(notes, rows)
 }
 
 pub(super) type Row = (SelectionItem, Option<Choice>);
@@ -344,7 +325,7 @@ pub(super) fn package_page(package: &AgentPackageStatus) -> PageView {
         rows.push(info("User actions", &package.content.actions.join(", ")));
     }
     rows.extend(package.issues.iter().map(|issue| info("Issue", issue)));
-    page(header, "enter select · esc back", rows)
+    page(header, rows)
 }
 
 /// A marketplace's plugins, each opening its details.
@@ -390,7 +371,7 @@ pub(super) fn marketplace_page(marketplace: &AgentMarketplace) -> PageView {
     if rows.is_empty() {
         rows.push(info("No plugins", "This marketplace offers none"));
     }
-    page(header, "enter details · esc back", rows)
+    page(header, rows)
 }
 
 /// A marketplace's plugin that is not installed, and its install.
@@ -434,7 +415,7 @@ pub(super) fn offered_page(
         info("Plugin", &plugin.id),
         info("Version", plugin.version.as_deref().unwrap_or("not given")),
     ];
-    page(header, "enter select · esc back", rows)
+    page(header, rows)
 }
 
 pub(super) fn confirm_uninstall(id: &str) -> PageView {
@@ -466,7 +447,7 @@ pub(super) fn confirm_uninstall(id: &str) -> PageView {
             uninstall(true, "Uninstalling…"),
         ),
     ];
-    page(header, "enter select · esc back", rows)
+    page(header, rows)
 }
 
 pub(super) fn confirm_remove_marketplace(name: &str) -> PageView {
@@ -487,7 +468,7 @@ pub(super) fn confirm_remove_marketplace(name: &str) -> PageView {
             )),
         ),
     ];
-    page(header, "enter select · esc back", rows)
+    page(header, rows)
 }
 
 /// After an install: its hooks, which run only once trusted.
@@ -524,15 +505,14 @@ pub(super) fn trust_hooks_page(id: &str, hooks: &[(String, String)]) -> PageView
             Some(Choice::Open(Page::Package(id.to_string()))),
         ),
     ];
-    page(header, "enter select · esc back", rows)
+    page(header, rows)
 }
 
-fn page(header: Vec<Line<'static>>, hint: &str, rows: Vec<Row>) -> PageView {
+fn page(header: Vec<Line<'static>>, rows: Vec<Row>) -> PageView {
     let (items, choices) = rows.into_iter().unzip();
     PageView {
         params: SelectionViewParams {
             header: Box::new(Paragraph::new(header).wrap(Wrap { trim: false })),
-            footer_hint: Some(hint.to_string()),
             items,
             ..Default::default()
         },
