@@ -48,7 +48,8 @@ impl App {
             }
             return;
         }
-        if self.handle_settings_paste(&text)
+        if self.workspace.tasks.is_some()
+            || self.handle_settings_paste(&text)
             || (self.overlay.is_none()
                 && self.resume_picker.is_none()
                 && !self.workspace.center_dock.focused

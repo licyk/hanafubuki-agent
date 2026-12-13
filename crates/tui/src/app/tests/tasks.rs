@@ -80,6 +80,8 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         );
         harness.key(KeyCode::Char('x'));
         harness.pump_until_screen_shows("Stop terminal #");
+        harness.send(crate::app_event::AppEvent::Paste("y".into()));
+        assert!(harness.app.chat_widget.composer_text().is_empty());
         harness.key(KeyCode::Esc);
         harness.pump_until_screen_shows("Following output");
         harness.key(KeyCode::Esc);
@@ -251,6 +253,8 @@ fn task_help_owns_escape_and_hover_while_the_main_agent_is_working() {
         );
         h.click_on("? help");
         h.pump_until_screen_shows("esc close help");
+        h.send(AppEvent::Paste("ignored by task help".into()));
+        assert!(h.app.chat_widget.composer_text().is_empty());
         h.key(KeyCode::Esc);
         h.pump_until_screen_shows("Background tasks");
         assert!(h.app.workspace.tasks.is_some());
