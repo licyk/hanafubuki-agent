@@ -1,4 +1,4 @@
-mod details;
+pub(super) mod details;
 mod footer;
 mod list;
 mod output;

@@ -192,3 +192,37 @@ fn narrow_details_and_output_reverse_without_waiting_for_another_read() {
     assert!(!tasks.motion.moving());
     assert_eq!(tasks.screen.details, tasks.screen.body);
 }
+
+#[test]
+fn dragging_the_divider_keeps_the_same_fragment_of_a_long_assignment_in_view() {
+    let mut tasks = fixture();
+    let long = (0..300).map(|n| format!("片段{n:03} ")).collect::<String>();
+    tasks
+        .view
+        .as_mut()
+        .unwrap()
+        .details
+        .get_mut(&AgentSessionId::new(2))
+        .unwrap()
+        .task = long;
+    let mut buf = Buffer::empty(Rect::new(0, 0, 164, 14));
+    let mut first_detail = |tasks: &mut Tasks| {
+        tasks.render(buf.area, &mut buf, 123);
+        row_text(&buf, tasks.screen.details)
+    };
+    first_detail(&mut tasks);
+    press(&mut tasks, KeyCode::PageDown);
+    press(&mut tasks, KeyCode::PageDown);
+    let initial = first_detail(&mut tasks);
+    let first = initial.split_whitespace().next().unwrap();
+    assert!(first.starts_with("片段"), "{initial}");
+    for _ in 0..8 {
+        tasks.divider.adjust(Resize::Right);
+        assert!(first_detail(&mut tasks).contains(first));
+    }
+    for _ in 0..8 {
+        tasks.divider.adjust(Resize::Left);
+        first_detail(&mut tasks);
+    }
+    assert_eq!(first_detail(&mut tasks), initial);
+}

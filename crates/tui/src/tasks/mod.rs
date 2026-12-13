@@ -109,6 +109,7 @@ pub(crate) struct Tasks {
     output: Option<output::Output>,
     in_details: bool,
     detail_scroll: usize,
+    detail_layout: Option<render::details::Details>,
     focus: Option<links::Related>,
     help: Option<usize>,
     confirmation: Option<Confirmation>,
@@ -135,6 +136,7 @@ impl Tasks {
             output: None,
             in_details: false,
             detail_scroll: 0,
+            detail_layout: None,
             focus: None,
             help: None,
             confirmation: None,
@@ -180,6 +182,9 @@ impl Tasks {
         }
         self.validate_confirmation(rows);
         self.screen.hits.clear();
+        if let Some(layout) = self.detail_layout.as_mut() {
+            layout.invalidate();
+        }
         self.view = Some(view);
         if self.len() == 0 {
             self.in_details = false;
@@ -228,6 +233,7 @@ impl Tasks {
         self.screen.links.clear();
         self.focus = None;
         self.detail_scroll = 0;
+        self.detail_layout = None;
     }
 
     fn len(&self) -> usize {

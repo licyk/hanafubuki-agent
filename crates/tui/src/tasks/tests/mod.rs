@@ -54,23 +54,25 @@ fn screen(tasks: &mut Tasks) -> String {
 }
 
 fn screen_at(tasks: &mut Tasks, width: u16, height: u16) -> String {
-    use unicode_width::UnicodeWidthStr;
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
     tasks.render(area, &mut buffer, 202_000);
     (0..area.height)
-        .map(|y| {
-            let mut line = String::new();
-            let mut x = 0;
-            while x < width {
-                let symbol = buffer[(x, y)].symbol();
-                line.push_str(symbol);
-                x += symbol.width().max(1) as u16;
-            }
-            line.trim_end().to_string()
-        })
+        .map(|y| row_text(&buffer, Rect::new(0, y, width, 1)))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn row_text(buffer: &Buffer, rect: Rect) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let mut line = String::new();
+    let mut x = rect.x;
+    while x < rect.right() {
+        let symbol = buffer[(x, rect.y)].symbol();
+        line.push_str(symbol);
+        x += symbol.width().max(1) as u16;
+    }
+    line.trim_end().to_string()
 }
 
 #[test]
