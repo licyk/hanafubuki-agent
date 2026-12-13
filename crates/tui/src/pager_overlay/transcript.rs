@@ -33,7 +33,7 @@ pub(crate) struct TranscriptOverlay {
     /// What the last copy said, until the next action.
     notice: Option<String>,
     /// The browsing hints, in place of the overlay's.
-    browsing_footer: Option<Line<'static>>,
+    browsing: bool,
     is_done: bool,
 }
 
@@ -46,7 +46,7 @@ impl TranscriptOverlay {
             cells,
             content_area: Rect::default(),
             notice: None,
-            browsing_footer: None,
+            browsing: false,
             is_done: false,
         }
     }
@@ -107,8 +107,8 @@ impl TranscriptOverlay {
         self.view.has_active_interaction()
     }
 
-    pub(crate) fn set_browsing_footer(&mut self, footer: Line<'static>) {
-        self.browsing_footer = Some(footer);
+    pub(crate) fn set_browsing(&mut self, active: bool) {
+        self.browsing = active;
     }
 
     /// Advances the view's search and an edge-scrolling drag; `true` when
@@ -154,8 +154,8 @@ impl TranscriptOverlay {
                 .footer(area.width, budget)
                 .map(|f| (f.lines, f.cursor_column))
                 .unwrap_or_default()
-        } else if let Some(browsing) = &self.browsing_footer {
-            (vec![browsing.clone()], None)
+        } else if self.browsing {
+            (TranscriptView::browsing_footer(area.width, budget), None)
         } else {
             (self.navigation(area.width, budget), None)
         };

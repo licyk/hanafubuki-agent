@@ -115,9 +115,7 @@ impl App {
         }
         if let Overlay::Transcript(transcript) = overlay {
             let width = tui.terminal.size()?.width;
-            if self.backtrack.is_browsing() {
-                transcript.set_browsing_footer(backtrack::browsing_footer(width));
-            }
+            transcript.set_browsing(self.backtrack.is_browsing());
             ticking = transcript.tick(width);
             if self.chat_widget.has_live_entries() {
                 self.next_frame = Some(Instant::now() + LIVE_TICK);

@@ -148,10 +148,12 @@ impl App {
         let layout = self.workspace.pane_layout(conversation, leader, fraction);
         let width = layout.focused.width;
         // Browsing's hints take the view's footer row when it has none.
-        let browsing = self
-            .backtrack
-            .is_browsing()
-            .then(|| super::backtrack::browsing_footer(width));
+        let browsing = self.backtrack.is_browsing().then(|| {
+            TranscriptView::browsing_footer(
+                width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+                navigation_height(layout.focused),
+            )
+        });
         let dragging = self.workspace.is_dragging();
         let right_drag = self.workspace.side_divider.dragging();
         let can_resize = self.workspace.can_resize() && self.chat_widget.no_modal_or_popup_active();
@@ -161,15 +163,19 @@ impl App {
         let second_focused = self.workspace.second_focused();
         let cells = &self.transcript_cells;
         let view = &mut self.transcript_view;
-        let (scanning, measured_footer) =
-            prepare_pane(view, cells, layout.focused, browsing.is_some());
+        let (scanning, measured_footer) = prepare_pane(
+            view,
+            cells,
+            layout.focused,
+            browsing.as_ref().map_or(0, Vec::len),
+        );
         self.chat_widget.set_navigation_footer(
             view.footer(
                 width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
                 navigation_height(layout.focused),
             )
             .map(|footer| footer.lines)
-            .or_else(|| browsing.clone().map(|line| vec![line])),
+            .or_else(|| browsing.clone()),
         );
         let chat_widget = &mut self.chat_widget;
         let (sidebar, parked, closing_pane, center) = self.workspace.sidebar_frame_parts();
@@ -310,7 +316,7 @@ struct PanePaint<'a> {
     cells: &'a [Arc<dyn HistoryCell>],
     view: &'a mut TranscriptView,
     notice: Option<String>,
-    browsing: Option<Line<'static>>,
+    browsing: Option<Vec<Line<'static>>>,
     watch_only: bool,
     bounded: bool,
 }
@@ -337,7 +343,7 @@ fn prepare_pane(
     view: &mut TranscriptView,
     cells: &[Arc<dyn HistoryCell>],
     area: Rect,
-    browsing: bool,
+    browsing_rows: usize,
 ) -> (bool, usize) {
     let width = area.width;
     view.sync_history_tail(cells);
@@ -348,7 +354,7 @@ fn prepare_pane(
             width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
             navigation_height(area),
         )
-        .map_or(usize::from(browsing), |footer| footer.lines.len());
+        .map_or(browsing_rows, |footer| footer.lines.len());
     (scanning, measured)
 }
 
@@ -395,7 +401,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
             navigation_height(area),
         )
         .map(|footer| footer.lines)
-        .or_else(|| browsing.clone().map(|line| vec![line])),
+        .or_else(|| browsing.clone()),
     );
     let chat_area = Rect::new(area.x, area.bottom() - chat_height, width, chat_height);
     chat_widget.render(chat_area, buf);
@@ -424,7 +430,9 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     );
     let footer_rows = footer
         .as_ref()
-        .map_or(usize::from(browsing.is_some()), |footer| footer.lines.len());
+        .map_or(browsing.as_ref().map_or(0, Vec::len), |footer| {
+            footer.lines.len()
+        });
     let mut cursor = chat_widget.cursor_pos(chat_area);
     if let Some(footer) = footer {
         if let Some(column) = footer.cursor_column {

@@ -23,6 +23,27 @@ pub(crate) struct TranscriptFooter {
 }
 
 impl TranscriptView {
+    pub(crate) fn browsing_footer(width: u16, height: u16) -> Vec<Line<'static>> {
+        use crate::footer_hint::{Footer, Hint};
+        let mut hints = vec![
+            Hint::<()> {
+                line: Line::from("Browsing").fg(crate::style::accent_color()),
+                action: None,
+                priority: 6,
+            },
+            Hint::key("←/→", "prompt", None, 4),
+            Hint::key("↑/↓", "scroll", None, 2),
+        ];
+        if let Some(key) =
+            crate::keymap::current().primary_label(crate::keymap::Action::OpenTranscript)
+        {
+            hints.push(Hint::key(&key, "details", None, 3));
+        }
+        hints.push(Hint::key("enter", "edit", None, 7));
+        hints.push(Hint::key("esc", "back", None, 9));
+        Footer::fit(hints, width, height).lines
+    }
+
     pub(crate) fn footer(&self, width: u16, height: u16) -> Option<TranscriptFooter> {
         self.footer_for(width, height, "full transcript")
     }

@@ -32,9 +32,6 @@ use std::time::Instant;
 
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::style::Stylize;
-use ratatui::text::Line;
-use unicode_width::UnicodeWidthStr;
 
 use super::{is_transcript_key, App};
 use crate::agent_bridge::AgentReply;
@@ -351,25 +348,4 @@ impl App {
         }
         self.chat_widget.add_info_message(note);
     }
-}
-
-/// The browsing hints, the longest that fits in `width`.
-pub(super) fn browsing_footer(width: u16) -> Line<'static> {
-    const LABEL: &str = "Browsing";
-    const HINTS: [&str; 4] = [
-        " · ←/→ prompt · ↑/↓ scroll · ctrl+t details · ↵ edit · esc back",
-        " · ←/→ prompt · ↵ edit · esc back",
-        " · ↵ edit · esc back",
-        "",
-    ];
-    let hints = HINTS
-        .into_iter()
-        .find(|hints| LABEL.width() + hints.width() <= usize::from(width))
-        .unwrap_or_default();
-    Line::from(
-        [LABEL.fg(crate::style::accent_color())]
-            .into_iter()
-            .chain(crate::key_hint::hint_line(hints).spans)
-            .collect::<Vec<_>>(),
-    )
 }
