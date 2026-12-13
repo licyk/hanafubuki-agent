@@ -92,6 +92,10 @@ pub(crate) struct SkillPopup {
 }
 
 impl SkillPopup {
+    pub(in crate::bottom_pane) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.state.hover_targets(out);
+    }
+
     pub(crate) fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

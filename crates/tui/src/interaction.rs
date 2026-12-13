@@ -6,7 +6,7 @@ use ratatui::{
     layout::{Position, Rect},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Press<T>(Option<(MouseButton, Position, T)>);
 
 impl<T> Default for Press<T> {

@@ -39,6 +39,7 @@ pub(super) struct PluginsBrowser {
     list: Option<ListSelectionView>,
     /// Where the tab line drew its tabs, for the pointer.
     tabs: TabHits,
+    tab_press: crate::interaction::Press<Tab>,
     choices: Vec<Option<Choice>>,
     /// The typed source of a `Prompt` page.
     form: Option<FormView>,
@@ -58,6 +59,7 @@ impl PluginsBrowser {
             back: Vec::new(),
             list: None,
             tabs: TabHits::default(),
+            tab_press: Default::default(),
             choices: Vec::new(),
             form: None,
             notice: None,
@@ -248,18 +250,7 @@ impl PluginsBrowser {
     /// A left click on a tab shows it, and says it was taken; a click on
     /// the tab already shown is taken too, doing nothing.
     fn clicked_tab(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-            return false;
-        }
-        let at = ratatui::layout::Position::new(mouse.column, mouse.row);
-        let Some(tab) = self
-            .tabs
-            .borrow()
-            .iter()
-            .find(|(cell, _)| cell.contains(at))
-            .map(|(_, tab)| *tab)
-        else {
+        let Some(tab) = self.tab_press.click(mouse, &self.tabs.borrow()) else {
             return false;
         };
         if self.page != Page::Tab(tab) {
@@ -399,6 +390,17 @@ impl PluginsBrowser {
 }
 
 impl BottomPaneView for PluginsBrowser {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        if let Some(form) = &self.form {
+            form.hover_targets(out);
+        } else {
+            out.extend(self.tabs.borrow().iter().map(|(cell, _)| *cell));
+            if let Some(list) = &self.list {
+                list.hover_targets(out);
+            }
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -416,6 +418,7 @@ impl BottomPaneView for PluginsBrowser {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.tab_press.cancel();
         if let Page::Prompt(prompt) = self.page {
             return self.handle_form_key(prompt, key);
         }

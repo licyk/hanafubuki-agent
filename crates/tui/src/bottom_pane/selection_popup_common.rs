@@ -436,6 +436,9 @@ pub(crate) fn render_rows(
     empty_message: &str,
 ) {
     state.hits.borrow_mut().clear();
+    if area.is_empty() {
+        return;
+    }
     if rows_all.is_empty() {
         if area.height > 0 {
             Line::from(empty_message.dim().italic()).render(area, buf);
@@ -499,10 +502,10 @@ pub(crate) fn render_rows(
             );
             cur_y = cur_y.saturating_add(1);
         }
-        state
-            .hits
-            .borrow_mut()
-            .push((Rect::new(area.x, start_y, area.width, cur_y - start_y), i));
+        state.hits.borrow_mut().push((
+            Rect::new(area.x, start_y, area.width, cur_y - start_y),
+            (!row.is_disabled).then_some(i),
+        ));
     }
 }
 

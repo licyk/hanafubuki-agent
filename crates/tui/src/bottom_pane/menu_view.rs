@@ -116,6 +116,10 @@ impl<M: MenuModel> MenuView<M> {
 }
 
 impl<M: MenuModel> BottomPaneView for MenuView<M> {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.state.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -127,6 +131,7 @@ impl<M: MenuModel> BottomPaneView for MenuView<M> {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.state.press.cancel();
         let control = key.modifiers == KeyModifiers::CONTROL;
         let plain = key.modifiers.is_empty();
         match key.code {
@@ -179,6 +184,7 @@ impl<M: MenuModel> Renderable for MenuView<M> {
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.state.hits.borrow_mut().clear();
         if area.is_empty() {
             return;
         }

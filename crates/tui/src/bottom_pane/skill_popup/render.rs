@@ -97,7 +97,7 @@ impl SkillPopup {
                 },
             ));
             let target = Rect::new(body.x, body.y + (row - start) as u16, body.width, 1);
-            self.state.hits.borrow_mut().push((target, row));
+            self.state.hits.borrow_mut().push((target, Some(row)));
             if selected {
                 buf.set_style(target, crate::style::selection_style().bold());
             }

@@ -214,6 +214,10 @@ impl Renderable for RequestUserInputOverlay {
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.rows_state(&ScrollState::default())
+            .hits
+            .borrow_mut()
+            .clear();
         if area.width == 0 || area.height == 0 {
             return;
         }

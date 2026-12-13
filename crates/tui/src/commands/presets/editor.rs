@@ -196,6 +196,10 @@ impl PresetEditor {
 }
 
 impl BottomPaneView for PresetEditor {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.form.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

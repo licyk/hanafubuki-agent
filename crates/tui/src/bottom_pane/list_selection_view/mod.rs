@@ -377,6 +377,10 @@ impl BottomPaneView for ListSelectionView {
     fn command(&self) -> Option<&str> {
         self.extension.as_deref()
     }
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.state.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -385,6 +389,9 @@ impl BottomPaneView for ListSelectionView {
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {
+        if key_event.kind != ratatui::crossterm::event::KeyEventKind::Release {
+            self.state.press.cancel();
+        }
         match key_event {
             // Some terminals (or configurations) send Control key chords as
             // C0 control characters without reporting the CONTROL modifier.
@@ -528,6 +535,7 @@ impl Renderable for ListSelectionView {
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.state.hits.borrow_mut().clear();
         if area.height == 0 || area.width == 0 {
             return;
         }
@@ -537,8 +545,6 @@ impl Renderable for ListSelectionView {
             return;
         }
         let footer = self.footer(area.width);
-        let note_height = footer.note.len() as u16;
-        let hint_height = footer.hint.len() as u16;
         let footer_rows = footer.height();
         let [content_area, footer_area] =
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_rows)]).areas(area);
@@ -624,41 +630,7 @@ impl Renderable for ListSelectionView {
             );
         }
 
-        if footer_area.height > 0 {
-            let [note_area, hint_area] = Layout::vertical([
-                Constraint::Length(note_height),
-                Constraint::Length(hint_height),
-            ])
-            .areas(footer_area);
-
-            render_footer_lines(&footer.note, note_area, buf, false);
-            render_footer_lines(&footer.hint, hint_area, buf, true);
-        }
-    }
-}
-
-/// The footer's lines in `area`, two columns in from its edge, each on its
-/// own row; `dimmed` for the keys, which the theme shows quieter than the
-/// note.
-fn render_footer_lines(lines: &[Line<'static>], area: Rect, buf: &mut Buffer, dimmed: bool) {
-    let x = area.x + 2;
-    let width = area.width.saturating_sub(2);
-    for (offset, line) in lines.iter().enumerate() {
-        if offset as u16 >= area.height {
-            break;
-        }
-        let row = Rect {
-            x,
-            y: area.y + offset as u16,
-            width,
-            height: 1,
-        };
-        let line = line.clone();
-        if dimmed {
-            line.dim().render(row, buf);
-        } else {
-            line.render(row, buf);
-        }
+        footer.render(footer_area, buf);
     }
 }
 

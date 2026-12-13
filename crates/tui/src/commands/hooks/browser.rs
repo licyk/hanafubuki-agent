@@ -265,6 +265,12 @@ impl HooksBrowser {
 }
 
 impl BottomPaneView for HooksBrowser {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        if let Some(list) = &self.list {
+            list.hover_targets(out);
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

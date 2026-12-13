@@ -537,6 +537,14 @@ impl Renderable for Heading {
 }
 
 impl BottomPaneView for ModelListView {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        match &self.state {
+            State::Listing(listing) => listing.list.hover_targets(out),
+            State::Entry(form) => form.hover_targets(out),
+            _ => {}
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

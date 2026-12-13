@@ -250,6 +250,11 @@ impl MultiSelectPicker {
 }
 
 impl BottomPaneView for MultiSelectPicker {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.state.hover_targets(out);
+        self.buttons.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -263,6 +268,7 @@ impl BottomPaneView for MultiSelectPicker {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.state.press.cancel();
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Up | KeyCode::Char('k') if !control => self.move_cursor(false),
@@ -308,6 +314,8 @@ impl Renderable for MultiSelectPicker {
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.state.hits.borrow_mut().clear();
+        self.buttons.clear();
         if area.is_empty() {
             return;
         }

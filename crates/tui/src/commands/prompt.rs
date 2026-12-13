@@ -137,6 +137,10 @@ impl PromptView {
 }
 
 impl BottomPaneView for PromptView {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.buttons.hover_targets(out);
+    }
+
     fn pointer_key(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyCode> {
         self.buttons.key(mouse)
     }

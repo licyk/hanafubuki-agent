@@ -105,7 +105,7 @@ fn row_of(view: &RequestUserInputOverlay, needle: &str) -> u16 {
 }
 
 fn click(view: &mut RequestUserInputOverlay, row: u16) {
-    let mouse = ratatui::crossterm::event::MouseEvent {
+    let mut mouse = ratatui::crossterm::event::MouseEvent {
         kind: ratatui::crossterm::event::MouseEventKind::Down(
             ratatui::crossterm::event::MouseButton::Left,
         ),
@@ -113,6 +113,9 @@ fn click(view: &mut RequestUserInputOverlay, row: u16) {
         row,
         modifiers: KeyModifiers::NONE,
     };
+    assert_eq!(view.pointer_key(mouse), None);
+    mouse.kind =
+        ratatui::crossterm::event::MouseEventKind::Up(ratatui::crossterm::event::MouseButton::Left);
     if let Some(key) = view.pointer_key(mouse) {
         view.handle_key_event(KeyEvent::new(key, KeyModifiers::NONE));
     }

@@ -81,13 +81,16 @@ impl ListSelectionView {
                 height: 1,
                 ..list
             };
-            if selected {
+            let enabled = !item.is_disabled && item.disabled_reason.is_none();
+            if !enabled {
+                label.dim()
+            } else if selected {
                 label.fg(crate::style::accent_color()).bold()
             } else {
                 label
             }
             .render(row, buf);
-            hits.push((row, index));
+            hits.push((row, enabled.then_some(index)));
         }
     }
 }

@@ -603,3 +603,51 @@ fn standard_popup_hint_line() -> Line<'static> {
         " to go back".into(),
     ])
 }
+
+#[test]
+fn only_an_enabled_row_present_at_both_ends_of_a_click_can_be_chosen() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Drag, Up},
+    };
+    let mut view = make_selection_view(None);
+    let mouse = |kind, area: Rect| MouseEvent {
+        kind,
+        column: area.x,
+        row: area.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    let targets = |view: &ListSelectionView| {
+        render_lines(view);
+        let mut targets = Vec::new();
+        view.hover_targets(&mut targets);
+        targets
+    };
+    let rows = targets(&view);
+    assert_eq!(rows.len(), 2);
+    let down = mouse(Down(Left), rows[1]);
+    let up = mouse(Up(Left), rows[1]);
+    assert_eq!(view.pointer_key(down), None);
+    assert_eq!(view.pointer_key(mouse(Up(Left), rows[0])), None);
+    assert_eq!(view.pointer_key(down), None);
+    assert_eq!(view.pointer_key(mouse(Drag(Left), rows[0])), None);
+    assert_eq!(view.pointer_key(up), None);
+    assert_eq!(view.state.selected_idx, Some(0));
+    assert_eq!(view.pointer_key(down), None);
+    let mut items = std::mem::take(&mut view.items);
+    items.reverse();
+    items[0].disabled_reason = Some("Unavailable".into());
+    view.replace_items(items, Some(1));
+    let enabled = targets(&view);
+    assert_eq!(enabled.len(), 1);
+    let on = mouse(Up(Left), enabled[0]);
+    assert_eq!(view.pointer_key(on), None);
+    assert_eq!(view.pointer_key(mouse(Down(Left), enabled[0])), None);
+    assert_eq!(view.pointer_key(on), Some(KeyCode::Enter));
+    assert_eq!(view.pointer_key(on), None);
+    view.render(Rect::default(), &mut Buffer::empty(Rect::default()));
+    let mut gone = Vec::new();
+    view.hover_targets(&mut gone);
+    assert!(gone.is_empty());
+}

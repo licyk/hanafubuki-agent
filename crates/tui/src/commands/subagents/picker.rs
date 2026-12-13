@@ -79,6 +79,10 @@ fn list(
 }
 
 impl BottomPaneView for SubagentsPicker {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.list.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

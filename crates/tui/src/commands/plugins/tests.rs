@@ -96,12 +96,15 @@ fn drawn_text(buf: &Buffer, area: Rect) -> String {
 }
 
 fn click(browser: &mut PluginsBrowser, column: u16, row: u16) -> Option<KeyCode> {
-    let key = browser.pointer_key(MouseEvent {
+    let mut mouse = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
         row,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
-    });
+    };
+    assert_eq!(browser.pointer_key(mouse), None);
+    mouse.kind = MouseEventKind::Up(MouseButton::Left);
+    let key = browser.pointer_key(mouse);
     // The chat hands what a view takes from the pointer back to it as a key.
     if let Some(key) = key {
         browser.handle_key_event(ratatui::crossterm::event::KeyEvent::new(

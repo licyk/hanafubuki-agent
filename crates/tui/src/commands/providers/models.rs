@@ -242,6 +242,14 @@ impl Renderable for Heading {
 }
 
 impl BottomPaneView for ModelPicker {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        match &self.stage {
+            Stage::List(listing) => listing.list.hover_targets(out),
+            Stage::Entry(form) => form.hover_targets(out),
+            _ => {}
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

@@ -183,7 +183,7 @@ fn render_rows(
         state
             .hits
             .borrow_mut()
-            .push((Rect::new(area.x, cur_y, area.width, 1), idx));
+            .push((Rect::new(area.x, cur_y, area.width, 1), Some(idx)));
         let selected = Some(idx) == state.selected_idx;
         let line = build_line(row, selected, usize::from(area.width), primary_column_width);
         line.render(

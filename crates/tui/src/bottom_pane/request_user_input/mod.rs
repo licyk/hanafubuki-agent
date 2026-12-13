@@ -508,6 +508,17 @@ impl RequestUserInputOverlay {
 }
 
 impl BottomPaneView for RequestUserInputOverlay {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        match self.stage {
+            Stage::Questions => {
+                if let Some(state) = self.answers.get(self.current_idx) {
+                    state.options.hover_targets(out);
+                }
+            }
+            Stage::Review => self.review.hover_targets(out),
+        }
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
@@ -554,6 +565,10 @@ impl BottomPaneView for RequestUserInputOverlay {
                         && matches!(key_event.code, KeyCode::Char('0'..='9' | 'i')))
         {
             return;
+        }
+        self.review.press.cancel();
+        if let Some(answer) = self.answers.get_mut(self.current_idx) {
+            answer.options.press.cancel();
         }
         match self.stage {
             Stage::Questions => self.handle_question_key(key_event),

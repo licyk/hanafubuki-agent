@@ -109,6 +109,7 @@ pub(crate) struct FormView {
     items: Vec<FormItem>,
     /// The item with the focus.
     focus: usize,
+    press: crate::interaction::Press<usize>,
     hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, usize)>>,
     /// What the command says under the form: a test's result, an error.
     status: Vec<Line<'static>>,
@@ -122,6 +123,7 @@ impl FormView {
             items,
             focus: 0,
             hits: Default::default(),
+            press: Default::default(),
             status: Vec::new(),
         }
     }
@@ -131,21 +133,28 @@ impl FormView {
         self
     }
 
+    pub(crate) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        out.extend(self.hits.borrow().iter().map(|(rect, _)| *rect));
+    }
+
     pub(crate) fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        let index = self
-            .hits
-            .borrow()
-            .iter()
-            .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))?
-            .1;
+        use ratatui::crossterm::event::MouseEventKind;
+        let hits = self.hits.get_mut();
+        let target = self.press.click(mouse, hits);
         match mouse.kind {
-            MouseEventKind::ScrollUp => Some(KeyCode::Up),
-            MouseEventKind::ScrollDown => Some(KeyCode::Down),
-            MouseEventKind::Down(MouseButton::Left) => {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                crate::interaction::target_at(hits, (mouse.column, mouse.row).into())?;
+                Some(if mouse.kind == MouseEventKind::ScrollUp {
+                    KeyCode::Up
+                } else {
+                    KeyCode::Down
+                })
+            }
+            MouseEventKind::Up(_) => {
+                let index = target?;
                 self.focus = index;
                 Some(match self.items[index].kind {
                     Kind::Action(_) => KeyCode::Enter,
@@ -161,6 +170,7 @@ impl FormView {
         if key.kind == KeyEventKind::Release {
             return FormEvent::None;
         }
+        self.press.cancel();
         let count = self.items.len().max(1);
         match (key.code, key.modifiers) {
             (KeyCode::Esc, _) => return FormEvent::Cancel,

@@ -24,31 +24,42 @@ pub(crate) struct Popup {
     usage: std::collections::HashMap<String, usize>,
     rows: Vec<SearchResult>,
     search_mode: SearchMode,
+    tab_press: crate::interaction::Press<usize>,
     tabs: std::cell::RefCell<Vec<(usize, Rect)>>,
     state: ScrollState,
 }
 
 impl Popup {
+    pub(in crate::bottom_pane) fn hover_targets(&self, out: &mut Vec<Rect>) {
+        self.state.hover_targets(out);
+        out.extend(self.tabs.borrow().iter().map(|(_, rect)| *rect));
+    }
+
     pub(crate) fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
         use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-        if let Some((index, _)) = self
+        let row = self.state.pointer(mouse, KeyCode::Enter);
+        let tab = self
             .tabs
             .borrow()
             .iter()
             .find(|(_, rect)| rect.contains((mouse.column, mouse.row).into()))
-        {
+            .map(|(i, _)| *i);
+        let release = self.tab_press.update(mouse, tab);
+        if let Some(index) = tab {
             let mode = [
                 SearchMode::Results,
                 SearchMode::FilesystemOnly,
                 SearchMode::Tools,
-            ][*index];
+            ][index];
             return match mouse.kind {
                 MouseEventKind::ScrollUp => Some(KeyCode::Left),
                 MouseEventKind::ScrollDown => Some(KeyCode::Right),
-                MouseEventKind::Down(MouseButton::Left) if mode != self.search_mode => {
+                MouseEventKind::Up(MouseButton::Left)
+                    if release.is_some() && mode != self.search_mode =>
+                {
                     Some(if mode == self.search_mode.next() {
                         KeyCode::Right
                     } else {
@@ -58,8 +69,7 @@ impl Popup {
                 _ => None,
             };
         }
-        self.state
-            .pointer(mouse, ratatui::crossterm::event::KeyCode::Enter)
+        row
     }
     pub(crate) fn new(candidates: Vec<Candidate>, query: &str) -> Self {
         let mut file_search = FileSearch::default();
@@ -72,6 +82,7 @@ impl Popup {
             rows: Vec::new(),
             search_mode: SearchMode::Results,
             tabs: Default::default(),
+            tab_press: Default::default(),
             state: ScrollState::new(),
         };
         popup.refresh_rows();
@@ -143,6 +154,7 @@ impl Popup {
 
     /// Rebuilds cached rows and keeps selection valid after search inputs change.
     fn refresh_rows(&mut self) {
+        self.tab_press.cancel();
         self.rows = filtered_candidates(
             &self.candidates,
             &self.file_search.matches,

@@ -8,6 +8,15 @@ use ratatui::{
 };
 
 impl ChatComposer {
+    pub(in crate::bottom_pane) fn completion_hover(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        match &self.active_popup {
+            ActivePopup::Command(p) => p.hover_targets(out),
+            ActivePopup::Skill(p) => p.hover_targets(out),
+            ActivePopup::Mention(p) => p.hover_targets(out),
+            ActivePopup::None => {}
+        }
+    }
+
     /// Clicks accept the selected row even if submit or queue was rebound.
     /// Only keyboard events can fall through to sending an unmatched draft.
     pub(in crate::bottom_pane) fn completion_mouse(

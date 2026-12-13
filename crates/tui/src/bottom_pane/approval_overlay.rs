@@ -173,6 +173,10 @@ impl BottomPaneView for ApprovalOverlay {
     fn captures_keys(&self) -> bool {
         true
     }
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.list.hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

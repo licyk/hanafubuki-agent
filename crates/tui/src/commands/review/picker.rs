@@ -154,6 +154,10 @@ impl ReviewPicker {
 }
 
 impl BottomPaneView for ReviewPicker {
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.view().hover_targets(out);
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
