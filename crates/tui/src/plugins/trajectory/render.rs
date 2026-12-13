@@ -1,5 +1,5 @@
 use super::*;
-use crate::style::{accent_color, section_tab_style, selection_style, session_title_color};
+use crate::style::{accent_color, selection_style, session_title_color};
 use input::Action;
 use ratatui::{
     buffer::Buffer,
@@ -115,44 +115,36 @@ impl View {
             area.width -= 13;
         }
         let short = area.width < 38;
-        for (tab, long, small) in [
+        let tabs = [
             (Tab::Trajectory, "Timeline", "List"),
             (Tab::Context, "Context", "Ctx"),
             (Tab::Compaction, "Compaction", "Fold"),
-        ] {
-            let title = if short { small } else { long };
-            let label = format!(" {title} ");
-            let rect = take_left(&mut area, label.len() as u16);
-            Span::styled(label, section_tab_style(tab == self.tab)).render(rect, buf);
-            self.layout.targets.push((rect, Action::Tab(tab)));
-            take_left(&mut area, 1);
-        }
+        ]
+        .map(|(tab, long, small)| {
+            let label = if short { small } else { long };
+            (tab, Span::raw(format!(" {label} ")))
+        });
+        self.layout.targets.extend(
+            crate::section_tabs::paint(area, buf, &tabs, self.tab, 1)
+                .into_iter()
+                .map(|(rect, tab)| (rect, Action::Tab(tab))),
+        );
     }
 
-    pub(super) fn detail_tabs(&mut self, mut area: Rect, buf: &mut Buffer) {
-        let active = self.detail.as_ref().map(|v| v.section);
-        let tabs = self.sections();
-        let total: usize = tabs.iter().map(|(_, s)| s.len() + 3).sum();
-        let start = if total > area.width as usize {
-            tabs.iter()
-                .position(|x| Some(x.0) == active)
-                .unwrap_or_default()
-        } else {
-            0
+    pub(super) fn detail_tabs(&mut self, area: Rect, buf: &mut Buffer) {
+        let Some(detail) = &self.detail else {
+            return;
         };
-        for (section, name) in tabs.into_iter().skip(start) {
-            if area.is_empty() {
-                break;
-            }
-            let rect = take_left(&mut area, name.len() as u16 + 2);
-            Span::styled(
-                format!(" {name} "),
-                section_tab_style(Some(section) == active),
-            )
-            .render(rect, buf);
-            self.layout.targets.push((rect, Action::Detail(section)));
-            take_left(&mut area, 1);
-        }
+        let tabs = self
+            .sections()
+            .into_iter()
+            .map(|(section, name)| (section, Span::raw(format!(" {name} "))))
+            .collect::<Vec<_>>();
+        self.layout.targets.extend(
+            crate::section_tabs::paint(area, buf, &tabs, detail.section, 1)
+                .into_iter()
+                .map(|(rect, section)| (rect, Action::Detail(section))),
+        );
     }
 
     fn header(&self) -> Line<'static> {
@@ -333,15 +325,6 @@ pub(super) fn take_line(area: &mut Rect) -> Rect {
     area.y += line.height;
     area.height -= line.height;
     line
-}
-fn take_left(area: &mut Rect, width: u16) -> Rect {
-    let rect = Rect {
-        width: area.width.min(width),
-        ..*area
-    };
-    area.x += rect.width;
-    area.width -= rect.width;
-    rect
 }
 
 fn status(row: &TrajectoryRow) -> Span<'static> {

@@ -49,6 +49,7 @@ mod plugins;
 mod render;
 mod report_view;
 mod resume_picker;
+mod section_tabs;
 mod settings_center;
 mod shimmer;
 mod shortcut_help;

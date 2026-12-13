@@ -124,3 +124,49 @@ fn the_report_uses_its_measured_height_and_rejects_a_click_across_reflow() {
         assert!(view.geometry.borrow().hits.is_empty());
     }
 }
+#[test]
+fn narrow_tabs_keep_the_selected_report_without_a_half_drawn_neighbor() {
+    let mut view = ReportView::new(
+        "status",
+        ["Overview", "Configuration", "Session"]
+            .map(|title| ReportPage::lines(title, vec![title.into()]))
+            .into(),
+        AppEventSender::new(std::sync::mpsc::channel().0),
+    );
+    let render = |view: &ReportView, width| {
+        let area = Rect::new(5, 2, width, 9);
+        let mut buffer = Buffer::empty(area);
+        view.render(area, &mut buffer);
+        let labels = view
+            .geometry
+            .borrow()
+            .hits
+            .iter()
+            .filter(|(rect, _)| rect.y == area.y + 1)
+            .filter_map(|(rect, action)| {
+                let Control::Tab(index) = action else {
+                    return None;
+                };
+                let label = (rect.x..rect.right())
+                    .map(|x| buffer[(x, rect.y)].symbol())
+                    .collect::<String>();
+                Some((*index, label.trim().to_string()))
+            })
+            .collect::<Vec<_>>();
+        labels
+    };
+    assert_eq!(
+        render(&view, 32),
+        [
+            (0, "Overview".into()),
+            (1, "Configuration".into()),
+            (2, "Session".into())
+        ]
+    );
+    assert_eq!(render(&view, 15), [(0, "Overview".into())]);
+    view.handle_key_event(KeyEvent::from(KeyCode::Tab));
+    assert_eq!(render(&view, 15), [(1, "Configuration".into())]);
+    view.handle_key_event(KeyEvent::from(KeyCode::Tab));
+    assert_eq!(render(&view, 15), [(2, "Session".into())]);
+    assert_eq!(render(&view, 34).len(), 3);
+}

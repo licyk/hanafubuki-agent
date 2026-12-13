@@ -226,3 +226,26 @@ fn dragging_the_divider_keeps_the_same_fragment_of_a_long_assignment_in_view() {
     }
     assert_eq!(first_detail(&mut tasks), initial);
 }
+#[test]
+fn a_tiny_task_header_keeps_the_active_section_and_its_target() {
+    let mut tasks = fixture();
+    screen_at(&mut tasks, 15, 12);
+    press(&mut tasks, KeyCode::Right);
+    let text = screen_at(&mut tasks, 15, 12);
+    assert_eq!(text.lines().nth(1), Some("Terminals 1"), "{text}");
+    let tabs = tasks
+        .screen
+        .hits
+        .iter()
+        .filter(|(rect, _)| rect.y == 1)
+        .collect::<Vec<_>>();
+    assert!(matches!(
+        tabs.as_slice(),
+        [(_, Target::Key(KeyCode::Right))]
+    ));
+    let text = screen_at(&mut tasks, 32, 12);
+    assert!(
+        text.contains("Agents (2)") && text.contains("Terminals (1)"),
+        "{text}"
+    );
+}

@@ -393,33 +393,17 @@ impl Renderable for ReportView {
         geom.body = body;
         Line::from(format!("/{}", self.title).bold()).render(header, buf);
         if tabs_visible {
-            let labels: Vec<_> = self
+            let labels = self
                 .pages
                 .iter()
-                .map(|p| format!(" {} ", p.title))
-                .collect();
-            let mut start = 0;
-            while start < self.tab
-                && labels[start..=self.tab]
-                    .iter()
-                    .map(|l| unicode_width::UnicodeWidthStr::width(l.as_str()))
-                    .sum::<usize>()
-                    > usize::from(tabs.width)
-            {
-                start += 1;
-            }
-            let mut x = tabs.x;
-            for (i, label) in labels.into_iter().enumerate().skip(start) {
-                let span = Span::styled(label, crate::style::section_tab_style(i == self.tab));
-                let width = (span.width() as u16).min(tabs.right() - x);
-                if width == 0 {
-                    break;
-                }
-                let rect = Rect::new(x, tabs.y, width, tabs.height);
-                span.render(rect, buf);
-                geom.hits.push((rect, Control::Tab(i)));
-                x += width;
-            }
+                .enumerate()
+                .map(|(i, page)| (i, Span::raw(format!(" {} ", page.title))))
+                .collect::<Vec<_>>();
+            geom.hits.extend(
+                crate::section_tabs::paint(tabs, buf, &labels, self.tab, 0)
+                    .into_iter()
+                    .map(|(rect, i)| (rect, Control::Tab(i))),
+            );
         }
         self.horizontal
             .set(self.horizontal.get().min(geom.overflow));

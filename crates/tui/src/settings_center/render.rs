@@ -394,46 +394,18 @@ fn render_tabs(
 ) -> Vec<(Rect, usize)> {
     let labels = tabs(catalog)
         .into_iter()
-        .map(|group| match issues_in(catalog, group) {
-            0 => (format!(" {} ", group_label(group)), false),
-            count => (format!(" {} ({count}) ", group_label(group)), true),
+        .enumerate()
+        .map(|(index, group)| {
+            let label = match issues_in(catalog, group) {
+                0 => Span::raw(format!(" {} ", group_label(group))),
+                count => format!(" {} ({count}) ", group_label(group))
+                    .yellow()
+                    .not_dim(),
+            };
+            (index, label)
         })
         .collect::<Vec<_>>();
-    let selected = selected.min(labels.len().saturating_sub(1));
-    let width = |range: &[(String, bool)]| {
-        range
-            .iter()
-            .map(|(label, _)| label.width() + 1)
-            .sum::<usize>()
-    };
-    let first = (0..=selected)
-        .find(|first| width(&labels[*first..=selected]) <= usize::from(area.width))
-        .unwrap_or(selected);
-    let mut x = area.x;
-    let mut hits = Vec::new();
-    for (index, (label, issues)) in labels.into_iter().enumerate().skip(first) {
-        let label = if index == selected && label.width() > usize::from(area.width) {
-            truncate_to_width(label.trim(), usize::from(area.width))
-        } else {
-            label
-        };
-        let width = label.width() as u16;
-        if width > area.right().saturating_sub(x) {
-            break;
-        }
-        let span = if index == selected {
-            Span::styled(label, crate::style::section_tab_style(true))
-        } else if issues {
-            label.yellow()
-        } else {
-            label.dim()
-        };
-        let cell = Rect { x, width, ..area };
-        Line::from(span).render(cell, buf);
-        hits.push((cell, index));
-        x = cell.right().saturating_add(1);
-    }
-    hits
+    crate::section_tabs::paint(area, buf, &labels, selected, 1)
 }
 
 /// The values, collections and records of `group` that have an issue.

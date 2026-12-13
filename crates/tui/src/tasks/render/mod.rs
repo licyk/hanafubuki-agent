@@ -191,11 +191,11 @@ impl Tasks {
         if counts.len() + heading.len() + 2 <= usize::from(title.width) {
             Line::from(counts.dim()).right_aligned().render(title, buf);
         }
-        let mut x = tabs.x;
-        for (section, label, key) in [
-            (Section::Agents, "Agents", KeyCode::Left),
-            (Section::Terminals, "Terminals", KeyCode::Right),
-        ] {
+        let labels = [
+            (Section::Agents, "Agents"),
+            (Section::Terminals, "Terminals"),
+        ]
+        .map(|(section, label)| {
             let label = if let Some(view) = &self.view {
                 let count = match section {
                     Section::Agents => view.tasks.agents.len(),
@@ -209,14 +209,16 @@ impl Tasks {
             } else {
                 label.to_owned()
             };
-            let width = (label.len() as u16).min(tabs.right().saturating_sub(x));
-            let rect = Rect::new(x, tabs.y, width, tabs.height);
-            let span = Span::styled(label, style::section_tab_style(self.section == section));
-            Line::from(span).render(rect, buf);
-            if !rect.is_empty() {
-                self.screen.hits.push((rect, Target::Key(key)));
-            }
-            x = x.saturating_add(width + 2);
+            (section, Span::raw(label))
+        });
+        let mut x = tabs.x;
+        for (rect, section) in crate::section_tabs::paint(tabs, buf, &labels, self.section, 2) {
+            let key = match section {
+                Section::Agents => KeyCode::Left,
+                Section::Terminals => KeyCode::Right,
+            };
+            self.screen.hits.push((rect, Target::Key(key)));
+            x = rect.right().saturating_add(2);
         }
         if let Some(view) = &self.view {
             let wake = match view.tasks.wake {

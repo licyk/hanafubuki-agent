@@ -567,6 +567,14 @@ fn trajectory_wrapped_buttons_own_their_rows_in_search_and_help() {
         h.app.draw(&mut h.tui).unwrap();
         assert!(h.screen().contains("back"), "{}", h.screen());
         h.click_on("back");
+        h.tui.terminal.backend_mut().resize(15, 12);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(h.screen().contains("List Ctx Fold"), "{}", h.screen());
+        h.click_on("Fold");
+        h.tui.terminal.backend_mut().resize(10, 12);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(h.screen().contains("Fold"), "{}", h.screen());
+        h.key(KeyCode::Tab);
         h.tui.terminal.backend_mut().resize(WIDTH, HEIGHT);
         h.app.draw(&mut h.tui).unwrap();
         assert!(h.screen().contains("close"));

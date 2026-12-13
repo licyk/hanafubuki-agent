@@ -8,7 +8,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize as _;
-use ratatui::text::{Line, Span};
+use ratatui::text::Span;
 use ratatui::widgets::Widget as _;
 use unicode_width::UnicodeWidthStr;
 
@@ -45,41 +45,26 @@ const INTRODUCTION: &str = "Filter: ";
 
 /// Draws the filter tabs and returns their pointer targets.
 pub(crate) fn render(selected: SessionFilter, area: Rect, buf: &mut Buffer) -> Vec<TabHit> {
-    let mut hits = Vec::new();
-    if area.is_empty() {
-        return hits;
-    }
     let full_width = labels_width();
-    let mut x = area.x;
+    let mut tabs = area;
     if usize::from(area.width) >= INTRODUCTION.width() + full_width {
         Span::from(INTRODUCTION).dim().render(area, buf);
-        x += INTRODUCTION.width() as u16;
+        tabs.x += INTRODUCTION.width() as u16;
+        tabs.width -= INTRODUCTION.width() as u16;
     }
-    for filter in SessionFilter::ALL {
-        let text = if usize::from(area.width) >= full_width {
-            format!(" {} ", filter.label())
-        } else if usize::from(area.width) >= " Dir   All ".width() {
-            match filter {
-                SessionFilter::Cwd => " Dir ".into(),
-                SessionFilter::All => " All ".into(),
-            }
-        } else if filter == selected {
-            match filter {
-                SessionFilter::Cwd => "Dir".into(),
-                SessionFilter::All => "All".into(),
-            }
+    let labels = SessionFilter::ALL.map(|filter| {
+        let name = if usize::from(tabs.width) >= full_width {
+            filter.label()
         } else {
-            continue;
+            match filter {
+                SessionFilter::Cwd => "Dir",
+                SessionFilter::All => "All",
+            }
         };
-        let width = text.width() as u16;
-        if width > area.right().saturating_sub(x) {
-            break;
-        }
-        let span = Span::styled(text, crate::style::section_tab_style(filter == selected));
-        let cell = Rect { x, width, ..area };
-        Line::from(span).render(cell, buf);
-        hits.push(TabHit { area: cell, filter });
-        x = cell.right().saturating_add(1);
-    }
-    hits
+        (filter, Span::raw(format!(" {name} ")))
+    });
+    crate::section_tabs::paint(tabs, buf, &labels, selected, 1)
+        .into_iter()
+        .map(|(area, filter)| TabHit { area, filter })
+        .collect()
 }

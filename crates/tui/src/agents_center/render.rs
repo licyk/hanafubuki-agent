@@ -214,39 +214,13 @@ impl AgentsCenter {
                 Some(count) => format!(" {} {count} ", filter.label()),
                 None => format!(" {} ", filter.label()),
             };
-            (
-                filter,
-                Span::styled(
-                    label,
-                    crate::style::section_tab_style(filter == self.filter),
-                ),
-            )
+            (filter, Span::raw(label))
         });
-        let mut start = 0;
-        let mut used = 0;
-        for (filter, label) in &labels {
-            used += label.width() + 2;
-            while used > usize::from(area.width) + 2 && labels[start].0 != self.filter {
-                used -= labels[start].1.width() + 2;
-                start += 1;
-            }
-            if *filter == self.filter {
-                break;
-            }
-        }
-        let mut x = area.x;
-        for (filter, label) in labels.into_iter().skip(start) {
-            let width = label.width() as u16;
-            if x > area.x && x.saturating_add(width) > area.right() {
-                break;
-            }
-            let cell = Rect::new(x, area.y, width, 1).intersection(area);
-            if !cell.is_empty() {
-                self.layout.controls.push((cell, Target::Filter(filter)));
-                label.render(cell, buf);
-            }
-            x = x.saturating_add(width + 2);
-        }
+        self.layout.controls.extend(
+            crate::section_tabs::paint(area, buf, &labels, self.filter, 2)
+                .into_iter()
+                .map(|(rect, filter)| (rect, Target::Filter(filter))),
+        );
     }
 
     fn edit_line(&self) -> Line<'static> {
