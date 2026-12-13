@@ -7,7 +7,7 @@ use crate::transcript_view::tests::fixtures::{cell, key, render, tool_call};
 use ratatui::crossterm::event::KeyCode;
 
 fn footer_text(view: &TranscriptView, width: u16) -> Option<Vec<String>> {
-    view.footer(width)
+    view.footer(width, 1)
         .map(|footer| footer.lines.iter().map(ToString::to_string).collect())
 }
 
@@ -37,11 +37,11 @@ fn the_query_is_shown_with_its_caret_and_the_search_status() {
     render(&mut view, &cells, 40, 2);
     view.begin_search();
     view.paste_search("abcdefghijklmno");
-    let footer = view.footer(14).expect("search footer");
+    let footer = view.footer(14, 2).expect("search footer");
     assert_eq!(footer.lines[0].to_string(), "Find: ijklmno ");
     assert_eq!(footer.cursor_column, Some(13));
     view.handle_key(key(KeyCode::Home), &cells);
-    let footer = view.footer(80).expect("search footer");
+    let footer = view.footer(80, 2).expect("search footer");
     assert_eq!(footer.cursor_column, Some(6));
     assert_eq!(
         footer.lines[1].to_string(),

@@ -159,7 +159,7 @@ impl TranscriptOverlay {
             bottom.width,
             bottom.height.saturating_sub(1),
         );
-        if let Some(footer) = self.view.footer(area.width) {
+        if let Some(footer) = self.view.footer(area.width, bottom.height) {
             Paragraph::new(footer.lines).render(bottom, buf);
             return footer
                 .cursor_column

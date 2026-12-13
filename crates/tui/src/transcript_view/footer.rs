@@ -23,16 +23,30 @@ pub(crate) struct TranscriptFooter {
 }
 
 impl TranscriptView {
-    pub(crate) fn footer(&self, width: u16) -> Option<TranscriptFooter> {
+    pub(crate) fn footer(&self, width: u16, height: u16) -> Option<TranscriptFooter> {
+        self.footer_for(width, height, "full transcript")
+    }
+
+    pub(crate) fn footer_for(
+        &self,
+        width: u16,
+        height: u16,
+        scope: &str,
+    ) -> Option<TranscriptFooter> {
+        if width == 0 || height == 0 {
+            return None;
+        }
         let has_selected_text = self.has_selection_range();
         if let Some((query, cursor)) = self.search_footer(width) {
-            let hint = if has_selected_text {
-                selection_hint(width)
+            let mut lines = vec![query];
+            let available = height - 1;
+            if has_selected_text {
+                lines.extend(selection_hint(width, available));
             } else {
-                self.search_status_line(width)
-            };
+                lines.extend(self.search_status_lines(width, available, scope));
+            }
             return Some(TranscriptFooter {
-                lines: vec![query, hint],
+                lines,
                 cursor_column: Some(cursor),
             });
         }
@@ -52,27 +66,30 @@ impl TranscriptView {
                     "v mark · enter/q close",
                 ]
             };
-            return Some(single_line(first_fitting_line(
-                hints.iter().map(|hint| navigation_line(hint)),
-                width,
-            )));
+            return Some(navigation(hints.iter().copied(), width, height));
         }
         if has_selected_text {
-            return Some(single_line(selection_hint(width)));
+            return Some(TranscriptFooter {
+                lines: selection_hint(width, height),
+                cursor_column: None,
+            });
         }
         if self.search.is_reading() {
-            return Some(single_line(self.search_status_line(width)));
+            return Some(TranscriptFooter {
+                lines: self.search_status_lines(width, height, scope),
+                cursor_column: None,
+            });
         }
         if self.is_activity_focused() {
-            return Some(single_line(first_fitting_line(
+            return Some(navigation(
                 [
                     "↑/↓ previous/next · enter details · esc back",
                     "enter details · esc back",
                     "esc back",
-                ]
-                .map(navigation_line),
+                ],
                 width,
-            )));
+                height,
+            ));
         }
         let loading = matches!(
             self.history,
@@ -102,10 +119,11 @@ impl TranscriptView {
             (false, true) => status.to_owned(),
             (true, _) => navigation.to_owned(),
         };
-        Some(single_line(first_fitting_line(
-            [joined.as_str(), navigation, status].map(navigation_line),
+        Some(self::navigation(
+            [joined.as_str(), navigation, status],
             width,
-        )))
+            height,
+        ))
     }
 
     /// The query as the editor shows it in one row, and the caret's column.
@@ -136,7 +154,7 @@ impl TranscriptView {
         Some((Line::from(spans), cursor_column))
     }
 
-    fn search_status_line(&self, width: u16) -> Line<'static> {
+    fn search_status_lines(&self, width: u16, height: u16, scope: &str) -> Vec<Line<'static>> {
         let search = &self.search;
         let reading = search.is_reading();
         let next_hint = "enter accept · ctrl+p older · ctrl+n newer";
@@ -173,55 +191,72 @@ impl TranscriptView {
             ]
         } else {
             vec![
-                format!("{status} · full transcript · esc cancel{limit}"),
+                format!("{status} · {scope} · esc cancel{limit}"),
                 format!("{status} · esc cancel{limit}"),
                 format!("{compact} · esc cancel"),
                 format!("{compact} · esc"),
                 "esc cancel".to_owned(),
             ]
         };
-        first_fitting_line(hints.iter().map(|hint| navigation_line(hint)), width)
+        navigation(hints.iter().map(String::as_str), width, height).lines
     }
 }
 
-fn single_line(line: Line<'static>) -> TranscriptFooter {
-    TranscriptFooter {
-        lines: vec![line],
-        cursor_column: None,
-    }
-}
-
-fn selection_hint(width: u16) -> Line<'static> {
-    first_fitting_line(
+fn selection_hint(width: u16, height: u16) -> Vec<Line<'static>> {
+    navigation(
         [
             "ctrl+c copy · enter copy & follow · esc clear",
             "enter copy & follow · esc clear",
             "enter copy+↓ · esc",
             "esc clear",
-        ]
-        .map(navigation_line),
+        ],
         width,
+        height,
     )
+    .lines
 }
 
-/// The first line that fits, else the last one.
-fn first_fitting_line(lines: impl IntoIterator<Item = Line<'static>>, width: u16) -> Line<'static> {
-    let mut last = Line::default();
-    for line in lines {
-        if line.width() <= usize::from(width) {
-            return line;
+/// Keep whole controls on separate rows before falling back to shorter labels.
+fn navigation<'a>(
+    variants: impl IntoIterator<Item = &'a str>,
+    width: u16,
+    height: u16,
+) -> TranscriptFooter {
+    use crate::footer_hint::{Footer, Hint};
+    let mut lines = Vec::new();
+    let mut variants = variants.into_iter().filter(|v| !v.is_empty()).peekable();
+    while let Some(variant) = variants.next() {
+        let last = variants.peek().is_none();
+        // Compact variants put their return control last.
+        let groups = variant
+            .split(" · ")
+            .enumerate()
+            .map(|(i, g)| Hint::<()> {
+                line: crate::key_hint::hint_line(g),
+                action: None,
+                priority: i as u8,
+            })
+            .collect::<Vec<_>>();
+        if !last
+            && groups.iter().any(|h| {
+                h.line
+                    .spans
+                    .first()
+                    .is_some_and(|s| s.width() > usize::from(width))
+            })
+        {
+            continue;
         }
-        last = line;
+        let expanded = Footer::fit(groups, width, if last { height } else { u16::MAX });
+        if expanded.height() <= height {
+            lines = expanded.lines;
+            break;
+        }
     }
-    last
-}
-
-/// A hint with its keys plain and its prose dim. Only for hints the
-/// interface writes, never for transcript or query text.
-/// A footer's hint line, with its keys emphasised as every other surface
-/// shows them.
-fn navigation_line(navigation: &str) -> Line<'static> {
-    crate::key_hint::hint_line(navigation)
+    TranscriptFooter {
+        lines,
+        cursor_column: None,
+    }
 }
 
 #[cfg(test)]

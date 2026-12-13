@@ -156,11 +156,15 @@ impl App {
         let second_focused = self.workspace.second_focused();
         let cells = &self.transcript_cells;
         let view = &mut self.transcript_view;
-        let (scanning, measured_footer) = prepare_pane(view, cells, width, browsing.is_some());
+        let (scanning, measured_footer) =
+            prepare_pane(view, cells, layout.focused, browsing.is_some());
         self.chat_widget.set_navigation_footer(
-            view.footer(width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16))
-                .map(|footer| footer.lines)
-                .or_else(|| browsing.clone().map(|line| vec![line])),
+            view.footer(
+                width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+                navigation_height(layout.focused),
+            )
+            .map(|footer| footer.lines)
+            .or_else(|| browsing.clone().map(|line| vec![line])),
         );
         let chat_widget = &mut self.chat_widget;
         let (sidebar, parked, closing_pane, center) = self.workspace.sidebar_frame_parts();
@@ -190,6 +194,7 @@ impl App {
                 },
             );
             footer_rows = painted.footer_rows;
+            sidebar.reader_controls = painted.reader_controls;
             chat_widget.popup_hover(&mut frame.hover_targets);
             if let Some((area, parked)) = passive {
                 let transcript =
@@ -293,6 +298,14 @@ struct Painted {
     center_toggle: Option<Rect>,
     cursor: Option<(u16, u16)>,
     footer_rows: usize,
+    reader_controls: Vec<(Rect, crate::sidebar_files::ReaderAction)>,
+}
+
+fn navigation_height(area: Rect) -> u16 {
+    // A prompt, status and one line of transcript share the pane with navigation.
+    crate::ui_consts::pane_composer_height_limit(area.height)
+        .saturating_sub(3)
+        .max(1)
 }
 
 /// Syncs a pane's view with its cells at `width`: whether its search still
@@ -300,14 +313,18 @@ struct Painted {
 fn prepare_pane(
     view: &mut TranscriptView,
     cells: &[Arc<dyn HistoryCell>],
-    width: u16,
+    area: Rect,
     browsing: bool,
 ) -> (bool, usize) {
+    let width = area.width;
     view.sync_history_tail(cells);
     view.prepare_width(width);
     let scanning = view.advance_search(cells);
     let measured = view
-        .footer(width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16))
+        .footer(
+            width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+            navigation_height(area),
+        )
         .map_or(usize::from(browsing), |footer| footer.lines.len());
     (scanning, measured)
 }
@@ -330,6 +347,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
             center_toggle: None,
             cursor: None,
             footer_rows: 0,
+            reader_controls: vec![],
         };
     }
     if watch_only {
@@ -349,9 +367,12 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     };
     view.render(transcript, buf, cells);
     chat_widget.set_navigation_footer(
-        view.footer(width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16))
-            .map(|footer| footer.lines)
-            .or_else(|| browsing.clone().map(|line| vec![line])),
+        view.footer(
+            width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+            navigation_height(area),
+        )
+        .map(|footer| footer.lines)
+        .or_else(|| browsing.clone().map(|line| vec![line])),
     );
     let chat_area = Rect::new(area.x, area.bottom() - chat_height, width, chat_height);
     chat_widget.render(chat_area, buf);
@@ -374,7 +395,10 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     if let (Some(gap), Some(notice)) = (gap, notice) {
         Line::from(notice).dim().render(gap, buf);
     }
-    let footer = view.footer(width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16));
+    let footer = view.footer(
+        width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+        navigation_height(area),
+    );
     let footer_rows = footer
         .as_ref()
         .map_or(usize::from(browsing.is_some()), |footer| footer.lines.len());
@@ -393,6 +417,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
             .map(|r| Rect::new(r.x, r.y, 1, 1)),
         cursor,
         footer_rows,
+        reader_controls: vec![],
     }
 }
 
@@ -402,53 +427,60 @@ fn paint_agent_reader(
     view: &mut TranscriptView,
     cells: &[Arc<dyn HistoryCell>],
 ) -> Painted {
-    use crate::footer_hint::{shortcut, HintLine};
-    use crate::keymap::{self, Action};
+    use crate::sidebar_files::{reader_footer, ReaderPage};
     use ratatui::widgets::Paragraph;
-
-    let heading = Rect { height: 1, ..area };
-    let mut heading_line = crate::key_hint::hint_line("esc back to agents");
-    heading_line.spans.push(ratatui::text::Span::styled(
-        " · Watch only",
-        ratatui::style::Style::default().add_modifier(ratatui::style::Modifier::DIM),
-    ));
-    heading_line.render(heading, buf);
-    let mut body = Rect {
-        y: heading.bottom(),
-        height: area.height - 1,
+    let heading = Rect {
+        height: u16::from(area.height > 1),
         ..area
     };
-    let footer = view.footer(body.width);
-    let cursor_column = footer.as_ref().and_then(|footer| footer.cursor_column);
-    let lines = footer.map_or_else(
-        || {
-            let keys = keymap::current();
-            let hints = [
-                Some(shortcut("↑/↓", "read")),
-                keys.primary_label(Action::FindTranscript)
-                    .map(|key| shortcut(&key, "find")),
-                keys.primary_label(Action::SelectTranscript)
-                    .map(|key| shortcut(&key, "select")),
-            ];
-            vec![HintLine::new(hints.into_iter().flatten(), body.width).line]
-        },
-        |footer| footer.lines,
-    );
-    let height = (lines.len() as u16).min(body.height.saturating_sub(1));
-    let footer_area = Rect {
-        y: body.bottom() - height,
-        height,
-        ..body
+    Line::from("Watch only")
+        .style(crate::style::workspace().secondary)
+        .render(heading, buf);
+    let mut body = Rect {
+        y: heading.bottom(),
+        height: area.height - heading.height,
+        ..area
     };
-    body.height -= height;
-    body.height -= u16::from(body.height > 1);
+    let footer = view
+        .has_active_interaction()
+        .then(|| view.footer(body.width, body.height.saturating_sub(1).max(1)))
+        .flatten();
+    let mut cursor = None;
+    let mut reader_controls = Vec::new();
+    if let Some(footer) = footer {
+        let height = footer.lines.len() as u16;
+        body.height -= height;
+        cursor = footer
+            .cursor_column
+            .map(|column| (body.x + column, body.bottom()));
+        Paragraph::new(footer.lines).render(
+            Rect {
+                height,
+                y: body.bottom(),
+                ..body
+            },
+            buf,
+        );
+    } else {
+        let hints = reader_footer(body, true, ReaderPage::Watch);
+        let height = hints.height();
+        body.height -= height;
+        reader_controls = hints.paint(
+            Rect {
+                height,
+                y: body.bottom(),
+                ..body
+            },
+            buf,
+        );
+    }
+    let height = area.bottom() - body.bottom();
+    body.height -= u16::from(body.height > 1 && height > 0);
     view.render(body, buf, cells);
-    Paragraph::new(lines).render(footer_area, buf);
     Painted {
         center_toggle: None,
-        cursor: cursor_column
-            .filter(|_| height > 0)
-            .map(|col| (area.x + col, footer_area.y)),
+        reader_controls,
+        cursor,
         footer_rows: usize::from(height),
     }
 }

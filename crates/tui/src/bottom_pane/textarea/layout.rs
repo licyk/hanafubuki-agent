@@ -34,11 +34,17 @@ impl TextArea {
 
     /// Compute the on-screen cursor position taking scrolling into account.
     pub fn cursor_pos_with_state(&self, area: Rect, state: TextAreaState) -> Option<(u16, u16)> {
+        if area.is_empty() {
+            return None;
+        }
         let lines = self.wrapped_lines(area.width);
         let effective_scroll = self.effective_scroll(area.height, &lines, state.scroll);
         let i = Self::wrapped_line_index_by_start(&lines, self.cursor_pos)?;
         let ls = &lines[i];
-        let col = self.text[ls.start..self.cursor_pos].width() as u16;
+        // A wide grapheme can occupy the last cell or exceed the entire input width.
+        let col = self.text[ls.start..self.cursor_pos]
+            .width()
+            .min(usize::from(area.width - 1)) as u16;
         let screen_row = i.checked_sub(effective_scroll)?;
         (screen_row < usize::from(area.height))
             .then(|| (area.x.saturating_add(col), area.y + screen_row as u16))

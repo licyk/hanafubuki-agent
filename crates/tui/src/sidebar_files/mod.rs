@@ -2,6 +2,8 @@
 
 //! Read-only sidebar files for one conversation, with independent document tabs.
 
+mod controls;
+pub(crate) use controls::{reader_footer, ReaderAction, ReaderPage};
 mod document;
 mod image;
 pub(crate) use image::{ImagePlacement, Preview as ImagePreview};
@@ -295,12 +297,35 @@ impl SidebarFiles {
         path: &Path,
         area: Rect,
         buf: &mut Buffer,
-        resize_hint: Option<&str>,
+        focused: bool,
         animations: bool,
         hover_targets: &mut Vec<Rect>,
     ) -> Option<ImagePlacement> {
-        self.doc_mut(path)?
-            .paint(area, buf, resize_hint, animations, hover_targets)
+        let doc = self.doc_mut(path)?;
+        let image = doc.paint(area, buf, focused, animations, hover_targets);
+        hover_targets.extend(doc.controls.iter().map(|(r, _)| *r));
+        image
+    }
+    pub(crate) fn control_at(
+        &self,
+        path: &Path,
+        pos: ratatui::layout::Position,
+    ) -> Option<ReaderAction> {
+        let document = self
+            .documents
+            .iter()
+            .find(|doc| PathKey::of(&doc.path) == PathKey::of(path))?;
+        crate::interaction::target_at(&document.controls, pos).cloned()
+    }
+    pub(crate) fn select_text(&mut self, path: &Path) {
+        if let Some(doc) = self.doc_mut(path) {
+            doc.select();
+        }
+    }
+    pub(crate) fn cancel_pointer(&mut self, path: &Path) {
+        if let Some(doc) = self.doc_mut(path) {
+            doc.pressed_link.cancel();
+        }
     }
     pub(crate) fn key(
         &mut self,

@@ -16,9 +16,10 @@ use std::{
 };
 
 use super::{image::Preview, FileTarget, ImagePlacement, Location};
+use super::{reader_footer, ReaderAction, ReaderPage};
 use crate::app_event::{AppCommand, AppEvent, AppEventSender};
-use crate::footer_hint::{shortcut, HintLine};
 use crate::history_cell::{raw_lines_from_source, HistoryCell};
+use crate::interaction::Press;
 use crate::keymap::{self, Action};
 use crate::terminal_hyperlinks::{visible_lines, HyperlinkLine};
 use crate::transcript_view::TranscriptView;
@@ -123,7 +124,8 @@ pub(super) struct Document {
     line: Option<Location>,
     link: Option<DocumentLink>,
     pub(super) cursor: Option<Position>,
-    pressed_link: Option<(u16, u16)>,
+    pub(super) pressed_link: Press<FileTarget>,
+    pub(super) controls: Vec<(Rect, ReaderAction)>,
     tx: AppEventSender,
     watch: tokio::task::AbortHandle,
 }
@@ -166,7 +168,8 @@ impl Document {
             tx,
             link: None,
             cursor: None,
-            pressed_link: None,
+            pressed_link: Press::default(),
+            controls: Vec::new(),
             reader: TranscriptView::default(),
             content: State::Loading(Instant::now()),
         }
@@ -174,7 +177,8 @@ impl Document {
 
     pub(super) fn loaded(&mut self, result: Result<(PathBuf, DocumentContent), String>) {
         self.link = None;
-        self.pressed_link = None;
+        self.pressed_link.cancel();
+        self.controls.clear();
 
         self.content = match result {
             Err(error) => State::Failed(crate::text_formatting::strip_terminal_controls(&error)),
@@ -274,16 +278,70 @@ impl Document {
         &mut self,
         area: Rect,
         buf: &mut Buffer,
-        resize_hint: Option<&str>,
+        focused: bool,
         animations: bool,
         hover_targets: &mut Vec<Rect>,
     ) -> Option<ImagePlacement> {
         self.cursor = None;
-        let body = area.inner(Margin::new(1, 0));
+        self.controls.clear();
+        let mut body = area.inner(Margin::new(1, 0));
         if body.is_empty() {
             return None;
         }
-        let bottom = Rect::new(body.x, body.bottom() - 1, body.width, 1);
+        if let State::Text { cells, .. } = &self.content {
+            if self.reader.tick_selection(cells) {
+                self.tx.send(AppEvent::ScheduleFrame(
+                    Instant::now() + Duration::from_millis(45),
+                ));
+            }
+            if self.reader.advance_search(cells) {
+                self.tx.send(AppEvent::ScheduleFrame(Instant::now()));
+            }
+        }
+        let active =
+            matches!(self.content, State::Text { .. }) && self.reader.has_active_interaction();
+        let limit = body.height.saturating_sub(1).max(1);
+        if let Some(footer) = active
+            .then(|| self.reader.footer_for(body.width, limit, "file"))
+            .flatten()
+        {
+            let height = footer.lines.len() as u16;
+            body.height -= height;
+            if focused {
+                self.cursor = footer
+                    .cursor_column
+                    .map(|c| Position::new(body.x + c, body.bottom()));
+            }
+            Paragraph::new(footer.lines).render(
+                Rect {
+                    height,
+                    y: body.bottom(),
+                    ..body
+                },
+                buf,
+            );
+        } else {
+            let page = match &self.content {
+                State::Text { target, .. } => ReaderPage::Text {
+                    markdown: super::markdown_path(&self.path) && self.line.is_none(),
+                    location: target.is_some(),
+                    link: self.link.as_ref().map(|l| &l.target),
+                },
+                State::Image { .. } => ReaderPage::Image,
+                _ => ReaderPage::Notice,
+            };
+            let footer = reader_footer(body, focused, page);
+            let height = footer.height();
+            body.height -= height;
+            self.controls = footer.paint(
+                Rect {
+                    y: body.bottom(),
+                    height,
+                    ..body
+                },
+                buf,
+            );
+        }
         match &mut self.content {
             State::Loading(started) => {
                 let spinner = if animations {
@@ -306,27 +364,14 @@ impl Document {
                 let mut lines = error_lines(&self.path, error, body.width);
                 if lines.len() + 2 < usize::from(body.height) {
                     lines.insert(0, Line::default());
-                    if resize_hint.is_none() {
-                        shortcut("Esc", "back").render(bottom, buf);
-                    }
                 }
                 Paragraph::new(lines).render(body, buf);
             }
             State::Image { preview, label } => {
-                Line::from(label.as_str()).dim().render(body, buf);
-                if body.height > 1 {
-                    if let Some(hint) = resize_hint {
-                        Line::from(hint).dim().render(bottom, buf);
-                    } else {
-                        HintLine::new(
-                            [shortcut("←/→", "tabs"), shortcut("Esc", "back")],
-                            body.width,
-                        )
-                        .line
-                        .render(bottom, buf);
-                    }
-                }
-                let rows = body.height.saturating_sub(2 + u16::from(body.height > 3));
+                Line::from(label.as_str())
+                    .style(crate::style::workspace().secondary)
+                    .render(body, buf);
+                let rows = body.height.saturating_sub(1 + u16::from(body.height > 2));
                 return preview.paint(Rect::new(body.x, body.y + 1, body.width, rows), buf);
             }
             State::Text {
@@ -335,27 +380,8 @@ impl Document {
                 target,
                 ..
             } => {
-                if self.reader.tick_selection(cells) {
-                    self.tx.send(AppEvent::ScheduleFrame(
-                        Instant::now() + Duration::from_millis(45),
-                    ));
-                }
-                if self.reader.advance_search(cells) {
-                    self.tx.send(AppEvent::ScheduleFrame(Instant::now()));
-                }
-                let active = self.reader.has_active_interaction();
-                let footer = active.then(|| self.reader.footer(body.width)).flatten();
-                let (lines, cursor) = if let Some(hint) = resize_hint {
-                    (vec![Line::from(hint).dim()], None)
-                } else if let Some(footer) = footer {
-                    (footer.lines, footer.cursor_column)
-                } else {
-                    (vec![reader_hints(body.width, target.is_some())], None)
-                };
-                let height = (lines.len() as u16).min(body.height.saturating_sub(1));
-                let gap = u16::from(height > 0 && body.height - height > 1);
                 let content = Rect {
-                    height: body.height - height - gap,
+                    height: body.height.saturating_sub(u16::from(body.height > 1)),
                     ..body
                 };
                 let viewport = Rect {
@@ -375,18 +401,15 @@ impl Document {
                 }
                 self.reader
                     .paint_document_scroll_indicators(content, buf, cells);
-                if height > 0 {
-                    let row = content.bottom() + gap;
-                    Paragraph::new(lines).render(Rect::new(body.x, row, body.width, height), buf);
-                    self.cursor = cursor.map(|c| Position::new(body.x + c, row));
-                }
-                return None;
             }
         }
-        if let Some(hint) = resize_hint {
-            Line::from(hint).dim().render(bottom, buf);
-        }
         None
+    }
+
+    pub(super) fn select(&mut self) {
+        if let State::Text { cells, .. } = &self.content {
+            self.reader.begin_select_mode(cells);
+        }
     }
 
     pub(super) fn captures_key(&self, key: KeyEvent) -> bool {
@@ -406,6 +429,7 @@ impl Document {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.pressed_link.cancel();
         let State::Text { cells, .. } = &self.content else {
             return None;
         };
@@ -466,34 +490,33 @@ impl Document {
         let State::Text { cells, .. } = &self.content else {
             return None;
         };
-        let point = (mouse.column, mouse.row);
-        match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left)
-                if !self.reader.has_active_interaction()
-                    && self.reader.file_link_at(point.0, point.1).is_some() =>
+        let origin = self.pressed_link.origin();
+        let hit = match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
+                if !self.reader.has_active_interaction() =>
             {
-                self.pressed_link = Some(point);
-                return None;
+                self.reader.file_link_at(mouse.column, mouse.row)
             }
-            MouseEventKind::Up(MouseButton::Left) if self.pressed_link.take() == Some(point) => {
-                if let Some(target) = self.reader.file_link_at(point.0, point.1) {
-                    return Some(target);
-                }
-            }
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some((column, row)) = self.pressed_link.take() {
-                    self.reader.handle_mouse(
-                        MouseEvent {
-                            kind: MouseEventKind::Down(MouseButton::Left),
-                            column,
-                            row,
-                            ..mouse
-                        },
-                        cells,
-                    );
-                }
-            }
-            _ => {}
+            _ => None,
+        };
+        if let Some(link) = self.pressed_link.update(mouse, hit) {
+            return Some(link);
+        }
+        if self.pressed_link.origin().is_some() {
+            return None;
+        }
+        if let Some(point) =
+            origin.filter(|_| mouse.kind == MouseEventKind::Drag(MouseButton::Left))
+        {
+            self.reader.handle_mouse(
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: point.x,
+                    row: point.y,
+                    ..mouse
+                },
+                cells,
+            );
         }
         copy_action(
             &self.tx,
@@ -533,30 +556,6 @@ fn source_target(source: &str, starts: &[usize], loc: Location) -> Option<(usize
         byte
     };
     Some((index + 1, start + byte))
-}
-
-fn reader_hints(width: u16, target: bool) -> Line<'static> {
-    let keys = keymap::current();
-    let first = |action| keys.primary_label(action);
-    HintLine::new(
-        [
-            Some(shortcut("↑/↓", "read")),
-            Some(shortcut(
-                first(Action::FindTranscript).as_deref().unwrap_or("/"),
-                "find",
-            )),
-            Some(shortcut("Tab", "link")),
-            first(Action::SelectTranscript).map(|key| shortcut(&key, "select")),
-            Some(shortcut(
-                "Esc",
-                if target { "clear highlight" } else { "back" },
-            )),
-        ]
-        .into_iter()
-        .flatten(),
-        width,
-    )
-    .line
 }
 
 fn error_lines(path: &Path, error: &str, width: u16) -> Vec<Line<'static>> {

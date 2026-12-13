@@ -7,7 +7,7 @@ use ratatui::{
 };
 
 #[derive(Debug)]
-pub(crate) struct Press<T>(Option<(MouseButton, T)>);
+pub(crate) struct Press<T>(Option<(MouseButton, Position, T)>);
 
 impl<T> Default for Press<T> {
     fn default() -> Self {
@@ -16,15 +16,21 @@ impl<T> Default for Press<T> {
 }
 
 impl<T: PartialEq> Press<T> {
+    pub(crate) fn origin(&self) -> Option<Position> {
+        self.0.as_ref().map(|(_, pos, _)| *pos)
+    }
+
     pub(crate) fn cancel(&mut self) {
         self.0 = None;
     }
 
     pub(crate) fn update(&mut self, mouse: MouseEvent, hit: Option<T>) -> Option<T> {
         match mouse.kind {
-            MouseEventKind::Down(button) => self.0 = hit.map(|target| (button, target)),
+            MouseEventKind::Down(button) => {
+                self.0 = hit.map(|target| (button, Position::new(mouse.column, mouse.row), target))
+            }
             MouseEventKind::Up(button) => {
-                let (pressed, target) = self.0.take()?;
+                let (pressed, _, target) = self.0.take()?;
                 if button == pressed && hit.as_ref() == Some(&target) {
                     return Some(target);
                 }

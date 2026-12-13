@@ -100,6 +100,7 @@ pub(in crate::app) struct Sidebar {
     active: Option<Tab>,
     strip: Vec<(TabTarget<usize>, Rect)>,
     pointer: Option<Position>,
+    pub(in crate::app) reader_controls: Vec<(Rect, crate::sidebar_files::ReaderAction)>,
     press: crate::interaction::Press<input::PointerTarget>,
     chooser: Chooser,
     prompts: std::collections::HashMap<AgentSessionId, Option<String>>,
@@ -203,7 +204,7 @@ impl Sidebar {
 
     fn select(&mut self, tab: Option<Tab>) {
         if self.active != tab {
-            self.press.cancel();
+            self.cancel_press();
         }
         if let Some(tab) = &tab {
             if self.visited.last() != Some(tab) {
@@ -233,9 +234,11 @@ impl Sidebar {
             hover_targets.extend(close.buttons);
             return None;
         }
+        hover_targets.extend(self.reader_controls.iter().map(|(r, _)| *r));
         let image = match (&self.page, layout.panel) {
             (Some(Page::Document(path)), Some(body)) => {
-                self.files.paint(path, body, buf, None, true, hover_targets)
+                self.files
+                    .paint(path, body, buf, self.focused, true, hover_targets)
             }
             (Some(Page::Chooser), Some(_)) => {
                 self.chooser.paint(

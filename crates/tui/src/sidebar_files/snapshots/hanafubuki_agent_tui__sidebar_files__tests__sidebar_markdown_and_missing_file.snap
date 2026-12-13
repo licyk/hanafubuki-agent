@@ -12,8 +12,8 @@ expression: "format!(\"{markdown}\\n\\n{error}\")"
 
 
 
-
- ↑/↓ read · f3 find · Tab link …
+ ↑/↓ read · f3 find · Tab link
+ ctrl-x [ select · Esc back
 
 
  File not found

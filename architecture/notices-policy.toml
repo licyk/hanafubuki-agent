@@ -2595,3 +2595,7 @@ reason = "Tests the spacing and independent pointer feedback of sidebar controls
 [[original]]
 path = "crates/tui/src/app/workspace/sidebar/chooser/tests.rs"
 reason = "Exercises keyboard identity, logical row hover and the visible actions produced by the workspace chooser."
+
+[[original]]
+path = "crates/tui/src/sidebar_files/controls.rs"
+reason = "Measured navigation controls for the document reader and the agent watch pane."

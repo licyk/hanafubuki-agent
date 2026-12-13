@@ -6,16 +6,16 @@ expression: "format!(\"{source}\\n\\n{}\", painted_rows(&buf))"
  10 let value_10 = 10;
  11 let value_11 = 11;
  12 let value_12 = 12;
- 13 let value_13 = 13;
- 14 let value_14 = 14;                              ↓
+ 13 let value_13 = 13;                              ↓
 
- ↑/↓ read · f3 find · Tab link · ctrl-x [ select …
+ ↑/↓ read · f3 find · ctrl-x [ select
+ Esc clear highlight
 
- 16 let value_16 = 16;                              ↑
- 17 let value_17 = 17;
+ 17 let value_17 = 17;                              ↑
  18 let value_18 = 18;
 
 
 
  Find: value
- enter accept · esc cancel
+ enter accept · ctrl+p older · ctrl+n newer · file
+ esc cancel

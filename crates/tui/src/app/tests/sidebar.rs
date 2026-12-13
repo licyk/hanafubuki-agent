@@ -422,3 +422,73 @@ fn a_slow_side_read_keeps_the_list_and_only_its_own_reply_can_mark_the_row_faile
     assert!(h.screen().contains("Open in sidebar"));
     assert_eq!(h.app.bridge.session_id(), Some(parent));
 }
+
+#[test]
+fn all_close_cells_and_middle_click_ask_before_leaving_a_draft_in_the_chooser() {
+    let mut h = Harness::owned(vec![
+        assistant_events("Ready."),
+        assistant_events("Side answer."),
+    ]);
+    let parent = h.answered("Start", "Ready.");
+    h.type_and_submit("/side Question");
+    h.pump_until_screen_shows("Side answer.");
+    h.pump_until_turn_ends();
+    let side = h.app.bridge.session_id();
+    h.settle_sidebar();
+    h.send(AppEvent::Paste("unsent draft".into()));
+    h.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+    h.key(KeyCode::Char('s'));
+    h.pump_until_screen_shows("Open in sidebar");
+    h.settle_sidebar();
+    let (row, x) = h.find("×");
+    for (col, button) in [
+        (x - 1, MouseButton::Left),
+        (x, MouseButton::Left),
+        (x + 1, MouseButton::Left),
+        (x - 3, MouseButton::Middle),
+    ] {
+        pointer(&mut h, col, row, MouseEventKind::Down(button));
+        assert!(!h.app.workspace.sidebar.confirming());
+        pointer(&mut h, col, row, MouseEventKind::Up(button));
+        assert!(h.app.workspace.sidebar.confirming(), "{}", h.screen());
+        assert_eq!(h.app.bridge.session_id(), Some(parent));
+        h.key(KeyCode::Enter);
+        assert!(!h.app.workspace.sidebar.confirming());
+        h.pump_until_screen_shows("Open in sidebar");
+    }
+    pointer(&mut h, x - 4, row, MouseEventKind::Down(MouseButton::Left));
+    pointer(&mut h, x, row, MouseEventKind::Up(MouseButton::Left));
+    assert!(!h.app.workspace.sidebar.confirming());
+    assert!(h.screen().contains("Open in sidebar"));
+    h.key(KeyCode::Esc);
+    h.pump_until("side draft after cancelling close", |h| {
+        h.app.bridge.session_id() == side && h.app.chat_widget.composer_text() == "unsent draft"
+    });
+}
+
+#[test]
+fn file_footer_clicks_drive_the_visible_search_link_and_return_layers() {
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    let project = h.home.path().join("project");
+    std::fs::write(
+        project.join("readme.md"),
+        "Read [the sibling](sibling.rs) now",
+    )
+    .unwrap();
+    std::fs::write(project.join("sibling.rs"), "let sibling = true;").unwrap();
+    h.answered("Start", "Ready.");
+    h.tui.terminal.backend_mut().resize(120, 20);
+    h.type_and_submit("/sidebar");
+    click_text(&mut h, "Browse ");
+    click_text(&mut h, "readme.md");
+    h.pump_until_screen_shows("the sibling");
+    click_text(&mut h, "f3 find");
+    h.pump_until_screen_shows("Find:");
+    h.key(KeyCode::Esc);
+    click_text(&mut h, "Tab link");
+    h.pump_until_screen_shows("Esc clear link");
+    click_text(&mut h, "Enter open");
+    h.pump_until_screen_shows("let sibling = true;");
+    click_text(&mut h, "Esc back");
+    h.pump_until_screen_shows("Open in sidebar");
+}

@@ -3,6 +3,7 @@
 use super::chooser::FooterAction;
 use super::*;
 use crate::keymap::{self, Action};
+use crate::sidebar_files::ReaderAction;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -18,16 +19,20 @@ pub(super) enum PointerTarget {
     Footer(FooterAction, Option<Choice>),
     Confirm(AgentSessionId, bool, bool),
     Link(FileTarget),
+    Read(ReaderAction),
 }
 
 impl Sidebar {
     pub(in crate::app) fn cancel_pointer(&mut self) {
-        self.press.cancel();
+        self.cancel_press();
         self.pointer = None;
     }
 
     pub(in crate::app) fn cancel_press(&mut self) {
         self.press.cancel();
+        if let Some(Page::Document(path)) = &self.page {
+            self.files.cancel_pointer(path);
+        }
     }
 
     fn hover_rect(&self, pos: Position) -> Option<Rect> {
@@ -77,7 +82,16 @@ impl Sidebar {
                 _ => None,
             };
         }
-        if button != MouseButton::Left || !matches!(self.page, Some(Page::Chooser)) {
+        if button != MouseButton::Left {
+            return None;
+        }
+        if let Some(Page::Document(path)) = &self.page {
+            return self.files.control_at(path, pos).map(T::Read);
+        }
+        if let Some(action) = crate::interaction::target_at(&self.reader_controls, pos) {
+            return Some(T::Read(action.clone()));
+        }
+        if !matches!(self.page, Some(Page::Chooser)) {
             return None;
         }
         if let Some(action) = self.chooser.footer_at(pos) {
@@ -101,6 +115,30 @@ impl App {
             T::Tab(tab) => self.choose_tab(tui, tab),
             T::Close(tab) => self.close_tab(tui, tab, false),
             T::Link(file) => self.choose_file(tui, file),
+            T::Read(action) => {
+                self.workspace.sidebar.focused = true;
+                let code = match action {
+                    ReaderAction::Focus => return,
+                    ReaderAction::Back => return self.open_sidebar(tui),
+                    ReaderAction::Find if self.active_sidebar_agent().is_some() => {
+                        return self.transcript_view.begin_search()
+                    }
+                    ReaderAction::Select => {
+                        if let Some(Page::Document(path)) = &self.workspace.sidebar.page {
+                            self.workspace.sidebar.files.select_text(path);
+                        } else {
+                            self.transcript_view
+                                .begin_select_mode(&self.transcript_cells);
+                        }
+                        return;
+                    }
+                    ReaderAction::Find => KeyCode::Char('/'),
+                    ReaderAction::NextLink => KeyCode::Tab,
+                    ReaderAction::Open(_) => KeyCode::Enter,
+                    ReaderAction::ClearLink | ReaderAction::ClearLocation => KeyCode::Esc,
+                };
+                self.panel_content_key(tui, KeyEvent::from(code));
+            }
             T::Row(choice) => {
                 self.workspace.sidebar.focused = true;
                 self.workspace.sidebar.chooser.select(&choice);
@@ -436,7 +474,9 @@ impl App {
         };
         let sidebar = &mut self.workspace.sidebar;
 
-        let hit = (sidebar.close.is_some()
+        let reader_control = crate::interaction::target_at(&sidebar.reader_controls, pos).is_some();
+        let hit = (reader_control
+            || sidebar.close.is_some()
             || sidebar.strip.iter().any(|(_, area)| area.contains(pos))
             || self
                 .workspace
@@ -472,8 +512,8 @@ impl App {
             self.schedule_frame(std::time::Instant::now());
             return true;
         }
-        if sidebar.close.is_some() {
-            // The confirmation owns the whole sidebar until a button is activated.
+        if sidebar.close.is_some() || reader_control || (click && hit && !blank) {
+            // Controls own the press until release. Their text is not selectable.
         } else if hit && sidebar.strip.iter().any(|(_, r)| r.contains(pos)) {
             if wheel != 0
                 && sidebar
