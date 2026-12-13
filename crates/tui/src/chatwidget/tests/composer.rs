@@ -1,4 +1,5 @@
 use super::*;
+use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
 
 #[test]
 fn only_a_visible_inserted_prefix_authorizes_a_shell_command() {
@@ -158,14 +159,83 @@ fn a_pending_manual_compaction_holds_shell_and_text_and_releases_even_on_refusal
     assert_eq!(drain(&events).1, [Op::UserInput("and then".into())]);
 }
 
-#[test]
-fn only_an_admitted_turn_accepts_an_immediate_insertion() {
-    use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
-    let turn = AgentTurnAccepted {
+fn active_turn() -> AgentTurnAccepted {
+    AgentTurnAccepted {
         session_id: AgentSessionId::new(5),
         turn_id: AgentTurnId::new(6),
         generation: AgentGeneration::new(1),
-    };
+    }
+}
+
+#[test]
+fn streaming_a_plan_holds_enter_while_streaming_an_answer_in_plan_mode_allows_insertion() {
+    let turn = active_turn();
+    for (key_code, streaming_plan) in [
+        (KeyCode::Enter, false),
+        (KeyCode::Tab, false),
+        (KeyCode::Enter, true),
+        (KeyCode::Tab, true),
+    ] {
+        for text in ["!pwd", "one more check"] {
+            let (mut chat, events) = chat();
+            chat.mode = AgentSessionMode::Plan;
+            chat.handle_turn_update(TurnUpdate::Admitted(turn));
+            chat.handle_turn_update(if streaming_plan {
+                TurnUpdate::PlanDelta(MESSAGE_ID, "step one".into())
+            } else {
+                message_delta("answer in progress".into())
+            });
+            chat.handle_paste(text.into());
+            chat.handle_key_event(key(key_code));
+
+            if streaming_plan || key_code == KeyCode::Tab {
+                queued_receipt(&events, text, text == "!pwd");
+            } else if text == "!pwd" {
+                assert_eq!(
+                    drain(&events).1,
+                    [Op::ShellInTurn {
+                        turn,
+                        message: UserMessage::shell("pwd")
+                    }]
+                );
+            } else {
+                assert_eq!(
+                    drain(&events).1,
+                    [Op::Steer {
+                        turn: Some(turn),
+                        id: 0,
+                        message: text.into(),
+                    }]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_review_holds_shell_input_locally_but_its_cancel_command_remains_immediate() {
+    use crate::agent_bridge::{ReviewCall, ReviewEnd, ReviewReply};
+    for code in [KeyCode::Enter, KeyCode::Tab] {
+        let (mut chat, events) = chat();
+        chat.handle_turn_update(TurnUpdate::Review(ReviewReply::Started("a review".into())));
+        chat.handle_paste("!pwd".into());
+        chat.handle_key_event(key(code));
+        assert!(drain(&events).1.is_empty());
+        chat.handle_paste("/review cancel".into());
+        chat.handle_key_event(key(KeyCode::Enter));
+        assert_eq!(
+            drain(&events).1,
+            [Op::Command(AgentCommand::Review(ReviewCall::Cancel))]
+        );
+        chat.handle_turn_update(TurnUpdate::Review(ReviewReply::Ended(ReviewEnd::Cancelled)));
+        assert!(drain(&events).1.is_empty());
+        assert_eq!(chat.composer_text(), "!pwd");
+    }
+}
+
+#[test]
+fn only_an_admitted_turn_accepts_an_immediate_insertion() {
+    let turn = active_turn();
     let (mut chat, events) = chat();
     chat.handle_turn_update(TurnUpdate::Admitted(turn));
     chat.handle_paste("!pwd".into());
@@ -215,12 +285,7 @@ fn a_successfully_drawn_steer_hint_guards_only_one_interrupt() {
 
 #[test]
 fn returned_commands_wait_for_their_release_and_for_the_correct_interrupt() {
-    use hanafubuki_agent_session_types::{AgentGeneration, AgentTurnAccepted, AgentTurnId};
-    let turn = AgentTurnAccepted {
-        session_id: AgentSessionId::new(5),
-        turn_id: AgentTurnId::new(6),
-        generation: AgentGeneration::new(1),
-    };
+    let turn = active_turn();
     for early in [false, true] {
         let (mut chat, events) = chat();
         chat.handle_turn_update(TurnUpdate::Admitted(turn));
