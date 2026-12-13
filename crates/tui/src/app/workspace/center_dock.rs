@@ -9,6 +9,8 @@ pub(in crate::app) struct CenterDock {
     pub(in crate::app) open: bool,
     pub(in crate::app) focused: bool,
     pub(in crate::app) resize: Divider,
+    pub(in crate::app) details: crate::split_pane::PaneWidth,
+    pub(in crate::app) inner_focus: bool,
     motion: PaneMotion,
     pub(in crate::app) area: Rect,
     pub(in crate::app) divider: Rect,

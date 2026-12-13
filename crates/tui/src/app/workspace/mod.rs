@@ -297,7 +297,12 @@ impl Workspace {
     }
 
     pub(super) fn is_dragging(&self) -> bool {
-        self.side_divider.dragging() || self.center_dock.resize.dragging()
+        self.side_divider.dragging()
+            || self.center_dock.resize.dragging()
+            || self
+                .agents
+                .as_ref()
+                .is_some_and(|center| center.divider.dragging())
     }
 
     #[cfg(test)]
@@ -626,6 +631,7 @@ impl App {
                 && self.chat_widget.no_modal_or_popup_active()
             {
                 self.workspace.center_dock.focused = true;
+                self.workspace.center_dock.inner_focus = false;
                 self.schedule_frame(Instant::now());
             } else {
                 self.pane_action(tui, action);

@@ -224,6 +224,11 @@ impl App {
             let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
             if let Some(center) = center.filter(|_| !center_area.is_empty()) {
                 center.render(center_area, buf, super::workspace::now_millis());
+                if can_resize && !center_sliding {
+                    frame.hover_targets.extend(center.divider.region());
+                } else {
+                    center.divider.bind(None);
+                }
                 crate::split_pane::paint_divider(center_divider, buf, center_drag);
                 if can_resize && center_handle {
                     frame.hover_targets.push(center_divider);

@@ -147,6 +147,7 @@ pub(crate) struct AgentsCenter {
     help_scroll: usize,
     view_rows: Option<usize>,
     layout: ScreenLayout,
+    pub(crate) divider: crate::split_pane::Divider,
     /// The session the interface shows.
     current: Option<AgentSessionId>,
     notice: Option<String>,
@@ -176,6 +177,7 @@ impl AgentsCenter {
             help_scroll: 0,
             view_rows: None,
             layout: ScreenLayout::default(),
+            divider: Default::default(),
             current,
             notice: None,
         }

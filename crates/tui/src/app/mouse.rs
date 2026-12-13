@@ -117,9 +117,16 @@ impl App {
         if self.overlay.is_none()
             && self.workspace.can_resize()
             && self.chat_widget.no_modal_or_popup_active()
+            && !self
+                .workspace
+                .agents_mut()
+                .is_some_and(|center| center.divider.dragging())
             && (self.workspace.side_divider.mouse(mouse)
                 || self.workspace.center_dock.resize.mouse(mouse))
         {
+            if self.workspace.center_dock.resize.dragging() {
+                self.workspace.center_dock.inner_focus = false;
+            }
             self.workspace.sidebar.cancel_pointer();
             self.schedule_frame(std::time::Instant::now());
             return;

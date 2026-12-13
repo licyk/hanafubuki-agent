@@ -82,27 +82,30 @@ impl AgentsCenter {
             );
         }
         if self.mode == Mode::Help {
+            self.divider.bind(None);
             self.render_help(body, buf);
             return;
         }
-        if body.width >= DETAILS_FROM {
-            let [list, gap, details] = Layout::horizontal([
-                Constraint::Min(46),
-                Constraint::Length(3),
-                Constraint::Length(DETAILS_WIDTH),
-            ])
-            .areas(body);
-            self.render_list(list, buf, now);
-            for y in gap.y..gap.bottom() {
-                buf[(gap.x + 1, y)]
-                    .set_symbol("│")
-                    .set_style(Style::new().dim());
-            }
-            self.render_details(details, buf);
-        } else if self.child_selected.is_some() {
-            self.render_details(body, buf);
+        if body.width >= DETAILS_FROM && self.selected_row().is_some() {
+            let split = self.divider.split(
+                body,
+                crate::split_pane::Edge::Right,
+                DETAILS_WIDTH,
+                30,
+                46,
+                3,
+            );
+            self.divider.bind(self.browsing().then_some(split));
+            self.render_list(split.left, buf, now);
+            crate::split_pane::paint_divider(split.divider, buf, self.divider.dragging());
+            self.render_details(split.right, buf);
         } else {
-            self.render_list(body, buf, now);
+            self.divider.bind(None);
+            if self.child_selected.is_some() {
+                self.render_details(body, buf);
+            } else {
+                self.render_list(body, buf, now);
+            }
         }
         if let Mode::Confirm(confirm) = &self.mode {
             self.layout.confirmation = render_confirm(confirm, area, buf);

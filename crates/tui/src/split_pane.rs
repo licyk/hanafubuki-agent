@@ -142,6 +142,10 @@ impl Divider {
         }
     }
 
+    pub(crate) fn region(&self) -> Option<Rect> {
+        self.active.map(|s| s.divider)
+    }
+
     pub(crate) fn visible(&self) -> bool {
         self.active.is_some()
     }
@@ -221,7 +225,9 @@ pub(crate) fn paint_divider(area: Rect, buf: &mut Buffer, dragging: bool) {
         Style::new().dim()
     };
     for y in area.top()..area.bottom() {
-        buf[(area.x, y)].set_symbol("│").set_style(style);
+        buf[(area.x + (area.width - 1) / 2, y)]
+            .set_symbol("│")
+            .set_style(style);
     }
 }
 

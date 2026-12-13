@@ -57,7 +57,8 @@ impl App {
         self.note_shown();
         let grouping = self.chat_widget.preferences().agents_grouping;
         let marks = self.tui_state.agents.clone();
-        let center = AgentsCenter::new(self.main_session_id(), grouping, marks);
+        let mut center = AgentsCenter::new(self.main_session_id(), grouping, marks);
+        center.divider.width = self.workspace.center_dock.details;
         self.workspace.agents = Some(center);
         let reads = self.bridge.center_reader(self.bridge.workspace_sender());
         self.workspace.agents_reads = Some(reads);
@@ -73,20 +74,37 @@ impl App {
         let Some(center) = self.workspace.agents.as_mut() else {
             return false;
         };
-        if crate::keymap::matches(crate::keymap::Action::OpenAgents, &key) {
-            self.close_agents_center(tui);
-            return true;
-        }
-        if self.mode.is_owned()
-            && crate::keymap::matches(crate::keymap::Action::FocusPaneRight, &key)
-        {
-            self.workspace.center_dock.focused = false;
-            self.schedule_frame(Instant::now());
-            return true;
-        }
         if center.browsing() {
+            use crate::keymap::{self, Action};
+            if keymap::matches(Action::OpenAgents, &key) {
+                self.close_agents_center(tui);
+                return true;
+            }
+            let dock = &mut self.workspace.center_dock;
+            if self.mode.is_owned() {
+                if keymap::matches(Action::FocusPaneLeft, &key) && center.divider.visible() {
+                    dock.inner_focus = true;
+                    self.schedule_frame(Instant::now());
+                    return true;
+                }
+                if keymap::matches(Action::FocusPaneRight, &key) {
+                    if dock.inner_focus && center.divider.visible() {
+                        dock.inner_focus = false;
+                    } else {
+                        dock.focused = false;
+                    }
+                    self.schedule_frame(Instant::now());
+                    return true;
+                }
+            }
             if let Some(change) = crate::split_pane::Resize::of(&key) {
-                if self.workspace.center_dock.resize.adjust(change) {
+                let divider =
+                    if center.divider.visible() && (dock.inner_focus || !self.mode.is_owned()) {
+                        &mut center.divider
+                    } else {
+                        &mut dock.resize
+                    };
+                if divider.adjust(change) {
                     self.schedule_frame(Instant::now());
                     return true;
                 }
@@ -129,7 +147,12 @@ impl App {
                 }
                 return true;
             }
-            if !dock.open || !dock.area.contains(pos) {
+            let grabbed = self
+                .workspace
+                .agents
+                .as_ref()
+                .is_some_and(|c| c.divider.dragging());
+            if !dock.open || (!grabbed && !dock.area.contains(pos)) {
                 if down && dock.focused {
                     dock.focused = false;
                     self.schedule_frame(Instant::now());
@@ -143,6 +166,9 @@ impl App {
         let Some(center) = self.workspace.agents.as_mut() else {
             return false;
         };
+        if down {
+            dock.inner_focus = center.divider.visible();
+        }
         if let Some(action) = center.handle_mouse(mouse) {
             self.run_center_action(tui, action);
         }
@@ -232,6 +258,7 @@ impl App {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             center.render(area, frame.buffer_mut(), now);
+            frame.hover_targets.extend(center.divider.region());
         })?;
         // The list's height is known once it is drawn.
         self.run_center_jobs();
@@ -343,6 +370,11 @@ impl App {
     }
 
     fn close_agents_center<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
+        if let Some(center) = self.workspace.agents.as_mut() {
+            self.workspace.center_dock.details = center.divider.width;
+            center.divider.bind(None);
+        }
+        self.workspace.center_dock.inner_focus = false;
         self.workspace.center_dock.open = false;
         self.workspace.center_dock.focused = false;
         self.workspace.center_dock.resize.bind(None);

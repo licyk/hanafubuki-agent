@@ -436,3 +436,77 @@ fn confirmed_slash_commands_are_ranked_by_name_without_arguments() {
     h.key(KeyCode::Tab);
     assert_eq!(h.app.chat_widget.composer_text(), "/pwd ");
 }
+
+#[test]
+fn the_dock_and_session_details_keep_independent_widths_and_focus() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    h.tui.terminal.backend_mut().resize(220, 30);
+    h.answered("A nested layout", "Ready.");
+    h.open_agents();
+    h.pump_until("the dock stops sliding", |h| {
+        h.app.workspace.center_dock.resize.visible()
+    });
+    let pointer = |h: &mut Harness, column, kind| {
+        h.app.handle_mouse(
+            &mut h.tui,
+            MouseEvent {
+                row: 6,
+                column,
+                kind,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+        h.app.draw(&mut h.tui).unwrap();
+    };
+    let dock = h.app.workspace.center_dock.divider.x;
+    pointer(&mut h, dock + 1, MouseEventKind::Down(MouseButton::Left));
+    pointer(&mut h, 128, MouseEventKind::Up(MouseButton::Left));
+    assert_eq!(h.app.workspace.center_dock.area.width, 127);
+    let inside = |h: &mut Harness| {
+        h.app
+            .workspace
+            .agents_mut()
+            .unwrap()
+            .divider
+            .region()
+            .unwrap()
+            .x
+    };
+    let at = inside(&mut h);
+    let leader = |h: &mut Harness, key| {
+        h.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        h.key(key);
+        h.app.draw(&mut h.tui).unwrap();
+    };
+    leader(&mut h, KeyCode::Left);
+    leader(&mut h, KeyCode::Char('<'));
+    assert_eq!(inside(&mut h), at - 4);
+    assert_eq!(h.app.workspace.center_dock.area.width, 127);
+    leader(&mut h, KeyCode::Right);
+    leader(&mut h, KeyCode::Char('>'));
+    assert_eq!(h.app.workspace.center_dock.area.width, 131);
+    let at = inside(&mut h);
+    pointer(&mut h, at + 2, MouseEventKind::Down(MouseButton::Left));
+    pointer(&mut h, at + 2, MouseEventKind::Drag(MouseButton::Left));
+    assert_eq!(inside(&mut h), at);
+    pointer(&mut h, 178, MouseEventKind::Drag(MouseButton::Left));
+    pointer(&mut h, at - 6, MouseEventKind::Up(MouseButton::Left));
+    assert_eq!(inside(&mut h), at - 8);
+    assert!(!h.app.workspace.is_dragging());
+    h.key(KeyCode::Esc);
+    h.pump_until("the center is gone", |h| !h.screen().contains(TITLE));
+    h.open_agents();
+    h.pump_until("the dock is restored", |h| {
+        h.app.workspace.center_dock.resize.visible()
+    });
+    assert_eq!(h.app.workspace.center_dock.area.width, 131);
+    assert_eq!(inside(&mut h), at - 8);
+    h.tui.terminal.backend_mut().resize(80, 24);
+    h.app.draw(&mut h.tui).unwrap();
+    assert!(!h.app.workspace.agents_mut().unwrap().divider.visible());
+    h.tui.terminal.backend_mut().resize(220, 30);
+    h.app.draw(&mut h.tui).unwrap();
+    assert_eq!(inside(&mut h), at - 8);
+}

@@ -14,6 +14,9 @@ const WHEEL_ROWS: usize = 3;
 
 impl AgentsCenter {
     pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> Option<CenterAction> {
+        if self.browsing() && self.divider.mouse(mouse) {
+            return None;
+        }
         if let Mode::Confirm(confirm) = &mut self.mode {
             use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
             match mouse.kind {
