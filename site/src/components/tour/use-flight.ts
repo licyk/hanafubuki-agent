@@ -15,12 +15,16 @@ export function useFlight() {
     const stacked = window.matchMedia("(max-width: 640px), (orientation: portrait)");
     let perches: PerchPoint[] = [];
     let lastTop = window.scrollY;
+    let pageDestination: number | undefined;
     let frame = 0;
 
     function draw() {
       frame = 0;
       const top = window.scrollY;
       lastTop = top;
+      // WebKit can emit scrollend for a smooth scroll interrupted by the
+      // next key. Keep counting keys until the new destination is reached.
+      if (Math.round(top) === pageDestination) pageDestination = undefined;
       const position = chapterPosition(perches, top, window.innerHeight);
       setCurrent(Math.round(position));
       if (motion.matches) return;
@@ -57,6 +61,7 @@ export function useFlight() {
         };
       });
       if (perches.some((page, i) => page.top !== next[i].top)) {
+        pageDestination = undefined;
         window.scrollTo({ top: reflowTop(perches, next, lastTop), behavior: "instant" });
       }
       perches = next;
@@ -69,8 +74,12 @@ export function useFlight() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
 
+    function cancelPaging() {
+      pageDestination = undefined;
+    }
+
     function onPage(event: KeyboardEvent) {
-      if (event.key !== "PageDown" && event.key !== "PageUp") return;
+      if (event.key !== "PageDown" && event.key !== "PageUp") return cancelPaging();
       if (
         event.defaultPrevented ||
         event.ctrlKey ||
@@ -81,9 +90,14 @@ export function useFlight() {
         return;
       // Leave the search dialog and mobile menu in charge of their keys.
       if (event.target !== document.body && !root.contains(event.target as Node)) return;
-      const top = pageTarget(perches, window.scrollY, window.innerHeight, event.key);
-      if (top === undefined) return;
+      const from = pageDestination ?? window.scrollY;
+      const top = pageTarget(perches, from, window.innerHeight, event.key);
+      if (top === undefined) {
+        if (pageDestination !== undefined) event.preventDefault();
+        return;
+      }
       event.preventDefault();
+      pageDestination = top;
       window.scrollTo({ top });
     }
 
@@ -94,6 +108,8 @@ export function useFlight() {
       .forEach((item) => observer.observe(item));
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", cancelPaging, { passive: true });
+    window.addEventListener("pointerdown", cancelPaging);
     window.addEventListener("keydown", onPage);
     motion.addEventListener("change", measure);
     return () => {
@@ -101,6 +117,8 @@ export function useFlight() {
       observer.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", cancelPaging);
+      window.removeEventListener("pointerdown", cancelPaging);
       window.removeEventListener("keydown", onPage);
       motion.removeEventListener("change", measure);
     };
