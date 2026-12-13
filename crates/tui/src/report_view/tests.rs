@@ -1,5 +1,5 @@
 use super::*;
-use ratatui::crossterm::event::KeyModifiers;
+use ratatui::crossterm::event::{KeyModifiers, MouseButton};
 
 #[test]
 fn only_the_open_request_accepts_its_pages_and_pointer_uses_painted_geometry() {
@@ -23,8 +23,17 @@ fn only_the_open_request_accepts_its_pages_and_pointer_uses_painted_geometry() {
     let mut buffer = Buffer::empty(area);
     view.render(area, &mut buffer);
     use ratatui::style::Modifier;
-    assert!(buffer[(2, 9)].modifier.contains(Modifier::BOLD));
-    assert!(buffer[(6, 9)].modifier.contains(Modifier::DIM));
+    let close = view
+        .geometry
+        .borrow()
+        .hits
+        .iter()
+        .find(|(_, a)| *a == Control::Close)
+        .unwrap()
+        .0;
+    assert_eq!(close.y, 8);
+    assert!(buffer[(2, close.y)].modifier.contains(Modifier::BOLD));
+    assert!(buffer[(6, close.y)].modifier.contains(Modifier::DIM));
     let mouse = |kind, column, row| MouseEvent {
         kind,
         column,
@@ -32,14 +41,17 @@ fn only_the_open_request_accepts_its_pages_and_pointer_uses_painted_geometry() {
         modifiers: KeyModifiers::NONE,
     };
     view.pointer_key(mouse(MouseEventKind::Down(MouseButton::Left), 10, 4));
+    assert_eq!(view.tab, 0);
+    view.pointer_key(mouse(MouseEventKind::Up(MouseButton::Left), 10, 4));
     assert_eq!(view.tab, 1);
     view.render(area, &mut buffer);
     view.pointer_key(mouse(MouseEventKind::ScrollDown, 12, 6));
-    assert_eq!(view.selected.get(), 4);
+    assert_eq!(view.selected.get(), 3);
     view.handle_key_event(KeyEvent::from(KeyCode::End));
     view.render(area, &mut buffer);
     assert_eq!(view.geometry.borrow().copy, "项目 14");
-    view.pointer_key(mouse(MouseEventKind::Down(MouseButton::Left), 3, 9));
+    view.pointer_key(mouse(MouseEventKind::Down(MouseButton::Left), 3, close.y));
+    view.pointer_key(mouse(MouseEventKind::Up(MouseButton::Left), 3, close.y));
     assert!(view.is_complete());
 }
 
@@ -60,4 +72,55 @@ fn a_long_diff_line_pans_and_keeps_its_whole_value_for_copy() {
     view.render(area, &mut buffer);
     assert_eq!(buffer[(9, 1)].symbol(), "K");
     assert_eq!(view.geometry.borrow().copy, source);
+}
+
+#[test]
+fn the_report_uses_its_measured_height_and_rejects_a_click_across_reflow() {
+    let mut view = ReportView::new(
+        "status",
+        vec![
+            ReportPage::lines("First", vec!["hello 👋 中文".into()]),
+            ReportPage::lines("Next", vec!["world".into()]),
+        ],
+        AppEventSender::new(std::sync::mpsc::channel().0),
+    );
+    let req = view.desired_height(16);
+    assert!(req > view.desired_height(120));
+    let show = |view: &ReportView, w, h| {
+        let rect = Rect::new(11, 4, w, h);
+        view.render(rect, &mut Buffer::empty(rect));
+    };
+    show(&view, 16, req);
+    let area = view.geometry.borrow().body;
+    assert_eq!(area.height, 1);
+    let old_copy = view
+        .geometry
+        .borrow()
+        .hits
+        .iter()
+        .find(|(_, act)| *act == Control::Copy)
+        .unwrap()
+        .0;
+    let mut targets = vec![];
+    view.hover_targets(&mut targets);
+    assert!(targets.contains(&old_copy));
+    let event = |kind| MouseEvent {
+        kind,
+        column: old_copy.x,
+        row: old_copy.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert!(view
+        .pointer_key(event(MouseEventKind::Down(MouseButton::Left)))
+        .is_none());
+    show(&view, 120, req);
+    assert!(view
+        .pointer_key(event(MouseEventKind::Up(MouseButton::Left)))
+        .is_none());
+    assert_eq!(view.tab, 0);
+    assert!(!view.complete);
+    for (w, h) in [(1, 1), (0, 1), (1, 0)] {
+        show(&view, w, h);
+        assert!(view.geometry.borrow().hits.is_empty());
+    }
 }

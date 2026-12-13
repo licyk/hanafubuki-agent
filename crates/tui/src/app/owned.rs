@@ -190,6 +190,7 @@ impl App {
                 },
             );
             footer_rows = painted.footer_rows;
+            chat_widget.popup_hover(&mut frame.hover_targets);
             if let Some((area, parked)) = passive {
                 let transcript =
                     parked

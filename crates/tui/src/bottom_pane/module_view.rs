@@ -61,6 +61,10 @@ impl BottomPaneView for ModuleView {
         self.guard.run("esc back", || self.view.settings_hint())
     }
 
+    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.guard.run((), || self.view.hover_targets(out));
+    }
+
     fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

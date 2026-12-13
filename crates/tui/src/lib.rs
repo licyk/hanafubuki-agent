@@ -30,6 +30,7 @@ mod footer_hint;
 mod fuzzy_match;
 mod history_cell;
 mod insert_history;
+mod interaction;
 mod interface;
 pub use hanafubuki_agent_app_server_protocol::maintenance::MaintenanceAction as TuiMaintenanceAction;
 mod key_hint;

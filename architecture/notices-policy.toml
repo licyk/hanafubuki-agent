@@ -2579,3 +2579,11 @@ reason = "Checks interval layout, navigation and selection against Agent traject
 [[original]]
 path = "crates/tui/src/agent_bridge/recent_messages/tests.rs"
 reason = "Tests the remote history protocol for source-aware composer recall."
+
+[[original]]
+path = "crates/tui/src/interaction.rs"
+reason = "Typed click tracking used by the Agent's views and plugins."
+
+[[original]]
+path = "crates/tui/src/interaction/tests.rs"
+reason = "Exercises click identity across redraws, drags and changes of input layer."

@@ -369,6 +369,9 @@ impl App {
                 view.collect_hover_targets(&mut frame.hover_targets, false);
             }
             chat_widget.render(chat_area, frame.buffer_mut());
+            if capture {
+                chat_widget.popup_hover(&mut frame.hover_targets);
+            }
             frame.sidebar_image = chat_widget.take_attachment_placement();
             chat_widget.render_welcome(
                 Rect::new(

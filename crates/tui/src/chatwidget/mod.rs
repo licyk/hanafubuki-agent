@@ -235,6 +235,10 @@ impl ChatWidget {
         }
     }
 
+    pub(crate) fn popup_hover(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.bottom_pane.hover_targets(out);
+    }
+
     pub(crate) fn handle_picker_mouse(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,

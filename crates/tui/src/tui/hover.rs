@@ -12,6 +12,7 @@ use std::io::{self, Write};
 #[derive(Default)]
 pub(super) struct Hover {
     pointer: Option<Position>,
+    pressed: bool,
     pub(super) targets: Vec<Rect>,
 }
 
@@ -19,13 +20,19 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     pub(crate) fn observe_hover(&mut self, mouse: MouseEvent) -> bool {
         let pointer = (!matches!(mouse.kind, MouseEventKind::Drag(_)))
             .then_some(Position::new(mouse.column, mouse.row));
-        if self.hover.pointer == pointer {
+        let pressed = match mouse.kind {
+            MouseEventKind::Down(_) => true,
+            MouseEventKind::Moved => self.hover.pressed,
+            _ => false,
+        };
+        let changed = std::mem::replace(&mut self.hover.pressed, pressed) != pressed;
+        if !changed && self.hover.pointer == pointer {
             return false;
         }
         let buffer = self.terminal.previous_buffer();
         let old = self.hover.area(buffer);
         self.hover.pointer = pointer;
-        old != self.hover.area(buffer)
+        (changed && old.is_some()) || old != self.hover.area(buffer)
     }
 }
 
@@ -48,6 +55,9 @@ impl Hover {
                 continue;
             }
             cell.modifier.remove(Modifier::DIM);
+            if self.pressed {
+                cell.modifier.insert(Modifier::BOLD | Modifier::UNDERLINED);
+            }
             if accent == Color::Reset {
                 cell.modifier.insert(Modifier::REVERSED);
             } else {

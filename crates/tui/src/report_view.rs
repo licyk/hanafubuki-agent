@@ -1,8 +1,6 @@
 //! A command result owned by its viewer. Pages are laid out at the current terminal width.
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
-};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseEvent, MouseEventKind};
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
@@ -12,7 +10,9 @@ use std::cell::{Cell, RefCell};
 use crate::app_event::{AppCommand, AppEvent, AppEventSender};
 use crate::bottom_pane::{BottomPaneView, CancellationEvent};
 use crate::commands::CommandReply;
+use crate::footer_hint::{Footer, Hint};
 use crate::history_cell::HistoryCell;
+use crate::interaction::Press;
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
 use crate::wrapping::word_wrap_lines;
@@ -44,7 +44,7 @@ impl ReportPage {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Control {
     Tab(usize),
     Page(bool),
@@ -61,6 +61,7 @@ struct Geometry {
     rows: usize,
     overflow: u16,
     copy: String,
+    starts: Vec<usize>,
 }
 
 pub(crate) struct ReportView {
@@ -71,6 +72,7 @@ pub(crate) struct ReportView {
     offset: Cell<usize>,
     horizontal: Cell<u16>,
     geometry: RefCell<Geometry>,
+    pressed: Press<Control>,
     complete: bool,
     request: Option<uuid::Uuid>,
     pub(crate) extension: Option<String>,
@@ -91,6 +93,7 @@ impl ReportView {
             offset: Cell::default(),
             horizontal: Cell::default(),
             geometry: RefCell::default(),
+            pressed: Press::default(),
             complete: false,
             request: None,
             extension: None,
@@ -137,6 +140,8 @@ impl ReportView {
             Control::Tab(tab) => {
                 if self.tab != tab {
                     self.tab = tab;
+                    self.horizontal.set(0);
+                    self.geometry.replace(Geometry::default());
                     self.selected.set(0);
                     self.offset.set(0);
                 }
@@ -164,6 +169,81 @@ impl ReportView {
             }
         }
     }
+    fn content(&self, width: u16) -> (Vec<Line<'static>>, Geometry, usize) {
+        let logical = self
+            .pages
+            .get(self.tab)
+            .map(|p| (p.rows)(width.max(1)))
+            .unwrap_or_default();
+        let mut geom = Geometry::default();
+        let mut rows = Vec::new();
+        for line in &logical {
+            let start = rows.len();
+            geom.starts.push(start);
+            if self.title == "diff" {
+                let overflow = line.width().saturating_sub(usize::from(width));
+                geom.overflow = geom
+                    .overflow
+                    .max(u16::try_from(overflow).unwrap_or(u16::MAX));
+                rows.push(line.clone());
+            } else {
+                rows.extend(word_wrap_lines([line], usize::from(width.max(1))));
+            }
+            if rows.len() == start {
+                rows.push(Line::default());
+            }
+        }
+        geom.rows = rows.len();
+        let previous = self.geometry.borrow();
+        let mut selected = self.selected.get().min(rows.len().saturating_sub(1));
+        if previous.body.width != width && !previous.starts.is_empty() {
+            // Preserve the logical row when earlier text wraps at a different width.
+            let index = previous
+                .starts
+                .partition_point(|start| *start <= self.selected.get())
+                .saturating_sub(1);
+            if let Some(start) = geom.starts.get(index) {
+                let end = geom.starts.get(index + 1).copied().unwrap_or(rows.len());
+                selected = (*start + self.selected.get().saturating_sub(previous.starts[index]))
+                    .min(end.saturating_sub(1));
+            }
+        }
+        if !logical.is_empty() {
+            let index = geom.starts.partition_point(|start| *start <= selected) - 1;
+            geom.copy = logical[index].to_string();
+        }
+        (rows, geom, selected)
+    }
+
+    fn footer(&self, geom: &Geometry, width: u16, height: u16) -> Footer<Control> {
+        let mut hints = vec![Hint::key("esc", "close", Some(Control::Close), 4)];
+        for (action, label, control) in [
+            (Action::PageUp, "up", Control::Page(false)),
+            (Action::PageDown, "down", Control::Page(true)),
+        ] {
+            if let Some(key) = keymap::current().primary_label(action) {
+                hints.push(Hint::key(&key, label, Some(control), 1));
+            }
+        }
+        if geom.overflow > 0 {
+            for (key, label, right) in [("←", "left", false), ("→", "right", true)] {
+                hints.push(Hint::key(key, label, Some(Control::Pan(right)), 1));
+            }
+        }
+        if self.pages.len() > 1 {
+            hints.push(Hint::key(
+                "tab",
+                "next",
+                Some(Control::Tab((self.tab + 1) % self.pages.len())),
+                3,
+            ));
+        }
+        if !geom.copy.is_empty() {
+            hints.push(Hint::key("y", "copy", Some(Control::Copy), 2));
+        }
+        Footer::fit(hints, width, height)
+    }
+
     fn move_by(&self, down: bool, count: usize) {
         let current = self.selected.get();
         self.selected.set(if down {
@@ -190,6 +270,8 @@ impl BottomPaneView for ReportView {
     fn take_command_reply(&mut self, reply: CommandReply) -> Option<CommandReply> {
         match reply {
             CommandReply::Report(id, pages) if self.request == Some(id) => {
+                self.pressed.cancel();
+                self.geometry.replace(Geometry::default());
                 self.pages = pages;
                 self.request = None;
                 None
@@ -197,24 +279,36 @@ impl BottomPaneView for ReportView {
             other => Some(other),
         }
     }
+    fn hover_targets(&self, out: &mut Vec<Rect>) {
+        out.extend(
+            self.geometry
+                .borrow()
+                .hits
+                .iter()
+                .filter_map(|(r, control)| (!matches!(control, Control::Row(_))).then_some(*r)),
+        );
+    }
     fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
-        let pos = Position::new(mouse.column, mouse.row);
         let geom = self.geometry.borrow();
-        let action = match mouse.kind {
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if geom.body.contains(pos) => {
-                Control::Page(mouse.kind == MouseEventKind::ScrollDown)
-            }
-            MouseEventKind::Down(MouseButton::Left) => {
-                geom.hits.iter().find(|(r, _)| r.contains(pos))?.1
-            }
-            _ if geom.body.contains(pos) => return Some(KeyCode::Null),
-            _ => return None,
-        };
+        let action = self.pressed.click(mouse, &geom.hits);
+        let page = matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ) && geom.body.contains(Position::new(mouse.column, mouse.row));
         drop(geom);
-        self.activate(action);
+        if let Some(action) = action {
+            self.activate(action);
+        } else if page {
+            self.activate(Control::Page(mouse.kind == MouseEventKind::ScrollDown));
+        } else {
+            return None;
+        }
         Some(KeyCode::Null)
     }
     fn handle_key_event(&mut self, key: KeyEvent) {
+        if key.code != KeyCode::Null {
+            self.pressed.cancel();
+        }
         if key.kind == KeyEventKind::Release {
             return;
         }
@@ -262,29 +356,41 @@ impl BottomPaneView for ReportView {
 
 impl Renderable for ReportView {
     fn desired_height(&self, width: u16) -> u16 {
-        let count = self.pages.get(self.tab).map_or(0, |p| {
-            (p.rows)(width)
-                .iter()
-                .map(|l| l.width().max(1).div_ceil(usize::from(width.max(1))))
-                .sum::<usize>()
-        });
-        u16::try_from(count).unwrap_or(u16::MAX).saturating_add(4)
+        if width == 0 {
+            return 0;
+        }
+        let (_, geometry, _) = self.content(width);
+        let footer = self.footer(&geometry, width, u16::MAX);
+        u16::try_from(geometry.rows.max(1))
+            .unwrap_or(u16::MAX)
+            .saturating_add(1 + u16::from(self.pages.len() > 1))
+            .saturating_add(footer.height())
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        if area.is_empty() {
+            self.geometry.replace(Geometry::default());
+            return;
+        }
+        let (rows, mut geom, selected) = self.content(area.width);
         ratatui::widgets::Clear.render(area, buf);
         buf.set_style(area, crate::style::user_message_style());
-        let tabs_visible = self.pages.len() > 1;
+        let tabs_visible = self.pages.len() > 1 && area.height >= 3;
+        let title = u16::from(area.height > 2 + u16::from(tabs_visible));
+        let hints = self.footer(
+            &geom,
+            area.width,
+            area.height
+                .saturating_sub(1 + title + u16::from(tabs_visible))
+                .max(1),
+        );
         let [header, tabs, body, footer] = Layout::vertical([
-            Constraint::Length(1),
+            Constraint::Length(title),
             Constraint::Length(u16::from(tabs_visible)),
-            Constraint::Min(0),
-            Constraint::Length(1),
+            Constraint::Fill(1),
+            Constraint::Length(hints.height()),
         ])
         .areas(area);
-        let mut geom = Geometry {
-            body,
-            ..Default::default()
-        };
+        geom.body = body;
         Line::from(format!("/{}", self.title).bold()).render(header, buf);
         if tabs_visible {
             let labels: Vec<_> = self
@@ -315,36 +421,8 @@ impl Renderable for ReportView {
                 x += width;
             }
         }
-        let logical = self
-            .pages
-            .get(self.tab)
-            .map(|p| (p.rows)(body.width.max(1)))
-            .unwrap_or_default();
-        let mut rows = Vec::new();
-        for line in logical {
-            let index = rows.len();
-            let value = line.to_string();
-            if self.title == "diff" {
-                let overflow = line.width().saturating_sub(usize::from(body.width));
-                geom.overflow = geom
-                    .overflow
-                    .max(u16::try_from(overflow).unwrap_or(u16::MAX));
-                rows.push(line);
-            } else {
-                rows.extend(word_wrap_lines([line], usize::from(body.width.max(1))));
-            }
-            if rows.len() == index {
-                rows.push(Line::default())
-            }
-            let chosen = self.selected.get();
-            if (index..rows.len()).contains(&chosen) {
-                geom.copy = value;
-            }
-        }
         self.horizontal
             .set(self.horizontal.get().min(geom.overflow));
-        geom.rows = rows.len();
-        let selected = self.selected.get().min(rows.len().saturating_sub(1));
         self.selected.set(selected);
         let height = usize::from(body.height.max(1));
         let offset = self
@@ -376,48 +454,7 @@ impl Renderable for ReportView {
             }
             geom.hits.push((rect, Control::Row(i)));
         }
-        use crate::footer_hint::{shortcut, HintLine};
-        let mut hints = vec![(shortcut("esc", "close"), Control::Close)];
-        for (action, label, control) in [
-            (Action::PageUp, "up", Control::Page(false)),
-            (Action::PageDown, "down", Control::Page(true)),
-        ] {
-            if let Some(key) = keymap::hint(action) {
-                hints.push((shortcut(&Span::from(key).content, label), control));
-            }
-        }
-        if geom.overflow > 0 {
-            hints.push((shortcut("←", "left"), Control::Pan(false)));
-            hints.push((shortcut("→", "right"), Control::Pan(true)));
-        }
-        if tabs_visible {
-            hints.push((
-                shortcut("tab", "next"),
-                Control::Tab((self.tab + 1) % self.pages.len()),
-            ));
-        }
-        if !geom.copy.is_empty() {
-            hints.push((shortcut("y", "copy"), Control::Copy));
-        }
-        let (labels, actions): (Vec<_>, Vec<_>) = hints.into_iter().unzip();
-        let hints = if footer.width < (labels[0].width() + 2) as u16 {
-            HintLine::new(
-                [Line::from(crate::key_hint::key_label_spans("esc"))],
-                footer.width,
-            )
-        } else {
-            HintLine::new(labels, footer.width)
-        };
-        hints.line.render(footer, buf);
-        for (columns, action) in hints.items.into_iter().zip(actions) {
-            let rect = Rect::new(
-                footer.x + columns.start,
-                footer.y,
-                columns.end - columns.start,
-                footer.height,
-            );
-            geom.hits.push((rect, action));
-        }
+        geom.hits.extend(hints.paint(footer, buf));
         *self.geometry.borrow_mut() = geom;
     }
 }

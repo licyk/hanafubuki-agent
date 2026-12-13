@@ -15,6 +15,8 @@ pub(crate) trait BottomPaneView: Renderable {
         "esc back"
     }
 
+    fn hover_targets(&self, _out: &mut Vec<ratatui::layout::Rect>) {}
+
     fn pointer_key(
         &mut self,
         _mouse: ratatui::crossterm::event::MouseEvent,
@@ -105,6 +107,12 @@ pub(crate) trait BottomPaneView: Renderable {
 }
 
 impl super::BottomPane {
+    pub(crate) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        if let Some(view) = self.view_stack.last() {
+            view.hover_targets(out)
+        }
+    }
+
     pub(crate) fn pointer_key(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
