@@ -28,6 +28,14 @@ impl MouseState {
 }
 
 impl TextArea {
+    pub(in crate::bottom_pane) fn dragging(&self) -> bool {
+        self.mouse.drag.is_some()
+    }
+
+    pub(in crate::bottom_pane) fn cancel_drag(&mut self) {
+        self.mouse.drag = None;
+    }
+
     pub(in crate::bottom_pane) fn selected(&self) -> Option<Range<usize>> {
         self.mouse.range.clone()
     }

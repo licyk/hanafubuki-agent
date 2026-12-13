@@ -11,6 +11,61 @@ pub(crate) struct DocumentLink {
     range: std::ops::Range<usize>,
 }
 impl TranscriptView {
+    pub(crate) fn captures_pointer(&self) -> bool {
+        self.pressed_link.origin().is_some() || self.dragging()
+    }
+
+    pub(crate) fn cancel_pointer(&mut self) {
+        self.pressed_link.cancel();
+        self.cancel_header_press();
+        if self.dragging() {
+            self.end_drag();
+        }
+    }
+
+    /// Delay the selection anchor until a link press turns into a drag.
+    pub(crate) fn mouse_with_links(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        cells: &[Arc<dyn HistoryCell>],
+        settings: crate::text_selection::MouseSettings,
+        clipboard: &mut crate::clipboard::Clipboard,
+    ) -> (Option<ViewAction>, Option<FileTarget>) {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        let origin = self.pressed_link.origin();
+        let hit = match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
+                if mouse.modifiers.is_empty() && !self.has_active_interaction() =>
+            {
+                self.file_link_at(mouse.column, mouse.row)
+            }
+            _ => None,
+        };
+        if let Some(link) = self.pressed_link.update(mouse, hit) {
+            return (None, Some(link));
+        }
+        if self.pressed_link.origin().is_some() {
+            return (None, None);
+        }
+        if let Some(point) =
+            origin.filter(|_| mouse.kind == MouseEventKind::Drag(MouseButton::Left))
+        {
+            self.handle_mouse(
+                ratatui::crossterm::event::MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: point.x,
+                    row: point.y,
+                    ..mouse
+                },
+                cells,
+            );
+        }
+        (
+            self.mouse_with_settings(mouse, cells, settings, clipboard),
+            None,
+        )
+    }
+
     pub(crate) fn file_link_at(
         &self,
         column: u16,

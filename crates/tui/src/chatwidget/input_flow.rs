@@ -24,6 +24,18 @@ const REVIEW_HOLDS_MESSAGES: &str = "Messages sent during /review wait for it to
      Press Ctrl-C now to cancel the review.";
 
 impl ChatWidget {
+    pub(crate) fn modal_open(&self) -> bool {
+        !self.bottom_pane.composer_focused()
+    }
+
+    pub(crate) fn dragging_input(&self) -> bool {
+        self.bottom_pane.composer.dragging()
+    }
+
+    pub(crate) fn cancel_input_drag(&mut self) {
+        self.bottom_pane.composer.cancel_drag();
+    }
+
     pub(crate) fn selected_text(
         &self,
         point: Option<ratatui::layout::Position>,

@@ -103,6 +103,9 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) -> io::Result<()> {
+        if self.chat_widget.modal_open() {
+            self.cancel_workspace_gesture();
+        }
         self.load_older_pages();
         self.sync_browsing_highlight();
         let size = tui.terminal.size()?;

@@ -208,7 +208,10 @@ fn chooser_reflows_the_same_entries_and_their_click_targets_on_resize() {
     h.type_and_submit("/sidebar");
     click_text(&mut h, "Browse ");
     click_text(&mut h, "docs/");
-    h.pump_until_screen_shows("guide.md");
+    h.pump_until("both sidebar inventories", |h| {
+        let screen = h.screen();
+        screen.contains("guide.md") && !screen.contains("Loading conversations")
+    });
     h.settle_sidebar();
     let narrow = h.screen();
     let sidebar = |frame: &str| {
@@ -491,4 +494,53 @@ fn file_footer_clicks_drive_the_visible_search_link_and_return_layers() {
     h.pump_until_screen_shows("let sibling = true;");
     click_text(&mut h, "Esc back");
     h.pump_until_screen_shows("Open in sidebar");
+}
+
+#[test]
+fn transcript_link_drags_stay_in_the_transcript_and_a_modal_releases_the_divider() {
+    let mut h = Harness::owned(vec![assistant_events(
+        "[Local source](./missing.txt) plus text",
+    )]);
+    h.answered("Read", "Local source");
+    h.tui.terminal.backend_mut().resize(140, 24);
+    h.type_and_submit("/sidebar");
+    h.settle_sidebar();
+    let (row, x) = h.find("Local source");
+    let (dest_y, dest_x) = h.find("New side chat");
+    let divider = h.app.workspace.last_layout().unwrap().divider.unwrap();
+    pointer(&mut h, x, row, MouseEventKind::Down(MouseButton::Left));
+    assert!(h.app.transcript_view.captures_pointer());
+    pointer(
+        &mut h,
+        dest_x,
+        dest_y,
+        MouseEventKind::Drag(MouseButton::Left),
+    );
+    pointer(
+        &mut h,
+        dest_x,
+        dest_y,
+        MouseEventKind::Up(MouseButton::Left),
+    );
+    assert!(!h.app.transcript_view.captures_pointer());
+    assert!(h.screen().contains("Open in sidebar"));
+    assert_eq!(
+        h.app.workspace.last_layout().unwrap().divider,
+        Some(divider)
+    );
+    pointer(
+        &mut h,
+        divider.x,
+        divider.y,
+        MouseEventKind::Down(MouseButton::Left),
+    );
+    assert!(h.app.workspace.is_dragging());
+    h.app.open_resume_picker(&mut h.tui, false);
+    assert!(h.app.resume_picker.is_some());
+    assert!(!h.app.workspace.is_dragging());
+    pointer(&mut h, x, row, MouseEventKind::Up(MouseButton::Left));
+    assert_eq!(
+        h.app.workspace.side_divider.region().map(|r| r.x),
+        Some(divider.x)
+    );
 }

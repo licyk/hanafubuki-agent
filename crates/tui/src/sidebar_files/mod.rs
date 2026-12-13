@@ -322,9 +322,13 @@ impl SidebarFiles {
             doc.select();
         }
     }
+    pub(crate) fn captures_pointer(&mut self, path: &Path) -> bool {
+        self.doc_mut(path)
+            .is_some_and(|doc| doc.reader.captures_pointer())
+    }
     pub(crate) fn cancel_pointer(&mut self, path: &Path) {
         if let Some(doc) = self.doc_mut(path) {
-            doc.pressed_link.cancel();
+            doc.reader.cancel_pointer();
         }
     }
     pub(crate) fn key(

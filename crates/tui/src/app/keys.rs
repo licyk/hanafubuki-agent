@@ -95,11 +95,7 @@ impl App {
         if keymap::ignore_key(&key) {
             return true;
         }
-        self.workspace.sidebar.cancel_press();
-        self.workspace.center_dock.press.cancel();
-        if let Some(center) = self.workspace.agents_mut() {
-            center.cancel_press();
-        }
+        self.cancel_workspace_gesture();
         self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {

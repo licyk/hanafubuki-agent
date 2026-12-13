@@ -3,7 +3,7 @@
 use image::{DynamicImage, ImageDecoder, ImageFormat};
 use ratatui::{
     buffer::Buffer,
-    crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind},
+    crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseEvent},
     layout::{Margin, Position, Rect},
     style::Stylize,
     text::Line,
@@ -19,7 +19,6 @@ use super::{image::Preview, FileTarget, ImagePlacement, Location};
 use super::{reader_footer, ReaderAction, ReaderPage};
 use crate::app_event::{AppCommand, AppEvent, AppEventSender};
 use crate::history_cell::{raw_lines_from_source, HistoryCell};
-use crate::interaction::Press;
 use crate::keymap::{self, Action};
 use crate::terminal_hyperlinks::{visible_lines, HyperlinkLine};
 use crate::transcript_view::TranscriptView;
@@ -118,13 +117,12 @@ impl HistoryCell for FileCell {
 pub(super) struct Document {
     pub(super) path: PathBuf,
     pub(super) request: u64,
-    reader: TranscriptView,
+    pub(super) reader: TranscriptView,
     content: State,
     pub(super) canonical: PathBuf,
     line: Option<Location>,
     link: Option<DocumentLink>,
     pub(super) cursor: Option<Position>,
-    pub(super) pressed_link: Press<FileTarget>,
     pub(super) controls: Vec<(Rect, ReaderAction)>,
     tx: AppEventSender,
     watch: tokio::task::AbortHandle,
@@ -168,7 +166,6 @@ impl Document {
             tx,
             link: None,
             cursor: None,
-            pressed_link: Press::default(),
             controls: Vec::new(),
             reader: TranscriptView::default(),
             content: State::Loading(Instant::now()),
@@ -177,7 +174,7 @@ impl Document {
 
     pub(super) fn loaded(&mut self, result: Result<(PathBuf, DocumentContent), String>) {
         self.link = None;
-        self.pressed_link.cancel();
+        self.reader.cancel_pointer();
         self.controls.clear();
 
         self.content = match result {
@@ -429,7 +426,7 @@ impl Document {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        self.pressed_link.cancel();
+        self.reader.cancel_pointer();
         let State::Text { cells, .. } = &self.content else {
             return None;
         };
@@ -490,41 +487,11 @@ impl Document {
         let State::Text { cells, .. } = &self.content else {
             return None;
         };
-        let origin = self.pressed_link.origin();
-        let hit = match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
-                if !self.reader.has_active_interaction() =>
-            {
-                self.reader.file_link_at(mouse.column, mouse.row)
-            }
-            _ => None,
-        };
-        if let Some(link) = self.pressed_link.update(mouse, hit) {
-            return Some(link);
-        }
-        if self.pressed_link.origin().is_some() {
-            return None;
-        }
-        if let Some(point) =
-            origin.filter(|_| mouse.kind == MouseEventKind::Drag(MouseButton::Left))
-        {
-            self.reader.handle_mouse(
-                MouseEvent {
-                    kind: MouseEventKind::Down(MouseButton::Left),
-                    column: point.x,
-                    row: point.y,
-                    ..mouse
-                },
-                cells,
-            );
-        }
-        copy_action(
-            &self.tx,
-            self.reader
-                .mouse_with_settings(mouse, cells, settings, clipboard),
-        );
-
-        None
+        let (action, link) = self
+            .reader
+            .mouse_with_links(mouse, cells, settings, clipboard);
+        copy_action(&self.tx, action);
+        link
     }
     pub(super) fn canonical_key(&self) -> hanafubuki_agent_foundation::paths::PathKey {
         hanafubuki_agent_foundation::paths::PathKey::of(&self.canonical)

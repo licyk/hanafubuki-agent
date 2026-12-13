@@ -150,6 +150,10 @@ impl Divider {
         self.active.is_some()
     }
 
+    pub(crate) fn cancel_drag(&mut self) {
+        self.grabbed = None;
+    }
+
     pub(crate) fn dragging(&self) -> bool {
         self.grabbed.is_some()
     }

@@ -72,6 +72,52 @@ impl App {
         true
     }
 
+    pub(super) fn cancel_workspace_gesture(&mut self) {
+        self.workspace.sidebar.cancel_press();
+        self.workspace.side_divider.cancel_drag();
+        self.workspace.center_dock.resize.cancel_drag();
+        self.workspace.center_dock.press.cancel();
+        if let Some(center) = self.workspace.agents_mut() {
+            center.cancel_press();
+            center.divider.cancel_drag();
+        }
+        self.transcript_view.cancel_pointer();
+        self.chat_widget.cancel_input_drag();
+    }
+
+    fn conversation_mouse<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        mouse: MouseEvent,
+    ) {
+        let settings = self.mouse_settings();
+        let (action, file) = self.transcript_view.mouse_with_links(
+            mouse,
+            &self.transcript_cells,
+            settings,
+            &mut self.clipboard,
+        );
+        if let Some(file) = file {
+            self.choose_file(tui, file);
+        } else if let Some(action) = action {
+            self.apply_view_action(action);
+        }
+    }
+
+    fn picker_mouse(&mut self, mouse: MouseEvent) -> bool {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        let handled = self.chat_widget.handle_picker_mouse(mouse);
+        if handled
+            && mouse.kind == MouseEventKind::Up(MouseButton::Left)
+            && self.mouse_settings().copy
+        {
+            if let Some(text) = self.chat_widget.selected_text(None) {
+                let _ = self.clipboard.copy(&text);
+            }
+        }
+        handled
+    }
+
     pub(super) fn handle_mouse<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
@@ -110,9 +156,31 @@ impl App {
         if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
             return;
         }
-        if self.overlay.is_none() && self.chat_widget.report_open() {
-            self.chat_widget.handle_picker_mouse(mouse);
-            return;
+        if self.overlay.is_none() {
+            if self.chat_widget.modal_open() {
+                self.cancel_workspace_gesture();
+                if mouse.kind != MouseEventKind::Down(MouseButton::Right)
+                    || !self.copy_composer_selection(Some((mouse.column, mouse.row).into()))
+                {
+                    self.picker_mouse(mouse);
+                }
+                return;
+            }
+            if matches!(
+                mouse.kind,
+                MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
+            ) {
+                if self.transcript_view.captures_pointer() {
+                    return self.conversation_mouse(tui, mouse);
+                }
+                if self.continue_document_selection(mouse) {
+                    return;
+                }
+                if self.chat_widget.dragging_input() {
+                    self.picker_mouse(mouse);
+                    return;
+                }
+            }
         }
         if self.overlay.is_none()
             && self.workspace.can_resize()
@@ -171,34 +239,19 @@ impl App {
                 return;
             }
         }
-        if self.overlay.is_none()
-            && self.resume_picker.is_none()
-            && self.chat_widget.handle_picker_mouse(mouse)
-        {
-            if mouse.kind == MouseEventKind::Up(MouseButton::Left) && self.mouse_settings().copy {
-                if let Some(text) = self.chat_widget.selected_text(None) {
-                    let _ = self.clipboard.copy(&text);
-                }
-            }
+        if self.overlay.is_none() && self.picker_mouse(mouse) {
             return;
         }
         if !self.mode.is_owned() && !self.alt_screen_open() {
             return self.handle_tail_mouse(mouse);
         }
-        let owned = self.using_owned_view();
         let settings = self.mouse_settings();
-        let action = match self.overlay.as_mut() {
-            Some(Overlay::Transcript(transcript)) => {
-                transcript.handle_mouse(mouse, settings, &mut self.clipboard)
+        if let Some(Overlay::Transcript(transcript)) = self.overlay.as_mut() {
+            if let Some(action) = transcript.handle_mouse(mouse, settings, &mut self.clipboard) {
+                self.apply_view_action(action);
             }
-            Some(Overlay::Static(_) | Overlay::Trajectory(_)) => None,
-            None if self.resume_picker.is_none() && owned => self
-                .transcript_view
-                .mouse_with_settings(mouse, &self.transcript_cells, settings, &mut self.clipboard),
-            None => None,
-        };
-        if let Some(action) = action {
-            self.apply_view_action(action);
+        } else if self.using_owned_view() {
+            self.conversation_mouse(tui, mouse);
         }
     }
 }

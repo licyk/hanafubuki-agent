@@ -44,6 +44,14 @@ impl ChatComposer {
         Some(input)
     }
 
+    pub(crate) fn dragging(&self) -> bool {
+        self.textarea.dragging()
+    }
+
+    pub(crate) fn cancel_drag(&mut self) {
+        self.textarea.cancel_drag();
+    }
+
     pub(crate) fn handle_textarea_mouse(&mut self, event: MouseEvent) -> bool {
         if self.attachment_mouse(event) {
             return true;

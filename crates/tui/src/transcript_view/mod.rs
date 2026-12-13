@@ -100,6 +100,7 @@ pub(crate) struct TranscriptView {
     pending_wheel: f64,
     last_click: Option<(Instant, u16, u16, u8)>,
     disclosure: disclosure::Disclosure,
+    pressed_link: crate::interaction::Press<crate::sidebar_files::FileTarget>,
     /// The entry drawn reversed, unless a selection or a search shows.
     highlight: Option<usize>,
     /// The first entry is separated from what is above the view too: the
@@ -134,6 +135,7 @@ impl Default for TranscriptView {
             mouse_scroll_speed: Default::default(),
             pending_wheel: 0.0,
             disclosure: disclosure::Disclosure::default(),
+            pressed_link: Default::default(),
             highlight: None,
             leading_separator: false,
             scrollback_tail: false,

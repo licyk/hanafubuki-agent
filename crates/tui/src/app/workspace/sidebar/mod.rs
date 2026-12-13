@@ -516,7 +516,7 @@ impl App {
         }
     }
 
-    pub(super) fn choose_file<B: Backend<Error = io::Error> + Write>(
+    pub(in crate::app) fn choose_file<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
         target: FileTarget,

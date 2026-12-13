@@ -18,7 +18,6 @@ pub(super) enum PointerTarget {
     Row(Choice),
     Footer(FooterAction, Option<Choice>),
     Confirm(AgentSessionId, bool, bool),
-    Link(FileTarget),
     Read(ReaderAction),
 }
 
@@ -114,7 +113,6 @@ impl App {
             T::Chooser => self.open_sidebar(tui),
             T::Tab(tab) => self.choose_tab(tui, tab),
             T::Close(tab) => self.close_tab(tui, tab, false),
-            T::Link(file) => self.choose_file(tui, file),
             T::Read(action) => {
                 self.workspace.sidebar.focused = true;
                 let code = match action {
@@ -459,6 +457,26 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn continue_document_selection(&mut self, mouse: MouseEvent) -> bool {
+        let settings = self.mouse_settings();
+        let sidebar = &mut self.workspace.sidebar;
+        let Some(Page::Document(path)) = &sidebar.page else {
+            return false;
+        };
+        if !sidebar.files.captures_pointer(path) {
+            return false;
+        }
+        if let Some((document, target)) =
+            sidebar
+                .files
+                .mouse(path, mouse, settings, &mut self.clipboard)
+        {
+            self.main_bridge().follow_document_link(document, target);
+        }
+        self.schedule_frame(std::time::Instant::now());
+        true
+    }
+
     pub(in crate::app) fn sidebar_mouse<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
@@ -496,13 +514,6 @@ impl App {
         let target = match mouse.kind {
             MouseEventKind::Down(button) | MouseEventKind::Up(button) if hit => {
                 sidebar.target_at(pos, button)
-            }
-            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
-                if main && !dragging =>
-            {
-                self.transcript_view
-                    .file_link_at(pos.x, pos.y)
-                    .map(PointerTarget::Link)
             }
             _ => None,
         };

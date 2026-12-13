@@ -33,6 +33,7 @@ impl App {
         tui: &mut Tui<B>,
         capture_mouse: bool,
     ) {
+        self.cancel_workspace_gesture();
         if self.alt_screen_open() {
             return;
         }
@@ -83,6 +84,7 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
     ) {
+        self.cancel_workspace_gesture();
         if self.alt_screen_open() {
             return;
         }
