@@ -92,21 +92,21 @@ pub(crate) static ACTIONS: [ActionSpec; 164] = [
         MoveDividerLeft,
         Global,
         "move_divider_left",
-        "Move the panes' divider left: the side pane grows (Fullscreen)",
+        "Move the active divider four columns left",
         ["leader <"]
     ),
     action!(
         MoveDividerRight,
         Global,
         "move_divider_right",
-        "Move the panes' divider right: the side pane shrinks (Fullscreen)",
+        "Move the active divider four columns right",
         ["leader >"]
     ),
     action!(
         EqualizePaneWidths,
         Global,
         "equalize_pane_widths",
-        "Give the two panes equal widths (Fullscreen)",
+        "Give the active pair of panes equal widths",
         ["leader ="]
     ),
     action!(

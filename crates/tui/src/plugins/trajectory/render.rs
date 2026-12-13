@@ -10,6 +10,7 @@ use ratatui::{
 
 impl View {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
+        self.layout = Layout::default();
         self.placement = None;
         Clear.render(area, buf);
         if self.refresh && self.loading.is_none() && self.search.is_none() && self.editing.is_none()
@@ -17,6 +18,7 @@ impl View {
             self.tail();
         }
         if area.is_empty() {
+            self.divider.bind(None);
             return;
         }
         let pad = u16::from(area.width > 3);
@@ -25,11 +27,14 @@ impl View {
             width: area.width - 2 * pad,
             ..area
         };
-        self.layout = Layout::default();
         if self.help.is_some() {
+            self.divider.bind(None);
             self.draw_help(area, buf);
         } else {
             self.draw_body(area, buf);
+            if self.editing.is_some() {
+                self.layout.targets.clear();
+            }
         }
         if area.height >= 2 {
             self.footer(Rect::new(area.x, area.bottom() - 1, area.width, 1), buf);
@@ -74,6 +79,7 @@ impl View {
             }
         }
         if body.is_empty() {
+            self.divider.bind(None);
             return;
         }
         self.draw_chart(&mut body, buf);
@@ -99,7 +105,7 @@ impl View {
             let label = format!(" {title} ");
             let rect = take_left(&mut area, label.len() as u16);
             Span::styled(label, section_tab_style(tab == self.tab)).render(rect, buf);
-            self.target(rect, Action::Tab(tab), buf);
+            self.layout.targets.push((rect, Action::Tab(tab)));
             take_left(&mut area, 1);
         }
     }
@@ -125,7 +131,7 @@ impl View {
                 section_tab_style(Some(section) == active),
             )
             .render(rect, buf);
-            self.target(rect, Action::Detail(section), buf);
+            self.layout.targets.push((rect, Action::Detail(section)));
             take_left(&mut area, 1);
         }
     }
@@ -178,7 +184,7 @@ impl View {
         line
     }
 
-    pub(super) fn draw_rows(&self, area: Rect, buf: &mut Buffer) {
+    pub(super) fn draw_rows(&mut self, area: Rect, buf: &mut Buffer) {
         if let Some(error) = &self.error {
             Line::from(summary::clean(error)).red().render(area, buf);
             return;
@@ -288,10 +294,12 @@ impl View {
                 }
             }
             line.render(rect, buf);
+            self.layout
+                .targets
+                .push((rect, Action::Row(self.top + offset, row.key)));
             if selected {
                 buf.set_style(rect, selection_style());
-            } else if self.timeline.contains(raw) || self.pointer.is_some_and(|p| rect.contains(p))
-            {
+            } else if self.timeline.contains(raw) {
                 buf.set_style(rect, crate::style::user_message_style().bold());
             }
         }

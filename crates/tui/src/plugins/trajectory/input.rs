@@ -1,13 +1,15 @@
 use super::*;
 use crate::clipboard::Clipboard;
 use crate::keymap::{self, Action as Binding};
+use crate::split_pane::Resize;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::Position;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
+    Row(usize, TrajectoryKey),
     Tab(Tab),
     Detail(DetailSection),
     Key(KeyCode),
@@ -21,6 +23,13 @@ impl View {
     pub(crate) fn key_event(&mut self, key: KeyEvent, clipboard: &mut Clipboard) {
         if key.kind == KeyEventKind::Release {
             return;
+        }
+        self.cancel_pointer();
+        if self.can_resize() {
+            if let Some(change) = Resize::of(&key) {
+                self.divider.adjust(change);
+                return;
+            }
         }
         if self.help.is_none() {
             if let Some(text) = self.editing.as_mut() {
@@ -63,6 +72,7 @@ impl View {
             key.code
         };
         self.dispatch(code, clipboard);
+        self.layout.targets.clear();
     }
 
     fn dispatch(&mut self, code: KeyCode, clipboard: &mut Clipboard) {
@@ -177,67 +187,75 @@ impl View {
         }
     }
 
+    pub(super) fn cancel_pointer(&mut self) {
+        self.pointer = None;
+        self.divider.cancel_drag();
+        self.timeline.cancel_drag();
+        self.press.cancel();
+    }
+
     pub(crate) fn mouse(&mut self, mouse: MouseEvent, clipboard: &mut Clipboard) {
         let point = Position::new(mouse.column, mouse.row);
-        self.pointer = Some(point);
-        let click = mouse.kind == MouseEventKind::Down(MouseButton::Left);
         let scroll = match mouse.kind {
             MouseEventKind::ScrollDown => 3,
             MouseEventKind::ScrollUp => -3,
             _ => 0,
         };
+        if !self.captures_keys() && self.divider.mouse(mouse) {
+            self.pointer = None;
+            self.press.cancel();
+            return;
+        }
+        self.pointer = Some(point);
+        let action = self.press.click(mouse, &self.layout.targets);
         if let Some(top) = self.help.as_mut() {
             *top = top.saturating_add_signed(scroll);
-            if click && self.layout.targets.iter().any(|(r, _)| r.contains(point)) {
+            if action == Some(Action::Key(KeyCode::Esc)) {
                 self.help = None;
+                self.layout.targets.clear();
             }
             return;
         }
         if self.editing.is_some() {
+            if let Some(Action::Key(code @ (KeyCode::Enter | KeyCode::Esc))) = action {
+                self.key_event(KeyEvent::new(code, KeyModifiers::NONE), clipboard);
+            }
             return;
         }
-        if click || scroll != 0 {
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) || scroll != 0 {
             self.jump = None;
             self.notice = None;
         }
         if self.chart_mouse(point, mouse.kind) {
             return;
         }
-        if click {
-            if let Some((_, action)) = self
-                .layout
-                .targets
-                .iter()
-                .find(|(r, _)| r.contains(point))
-                .copied()
-            {
-                match action {
-                    Action::Tab(tab) => self.set_tab(tab),
-                    Action::Detail(section) => self.inspect(section, 0),
-                    Action::Key(code) => self.dispatch(code, clipboard),
-                }
-                return;
-            }
-        }
-        if let Some(detail) = self.detail.as_mut() {
-            if self.layout.detail.contains(point) {
-                detail.scroll = detail.scroll.saturating_add_signed(scroll);
-                return;
-            }
-        }
-        if self.layout.list.contains(point) {
-            if click {
-                let i = self.top + usize::from(mouse.row - self.layout.list.y);
-                if let Some(&raw) = self.visible.get(i) {
+        if let Some(action) = action {
+            self.layout.targets.clear();
+            match action {
+                Action::Tab(tab) => self.set_tab(tab),
+                Action::Detail(section) => self.inspect(section, 0),
+                Action::Key(code) => self.dispatch(code, clipboard),
+                Action::Row(i, key) => {
+                    let Some(&raw) = self.visible.get(i) else {
+                        return;
+                    };
+                    if self.entries[raw].row.key != key {
+                        return;
+                    }
                     self.select(i);
-                    let entry = &self.entries[raw];
-                    if self.tab == Tab::Trajectory && entry.children {
-                        self.fold(!self.folded.contains(&entry.row.key));
+                    if self.tab == Tab::Trajectory && self.entries[raw].children {
+                        self.fold(!self.folded.contains(&key));
                     } else {
                         self.inspect(DetailSection::Overview, 0);
                     }
                 }
-            } else if scroll != 0 {
+            }
+        } else if scroll != 0 {
+            if self.layout.detail.contains(point) {
+                if let Some(detail) = self.detail.as_mut() {
+                    detail.scroll = detail.scroll.saturating_add_signed(scroll);
+                }
+            } else if self.layout.list.contains(point) {
                 self.select(self.selected.saturating_add_signed(scroll));
             }
         }

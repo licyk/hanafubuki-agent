@@ -15,10 +15,11 @@ impl App {
                 }
                 match self.bridge.trajectory_client() {
                     Err(message) => self.chat_widget.add_info_message(message),
-                    Ok(client) => self.open_overlay(
-                        tui,
-                        Overlay::Trajectory(Box::new(View::new(client, choice))),
-                    ),
+                    Ok(client) => {
+                        let mut view = Box::new(View::new(client, choice));
+                        view.divider.width = self.workspace.trajectory_width;
+                        self.open_overlay(tui, Overlay::Trajectory(view));
+                    }
                 }
             }
             Event::Availability(enabled) => {
@@ -101,6 +102,7 @@ impl App {
                 None => return,
             },
         };
+        self.workspace.trajectory_width = view.divider.width;
         let current = self.bridge.session_id() == Some(view.client.session)
             && self.bridge.drives(&view.client.backend);
         if view.is_done() || !current || !view.choice.is_current() {

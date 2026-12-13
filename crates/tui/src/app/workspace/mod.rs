@@ -204,6 +204,7 @@ pub(super) struct Workspace {
     pub(in crate::app) center_dock: center_dock::CenterDock,
     pub(super) tasks: Option<crate::tasks::Tasks>,
     pub(super) task_width: crate::split_pane::PaneWidth,
+    pub(super) trajectory_width: crate::split_pane::PaneWidth,
     /// The command center's reads, while it is open.
     agents_reads: Option<CenterReader>,
     /// The session the main conversation showed, as last noted.

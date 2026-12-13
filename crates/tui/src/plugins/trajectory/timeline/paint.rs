@@ -101,11 +101,13 @@ impl View {
                 });
             }
         }
-        self.target(
-            Rect { width: 7, ..top },
+        self.layout.targets.push((
+            Rect {
+                width: mode.len() as u16,
+                ..top
+            },
             input::Action::Key(KeyCode::Char('m')),
-            buf,
-        );
+        ));
     }
 }
 

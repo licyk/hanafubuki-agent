@@ -134,7 +134,10 @@ pub(crate) struct View {
     unavailable: bool,
     done: bool,
     layout: Layout,
-    pane: pane::Pane,
+    last_frame: Option<(Rect, Tab)>,
+    slide: crate::motion::Slide,
+    pub(crate) divider: crate::split_pane::Divider,
+    press: crate::interaction::Press<input::Action>,
     pub(crate) placement: Option<crate::sidebar_files::ImagePlacement>,
     detail: Option<detail::Inspector>,
 }
@@ -170,7 +173,10 @@ impl View {
             unavailable: false,
             done: false,
             layout: Layout::default(),
-            pane: pane::Pane::default(),
+            last_frame: None,
+            slide: crate::motion::Slide::default(),
+            divider: crate::split_pane::Divider::default(),
+            press: crate::interaction::Press::default(),
             placement: None,
             detail: None,
         };
@@ -196,7 +202,9 @@ impl View {
     }
 
     pub(crate) fn reload(&mut self) {
+        let width = self.divider.width;
         *self = Self::new(self.client.clone(), self.choice.clone());
+        self.divider.width = width;
     }
 
     pub(crate) fn invalidate(&mut self) {

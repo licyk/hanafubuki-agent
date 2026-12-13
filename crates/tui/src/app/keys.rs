@@ -99,13 +99,15 @@ impl App {
         self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {
-            let contexts: &[Context] =
-                if view.captures_keys() || key.code == ratatui::crossterm::event::KeyCode::Esc {
-                    &[]
-                } else {
-                    &[Context::Pager]
-                };
-            if let Some(key) = self.feed_chord(key, contexts, at) {
+            let key = if view.captures_keys() || key.code == ratatui::crossterm::event::KeyCode::Esc
+            {
+                self.feed_chord(key, &[], at)
+            } else if view.can_resize() {
+                self.feed_split_key(key, &[Context::Pager, Context::Global], at)
+            } else {
+                self.feed_chord(key, &[Context::Pager], at)
+            };
+            if let Some(key) = key {
                 if let Some(Overlay::Trajectory(view)) = &mut self.overlay {
                     view.key_event(key, &mut self.clipboard);
                 }

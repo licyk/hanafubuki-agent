@@ -53,9 +53,20 @@ impl View {
         kind: MouseEventKind,
     ) -> bool {
         let t = &mut self.timeline;
-        if kind == MouseEventKind::Up(MouseButton::Left) {
-            t.drag = None;
+        if kind == MouseEventKind::Up(MouseButton::Left) && t.drag.take().is_some() {
+            return true;
         }
+        let point = if t.drag.is_some()
+            && kind == MouseEventKind::Drag(MouseButton::Left)
+            && !t.plot.is_empty()
+        {
+            Position::new(
+                point.x.clamp(t.plot.x, t.plot.right() - 1),
+                point.y.clamp(t.plot.y, t.plot.bottom() - 1),
+            )
+        } else {
+            point
+        };
         if !t.plot.contains(point) {
             return false;
         }
@@ -97,6 +108,9 @@ impl View {
 }
 
 impl Timeline {
+    pub(in crate::plugins::trajectory) fn cancel_drag(&mut self) {
+        self.drag = None;
+    }
     fn closest(&self, point: Position) -> Option<usize> {
         let x = usize::from(point.x - self.plot.x);
         self.cells

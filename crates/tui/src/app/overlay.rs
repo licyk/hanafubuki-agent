@@ -133,6 +133,7 @@ impl App {
             } else if let Overlay::Static(view) = overlay {
                 view.hover_targets(&mut frame.hover_targets);
             } else if let Overlay::Trajectory(view) = overlay {
+                view.hover_targets(&mut frame.hover_targets);
                 frame.sidebar_image = view.placement.take();
             }
         })?;

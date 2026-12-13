@@ -420,3 +420,111 @@ fn trajectory_slides_only_the_inspector_reverses_in_place_and_stops_requesting_f
         assert_eq!(cell_position(&buf, "│"), Some(summary));
     });
 }
+
+#[test]
+fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the_view() {
+    use crate::keymap::{self, Keymap};
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind as Mouse};
+
+    let track = |h: &Harness| match h.app.overlay.as_ref().unwrap() {
+        Overlay::Trajectory(view) => view.divider.region(),
+        _ => None,
+    };
+    let mouse = |h: &mut Harness, kind, column, row| {
+        h.send(AppEvent::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }))
+    };
+    let leader = |h: &mut Harness, ch| {
+        h.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        h.key(KeyCode::Char(ch));
+        h.app.draw(&mut h.tui).unwrap();
+    };
+    Harness::owned(vec![assistant_events("width result")]).with_trajectory(|h| {
+        h.type_and_submit("remember the width");
+        h.pump_until_screen_shows("width result");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        assert!(track(h).is_none());
+        h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("Session total");
+        let original = track(h).unwrap();
+        leader(h, '<');
+        assert_eq!(track(h).unwrap().x, original.x - 4);
+        leader(h, '>');
+        assert_eq!(track(h), Some(original));
+        leader(h, '=');
+        assert_eq!(track(h).unwrap().x, (WIDTH - original.width) / 2);
+        let mut prefs = AgentTuiPreferences::default();
+        prefs.keymap.insert(
+            "global".into(),
+            std::collections::BTreeMap::from([("move_divider_right".into(), vec!["f9".into()])]),
+        );
+        let (map, warnings) = Keymap::resolve(&prefs.keymap);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        keymap::install(map);
+        h.key(KeyCode::F(9));
+        h.app.draw(&mut h.tui).unwrap();
+        keymap::install(Keymap::default());
+        let equal_plus_four = track(h).unwrap();
+        assert_eq!(equal_plus_four.x, (WIDTH - original.width) / 2 + 4);
+
+        mouse(h, Mouse::Down(Left), equal_plus_four.x + 1, original.y);
+        mouse(h, Mouse::Drag(Left), 0, 2);
+        assert_eq!(track(h).unwrap().x, 33);
+        mouse(h, Mouse::Drag(Left), WIDTH - 1, 0);
+        assert_eq!(track(h).unwrap().right(), WIDTH - 1 - 40);
+        mouse(h, Mouse::Up(Left), 45, 4);
+        let moved = track(h).unwrap();
+        assert_eq!(moved.x, 44);
+        assert!(!h.screen().contains("Range"));
+        assert!(!h.screen().contains("Overview"));
+
+        mouse(h, Mouse::Down(Left), moved.x, moved.y);
+        h.key(KeyCode::Char('?'));
+        h.pump_until_screen_shows("Trajectory shortcuts");
+        assert!(track(h).is_none());
+        mouse(h, Mouse::Up(Left), 1, 2);
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("Session total");
+        assert_eq!(track(h), Some(moved));
+        h.key(KeyCode::Char('/'));
+        h.pump_until_screen_shows("Find");
+        for ch in ['<', '>', '='] {
+            h.key(KeyCode::Char(ch));
+        }
+        h.pump_until_screen_shows("<>=");
+        assert!(track(h).is_none());
+        h.key(KeyCode::Esc);
+        h.tui.terminal.backend_mut().resize(93, HEIGHT);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(track(h).is_none());
+        h.tui.terminal.backend_mut().resize(150, HEIGHT);
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(track(h).unwrap().x > moved.x);
+        h.tui.terminal.backend_mut().resize(WIDTH, HEIGHT);
+        h.app.draw(&mut h.tui).unwrap();
+        assert_eq!(track(h), Some(moved));
+
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("width result");
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        h.key(KeyCode::Char('='));
+        h.pump_until_screen_shows("Zoomed");
+        h.key(KeyCode::Enter);
+        h.pump_until("the inspector to finish sliding", |h| track(h).is_some());
+        assert_eq!(track(h).unwrap().x, moved.x);
+        let (row, col) = h.find("Context");
+        mouse(h, Mouse::Down(Left), col, row);
+        mouse(h, Mouse::Up(Left), 0, 0);
+        assert!(h.screen().contains("Overview"));
+        h.click_on("Context");
+        h.pump_until_screen_shows("Session total");
+        assert_eq!(track(h).unwrap().x, moved.x);
+    });
+}
