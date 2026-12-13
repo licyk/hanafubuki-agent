@@ -330,3 +330,49 @@ fn vim_owns_pending_edits_search_and_escape_on_an_optional_answer() {
     assert_eq!(reply[0].answer, "!echo two");
     assert_eq!(chat.composer_text(), "!main");
 }
+
+#[test]
+fn optional_question_clicks_select_only_the_row_seen_at_both_ends() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Up},
+    };
+    let (mut chat, events) = chat();
+    chat.handle_turn_update(TurnUpdate::Started);
+    chat.handle_turn_update(TurnUpdate::AsyncQuestions(
+        "pick".into(),
+        vec![AgentAsyncQuestion {
+            title: "Pick one".into(),
+            options: Some(vec!["One".into(), "Two".into()]),
+        }],
+    ));
+    chat.handle_key_event(KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT));
+    let paint = |chat: &ChatWidget| {
+        let area = Rect::new(8, 3, 32, 14);
+        let mut buf = Buffer::empty(area);
+        let view = chat
+            .bottom_pane
+            .command_view("request_user_input_async")
+            .unwrap();
+        view.render(area, &mut buf);
+        let mut hits = vec![];
+        view.hover_targets(&mut hits);
+        assert_eq!(hits.len(), 3);
+        (hits, buf)
+    };
+    let (hits, _) = paint(&chat);
+    let mouse = |kind, i: usize| MouseEvent {
+        kind,
+        column: hits[i].x,
+        row: hits[i].y,
+        modifiers: KeyModifiers::NONE,
+    };
+    chat.handle_picker_mouse(mouse(Down(Left), 1));
+    chat.handle_picker_mouse(mouse(Up(Left), 0));
+    assert_eq!(paint(&chat).1[(hits[0].x, hits[0].y)].symbol(), "›");
+    chat.handle_picker_mouse(mouse(Down(Left), 1));
+    chat.handle_picker_mouse(mouse(Up(Left), 1));
+    assert_eq!(paint(&chat).1[(hits[1].x, hits[1].y)].symbol(), "›");
+    assert!(drain(&events).1.is_empty());
+}

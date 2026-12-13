@@ -4,9 +4,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use ratatui::{
     buffer::Buffer,
-    crossterm::event::{
-        KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-    },
+    crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind},
     layout::Rect,
     style::Stylize,
     text::Line,
@@ -29,6 +27,8 @@ struct Viewport {
     top: usize,
     height: usize,
     rows: Vec<Range<usize>>,
+    hits: Vec<(Rect, usize)>,
+    press: crate::interaction::Press<usize>,
     seen: Vec<usize>,
     list: Rect,
     input: Rect,
@@ -54,35 +54,57 @@ impl Editor {
         }
     }
 
-    fn hints(state: &State, width: u16) -> Vec<Line<'static>> {
-        let map = keymap::current();
-        let mut hints = Vec::new();
-        let mut push = |action, label| {
-            if let Some(key) = map.primary_label(action) {
-                hints.push(format!("{key} {label}"));
-            }
-        };
-        push(Action::Submit, "send");
-        push(Action::Queue, "queue");
-        push(Action::SkipQuestion, "skip");
-        push(Action::EditQueuedMessage, "next");
-        push(Action::PromptStackBack, "previous");
+    fn hints(state: &State, width: u16, height: u16) -> crate::footer_hint::Footer<()> {
+        use crate::footer_hint::{Footer, Hint};
         let free = state
             .pending
             .get(state.index)
             .filter(|q| q.selected == q.options.len());
+        if free.is_some_and(|q| q.draft.paste_pending()) {
+            return Footer::fit(
+                vec![
+                    Hint {
+                        line: Line::from("Reading paste").dim(),
+                        action: None,
+                        priority: 2,
+                    },
+                    Hint::key("esc", "cancel", None, 9),
+                ],
+                width,
+                height,
+            );
+        }
+        let map = keymap::current();
+        let mut hints = Vec::new();
+        let mut push = |action, label, priority| {
+            if let Some(key) = map.primary_label(action) {
+                hints.push(Hint::key(&key, label, None, priority));
+            }
+        };
+        push(Action::Submit, "send", 7);
+        push(Action::Queue, "queue", 5);
+        push(Action::SkipQuestion, "skip", 4);
+        push(Action::EditQueuedMessage, "next", 2);
+        push(Action::PromptStackBack, "previous", 2);
         if free.is_some_and(|q| q.draft.editing()) {
-            hints.insert(0, "esc normal".into());
+            hints.insert(0, Hint::key("esc", "normal", None, 9));
         } else if state.esc_back {
-            hints.insert(0, "esc back".into());
+            hints.insert(0, Hint::key("esc", "back", None, 9));
         } else {
-            push(Action::InterruptTurn, "interrupt");
+            push(Action::InterruptTurn, "interrupt", 9);
         }
         if let Some(label) = free.and_then(|q| q.draft.vim_label()) {
-            hints.insert(0, label.to_owned());
+            hints.insert(
+                0,
+                Hint {
+                    line: Line::from(label.to_owned()).dim(),
+                    action: None,
+                    priority: 6,
+                },
+            );
         }
-        hints.push("pgup/pgdn scroll".into());
-        crate::key_hint::hint_lines(&hints.join(" · "), width)
+        hints.push(Hint::key("pgup/pgdn", "scroll", None, 3));
+        Footer::fit(hints, width, height)
     }
 
     fn select(&mut self, index: usize) {
@@ -202,6 +224,7 @@ impl BottomPaneView for Editor {
         }
         let mut state = self.state.borrow_mut();
         let i = state.index;
+        self.viewport.get_mut().press.cancel();
         self.other_shortcut = None;
         let esc_back = state.esc_back;
         let len = state.pending.len();
@@ -323,18 +346,27 @@ impl BottomPaneView for Editor {
             _ => {}
         }
     }
+    fn hover_targets(&self, out: &mut Vec<Rect>) {
+        out.extend(self.viewport.borrow().hits.iter().map(|(rect, _)| *rect));
+    }
     fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
         let vp = self.viewport.get_mut();
+        {
+            let state = self.state.borrow();
+            if state.pending.get(state.index).is_none_or(|q| q.id != vp.id) {
+                vp.press.cancel();
+                return None;
+            }
+        }
+        let index = vp.press.click(mouse, &vp.hits);
         if !vp.list.contains((mouse.column, mouse.row).into()) {
             return None;
         }
         match mouse.kind {
             MouseEventKind::ScrollUp => Some(KeyCode::PageUp),
             MouseEventKind::ScrollDown => Some(KeyCode::PageDown),
-            MouseEventKind::Down(MouseButton::Left) => {
-                let row = vp.top + usize::from(mouse.row - vp.list.y);
-                let i = vp.rows.iter().position(|range| range.contains(&row))?;
-                self.select(i);
+            MouseEventKind::Up(_) => {
+                self.select(index?);
                 Some(KeyCode::Null)
             }
             _ => None,
@@ -358,7 +390,7 @@ impl Renderable for Editor {
             .unwrap_or(u16::MAX)
             .saturating_add(draft)
             .saturating_add(1)
-            .saturating_add(Self::hints(&state, width).len() as u16)
+            .saturating_add(Self::hints(&state, width, u16::MAX).height())
     }
     fn cursor_pos(&self, _: Rect) -> Option<(u16, u16)> {
         let state = self.state.borrow();
@@ -370,26 +402,33 @@ impl Renderable for Editor {
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
         let state = self.state.borrow();
-        let Some(q) = state.pending.get(state.index) else {
+        let mut vp = self.viewport.borrow_mut();
+        vp.hits.clear();
+        vp.list = Rect::default();
+        vp.input = Rect::default();
+        let Some(q) = state.pending.get(state.index).filter(|_| !area.is_empty()) else {
             return;
         };
-        if area.is_empty() {
-            return;
-        }
+        let title = u16::from(area.height >= 3);
         Line::from(format!(
             "Question {} of {}",
             state.index + 1,
             state.pending.len()
         ))
         .bold()
-        .render(Rect { height: 1, ..area }, buf);
-        let hints = Self::hints(&state, area.width);
-        let hint_height = (hints.len() as u16).min(area.height.saturating_sub(2).max(1));
+        .render(
+            Rect {
+                height: title,
+                ..area
+            },
+            buf,
+        );
+        let hints = Self::hints(&state, area.width, area.height - title - 1);
         let body = Rect::new(
             area.x,
-            area.y + 1,
+            area.y + title,
             area.width,
-            area.height.saturating_sub(1 + hint_height),
+            area.height - title - hints.height(),
         );
         let input_height = if q.selected == q.options.len() {
             q.draft
@@ -405,7 +444,6 @@ impl Renderable for Editor {
         };
         let input = Rect::new(body.x, list.bottom(), body.width, input_height);
         let (lines, rows) = Self::layout(q, list.width);
-        let mut vp = self.viewport.borrow_mut();
         if vp.id != q.id || vp.width != area.width {
             *vp = Viewport {
                 id: q.id.clone(),
@@ -426,6 +464,19 @@ impl Renderable for Editor {
         let end = vp.top + vp.height;
         let top = vp.top;
         for (i, range) in rows.iter().enumerate() {
+            let start = range.start.max(top);
+            let limit = range.end.min(end);
+            if limit > start {
+                vp.hits.push((
+                    Rect::new(
+                        list.x,
+                        list.y + (start - top) as u16,
+                        list.width,
+                        (limit - start) as u16,
+                    ),
+                    i,
+                ));
+            }
             let next = range.start + vp.seen[i];
             if top <= next && next < end {
                 vp.seen[i] += lines[next..range.end.min(end)]
@@ -449,16 +500,7 @@ impl Renderable for Editor {
         if q.selected == q.options.len() && q.draft.text().is_empty() && !q.draft.query_open() {
             Line::from("Type your answer").dim().render(input, buf);
         }
-        if area.height > 1 {
-            let hints = if q.draft.paste_pending() {
-                vec![crate::key_hint::hint_line("Reading paste · esc cancel")]
-            } else {
-                hints
-            };
-            Paragraph::new(hints).render(
-                Rect::new(area.x, area.bottom() - hint_height, area.width, hint_height),
-                buf,
-            );
-        }
+        let footer = Rect::new(area.x, body.bottom(), area.width, hints.height());
+        hints.paint(footer, buf);
     }
 }
