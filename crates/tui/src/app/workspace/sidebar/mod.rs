@@ -230,22 +230,30 @@ impl Sidebar {
             },
             self.pointer,
             |index, rect, style, buf| {
-                let width = usize::from(rect.width.saturating_sub(1));
+                let pad = u16::from(rect.width >= 3);
+                let width = usize::from(rect.width - pad);
                 let (tab, label) = &self.tabs[index];
                 let label = strip_terminal_controls(label);
                 let mut line = match tab {
                     Tab::Chat(_) => {
                         truncate_line_with_ellipsis_if_overflow(Line::from(label), width)
                     }
-                    Tab::Agent(_) => Line::from(crate::line_truncation::middle_label(
-                        &label,
-                        width.saturating_sub(1),
-                    )),
+                    Tab::Agent(_) => {
+                        Line::from(crate::line_truncation::middle_label(&label, width))
+                    }
                     Tab::Document(path) => {
                         Line::from(strip::document_title(path, &self.tabs, width))
                     }
                 };
-                line.spans.insert(0, " ".into());
+                if pad != 0 {
+                    line.spans.insert(0, " ".into());
+                }
+                let style = match tab {
+                    Tab::Chat(id) if showing_chooser || Some(index) != selected => {
+                        crate::style::workspace().conversation_title(*id, style)
+                    }
+                    _ => style,
+                };
                 line.style(style).render(rect, buf);
             },
         );

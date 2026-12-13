@@ -92,9 +92,151 @@ pub(crate) fn table_separator_style() -> Style {
     UI.rule
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn session_title_color() -> Color {
     UI.session_title
 }
+
+/// Terminal UI controls use the terminal's depth and background hint. These
+/// reference surfaces don't require another OSC query during startup.
+pub(crate) struct WorkspaceStyles {
+    pub(crate) secondary: Style,
+    pub(crate) tab: Style,
+    pub(crate) quiet: Style,
+    pub(crate) hover: Style,
+    pub(crate) row_hover: Style,
+    pub(crate) selected_hover: Style,
+    pub(crate) inactive_hover: Style,
+    level: StdoutColorLevel,
+    background: Color,
+}
+
+pub(crate) fn workspace() -> &'static WorkspaceStyles {
+    static STYLES: LazyLock<WorkspaceStyles> = LazyLock::new(|| {
+        let (depth, light) = crate::terminal_palette::ui_color_context();
+        WorkspaceStyles::new(depth, light)
+    });
+    &STYLES
+}
+
+impl WorkspaceStyles {
+    fn new(level: StdoutColorLevel, light: bool) -> Self {
+        use crate::color::{blend, readable_color_on};
+        use crate::terminal_palette::{rgb_color, xterm_color};
+
+        let selection = Palette::new(level, light).selection;
+        if matches!(level, StdoutColorLevel::Unknown | StdoutColorLevel::Ansi16) {
+            let secondary = Style::new().dim();
+            let hover = Style::new().underlined();
+            return Self {
+                secondary,
+                tab: secondary,
+                quiet: Style::new().bold(),
+                hover,
+                row_hover: hover,
+                selected_hover: selection.underlined(),
+                inactive_hover: hover.bold(),
+                level,
+                background: Color::Reset,
+            };
+        }
+        let (foreground, base, tint, strength) = if light {
+            ((80, 80, 106), (238, 241, 246), (0, 0, 0), 0.04)
+        } else {
+            ((224, 224, 224), (20, 20, 20), (255, 255, 255), 0.12)
+        };
+        let color = |rgb| best_color_for_level(rgb, level);
+        let background = color(base);
+        let surface = |fg, bg| {
+            let fill = color(bg);
+            Style::new()
+                .fg(readable_color_on(rgb_color(fg), Some(fill), level))
+                .bg(fill)
+                .not_bold()
+                .not_dim()
+                .not_reversed()
+                .not_underlined()
+        };
+        let shade = |bg| blend(tint, bg, strength);
+        let highlight = |style: Style| {
+            let current = match style.bg {
+                Some(Color::Rgb(r, g, b)) => (r, g, b),
+                Some(Color::Indexed(i)) => xterm_color(i),
+                _ => base,
+            };
+            let fill = color(shade(shade(current)));
+            if Some(fill) == style.bg {
+                return style.underlined();
+            }
+            style.bg(fill).fg(readable_color_on(
+                style.fg.unwrap_or(rgb_color(foreground)),
+                Some(fill),
+                level,
+            ))
+        };
+        let secondary = surface(blend(foreground, base, 0.60), base).bg(Color::Reset);
+        let tab = surface(blend(foreground, base, 0.60), shade(base));
+        let quiet = surface(blend(foreground, base, 0.66), blend(shade(base), base, 0.4));
+        let hover = highlight(Style::new().not_dim().not_underlined().not_reversed());
+        Self {
+            secondary,
+            tab,
+            quiet,
+            hover,
+            row_hover: highlight(quiet),
+            selected_hover: highlight(selection),
+            inactive_hover: highlight(hover),
+            level,
+            background,
+        }
+    }
+
+    pub(crate) fn conversation_title(
+        &self,
+        id: hanafubuki_agent_session_types::AgentSessionId,
+        style: Style,
+    ) -> Style {
+        use crate::render::highlight::{foreground_for_scopes, syntax_theme_revision};
+        use std::cell::RefCell;
+        if self.background == Color::Reset {
+            return style;
+        }
+        thread_local! {
+            static COLORS:RefCell<Option<(u64,Vec<Color>)>>=const{RefCell::new(None)};
+        }
+        COLORS.with_borrow_mut(|cache| {
+            let revision = syntax_theme_revision();
+            if cache.as_ref().is_none_or(|(old, _)| *old != revision) {
+                let mut colors = Vec::new();
+                for scope in [
+                    "entity.name.function",
+                    "string",
+                    "constant.numeric",
+                    "keyword",
+                    "entity.name.type",
+                    "variable.parameter",
+                ] {
+                    if let Some(c @ (Color::Rgb(..) | Color::Indexed(16..))) =
+                        foreground_for_scopes(&[scope])
+                    {
+                        if !colors.contains(&c) {
+                            colors.push(c);
+                        }
+                    }
+                }
+                *cache = Some((revision, colors));
+            }
+            let colors = &cache.as_ref().unwrap().1;
+            let Some(fg) = colors.get((id.value() % colors.len().max(1) as u64) as usize) else {
+                return style;
+            };
+            let bg = style
+                .bg
+                .filter(|c| *c != Color::Reset)
+                .unwrap_or(self.background);
+            style.fg(crate::color::readable_color_on(*fg, Some(bg), self.level))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

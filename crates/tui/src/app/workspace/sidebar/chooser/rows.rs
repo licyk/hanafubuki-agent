@@ -138,7 +138,7 @@ impl Entry {
         fill: Style,
     ) -> Line<'static> {
         let secondary = if fill == Style::default() {
-            fill.dim()
+            crate::style::workspace().secondary
         } else {
             fill.not_bold()
         };
@@ -174,6 +174,10 @@ impl Entry {
             }
             return line.style(fill);
         }
+        let fill = match self.choice {
+            Choice::Chat(id) if !selected => crate::style::workspace().conversation_title(id, fill),
+            _ => fill,
+        };
         let title = Line::from(format!("{marker} {} {}", self.symbol, self.title));
         if wide && !matches!(self.choice, Choice::Chat(_)) {
             let mut line = truncate_line_with_ellipsis_if_overflow(

@@ -2587,3 +2587,7 @@ reason = "Typed click tracking used by the Agent's views and plugins."
 [[original]]
 path = "crates/tui/src/interaction/tests.rs"
 reason = "Exercises click identity across redraws, drags and changes of input layer."
+
+[[original]]
+path = "crates/tui/src/app/workspace/sidebar/strip/tests.rs"
+reason = "Tests the spacing and independent pointer feedback of sidebar controls in their painted terminal cells."

@@ -10,7 +10,7 @@ use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
     buffer::Buffer,
     layout::{Position, Rect},
-    style::{Style, Stylize},
+    style::Style,
     text::Line,
     widgets::Widget,
 };
@@ -303,7 +303,9 @@ impl Chooser {
             if let Some(group) = &entry.header {
                 let header = entry.lines.start - 2;
                 if visible.contains(&header) {
-                    Line::from(group.as_str()).dim().render(rect(header), buf);
+                    Line::from(group.as_str())
+                        .style(crate::style::workspace().secondary)
+                        .render(rect(header), buf);
                 }
             }
             let start = entry.lines.start.max(visible.start);
@@ -315,17 +317,21 @@ impl Chooser {
                 height: (end - start) as u16,
                 ..rect(start)
             };
-            let selected = i == self.selected;
-            let style = if selected && focused {
-                selection_style()
+            let enabled = self.enabled(i);
+            let selected = enabled && i == self.selected;
+            let palette = crate::style::workspace();
+            let style = if !enabled {
+                palette.secondary
+            } else if selected && focused {
+                selection_style().bold()
             } else if selected {
-                Style::new().dim()
+                palette.quiet.bold()
             } else if pointer.is_some_and(|p| hit.contains(p)) {
-                Style::new().underlined()
+                palette.row_hover
             } else {
                 Style::default()
             };
-            if self.enabled(i) {
+            if enabled {
                 self.hits.push((i, hit));
             }
             for y in start..end {
