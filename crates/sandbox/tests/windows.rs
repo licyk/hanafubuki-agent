@@ -57,6 +57,10 @@ mod windows {
             "{:?}",
             sandbox.status()
         );
+        // The fixture itself, before any sandbox: the MSYS installations this
+        // test finds must be shell of this machine, never WSL's launcher.
+        no_wsl_launcher_is_taken_for_an_msys_shell();
+        eprintln!("ok: no_wsl_launcher_is_taken_for_an_msys_shell");
         type SandboxCheck = fn(&Sandbox);
         let checks: [(&str, SandboxCheck); 9] = [
             (
@@ -676,22 +680,66 @@ mod windows {
         }
         let mut shells: Vec<String> = Vec::new();
         for candidate in candidates {
-            let direct = candidate.join("bash.exe");
+            // Only MSYS's own `usr\bin\bash.exe`: Git for Windows' `bin\bash.exe`
+            // needs its `usr\bin` sibling, and `bash.exe` directly in a
+            // candidate directory is either that or nothing this test can run.
             let nested = candidate.join("usr").join("bin").join("bash.exe");
-            for shell in [nested, direct] {
-                // The PATH spells each installation once; `cmd.exe` reads
-                // no verbatim prefix, so the spelling is kept as it is.
-                let text = shell.to_string_lossy().to_string();
-                if shell.is_file()
-                    && !text.contains("WindowsApps")
-                    && !text.contains("System32")
-                    && !shells.iter().any(|known| known.eq_ignore_ascii_case(&text))
-                {
-                    shells.push(text);
-                }
+            if !nested.is_file() || is_wsl_or_launcher(&nested) {
+                continue;
+            }
+            // The PATH spells each installation once; `cmd.exe` reads no
+            // verbatim prefix, so the spelling is kept as it is.
+            let text = nested.to_string_lossy().to_string();
+            if !shells.iter().any(|known| known.eq_ignore_ascii_case(&text)) {
+                shells.push(text);
             }
         }
         shells
+    }
+
+    /// Whether `shell` is not a shell of this machine: WSL's launcher under
+    /// `System32` (any spelling of it) or a `WindowsApps` alias.
+    fn is_wsl_or_launcher(shell: &Path) -> bool {
+        let components = shell
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy().to_ascii_lowercase())
+            .collect::<Vec<_>>();
+        components
+            .iter()
+            .any(|part| part == "system32" || part == "syswow64" || part == "windowsapps")
+    }
+
+    /// A runner with WSL installs `bash.exe` under `System32`, spelled in any
+    /// case; the trail must never reach a shell this machine cannot run.
+    fn no_wsl_launcher_is_taken_for_an_msys_shell() {
+        for launcher in [
+            r"C:\Windows\System32\bash.exe",
+            r"C:\Windows\system32\bash.exe",
+            r"c:\windows\SYSTEM32\bash.exe",
+            r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\bash.exe",
+        ] {
+            assert!(
+                is_wsl_or_launcher(Path::new(launcher)),
+                "{launcher} was taken for a shell of this machine"
+            );
+        }
+        for shell in [
+            r"D:\Softwares\MSYS2\usr\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\msys64\usr\bin\bash.exe",
+        ] {
+            assert!(
+                !is_wsl_or_launcher(Path::new(shell)),
+                "{shell} was refused as a shell of this machine"
+            );
+        }
+        assert!(
+            msys_shells()
+                .iter()
+                .all(|shell| !is_wsl_or_launcher(Path::new(shell))),
+            "the found shells include a launcher: {:?}",
+            msys_shells()
+        );
     }
 
     fn msys_commands(sandbox: &Sandbox) {
