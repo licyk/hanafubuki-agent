@@ -17,6 +17,7 @@ mod collection;
 mod editor;
 mod form;
 mod main_page;
+mod mouse;
 mod navigation;
 mod registry;
 mod render;
@@ -28,10 +29,7 @@ mod values;
 use hanafubuki_agent_client_types::{SettingsActionRequest, SettingsCatalog};
 use hanafubuki_agent_foundation::settings::SettingValue;
 use hanafubuki_agent_settings_types::{SettingChange, SettingWriteOp, SettingsWrite};
-use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
-use ratatui::layout::Position;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -42,9 +40,6 @@ use form::FormPage;
 use main_page::MainPage;
 pub(crate) use registry::{Attach, PageOverride};
 use render::Layout;
-
-/// The rows a turn of the wheel moves.
-const WHEEL_ROWS: usize = 3;
 
 /// What the app does for the center.
 #[derive(Debug)]
@@ -81,6 +76,7 @@ pub(crate) struct SettingsCenter {
     target: Option<(String, Option<String>)>,
     /// Where the last frame put the tabs and the rows, for the pointer.
     layout: Layout,
+    press: crate::interaction::Press<mouse::Target>,
 }
 
 /// One page of the stack.
@@ -193,6 +189,7 @@ impl SettingsCenter {
             page_checks: 0,
             target: target.map(|target| (target, record)),
             layout: Layout::default(),
+            press: crate::interaction::Press::default(),
         };
         center.call(Pending::Read, CatalogCall::Read);
         center
@@ -249,6 +246,7 @@ impl SettingsCenter {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        self.press.cancel();
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.requests.push(CenterRequest::Close);
             return;
@@ -273,79 +271,9 @@ impl SettingsCenter {
         self.apply(effect);
     }
 
-    /// The pointer: the wheel moves the selection, a click on a tab shows
-    /// it, a click on a row selects it, and a click on the selected row
-    /// does what Enter does.
-    pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) {
-        if self.handle_breadcrumb(mouse) {
-            return;
-        }
-        let step = match mouse.kind {
-            MouseEventKind::ScrollUp => Some(KeyCode::Up),
-            MouseEventKind::ScrollDown => Some(KeyCode::Down),
-            _ => None,
-        };
-        if let Some(code) = step {
-            if !self.editing() {
-                for _ in 0..WHEEL_ROWS {
-                    self.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
-                }
-            }
-            return;
-        }
-        let top = self.pages.len() - 1;
-        let Some(catalog) = self.catalog.as_ref() else {
-            return;
-        };
-        // A field being edited keeps the selection.
-        if mouse.kind != MouseEventKind::Down(MouseButton::Left) || self.editing() {
-            return;
-        }
-        let at = Position::new(mouse.column, mouse.row);
-        if let Some((_, tab)) = self.layout.tabs.iter().find(|(cell, _)| cell.contains(at)) {
-            if let Page::Main(page) = &mut self.pages[top] {
-                page.show_tab(catalog, *tab);
-            }
-            return;
-        }
-        if !self.layout.list.contains(at) {
-            return;
-        }
-        let Some(&(_, index)) = self.layout.rows.iter().find(|(y, _)| *y == mouse.row) else {
-            return;
-        };
-        let Some(list) = self.pages[top].list_mut() else {
-            return;
-        };
-        if list.selected != index {
-            list.selected = index;
-            return;
-        }
-        let items = self.list_items(top);
-        let effect = match &mut self.pages[top] {
-            Page::Main(page) if page.editor.is_none() => {
-                let rows = page.rows(catalog);
-                if !rows.get(index).is_some_and(main_page::selectable) {
-                    return;
-                }
-                page.activate(catalog, &rows)
-            }
-            Page::Collection(page) => page.activate_at(catalog),
-            Page::Form(page) if page.editor.is_none() => page.activate(catalog, top),
-            Page::Choice(page) => page.choose(),
-            Page::Tool(page) => {
-                page.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &items)
-            }
-            Page::List(page) => {
-                page.handle_key_with(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &items)
-            }
-            _ => Effect::None,
-        };
-        self.apply(effect);
-    }
-
     /// Pasted text, into the field being edited.
     pub(crate) fn handle_paste(&mut self, text: &str) {
+        self.press.cancel();
         match self.pages.last_mut() {
             Some(Page::Main(page)) => page.paste(text),
             Some(Page::Form(page)) => page.paste(text),
@@ -359,6 +287,8 @@ impl SettingsCenter {
     /// did said under the title.
     pub(crate) fn on_reply(&mut self, reply: CatalogReply) {
         // A read answered after a later call's answer is older than it.
+        self.press.cancel();
+        self.layout = Layout::default();
         let newest = reply.request > self.answered;
         self.answered = self.answered.max(reply.request);
         match reply.catalog {

@@ -10,8 +10,7 @@ use hanafubuki_agent_client_types::SettingsCatalog;
 use hanafubuki_agent_foundation::settings::SettingApply;
 use hanafubuki_agent_settings_types::SettingsWriteOutcome;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
@@ -118,19 +117,7 @@ impl SettingsCenter {
         }
     }
 
-    pub(crate) fn handle_breadcrumb(&mut self, mouse: MouseEvent) -> bool {
-        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-            return false;
-        }
-        let at = Position::new(mouse.column, mouse.row);
-        let Some(&(_, index)) = self
-            .layout
-            .breadcrumbs
-            .iter()
-            .find(|(rect, _)| rect.contains(at))
-        else {
-            return false;
-        };
+    pub(super) fn return_to(&mut self, index: usize) {
         for page in self.pages.iter().skip(index + 1).rev() {
             if let Page::Hosted { command, .. } = page {
                 self.requests.push(CenterRequest::ClosePage(command));
@@ -138,7 +125,6 @@ impl SettingsCenter {
         }
         self.pages.truncate(index + 1);
         self.layout = Default::default();
-        true
     }
 
     pub(super) fn render_breadcrumbs(
@@ -189,7 +175,7 @@ impl SettingsCenter {
                 height: 1,
             };
             let title = if index + 1 < self.pages.len() {
-                title.cyan().underlined()
+                title.fg(crate::style::accent_color()).underlined()
             } else {
                 title.bold()
             };

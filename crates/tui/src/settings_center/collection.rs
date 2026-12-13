@@ -216,17 +216,6 @@ impl CollectionPage {
         }
     }
 
-    /// Enter on the row at `index`, as a click does.
-    pub(super) fn activate_at(&self, catalog: &SettingsCatalog) -> Effect {
-        match self.collection(catalog) {
-            Some(collection) => {
-                let lines = self.lines(collection);
-                self.activate(collection, lines.get(self.list.selected).copied())
-            }
-            None => Effect::None,
-        }
-    }
-
     pub(super) fn title(&self, catalog: &SettingsCatalog) -> String {
         self.collection(catalog)
             .map(|collection| collection.title.clone())

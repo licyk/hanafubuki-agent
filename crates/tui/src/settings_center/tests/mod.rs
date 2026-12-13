@@ -297,6 +297,18 @@ fn calls(center: &mut SettingsCenter) -> Vec<(u64, CatalogCall)> {
         .collect()
 }
 
+fn click(center: &mut SettingsCenter, column: u16, row: u16) {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        assert!(center.handle_mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE
+        }));
+    }
+}
+
 fn press(center: &mut SettingsCenter, code: KeyCode) {
     center.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
 }

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use hanafubuki_agent::{SettingChoice, SettingKind};
-use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::KeyCode;
 
 use super::{calls, catalog, center_with, press, screen};
 
@@ -25,12 +25,7 @@ fn nested_paths_return_to_each_ancestor_at_wide_and_narrow_widths() {
             let (rect, index) = center.layout.breadcrumbs[ancestor];
             assert_eq!(index, ancestor);
             assert!(rect.right() <= width, "{rect:?}");
-            center.handle_mouse(MouseEvent {
-                kind: MouseEventKind::Down(MouseButton::Left),
-                column: rect.x,
-                row: rect.y,
-                modifiers: KeyModifiers::NONE,
-            });
+            super::click(&mut center, rect.x, rect.y);
             assert_eq!(center.pages.len(), ancestor + 1);
             screen(&mut center, width, 30);
         }

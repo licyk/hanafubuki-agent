@@ -4,12 +4,11 @@
 //! page that is a command's views returning to its row, a write a profile
 //! overrides, and the pointer.
 
-use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::KeyCode;
 
 use hanafubuki_agent::test_support::FakeListing;
 
 use super::Harness;
-use crate::app_event::AppEvent;
 use crate::history_cell::HistoryRenderMode;
 use crate::transcript_mode::TranscriptMode;
 
@@ -20,19 +19,6 @@ fn the_models(ids: &[&str]) -> Vec<u8> {
         .map(|id| serde_json::json!({ "id": id }))
         .collect();
     serde_json::json!({ "data": data }).to_string().into_bytes()
-}
-
-impl Harness {
-    /// A left press on the cell at `column` and `row`.
-    pub(super) fn press_at(&mut self, column: u16, row: u16) {
-        let event = AppEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column,
-            row,
-            modifiers: KeyModifiers::NONE,
-        });
-        assert!(self.app.handle_event(&mut self.tui, event));
-    }
 }
 
 /// The Model overrides' `a` is the same list `/model` is, over the
@@ -89,19 +75,19 @@ fn a_breadcrumb_leaves_the_hosted_model_picker_without_saving() {
             .lines()
             .position(|line| line.trim_start().starts_with("› Model "))
             .unwrap();
-        harness.press_at(6, row as u16);
+        harness.click(6, row as u16);
         harness.pump_until_screen_shows("Settings › Model policy › Model");
         assert!(harness.app.chat_widget.has_command_view("providers"));
         let previous = harness.registry().model_policy.model.clone();
         let (row, column) = harness.find("Model policy");
-        harness.press_at(column, row);
+        harness.click(column, row);
         harness.pump_until("the model policy form", |harness| {
             !harness.app.chat_widget.has_command_view("providers")
                 && harness.screen().contains("Reasoning effort")
         });
         assert_eq!(harness.registry().model_policy.model, previous);
         let (row, column) = harness.find("Settings");
-        harness.press_at(column, row);
+        harness.click(column, row);
         harness.pump_until_screen_shows("esc close");
         assert!(!harness.screen().contains("Settings ›"));
     }
@@ -182,7 +168,7 @@ fn log_level_is_saved_from_general_and_network_contains_the_proxy_controls() {
         "{network}"
     );
     let (row, col) = harness.find("General");
-    harness.press_at(col, row);
+    harness.click(col, row);
     harness.select_setting("Log level");
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Debug");
@@ -284,12 +270,12 @@ fn a_click_selects_a_tab_and_a_row_and_a_second_click_toggles_it() {
     harness.type_and_submit("/config");
     harness.pump_until_screen_shows("esc close");
     let (row, column) = harness.find(" Memory ");
-    harness.press_at(column + 2, row);
+    harness.click(column + 2, row);
     harness.pump_until_screen_shows("Generate memories");
     let (row, _) = harness.find("Generate memories");
-    harness.press_at(6, row);
+    harness.click(6, row);
     harness.pump_until_screen_shows("› Generate memories");
-    harness.press_at(6, row);
+    harness.click(6, row);
     harness.pump_until_screen_shows("Saved");
     assert!(harness.config_file().contains("generateMemories = false"));
 }

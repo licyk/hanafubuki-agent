@@ -389,23 +389,17 @@ fn a_click_selects_a_tab_and_a_row_and_a_second_click_opens_it() {
         .find(|(_, line)| line.contains(" Memory "))
         .unwrap();
     let column = line.find(" Memory ").unwrap() as u16 + 2;
-    let click = |column: u16, row: u16| MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column,
-        row,
-        modifiers: KeyModifiers::NONE,
-    };
-    center.handle_mouse(click(column, row as u16));
+    super::click(&mut center, column, row as u16);
     let shown = screen(&mut center, 140, 30);
     let (row, _) = shown
         .lines()
         .enumerate()
         .find(|(_, line)| line.contains("Use memories"))
         .unwrap();
-    center.handle_mouse(click(10, row as u16));
+    super::click(&mut center, 10, row as u16);
     assert!(screen(&mut center, 140, 30).contains("› Use memories"));
     assert!(calls(&mut center).is_empty());
-    center.handle_mouse(click(10, row as u16));
+    super::click(&mut center, 10, row as u16);
     let sent = calls(&mut center);
     let [(_, CatalogCall::Write(write))] = sent.as_slice() else {
         panic!("{sent:?}");
@@ -746,12 +740,7 @@ fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
         .find(|line| line.contains("› tool29"))
         .unwrap();
     assert_eq!(column(last, "Available"), status_column);
-    center.handle_mouse(MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column: 5,
-        row: row as u16,
-        modifiers: KeyModifiers::NONE,
-    });
+    super::click(&mut center, 5, row as u16);
     assert_eq!(screen(&mut center, 50, 18), scrolled);
     type_text(&mut center, "remote");
     let filtered = screen(&mut center, 50, 18);
@@ -765,12 +754,7 @@ fn mcp_tool_picker_uses_server_names_and_updates_one_exposure_rule() {
         .lines()
         .position(|line| line.contains("› remote/tool"))
         .unwrap();
-    center.handle_mouse(MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column: 5,
-        row: selected as u16,
-        modifiers: KeyModifiers::NONE,
-    });
+    super::click(&mut center, 5, selected as u16);
     let policy = screen(&mut center, 50, 18);
     let heading = policy
         .lines()
@@ -885,5 +869,31 @@ fn a_tool_hook_matcher_offers_names_and_keeps_the_existing_expression_editable()
             request.values["matcher"],
             json!(format!("{matcher}|list_agents"))
         );
+    }
+}
+
+#[test]
+fn pressing_a_setting_does_not_change_it_on_a_drag_or_a_release_elsewhere() {
+    use MouseButton::Left;
+    use MouseEventKind::{Down, Drag, Up};
+    let mut center = center_with(catalog(), None);
+    screen(&mut center, 140, 30);
+    let row = center.layout.rows[0].0;
+    let event = |kind, row| MouseEvent {
+        kind,
+        row,
+        column: 6,
+        modifiers: KeyModifiers::NONE,
+    };
+    for (kind, y) in [
+        (Down(Left), row),
+        (Up(Left), 0),
+        (Down(Left), row),
+        (Drag(Left), row),
+        (Up(Left), row),
+    ] {
+        center.handle_mouse(event(kind, y));
+        assert!(calls(&mut center).is_empty());
+        assert_eq!(center.pages.len(), 1);
     }
 }

@@ -91,11 +91,7 @@ impl App {
         let Some(center) = self.workspace.settings.as_mut() else {
             return false;
         };
-        let navigated = center.handle_breadcrumb(mouse);
-        if navigated || center.hosted_command().is_none() {
-            if !navigated {
-                center.handle_mouse(mouse);
-            }
+        if center.handle_mouse(mouse) {
             self.run_settings_requests(tui);
             self.schedule_frame(Instant::now());
         } else if self.chat_widget.handle_picker_mouse(mouse) {
@@ -131,6 +127,7 @@ impl App {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             let hosted = center.render(area, frame.buffer_mut());
+            center.hover_targets(&mut frame.hover_targets);
             let mut cursor = center.cursor();
             if let (Some(body), Some(command)) = (hosted, center.hosted_command()) {
                 if let Some(view) = chat.command_view(command) {
@@ -154,6 +151,7 @@ impl App {
                         .min(body.height - footer as u16);
                     let body = ratatui::layout::Rect { height, ..body };
                     view.render(body, frame.buffer_mut());
+                    view.hover_targets(&mut frame.hover_targets);
                     cursor = view.cursor_pos(body);
                 }
             }
