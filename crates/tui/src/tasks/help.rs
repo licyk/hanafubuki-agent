@@ -40,7 +40,7 @@ impl Tasks {
         ])
         .areas(area);
         Line::from("Background task shortcuts".bold()).render(title, buf);
-        let groups = [
+        let mut groups = [
             group(
                 "Navigate",
                 &[
@@ -74,6 +74,11 @@ impl Tasks {
                 ],
             ),
         ];
+        if self.output.is_none() && self.len() > 0 && super::render::fits(area.width) {
+            groups[0]
+                .entries
+                .extend(crate::shortcut_help::divider_keys());
+        }
         let lines = word_wrap_lines(
             group_lines(groups, body.width),
             usize::from(body.width.max(1)),

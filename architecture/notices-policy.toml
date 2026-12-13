@@ -1224,7 +1224,7 @@ path = "crates/tui/src/tasks/input.rs"
 reason = "Background task manager over the Agent task snapshot and event feed, written for this port."
 
 [[original]]
-path = "crates/tui/src/tasks/tests.rs"
+path = "crates/tui/src/tasks/tests/mod.rs"
 reason = "Background task manager over the Agent task snapshot and event feed, written for this port."
 
 [[original]]
@@ -2603,3 +2603,7 @@ reason = "Measured navigation controls for the document reader and the agent wat
 [[original]]
 path = "crates/tui/src/confirmation/tests.rs"
 reason = "Verifies layout stability and the cancel hint at different confirmation surface sizes."
+
+[[original]]
+path = "crates/tui/src/tasks/tests/panes.rs"
+reason = "Task target, selection and sizing contracts over the background task manager."

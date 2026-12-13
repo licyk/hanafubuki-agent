@@ -26,7 +26,9 @@ impl App {
                     return;
                 };
                 self.enter_alt_screen(tui, true);
-                self.workspace.tasks = Some(Tasks::new(root, section));
+                let mut tasks = Tasks::new(root, section);
+                tasks.divider.width = self.workspace.task_width;
+                self.workspace.tasks = Some(tasks);
                 self.refresh_tasks(root);
             }
             TasksEvent::Read { page, result } => {
@@ -90,15 +92,15 @@ impl App {
         &mut self,
         tui: &mut Tui<B>,
         key: KeyEvent,
-    ) -> bool {
+    ) {
         let Some(tasks) = self.workspace.tasks.as_mut() else {
-            return false;
+            return;
         };
         let root = tasks.root;
         let page = tasks.page;
         let action = tasks.key(key);
+        self.workspace.task_width = tasks.divider.width;
         self.apply_tasks_action(tui, root, page, action);
-        true
     }
 
     pub(crate) fn handle_tasks_mouse<B: Backend<Error = io::Error> + Write>(
@@ -112,6 +114,7 @@ impl App {
         let root = tasks.root;
         let page = tasks.page;
         let action = tasks.mouse(mouse);
+        self.workspace.task_width = tasks.divider.width;
         self.apply_tasks_action(tui, root, page, action);
         true
     }

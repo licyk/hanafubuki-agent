@@ -117,3 +117,39 @@ fn an_ordinary_chord_expires_after_a_second() {
     let late = now + Duration::from_millis(1500);
     assert_eq!(state.feed(&keymap, &o, &MAIN, late), ChordStep::Pass);
 }
+
+#[test]
+fn a_nested_split_accepts_rebound_resize_chords_but_no_other_global_action() {
+    let config = BTreeMap::from([(
+        "global".to_string(),
+        BTreeMap::from([
+            (
+                "move_divider_right".to_string(),
+                vec!["ctrl-q m".to_string()],
+            ),
+            ("open_tasks".to_string(), vec!["ctrl-alt-g t".to_string()]),
+        ]),
+    )]);
+    let (keymap, warnings) = Keymap::resolve(&config);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let mut state = ChordState::default();
+    let now = Instant::now();
+    let mut feed = |code, modifier| {
+        state.feed_split(
+            &keymap,
+            &key(KeyCode::Char(code), modifier),
+            &[Context::Global],
+            now,
+        )
+    };
+    assert_eq!(
+        feed('g', KeyModifiers::CONTROL | KeyModifiers::ALT),
+        ChordStep::Pass
+    );
+    assert_eq!(feed('=', KeyModifiers::NONE), ChordStep::Pass);
+    assert_eq!(feed('q', KeyModifiers::CONTROL), ChordStep::Wait);
+    let ChordStep::Complete(token) = feed('m', KeyModifiers::NONE) else {
+        panic!("missing split chord")
+    };
+    assert!(keymap.matches(Action::MoveDividerRight, &token));
+}

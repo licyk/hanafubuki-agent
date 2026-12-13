@@ -114,7 +114,16 @@ impl App {
             self.schedule_frame(Instant::now());
             return true;
         }
-        if self.handle_tasks_key(tui, key) {
+        if let Some(tasks) = self.workspace.tasks.as_ref() {
+            let key = if tasks.can_resize() {
+                self.feed_split_key(key, &[Context::Global], at)
+            } else {
+                self.chords.clear();
+                Some(key)
+            };
+            if let Some(key) = key {
+                self.handle_tasks_key(tui, key);
+            }
             return true;
         }
         if self.resume_picker.is_some() {
@@ -194,6 +203,18 @@ impl App {
         self.dispatch_key(tui, key, at)
     }
 
+    fn feed_split_key(
+        &mut self,
+        key: KeyEvent,
+        contexts: &[Context],
+        at: Instant,
+    ) -> Option<KeyEvent> {
+        let step = self
+            .chords
+            .feed_split(&keymap::current(), &key, contexts, at);
+        self.chord_key(step, key)
+    }
+
     /// `key` through the chords read in `contexts`: the key, a completed
     /// chord's token, or `None` while a chord waits or was dropped.
     fn feed_chord(&mut self, key: KeyEvent, contexts: &[Context], at: Instant) -> Option<KeyEvent> {
@@ -204,6 +225,10 @@ impl App {
         } else {
             self.chords.feed(&map, &key, contexts, at)
         };
+        self.chord_key(step, key)
+    }
+
+    fn chord_key(&mut self, step: ChordStep, key: KeyEvent) -> Option<KeyEvent> {
         match step {
             ChordStep::Extension(choice) => {
                 self.chat_widget

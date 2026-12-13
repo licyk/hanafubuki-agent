@@ -44,7 +44,25 @@ pub(crate) enum ChordStep {
     Cancelled,
 }
 
+#[derive(Clone, Copy)]
+enum Scope {
+    Normal,
+    Question,
+    Split,
+}
+
 impl ChordState {
+    /// A management view borrows only the three global divider actions.
+    pub(crate) fn feed_split(
+        &mut self,
+        keymap: &Keymap,
+        event: &KeyEvent,
+        contexts: &[Context],
+        now: Instant,
+    ) -> ChordStep {
+        self.feed_scope(keymap, event, contexts, &[], now, Scope::Split)
+    }
+
     /// Takes `event`, read where `contexts` are.
     pub(crate) fn feed(
         &mut self,
@@ -53,7 +71,7 @@ impl ChordState {
         contexts: &[Context],
         now: Instant,
     ) -> ChordStep {
-        self.feed_scope(keymap, event, contexts, &[], now, false)
+        self.feed_scope(keymap, event, contexts, &[], now, Scope::Normal)
     }
 
     pub(crate) fn feed_editor(
@@ -64,7 +82,7 @@ impl ChordState {
         vim: &[Context],
         now: Instant,
     ) -> ChordStep {
-        self.feed_scope(keymap, event, contexts, vim, now, false)
+        self.feed_scope(keymap, event, contexts, vim, now, Scope::Normal)
     }
 
     pub(crate) fn feed_question(
@@ -80,7 +98,7 @@ impl ChordState {
             &[Context::Chat, Context::Composer, Context::Editor],
             vim,
             now,
-            true,
+            Scope::Question,
         )
     }
 
@@ -91,32 +109,43 @@ impl ChordState {
         contexts: &[Context],
         vim: &[Context],
         now: Instant,
-        question: bool,
+        scope: Scope,
     ) -> ChordStep {
         use super::resolve::Expanded;
         let chords = || {
             keymap
                 .chords_in(vim)
                 .chain(keymap.chords_in(contexts))
-                .filter(|chord| {
-                    !question
-                        || chord.action.spec().context.vim()
-                        || chord.action.spec().context == Context::Editor
-                        || matches!(
-                            chord.action,
-                            Action::EditQueuedMessage
-                                | Action::PromptStackBack
-                                | Action::SkipQuestion
-                                | Action::Submit
-                                | Action::Queue
-                                | Action::PasteImage
-                                | Action::Undo
-                                | Action::Redo
-                                | Action::InterruptTurn
-                        )
+                .filter(|chord| match scope {
+                    Scope::Normal => true,
+                    Scope::Split => {
+                        chord.action.spec().context != Context::Global
+                            || matches!(
+                                chord.action,
+                                Action::MoveDividerLeft
+                                    | Action::MoveDividerRight
+                                    | Action::EqualizePaneWidths
+                            )
+                    }
+                    Scope::Question => {
+                        chord.action.spec().context.vim()
+                            || chord.action.spec().context == Context::Editor
+                            || matches!(
+                                chord.action,
+                                Action::EditQueuedMessage
+                                    | Action::PromptStackBack
+                                    | Action::SkipQuestion
+                                    | Action::Submit
+                                    | Action::Queue
+                                    | Action::PasteImage
+                                    | Action::Undo
+                                    | Action::Redo
+                                    | Action::InterruptTurn
+                            )
+                    }
                 })
         };
-        let composer = !question && contexts.contains(&Context::Composer);
+        let composer = matches!(scope, Scope::Normal) && contexts.contains(&Context::Composer);
         if let Some(pending) = self.pending.take() {
             let expired = !pending.leader && now.duration_since(pending.at) > CHORD_TIMEOUT;
             if !expired {

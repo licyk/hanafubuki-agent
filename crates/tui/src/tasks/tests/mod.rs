@@ -1,3 +1,5 @@
+mod panes;
+
 use hanafubuki_agent::{
     AgentBackgroundTasks, AgentBackgroundWork, AgentSubagentState, AgentSubagentStatus,
     AgentTaskDetails as AgentDetails, AgentWakePause, AgentWakeState,
@@ -286,7 +288,10 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     };
     screen(&mut tasks);
     // Tabs sit directly below the title.
-    tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), 16, 1));
+    click_at(
+        &mut tasks,
+        pointer(MouseEventKind::Down(MouseButton::Left), 16, 1),
+    );
     assert!(screen(&mut tasks).contains("Terminal #12"));
     press(&mut tasks, KeyCode::Char('x'));
     let before = screen(&mut tasks);
@@ -308,11 +313,10 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
         .unwrap()
         .contains("No, keep running"));
     assert!(matches!(
-        tasks.mouse(pointer(
-            MouseEventKind::Down(MouseButton::Left),
-            x,
-            y as u16
-        )),
+        click_at(
+            &mut tasks,
+            pointer(MouseEventKind::Down(MouseButton::Left), x, y as u16)
+        ),
         Some(TaskAction::Control(AgentTaskAction::CloseTerminal(_)))
     ));
 }
@@ -378,14 +382,14 @@ fn wrapped_footer_keys_are_highlighted_and_each_visible_hint_remains_clickable()
         let (x, y) = hint("←/→ switch");
         assert!(buf[(x, y)].modifier.contains(Modifier::BOLD));
         assert!(buf[(x + 4, y)].modifier.contains(Modifier::DIM));
-        tasks.mouse(click((x + 4, y)));
+        click_at(&mut tasks, click((x + 4, y)));
         assert_eq!(tasks.section, Section::Terminals);
         if width >= 32 {
-            tasks.mouse(click(hint("←/→ switch")));
+            click_at(&mut tasks, click(hint("←/→ switch")));
             assert_eq!(tasks.section, Section::Agents);
         }
         assert!(matches!(
-            tasks.mouse(click(hint("esc back"))),
+            click_at(&mut tasks, click(hint("esc back"))),
             Some(TaskAction::Leave)
         ));
     }
@@ -489,6 +493,15 @@ fn refresh_tracks_both_selections_and_invalidates_replaced_targets() {
     assert_eq!(tasks.selected(), 0);
 }
 
+fn click_at(tasks: &mut Tasks, mouse: ratatui::crossterm::event::MouseEvent) -> Option<TaskAction> {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+    assert!(tasks.mouse(mouse).is_none());
+    tasks.mouse(ratatui::crossterm::event::MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        ..mouse
+    })
+}
+
 fn pointer(
     kind: ratatui::crossterm::event::MouseEventKind,
     rect: Rect,
@@ -511,7 +524,10 @@ fn click(tasks: &mut Tasks, target: Target) -> Option<TaskAction> {
         .expect("visible target")
         .0;
     assert!(tasks.hover_targets().any(|area| area == rect));
-    tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), rect))
+    click_at(
+        tasks,
+        pointer(MouseEventKind::Down(MouseButton::Left), rect),
+    )
 }
 
 #[test]

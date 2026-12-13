@@ -7,6 +7,14 @@ impl Tasks {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.press.cancel();
+        self.divider.cancel_drag();
+        if self.can_resize() {
+            if let Some(change) = crate::split_pane::Resize::of(&key) {
+                self.divider.adjust(change);
+                return None;
+            }
+        }
         if self.confirmation.is_some() {
             return self.confirmation_key(key.code);
         }
@@ -105,14 +113,21 @@ impl Tasks {
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<TaskAction> {
         use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
-        let target = self
-            .screen
-            .hits
-            .iter()
-            .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))
-            .map(|(_, target)| *target);
+        if self.can_resize() && self.divider.mouse(mouse) {
+            self.press.cancel();
+            return None;
+        }
+        let point = (mouse.column, mouse.row).into();
+        let hit = crate::interaction::target_at(&self.screen.hits, point).copied();
+        let target = match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left) => {
+                hit.map(|target| (target, self.action_owner(target)))
+            }
+            _ => None,
+        };
+        let click = self.press.update(mouse, target);
         let key = match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left) => match target? {
+            MouseEventKind::Up(MouseButton::Left) => match click?.0 {
                 Target::Key(key) => key,
                 Target::Primary => {
                     self.focus = None;
@@ -131,10 +146,14 @@ impl Tasks {
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let down = mouse.kind == MouseEventKind::ScrollDown;
                 if let Some(confirm) = &mut self.confirmation {
-                    confirm.accepted = down;
+                    if hit.is_some() {
+                        confirm.accepted = down;
+                    }
                     return None;
                 }
-                let point = (mouse.column, mouse.row).into();
+                if self.help.is_some() && !self.screen.details.contains(point) {
+                    return None;
+                }
                 let key = if down { KeyCode::Down } else { KeyCode::Up };
                 if self.output.is_some() && self.help.is_none() {
                     if self.screen.details.contains(point) {
@@ -155,6 +174,26 @@ impl Tasks {
             _ => return None,
         };
         self.key(KeyEvent::new(key, KeyModifiers::NONE))
+    }
+
+    fn action_owner(&self, target: Target) -> Option<super::links::Related> {
+        use super::links::Related;
+        if let Some(output) = &self.output {
+            return Some(Related::Terminal(output.target));
+        }
+        let index = match target {
+            Target::Row(index) => index,
+            Target::Related(task) => return Some(task),
+            _ => self.selected(),
+        };
+        let rows = &self.view.as_ref()?.tasks;
+        match self.section {
+            Section::Agents => rows.agents.get(index).map(|r| Related::Agent(r.session_id)),
+            Section::Terminals => rows
+                .terminals
+                .get(index)
+                .map(|r| Related::Terminal(r.target())),
+        }
     }
 
     pub(super) fn select_section(&mut self, section: Section) {

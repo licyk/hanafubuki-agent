@@ -27,6 +27,23 @@ impl Shortcut {
     }
 }
 
+pub(crate) fn divider_keys() -> impl Iterator<Item = Shortcut> {
+    use crate::keymap::{self, Action};
+    let map = keymap::current();
+    [
+        (Action::MoveDividerLeft, "Divider left"),
+        (Action::MoveDividerRight, "Divider right"),
+        (Action::EqualizePaneWidths, "Equal widths"),
+    ]
+    .into_iter()
+    .filter_map(move |(action, label)| {
+        Some(Shortcut {
+            key: map.primary_label(action)?,
+            action: label,
+        })
+    })
+}
+
 pub(crate) struct Group {
     pub(crate) title: &'static str,
     pub(crate) entries: Vec<Shortcut>,

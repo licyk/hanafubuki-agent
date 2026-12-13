@@ -97,6 +97,8 @@ pub(crate) struct Tasks {
     pub(crate) page: Uuid,
     pub(crate) view: Option<TaskView>,
     screen: Screen,
+    pub(crate) divider: crate::split_pane::Divider,
+    press: crate::interaction::Press<(Target, Option<links::Related>)>,
     section: Section,
     auto_section: bool,
     agents: Cursor,
@@ -120,6 +122,8 @@ impl Tasks {
             page: Uuid::new_v4(),
             view: None,
             screen: Screen::default(),
+            divider: Default::default(),
+            press: Default::default(),
             section: section.unwrap_or_default(),
             auto_section: section.is_none(),
             agents: Cursor::default(),
@@ -172,15 +176,26 @@ impl Tasks {
         }
         self.validate_confirmation(rows);
         self.screen.hits.clear();
+        self.view = Some(view);
         if self.len() == 0 {
             self.in_details = false;
         }
-        self.view = Some(view);
         self.error = None;
     }
 
     pub(crate) fn hover_targets(&self) -> impl Iterator<Item = Rect> + '_ {
-        self.screen.hits.iter().map(|(area, _)| *area)
+        self.screen
+            .hits
+            .iter()
+            .map(|(area, _)| *area)
+            .chain(self.divider.region())
+    }
+
+    pub(crate) fn can_resize(&self) -> bool {
+        self.help.is_none()
+            && self.confirmation.is_none()
+            && self.output.is_none()
+            && self.divider.visible()
     }
 
     fn cursor(&self) -> &Cursor {

@@ -1,11 +1,10 @@
 ---
-source: crates/tui/src/tasks/tests.rs
+source: crates/tui/src/tasks/tests/mod.rs
 expression: screen(&mut tasks)
 ---
   Background tasks                                                                               1 running · 1 waiting
-  Agents (2)  Terminals (1)
+  Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
   ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Wakes paused · you interrupted
   › • explore_api                 3m 12s │ explore_api
       Waiting for 1 agent · 1 terminal   │ explorer · test-model
     └ • check_tests               3m 12s │ Provider fixture · Reasoning default
@@ -25,4 +24,5 @@ expression: screen(&mut tasks)
                                          │
                                          │
                                          │
-  1/2 · ←/→ switch · ↑/↓ select · enter open · [/] related · x close · r resume wakes · ? help · esc back
+                                         │
+  1/2 · ←/→ switch · ↑/↓ select · enter open · [/] related · x close · ? help · esc back

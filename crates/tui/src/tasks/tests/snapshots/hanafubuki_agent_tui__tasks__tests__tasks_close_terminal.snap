@@ -1,5 +1,5 @@
 ---
-source: crates/tui/src/tasks/tests.rs
+source: crates/tui/src/tasks/tests/mod.rs
 expression: screen(&mut tasks)
 ---
   Background tasks                                                                                           1 running

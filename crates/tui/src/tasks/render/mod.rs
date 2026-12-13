@@ -23,10 +23,21 @@ const LIST_MIN: u16 = 32;
 const DETAILS_MIN: u16 = 38;
 const DIVIDER: u16 = 3;
 
+pub(super) fn fits(width: u16) -> bool {
+    width >= LIST_MIN + DIVIDER + DETAILS_MIN
+}
+
 impl Tasks {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
         self.screen = Screen::default();
         Clear.render(area, buf);
+        if area.is_empty()
+            || self.help.is_some()
+            || self.output.is_some()
+            || self.confirmation.is_some()
+        {
+            self.divider.bind(None);
+        }
         if area.is_empty() {
             return;
         }
@@ -45,7 +56,10 @@ impl Tasks {
             self.render_confirmation(area, buf);
             return;
         }
-        self.screen.split = inner.width >= LIST_MIN + DIVIDER + DETAILS_MIN;
+        self.screen.split = self.len() > 0 && fits(inner.width);
+        if !self.screen.split {
+            self.divider.bind(None);
+        }
         if self.screen.split {
             self.in_details = false;
         }
@@ -108,19 +122,19 @@ impl Tasks {
         let min = LIST_MIN.max(body.width / 3);
         let max = (body.width - DETAILS_MIN - DIVIDER).min(body.width / 2);
         let width = preferred.clamp(usize::from(min), usize::from(max)) as u16;
-        let [list, divider, details] = Layout::horizontal([
-            Constraint::Length(width),
-            Constraint::Length(DIVIDER),
-            Constraint::Fill(1),
-        ])
-        .areas(body);
-        self.screen.list = list;
-        self.screen.details = details;
-        for y in divider.y..divider.bottom() {
-            buf[(divider.x + 1, y)]
-                .set_symbol("│")
-                .set_style(style::table_separator_style());
-        }
+        let split = self.divider.split(
+            body,
+            crate::split_pane::Edge::Right,
+            body.width - DIVIDER - width,
+            DETAILS_MIN,
+            LIST_MIN,
+            DIVIDER,
+        );
+        self.divider
+            .bind(self.confirmation.is_none().then_some(split));
+        self.screen.list = split.left;
+        self.screen.details = split.right;
+        crate::split_pane::paint_divider(split.divider, buf, self.divider.dragging());
     }
 
     fn header(&mut self, title: Rect, tabs: Rect, rows: &[Row], buf: &mut Buffer) {
@@ -220,6 +234,7 @@ impl Tasks {
                 buttons
                     .into_iter()
                     .zip(['n', 'y'])
+                    .filter(|(area, _)| !area.is_empty())
                     .map(|(rect, key)| (rect, Target::Key(KeyCode::Char(key)))),
             );
         }
