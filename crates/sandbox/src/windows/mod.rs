@@ -7,9 +7,10 @@
 // (http://www.apache.org/licenses/LICENSE-2.0).
 // Modified for hanafubuki-agent: the helper runs one command with its own
 // standard handles and returns its exit status, rather than capturing its
-// output; an ACE a read-only path needs that cannot be added refuses the
-// command rather than being ignored; no deny-read paths, logs or
-// `CODEX_HOME`.
+// output; a writable root whose capability ACE cannot be added refuses the
+// command rather than running it read-only, while a read-only path whose
+// deny cannot be added keeps the access it has; no deny-read paths, logs
+// or `CODEX_HOME`.
 
 mod plan;
 
@@ -26,6 +27,9 @@ mod process;
 #[cfg(windows)]
 mod token;
 
+#[cfg(windows)]
+use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+
 /// Runs `request`'s command confined and returns its exit status, or why
 /// it could not start; a command that cannot be confined is not started.
 ///
@@ -36,7 +40,12 @@ mod token;
 #[cfg(windows)]
 pub(crate) fn run(request: crate::helper::HelperRequest) -> Result<u32, String> {
     prepare(&request)?;
-    run_prepared(request, false)
+    let standard = process::Standard {
+        input: process::standard_handle(STD_INPUT_HANDLE)?,
+        output: process::standard_handle(STD_OUTPUT_HANDLE)?,
+        error: process::standard_handle(STD_ERROR_HANDLE)?,
+    };
+    run_prepared(request, false, standard)
 }
 
 #[cfg(windows)]
@@ -65,16 +74,39 @@ fn prepare(request: &crate::helper::HelperRequest) -> Result<(), String> {
         }
     }
     for (grant, sid) in plan.grants.iter().zip(&capabilities) {
-        // A root left without its ACE is only unwritable, as in Codex.
-        let _ = acl::ensure_allow_write_ace(grant.root.system(), sid);
+        // As in Codex's setup refresh, a writable root whose grant cannot be
+        // written is an error rather than a root left as it is: the
+        // restricted token writes only where this SID is allowed, so the
+        // command would run and fail every write with no reason shown.
+        acl::ensure_allow_write_ace(grant.root.system(), sid).map_err(|error| {
+            format!(
+                "cannot let sandboxed commands write {} ({error}); its owner is \
+                 another account, so grant this account full control once, as \
+                 administrator: icacls \"{}\" /grant \"{}:(OI)(CI)F\"",
+                grant.root.native_text(),
+                grant.root.native_text(),
+                current_user()
+            )
+        })?;
     }
     Ok(())
 }
 
+/// `DOMAIN\\user`, for the fix [`prepare`] names.
 #[cfg(windows)]
-fn run_prepared(
+fn current_user() -> String {
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
+        _ => user,
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn run_prepared(
     request: crate::helper::HelperRequest,
     sandbox_account: bool,
+    standard: process::Standard,
 ) -> Result<u32, String> {
     let command = request
         .command
@@ -98,5 +130,5 @@ fn run_prepared(
         }
     }
     let desktop = desktop::PrivateDesktop::create()?;
-    process::run(&token, &command_line, &desktop, sandbox_account)
+    process::run(&token, &command_line, &desktop, sandbox_account, standard)
 }

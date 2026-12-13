@@ -1,6 +1,7 @@
 // Derived from Codex windows-sandbox-rs/elevated_impl.rs and process.rs
 // (57a808a392, Apache-2.0). Log on as the sandbox account, never elevate a command.
 
+use std::io::{Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 use hanafubuki_agent_foundation::background_worker::spawn_contained_thread;
@@ -12,12 +13,16 @@ use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
 use windows_sys::Win32::System::Threading::{
     CreateProcessWithLogonW, GetExitCodeProcess, ResumeThread, TerminateProcess,
     WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, INFINITE,
-    LOGON_WITH_PROFILE, PROCESS_INFORMATION, STARTUPINFOW,
+    PROCESS_INFORMATION, STARTUPINFOW,
 };
 
 use super::super::token::LocalSid;
 use super::super::{acl, plan, process, token::last_error};
-use super::{pipes::Pipes, security, setup};
+use super::{
+    ipc::{self, Frame, Message, Stream},
+    pipes::Pipes,
+    security, setup,
+};
 use crate::helper::HelperRequest;
 
 pub(crate) const RUNNER_ARG: &str = "--hanafubuki-agent-sandbox-runner";
@@ -38,12 +43,9 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
         .map_err(|e| e.to_string())?;
     let roots = crate::roots::resolve_roots(&request.writable_roots);
     readable(&runner, &sid)?;
-    // The primary identity needs ordinary access too; the restricted token's
-    // capability check still confines writes to this command's current roots.
-    if let Some(profile) = std::env::var_os("USERPROFILE") {
-        let profile = ResolvedPath::resolve(profile).map_err(|e| e.to_string())?;
-        readable(&profile, &sid)?;
-    }
+    // The profile's own DACL is setup's to change (see `setup::grant_profile`):
+    // any change there walks every file under it, minutes on a long-lived
+    // profile, and this is the way to every command.
     for root in &roots {
         writable(&root.root, &group)?;
     }
@@ -54,13 +56,15 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
         readable(&cwd, &sid)?;
     }
     super::super::prepare(&request)?;
-    let pipes = Pipes::create(&account.name)?;
-    let mut argv = vec![
+    let mut pipes = Pipes::create(&account.name)?;
+    // The command line stops at the pipe name: the Secondary Logon service
+    // refuses one longer than 1024 characters, so the request follows as
+    // the first frame over the pipe.
+    let argv = vec![
         runner.native_text().to_string(),
         RUNNER_ARG.into(),
         pipes.name.clone(),
     ];
-    argv.extend(request.to_args().ok_or("sandbox arguments must be UTF-8")?);
     let mut command = process::wide(&plan::command_line(&argv)?);
     let application = process::wide(runner.native_text());
     let cwd = process::wide(cwd.native_text());
@@ -73,13 +77,15 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
     let job = process::kill_on_close_job()?;
     let environment = inherited_environment()?;
     // SAFETY: all strings live through the call. The child is suspended until
-    // its exact process handle belongs to our kill-on-close job.
+    // its exact process handle belongs to our kill-on-close job. No profile
+    // is loaded: the sandbox accounts have none, and asking for one makes
+    // the logon service wait on a profile it cannot create (Codex #34629).
     let started = unsafe {
         CreateProcessWithLogonW(
             username.as_ptr(),
             domain.as_ptr(),
             password.0.as_ptr(),
-            LOGON_WITH_PROFILE,
+            0,
             application.as_ptr(),
             command.as_mut_ptr(),
             CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
@@ -113,6 +119,7 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
         return Err(last_error("resume sandbox runner"));
     }
     pipes.connect(child.handle())?;
+    ipc::write(&mut pipes.input, &Frame::spawn(&request)?)?;
     bridge(child, pipes)
 }
 
@@ -153,35 +160,51 @@ impl Drop for Child {
 
 fn bridge(mut child: Child, pipes: Pipes) -> Result<u32, String> {
     let Pipes {
-        mut input,
-        mut output,
-        mut error,
-        ..
+        input, mut output, ..
     } = pipes;
-    let _input = spawn_contained_thread(FaultOwner::Core, "sandbox-stdin", move || {
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut input);
+    let mut input = input;
+    // The helper's stdin, as input frames, until the runner's pipe closes.
+    let _stdin = spawn_contained_thread(FaultOwner::Core, "sandbox-stdin", move || {
+        let mut stdin = std::io::stdin().lock();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = match stdin.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            let frame = Frame::new(Message::Input {
+                data: buffer[..read].to_vec(),
+            });
+            if ipc::write(&mut input, &frame).is_err() {
+                break;
+            }
+        }
     })
     .map_err(|e| e.to_string())?;
-    let output = spawn_contained_thread(FaultOwner::Core, "sandbox-stdout", move || {
-        std::io::copy(&mut output, &mut std::io::stdout().lock())
-    })
-    .map_err(|e| e.to_string())?;
-    let error = spawn_contained_thread(FaultOwner::Core, "sandbox-stderr", move || {
-        std::io::copy(&mut error, &mut std::io::stderr().lock())
-    })
-    .map_err(|e| e.to_string())?;
-    let code = child.wait()?;
-    output
-        .join()
-        .map_err(|_| "sandbox stdout worker failed")?
-        .map_err(|e| e.to_string())?;
-    error
-        .join()
-        .map_err(|_| "sandbox stderr worker failed")?
-        .map_err(|e| e.to_string())?;
-    // stdin may be waiting for the enclosing ExecutorManager; the helper exits
-    // immediately after returning the child's status, ending that reader too.
-    Ok(code)
+    // The runner's frames, until it reports the child's exit or a failure.
+    let mut code = None;
+    while let Some(frame) = ipc::read(&mut output)? {
+        match frame.message {
+            Message::Ready => {}
+            Message::Output { stream, data } => match stream {
+                Stream::Stdout => std::io::stdout()
+                    .write_all(&data)
+                    .map_err(|e| e.to_string())?,
+                Stream::Stderr => std::io::stderr()
+                    .write_all(&data)
+                    .map_err(|e| e.to_string())?,
+            },
+            Message::Exit { code: reported } => {
+                code = Some(reported);
+                break;
+            }
+            Message::Failure { message } => return Err(message),
+            Message::Spawn { .. } | Message::Input { .. } | Message::CloseInput => {}
+        }
+    }
+    // The runner exits after its exit frame; its job ends what the command left.
+    let status = child.wait()?;
+    Ok(code.unwrap_or(status))
 }
 
 /// Grants `path` the reads a sandbox account's command needs.

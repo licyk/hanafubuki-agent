@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::Shell::{
     ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
 
-use super::super::{process::wide, token::last_error};
+use super::super::{acl, process::wide, token::last_error};
 use super::credentials::Credentials;
 use super::{firewall, security};
 
@@ -85,12 +85,16 @@ pub(crate) fn setup() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(install.root.system().join("ready"));
     let _ = std::fs::remove_file(install.root.system().join("setup-error"));
+    let profile = std::env::var_os("USERPROFILE").ok_or("USERPROFILE is missing")?;
     elevate(
         &executable,
         &[
             SETUP_ARG.to_string(),
             install.root.native_text().to_string(),
             owner,
+            profile
+                .into_string()
+                .map_err(|_| "USERPROFILE must be UTF-8")?,
         ],
     )?;
     ready()
@@ -99,16 +103,21 @@ pub(crate) fn setup() -> Result<(), String> {
 pub(crate) fn elevated_setup(
     root: PathBuf,
     reader: super::super::token::LocalSid,
+    profile: PathBuf,
 ) -> Result<(), String> {
     let root = ResolvedPath::resolve(root).map_err(|e| e.to_string())?;
-    let result = provision(&root, &reader);
+    let result = provision(&root, &reader, &profile);
     if let Err(error) = &result {
         let _ = std::fs::write(root.system().join("setup-error"), error);
     }
     result
 }
 
-fn provision(root: &ResolvedPath, reader: &super::super::token::LocalSid) -> Result<(), String> {
+fn provision(
+    root: &ResolvedPath,
+    reader: &super::super::token::LocalSid,
+    profile: &std::path::Path,
+) -> Result<(), String> {
     let install = load(root.clone())?;
     install.credentials.online.provision()?;
     install.credentials.offline.provision()?;
@@ -128,7 +137,69 @@ fn provision(root: &ResolvedPath, reader: &super::super::token::LocalSid) -> Res
         &install.credentials.keys(),
         reader,
     )?;
+    grant_profile(&install.credentials, profile)?;
     std::fs::write(root.system().join("ready"), b"1\n").map_err(|e| e.to_string())
+}
+
+/// Entries of the profile a sandbox account reads, each on its own: one
+/// inheriting grant on the profile walks every file under it, which on a
+/// long-lived profile takes longer than a person waits. The secrets a
+/// command has no business reading stay out, as in Codex.
+const PROFILE_EXCLUSIONS: &[&str] = &[
+    ".ssh",
+    ".tsh",
+    ".brev",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".config",
+    ".npm",
+    ".pki",
+    ".terraform.d",
+];
+
+/// Grants both sandbox accounts reading the entries of `profile`, while
+/// setup is elevated and a person waits once. The profile directory itself
+/// is left alone: a change to its DACL walks every file under it, minutes
+/// on a long-lived profile, and the commands reach their own roots without
+/// it. Each entry is granted on its own thread, as Codex's setup does, and
+/// a failure on one leaves the others granted.
+fn grant_profile(credentials: &Credentials, profile: &std::path::Path) -> Result<(), String> {
+    let sids = [
+        security::sid_string(security::account_sid(&credentials.online.name)?.as_ptr())?,
+        security::sid_string(security::account_sid(&credentials.offline.name)?.as_ptr())?,
+    ];
+    let entries = match std::fs::read_dir(profile) {
+        Ok(entries) => entries,
+        Err(_) => return Ok(()),
+    };
+    let paths: Vec<_> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            !PROFILE_EXCLUSIONS
+                .iter()
+                .any(|excluded| name.to_string_lossy().eq_ignore_ascii_case(excluded))
+        })
+        .map(|entry| entry.path())
+        .collect();
+    std::thread::scope(|scope| {
+        for path in &paths {
+            let sids = &sids;
+            scope.spawn(move || {
+                for sid in sids {
+                    // Each thread converts its own: a SID is a bare pointer.
+                    let Ok(sid) = super::super::token::LocalSid::from_string(sid) else {
+                        continue;
+                    };
+                    let _ = acl::ensure_allow_read_ace(path, &sid);
+                }
+            });
+        }
+    });
+    Ok(())
 }
 
 fn elevate(program: &std::path::Path, args: &[String]) -> Result<(), String> {

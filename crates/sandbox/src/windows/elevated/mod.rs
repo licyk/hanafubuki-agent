@@ -3,8 +3,10 @@
 
 mod credentials;
 mod firewall;
+mod ipc;
 mod launch;
 mod pipes;
+mod runner;
 mod security;
 mod setup;
 
@@ -23,7 +25,10 @@ pub(crate) fn dispatch(
                 .and_then(|sid| sid.into_string().ok())
                 .ok_or("sandbox setup needs the requesting user's SID")?;
             let reader = super::token::LocalSid::from_string(&reader)?;
-            setup::elevated_setup(root.into(), reader)?;
+            let profile = args
+                .next()
+                .ok_or("sandbox setup needs the requesting user's profile directory")?;
+            setup::elevated_setup(root.into(), reader, profile.into())?;
             Ok(0)
         })());
     }
@@ -34,11 +39,8 @@ pub(crate) fn dispatch(
         let name = args
             .next()
             .and_then(|name| name.into_string().ok())
-            .ok_or("sandbox runner needs its IO endpoint")?;
-        // Keep standard handles alive through helper_dispatch error reporting;
-        // this dedicated runner exits immediately after dispatch returns.
-        let _stdio = std::mem::ManuallyDrop::new(pipes::attach(&name)?);
-        let request = crate::helper::HelperRequest::parse(args.collect())?;
-        super::run_prepared(request, true)
+            .ok_or("sandbox runner needs its pipe name")?;
+        let (input, output) = pipes::attach(&name)?;
+        runner::serve(input, output)
     })())
 }

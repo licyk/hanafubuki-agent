@@ -13,18 +13,16 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{
-    SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0,
+    DuplicateHandle, SetHandleInformation, DUPLICATE_SAME_ACCESS, HANDLE, HANDLE_FLAG_INHERIT,
+    INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0,
 };
-use windows_sys::Win32::System::Console::{
-    GetConsoleWindow, GetStdHandle, SetConsoleCtrlHandler, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
-    STD_OUTPUT_HANDLE,
-};
+use windows_sys::Win32::System::Console::{GetConsoleWindow, GetStdHandle, SetConsoleCtrlHandler};
 use windows_sys::Win32::System::JobObjects::{
     CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessAsUserW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+    CreateProcessAsUserW, DeleteProcThreadAttributeList, GetCurrentProcess, GetExitCodeProcess,
     InitializeProcThreadAttributeList, UpdateProcThreadAttribute, WaitForSingleObject,
     CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE,
     LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
@@ -34,18 +32,27 @@ use windows_sys::Win32::System::Threading::{
 use super::desktop::PrivateDesktop;
 use super::token::last_error;
 
-/// Starts `command_line` with `token` on `desktop` and waits for it.
+/// The handles a command's standard streams are connected to.
+pub(crate) struct Standard {
+    pub input: Option<OwnedHandle>,
+    pub output: Option<OwnedHandle>,
+    pub error: Option<OwnedHandle>,
+}
+
+/// Starts `command_line` with `token` on `desktop`, its standard streams on
+/// `standard`, and waits for it.
 ///
 /// The command starts in a job that kills what is left of it when the
 /// helper exits, so it ends with the helper the `ExecutorManager` owns
-/// (and its descendants with it). It inherits the helper's standard
-/// handles and nothing else, its console (no window when there is none),
-/// working directory and environment.
+/// (and its descendants with it). It inherits `standard` and nothing else,
+/// its console (no window when there is none), working directory and
+/// environment.
 pub(crate) fn run(
     token: &OwnedHandle,
     command_line: &str,
     desktop: &PrivateDesktop,
     sandbox_account: bool,
+    standard: Standard,
 ) -> Result<u32, String> {
     #[cfg(target_arch = "x86_64")]
     let debug = sandbox_account;
@@ -56,9 +63,13 @@ pub(crate) fn run(
     };
     let job = kill_on_close_job()?;
     let job_handle = job.as_raw_handle() as HANDLE;
-    let standard = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(standard_handle);
+    let standard = [standard.input, standard.output, standard.error];
     let mut inherited: Vec<HANDLE> = Vec::new();
-    for handle in standard.into_iter().flatten() {
+    for handle in standard
+        .iter()
+        .flatten()
+        .map(|handle| handle.as_raw_handle() as HANDLE)
+    {
         if !inherited.contains(&handle) {
             // SAFETY: a handle this process holds.
             if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) }
@@ -88,7 +99,11 @@ pub(crate) fn run(
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     startup.StartupInfo.lpDesktop = desktop.startup_name();
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    let [input, output, error] = standard.map(|handle| handle.unwrap_or(std::ptr::null_mut()));
+    let [input, output, error] = standard.each_ref().map(|handle| {
+        handle
+            .as_ref()
+            .map_or(std::ptr::null_mut(), |h| h.as_raw_handle() as HANDLE)
+    });
     startup.StartupInfo.hStdInput = input;
     startup.StartupInfo.hStdOutput = output;
     startup.StartupInfo.hStdError = error;
@@ -163,10 +178,29 @@ unsafe extern "system" fn ignore_control(_kind: u32) -> BOOL {
 }
 
 /// The standard handle `which`, unless this process has none.
-fn standard_handle(which: u32) -> Option<HANDLE> {
+pub(crate) fn standard_handle(which: u32) -> Result<Option<OwnedHandle>, String> {
     // SAFETY: no pointer is read.
     let handle = unsafe { GetStdHandle(which) };
-    (!handle.is_null() && handle != INVALID_HANDLE_VALUE).then_some(handle)
+    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+        return Ok(None);
+    }
+    // SAFETY: the pseudo-handle is a copy this process holds; the duplicate is owned.
+    let mut copy = std::ptr::null_mut();
+    if unsafe {
+        DuplicateHandle(
+            GetCurrentProcess(),
+            handle,
+            GetCurrentProcess(),
+            &mut copy,
+            0,
+            0,
+            DUPLICATE_SAME_ACCESS,
+        )
+    } == 0
+    {
+        return Err(last_error("duplicate standard handle"));
+    }
+    Ok(Some(unsafe { OwnedHandle::from_raw_handle(copy as _) }))
 }
 
 pub(crate) fn kill_on_close_job() -> Result<OwnedHandle, String> {

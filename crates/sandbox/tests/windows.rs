@@ -28,7 +28,7 @@ fn main() {
 mod windows {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::OpenOptionsExt;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
     use hanafubuki_agent_sandbox::{
@@ -58,7 +58,7 @@ mod windows {
             sandbox.status()
         );
         type SandboxCheck = fn(&Sandbox);
-        let checks: [(&str, SandboxCheck); 8] = [
+        let checks: [(&str, SandboxCheck); 9] = [
             (
                 "read_only_cannot_write_the_workspace",
                 read_only_cannot_write_the_workspace,
@@ -76,8 +76,12 @@ mod windows {
                 a_read_only_path_whose_access_cannot_change_does_not_refuse_the_command,
             ),
             (
-                "a_writable_root_whose_access_cannot_change_still_runs_its_command",
-                a_writable_root_whose_access_cannot_change_still_runs_its_command,
+                "a_writable_root_whose_access_cannot_change_refuses_and_names_the_fix",
+                a_writable_root_whose_access_cannot_change_refuses_and_names_the_fix,
+            ),
+            (
+                "a_command_line_longer_than_the_logon_service_takes_still_runs",
+                a_command_line_longer_than_the_logon_service_takes_still_runs,
             ),
             (
                 "without_the_network_a_command_gets_the_offline_environment",
@@ -331,14 +335,29 @@ mod windows {
         );
     }
 
-    /// A command whose working directory and writable root both lie in a
-    /// directory this user may not change must still run: the grants keep the
-    /// DACL they find, and the restricted token still confines writes.
-    fn a_writable_root_whose_access_cannot_change_still_runs_its_command(sandbox: &Sandbox) {
+    /// A writable root whose DACL this user may not change is refused, naming
+    /// the one grant that repairs it: the restricted token writes only where
+    /// the root's capability SID is allowed, so running would take every
+    /// write silently. A working directory there is only read, and still runs.
+    fn a_writable_root_whose_access_cannot_change_refuses_and_names_the_fix(sandbox: &Sandbox) {
         let cwd = directory();
         make_unchangeable(cwd.path());
         let policy = SandboxPolicy::WorkspaceWrite {
             writable_roots: vec![cwd.path().to_path_buf()],
+            network_access: false,
+        };
+        let refused = run_confined(sandbox, &policy, cmd("ver"));
+        assert_eq!(refused.status.code(), Some(126), "{refused:?}");
+        let reason = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            reason.contains("cannot let sandboxed commands write")
+                && reason.contains("icacls")
+                && reason.contains(":(OI)(CI)F"),
+            "{reason}"
+        );
+        let elsewhere = directory();
+        let policy = SandboxPolicy::WorkspaceWrite {
+            writable_roots: vec![elsewhere.path().to_path_buf()],
             network_access: false,
         };
         let command = sandbox.wrap(&policy, cmd("ver")).unwrap();
@@ -348,10 +367,28 @@ mod windows {
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        let denied = cwd.path().join("denied");
-        let output = write(sandbox, &policy, &denied);
-        assert!(!output.status.success(), "{output:?}");
-        assert!(!denied.exists());
+    }
+
+    /// `CreateProcessWithLogonW` takes a command line of at most 1024
+    /// characters, so the elevated runner reads its request from the first
+    /// frame of its stdin. A long command must run under every backend.
+    fn a_command_line_longer_than_the_logon_service_takes_still_runs(sandbox: &Sandbox) {
+        let workspace = directory();
+        let policy = workspace_write(workspace.path(), false);
+        let long = "x".repeat(2000);
+        let output = run_confined(
+            sandbox,
+            &policy,
+            cmd(&format!(
+                "echo {long}>{}",
+                workspace.path().join("long").display()
+            )),
+        );
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(workspace.path().join("long")).unwrap(),
+            format!("{long}\r\n")
+        );
     }
 
     fn without_the_network_a_command_gets_the_offline_environment(sandbox: &Sandbox) {
@@ -620,21 +657,55 @@ mod windows {
         eprintln!("ok: elevated prior_roots_are_not_writable");
     }
 
+    /// Every `usr\bin\bash.exe` this machine has, from the PATH and the
+    /// usual installations of Git for Windows and MSYS2; WSL's launcher in
+    /// System32 and WindowsApps is not a shell of this machine. Each
+    /// installation is exercised with its own coreutils.
+    fn msys_shells() -> Vec<String> {
+        let mut candidates: Vec<PathBuf> =
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+        for (name, tail) in [
+            ("ProgramFiles", r"Git"),
+            ("ProgramFiles(x86)", r"Git"),
+            ("SystemDrive", r"\msys64"),
+            ("MSYS2_HOME", ""),
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                candidates.push(PathBuf::from(value).join(tail.trim_start_matches('\\')));
+            }
+        }
+        let mut shells: Vec<String> = Vec::new();
+        for candidate in candidates {
+            let direct = candidate.join("bash.exe");
+            let nested = candidate.join("usr").join("bin").join("bash.exe");
+            for shell in [nested, direct] {
+                // The PATH spells each installation once; `cmd.exe` reads
+                // no verbatim prefix, so the spelling is kept as it is.
+                let text = shell.to_string_lossy().to_string();
+                if shell.is_file()
+                    && !text.contains("WindowsApps")
+                    && !text.contains("System32")
+                    && !shells.iter().any(|known| known.eq_ignore_ascii_case(&text))
+                {
+                    shells.push(text);
+                }
+            }
+        }
+        shells
+    }
+
     fn msys_commands(sandbox: &Sandbox) {
-        let shells = [
-            r"C:\Program Files\Git\usr\bin\bash.exe",
-            r"C:\msys64\usr\bin\bash.exe",
-        ];
+        let shells = msys_shells();
+        assert!(
+            !shells.is_empty(),
+            "no Git for Windows or MSYS2 bash.exe found"
+        );
         for shell in shells {
-            assert!(
-                Path::new(shell).is_file(),
-                "native MSYS fixture missing: {shell}"
-            );
             let workspace = directory();
             let outside = directory();
             let root = workspace.path().to_string_lossy().replace('\\', "/");
             let policy = workspace_write(workspace.path(), false);
-            let bash = |script: &str| vec![shell.into(), "-c".into(), script.into()];
+            let bash = |script: &str| vec![shell.clone(), "-c".into(), script.into()];
             // The runner's PATH can point MSYS2 Bash at Git for Windows' cat.
             // Exercise each installation's pipe and fork with its own executable.
             let result = run_confined(sandbox, &policy, bash(&format!(
