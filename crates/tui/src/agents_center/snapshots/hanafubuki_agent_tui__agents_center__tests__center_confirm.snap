@@ -17,3 +17,4 @@ expression: "screen(&mut center, 100, 16)"
   Inactive  1                                             │ /work/app
     ○ Explain the codebase                                │
       Inactive                                            │ Subagents and reviews  1
+                                                          │   ● child 11  Needs input

@@ -22,9 +22,10 @@ use ratatui::widgets::{Clear, Widget};
 
 use super::details::{DETAILS_FROM, DETAILS_WIDTH};
 use super::grouping::{self, HeadingKey};
+use super::mouse::Target;
 use super::status::{Filter, Group, Status};
 use super::{AgentsCenter, Confirm, Mode, Row};
-use crate::key_hint::{self, KeyBinding};
+use crate::footer_hint::{Footer, Hint};
 use crate::keymap::{self, Action};
 use crate::text_formatting::{center_truncate_path, truncate_text};
 
@@ -48,45 +49,62 @@ impl AgentsCenter {
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
         Clear.render(area, buf);
         self.layout = super::ScreenLayout::default();
-        let area = area.inner(Margin::new(2, 0));
+        let inset = if area.width >= 24 { 2 } else { 0 };
+        let area = area.inner(Margin::new(inset, 0));
         let editing = u16::from(self.takes_text());
-        // The keys take the rows they need; a narrow screen wraps them rather
-        // than cutting them at the right edge.
-        let footer_lines = self.footer_lines(area.width);
-        let footer_height = footer_lines.len().max(1) as u16;
-        let [title, tabs, rule, edit, body, footer] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
+        let heading = u16::from(area.height >= 4 + editing);
+        let show_tabs = u16::from(area.height >= 3 + editing);
+        let rule = u16::from(area.height >= 8 + editing);
+        let selected = self.selected_row();
+        let available = area
+            .height
+            .saturating_sub(heading + show_tabs + rule + editing + 1);
+        let hints = self.footer(area.width, available, selected.as_ref());
+        let message = match &self.mode {
+            Mode::Browse => self
+                .notice
+                .as_ref()
+                .map(|msg| msg.clone().magenta())
+                .or_else(|| self.error.as_ref().map(|err| err.clone().red())),
+            _ => None,
+        };
+        let status = if message.is_some() && hints.height() < available {
+            1
+        } else {
+            0
+        };
+        let [title, tabs, rule, edit, body, status, footer] = Layout::vertical([
+            Constraint::Length(heading),
+            Constraint::Length(show_tabs),
+            Constraint::Length(rule),
             Constraint::Length(editing),
             Constraint::Min(1),
-            Constraint::Length(footer_height),
+            Constraint::Length(status),
+            Constraint::Length(hints.height()),
         ])
         .areas(area);
         self.title_line().render(title, buf);
-        if !crate::commands::directory::sidebar().is_empty() {
-            let width = title.width.min(16);
-            self.layout.extensions = Rect::new(title.right() - width, title.y, width, title.height);
-            Line::from(" e  Extensions ".bold()).render(self.layout.extensions, buf);
+        if self.browsing() && !crate::commands::directory::sidebar().is_empty() && title.width >= 36
+        {
+            let extensions = Rect::new(title.right() - 15, title.y, 15, title.height);
+            self.layout.controls.push((extensions, Target::Extensions));
+            Line::from(" e  Extensions ".bold()).render(extensions, buf);
         }
         self.render_tabs(tabs, buf);
         Line::from("─".repeat(usize::from(rule.width)).dim()).render(rule, buf);
         self.edit_line().render(edit, buf);
-        for (offset, line) in footer_lines.into_iter().enumerate() {
-            if offset as u16 >= footer.height {
-                break;
-            }
-            line.render(
-                Rect::new(footer.x, footer.y + offset as u16, footer.width, 1),
-                buf,
-            );
+        if let Some(message) = message {
+            Line::from(message).render(status, buf);
         }
+        let buttons = hints.paint(footer, buf);
         if self.mode == Mode::Help {
+            self.layout.help = body;
+            self.layout.controls = buttons;
+            self.render_help(body, buf, body.width >= DETAILS_FROM && selected.is_some());
             self.divider.bind(None);
-            self.render_help(body, buf);
             return;
         }
-        if body.width >= DETAILS_FROM && self.selected_row().is_some() {
+        if body.width >= DETAILS_FROM && selected.is_some() {
             let split = self.divider.split(
                 body,
                 crate::split_pane::Edge::Right,
@@ -108,7 +126,27 @@ impl AgentsCenter {
             }
         }
         if let Mode::Confirm(confirm) = &self.mode {
-            self.layout.confirmation = render_confirm(confirm, area, buf);
+            let buttons = render_confirm(confirm, area, buf);
+            self.layout.controls = buttons
+                .into_iter()
+                .enumerate()
+                .filter(|(_, rect)| !rect.is_empty())
+                .map(|(i, rect)| {
+                    (
+                        rect,
+                        Target::Confirm {
+                            session: confirm.session_id,
+                            delete: confirm.delete,
+                            accept: i == 1,
+                        },
+                    )
+                })
+                .collect();
+        } else {
+            if !self.browsing() {
+                self.layout.controls.clear();
+            }
+            self.layout.controls.extend(buttons);
         }
     }
 
@@ -122,35 +160,49 @@ impl AgentsCenter {
 
     /// The filters with their counts; where each is drawn is kept.
     fn render_tabs(&mut self, area: Rect, buf: &mut Buffer) {
-        let mut spans = Vec::new();
-        let mut x = area.x;
-        for filter in Filter::ALL {
-            if !spans.is_empty() {
-                spans.push("  ".into());
-                x = x.saturating_add(2);
-            }
+        let labels = Filter::ALL.map(|filter| {
             let count = match filter {
                 Filter::All => Some(self.count(None)),
                 Filter::Group(group) => Some(self.count(Some(group))),
-                // The archived sessions are read only under their tab.
                 Filter::Archived => None,
             };
             let label = match count.filter(|_| self.filter.lifecycle() == filter.lifecycle()) {
                 Some(count) => format!(" {} {count} ", filter.label()),
                 None => format!(" {} ", filter.label()),
             };
-            let width = u16::try_from(label.chars().count()).unwrap_or(u16::MAX);
+            (
+                filter,
+                Span::styled(
+                    label,
+                    crate::style::section_tab_style(filter == self.filter),
+                ),
+            )
+        });
+        let mut start = 0;
+        let mut used = 0;
+        for (filter, label) in &labels {
+            used += label.width() + 2;
+            while used > usize::from(area.width) + 2 && labels[start].0 != self.filter {
+                used -= labels[start].1.width() + 2;
+                start += 1;
+            }
+            if *filter == self.filter {
+                break;
+            }
+        }
+        let mut x = area.x;
+        for (filter, label) in labels.into_iter().skip(start) {
+            let width = label.width() as u16;
+            if x > area.x && x.saturating_add(width) > area.right() {
+                break;
+            }
             let cell = Rect::new(x, area.y, width, 1).intersection(area);
             if !cell.is_empty() {
-                self.layout.tabs.push((cell, filter));
+                self.layout.controls.push((cell, Target::Filter(filter)));
+                label.render(cell, buf);
             }
-            x = x.saturating_add(width);
-            spans.push(Span::styled(
-                label,
-                crate::style::section_tab_style(filter == self.filter),
-            ));
+            x = x.saturating_add(width + 2);
         }
-        Line::from(spans).render(area, buf);
     }
 
     fn edit_line(&self) -> Line<'static> {
@@ -162,54 +214,73 @@ impl AgentsCenter {
         Line::from(vec![prompt.cyan().bold(), text.into(), " ".reversed()])
     }
 
-    /// The keys under the body, wrapped into the rows `width` allows whole
-    /// hint by whole hint.
-    fn footer_lines(&self, width: u16) -> Vec<Line<'static>> {
-        if let Some(notice) = &self.notice {
-            return vec![Line::from(notice.clone().magenta())];
-        }
-        if let (Some(error), Mode::Browse) = (&self.error, &self.mode) {
-            return vec![Line::from(error.clone().red())];
-        }
-        let enter = key_hint::plain(KeyCode::Enter);
-        let esc = key_hint::plain(KeyCode::Esc);
-        let hints: Vec<(KeyBinding, &str)> = match &self.mode {
+    fn footer(&self, width: u16, height: u16, selected: Option<&Row>) -> Footer<Target> {
+        let map = keymap::current();
+        let back = |label: &str| Hint::key("esc", label, Some(Target::Back), 9);
+        let enter = |label: &str, id| Hint::key("enter", label, Some(Target::Submit(id)), 8);
+        let mut hints = vec![];
+        match &self.mode {
             Mode::Browse if self.child_selected.is_some() => {
-                let mut hints = vec![(enter, "open")];
-                hints.extend(keymap::hint(Action::AgentsStop).map(|key| (key, "stop")));
-                hints.push((esc, "back to the sessions"));
-                hints
+                if let Some(child) = self.selected_child() {
+                    hints.push(enter("open", child.session_id));
+                    if super::runs(child) {
+                        if let Some(key) = map.primary_label(Action::AgentsStop) {
+                            hints.push(Hint::key(
+                                &key,
+                                "stop",
+                                Some(Target::Stop(child.session_id)),
+                                5,
+                            ));
+                        }
+                    }
+                }
+                hints.push(back("back to the sessions"));
             }
             Mode::Browse => {
-                let mut hints = vec![
-                    (key_hint::plain(KeyCode::Char('?')), "help"),
-                    (esc, "back"),
-                    (enter, "open"),
-                    (key_hint::plain(KeyCode::Tab), "filter"),
-                ];
-                hints.extend(keymap::hint(Action::AgentsNewTask).map(|key| (key, "new")));
-                hints
+                if !super::help::claimed(KeyCode::Char('?')) {
+                    hints.push(Hint::key("?", "help", Some(Target::Help), 6));
+                }
+                hints.push(back("back"));
+                if let Some(row) = selected.filter(|_| !super::help::claimed(KeyCode::Enter)) {
+                    let label = if self.filter == Filter::Archived {
+                        "restore"
+                    } else {
+                        "open"
+                    };
+                    hints.push(enter(label, row.summary.session_id));
+                }
+                if !super::help::claimed(KeyCode::Tab) {
+                    hints.push(Hint::key(
+                        "tab",
+                        "filter",
+                        Some(Target::Filter(self.filter.step(true))),
+                        3,
+                    ));
+                }
+                if let Some(key) = map.primary_label(Action::AgentsNewTask) {
+                    hints.push(Hint::key(&key, "new", Some(Target::New), 4));
+                }
             }
-            Mode::Search(_) => vec![(enter, "open"), (esc, "clear the search")],
-            Mode::Rename { .. } => vec![(enter, "rename"), (esc, "cancel")],
-            Mode::Confirm(_) => vec![],
-            Mode::Help => vec![(esc, "close help")],
-        };
-        let hints = hints
-            .into_iter()
-            .map(|(key, label)| {
-                let mut spans: Vec<Span<'static>> = vec![key.into()];
-                spans.push(format!(" {label}").dim());
-                Line::from(spans)
-            })
-            .collect::<Vec<_>>();
-        crate::footer_hint::HintLine::wrapped(hints, width)
-            .into_iter()
-            .map(|hint| hint.line)
-            .collect()
+            Mode::Search(_) => {
+                if let Some(row) = selected {
+                    hints.push(enter("open", row.summary.session_id));
+                }
+                hints.push(back("clear the search"));
+            }
+            Mode::Rename { session_id, title } => {
+                if !title.trim().is_empty() {
+                    hints.push(enter("rename", *session_id));
+                }
+                hints.push(back("cancel"));
+            }
+            Mode::Confirm(_) => {}
+            Mode::Help => hints.push(back("close help")),
+        }
+        Footer::fit(hints, width, height)
     }
 
     fn render_list(&mut self, area: Rect, buf: &mut Buffer, now: u128) {
+        self.layout.list = area;
         let rows = self.rows();
         if rows.is_empty() {
             let empty = if !self.reads.loaded && self.error.is_none() {
@@ -224,8 +295,11 @@ impl AgentsCenter {
             Line::from(empty.italic().dim()).render(area, buf);
             return;
         }
-        let [columns, list] =
-            Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+        let [columns, list] = Layout::vertical([
+            Constraint::Length(u16::from(area.height >= 3)),
+            Constraint::Min(0),
+        ])
+        .areas(area);
         let (title, status, updated) = column_areas(columns);
         Line::from("Sessions".dim()).render(title, buf);
         Line::from("Status".dim()).render(status, buf);
@@ -257,7 +331,9 @@ impl AgentsCenter {
                     let branch = row.summary.branch.as_deref().unwrap_or("");
                     Line::from(format!("    {}  {branch}", row.status.label()).dim())
                         .render(line, buf);
-                    self.layout.rows.push((line, row.summary.session_id));
+                    self.layout
+                        .controls
+                        .push((line, Target::Row(row.summary.session_id)));
                 }
                 Entry::Gap => {}
                 Entry::Heading(index) => {
@@ -278,7 +354,9 @@ impl AgentsCenter {
                     let shown = Some(row.summary.session_id) == self.current;
                     let marked = *index == selected && self.child_selected.is_none();
                     render_row(row, marked, shown, now, line, buf);
-                    self.layout.rows.push((line, row.summary.session_id));
+                    self.layout
+                        .controls
+                        .push((line, Target::Row(row.summary.session_id)));
                 }
             }
         }

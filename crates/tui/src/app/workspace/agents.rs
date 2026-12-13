@@ -74,6 +74,7 @@ impl App {
         let Some(center) = self.workspace.agents.as_mut() else {
             return false;
         };
+        center.cancel_press();
         if center.browsing() {
             use crate::keymap::{self, Action};
             if keymap::matches(Action::OpenAgents, &key) {
@@ -139,20 +140,37 @@ impl App {
         let dock = &mut self.workspace.center_dock;
         let down = mouse.kind == MouseEventKind::Down(MouseButton::Left);
         if self.mode.is_owned() {
-            if down && dock.toggle.contains(pos) {
-                if dock.open {
-                    self.close_agents_center(tui)
-                } else {
-                    self.open_agents_center(tui)
+            let center = self.workspace.agents.as_mut();
+            let exclusive = dock.focused && center.as_ref().is_some_and(|c| !c.browsing());
+            let grabbed = center.as_ref().is_some_and(|c| c.divider.dragging());
+            if !exclusive && !grabbed {
+                let held = dock.press.origin().is_some();
+                let toggle = dock.toggle.contains(pos);
+                if dock
+                    .press
+                    .click(mouse, &[(dock.toggle, dock.open)])
+                    .is_some()
+                {
+                    if dock.open {
+                        self.close_agents_center(tui)
+                    } else {
+                        self.open_agents_center(tui)
+                    }
+                    return true;
                 }
-                return true;
+                if (down && toggle) || held {
+                    return true;
+                }
             }
-            let grabbed = self
-                .workspace
-                .agents
-                .as_ref()
-                .is_some_and(|c| c.divider.dragging());
             if !dock.open || (!grabbed && !dock.area.contains(pos)) {
+                if let Some(center) = center {
+                    if mouse.kind != MouseEventKind::Moved {
+                        center.cancel_press();
+                    }
+                }
+                if exclusive {
+                    return true;
+                }
                 if down && dock.focused {
                     dock.focused = false;
                     self.schedule_frame(Instant::now());
@@ -258,7 +276,7 @@ impl App {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             center.render(area, frame.buffer_mut(), now);
-            frame.hover_targets.extend(center.divider.region());
+            center.hover_targets(&mut frame.hover_targets);
         })?;
         // The list's height is known once it is drawn.
         self.run_center_jobs();
@@ -371,6 +389,7 @@ impl App {
 
     fn close_agents_center<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         if let Some(center) = self.workspace.agents.as_mut() {
+            center.cancel_press();
             self.workspace.center_dock.details = center.divider.width;
             center.divider.bind(None);
         }

@@ -24,6 +24,7 @@ impl AgentsCenter {
         if key.kind == KeyEventKind::Release {
             return None;
         }
+        self.press.cancel();
         self.notice = None;
         if self.child_selected.is_some() && self.selected_child().is_none() {
             self.child_selected = None;
@@ -47,6 +48,7 @@ impl AgentsCenter {
 
     /// Text pasted into a search or a rename; `false` when neither is open.
     pub(crate) fn paste(&mut self, text: &str) -> bool {
+        self.press.cancel();
         let line = text.lines().next().unwrap_or_default();
         match &mut self.mode {
             Mode::Search(query) => {
@@ -96,9 +98,13 @@ impl AgentsCenter {
         let action = SESSION_ACTIONS
             .into_iter()
             .find(|action| keymap::matches(*action, key))?;
+        Some(self.session_action(action))
+    }
+
+    pub(super) fn session_action(&mut self, action: Action) -> Option<CenterAction> {
         let selected = self.selected_row().map(|row| row.summary);
         let shown = |id| Some(id) == self.current;
-        let done = match (action, selected) {
+        match (action, selected) {
             (Action::AgentsSearch, _) => {
                 self.mode = Mode::Search(String::new());
                 None
@@ -177,19 +183,14 @@ impl AgentsCenter {
                 None
             }
             _ => None,
-        };
-        Some(done)
+        }
     }
 
     /// A key while the details pane's children have the keys.
     fn child_key(&mut self, key: KeyEvent) -> Option<CenterAction> {
         let child = self.selected_child()?.clone();
         if keymap::matches(Action::AgentsStop, &key) {
-            if runs(&child) {
-                return Some(CenterAction::Stop(Box::new(child)));
-            }
-            self.notice = Some("Nothing runs there.".to_string());
-            return None;
+            return self.stop_child();
         }
         if keymap::matches(Action::AgentsChildren, &key) {
             self.child_selected = None;
@@ -205,6 +206,15 @@ impl AgentsCenter {
     }
 
     /// The child selection moved by an arrow or to an end; the arrows wrap.
+    pub(super) fn stop_child(&mut self) -> Option<CenterAction> {
+        let child = self.selected_child()?;
+        if runs(child) {
+            return Some(CenterAction::Stop(Box::new(child.clone())));
+        }
+        self.notice = Some("Nothing runs there.".to_string());
+        None
+    }
+
     fn navigate_children(&mut self, key: &KeyEvent) {
         let Some(root) = self.selected_row().map(|row| row.summary.session_id) else {
             return;

@@ -12,9 +12,9 @@ expression: screen
   ↓       Down         w          New worktree    f3             Search
   enter   Open         o          Resume          g              Group
   pgup    Page up      f          Fork            c              Children
-  pgdn    Page down    r          Rename
-  ctrl+c  Quit         x          Stop
-                       a          Archive
+  pgdn    Page down    r          Rename          leader <       Divider left
+  ctrl+c  Quit         x          Stop            leader >       Divider right
+                       a          Archive         leader =       Equal widths
                        h          Hide
                        backspace  Delete
                        p          Pin/unpin

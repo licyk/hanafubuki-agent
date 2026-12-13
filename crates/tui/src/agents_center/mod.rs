@@ -116,13 +116,10 @@ struct Confirm {
 /// Where the last frame drew what the mouse reaches.
 #[derive(Clone, Debug, Default)]
 struct ScreenLayout {
-    confirmation: [Rect; 2],
-    extensions: Rect,
-    tabs: Vec<(Rect, Filter)>,
-    /// The session rows.
-    rows: Vec<(Rect, AgentSessionId)>,
-    /// The details pane's children.
-    children: Vec<(Rect, AgentSessionId)>,
+    controls: Vec<(Rect, mouse::Target)>,
+    list: Rect,
+    details: Rect,
+    help: Rect,
 }
 
 pub(crate) struct AgentsCenter {
@@ -147,7 +144,9 @@ pub(crate) struct AgentsCenter {
     help_scroll: usize,
     view_rows: Option<usize>,
     layout: ScreenLayout,
+    press: crate::interaction::Press<mouse::Target>,
     pub(crate) divider: crate::split_pane::Divider,
+    pub(crate) resizable_dock: bool,
     /// The session the interface shows.
     current: Option<AgentSessionId>,
     notice: Option<String>,
@@ -177,7 +176,9 @@ impl AgentsCenter {
             help_scroll: 0,
             view_rows: None,
             layout: ScreenLayout::default(),
+            press: Default::default(),
             divider: Default::default(),
+            resizable_dock: false,
             current,
             notice: None,
         }
@@ -199,10 +200,6 @@ impl AgentsCenter {
 
     pub(crate) fn browsing(&self) -> bool {
         self.mode == Mode::Browse
-    }
-
-    pub(crate) fn help_open(&self) -> bool {
-        self.mode == Mode::Help
     }
 
     /// Whether a key types text here (a search or a rename), so that no

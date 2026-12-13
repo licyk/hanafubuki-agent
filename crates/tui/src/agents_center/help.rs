@@ -15,8 +15,8 @@ use crate::keymap::{self, Action};
 use crate::shortcut_help::{self, Group, Shortcut};
 
 impl AgentsCenter {
-    pub(super) fn render_help(&mut self, area: Rect, buf: &mut Buffer) {
-        let lines = help_lines(area.width);
+    pub(super) fn render_help(&mut self, area: Rect, buf: &mut Buffer, details: bool) {
+        let lines = help_lines(area.width, self.resizable_dock, details);
         self.view_rows = Some(usize::from(area.height));
         self.help_scroll = self
             .help_scroll
@@ -44,7 +44,7 @@ impl AgentsCenter {
     }
 }
 
-fn help_lines(width: u16) -> Vec<Line<'static>> {
+fn help_lines(width: u16, dock: bool, details: bool) -> Vec<Line<'static>> {
     let mut navigate = Group {
         title: "Navigate",
         entries: Vec::new(),
@@ -107,6 +107,19 @@ fn help_lines(width: u16) -> Vec<Line<'static>> {
     ] {
         push_action(&mut view, action, label);
     }
+    if dock || details {
+        if dock && details {
+            push_action(&mut view, Action::FocusPaneLeft, "Focus details divider");
+            push_action(&mut view, Action::FocusPaneRight, "Focus dock / chat");
+        }
+        for (action, label) in [
+            (Action::MoveDividerLeft, "Divider left"),
+            (Action::MoveDividerRight, "Divider right"),
+            (Action::EqualizePaneWidths, "Equal widths"),
+        ] {
+            push_action(&mut view, action, label);
+        }
+    }
     let mut lines = vec!["Task shortcuts".bold().into(), Line::default()];
     lines.extend(shortcut_help::group_lines([navigate, tasks, view], width));
     crate::wrapping::word_wrap_lines(lines, usize::from(width.max(1)))
@@ -124,7 +137,7 @@ fn push_action(group: &mut Group, action: Action, label: &'static str) {
     group.entries.push(Shortcut { key, action: label });
 }
 
-fn claimed(code: KeyCode) -> bool {
+pub(super) fn claimed(code: KeyCode) -> bool {
     let key = KeyEvent::from(code);
     SESSION_ACTIONS
         .into_iter()

@@ -165,11 +165,16 @@ fn key(center: &mut AgentsCenter, code: KeyCode) -> Option<CenterAction> {
 }
 
 fn click(center: &mut AgentsCenter, column: u16, row: u16) -> Option<CenterAction> {
-    center.handle_mouse(MouseEvent {
+    let mouse = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column,
         row,
         modifiers: KeyModifiers::NONE,
+    };
+    assert!(center.handle_mouse(mouse).is_none());
+    center.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        ..mouse
     })
 }
 
@@ -870,4 +875,69 @@ fn help_tracks_rebound_chord_and_unbound_actions() {
     assert!(!shown.contains("Fork") && !shown.contains("tab/shift+tab"));
     assert!(!shown.contains("↑       Up"));
     assert_help_snapshot("center_help_custom", shown);
+}
+
+#[test]
+fn clicks_track_ids_across_refresh_and_cancel_on_drag_or_modal_takeover() {
+    let mut c = center(
+        vec![
+            summary(1, "older", "completed", 2),
+            summary(2, "latest", "completed", 1),
+        ],
+        vec![],
+    );
+    key(&mut c, KeyCode::Home);
+    let (column, row) = find(&screen(&mut c, 80, 24), "latest");
+    let mouse = |kind| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let down = mouse(MouseEventKind::Down(MouseButton::Left));
+    let up = mouse(MouseEventKind::Up(MouseButton::Left));
+    assert_eq!(c.handle_mouse(down), None);
+    c.roots = vec![summary(3, "replacement", "completed", 1)];
+    assert!(screen(&mut c, 80, 24).contains("replacement"));
+    assert_eq!(c.handle_mouse(up), None);
+    assert_ne!(c.selected, Some(AgentSessionId::new(3)));
+    c.handle_mouse(down);
+    c.handle_mouse(mouse(MouseEventKind::Drag(MouseButton::Left)));
+    assert_eq!(c.handle_mouse(up), None);
+    assert_ne!(c.selected, Some(AgentSessionId::new(3)));
+    c.handle_mouse(down);
+    key(&mut c, KeyCode::Char('a'));
+    let modal = screen(&mut c, 80, 24);
+    assert_eq!(c.handle_mouse(up), None);
+    assert!(c
+        .layout
+        .controls
+        .iter()
+        .all(|(_, action)| matches!(action, super::mouse::Target::Confirm { .. })));
+    let (x, y) = find(&modal, "Cancel");
+    assert_eq!(click(&mut c, x, y), None);
+    assert!(c.browsing());
+}
+
+#[test]
+fn narrow_center_keeps_the_active_filter_and_wrapped_buttons_reachable() {
+    let mut c = center(vec![summary(1, "first", "completed", 1)], vec![]);
+    key(&mut c, KeyCode::Char('6'));
+    assert!(screen(&mut c, 32, 12).contains("Archived"));
+    key(&mut c, KeyCode::Char('1'));
+    let shown = screen(&mut c, 24, 12);
+    let (x, y) = find(&shown, "new");
+    assert_eq!(click(&mut c, x, y), Some(CenterAction::New));
+    let (x, y) = find(&shown, "help");
+    click(&mut c, x, y);
+    let help = screen(&mut c, 11, 10);
+    let (x, y) = find(&help, "help");
+    click(&mut c, x, y);
+    assert!(c.browsing());
+    for (w, h) in [(0, 0), (1, 1), (2, 3), (5, 7), (32, 3), (47, 8)] {
+        screen(&mut c, w, h);
+        for (rect, _) in &c.layout.controls {
+            assert!(!rect.is_empty() && rect.right() <= w && rect.bottom() <= h);
+        }
+    }
 }

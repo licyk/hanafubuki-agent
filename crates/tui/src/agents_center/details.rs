@@ -37,7 +37,7 @@ impl AgentsCenter {
     /// Draws the selected session's details over `area`, and keeps where
     /// its children are for the mouse.
     pub(super) fn render_details(&mut self, area: Rect, buf: &mut Buffer) {
-        self.layout.children.clear();
+        self.layout.details = area;
         let Some(row) = self.selected_row() else {
             return;
         };
@@ -63,7 +63,9 @@ impl AgentsCenter {
             if let Ok(offset) = u16::try_from(index) {
                 if offset < area.height {
                     let line = Rect::new(area.x, area.y + offset, area.width, 1);
-                    self.layout.children.push((line, id));
+                    self.layout
+                        .controls
+                        .push((line, super::mouse::Target::Child(id)));
                 }
             }
         }

@@ -123,7 +123,9 @@ impl App {
         let center_area = dock.area;
         let center_divider = dock.divider;
         let center_focused = dock.focused;
+        let center_open = dock.open;
         let center_drag = dock.resize.dragging();
+        let inner_focus = dock.inner_focus;
         let center_handle = dock.resize.visible();
         if !dock.open && !center_sliding && self.workspace.agents_mut().is_some() {
             self.workspace.finish_center_slide();
@@ -223,15 +225,25 @@ impl App {
             }
             let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
             if let Some(center) = center.filter(|_| !center_area.is_empty()) {
+                center.resizable_dock = center_handle;
                 center.render(center_area, buf, super::workspace::now_millis());
-                if can_resize && !center_sliding {
-                    frame.hover_targets.extend(center.divider.region());
+                let exclusive = center_focused && !center.browsing();
+                if exclusive {
+                    frame.hover_targets.clear();
+                }
+                if center_open && !center_sliding && (can_resize || exclusive) {
+                    center.hover_targets(&mut frame.hover_targets);
                 } else {
                     center.divider.bind(None);
                 }
                 crate::split_pane::paint_divider(center_divider, buf, center_drag);
                 if can_resize && center_handle {
                     frame.hover_targets.push(center_divider);
+                    if let Some(inner) = center.divider.region().filter(|_| center_focused) {
+                        let active = if inner_focus { inner } else { center_divider };
+                        let x = active.x + (active.width - 1) / 2;
+                        "↔".bold().render(Rect::new(x, active.y, 1, 1), buf);
+                    }
                 }
                 center_toggle =
                     Rect::new(center_area.x, center_area.y, center_area.width.min(2), 1);
@@ -239,6 +251,9 @@ impl App {
             } else if let Some(rect) = painted.center_toggle {
                 center_toggle = rect;
                 "☰".dim().render(rect, buf);
+            }
+            if can_resize && !center_toggle.is_empty() {
+                frame.hover_targets.push(center_toggle);
             }
             frame.sidebar_image = chat_widget.take_attachment_placement().or(sidebar_image);
             let cursor = if sidebar.owns_input() {

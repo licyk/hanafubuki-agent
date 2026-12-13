@@ -127,6 +127,10 @@ impl App {
             if self.workspace.center_dock.resize.dragging() {
                 self.workspace.center_dock.inner_focus = false;
             }
+            self.workspace.center_dock.press.cancel();
+            if let Some(center) = self.workspace.agents_mut() {
+                center.cancel_press();
+            }
             self.workspace.sidebar.cancel_pointer();
             self.schedule_frame(std::time::Instant::now());
             return;

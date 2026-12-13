@@ -3,7 +3,7 @@ source: crates/tui/src/agents_center/tests.rs
 expression: "screen(&mut center, 60, 40)"
 ---
   Agent command center  Group: Status  g
-   All 3    Needs you 1    Working 0    Ready 2    Inactiv
+   All 3    Needs you 1    Working 0    Ready 2
   ────────────────────────────────────────────────────────
   Session details
 

@@ -40,7 +40,7 @@ impl Harness {
         self.key(code);
     }
 
-    fn click(&mut self, column: u16, row: u16) {
+    pub(super) fn click(&mut self, column: u16, row: u16) {
         let event = |kind| {
             AppEvent::Mouse(MouseEvent {
                 kind,

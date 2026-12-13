@@ -15,6 +15,7 @@ pub(in crate::app) struct CenterDock {
     pub(in crate::app) area: Rect,
     pub(in crate::app) divider: Rect,
     pub(in crate::app) toggle: Rect,
+    pub(in crate::app) press: crate::interaction::Press<bool>,
 }
 
 impl CenterDock {

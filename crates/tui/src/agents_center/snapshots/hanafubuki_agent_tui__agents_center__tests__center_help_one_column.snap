@@ -3,7 +3,7 @@ source: crates/tui/src/agents_center/tests.rs
 expression: screen
 ---
   Agent command center  Grou
-   All 0    Needs you 0    W
+   All 0    Needs you 0
   ──────────────────────────
   Task shortcuts
 

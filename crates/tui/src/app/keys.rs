@@ -96,6 +96,10 @@ impl App {
             return true;
         }
         self.workspace.sidebar.cancel_press();
+        self.workspace.center_dock.press.cancel();
+        if let Some(center) = self.workspace.agents_mut() {
+            center.cancel_press();
+        }
         self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
         if let Some(Overlay::Trajectory(view)) = &self.overlay {
@@ -139,12 +143,7 @@ impl App {
             {
                 return true;
             }
-            if center.help_open() {
-                center.handle_key(key);
-                self.schedule_frame(Instant::now());
-                return true;
-            }
-            let contexts: &[Context] = if center.takes_text() { &[] } else { &AGENTS };
+            let contexts: &[Context] = if center.browsing() { &AGENTS } else { &[] };
             return match self.feed_chord(key, contexts, at) {
                 Some(key) => self.handle_agents_key(tui, key),
                 None => true,

@@ -371,14 +371,14 @@ fn the_pointer_selects_and_opens_a_session_in_both_presentations() {
             .unwrap();
         let column = u16::try_from(text.find("Hello.").unwrap()).unwrap();
         let line = u16::try_from(line).unwrap();
-        harness.press_at(column, line);
+        harness.click(column, line);
         harness.pump_until("the row to be selected", |harness| {
             harness
                 .center_rows()
                 .iter()
                 .any(|row| row.contains("› ") && row.contains("Hello."))
         });
-        harness.press_at(column, line);
+        harness.click(column, line);
         harness.pump_until("the session clicked to be shown", |harness| {
             harness.app.bridge.session_id() == Some(first)
         });
