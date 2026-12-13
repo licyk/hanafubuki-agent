@@ -13,6 +13,7 @@ use std::io::{self, Write};
 pub(super) struct Hover {
     pointer: Option<Position>,
     pressed: bool,
+    pub(super) suppress_links: bool,
     pub(super) targets: Vec<Rect>,
 }
 
@@ -43,11 +44,18 @@ impl Hover {
             .iter()
             .find(|rect| rect.contains(point))
             .copied()
-            .or_else(|| painted_link_area(buf, point))
+            .or_else(|| {
+                (!self.suppress_links)
+                    .then(|| painted_link_area(buf, point))
+                    .flatten()
+            })
     }
 
     pub(super) fn paint(&self, buf: &mut Buffer) {
         let Some(area) = self.area(buf) else { return };
+        if self.pressed {
+            crate::interaction::paint_pressed(area, buf);
+        }
         let accent = crate::style::accent_color();
         for point in area.intersection(buf.area).positions() {
             let cell = &mut buf[point];
@@ -55,9 +63,6 @@ impl Hover {
                 continue;
             }
             cell.modifier.remove(Modifier::DIM);
-            if self.pressed {
-                cell.modifier.insert(Modifier::BOLD | Modifier::UNDERLINED);
-            }
             if accent == Color::Reset {
                 cell.modifier.insert(Modifier::REVERSED);
             } else {

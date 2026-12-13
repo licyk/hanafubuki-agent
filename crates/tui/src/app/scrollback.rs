@@ -369,6 +369,7 @@ impl App {
                 view.collect_hover_targets(&mut frame.hover_targets, false);
             }
             chat_widget.render(chat_area, frame.buffer_mut());
+            frame.suppress_link_hover = !capture || chat_widget.modal_open();
             if capture {
                 chat_widget.popup_hover(&mut frame.hover_targets);
             }

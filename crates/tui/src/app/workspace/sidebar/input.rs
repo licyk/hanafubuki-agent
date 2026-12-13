@@ -48,6 +48,15 @@ impl Sidebar {
             })
     }
 
+    pub(super) fn paint_press(&self, buf: &mut Buffer) {
+        let Some(pos) = self.press.origin().filter(|p| Some(*p) == self.pointer) else {
+            return;
+        };
+        if let Some(area) = self.hover_rect(pos) {
+            crate::interaction::paint_pressed(area, buf);
+        }
+    }
+
     pub(in crate::app) fn observe_pointer(&mut self, mouse: MouseEvent) -> bool {
         let pointer = (!matches!(mouse.kind, MouseEventKind::Drag(_)))
             .then_some(Position::new(mouse.column, mouse.row));

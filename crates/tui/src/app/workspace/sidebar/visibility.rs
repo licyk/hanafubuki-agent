@@ -29,6 +29,7 @@ impl Sidebar {
             buf,
         );
         self.strip.push((TabTarget::Restore, rect));
+        self.paint_press(buf);
     }
 }
 

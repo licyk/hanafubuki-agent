@@ -48,6 +48,7 @@ use ratatui::style::Modifier;
 #[derive(Debug, Hash)]
 pub struct Frame<'a> {
     pub(crate) hover_targets: Vec<Rect>,
+    pub(crate) suppress_link_hover: bool,
     pub(crate) sidebar_image: Option<ImagePlacement>,
     /// Where should the cursor be after drawing this frame?
     ///
@@ -185,6 +186,7 @@ where
     pub fn get_frame(&mut self) -> Frame<'_> {
         Frame {
             hover_targets: Vec::new(),
+            suppress_link_hover: false,
             cursor_position: None,
             insert_cursor: false,
             sidebar_image: None,

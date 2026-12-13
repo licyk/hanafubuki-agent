@@ -60,5 +60,15 @@ pub(crate) fn target_at<T>(hits: &[(Rect, T)], pos: Position) -> Option<&T> {
         .find_map(|(rect, target)| rect.contains(pos).then_some(target))
 }
 
+pub(crate) fn paint_pressed(area: Rect, buf: &mut ratatui::buffer::Buffer) {
+    use ratatui::style::Modifier;
+    for pos in area.intersection(buf.area).positions() {
+        let cell = &mut buf[pos];
+        if !cell.modifier.contains(Modifier::REVERSED) {
+            cell.modifier.insert(Modifier::BOLD | Modifier::UNDERLINED);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

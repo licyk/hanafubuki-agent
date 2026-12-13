@@ -368,6 +368,9 @@ fn chooser_drag_does_not_change_the_keyboard_target_and_the_footer_can_use_two_r
         MouseEventKind::Down(MouseButton::Left),
     );
     assert!(h.screen().contains("› + New side chat"), "{}", h.screen());
+    assert!(h.tui.terminal.previous_buffer()[(col, second)]
+        .modifier
+        .contains(ratatui::style::Modifier::UNDERLINED | ratatui::style::Modifier::BOLD));
     pointer(&mut h, col, second, MouseEventKind::Drag(MouseButton::Left));
     pointer(&mut h, col, first, MouseEventKind::Up(MouseButton::Left));
     assert!(h.screen().contains("› + New side chat"), "{}", h.screen());

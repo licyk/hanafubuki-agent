@@ -131,13 +131,16 @@ impl Workspace {
         &mut Sidebar,
         Option<&mut Parked>,
         Option<&super::PaneSnapshot>,
-        Option<&mut crate::agents_center::AgentsCenter>,
+        super::center_dock::CenterFrame<'_>,
     ) {
         (
             &mut self.sidebar,
             self.second.as_mut().map(|second| &mut second.parked),
             self.closing_pane.as_ref(),
-            self.agents.as_mut(),
+            super::center_dock::CenterFrame {
+                dock: &mut self.center_dock,
+                center: self.agents.as_mut(),
+            },
         )
     }
 
@@ -231,6 +234,7 @@ impl Sidebar {
         if let Some(close) = self.close.as_mut() {
             Clear.render(pane, buf);
             close.buttons = close.paint(pane, buf);
+            hover_targets.clear();
             hover_targets.extend(close.buttons);
             return None;
         }
@@ -311,6 +315,7 @@ impl Sidebar {
                 line.style(style).render(rect, buf);
             },
         );
+        self.paint_press(buf);
         image
     }
 

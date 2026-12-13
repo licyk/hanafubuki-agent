@@ -122,15 +122,11 @@ impl App {
         let screen = Rect::new(0, 0, size.width, size.height);
         let now = Instant::now();
         let (conversation, center_sliding) = self.workspace.center_dock.layout(screen, now);
-        let dock = &self.workspace.center_dock;
-        let center_area = dock.area;
-        let center_divider = dock.divider;
-        let center_focused = dock.focused;
-        let center_open = dock.open;
-        let center_drag = dock.resize.dragging();
-        let inner_focus = dock.inner_focus;
-        let center_handle = dock.resize.visible();
-        if !dock.open && !center_sliding && self.workspace.agents_mut().is_some() {
+        let center_focused = self.workspace.center_dock.focused;
+        if !self.workspace.center_dock.open
+            && !center_sliding
+            && self.workspace.agents_mut().is_some()
+        {
             self.workspace.finish_center_slide();
         }
         let (fraction, sliding) = self.workspace.advance_pane_motion(conversation.width, now);
@@ -188,7 +184,6 @@ impl App {
                 || (view.is_following() && parked.chat_widget.has_live_entries())
         });
         let mut footer_rows = 0;
-        let mut center_toggle = Rect::default();
         tui.draw(u16::MAX, |frame| {
             let buf = &mut *frame.buffer;
             let painted = paint_pane(
@@ -206,7 +201,9 @@ impl App {
             );
             footer_rows = painted.footer_rows;
             sidebar.reader_controls = painted.reader_controls;
-            chat_widget.popup_hover(&mut frame.hover_targets);
+            if !chat_widget.modal_open() {
+                chat_widget.popup_hover(&mut frame.hover_targets);
+            }
             if let Some((area, parked)) = passive {
                 let transcript =
                     parked
@@ -233,36 +230,12 @@ impl App {
                 view.collect_hover_targets(&mut frame.hover_targets, true);
             }
             let sidebar_image = sidebar.paint(&layout, buf, &mut frame.hover_targets);
-            if let Some(center) = center.filter(|_| !center_area.is_empty()) {
-                center.resizable_dock = center_handle;
-                center.render(center_area, buf, super::workspace::now_millis());
-                let exclusive = center_focused && !center.browsing();
-                if exclusive {
-                    frame.hover_targets.clear();
-                }
-                if center_open && !center_sliding && (can_resize || exclusive) {
-                    center.hover_targets(&mut frame.hover_targets);
-                } else {
-                    center.divider.bind(None);
-                }
-                crate::split_pane::paint_divider(center_divider, buf, center_drag);
-                if can_resize && center_handle {
-                    frame.hover_targets.push(center_divider);
-                    if let Some(inner) = center.divider.region().filter(|_| center_focused) {
-                        let active = if inner_focus { inner } else { center_divider };
-                        let x = active.x + (active.width - 1) / 2;
-                        "↔".bold().render(Rect::new(x, active.y, 1, 1), buf);
-                    }
-                }
-                center_toggle =
-                    Rect::new(center_area.x, center_area.y, center_area.width.min(2), 1);
-                "‹".bold().render(center_toggle, buf);
-            } else if let Some(rect) = painted.center_toggle {
-                center_toggle = rect;
-                "☰".dim().render(rect, buf);
-            }
-            if can_resize && !center_toggle.is_empty() {
-                frame.hover_targets.push(center_toggle);
+            frame.suppress_link_hover = sidebar.confirming();
+            center.paint(frame, painted.center_toggle, center_sliding, can_resize);
+            if chat_widget.modal_open() {
+                frame.suppress_link_hover = true;
+                frame.hover_targets.clear();
+                chat_widget.popup_hover(&mut frame.hover_targets);
             }
             frame.sidebar_image = chat_widget.take_attachment_placement().or(sidebar_image);
             let cursor = if sidebar.owns_input() {
@@ -278,7 +251,6 @@ impl App {
                     && chat_widget.insert_cursor();
             }
         })?;
-        self.workspace.center_dock.toggle = center_toggle;
         self.run_center_jobs();
         if layout.panel.is_some() {
             self.refresh_visible_side_prompts();

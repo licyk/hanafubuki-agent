@@ -294,6 +294,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
                 frame.hover_targets.clear();
                 draw_fn(frame);
                 std::mem::swap(&mut frame.hover_targets, &mut self.hover.targets);
+                self.hover.suppress_links = frame.suppress_link_hover;
                 self.hover.paint(frame.buffer_mut());
             })
         })();
