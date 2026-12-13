@@ -7,6 +7,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,7 +70,11 @@ describe.skipIf(!available())("a session and a turn", () => {
   test("lists user actions and rejects an unknown action", async () => {
     const catalog = await agent.listExtensions();
     expect(Array.isArray(catalog.actions)).toBe(true);
-    await expect(agent.invokeExtension(catalog.revision, {owner: "missing", localId: "missing"})).rejects.toThrow("unknown action");
+    // Bun's toThrow matcher can block the pipe that delivers the rejection on Windows.
+    await rejects(
+      agent.invokeExtension(catalog.revision, { owner: "missing", localId: "missing" }),
+      /unknown action/,
+    );
   });
 
   afterAll(() => {
