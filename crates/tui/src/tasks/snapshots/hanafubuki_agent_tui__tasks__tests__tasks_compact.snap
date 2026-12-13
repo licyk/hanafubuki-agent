@@ -17,4 +17,4 @@ expression: "screen_at(&mut tasks, 50, 16)"
 
 
   1/1 · ←/→ switch · enter details · x stop
-  esc back
+  ? help · esc back

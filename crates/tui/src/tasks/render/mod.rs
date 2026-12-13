@@ -35,10 +35,20 @@ impl Tasks {
             _ => 2,
         };
         let inner = area.inner(Margin::new(margin, 0));
+        if self.help.is_some() {
+            self.render_help(inner, buf);
+            return;
+        }
         self.screen.split = inner.width >= LIST_MIN + DIVIDER + DETAILS_MIN;
         if self.screen.split {
             self.in_details = false;
         }
+        if self.screen.split || self.in_details {
+            self.screen.links = self.links();
+        }
+        self.focus = self
+            .focus
+            .filter(|id| self.screen.links.iter().any(|(item, _)| item == id));
         let rows = self.rows(now);
         let footer = self.footer(inner);
         let notice = self.notice();

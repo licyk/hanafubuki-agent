@@ -6,7 +6,7 @@ expression: screen(&mut tasks)
   Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
   ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   › • #12  cargo test --workspace  3m 02s │ Terminal #12 · Running
-      Running · check_tests               │ check_tests
+      Running · check_tests               │ › check_tests
                                           │
                                           │ Command
                                           │ cargo test --workspace
@@ -25,4 +25,4 @@ expression: screen(&mut tasks)
                                           │
                                           │
                                           │
-  1/1 · ←/→ switch · enter output · x stop · esc back
+  1/1 · ←/→ switch · enter output · [/] related · x stop · ? help · esc back

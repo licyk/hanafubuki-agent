@@ -17,7 +17,7 @@ expression: screen(&mut tasks)
                                          │ The first pass is complete.
                                          │
                                          │ Background work
-                                         │ check_tests
+                                         │ › check_tests
                                          │
                                          │
                                          │
@@ -25,4 +25,4 @@ expression: screen(&mut tasks)
                                          │
                                          │
                                          │
-  1/2 · ←/→ switch · ↑/↓ select · enter open · x close · esc back
+  1/2 · ←/→ switch · ↑/↓ select · enter open · [/] related · x close · ? help · esc back

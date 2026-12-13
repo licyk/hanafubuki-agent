@@ -486,3 +486,120 @@ fn refresh_tracks_both_selections_and_invalidates_replaced_targets() {
     tasks.ingest(Ok(view));
     assert_eq!(tasks.selected(), 0);
 }
+
+fn pointer(
+    kind: ratatui::crossterm::event::MouseEventKind,
+    rect: Rect,
+) -> ratatui::crossterm::event::MouseEvent {
+    ratatui::crossterm::event::MouseEvent {
+        kind,
+        column: rect.x,
+        row: rect.y,
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
+fn click(tasks: &mut Tasks, target: Target) -> Option<TaskAction> {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+    let rect = tasks
+        .screen
+        .hits
+        .iter()
+        .find(|(_, hit)| *hit == target)
+        .expect("visible target")
+        .0;
+    assert!(tasks.hover_targets().any(|area| area == rect));
+    tasks.mouse(pointer(MouseEventKind::Down(MouseButton::Left), rect))
+}
+
+#[test]
+fn related_links_jump_in_place_but_only_the_open_link_enters_a_conversation() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+    let mut tasks = fixture();
+    screen(&mut tasks);
+    press(&mut tasks, KeyCode::Char(']'));
+    assert!(screen(&mut tasks).contains("enter jump"));
+    assert!(
+        matches!(click(&mut tasks, Target::Primary), Some(TaskAction::Open(id)) if id.value()==2)
+    );
+    press(&mut tasks, KeyCode::Char(']'));
+    screen(&mut tasks);
+    assert!(click(&mut tasks, Target::Key(KeyCode::Enter)).is_none());
+    assert_eq!(tasks.selected(), 1);
+    screen(&mut tasks);
+    let details = tasks.screen.details;
+    assert!(tasks
+        .mouse(pointer(MouseEventKind::Down(MouseButton::Left), details))
+        .is_none());
+    assert_eq!(tasks.selected(), 1);
+    let target = tasks.view.as_ref().unwrap().tasks.terminals[0].target();
+    assert!(click(
+        &mut tasks,
+        Target::Related(links::Related::Terminal(target))
+    )
+    .is_none());
+    assert_eq!(tasks.section, Section::Terminals);
+    screen(&mut tasks);
+    press(&mut tasks, KeyCode::Char('['));
+    assert!(press(&mut tasks, KeyCode::Enter).is_none());
+    assert_eq!((tasks.section, tasks.selected()), (Section::Agents, 1));
+    screen(&mut tasks);
+    click(&mut tasks, Target::Row(0));
+    screen(&mut tasks);
+    let id = AgentSessionId::new(3);
+    click(&mut tasks, Target::Related(links::Related::Agent(id)));
+    assert_eq!(tasks.selected(), 1);
+}
+
+#[test]
+fn narrow_details_page_by_height_and_modal_input_stays_in_its_layer() {
+    use ratatui::crossterm::event::MouseEventKind;
+    let mut tasks = fixture();
+    tasks.view.as_mut().unwrap().tasks.agents[0].last_answer = Some("long line\n".repeat(30));
+    let small = |tasks: &mut Tasks| screen_at(tasks, 32, 12);
+    assert!(small(&mut tasks).contains("enter details"));
+    assert!(press(&mut tasks, KeyCode::Enter).is_none());
+    small(&mut tasks);
+    let page = usize::from(tasks.screen.details.height);
+    press(&mut tasks, KeyCode::PageDown);
+    assert_eq!(tasks.detail_scroll, page);
+    tasks.mouse(pointer(MouseEventKind::ScrollDown, tasks.screen.details));
+    assert_eq!(tasks.detail_scroll, page + 1);
+    press(&mut tasks, KeyCode::End);
+    press(&mut tasks, KeyCode::Down);
+    assert_eq!(tasks.detail_scroll, tasks.screen.detail_max);
+    press(&mut tasks, KeyCode::Home);
+    press(&mut tasks, KeyCode::Char(']'));
+    assert!(small(&mut tasks).contains("› check_tests"));
+    assert!(press(&mut tasks, KeyCode::Esc).is_none());
+    let reading = tasks.detail_scroll;
+    press(&mut tasks, KeyCode::Char('?'));
+    let help = small(&mut tasks);
+    assert!(
+        help.contains("esc close help") && help.contains("tab/shift+tab"),
+        "{help}"
+    );
+    for key in [KeyCode::Tab, KeyCode::Char('x'), KeyCode::Char('X')] {
+        assert!(press(&mut tasks, key).is_none());
+    }
+    tasks.mouse(pointer(MouseEventKind::ScrollDown, tasks.screen.details));
+    assert_eq!(tasks.help, Some(1));
+    assert_eq!(tasks.detail_scroll, reading);
+    assert!(tasks.confirmation.is_none());
+    assert!(click(&mut tasks, Target::Key(KeyCode::Esc)).is_none());
+    assert!(tasks.help.is_none() && tasks.in_details);
+    small(&mut tasks);
+    press(&mut tasks, KeyCode::Char('x'));
+    press(&mut tasks, KeyCode::Char('?'));
+    assert!(tasks.help.is_none());
+    tasks.mouse(pointer(MouseEventKind::ScrollUp, tasks.screen.details));
+    assert_eq!(tasks.detail_scroll, reading);
+    assert!(press(&mut tasks, KeyCode::Esc).is_none());
+    assert!(tasks.in_details && tasks.confirmation.is_none());
+    assert!(press(&mut tasks, KeyCode::Esc).is_none());
+    assert!(!tasks.in_details);
+    assert!(matches!(
+        press(&mut tasks, KeyCode::Esc),
+        Some(TaskAction::Leave)
+    ));
+}

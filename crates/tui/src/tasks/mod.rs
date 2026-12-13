@@ -1,6 +1,8 @@
 //! The background task manager over the Agent's task snapshot and change feed.
 
+mod help;
 mod input;
+mod links;
 mod render;
 mod status;
 
@@ -47,12 +49,15 @@ pub(crate) enum Section {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Row(usize),
+    Primary,
+    Related(links::Related),
     Key(ratatui::crossterm::event::KeyCode),
 }
 
 #[derive(Default)]
 struct Screen {
     hits: Vec<(Rect, Target)>,
+    links: Vec<(links::Related, String)>,
     list: Rect,
     details: Rect,
     split: bool,
@@ -99,6 +104,8 @@ pub(crate) struct Tasks {
     expanded: bool,
     in_details: bool,
     detail_scroll: usize,
+    focus: Option<links::Related>,
+    help: Option<usize>,
     confirmation: Option<Confirmation>,
     pub(crate) loading: bool,
     pub(crate) refresh_pending: bool,
@@ -120,6 +127,8 @@ impl Tasks {
             expanded: false,
             in_details: false,
             detail_scroll: 0,
+            focus: None,
+            help: None,
             confirmation: None,
             loading: false,
             refresh_pending: false,
@@ -190,6 +199,10 @@ impl Tasks {
         self.error = None;
     }
 
+    pub(crate) fn hover_targets(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.screen.hits.iter().map(|(area, _)| *area)
+    }
+
     fn cursor(&self) -> &Cursor {
         match self.section {
             Section::Agents => &self.agents,
@@ -213,6 +226,8 @@ impl Tasks {
     }
 
     fn reset_details(&mut self) {
+        self.screen.links.clear();
+        self.focus = None;
         self.expanded = false;
         self.detail_scroll = 0;
     }

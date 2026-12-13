@@ -1,7 +1,4 @@
-use ratatui::{
-    buffer::Buffer, crossterm::event::KeyCode, layout::Rect, style::Stylize, text::Line,
-    widgets::Widget,
-};
+use ratatui::{buffer::Buffer, layout::Rect, style::Stylize, text::Line, widgets::Widget};
 
 use super::super::{
     status::{elapsed, Status},
@@ -84,7 +81,7 @@ impl Tasks {
                         format!(" {}{duration}", status.label()).into(),
                     ]));
                 }
-                details.link("Open conversation".into(), Target::Key(KeyCode::Enter));
+                details.link("Open conversation".into(), Target::Primary);
                 details.heading("Task");
                 details.text(
                     extra
@@ -94,30 +91,10 @@ impl Tasks {
                 );
                 details.heading("Latest response");
                 details.text(agent.last_answer.as_deref().unwrap_or("No answer yet."));
-                let mut work = view
-                    .tasks
-                    .agents
-                    .iter()
-                    .filter(|child| child.parent_session_id == agent.session_id)
-                    .map(|child| child.title.clone())
-                    .chain(
-                        view.tasks
-                            .terminals
-                            .iter()
-                            .filter(|row| row.owner == agent.session_id)
-                            .map(|row| {
-                                format!(
-                                    "#{}  {}",
-                                    row.terminal.execution_id.value(),
-                                    row.terminal.command
-                                )
-                            }),
-                    )
-                    .peekable();
-                if work.peek().is_some() {
+                if !self.screen.links.is_empty() {
                     details.heading("Background work");
-                    for title in work {
-                        details.text(&title);
+                    for (id, label) in &self.screen.links {
+                        details.link(label.clone(), Target::Related(*id));
                     }
                 }
             }
@@ -130,7 +107,11 @@ impl Tasks {
                 self.screen.active |= status.active();
                 let title = format!("Terminal #{} · {}", t.execution_id.value(), status.label());
                 details.push(title.fg(style::session_title_color()).bold());
-                details.push(self.owner_title(row).to_owned().dim());
+                if let Some((id, title)) = self.screen.links.first() {
+                    details.link(title.clone(), Target::Related(*id));
+                } else {
+                    details.push(self.owner_title(row).to_owned().dim());
+                }
                 if let Some(exit) = t.exit_code {
                     details.push(format!("Exit code {exit}"));
                 }
@@ -148,10 +129,22 @@ impl Tasks {
                 for line in &t.recent_output {
                     details.text(line);
                 }
-                details.link("View output".into(), Target::Key(KeyCode::Enter));
+                details.link("View output".into(), Target::Primary);
             }
         }
         self.screen.detail_max = details.lines.len().saturating_sub(usize::from(area.height));
+        if let Some(id) = self.focus {
+            if let Some(at) = details
+                .lines
+                .iter()
+                .position(|(_, target)| *target == Some(Target::Related(id)))
+            {
+                self.detail_scroll = self
+                    .detail_scroll
+                    .min(at)
+                    .max((at + 1).saturating_sub(usize::from(area.height)));
+            }
+        }
         self.detail_scroll = self.detail_scroll.min(self.screen.detail_max);
         for (y, (line, target)) in
             (area.y..area.bottom()).zip(details.lines.into_iter().skip(self.detail_scroll))
@@ -161,7 +154,14 @@ impl Tasks {
                 let width = line.width().min(usize::from(area.width)) as u16;
                 self.screen.hits.push((Rect { width, ..rect }, target));
             }
-            line.render(rect, buf);
+            if self
+                .focus
+                .is_some_and(|id| target == Some(Target::Related(id)))
+            {
+                line.bold().underlined().render(rect, buf);
+            } else {
+                line.render(rect, buf);
+            }
         }
     }
 }

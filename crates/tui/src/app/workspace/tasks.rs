@@ -147,7 +147,8 @@ impl App {
             .unwrap_or_default()
             .as_millis();
         tui.draw(u16::MAX, |frame| {
-            tasks.render(frame.area(), frame.buffer_mut(), now)
+            tasks.render(frame.area(), frame.buffer_mut(), now);
+            frame.hover_targets.extend(tasks.hover_targets());
         })?;
         if let Some(delay) = tasks.next_frame() {
             self.schedule_frame(Instant::now() + delay);

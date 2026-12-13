@@ -1,6 +1,6 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 
-use super::{Confirmation, Section, TaskAction, Tasks};
+use super::{Confirmation, Section, Target, TaskAction, Tasks};
 
 impl Tasks {
     pub(crate) fn key(&mut self, key: KeyEvent) -> Option<TaskAction> {
@@ -8,6 +8,12 @@ impl Tasks {
             return None;
         }
         if let Some(confirm) = &mut self.confirmation {
+            if matches!(
+                key.code,
+                KeyCode::Enter | KeyCode::Char('y' | 'n') | KeyCode::Esc
+            ) {
+                self.screen.hits.clear();
+            }
             match key.code {
                 KeyCode::Esc | KeyCode::Char('n') => self.confirmation = None,
                 KeyCode::Left
@@ -25,8 +31,24 @@ impl Tasks {
             }
             return None;
         }
+        let page = usize::from(self.screen.details.height).max(1);
+        if let Some(scroll) = &mut self.help {
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('?') => {
+                    self.help = None;
+                    self.screen.hits.clear();
+                }
+                code => scroll_text(scroll, code, page, self.screen.detail_max),
+            }
+            return None;
+        }
         let selected = self.selected();
         match key.code {
+            KeyCode::Char('?') => {
+                self.help = Some(0);
+                self.screen.hits.clear();
+            }
+            KeyCode::Esc if self.focus.is_some() => self.focus = None,
             KeyCode::Esc if self.in_details => self.in_details = false,
             KeyCode::Esc => return Some(TaskAction::Leave),
             KeyCode::Left => self.select_section(Section::Agents),
@@ -35,18 +57,35 @@ impl Tasks {
                 Section::Agents => Section::Terminals,
                 Section::Terminals => Section::Agents,
             }),
-            KeyCode::Up | KeyCode::Char('k') => self.select(selected.saturating_sub(1)),
-            KeyCode::Down | KeyCode::Char('j') => {
+            KeyCode::Char('[' | ']') => self.cycle_link(key.code == KeyCode::Char('[')),
+            KeyCode::Up | KeyCode::Char('k') if !self.in_details => {
+                self.select(selected.saturating_sub(1))
+            }
+            KeyCode::Down | KeyCode::Char('j') if !self.in_details => {
                 self.select((selected + 1).min(self.len().saturating_sub(1)))
             }
-            KeyCode::PageDown => {
-                self.detail_scroll = (self.detail_scroll + usize::from(self.screen.details.height))
-                    .min(self.screen.detail_max)
+            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                if self.screen.details.is_empty() =>
+            {
+                let per_page = usize::from(self.screen.list.height / 2).max(1);
+                let mut index = selected;
+                scroll_text(&mut index, key.code, per_page, self.len().saturating_sub(1));
+                self.select(index);
             }
-            KeyCode::PageUp => {
-                self.detail_scroll = self
-                    .detail_scroll
-                    .saturating_sub(usize::from(self.screen.details.height))
+            KeyCode::Up
+            | KeyCode::Down
+            | KeyCode::Char('k' | 'j')
+            | KeyCode::PageUp
+            | KeyCode::PageDown
+            | KeyCode::Home
+            | KeyCode::End => {
+                self.focus = None;
+                scroll_text(
+                    &mut self.detail_scroll,
+                    key.code,
+                    page,
+                    self.screen.detail_max,
+                );
             }
             KeyCode::Char('r')
                 if self.view.as_ref().is_some_and(|view| {
@@ -58,6 +97,7 @@ impl Tasks {
             {
                 return Some(TaskAction::Resume)
             }
+            KeyCode::Enter if self.focus.is_some() => self.jump(self.focus?),
             KeyCode::Enter if self.len() == 0 => {}
             KeyCode::Enter
                 if !self.screen.split && !self.in_details && self.screen.list.height > 0 =>
@@ -79,6 +119,7 @@ impl Tasks {
             }
             KeyCode::Char('x') if self.can_close() => self.confirm_close(),
             KeyCode::Char('X') if self.can_stop_root() => {
+                self.screen.hits.clear();
                 self.confirmation = Some(Confirmation {
                     action: TaskAction::CloseTerminals,
                     question: "Stop every terminal of this conversation? Its agent is told.".into(),
@@ -102,45 +143,46 @@ impl Tasks {
             .find(|(rect, _)| rect.contains((mouse.column, mouse.row).into()))
             .map(|(_, target)| *target);
         let key = match mouse.kind {
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-                if self.confirmation.is_some() =>
-            {
-                self.confirmation.as_mut()?.accepted = mouse.kind == MouseEventKind::ScrollDown;
-                return None;
-            }
             MouseEventKind::Down(MouseButton::Left) => match target? {
-                super::Target::Key(key) => key,
-                super::Target::Row(index) => {
+                Target::Key(key) => key,
+                Target::Primary => {
+                    self.focus = None;
+                    KeyCode::Enter
+                }
+                Target::Row(index) => {
+                    self.focus = None;
                     self.select(index);
+                    return None;
+                }
+                Target::Related(task) => {
+                    self.jump(task);
                     return None;
                 }
             },
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let down = mouse.kind == MouseEventKind::ScrollDown;
-                if self
-                    .screen
-                    .details
-                    .contains((mouse.column, mouse.row).into())
-                {
-                    self.detail_scroll = if down {
-                        (self.detail_scroll + 1).min(self.screen.detail_max)
-                    } else {
-                        self.detail_scroll.saturating_sub(1)
-                    };
+                if let Some(confirm) = &mut self.confirmation {
+                    confirm.accepted = down;
                     return None;
                 }
-                if down {
-                    KeyCode::Down
-                } else {
-                    KeyCode::Up
+                let point = (mouse.column, mouse.row).into();
+                let key = if down { KeyCode::Down } else { KeyCode::Up };
+                if self.help.is_none() && self.screen.details.contains(point) {
+                    self.focus = None;
+                    scroll_text(&mut self.detail_scroll, key, 1, self.screen.detail_max);
+                    return None;
                 }
+                if self.help.is_none() && !self.screen.list.contains(point) {
+                    return None;
+                }
+                key
             }
             _ => return None,
         };
         self.key(KeyEvent::new(key, KeyModifiers::NONE))
     }
 
-    fn select_section(&mut self, section: Section) {
+    pub(super) fn select_section(&mut self, section: Section) {
         self.auto_section = false;
         if self.section != section {
             self.section = section;
@@ -185,10 +227,24 @@ impl Tasks {
                 )
             }
         };
+        self.screen.hits.clear();
         self.confirmation = Some(Confirmation {
             action,
             question,
             accepted: false,
         });
     }
+}
+
+pub(super) fn scroll_text(scroll: &mut usize, key: KeyCode, page: usize, max: usize) {
+    *scroll = match key {
+        KeyCode::Up | KeyCode::Char('k') => scroll.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => scroll.saturating_add(1),
+        KeyCode::PageDown => scroll.saturating_add(page),
+        KeyCode::PageUp => scroll.saturating_sub(page),
+        KeyCode::Home => 0,
+        KeyCode::End => max,
+        _ => return,
+    }
+    .min(max);
 }

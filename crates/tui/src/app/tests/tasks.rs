@@ -206,3 +206,48 @@ fn task_manager_resumes_a_paused_wake_in_both_transcript_modes() {
         );
     }
 }
+
+#[test]
+fn task_help_owns_escape_and_hover_while_the_main_agent_is_working() {
+    use crate::app_event::AppEvent;
+    use hanafubuki_agent::test_support::HOLD;
+    use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
+
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let mut h = Harness::start_with(
+            vec![[HOLD.as_bytes(), &assistant_events("Uninterrupted.")].concat()],
+            true,
+            mode,
+        );
+        h.type_and_submit("Wait for me");
+        h.pump_until("the pending model call", |h| {
+            !h.server.requests().is_empty()
+        });
+        h.type_and_submit("/tasks");
+        h.pump_until_screen_shows("Wake on");
+        let (row, column) = h.find("? help");
+        let before = h.tui.terminal.previous_buffer()[(column, row)].style();
+        h.send(AppEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::Moved,
+            row,
+            column,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_ne!(
+            h.tui.terminal.previous_buffer()[(column, row)].style(),
+            before
+        );
+        h.click_on("? help");
+        h.pump_until_screen_shows("esc close help");
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("Background tasks");
+        assert!(h.app.workspace.tasks.is_some());
+        assert!(h.app.chat_widget.is_task_running());
+        h.key(KeyCode::Esc);
+        assert!(h.app.workspace.tasks.is_none());
+        assert!(h.app.chat_widget.is_task_running());
+        h.server.hold.notify_one();
+        h.pump_until_screen_shows("Uninterrupted.");
+        h.pump_until_turn_ends();
+    }
+}

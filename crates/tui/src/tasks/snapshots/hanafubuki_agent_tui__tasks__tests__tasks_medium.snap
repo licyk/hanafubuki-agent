@@ -6,7 +6,8 @@ expression: "screen_at(&mut tasks, 80, 24)"
   Agents (2)  Terminals (1)                                Wake on · 2 pending
   ────────────────────────────────────────────────────────────────────────────
   › • #12  cargo test --works… 3m 02s │ Terminal #12 · Running
-      Running · check_tests           │ check_tests
+      Running · check_tests           │ › 检查测试和日志 • check all of the
+                                      │ integration tests
                                       │
                                       │ Command
                                       │ cargo test --workspace --all-features
@@ -24,5 +25,4 @@ expression: "screen_at(&mut tasks, 80, 24)"
                                       │ › View output
                                       │
                                       │
-                                      │
-  1/1 · ←/→ switch · enter output · x stop · esc back
+  1/1 · ←/→ switch · enter output · [/] related · x stop · ? help · esc back

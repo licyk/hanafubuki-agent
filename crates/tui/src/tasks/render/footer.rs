@@ -47,11 +47,15 @@ impl Tasks {
         }
         if has_rows {
             let label = match (self.screen.split || self.in_details, self.section) {
+                _ if self.focus.is_some() => "jump",
                 (false, _) => "details",
                 (_, Section::Agents) => "open",
                 (_, Section::Terminals) => "output",
             };
             add(KeyCode::Enter, "enter", label, 7);
+        }
+        if !self.screen.links.is_empty() {
+            add(KeyCode::Char(']'), "[/]", "related", 2);
         }
         if self.can_close() {
             let label = if self.section == Section::Terminals {
@@ -71,7 +75,17 @@ impl Tasks {
         {
             add(KeyCode::Char('r'), "r", "resume wakes", 5);
         }
-        add(KeyCode::Esc, "esc", "back", 9);
+        add(KeyCode::Char('?'), "?", "help", 6);
+        add(
+            KeyCode::Esc,
+            "esc",
+            if self.focus.is_some() {
+                "unfocus"
+            } else {
+                "back"
+            },
+            9,
+        );
         Footer::fit(hints, area)
     }
 }
