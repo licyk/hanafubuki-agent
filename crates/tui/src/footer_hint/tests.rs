@@ -91,3 +91,21 @@ fn short_pages_keep_the_exit_without_phantom_hits() {
     assert_eq!(footer.lines[0].to_string(), "…");
     assert!(footer.hits.is_empty());
 }
+#[test]
+fn a_wrapped_control_in_an_unfocused_pane_keeps_its_affordance_and_action() {
+    let footer = Footer::fit(
+        vec![Hint::control(false, "ctrl-x x", "hide pane", 'x', 1)],
+        4,
+        2,
+    );
+    let area = Rect::new(7, 3, 4, 2);
+    let mut buf = Buffer::empty(area);
+    let hits = footer.paint(area, &mut buf);
+    assert_eq!(
+        hits,
+        [(Rect::new(7, 3, 4, 1), 'x'), (Rect::new(7, 4, 4, 1), 'x')]
+    );
+    for cell in buf.content {
+        assert!(cell.modifier.contains(Modifier::UNDERLINED));
+    }
+}

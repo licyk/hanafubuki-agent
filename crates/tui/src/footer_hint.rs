@@ -142,7 +142,7 @@ impl<A: Clone> Footer<A> {
             self.omitted();
             return;
         }
-        let mut part = Line::from(keys.clone());
+        let mut part = Line::from(keys.clone()).style(hint.line.style);
         let mut used = keys.width();
         let mut description = String::new();
         for word in label.content.split_word_bounds() {
@@ -182,7 +182,8 @@ impl<A: Clone> Footer<A> {
         text.clear();
         if part.width() != 0 {
             self.lines.push(Line::default());
-            self.fragment(std::mem::take(part), action, false);
+            let line = Line::from(std::mem::take(&mut part.spans)).style(part.style);
+            self.fragment(line, action, false);
         }
     }
 
