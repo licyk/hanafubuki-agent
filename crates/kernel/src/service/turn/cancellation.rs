@@ -61,7 +61,8 @@ impl AgentService {
         };
         self.request_turn_cancellation(session_id, turn_id, generation)
             .await?;
-        let started = Instant::now();
+        let started = tokio::time::Instant::now();
+        let remaining = || CONFIRMATION_DEADLINE.saturating_sub(started.elapsed());
         if let Some(outcome) = self
             .wait_for_turn_terminal(identity, COOPERATIVE_GRACE)
             .await?
@@ -75,19 +76,30 @@ impl AgentService {
             .get(&identity)
             .and_then(Clone::clone);
         if let Some(abort) = abort {
+            // The abort path stages cancellation in Drop and cannot await
+            // command results. Cancellation has closed admission, so drain
+            // accepted commands within the same confirmation deadline.
+            let cell = self.session(session_id)?;
+            let commands = {
+                let record = cell.lock()?;
+                exact_turn_identity(&record, identity)?
+                    .shell_commands
+                    .clone()
+            };
+            let _finished = tokio::time::timeout(remaining(), commands.write())
+                .await
+                .map_err(|_| AgentError::CancellationNotConfirmed)?;
             // A turn that staged its end is committing it and emits its
             // events once that is durable, which a slow disk can hold past
             // the grace: aborting it then would drop them. Decided under the
             // record's lock, where a turn stages its end.
-            let cell = self.session(session_id)?;
             let record = cell.lock()?;
             if exact_turn(&record, turn_id, generation).is_ok_and(|turn| !turn.phase.is_terminal())
             {
                 abort.abort();
             }
         }
-        let remaining = CONFIRMATION_DEADLINE.saturating_sub(started.elapsed());
-        self.wait_for_turn_terminal(identity, remaining)
+        self.wait_for_turn_terminal(identity, remaining())
             .await?
             .ok_or(AgentError::CancellationNotConfirmed)
     }

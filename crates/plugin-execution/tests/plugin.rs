@@ -15,11 +15,11 @@ use hanafubuki_agent_approval::{
 };
 use hanafubuki_agent_contracts::{
     AgentExecutionProgressStatus, AgentGeneration, AgentRevision, AgentSessionId, AgentSessionMode,
-    AgentToolHandler, AgentToolProgressSink, AgentToolProgressUpdate, AgentTurnId,
+    AgentToolError, AgentToolHandler, AgentToolProgressSink, AgentToolProgressUpdate, AgentTurnId,
     ApprovalRuleRegistry, ApprovalRuleVerdict, BlockingService, ContextRendererRegistry,
     ContextSlot, PromptContributorRegistry, PromptFragment, PromptRequest, PromptStep,
     RegistryService, ToolCallContext, ToolCallOrigin, ToolEffect, ToolInvocation,
-    ToolPresenterRegistry, ToolRegistry, TurnExtensions, TurnWake,
+    ToolPresenterRegistry, ToolRegistry, ToolResult, TurnExtensions, TurnWake,
 };
 use hanafubuki_agent_execution::test_support::FakeAgentExecutionProcessPort;
 use hanafubuki_agent_execution::AgentExecutionService;
@@ -253,7 +253,11 @@ impl Mounted {
 
 /// `cmd` as the model (or, with `ToolCallOrigin::User`, the person) calls
 /// it, yielding at once, in a turn with a sandbox.
-fn command(cmd: &str, origin: ToolCallOrigin, progress: Arc<RecordingProgress>) -> ToolInvocation {
+fn command(
+    cmd: &str,
+    origin: ToolCallOrigin,
+    progress: Arc<dyn AgentToolProgressSink>,
+) -> ToolInvocation {
     ToolInvocation {
         context: ToolCallContext {
             session_id: AgentSessionId::new(1),
@@ -279,6 +283,67 @@ fn command(cmd: &str, origin: ToolCallOrigin, progress: Arc<RecordingProgress>) 
 }
 
 const MINUTE_MS: u64 = 60_000;
+
+enum Interrupt {
+    Started(CancellationToken),
+    Disposed(CancellationToken),
+}
+
+impl AgentToolProgressSink for Interrupt {
+    fn report(&self, update: AgentToolProgressUpdate) {
+        match (self, update) {
+            (Self::Started(token), AgentToolProgressUpdate::ExecutionStarted { .. })
+            | (Self::Disposed(token), AgentToolProgressUpdate::ExecutionDisposed { .. }) => {
+                token.cancel();
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn interrupt_command(
+    mounted: &Mounted,
+    at: fn(CancellationToken) -> Interrupt,
+) -> Result<ToolResult, AgentToolError> {
+    let token = CancellationToken::default();
+    let mut invocation = command("ls", ToolCallOrigin::User, Arc::new(at(token.clone())));
+    invocation.cancellation = token.clone();
+    let (_, approval) = mounted.approval(&invocation).await;
+    let result = mounted
+        .exec_command()
+        .invoke(invocation, Some(approval))
+        .await;
+    assert!(token.is_cancelled());
+    assert_eq!(mounted.process.session_count(), 0);
+    result
+}
+
+#[tokio::test]
+async fn cancelling_after_a_typed_command_exits_keeps_its_output_and_exit_status() {
+    let mounted = mount().await;
+    for at in [Interrupt::Started, Interrupt::Disposed] {
+        mounted.process.finish_on_start("already finished\n", 3);
+        let result = interrupt_command(&mounted, at).await.unwrap();
+        let output = result.output.structured_content.unwrap();
+        assert_eq!(output["exitCode"], 3);
+        assert!(output["output"]
+            .as_str()
+            .unwrap()
+            .contains("already finished"));
+        assert!(output["sessionId"].is_null());
+    }
+    mounted.root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn cancelling_a_running_typed_command_still_interrupts_it() {
+    let mounted = mount().await;
+    assert!(matches!(
+        interrupt_command(&mounted, Interrupt::Started).await,
+        Err(AgentToolError::Cancelled)
+    ));
+    mounted.root.fiber().dispose().await.unwrap();
+}
 
 /// A change of the timeout is taken in place: the plugin keeps running, so
 /// the output monitor of the command already started goes on, and that

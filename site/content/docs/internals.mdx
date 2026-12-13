@@ -80,7 +80,7 @@ icon: Microscope
 - **阻塞等待**只给异步运行时之外的调用方：宿主在阻塞工作线程上运行的同步服务方法，以及门面的阻塞边界（它也负责模型操作前的会话激活和轮次提交）；`list_snapshots`；`flush_for_diagnostics`；还有关闭线程上的 `stop_operations` 和 `shutdown`，在那里每个会话的等待、它的进度刷新，以及之后对托管轮次任务和后台压缩任务（各自的 `Condvar`）的等待共用一个期限。
 - **从不阻塞：** drop guard、执行进度和内核的异步 `start_turn` 不在任何阻塞的一侧上等待。
 
-`cancel_turn_confirmed` 请求取消后，先等待 500 毫秒让轮次协作地结束（`COOPERATIVE_GRACE`），然后中止它的托管任务（除非轮次已在记录的锁下暂存了它的结束：那次提交持久化后它才发出结束的事件，慢速磁盘可能让这超过宽限时间，此时中止会丢掉这些事件），并在 5 秒期限（`CONFIRMATION_DEADLINE`）的剩余时间里等待取消持久化；超过则返回 `CancellationNotConfirmed`。两次等待都是异步的，所以取消不占用阻塞工作线程。
+`cancel_turn_confirmed` 请求取消后，停止接收新的 `!` 命令，先给轮次 500 毫秒自行结束（`COOPERATIVE_GRACE`）。强制中止托管任务前，内核会等待已接收的命令停止或写入结果，因为中止时的 `Drop` 无法异步等待。内核在记录锁下检查轮次是否已暂存结束状态。若已暂存，就让它完成提交并发出事件，避免慢速磁盘导致事件丢失。上述等待和取消状态的持久化确认均为异步，共用 5 秒期限（`CONFIRMATION_DEADLINE`）。超过期限时调用者会收到 `CancellationNotConfirmed`。
 
 ## 唤醒事件 [#wake-events]
 

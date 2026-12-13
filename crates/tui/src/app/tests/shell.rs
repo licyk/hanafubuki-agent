@@ -23,6 +23,21 @@ impl Harness {
             .map(|request| String::from_utf8_lossy(&request.body).into_owned())
             .collect()
     }
+
+    /// The process can report its exit before the handler checkpoints its
+    /// result. Only the latter puts it in the held sample's follow-up.
+    fn wait_for_inserted_commands(&mut self, row: &str, count: usize) {
+        let id = self.app.bridge.session_id().unwrap();
+        let agent = self.runtime.slot().agent().unwrap();
+        self.pump_until("inserted commands shown and staged", |h| {
+            h.screen().matches(row).count() == count
+                && agent
+                    .snapshot(id)
+                    .unwrap()
+                    .turn
+                    .is_some_and(|t| t.pending_shell_call_ids.len() == count)
+        });
+    }
 }
 
 #[test]
@@ -107,7 +122,7 @@ fn a_bare_bang_says_how_and_enter_runs_a_command_alongside_the_model() {
         "command output while the model request is pending",
         |harness| has_output_row(&harness.screen(), "immediate-marker"),
     );
-    harness.pump_until_screen_shows("You ran echo immediate-marker");
+    harness.wait_for_inserted_commands("You ran echo immediate-marker", 1);
     assert!(!has_output_row(&harness.screen(), "queued-marker"));
     assert!(harness.app.chat_widget.is_task_running());
     assert_eq!(harness.request_bodies().len(), 1);
@@ -263,17 +278,7 @@ fn two_identical_insertions_survive_reopening_and_finish_separately() {
         .unwrap();
     h.app.show_update(update);
     release_commands(&h);
-    // A process can exit before the handler checkpoints its result. Reopen
-    // after both checkpoints to exercise recovery during the held sample.
-    let agent = h.runtime.slot().agent().unwrap();
-    h.pump_until("both results staged", |h| {
-        h.screen().matches("You ran echo gated").count() == 2
-            && agent
-                .snapshot(id)
-                .unwrap()
-                .turn
-                .is_some_and(|t| t.pending_shell_call_ids.len() == 2)
-    });
+    h.wait_for_inserted_commands("You ran echo gated", 2);
     assert!(!h.screen().contains("Running echo gated"));
     let opened = h.app.bridge.open(id).unwrap();
     assert!(opened.commands.calls.is_empty());
@@ -367,7 +372,7 @@ fn a_nonzero_insertion_uses_the_models_tool_follow_up() {
     h.type_and_submit("Check the command.");
     h.pump_until("waiting model", |h| !h.server.requests().is_empty());
     h.type_and_submit("!echo failing-insertion; exit 3");
-    h.pump_until_screen_shows("You ran echo failing-insertion");
+    h.wait_for_inserted_commands("You ran echo failing-insertion", 1);
     h.server.hold.notify_one();
     h.pump_until_screen_shows("Yes, proceed");
     h.key(KeyCode::Char('y'));

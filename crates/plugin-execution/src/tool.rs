@@ -164,7 +164,12 @@ impl AgentToolHandler for ExecTool {
                     execute(&services, &activity, call, approval.as_ref(), &cancellation)
                 })
                 .await?;
-            if invocation.cancellation.is_cancelled() {
+            // A typed command waits for exit. Its result belongs in history
+            // even if the user interrupts the turn as the worker returns.
+            let finished_command = self.kind == ExecToolKind::ExecCommand
+                && invocation.context.origin == ToolCallOrigin::User
+                && result.is_ok();
+            if invocation.cancellation.is_cancelled() && !finished_command {
                 return Err(AgentToolError::Cancelled);
             }
             result
@@ -397,6 +402,15 @@ fn run_to_exit(
             Ok(waited) if waited.completed => break,
             Ok(_) => {}
             Err(AgentExecutionError::Cancelled) => {
+                // The monitor may already have reported exit while wait()
+                // was asleep. Drain that result before disposing the process.
+                if executions
+                    .snapshot(scope, execution_id)?
+                    .status
+                    .is_terminal()
+                {
+                    break;
+                }
                 executions.stop_confirmed(scope, execution_id)?;
                 return Err(AgentExecutionError::Cancelled);
             }

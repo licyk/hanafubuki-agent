@@ -9,7 +9,9 @@ use hanafubuki_agent_contracts::{
     ToolResult,
 };
 use hanafubuki_agent_kernel::{kernel_plugin, AgentKernelRegistries};
-use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName};
+use hanafubuki_agent_tool_contracts::{
+    ToolExecutionClass, ToolExposure, ToolName, ToolOutput, ToolOutputContent,
+};
 use kardia_core::{Context, Fiber, Inject, PluginDef, Service};
 use serde_json::Value;
 
@@ -17,6 +19,7 @@ use super::*;
 
 enum Behaviour {
     Echo,
+    ReturningCommand(Arc<tokio::sync::Notify>),
     Parallel(Arc<tokio::sync::Notify>),
     WaitForCancellation(Arc<AtomicBool>),
     /// Never finishes; keeps the call's cancellation for the test to read.
@@ -73,6 +76,19 @@ impl AgentToolHandler for FakeTool {
         Box::pin(async move {
             match &self.behaviour {
                 Behaviour::Echo => Ok(ToolResult::success(json!({ "echo": invocation.arguments }))),
+                Behaviour::ReturningCommand(exited) => {
+                    exited.notify_one();
+                    // The process exited, but its result outlives the cooperative grace.
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    Ok(ToolOutput {
+                        content: vec![ToolOutputContent::Text {
+                            text: "finished".into(),
+                        }],
+                        structured_content: None,
+                        is_error: false,
+                    }
+                    .into())
+                }
                 Behaviour::Parallel(ready) => {
                     if invocation.arguments["first"] == true {
                         ready.notified().await;
@@ -108,6 +124,51 @@ impl AgentToolHandler for FakeTool {
             }
         })
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn forced_cancellation_waits_for_an_exited_user_command_to_reach_history() {
+    let exited = Arc::new(tokio::sync::Notify::new());
+    let tools = FakeTools::new([]).await;
+    tools
+        .mount(&registering::<ToolRegistry>(
+            "shell",
+            vec![FakeTool::handler(
+                "exec_command",
+                ToolEffect::Mutating,
+                Behaviour::ReturningCommand(exited.clone()),
+            )],
+        ))
+        .await;
+    let service = AgentService::new(Arc::new(UncooperativeModel), tools.registries());
+    let session = service.create_session(config()).unwrap();
+    let turn = service
+        .submit_turn_with_sink(session.id, "wait".to_string(), Arc::new(NoopEventSink))
+        .unwrap();
+    wait_for_active_turn(&service, session.id).await;
+    let command = service.run_user_shell_command_in_turn(
+        turn,
+        None,
+        hanafubuki_agent_kernel::AgentUserShellCommand {
+            command: "echo finished".into(),
+            workdir: None,
+        },
+        &NoopEventSink,
+    );
+    let cancel = async {
+        exited.notified().await;
+        let outcome = service
+            .cancel_turn_confirmed(session.id, turn.turn_id, turn.generation)
+            .await
+            .unwrap();
+        assert_eq!(outcome.phase, AgentTurnPhase::Cancelled);
+        service.test_model_context(session.id)
+    };
+    let (id, history_at_confirmation) = tokio::try_join!(command, cancel).unwrap();
+    assert!(history_at_confirmation.iter().any(|item| matches!(item,
+        ConversationItem::UserShellCommand { call_id, output, .. }
+            if call_id == &id && output == "finished"
+    )));
 }
 
 struct Fixture {
