@@ -5,7 +5,7 @@ expression: "render(&composer, width)"
 "                              "
 "› draft                       "
 "                              "
-"                              "
-"  reverse-i-search: earlier  s"
+"  reverse-i-search: earlier   "
+"  searching                   "
 
-Cursor: Some((27, 4))
+Cursor: Some((27, 3))

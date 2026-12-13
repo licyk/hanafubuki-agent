@@ -66,3 +66,24 @@ fn narrow_shell_keeps_actions_and_distinguishes_steering_from_queuing() {
         "{held}"
     );
 }
+
+#[test]
+fn pending_paste_moves_its_cancel_key_and_keeps_it_in_one_free_row() {
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let mut composer = ChatComposer::new(true, AppEventSender::new(tx), true, "Prompt".into());
+    assert!(composer.paste_image_path("read.png"));
+    let (_, screen) = paint(&composer, 15);
+    assert!(
+        screen.contains("Reading paste") && screen.contains("esc cancel"),
+        "{screen}"
+    );
+    let area = Rect::new(4, 6, 15, 4);
+    let mut buf = Buffer::empty(area);
+    composer.render(area, &mut buf);
+    let last = (area.x..area.right())
+        .map(|x| buf[(x, area.bottom() - 1)].symbol())
+        .collect::<String>();
+    assert!(last.contains("esc cancel"), "{last}");
+    assert!(composer.cancel_paste());
+    assert!(!paint(&composer, 15).1.contains("esc cancel"));
+}

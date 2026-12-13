@@ -24,7 +24,7 @@ use crate::render::renderable::Renderable;
 use crate::render::Insets;
 use crate::render::RectExt;
 use crate::style::user_message_style;
-use crate::ui_consts::LIVE_PREFIX_COLS;
+use crate::ui_consts::{FOOTER_INDENT_COLS, LIVE_PREFIX_COLS};
 
 impl ChatComposer {
     pub(crate) fn paint_parked(&self, area: Rect, buf: &mut Buffer, watch_only: bool) -> Rect {
@@ -94,12 +94,8 @@ impl ChatComposer {
     }
 
     fn surrounding_rows(&self, width: u16) -> (u16, u16) {
-        if self.vim.search.input.is_some()
-            || self.history_search_active()
-            || self.external_editor_open
-            || self.paste_pending()
-        {
-            return (0, 1 + u16::from(self.status_line.is_some()));
+        if let Some((rows, _)) = self.transient_footer(width, u16::MAX) {
+            return (0, rows.len() as u16);
         }
         let footer = footer_height(self.footer_props(), width);
         let above = match &self.active_popup {
@@ -112,6 +108,41 @@ impl ChatComposer {
             ActivePopup::Skill(popup) => popup.calculate_required_height(width),
         };
         (above, footer)
+    }
+
+    fn transient_footer(
+        &self,
+        width: u16,
+        height: u16,
+    ) -> Option<(Vec<Line<'static>>, Option<u16>)> {
+        use crate::footer_hint::{Footer, Hint};
+        let inner = width.saturating_sub(FOOTER_INDENT_COLS as u16);
+        let status = self.status_line.as_ref().filter(|_| height > 1);
+        let limit = height - u16::from(status.is_some());
+        let (mut rows, cursor) = if let Some((lines, x)) = self.history_search_footer(inner, limit)
+        {
+            (lines, Some(x))
+        } else if let Some((line, x)) = self.vim_query_line(inner) {
+            (vec![line], Some(x))
+        } else if let Some(line) = self.external_editor_line() {
+            (vec![line], None)
+        } else if self.paste_pending() {
+            let hints = vec![
+                Hint::<()> {
+                    line: Line::from("Reading paste").dim(),
+                    action: None,
+                    priority: 2,
+                },
+                Hint::key("esc", "cancel", None, 9),
+            ];
+            (Footer::fit(hints, inner, limit).lines, None)
+        } else {
+            return None;
+        };
+        if let Some(status) = status {
+            rows.insert(0, status.clone());
+        }
+        Some((rows, cursor))
     }
 
     pub(super) fn footer_props(&self) -> FooterProps<'_> {
@@ -168,18 +199,17 @@ impl Renderable for ChatComposer {
         if !self.has_focus || self.attachment_selected() {
             return None;
         }
-        let [_, textarea_rect, mut popup_rect, _] = self.layout_areas(area);
-        if let Some((_, x)) = self.vim_query_line(popup_rect.width) {
-            let y = popup_rect.y + u16::from(self.status_line.is_some());
-            return (y < popup_rect.bottom() && popup_rect.width > 0)
-                .then(|| (popup_rect.x + x.min(popup_rect.width - 1), y));
-        }
-        if self.history_search_active() {
-            popup_rect.y += u16::from(self.status_line.is_some());
-            popup_rect.height = popup_rect
-                .height
-                .saturating_sub(u16::from(self.status_line.is_some()));
-            return self.history_search_cursor_pos(popup_rect);
+        let [_, textarea_rect, popup_rect, _] = self.layout_areas(area);
+        if self.history_search_active() || self.vim.search.input.is_some() {
+            if popup_rect.is_empty() {
+                return None;
+            }
+            let (_, x) = self.transient_footer(popup_rect.width, popup_rect.height)?;
+            let col = (FOOTER_INDENT_COLS as u16)
+                .saturating_add(x?)
+                .min(popup_rect.width - 1);
+            let y = popup_rect.y + u16::from(self.status_line.is_some() && popup_rect.height > 1);
+            return Some((popup_rect.x + col, y));
         }
         let state = *self.textarea_state.borrow();
         let (x, y) = self.textarea.cursor_pos_with_state(textarea_rect, state)?;
@@ -212,22 +242,11 @@ impl Renderable for ChatComposer {
             ActivePopup::Command(popup) => popup.render(popup_rect, buf),
             ActivePopup::Mention(popup) => popup.render(popup_rect, buf),
             ActivePopup::Skill(popup) => popup.render(popup_rect, buf),
-            ActivePopup::None => match self
-                .history_search_line()
-                .or_else(|| self.vim_query_line(popup_rect.width).map(|v| v.0))
-                .or_else(|| self.external_editor_line())
-                .or_else(|| {
-                    self.paste_pending()
-                        .then(|| crate::key_hint::hint_line("Reading paste · esc cancel"))
-                }) {
-                Some(line) => {
-                    let mut hints = popup_rect;
-                    if let Some(status) = &self.status_line {
-                        render_footer_line(hints, buf, status.clone());
-                        hints.y += 1;
-                        hints.height = hints.height.saturating_sub(1);
+            ActivePopup::None => match self.transient_footer(popup_rect.width, popup_rect.height) {
+                Some((lines, _)) => {
+                    for (row, line) in popup_rect.rows().zip(lines) {
+                        render_footer_line(row, buf, line);
                     }
-                    render_footer_line(hints, buf, line);
                 }
                 None => {
                     // The footer hides while a paste burst buffers, so a pasted `?` does

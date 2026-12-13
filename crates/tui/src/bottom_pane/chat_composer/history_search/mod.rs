@@ -23,7 +23,6 @@ mod draft;
 use std::ops::Range;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
@@ -32,9 +31,9 @@ use super::{ChatComposer, InputResult};
 use crate::app_event::AppEvent;
 use crate::bottom_pane::chat_composer_history::{HistorySearchDirection, HistorySearchResult};
 use crate::bottom_pane::footer::reset_mode_after_activity;
-use crate::key_hint::{self, has_ctrl_or_alt};
+use crate::footer_hint::{Footer, Hint};
+use crate::key_hint::has_ctrl_or_alt;
 use crate::keymap::{self, Action};
-use crate::ui_consts::FOOTER_INDENT_COLS;
 
 const PROMPT: &str = "reverse-i-search: ";
 
@@ -124,41 +123,54 @@ impl ChatComposer {
         true
     }
 
-    /// The footer's row while the search is open: the query, then what it
-    /// found.
-    pub(super) fn history_search_line(&self) -> Option<Line<'static>> {
+    /// The query owns its cursor column. The result moves to the next
+    /// row as a unit when it cannot share the query row.
+    pub(super) fn history_search_footer(
+        &self,
+        width: u16,
+        height: u16,
+    ) -> Option<(Vec<Line<'static>>, u16)> {
         let search = self.history_search.as_ref()?;
-        let mut line = Line::from(vec![PROMPT.dim(), display_query(&search.query).cyan()]);
-        match search.status {
-            HistorySearchStatus::Idle => {}
-            HistorySearchStatus::Searching => line.push_span("  searching".dim()),
-            HistorySearchStatus::Match => {
-                line.push_span("  ".dim());
-                line.push_span(key_hint::plain(KeyCode::Enter));
-                line.push_span(" accept".dim());
-                line.push_span(" · ".dim());
-                line.push_span(key_hint::plain(KeyCode::Esc));
-                line.push_span(" cancel".dim());
-            }
-            HistorySearchStatus::NoMatch => line.push_span("  no match".red()),
+        let query = display_query(&search.query);
+        let prompt = if PROMPT.len() + unicode_width::UnicodeWidthStr::width(query.as_str())
+            < usize::from(width)
+        {
+            PROMPT
+        } else if width > 2 {
+            "?"
+        } else {
+            ""
+        };
+        let (start, x) = super::TextArea::line_viewport(
+            &query,
+            query.len(),
+            width.saturating_sub(prompt.len() as u16),
+        );
+        let mut line = Line::from(vec![prompt.dim(), query[start..].to_owned().cyan()]);
+        let cursor = prompt.len() as u16 + x;
+        let message = |text: ratatui::text::Span<'static>| Hint::<()> {
+            line: text.into(),
+            action: None,
+            priority: 2,
+        };
+        let hints = match search.status {
+            HistorySearchStatus::Idle => vec![],
+            HistorySearchStatus::Searching => vec![message("searching".dim())],
+            HistorySearchStatus::Match => vec![
+                Hint::key("enter", "accept", None, 7),
+                Hint::key("esc", "cancel", None, 9),
+            ],
+            HistorySearchStatus::NoMatch => vec![message("no match".red())],
+        };
+        let mut extra = Footer::fit(hints, width, height.max(2) - 1).lines;
+        if extra.len() == 1 && line.width() + extra[0].width() + 2 <= usize::from(width) {
+            line.push_span("  ".dim());
+            line.spans.append(&mut extra[0].spans);
+            extra.clear();
         }
-        Some(line)
-    }
-
-    /// The cursor at the query's end in the footer's row `area`, kept
-    /// inside it.
-    pub(super) fn history_search_cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
-        let search = self.history_search.as_ref()?;
-        if area.is_empty() {
-            return None;
-        }
-        let indent = (FOOTER_INDENT_COLS as u16).min(area.width.saturating_sub(1));
-        let typed = Line::from(format!("{PROMPT}{}", display_query(&search.query))).width();
-        let x = area
-            .x
-            .saturating_add(indent)
-            .saturating_add(u16::try_from(typed).unwrap_or(u16::MAX));
-        Some((x.min(area.right().saturating_sub(1)), area.y))
+        extra.insert(0, line);
+        extra.truncate(usize::from(height));
+        Some((extra, cursor))
     }
 
     fn begin_history_search(&mut self) {

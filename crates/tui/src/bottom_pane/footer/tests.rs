@@ -129,6 +129,11 @@ fn goal_stays_with_the_shortcut_overlay_footer_when_the_list_is_clipped() {
             status_line,
             ..overlay()
         };
+        let small = rows(props, 32, 3);
+        assert!(
+            small.iter().any(|row| row.contains("esc close")),
+            "{small:?}"
+        );
         let height = footer_height(props, 80);
         assert_eq!(
             height,

@@ -530,7 +530,13 @@ pub(super) fn render(
         }
         lines.extend(footer);
     }
-    let footer = goal.map(|goal| (lines.pop().unwrap_or_default(), goal));
+    let footer = goal
+        .filter(|goal| {
+            lines
+                .last()
+                .is_some_and(|last| last.width() + 2 + goal.width() <= usize::from(area.width))
+        })
+        .map(|goal| (lines.pop().unwrap_or_default(), goal));
     let footer_y = area.y + lines.len() as u16;
     Paragraph::new(lines).render(area, buf);
     if let Some((footer, goal)) = footer {

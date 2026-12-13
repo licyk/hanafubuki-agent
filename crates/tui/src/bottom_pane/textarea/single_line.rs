@@ -32,15 +32,23 @@ impl TextArea {
     /// Where the visible part of the line starts when `width` columns show
     /// it with the cursor in view, and the cursor's column in it.
     pub(crate) fn single_line_viewport(&self, width: u16) -> (usize, u16) {
-        let cursor_width = self.text[self.cursor_pos..]
+        Self::line_viewport(&self.text, self.cursor_pos, width)
+    }
+
+    pub(in crate::bottom_pane) fn line_viewport(
+        text: &str,
+        cursor: usize,
+        width: u16,
+    ) -> (usize, u16) {
+        let cursor_width = text[cursor..]
             .graphemes(true)
             .next()
             .map_or(1, UnicodeWidthStr::width)
             .max(1)
             .min(usize::from(width));
-        let mut start = self.cursor_pos;
+        let mut start = cursor;
         let mut column = 0;
-        for (offset, grapheme) in self.text[..self.cursor_pos].grapheme_indices(true).rev() {
+        for (offset, grapheme) in text[..cursor].grapheme_indices(true).rev() {
             if grapheme.ends_with('\n') {
                 break;
             }
