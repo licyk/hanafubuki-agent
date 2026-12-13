@@ -9,7 +9,9 @@ use crate::{
     ConversationItem,
 };
 
-pub use hanafubuki_agent_client_types::{AgentTaskAction, AgentTaskDetails, AgentTaskView};
+pub use hanafubuki_agent_client_types::{
+    AgentTaskAction, AgentTaskDetails, AgentTaskView, AgentTerminalTarget,
+};
 
 impl AgentApplicationService {
     pub async fn task_view(&self, root: AgentSessionId) -> Result<AgentTaskView, AgentError> {
@@ -47,20 +49,28 @@ impl AgentApplicationService {
                 self.check_task_owner(root, session_id)?;
                 self.close_subagent(session_id).await
             }
-            AgentTaskAction::CloseTerminal {
-                owner,
-                execution_id,
-            } => {
-                self.check_task_owner(root, owner)?;
-                let service = self.clone();
-                run_blocking_operation(self.blocking.as_ref(), "close agent terminal", move || {
-                    service.close_background_terminal(owner, execution_id)
-                })
-                .await
-                .map_err(AgentError::Internal)?
+            AgentTaskAction::CloseTerminal(target) => {
+                self.check_task_owner(root, target.owner)?;
+                self.stop_task_terminals(target.owner, vec![target]).await
+            }
+            AgentTaskAction::CloseRootTerminals { targets } => {
+                self.stop_task_terminals(root, targets).await
             }
             AgentTaskAction::Resume => self.resume_background_wakes(root),
         }
+    }
+
+    async fn stop_task_terminals(
+        &self,
+        owner: AgentSessionId,
+        targets: Vec<AgentTerminalTarget>,
+    ) -> Result<(), AgentError> {
+        let service = self.clone();
+        run_blocking_operation(self.blocking.as_ref(), "stop task terminals", move || {
+            service.stop_selected_terminals(owner, targets)
+        })
+        .await
+        .map_err(AgentError::Internal)?
     }
 
     fn check_task_owner(

@@ -197,7 +197,7 @@ fn tree_details_and_paused_footer() {
     insta::assert_snapshot!("tasks_paused", screen(&mut tasks));
     assert!(matches!(
         press(&mut tasks, KeyCode::Char('r')),
-        Some(TaskAction::Resume)
+        Some(TaskAction::Control(AgentTaskAction::Resume))
     ));
     assert!(
         matches!(press(&mut tasks,KeyCode::Enter),Some(TaskAction::Open(id)) if id==AgentSessionId::new(2))
@@ -214,28 +214,30 @@ fn agent_close_requires_confirmation_and_shows_descendants() {
     press(&mut tasks, KeyCode::Char('x'));
     press(&mut tasks, KeyCode::Tab);
     assert!(
-        matches!(press(&mut tasks,KeyCode::Enter),Some(TaskAction::CloseAgent(id)) if id==AgentSessionId::new(2))
+        matches!(press(&mut tasks,KeyCode::Enter),Some(TaskAction::Control(AgentTaskAction::CloseAgent{session_id:id})) if id==AgentSessionId::new(2))
     );
 }
 
 #[test]
-fn terminals_expand_close_and_stop_all() {
+fn terminals_show_a_preview_and_confirm_stops_by_owner() {
     let mut tasks = fixture();
     press(&mut tasks, KeyCode::Tab);
-    press(&mut tasks, KeyCode::Enter);
     insta::assert_snapshot!("tasks_terminal", screen(&mut tasks));
     press(&mut tasks, KeyCode::Char('x'));
     insta::assert_snapshot!("tasks_close_terminal", screen(&mut tasks));
     assert!(
-        matches!(press(&mut tasks,KeyCode::Char('y')),Some(TaskAction::CloseTerminal(t)) if t.owner==AgentSessionId::new(3))
+        matches!(press(&mut tasks,KeyCode::Char('y')),Some(TaskAction::Control(AgentTaskAction::CloseTerminal(t))) if t.owner==AgentSessionId::new(3))
     );
+    tasks.control_done(Ok(()));
     press(&mut tasks, KeyCode::Char('X'));
     assert!(tasks.confirmation.is_none());
     tasks.view.as_mut().unwrap().tasks.terminals[0].owner = tasks.root;
     press(&mut tasks, KeyCode::Char('X'));
     assert!(matches!(
         press(&mut tasks, KeyCode::Char('y')),
-        Some(TaskAction::CloseTerminals)
+        Some(TaskAction::Control(
+            AgentTaskAction::CloseRootTerminals { .. }
+        ))
     ));
     assert!(matches!(
         press(&mut tasks, KeyCode::Esc),
@@ -291,15 +293,15 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
     let (y, row) = before
         .lines()
         .enumerate()
-        .find(|(_, row)| row.contains("Yes, close"))
+        .find(|(_, row)| row.contains("Yes, stop"))
         .unwrap();
     let column = |line: &str, label: &str| line[..line.find(label).unwrap()].chars().count() as u16;
-    let x = column(row, "Yes, close");
+    let x = column(row, "Yes, stop");
     tasks.mouse(pointer(MouseEventKind::ScrollDown, x, y as u16));
     let after = screen(&mut tasks);
     let selected = after.lines().nth(y).unwrap();
-    assert!(selected.contains("› Yes, close"));
-    assert_eq!(column(selected, "Yes, close"), x);
+    assert!(selected.contains("› Yes, stop"));
+    assert_eq!(column(selected, "Yes, stop"), x);
     assert!(after
         .lines()
         .nth(y - 1)
@@ -311,7 +313,7 @@ fn mouse_switches_sections_and_confirms_at_stable_button_positions() {
             x,
             y as u16
         )),
-        Some(TaskAction::CloseTerminal(_))
+        Some(TaskAction::Control(AgentTaskAction::CloseTerminal(_)))
     ));
 }
 
@@ -602,4 +604,70 @@ fn narrow_details_page_by_height_and_modal_input_stays_in_its_layer() {
         press(&mut tasks, KeyCode::Esc),
         Some(TaskAction::Leave)
     ));
+}
+
+#[test]
+fn a_batch_is_bound_to_the_confirmed_main_conversation_terminals() {
+    use hanafubuki_agent_execution::AgentExecutionId;
+    let mut tasks = fixture();
+    press(&mut tasks, KeyCode::Right);
+    assert!(!screen(&mut tasks).contains("stop root"));
+    let mut view = tasks.view.clone().unwrap();
+    let mut root = view.tasks.terminals[0].clone();
+    root.owner = tasks.root;
+    root.terminal.execution_id = AgentExecutionId::from_untrusted(22).unwrap();
+    view.tasks.terminals.push(root.clone());
+    tasks.ingest(Ok(view.clone()));
+    assert!(screen(&mut tasks).contains("X stop root terminals"));
+    press(&mut tasks, KeyCode::Char('X'));
+    let modal = screen(&mut tasks);
+    assert!(modal.contains("Sub-agent terminals keep running."));
+    assert!(press(&mut tasks, KeyCode::Enter).is_none());
+    press(&mut tasks, KeyCode::Char('X'));
+    view.tasks.terminals[1].terminal.execution_id = AgentExecutionId::from_untrusted(23).unwrap();
+    tasks.ingest(Ok(view.clone()));
+    assert!(screen(&mut tasks).contains("Tasks changed."));
+    assert!(press(&mut tasks, KeyCode::Char('y')).is_none());
+    press(&mut tasks, KeyCode::Char('X'));
+    let Some(TaskAction::Control(AgentTaskAction::CloseRootTerminals { targets })) =
+        press(&mut tasks, KeyCode::Char('y'))
+    else {
+        panic!("missing batch")
+    };
+    assert_eq!(targets, [view.tasks.terminals[1].target()]);
+    assert!(screen(&mut tasks).contains("Applying change"));
+    press(&mut tasks, KeyCode::Char('x'));
+    assert!(tasks.confirmation.is_none());
+    tasks.control_done(Err("Stop failed".into()));
+    assert!(screen(&mut tasks).contains("Stop failed"));
+    assert_eq!(tasks.selected(), 0);
+    press(&mut tasks, KeyCode::Char('x'));
+    press(&mut tasks, KeyCode::Char('y'));
+    tasks.control_done(Ok(()));
+    view.tasks.terminals.remove(0);
+    tasks.ingest(Ok(view));
+    let text = screen(&mut tasks);
+    assert!(text.contains("Stopped terminal #12.") && text.contains("Terminal #23"));
+}
+
+#[test]
+fn wake_recovery_is_available_only_for_a_paused_queue_and_reports_the_outcome() {
+    let mut tasks = fixture();
+    for state in [AgentWakeState::On, AgentWakeState::Off] {
+        tasks.view.as_mut().unwrap().tasks.wake = state;
+        assert!(press(&mut tasks, KeyCode::Char('r')).is_none());
+        assert!(!screen(&mut tasks).contains("resume wakes"));
+    }
+    tasks.view.as_mut().unwrap().tasks.wake = AgentWakeState::Paused {
+        reason: AgentWakePause::RunawayBound,
+    };
+    assert!(screen(&mut tasks).contains("wake limit reached"));
+    assert!(matches!(
+        click(&mut tasks, Target::Key(KeyCode::Char('r'))),
+        Some(TaskAction::Control(AgentTaskAction::Resume))
+    ));
+    assert!(press(&mut tasks, KeyCode::Char('r')).is_none());
+    tasks.control_done(Ok(()));
+    tasks.ingest(Ok(fixture().view.unwrap()));
+    assert!(screen(&mut tasks).contains("Background wakes resumed."));
 }

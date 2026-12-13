@@ -9,13 +9,13 @@ expression: screen(&mut tasks)
       Running · check_tests               │ › check_tests
                                           │
                                           │ Command
-                                          │ cargo test --workspace
 
-                          Close terminal #12? Its agent is told it was stopped.
+                          Stop terminal #12?
+                          check_tests will be notified.
 
 
                           › No, keep running
-                            Yes, close
+                            Yes, stop
                           ↑/↓ choose · enter confirm · esc cancel
 
                                           │ › View output

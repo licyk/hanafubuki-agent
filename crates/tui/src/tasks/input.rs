@@ -1,35 +1,14 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 
-use super::{Confirmation, Section, Target, TaskAction, Tasks};
+use super::{AgentTaskAction, Section, Target, TaskAction, Tasks};
 
 impl Tasks {
     pub(crate) fn key(&mut self, key: KeyEvent) -> Option<TaskAction> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        if let Some(confirm) = &mut self.confirmation {
-            if matches!(
-                key.code,
-                KeyCode::Enter | KeyCode::Char('y' | 'n') | KeyCode::Esc
-            ) {
-                self.screen.hits.clear();
-            }
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('n') => self.confirmation = None,
-                KeyCode::Left
-                | KeyCode::Right
-                | KeyCode::Up
-                | KeyCode::Down
-                | KeyCode::BackTab
-                | KeyCode::Tab => confirm.accepted = !confirm.accepted,
-                KeyCode::Char('y') => return self.confirmation.take().map(|c| c.action),
-                KeyCode::Enter if confirm.accepted => {
-                    return self.confirmation.take().map(|c| c.action)
-                }
-                KeyCode::Enter => self.confirmation = None,
-                _ => {}
-            }
-            return None;
+        if self.confirmation.is_some() {
+            return self.confirmation_key(key.code);
         }
         let page = usize::from(self.screen.details.height).max(1);
         if let Some(scroll) = &mut self.help {
@@ -41,6 +20,9 @@ impl Tasks {
                 code => scroll_text(scroll, code, page, self.screen.detail_max),
             }
             return None;
+        }
+        if !self.busy() {
+            self.feedback = None;
         }
         let selected = self.selected();
         match key.code {
@@ -87,15 +69,8 @@ impl Tasks {
                     self.screen.detail_max,
                 );
             }
-            KeyCode::Char('r')
-                if self.view.as_ref().is_some_and(|view| {
-                    matches!(
-                        view.tasks.wake,
-                        hanafubuki_agent_client_types::AgentWakeState::Paused { .. }
-                    )
-                }) =>
-            {
-                return Some(TaskAction::Resume)
+            KeyCode::Char('r') if self.can_resume() => {
+                return Some(self.start_control(AgentTaskAction::Resume))
             }
             KeyCode::Enter if self.focus.is_some() => self.jump(self.focus?),
             KeyCode::Enter if self.len() == 0 => {}
@@ -117,15 +92,8 @@ impl Tasks {
                 self.expanded = !self.expanded;
                 self.detail_scroll = 0;
             }
-            KeyCode::Char('x') if self.can_close() => self.confirm_close(),
-            KeyCode::Char('X') if self.can_stop_root() => {
-                self.screen.hits.clear();
-                self.confirmation = Some(Confirmation {
-                    action: TaskAction::CloseTerminals,
-                    question: "Stop every terminal of this conversation? Its agent is told.".into(),
-                    accepted: false,
-                });
-            }
+            KeyCode::Char('x') if self.can_close() => self.confirm_close(false),
+            KeyCode::Char('X') if self.can_stop_root() => self.confirm_close(true),
             _ => {}
         }
         None
@@ -189,50 +157,6 @@ impl Tasks {
             self.in_details = false;
             self.reset_details();
         }
-    }
-
-    fn confirm_close(&mut self) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        let (action, question) = match self.section {
-            Section::Agents => {
-                let Some(agent) = view.tasks.agents.get(self.selected()) else {
-                    return;
-                };
-                let children = view
-                    .tasks
-                    .agents
-                    .iter()
-                    .filter(|child| child.parent_session_id == agent.session_id)
-                    .count();
-                (
-                    TaskAction::CloseAgent(agent.session_id),
-                    format!(
-                        "Close {} and its {children} sub-agents? Its parent is told it was closed.",
-                        agent.title
-                    ),
-                )
-            }
-            Section::Terminals => {
-                let Some(terminal) = view.tasks.terminals.get(self.selected()) else {
-                    return;
-                };
-                (
-                    TaskAction::CloseTerminal(terminal.target()),
-                    format!(
-                        "Close terminal #{}? Its agent is told it was stopped.",
-                        terminal.terminal.execution_id.value()
-                    ),
-                )
-            }
-        };
-        self.screen.hits.clear();
-        self.confirmation = Some(Confirmation {
-            action,
-            question,
-            accepted: false,
-        });
     }
 }
 

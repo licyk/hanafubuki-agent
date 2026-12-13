@@ -1,4 +1,3 @@
-use hanafubuki_agent_client_types::AgentWakeState;
 use ratatui::{
     buffer::Buffer, crossterm::event::KeyCode, layout::Rect, style::Stylize, text::Line,
     widgets::Widget,
@@ -68,11 +67,7 @@ impl Tasks {
         if self.can_stop_root() {
             add(KeyCode::Char('X'), "X", "stop root terminals", 3);
         }
-        if self
-            .view
-            .as_ref()
-            .is_some_and(|view| matches!(view.tasks.wake, AgentWakeState::Paused { .. }))
-        {
+        if self.can_resume() {
             add(KeyCode::Char('r'), "r", "resume wakes", 5);
         }
         add(KeyCode::Char('?'), "?", "help", 6);

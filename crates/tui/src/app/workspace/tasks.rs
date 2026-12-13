@@ -53,7 +53,7 @@ impl App {
                     .filter(|tasks| tasks.page == page)
                 {
                     let root = tasks.root;
-                    tasks.action_error = result.err();
+                    tasks.control_done(result);
                     self.refresh_tasks(root);
                 }
             }
@@ -126,7 +126,7 @@ impl App {
                 self.leave_alt_screen(tui);
                 self.open_child(tui, child);
             }
-            Some(action) => {
+            Some(TaskAction::Control(action)) => {
                 self.bridge
                     .task_action(root, page, action, self.bridge.workspace_sender())
             }

@@ -167,14 +167,15 @@ pub use service::{
     AgentProviderRegistrySnapshot, AgentProviderWriteRequest, AgentRunProjection,
     AgentServiceInputs, AgentSessionModelSelectionRequest, AgentSessionReasoningEffortRequest,
     AgentSessionStatusView, AgentSettingsView, AgentSkillSessionState, AgentStandaloneSettingsView,
-    AgentSubmittedInput, AgentTaskAction, AgentTaskDetails, AgentTaskView, AgentTranscriptEntry,
-    AgentTranscriptReview, AgentWaiting, AgentWorktree, AgentsMarks, LocalSkillInstallRequest,
-    McpApplicationSnapshot, McpCredentialPresence, McpCredentialsWriteRequest,
-    McpLocalPolicySummary, McpLocalServerStatus, McpLocalStatusSnapshot, McpOAuthCallbackRequest,
-    McpOAuthCancelRequest, McpOAuthLoginRequest, McpPluginServer, McpPluginServerSnapshot,
-    McpServerDeleteRequest, McpServerWriteRequest, McpToolSnapshot, SettingsAction,
-    SettingsActionOutcome, SettingsActionRequest, SettingsActionScope, SettingsCatalog,
-    SettingsCollection, SettingsRecord, SettingsToolChoices, SkillMcpDependencyStatus,
+    AgentSubmittedInput, AgentTaskAction, AgentTaskDetails, AgentTaskView, AgentTerminalTarget,
+    AgentTranscriptEntry, AgentTranscriptReview, AgentWaiting, AgentWorktree, AgentsMarks,
+    LocalSkillInstallRequest, McpApplicationSnapshot, McpCredentialPresence,
+    McpCredentialsWriteRequest, McpLocalPolicySummary, McpLocalServerStatus,
+    McpLocalStatusSnapshot, McpOAuthCallbackRequest, McpOAuthCancelRequest, McpOAuthLoginRequest,
+    McpPluginServer, McpPluginServerSnapshot, McpServerDeleteRequest, McpServerWriteRequest,
+    McpToolSnapshot, SettingsAction, SettingsActionOutcome, SettingsActionRequest,
+    SettingsActionScope, SettingsCatalog, SettingsCollection, SettingsRecord, SettingsToolChoices,
+    SkillMcpDependencyStatus,
 };
 pub(crate) use service::{ResolvedAgentProvider, ResolvedModelPolicy};
 pub(crate) use shutdown::shutdown_agent;

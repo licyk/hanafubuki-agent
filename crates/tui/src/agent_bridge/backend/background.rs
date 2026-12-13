@@ -157,8 +157,13 @@ impl BackgroundBackend for Remote {
                 AgentTaskAction::CloseAgent { session_id } => {
                     *session_id = AgentSessionId::new(self.peer_of(*session_id)?)
                 }
-                AgentTaskAction::CloseTerminal { owner, .. } => {
-                    *owner = AgentSessionId::new(self.peer_of(*owner)?)
+                AgentTaskAction::CloseTerminal(target) => {
+                    target.owner = AgentSessionId::new(self.peer_of(target.owner)?)
+                }
+                AgentTaskAction::CloseRootTerminals { targets } => {
+                    for target in targets {
+                        target.owner = AgentSessionId::new(self.peer_of(target.owner)?);
+                    }
                 }
                 AgentTaskAction::Resume => {}
             }

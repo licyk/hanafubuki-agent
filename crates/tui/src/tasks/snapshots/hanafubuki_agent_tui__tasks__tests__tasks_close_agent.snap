@@ -10,8 +10,8 @@ expression: screen(&mut tasks)
     └ • check_tests               3m 12s │ Provider fixture · Reasoning default
         Running                          │ › Open conversation
 
-                          Close explore_api and its 1 sub-agents? Its parent is told it was
-                          closed.
+                          Close explore_api and its sub-agent?
+                          Their work stops and the parent is notified.
 
 
                           › No, keep running

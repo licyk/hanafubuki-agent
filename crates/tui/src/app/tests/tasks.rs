@@ -73,7 +73,7 @@ fn task_manager_closes_a_terminal_and_wakes_its_owner() {
         harness.pump_until_screen_shows("Wake on");
         harness.pump_until_screen_shows(command);
         harness.key(KeyCode::Char('x'));
-        harness.pump_until_screen_shows("Close terminal #");
+        harness.pump_until_screen_shows("Stop terminal #");
         harness.key(KeyCode::Char('y'));
         harness.pump_until("the terminal is disposed", |_| {
             agent.list_background_terminals(root).unwrap().is_empty()
@@ -105,7 +105,7 @@ fn task_manager_closes_an_agent_and_its_parent_receives_the_update() {
         harness.key(KeyCode::Char('t'));
         harness.pump_until_screen_shows("counter");
         harness.key(KeyCode::Char('x'));
-        harness.pump_until_screen_shows("Close counter and its 0 sub-agents?");
+        harness.pump_until_screen_shows("Close counter?");
         harness.key(KeyCode::Enter);
         harness.app.draw(&mut harness.tui).unwrap();
         assert!(!harness.screen().contains("Confirm"));

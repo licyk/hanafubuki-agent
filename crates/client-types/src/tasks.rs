@@ -146,7 +146,7 @@ pub struct AgentBackgroundTerminal {
 }
 
 /// A specific execution within its owning session, independent of list order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTerminalTarget {
     pub owner: AgentSessionId,
@@ -171,13 +171,9 @@ impl AgentBackgroundTerminal {
     rename_all_fields = "camelCase"
 )]
 pub enum AgentTaskAction {
-    CloseAgent {
-        session_id: AgentSessionId,
-    },
-    CloseTerminal {
-        owner: AgentSessionId,
-        execution_id: AgentExecutionId,
-    },
+    CloseAgent { session_id: AgentSessionId },
+    CloseTerminal(AgentTerminalTarget),
+    CloseRootTerminals { targets: Vec<AgentTerminalTarget> },
     Resume,
 }
 

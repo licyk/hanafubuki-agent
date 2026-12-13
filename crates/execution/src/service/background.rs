@@ -74,6 +74,15 @@ impl AgentExecutionService {
         &self,
         scope: &AgentExecutionScope,
     ) -> AgentBackgroundTerminalStopOutcome {
+        self.stop_matching_background_terminals(scope, |_, _| true)
+    }
+
+    /// Evaluate the caller's selection outside the registry lock.
+    pub fn stop_matching_background_terminals(
+        &self,
+        scope: &AgentExecutionScope,
+        include: impl Fn(AgentExecutionId, AgentExecutionGeneration) -> bool,
+    ) -> AgentBackgroundTerminalStopOutcome {
         self.inner
             .shell_snapshots
             .lock()
@@ -96,6 +105,9 @@ impl AgentExecutionService {
             retained: Vec::new(),
         };
         for (execution_id, generation) in identities {
+            if !include(execution_id, generation) {
+                continue;
+            }
             let result = self
                 .ensure_generation(scope, execution_id, generation)
                 .and_then(|()| self.stop_confirmed(scope, execution_id));

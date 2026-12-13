@@ -1,4 +1,4 @@
-use super::AgentApplicationService;
+use super::{AgentApplicationService, AgentTerminalTarget};
 use hanafubuki_agent_execution::{
     AgentBackgroundTerminalSnapshot, AgentBackgroundTerminalStopOutcome, AgentExecutionError,
     AgentExecutionId, AgentExecutionScope,
@@ -7,6 +7,7 @@ use hanafubuki_agent_kernel::{
     AgentActivitySnapshot, AgentClosedBackgroundTerminal, AgentError, AgentSessionId,
     AgentToolProgressUpdate,
 };
+use std::collections::HashSet;
 
 impl AgentApplicationService {
     pub fn list_background_terminals(
@@ -59,6 +60,41 @@ impl AgentApplicationService {
         self.report_terminal_closes(session_id, &[terminal], &outcome)
     }
 
+    pub(super) fn stop_selected_terminals(
+        &self,
+        owner: AgentSessionId,
+        targets: Vec<AgentTerminalTarget>,
+    ) -> Result<(), AgentError> {
+        let targets = targets.into_iter().collect::<HashSet<_>>();
+        let selected = |execution_id, generation| {
+            targets.contains(&AgentTerminalTarget {
+                owner,
+                execution_id,
+                generation,
+            })
+        };
+        let terminals = self
+            .list_background_terminals(owner)?
+            .into_iter()
+            .filter(|terminal| {
+                terminal.is_task() && selected(terminal.execution_id, terminal.generation)
+            })
+            .collect::<Vec<_>>();
+        if terminals.len() != targets.len() {
+            return Err(AgentError::InvalidInput(
+                "The selected terminal is no longer available.".into(),
+            ));
+        }
+        let outcome = self
+            .executions
+            .stop_matching_background_terminals(&background_terminal_scope(owner)?, selected);
+        self.report_terminal_closes(owner, &terminals, &outcome)?;
+        if !outcome.retained.is_empty() || outcome.disposed.len() != targets.len() {
+            return Err(AgentError::SessionMutationNotConfirmed);
+        }
+        Ok(())
+    }
+
     fn report_terminal_closes(
         &self,
         session_id: AgentSessionId,
@@ -71,7 +107,10 @@ impl AgentApplicationService {
             .filter_map(|disposed| {
                 terminals
                     .iter()
-                    .find(|terminal| terminal.execution_id == disposed.execution_id)
+                    .find(|terminal| {
+                        terminal.execution_id == disposed.execution_id
+                            && terminal.generation == disposed.generation
+                    })
                     .map(|terminal| AgentClosedBackgroundTerminal {
                         execution_id: terminal.execution_id.value(),
                         generation: terminal.generation.value(),

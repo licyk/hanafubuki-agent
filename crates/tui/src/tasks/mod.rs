@@ -1,5 +1,6 @@
 //! The background task manager over the Agent's task snapshot and change feed.
 
+mod control;
 mod help;
 mod input;
 mod links;
@@ -8,8 +9,9 @@ mod status;
 
 pub(crate) use hanafubuki_agent_client_types::AgentTaskView as TaskView;
 
+use control::{Confirmation, Feedback};
 use hanafubuki_agent_client_types::{
-    AgentBackgroundTerminal, AgentSubagentState, AgentTerminalTarget,
+    AgentBackgroundTerminal, AgentTaskAction, AgentTerminalTarget,
 };
 use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::layout::Rect;
@@ -19,10 +21,7 @@ use uuid::Uuid;
 pub(crate) enum TaskAction {
     Leave,
     Open(AgentSessionId),
-    CloseAgent(AgentSessionId),
-    CloseTerminal(AgentTerminalTarget),
-    CloseTerminals,
-    Resume,
+    Control(AgentTaskAction),
 }
 
 #[derive(Debug)]
@@ -65,12 +64,6 @@ struct Screen {
     active: bool,
 }
 
-struct Confirmation {
-    action: TaskAction,
-    question: String,
-    accepted: bool,
-}
-
 #[derive(Default)]
 struct Cursor {
     index: usize,
@@ -110,7 +103,7 @@ pub(crate) struct Tasks {
     pub(crate) loading: bool,
     pub(crate) refresh_pending: bool,
     pub(crate) error: Option<String>,
-    pub(crate) action_error: Option<String>,
+    feedback: Option<Feedback>,
 }
 
 impl Tasks {
@@ -133,7 +126,7 @@ impl Tasks {
             loading: false,
             refresh_pending: false,
             error: None,
-            action_error: None,
+            feedback: None,
         }
     }
 
@@ -146,10 +139,8 @@ impl Tasks {
                 return;
             }
         };
-        // Completed executions can retain unread output for a later write_stdin.
         let rows = &mut view.tasks;
-        rows.terminals
-            .retain(|row| !row.terminal.status.is_terminal() || row.terminal.cleanup_required);
+        rows.terminals.retain(|row| row.terminal.is_task());
         if std::mem::take(&mut self.auto_section)
             && rows.agents.is_empty()
             && !rows.terminals.is_empty()
@@ -172,25 +163,7 @@ impl Tasks {
                 self.reset_details();
             }
         }
-        if let Some(confirm) = &self.confirmation {
-            let current = match confirm.action {
-                TaskAction::CloseTerminal(target) => {
-                    rows.terminals.iter().any(|row| row.target() == target)
-                }
-                TaskAction::CloseAgent(id) => rows
-                    .agents
-                    .iter()
-                    .any(|row| row.session_id == id && row.status != AgentSubagentState::Closed),
-                TaskAction::CloseTerminals => {
-                    rows.terminals.iter().any(|row| row.owner == self.root)
-                }
-                _ => false,
-            };
-            if !current {
-                self.confirmation = None;
-                self.action_error = Some("The selected task is no longer available.".into());
-            }
-        }
+        self.validate_confirmation(rows);
         self.screen.hits.clear();
         if self.len() == 0 {
             self.in_details = false;
@@ -230,27 +203,6 @@ impl Tasks {
         self.focus = None;
         self.expanded = false;
         self.detail_scroll = 0;
-    }
-
-    fn can_stop_root(&self) -> bool {
-        self.section == Section::Terminals
-            && self.view.as_ref().is_some_and(|view| {
-                view.tasks
-                    .terminals
-                    .iter()
-                    .any(|row| row.owner == self.root)
-            })
-    }
-
-    fn can_close(&self) -> bool {
-        self.view.as_ref().is_some_and(|view| match self.section {
-            Section::Agents => view
-                .tasks
-                .agents
-                .get(self.selected())
-                .is_some_and(|agent| agent.status != AgentSubagentState::Closed),
-            Section::Terminals => self.selected() < view.tasks.terminals.len(),
-        })
     }
 
     fn len(&self) -> usize {

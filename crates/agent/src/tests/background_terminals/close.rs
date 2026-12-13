@@ -203,3 +203,69 @@ async fn closing_model_and_foreground_bang_commands_reports_only_the_model_termi
     ended(&service, resumed.turn).await;
     finish(service, paths);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_controls_stop_only_confirmed_instances_and_reject_a_stale_batch() {
+    use crate::{AgentTaskAction, AgentTerminalTarget};
+    use hanafubuki_agent_execution::AgentExecutionGeneration;
+    let (service, paths, root, _events, _server, _) =
+        running("close-specific-terminals", 2, false).await;
+    let view = service.task_view(root).await.unwrap();
+    let first = view.tasks.terminals[0].target();
+    let second = view.tasks.terminals[1].target();
+    let stale = AgentTerminalTarget {
+        generation: AgentExecutionGeneration::from_untrusted(first.generation.value() + 1).unwrap(),
+        ..first
+    };
+    let foreign = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    for (owner, action) in [
+        (foreign, AgentTaskAction::CloseTerminal(first)),
+        (root, AgentTaskAction::CloseTerminal(stale)),
+        (
+            root,
+            AgentTaskAction::CloseRootTerminals {
+                targets: vec![second, stale],
+            },
+        ),
+        (
+            root,
+            AgentTaskAction::CloseRootTerminals {
+                targets: vec![AgentTerminalTarget {
+                    owner: foreign,
+                    ..first
+                }],
+            },
+        ),
+    ] {
+        assert!(matches!(
+            service.control_task(owner, action).await,
+            Err(AgentError::InvalidInput(_))
+        ));
+    }
+    assert_eq!(service.list_background_terminals(root).unwrap().len(), 2);
+    assert_eq!(service.snapshot(root).unwrap().pending_wake_events, 0);
+    service
+        .control_task(
+            root,
+            AgentTaskAction::CloseRootTerminals {
+                targets: vec![first],
+            },
+        )
+        .await
+        .unwrap();
+    let view = service.task_view(root).await.unwrap();
+    assert_eq!(view.tasks.terminals.len(), 1);
+    assert_eq!(view.tasks.terminals[0].target(), second);
+    assert_eq!(view.tasks.pending_wake_events, 1);
+    service
+        .control_task(root, AgentTaskAction::CloseTerminal(second))
+        .await
+        .unwrap();
+    assert_eq!(service.snapshot(root).unwrap().pending_wake_events, 2);
+    assert!(service.list_background_terminals(root).unwrap().is_empty());
+    finish(service, paths);
+}

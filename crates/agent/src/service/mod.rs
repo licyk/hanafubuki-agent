@@ -33,7 +33,7 @@ use construction_guard::StopWorkersUnlessBuilt;
 mod live_sessions;
 pub use live_sessions::{AgentLiveSession, AgentWaiting};
 mod task_manager;
-pub use task_manager::{AgentTaskAction, AgentTaskDetails, AgentTaskView};
+pub use task_manager::{AgentTaskAction, AgentTaskDetails, AgentTaskView, AgentTerminalTarget};
 mod background;
 mod background_recovery;
 mod background_terminals;

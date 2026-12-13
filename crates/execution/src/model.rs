@@ -259,6 +259,13 @@ pub struct AgentBackgroundTerminalSnapshot {
     pub recent_output: Vec<String>,
 }
 
+impl AgentBackgroundTerminalSnapshot {
+    /// A completed execution may remain solely for the model to collect unread output.
+    pub fn is_task(&self) -> bool {
+        !self.status.is_terminal() || self.cleanup_required
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBackgroundTerminalStopFailure {

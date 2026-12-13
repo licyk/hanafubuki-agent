@@ -12,7 +12,7 @@ use ratatui::{
     widgets::{Clear, Paragraph, Widget, Wrap},
 };
 
-use super::{Screen, Section, Target, Tasks};
+use super::{AgentTaskAction, Feedback, Screen, Section, Target, Tasks};
 use crate::{line_truncation::truncate_line_with_ellipsis_if_overflow as clip, style};
 use list::Row;
 
@@ -170,8 +170,15 @@ impl Tasks {
     }
 
     fn notice(&self) -> Option<Line<'static>> {
-        if let Some(error) = self.error.as_ref().or(self.action_error.as_ref()) {
+        if let Some(error) = self.error.as_ref() {
             return Some(Line::from(error.clone().red()));
+        }
+        if let Some(feedback) = &self.feedback {
+            return Some(Line::from(match feedback {
+                Feedback::Pending(_) => "Applying change…".dim(),
+                Feedback::Failed(error) => error.clone().red(),
+                Feedback::Success(message) => message.clone().green(),
+            }));
         }
         match self.view.as_ref()?.tasks.wake {
             AgentWakeState::Paused { reason } => Some(Line::from(
@@ -191,8 +198,15 @@ impl Tasks {
                 area,
                 buf,
                 &confirm.question,
-                "",
-                ["No, keep running", "Yes, close"],
+                &confirm.about,
+                [
+                    "No, keep running",
+                    if matches!(confirm.action, AgentTaskAction::CloseAgent { .. }) {
+                        "Yes, close"
+                    } else {
+                        "Yes, stop"
+                    },
+                ],
                 confirm.accepted,
             );
             self.screen.hits.clear();
