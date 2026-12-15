@@ -24,15 +24,15 @@ pub(crate) struct Popup {
     usage: std::collections::HashMap<String, usize>,
     rows: Vec<SearchResult>,
     search_mode: SearchMode,
-    tab_press: crate::interaction::Press<usize>,
-    tabs: std::cell::RefCell<Vec<(usize, Rect)>>,
+    tab_press: crate::interaction::Press<SearchMode>,
+    tabs: std::cell::RefCell<Vec<(Rect, SearchMode)>>,
     state: ScrollState,
 }
 
 impl Popup {
     pub(in crate::bottom_pane) fn hover_targets(&self, out: &mut Vec<Rect>) {
         self.state.hover_targets(out);
-        out.extend(self.tabs.borrow().iter().map(|(_, rect)| *rect));
+        out.extend(self.tabs.borrow().iter().map(|(rect, _)| *rect));
     }
 
     pub(crate) fn pointer_key(
@@ -41,19 +41,11 @@ impl Popup {
     ) -> Option<ratatui::crossterm::event::KeyCode> {
         use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
         let row = self.state.pointer(mouse, KeyCode::Enter);
-        let tab = self
-            .tabs
-            .borrow()
-            .iter()
-            .find(|(_, rect)| rect.contains((mouse.column, mouse.row).into()))
-            .map(|(i, _)| *i);
+        let tab =
+            crate::interaction::target_at(&self.tabs.borrow(), (mouse.column, mouse.row).into())
+                .copied();
         let release = self.tab_press.update(mouse, tab);
-        if let Some(index) = tab {
-            let mode = [
-                SearchMode::Results,
-                SearchMode::FilesystemOnly,
-                SearchMode::Tools,
-            ][index];
+        if let Some(mode) = tab {
             return match mouse.kind {
                 MouseEventKind::ScrollUp => Some(KeyCode::Left),
                 MouseEventKind::ScrollDown => Some(KeyCode::Right),

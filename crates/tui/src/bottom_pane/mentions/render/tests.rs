@@ -132,7 +132,7 @@ fn selection_covers_the_row_and_empty_filter_clears_previous_results() {
     assert!(buffer.content.iter().all(|cell| {
         cell.bg == Color::Reset
             || cell.bg
-                == crate::bottom_pane::mentions::style::active_tab_style()
+                == crate::style::section_tab_style(true)
                     .bg
                     .unwrap_or(Color::Reset)
     }));
@@ -211,5 +211,39 @@ fn long_mentions_leave_room_for_distinguishing_parent_paths() {
             "no matches",
         );
         insta::assert_snapshot!(name, text(&buffer));
+    }
+}
+
+#[test]
+fn tabs_keep_the_selected_filter_and_only_report_visible_labels_after_resize() {
+    let state = ScrollState::new();
+    for width in [80, 40, 19, 9, 80] {
+        let area = Rect::new(5, 4, width, POPUP_HEIGHT);
+        for active in [
+            SearchMode::Tools,
+            SearchMode::Results,
+            SearchMode::FilesystemOnly,
+        ] {
+            let mut buf = Buffer::empty(area);
+            let tabs = render_popup(area, &mut buf, &[], &state, "no matches", active, "森");
+            assert!(
+                tabs.iter().any(|(_, mode)| *mode == active),
+                "{}",
+                text(&buf)
+            );
+            for (rect, mode) in tabs {
+                assert_eq!(rect.intersection(area), rect);
+                let cell = &buf[(rect.x, rect.y)];
+                let style = crate::style::section_tab_style(mode == active);
+                assert_eq!(cell.bg, style.bg.unwrap_or(Color::Reset));
+                assert!(cell.modifier.contains(style.add_modifier));
+                let label: String = rect.positions().map(|p| buf[p].symbol()).collect();
+                if rect.width as usize == mode.label().len() {
+                    assert_eq!(label, mode.label());
+                } else {
+                    assert_eq!(mode, active);
+                }
+            }
+        }
     }
 }

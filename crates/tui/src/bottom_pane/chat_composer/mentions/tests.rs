@@ -358,3 +358,50 @@ fn punctuation_starting_a_paste_burst_leaves_the_skill_separator_intact() {
     c.handle_paste_burst_flush(now + std::time::Duration::from_secs(1));
     assert_eq!(c.textarea.text(), "$shared 。x");
 }
+
+#[test]
+fn clicking_a_mentions_tab_retains_the_query_and_the_next_bound_selection() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget};
+    let (mut c, _) = composer();
+    c.set_text_content("@s".into());
+    for label in ["Filesystem Only", "All Results"] {
+        let area = Rect::new(2, 3, 62, 25);
+        let mut buf = Buffer::empty(area);
+        let ActivePopup::Mention(p) = &c.active_popup else {
+            panic!("picker")
+        };
+        p.render(area, &mut buf);
+        let mut boxes = Vec::new();
+        p.hover_targets(&mut boxes);
+        let tab = boxes
+            .into_iter()
+            .find(|rect| {
+                let value: String = rect.positions().map(|p| buf[p].symbol()).collect();
+                value == label
+            })
+            .unwrap();
+        for kind in [
+            MouseEventKind::Down(MouseButton::Left),
+            MouseEventKind::Up(MouseButton::Left),
+        ] {
+            c.completion_mouse(MouseEvent {
+                kind,
+                column: tab.right() - 1,
+                row: tab.y,
+                modifiers: KeyModifiers::NONE,
+            });
+        }
+        assert_eq!(c.textarea.text(), "@s");
+        let ActivePopup::Mention(p) = &c.active_popup else {
+            panic!("picker")
+        };
+        assert_eq!(p.selected().is_none(), label == "Filesystem Only");
+    }
+    key(&mut c, KeyCode::Down);
+    key(&mut c, KeyCode::Tab);
+    assert_eq!(
+        c.current_text_with_pending(),
+        "[$shared](skill://system:one) "
+    );
+}

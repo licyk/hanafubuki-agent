@@ -29,7 +29,6 @@ use super::search_mode::SearchMode;
 use super::style::render_scroll_indicators;
 use super::style::selection_style;
 use super::style::RenderedRows;
-use super::tabs::render_filled_tab_bar;
 use crate::bottom_pane::popup_consts::MAX_POPUP_ROWS;
 use crate::bottom_pane::scroll_state::ScrollState;
 
@@ -44,7 +43,7 @@ pub(super) fn render_popup(
     empty_message: &str,
     search_mode: SearchMode,
     query: &str,
-) -> Vec<(usize, Rect)> {
+) -> Vec<(Rect, SearchMode)> {
     state.hits.borrow_mut().clear();
     state.controls.clear();
     ratatui::widgets::Clear.render(area, buf);
@@ -100,11 +99,8 @@ pub(super) fn render_popup(
         SearchMode::FilesystemOnly,
         SearchMode::Tools,
     ];
-    let active = modes
-        .iter()
-        .position(|mode| *mode == search_mode)
-        .unwrap_or_default();
-    let tab_hits = render_filled_tab_bar(&modes.map(SearchMode::label), active, inset(tabs), buf);
+    let labels = modes.map(|mode| (mode, Span::raw(mode.label())));
+    let tab_hits = crate::section_tabs::paint(inset(tabs), buf, &labels, search_mode, 2);
     let query = if query.is_empty() {
         "Type to search mentions"
     } else {

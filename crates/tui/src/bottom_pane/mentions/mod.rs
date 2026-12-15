@@ -10,7 +10,6 @@ mod popup;
 mod render;
 mod search_mode;
 mod style;
-mod tabs;
 
 pub(crate) use candidate::{Candidate, MentionType, Selection};
 pub(crate) use popup::Popup;
