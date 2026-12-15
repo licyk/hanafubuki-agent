@@ -130,8 +130,8 @@ records how the turn ended. See the [CLI reference](https://licyk.github.io/hana
 
 ```toml
 [dependencies]
-hanafubuki-agent = "0.25"
-hanafubuki-agent-contracts = "0.25"
+hanafubuki-agent = "0.26"
+hanafubuki-agent-contracts = "0.26"
 ```
 
 Use `AgentRuntime::standalone` for the standalone defaults, or supply a host's ports and
