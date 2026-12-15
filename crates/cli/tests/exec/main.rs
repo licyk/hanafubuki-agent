@@ -650,6 +650,25 @@ fn a_role_narrows_the_session_and_an_unknown_one_fails_before_any_turn() {
 }
 
 #[test]
+fn the_worker_role_inherits_execution_and_writing_tools() {
+    let model = Model::start(vec![assistant_events("Patched.")]);
+    let home = Home::new().with_provider(&model.server.base_url);
+    home.run(&["exec", "--role", "worker", "Fix a test."])
+        .expect(0);
+    let request: Value = serde_json::from_slice(&model.server.requests()[0].body).unwrap();
+    let tools = request["tools"].to_string();
+    assert!(
+        tools.contains("exec_command") && tools.contains("apply_patch"),
+        "{tools}"
+    );
+    let input = request["input"].to_string();
+    assert!(
+        input.contains("preserve other contributors' changes"),
+        "{input}"
+    );
+}
+
+#[test]
 fn json_names_the_sessions_role_on_turn_started() {
     let model = Model::start(vec![assistant_events("Read only.")]);
     let home = Home::new().with_provider(&model.server.base_url);

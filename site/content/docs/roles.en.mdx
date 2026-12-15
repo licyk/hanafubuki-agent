@@ -83,7 +83,7 @@ An entry that is none of these (empty, with a space, or with another `kind:`) is
 
 Roles come from these sources, lowest first. A role of a higher source **replaces** a role of the same name below it, whole: nothing of the lower one is kept. To build on a role, give yours another name and `extends` it.
 
-1. **The built-in roles**, `default` and `explorer` ([below](#built-in)).
+1. **The built-in roles**, `default`, `explorer` and `worker` ([below](#built-in)).
 2. **The installed plugins'**, each named `<plugin>:<role>`, while the plugin is on ([below](#plugins)).
 3. **The user's**: the role files of the user's `agents/` and the `[agents]` entries of the user's `config.toml`.
 4. **The profile's**: the `[profiles.NAME.agents]` entries of the profile `-p NAME` selects.
@@ -134,6 +134,13 @@ So a role removes any one inherited tool with `deny`, and an allow list narrows 
 | ---------- | ----------------------------------------------------------------------------------------------------------- | --------- |
 | `default`  | Nothing: the Agent as it is configured. The role a session has without one                                  | yes       |
 | `explorer` | Its tools: `list_directory`, `search_text`, `read_file`, `view_image`, `web_search`, `fetch_web_page` alone | yes       |
+| `worker` | Keeps the parent's allowed tools for implementation, fixes, tests and bounded refactors | yes |
+
+Use `--role worker`, `/role worker` or the `worker` choice of `spawn_agent`.
+Name the files or responsibility to take on. Preserve concurrent changes.
+Workspace restrictions, approval requirements and the parent's tool restrictions
+continue to apply. A configured `worker` overrides this built-in role. The
+guidance is adapted from OpenAI Codex (`e03a040551`, Apache-2.0).
 
 `explorer`'s description is Codex's, adapted: explorers answer specific questions about the codebase, are trusted without being checked again, and run in parallel for independent questions. A role of yours named `explorer` replaces the built-in one. The name `default` is reserved: `default` always narrows nothing, so a role of yours with that name is not usable, with an issue (give it another name; it can still `extends = "default"`).
 

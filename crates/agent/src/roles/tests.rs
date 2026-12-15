@@ -72,10 +72,10 @@ fn provenance<'a>(role: &'a AgentResolvedRole, field: &str) -> Vec<&'a str> {
 }
 
 #[test]
-fn the_built_in_roles_are_default_and_explorer() {
+fn the_built_in_roles_preserve_or_narrow_the_configured_tools() {
     let catalog = resolve(Vec::new(), Vec::new());
     let names: Vec<_> = catalog.roles().map(|role| role.name.as_str()).collect();
-    assert_eq!(names, [DEFAULT_ROLE, EXPLORER_ROLE]);
+    assert_eq!(names, [DEFAULT_ROLE, EXPLORER_ROLE, WORKER_ROLE]);
     assert!(catalog.issues().is_empty());
 
     let default = usable(&catalog, DEFAULT_ROLE);
@@ -83,6 +83,13 @@ fn the_built_in_roles_are_default_and_explorer() {
     assert_eq!(default.scope.tools, Default::default());
     assert!(default.scope.plugins_off.is_empty());
     assert!(default.spawnable);
+    let worker = usable(&catalog, WORKER_ROLE);
+    assert_eq!(worker.source, AgentRoleSource::BuiltIn);
+    assert!(worker.spawnable);
+    assert_eq!(worker.scope.tools, default.scope.tools);
+    assert!(worker
+        .description
+        .contains("preserve other contributors' changes"));
 
     let explorer = usable(&catalog, EXPLORER_ROLE);
     assert!(explorer.spawnable);
@@ -516,7 +523,12 @@ fn a_higher_source_replaces_a_role_whole() {
     let sources = vec![
         source(
             RoleLayer::User,
-            vec![user_role, user_explorer, role("shadowed")],
+            vec![
+                user_role,
+                user_explorer,
+                role("shadowed"),
+                extending(WORKER_ROLE, EXPLORER_ROLE),
+            ],
         ),
         source(
             RoleLayer::Profile {
@@ -545,6 +557,13 @@ fn a_higher_source_replaces_a_role_whole() {
     ));
     let explorer = usable(&catalog, EXPLORER_ROLE);
     assert!(explorer.scope.tools.allow.is_empty());
+    assert!(matches!(
+        usable(&catalog, WORKER_ROLE).source,
+        AgentRoleSource::Configured {
+            layer: RoleLayer::User,
+            ..
+        }
+    ));
     // An unusable role still takes the name: it never falls back to the
     // one below.
     assert_eq!(unusable(&catalog, "shadowed"), "the file is unusable");
@@ -693,7 +712,10 @@ fn the_catalog_loads_from_the_configuration() {
         false,
     );
     let names: Vec<_> = catalog.roles().map(|role| role.name.as_str()).collect();
-    assert_eq!(names, [DEFAULT_ROLE, EXPLORER_ROLE, "filed", "inline"]);
+    assert_eq!(
+        names,
+        [DEFAULT_ROLE, EXPLORER_ROLE, "filed", "inline", WORKER_ROLE]
+    );
     let inline = usable(&catalog, "inline");
     assert!(inline.scope.tools.allows(&tool("read_file")));
     assert!(!inline.scope.tools.allows(&tool("apply_patch")));

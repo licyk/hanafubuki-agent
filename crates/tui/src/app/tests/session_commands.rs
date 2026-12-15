@@ -638,3 +638,18 @@ fn a_chat_handoff_accepts_edits_but_enter_cannot_send_to_either_target() {
     assert_eq!(h.app.chat_widget.composer_text(), "not yet");
     assert_eq!(h.server.requests().len(), 1);
 }
+
+#[test]
+fn role_lists_worker_and_switches_the_current_session() {
+    let mut h = Harness::start(vec![assistant_events("Ready.")]);
+    let session = h.exchange("Start a session", "Ready.");
+    h.type_and_submit("/role");
+    let picker = h.pump_until_screen_shows("Select Role");
+    for role in ["default", "explorer", "worker"] {
+        assert!(picker.contains(role), "{picker}");
+    }
+    h.key(KeyCode::Esc);
+    h.type_and_submit("/role worker");
+    h.pump_until_screen_shows("Role set to worker");
+    assert_eq!(h.app.bridge.session_id(), Some(session));
+}

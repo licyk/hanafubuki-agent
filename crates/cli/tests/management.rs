@@ -543,7 +543,11 @@ fn roles_list_and_show_resolve_without_the_agent_and_doctor_reports_them() {
         .lines()
         .map(|line| line.split("  ").next().unwrap())
         .collect();
-    assert_eq!(names, ["default", "explorer", "orphan", "reader"], "{list}");
+    assert_eq!(
+        names,
+        ["default", "explorer", "orphan", "reader", "worker"],
+        "{list}"
+    );
     assert!(
         list.contains("explorer  built-in  Use `explorer`"),
         "{list}"
@@ -560,6 +564,12 @@ fn roles_list_and_show_resolve_without_the_agent_and_doctor_reports_them() {
     );
     assert!(run.stderr().contains("`colour`"), "{}", run.stderr());
 
+    let worker = home.run(&["roles", "show", "worker"]).expect(0).stdout();
+    assert!(
+        worker.starts_with("worker  built-in")
+            && worker.contains("specific files or responsibilities"),
+        "{worker}"
+    );
     let show = home.run(&["roles", "show", "reader"]).expect(0).stdout();
     assert!(
         show.starts_with("reader  user [agents.reader] in "),
@@ -606,7 +616,7 @@ fn roles_list_and_show_resolve_without_the_agent_and_doctor_reports_them() {
 
     let report = home.run(&["doctor"]).stdout();
     assert!(
-        report.contains("ok    roles     3 usable (default, explorer, reader); 1 unusable"),
+        report.contains("ok    roles     4 usable (default, explorer, reader, worker); 1 unusable"),
         "{report}"
     );
     assert!(

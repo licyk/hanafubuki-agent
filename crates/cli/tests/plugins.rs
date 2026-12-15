@@ -318,7 +318,11 @@ fn roles_and_doctor_read_the_installed_plugins_roles_without_writing_to_the_stor
         .lines()
         .map(|line| line.split("  ").next().unwrap())
         .collect();
-    assert_eq!(names, ["default", "demo:reviewer", "explorer"], "{list}");
+    assert_eq!(
+        names,
+        ["default", "demo:reviewer", "explorer", "worker"],
+        "{list}"
+    );
     assert!(
         list.contains("demo:reviewer  plugin `demo@local` file ")
             && list.contains("  Reviews the change."),
@@ -354,7 +358,7 @@ fn roles_and_doctor_read_the_installed_plugins_roles_without_writing_to_the_stor
 
     let report = home.run(&["doctor"]).stdout();
     assert!(
-        report.contains("ok    roles     3 usable (default, demo:reviewer, explorer)"),
+        report.contains("ok    roles     4 usable (default, demo:reviewer, explorer, worker)"),
         "{report}"
     );
     assert!(

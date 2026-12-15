@@ -225,6 +225,8 @@ fn without_reworded(mut request: Value) -> Value {
                 );
                 let text = text
                     .lines()
+                    // Worker was added later. Current request goldens pin its guidance.
+                    .filter(|line| !line.starts_with("- `worker`: "))
                     .filter(|line| {
                         !line.starts_with(
                             "[Application context snapshot; replaces any earlier section of kind ",

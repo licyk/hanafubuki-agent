@@ -91,7 +91,7 @@ async fn only_a_spawnable_role_is_accepted_and_the_error_lists_them() {
         assert_eq!(
             refused,
             AgentToolError::Failed(format!(
-                "invalid tool argument agent_type: `{agent_type}` is not a role an agent can be spawned as; use one of default, explorer, lead"
+                "invalid tool argument agent_type: `{agent_type}` is not a role an agent can be spawned as; use one of default, explorer, lead, worker"
             ))
         );
     }
@@ -151,16 +151,15 @@ async fn a_spawned_agent_uses_the_role_file_with_its_ancestors_fallback() {
     finish(service, paths);
 }
 
-/// A lead whose role allows a few tools spawns an explorer and a default
-/// agent: the explorer's tools are the two roles' intersection and its
-/// instructions are its own; the default one keeps the lead's tools,
-/// instructions and role.
+/// Explorer narrows the lead's tools. Worker inherits the allowed tools,
+/// and a spawn without an explicit role also inherits the lead's instructions.
 // The turns' tasks must finish while `shutdown` blocks this thread.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_child_is_its_parent_narrowed_by_its_role() {
     let server = FakeServer::start(vec![
         (assistant_events("Explored."), Duration::ZERO),
         (assistant_events("Helped."), Duration::ZERO),
+        (assistant_events("Implemented."), Duration::ZERO),
     ])
     .await;
     let (service, paths) =
@@ -189,6 +188,15 @@ async fn a_child_is_its_parent_narrowed_by_its_role() {
     .await
     .unwrap();
 
+    call(
+        &subagents,
+        SubagentToolKind::SpawnAgent,
+        parent,
+        spawn_as("coder", "Edit a single test.", Some("worker")),
+    )
+    .await
+    .unwrap();
+    let worker = request_with(&server, "Edit a single test.").await;
     let explorer = request_with(&server, "Explore the code.").await;
     assert_eq!(
         tools(&explorer),
@@ -203,6 +211,7 @@ async fn a_child_is_its_parent_narrowed_by_its_role() {
     let instructions = explorer["instructions"].as_str().unwrap();
     assert!(!instructions.contains("Lead the work."), "{instructions}");
     let helper = request_with(&server, "Help out.").await;
+    assert_eq!(tools(&worker), tools(&helper));
     assert_eq!(
         tools(&helper),
         [
@@ -236,7 +245,14 @@ async fn a_child_is_its_parent_narrowed_by_its_role() {
             )
         })
         .collect::<Vec<_>>();
-    assert_eq!(roles, [("scout", "explorer"), ("helper", "lead")]);
+    assert_eq!(
+        roles,
+        [
+            ("scout", "explorer"),
+            ("helper", "lead"),
+            ("coder", "worker")
+        ]
+    );
     subagents
         .wait(parent, NO_WAIT, &CancellationToken::default())
         .await

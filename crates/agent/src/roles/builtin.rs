@@ -1,7 +1,6 @@
-//! The roles compiled into the Agent (plan decision D4): `default`, which
-//! narrows nothing, and `explorer`, which reads. Codex's `explorer`
-//! description (`codex-rs/core/src/agent/role.rs`, `mod built_in`, at
-//! commit `57a808a392`, Apache-2.0) is adapted for its spawn guidance.
+//! Built-in roles. Spawn guidance adapted from OpenAI Codex
+//! `codex-rs/core/src/agent/role.rs` at `57a808a392` (explorer) and
+//! `e03a040551` (worker), Apache-2.0.
 
 use hanafubuki_agent_config::InstructionsMode;
 use hanafubuki_agent_kernel::{AgentCapabilityScope, AgentToolScope, ToolPattern};
@@ -13,6 +12,10 @@ use super::AgentRoleSource;
 pub const DEFAULT_ROLE: &str = "default";
 /// The built-in read-only role.
 pub const EXPLORER_ROLE: &str = "explorer";
+/// A concrete delivery within the caller's existing authority.
+pub const WORKER_ROLE: &str = "worker";
+
+const WORKER_DESCRIPTION: &str = "Use `worker` to implement a feature, fix a bug or test, or complete a bounded refactor. Assign specific files or responsibilities. Coordinate concurrent edits and preserve other contributors' changes.";
 
 const DEFAULT_DESCRIPTION: &str =
     "The Agent as it is configured: every tool and plugin the instance has, nothing narrowed.";
@@ -44,6 +47,7 @@ pub(super) fn built_in_roles() -> Vec<Candidate> {
         .collect();
     vec![
         built_in(DEFAULT_ROLE, DEFAULT_DESCRIPTION, AgentToolScope::default()),
+        built_in(WORKER_ROLE, WORKER_DESCRIPTION, AgentToolScope::default()),
         built_in(
             EXPLORER_ROLE,
             EXPLORER_DESCRIPTION,

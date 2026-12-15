@@ -20,7 +20,7 @@ use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
 use hanafubuki_agent_kernel::AgentCapabilityScope;
 use parking_lot::{Mutex, RwLock};
 
-pub use builtin::{DEFAULT_ROLE, EXPLORER_ROLE};
+pub use builtin::{DEFAULT_ROLE, EXPLORER_ROLE, WORKER_ROLE};
 pub(crate) use reader::{AgentRoleCatalogReader, AgentSpawnableRole};
 
 /// The most roles a chain holds: the role itself and the roles it

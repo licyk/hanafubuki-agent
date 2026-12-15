@@ -15,6 +15,9 @@ Third-party notices
 
 - OpenAI Codex (https://github.com/openai/codex), Apache License 2.0,
   Copyright 2025 OpenAI:
+  - The explorer and worker descriptions in `crates/agent/src/roles/builtin.rs`
+    adapt guidance from codex-rs/core/src/agent/role.rs at 57a808a392 and
+    e03a040551 respectively.
   - The patch shell recognizer in `crates/kernel/src/service/tool_execution/shell_patch`
     and the scenarios in `crates/workspace-fs/tests/patch_parity` derive from
     codex-rs/apply-patch and codex-rs/shell-command at e03a040551.

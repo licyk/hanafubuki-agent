@@ -153,7 +153,7 @@ pub use plugins::{
 };
 pub use roles::{
     AgentResolvedRole, AgentRoleCatalog, AgentRoleIssue, AgentRoleLink, AgentRoleSource,
-    AgentUnusableRole, DEFAULT_ROLE, EXPLORER_ROLE, MAX_ROLE_CHAIN,
+    AgentUnusableRole, DEFAULT_ROLE, EXPLORER_ROLE, MAX_ROLE_CHAIN, WORKER_ROLE,
 };
 pub use service::workspace::AgentSessionWorkspaceRequest;
 pub use service::AgentPluginOverview;
