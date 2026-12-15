@@ -262,6 +262,71 @@ async fn local_collaboration_preserves_authority_receipts_and_exact_turn_results
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn disabled_peer_tools_never_fall_back_to_a_local_thread_at_the_same_number() {
+    let call = |name, args| (tool_events(name, args), Duration::ZERO);
+    let answer = || (assistant_events("Done."), Duration::ZERO);
+    let server = FakeServer::start(vec![
+        (assistant_events("Private local answer."), Duration::ZERO),
+        call("read_thread", r#"{"threadId":1,"peer":"studio"}"#),
+        answer(),
+        call(
+            "wait_threads",
+            r#"{"threads":[{"threadId":1,"peer":"studio"}],"timeoutMs":0}"#,
+        ),
+        answer(),
+        call(
+            "send_message_to_thread",
+            r#"{"threadId":1,"nodeId":"missing","prompt":"never deliver"}"#,
+        ),
+        answer(),
+    ])
+    .await;
+    let (service, paths) = configured_service("thread-foreign-number", &server.base_url);
+    let local = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service.start_turn(local, "Private.".into()).await.unwrap();
+    mode(&service, "collaborate").await;
+    for index in [2, 4, 6] {
+        tokio::time::timeout(TEST_WAIT, caller(&service, source))
+            .await
+            .expect("no local approval")
+            .unwrap();
+        let result = tool_output(&server, index);
+        assert!(
+            result["error"]
+                == if index == 6 {
+                    "Select a configured peer alias for a remote node"
+                } else {
+                    "Paired thread tools are disabled"
+                },
+            "{result}"
+        );
+        assert!(!result.to_string().contains("Private local answer."));
+    }
+    let shown = service.present_tool_call(
+        None,
+        "send_message_to_thread",
+        &serde_json::json!({"threadId":1,"peer":"studio","prompt":"example"}),
+        None,
+    );
+    assert_eq!(shown.subject.as_deref(), Some("studio · thread 1"));
+    assert_eq!(service.snapshot(local).unwrap().pending_wake_events, 0);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_interrupted_owner_stays_paused_through_two_identical_approved_deliveries() {
     let send = |id| {
         (

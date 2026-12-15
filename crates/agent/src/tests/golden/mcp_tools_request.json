@@ -1222,11 +1222,19 @@
           "cursor": {
             "type": "string"
           },
+          "nodeId": {
+            "description": "Use the stable node ID from a shared thread reference together with its peer.",
+            "type": "string"
+          },
           "pageSize": {
             "default": 20,
             "maximum": 50,
             "minimum": 1,
             "type": "integer"
+          },
+          "peer": {
+            "description": "Configured peer alias for a paired node. Omit for local threads only.",
+            "type": "string"
           },
           "threadId": {
             "minimum": 1,
