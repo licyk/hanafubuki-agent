@@ -18,4 +18,4 @@ expression: text(&buffer)
 
 
 
-  enter/tab insert · esc close · ↑/↓ select · ←/→ filter
+  esc close · ←/→ filter

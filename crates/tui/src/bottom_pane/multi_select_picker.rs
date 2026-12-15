@@ -244,21 +244,18 @@ impl MultiSelectPicker {
     }
 
     fn controls(&self, width: u16, height: u16) -> Footer<KeyCode> {
-        let mut hints = vec![
+        let hints = vec![
             Hint::key("space", "toggle", Some(KeyCode::Char(' ')), 6),
             Hint::key("←", "earlier", Some(KeyCode::Left), 3),
             Hint::key("→", "later", Some(KeyCode::Right), 3),
             Hint::key("enter", "confirm", Some(KeyCode::Enter), 7),
             Hint::key("esc", "cancel", Some(KeyCode::Esc), 9),
         ];
+        let mut hints: Vec<_> = hints.into_iter().map(Hint::grouped).collect();
         if let Some(extra) = &self.extra_keys {
-            hints.extend(extra.split(" · ").map(|part| Hint {
-                line: crate::key_hint::hint_line(part),
-                action: None,
-                priority: 1,
-            }));
+            hints.extend(extra.split(" · ").map(crate::key_hint::fixed_control));
         }
-        Footer::fit(hints, width.saturating_sub(2), height)
+        Footer::fit_keys(hints, width.saturating_sub(2), height)
     }
 }
 
@@ -281,7 +278,7 @@ impl BottomPaneView for MultiSelectPicker {
         if key.kind == KeyEventKind::Release {
             return;
         }
-        self.state.press.cancel();
+        self.state.cancel_press();
         self.buttons.cancel();
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {

@@ -46,6 +46,7 @@ pub(super) fn render_popup(
     query: &str,
 ) -> Vec<(usize, Rect)> {
     state.hits.borrow_mut().clear();
+    state.controls.clear();
     ratatui::widgets::Clear.render(area, buf);
     if area.is_empty() {
         return Vec::new();
@@ -56,7 +57,7 @@ pub(super) fn render_popup(
         return Vec::new();
     }
 
-    let hints = footer(area.width, area.height.saturating_sub(3));
+    let hints = footer(area.width, area.height.saturating_sub(3), !rows.is_empty());
     let content = Rect {
         height: area.height - hints.height(),
         ..area
@@ -127,7 +128,7 @@ pub(super) fn render_popup(
         );
     }
     let foot = Rect::new(area.x, content.bottom(), area.width, hints.height());
-    hints.paint(inset(foot), buf);
+    state.controls.render(inset(foot), buf, 0, hints);
     tab_hits
 }
 

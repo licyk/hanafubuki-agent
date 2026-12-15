@@ -207,6 +207,9 @@ impl MenuModel for MemoriesPanel {
     }
 
     fn hints(&self) -> String {
+        if self.saving || self.state.is_none() {
+            return "esc close".into();
+        }
         "space or enter change · esc close".to_string()
     }
 

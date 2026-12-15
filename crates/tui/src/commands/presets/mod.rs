@@ -138,9 +138,7 @@ impl MenuModel for PresetsMenu {
 
     fn header(&self) -> Vec<Line<'static>> {
         match self.deleting {
-            Some(slot) => vec![Line::from(
-                format!("Delete preset {slot}? y deletes it, any other key keeps it.").red(),
-            )],
+            Some(slot) => vec![Line::from(format!("Delete preset {slot}?").red())],
             None if self.presets.is_empty() => {
                 vec![Line::from("No presets saved. Press n to create one.".dim())]
             }
@@ -170,7 +168,10 @@ impl MenuModel for PresetsMenu {
     }
 
     fn hints(&self) -> String {
-        "0-9 or enter run · n new · s from settings · e edit · d delete · esc close".to_string()
+        if self.deleting.is_some() {
+            return "enter delete · n keep · esc close".into();
+        }
+        "0-9 run · enter run · n new · s from settings · e edit · d delete · esc close".to_string()
     }
 
     fn on_key(&mut self, key: KeyEvent, selected: Option<usize>, tx: &AppEventSender) -> MenuKey {

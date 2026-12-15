@@ -40,6 +40,7 @@ pub(super) struct ModelPicker {
     loading: LoadingLine,
     stage: Stage,
     complete: bool,
+    buttons: crate::bottom_pane::ActionButtons,
 }
 
 enum Stage {
@@ -76,10 +77,12 @@ impl ModelPicker {
             loading,
             stage: Stage::Listing,
             complete: false,
+            buttons: Default::default(),
         }
     }
 
     fn listed(&mut self, listed: ProviderModels) {
+        self.buttons.cancel();
         let (models, error) = match listed.result {
             Ok(models) => (models, None),
             Err(error) => (Vec::new(), Some(error)),
@@ -186,7 +189,7 @@ impl ModelPicker {
     }
 
     /// The lines under the list at `width` (`footer`'s `draw`).
-    fn footer(&self, width: u16, height: u16, draw: bool) -> Vec<Line<'static>> {
+    fn footer(&self, width: u16, height: u16, draw: bool) -> crate::footer_hint::Footer<KeyCode> {
         let (status, notes) = match &self.stage {
             // The center's own line says what Esc does.
             Stage::Listing => (
@@ -202,7 +205,7 @@ impl ModelPicker {
                 }),
                 listed.notes(),
             ),
-            Stage::Entry(_) => return Vec::new(),
+            Stage::Entry(_) => return crate::footer_hint::Footer::plain(vec![]),
         };
         footer(&self.loading, status, notes, width, height, draw)
     }
@@ -243,6 +246,7 @@ impl Renderable for Heading {
 
 impl BottomPaneView for ModelPicker {
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.buttons.hover_targets(out);
         match &self.stage {
             Stage::List(listing) => listing.list.hover_targets(out),
             Stage::Entry(form) => form.hover_targets(out),
@@ -254,6 +258,9 @@ impl BottomPaneView for ModelPicker {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key);
+        }
         match &mut self.stage {
             Stage::List(listed) => listed.list.pointer_key(mouse),
             Stage::Entry(form) => form.pointer_key(mouse),
@@ -262,6 +269,7 @@ impl BottomPaneView for ModelPicker {
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {
+        self.buttons.cancel();
         match &mut self.stage {
             Stage::Listing => self.complete = key.code == KeyCode::Esc,
             Stage::List(listed) => {
@@ -336,11 +344,12 @@ impl Renderable for ModelPicker {
             self.footer(area.width, area.height.saturating_sub(2), true),
             area,
             buf,
+            &self.buttons,
         );
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        let footer = self.footer(width, u16::MAX, false).len() as u16;
+        let footer = self.footer(width, u16::MAX, false).height();
         self.content().desired_height(width).saturating_add(footer)
     }
 

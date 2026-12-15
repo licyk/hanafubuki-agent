@@ -3,10 +3,11 @@
 //! what was said in its place; then the notes (the selected model's facts
 //! with their sources, the keys), wrapped to the width.
 
+use crate::footer_hint::Footer;
 use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
-use ratatui::widgets::Widget;
 
 use crate::bottom_pane::LoadingLine;
 use crate::render::renderable::Renderable;
@@ -37,11 +38,11 @@ pub(crate) fn footer(
     width: u16,
     height: u16,
     draw: bool,
-) -> Vec<Line<'static>> {
+) -> Footer<KeyCode> {
     let width = width.saturating_sub(2);
-    let hints = crate::key_hint::fit_hints(&notes.hint, width, height);
+    let hints = crate::key_hint::fit_controls(&notes.hint, width, height);
     let mut lines = Vec::new();
-    let remaining = usize::from(height).saturating_sub(hints.len());
+    let remaining = usize::from(height).saturating_sub(hints.lines.len());
     if remaining != 0 {
         let wrap = |text| word_wrap_lines([Line::from(text)], usize::from(width.max(1)));
         match status {
@@ -55,26 +56,19 @@ pub(crate) fn footer(
         }
         lines.truncate(remaining);
     }
-    lines.extend(hints);
-    lines
+    let mut result = Footer::plain(lines);
+    result.stack(hints);
+    result
 }
 
 /// `body`, with `footer` on the lines under it.
 pub(crate) fn render_footed(
     body: &dyn Renderable,
-    footer: Vec<Line<'static>>,
+    footer: Footer<KeyCode>,
     area: Rect,
     buf: &mut Buffer,
+    buttons: &crate::bottom_pane::ActionButtons,
 ) {
-    let body_area = Rect {
-        height: area.height.saturating_sub(footer.len() as u16),
-        ..area
-    };
+    let body_area = buttons.render(area, buf, 2, footer);
     body.render(body_area, buf);
-    for (y, line) in (body_area.bottom()..area.bottom()).zip(footer) {
-        line.render(
-            Rect::new(area.x + 2, y, area.width.saturating_sub(2), 1),
-            buf,
-        );
-    }
 }

@@ -144,6 +144,7 @@ fn read_choice<B: Backend<Error = io::Error> + Write>(
 }
 
 struct UpdatePromptScreen {
+    buttons: crate::bottom_pane::ActionButtons,
     prompt: TuiUpdatePrompt,
     press: crate::interaction::Press<usize>,
     rows: std::cell::RefCell<Vec<(Rect, usize)>>,
@@ -157,6 +158,7 @@ impl UpdatePromptScreen {
             prompt,
             highlighted: 0,
             rows: Default::default(),
+            buttons: Default::default(),
             press: Default::default(),
         }
     }
@@ -165,6 +167,9 @@ impl UpdatePromptScreen {
         use ratatui::crossterm::event::MouseEventKind;
         let hits = self.rows.get_mut();
         let choice = self.press.click(mouse, hits);
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key);
+        }
         match mouse.kind {
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 crate::interaction::target_at(hits, (mouse.column, mouse.row).into())?;
@@ -187,6 +192,7 @@ impl UpdatePromptScreen {
             return None;
         }
         self.press.cancel();
+        self.buttons.cancel();
         if key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('c') | KeyCode::Char('d'))
         {
@@ -213,6 +219,7 @@ impl UpdatePromptScreen {
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
             self.render(area, frame.buffer_mut());
+            self.buttons.hover_targets(&mut frame.hover_targets);
             frame
                 .hover_targets
                 .extend(self.rows.borrow().iter().map(|(rect, _)| *rect));
@@ -226,6 +233,7 @@ impl UpdatePromptScreen {
     /// at least a row, the highlighted option's first.
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.rows.borrow_mut().clear();
+        self.buttons.clear();
         Clear.render(area, buf);
         // The insets need four columns.
         if area.width < 5 {
@@ -250,29 +258,17 @@ impl UpdatePromptScreen {
             ],
             highlighted: self.highlighted,
         };
-        let hints = key_hint::fit_hints(
+        let hints = key_hint::fit_controls(
             "enter continue · esc skip",
             area.width - 4,
             area.height.saturating_sub(1),
         );
-        let hint_height = hints.len() as u16;
-        let hint = Paragraph::new(hints).inset(Insets::vh(0, 2));
-        let column: [(bool, &dyn Renderable); 4] = [
-            (true, &heading),
-            (true, &notes),
-            (true, &options),
-            (false, &hint),
-        ];
-        let desired = column.map(|(flexible, part)| {
-            (
-                flexible,
-                if flexible {
-                    part.desired_height(area.width)
-                } else {
-                    hint_height
-                },
-            )
-        });
+        let hint_height = hints.height();
+        let column: [&dyn Renderable; 3] = [&heading, &notes, &options];
+        let mut desired = column
+            .map(|part| (true, part.desired_height(area.width)))
+            .to_vec();
+        desired.push((false, hint_height));
         let content = desired.iter().map(|(_, height)| *height).sum::<u16>();
         let panel = Rect {
             height: content.saturating_add(2).min(area.height),
@@ -283,10 +279,16 @@ impl UpdatePromptScreen {
         // The blank rows take what is left, the one above first.
         let spare = panel.height - heights.iter().sum::<u16>();
         let mut y = panel.y + spare.min(1);
-        for ((_, part), height) in column.iter().zip(heights) {
+        for (part, height) in column.into_iter().zip(heights.iter().copied()) {
             part.render(Rect::new(panel.x, y, panel.width, height), buf);
             y += height;
         }
+        self.buttons.render(
+            Rect::new(panel.x, y, panel.width, heights[3]),
+            buf,
+            2,
+            hints,
+        );
         if let Some(destination) = web_destination(&prompt.release_notes) {
             link_underlined(buf, panel, &destination);
         }

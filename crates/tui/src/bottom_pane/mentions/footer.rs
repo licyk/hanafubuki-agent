@@ -2,23 +2,28 @@
 
 use crate::footer_hint::{Footer, Hint};
 use crate::keymap::{self, Action};
+use ratatui::crossterm::event::KeyCode;
 
-pub(in crate::bottom_pane) fn insert_hint() -> Option<Hint<()>> {
+pub(in crate::bottom_pane) fn insert_hint() -> Option<Hint<KeyCode>> {
     let map = keymap::current();
     let keys = [Action::Submit, Action::Queue]
         .into_iter()
         .filter_map(|a| map.primary_label(a))
         .collect::<Vec<_>>()
         .join("/");
-    (!keys.is_empty()).then(|| Hint::key(&keys, "insert", None, 7))
+    (!keys.is_empty()).then(|| Hint::key(&keys, "insert", Some(KeyCode::Enter), 7))
 }
 
-pub(super) fn footer(width: u16, height: u16) -> Footer<()> {
-    let mut hints: Vec<_> = insert_hint().into_iter().collect();
-    hints.extend([
-        Hint::key("esc", "close", None, 9),
-        Hint::key("↑/↓", "select", None, 3),
-        Hint::key("←/→", "filter", None, 2),
-    ]);
-    Footer::fit(hints, width.saturating_sub(4), height)
+pub(super) fn footer(width: u16, height: u16, has_results: bool) -> Footer<KeyCode> {
+    use KeyCode::*;
+    let mut hints = vec![];
+    if has_results {
+        hints.extend(insert_hint().map(Hint::grouped));
+    }
+    hints.push(Hint::keys([("esc", Esc)], "close", 9));
+    if has_results {
+        hints.push(Hint::keys([("↑", Up), ("↓", Down)], "select", 3));
+    }
+    hints.push(Hint::keys([("←", Left), ("→", Right)], "filter", 2));
+    Footer::fit_keys(hints, width.saturating_sub(4), height)
 }

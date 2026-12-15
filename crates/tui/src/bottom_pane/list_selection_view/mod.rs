@@ -397,7 +397,7 @@ impl BottomPaneView for ListSelectionView {
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {
         if key_event.kind != ratatui::crossterm::event::KeyEventKind::Release {
-            self.state.press.cancel();
+            self.state.cancel_press();
         }
         match key_event {
             // Some terminals (or configurations) send Control key chords as
@@ -543,6 +543,7 @@ impl Renderable for ListSelectionView {
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.state.hits.borrow_mut().clear();
+        self.state.controls.clear();
         if area.height == 0 || area.width == 0 {
             return;
         }
@@ -632,7 +633,7 @@ impl Renderable for ListSelectionView {
             );
         }
 
-        footer.render(footer_area, buf);
+        footer.render(footer_area, buf, &self.state.controls);
     }
 }
 

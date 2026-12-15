@@ -154,31 +154,57 @@ fn dimmed(text: &str) -> Span<'static> {
 /// hint ends there. A surface with a row to spare asks for this rather than
 /// cutting its hint off at the right edge.
 pub(crate) fn hint_lines(text: &str, width: u16) -> Vec<Line<'static>> {
-    fit_hints(text, width, u16::MAX)
+    fit_controls(text, width, u16::MAX).lines
 }
 
-/// Short surfaces retain their exit and primary keys before navigation hints.
-pub(crate) fn fit_hints(text: &str, width: u16, height: u16) -> Vec<Line<'static>> {
-    use crate::footer_hint::{Footer, Hint};
-    let hints = text
-        .split(" · ")
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let key = part.split_whitespace().next().unwrap_or_default();
-            let priority = match key {
-                "esc" => 9,
-                "enter" | "space/enter" => 7,
-                "?" => 6,
-                _ => 0,
-            };
-            Hint::<()> {
-                line: hint_line(part),
-                action: None,
-                priority,
-            }
-        })
-        .collect();
-    Footer::fit(hints, width, height).lines
+/// Only fixed menu shortcuts are described here. A remappable shortcut
+/// carries its binding from the keymap, and prose and legends have no target.
+pub(crate) fn fixed_control(
+    part: &str,
+) -> crate::footer_hint::Hint<crate::footer_hint::Keys<KeyCode>> {
+    use crate::footer_hint::Hint;
+    use KeyCode::*;
+    let (keys, label) = part.split_once(' ').unwrap_or((part, ""));
+    match keys {
+        "esc" => Hint::keys([(keys, Esc)], label, 9),
+        "enter" | "space/enter" | "space" if keys != "space" || label.starts_with("or enter ") => {
+            Hint::keys([(keys, Enter)], label, 7)
+        }
+        "↑/↓" => Hint::keys([("↑", Up), ("↓", Down)], label, 1),
+        "l/r" => Hint::keys([("l", Char('l')), ("r", Char('r'))], label, 1),
+        "1/2" => Hint::keys([("1", Char('1')), ("2", Char('2'))], label, 1),
+        "1-9" | "0-9" => {
+            let start = if keys == "1-9" { '1' } else { '0' };
+            Hint::keys(
+                (start..='9').map(|digit| (digit.to_string(), Char(digit))),
+                label,
+                1,
+            )
+        }
+        "t" | "n" | "s" | "e" | "d" | "p" | "o" | "c" | "y" => {
+            Hint::keys([(keys, Char(keys.chars().next().unwrap()))], label, 1)
+        }
+        _ => Hint {
+            line: hint_line(part),
+            action: None,
+            priority: u8::from(keys == "?") * 6,
+        },
+    }
+}
+
+pub(crate) fn fit_controls(
+    text: &str,
+    width: u16,
+    height: u16,
+) -> crate::footer_hint::Footer<KeyCode> {
+    crate::footer_hint::Footer::fit_keys(
+        text.split(" · ")
+            .filter(|p| !p.is_empty())
+            .map(fixed_control)
+            .collect(),
+        width,
+        height,
+    )
 }
 
 /// One ` · `-separated part of a written hint, as [`hint_line`] shows it.

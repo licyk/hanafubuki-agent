@@ -142,14 +142,26 @@ impl SkillPopup {
         visible as u16 + 2 + self.footer(count, width, u16::MAX).height()
     }
 
-    fn footer(&self, count: usize, width: u16, height: u16) -> Footer<()> {
+    fn footer(
+        &self,
+        count: usize,
+        width: u16,
+        height: u16,
+    ) -> Footer<ratatui::crossterm::event::KeyCode> {
         let mut hints = vec![Hint {
             line: Line::from(self.state.position(count)).dim(),
             action: None,
             priority: 2,
         }];
-        hints.extend(super::mentions::insert_hint());
-        hints.push(Hint::key("esc", "close", None, 9));
+        if count > 0 {
+            hints.extend(super::mentions::insert_hint());
+        }
+        hints.push(Hint::key(
+            "esc",
+            "close",
+            Some(ratatui::crossterm::event::KeyCode::Esc),
+            9,
+        ));
         Footer::fit(hints, width.saturating_sub(2), height)
     }
 
@@ -232,20 +244,8 @@ impl Widget for &SkillPopup {
             area.width,
             area.height.saturating_sub(1),
         );
-        let list = Rect {
-            height: area.height - hints.height(),
-            ..area
-        };
+        let list = self.state.controls.render(area, buf, 2, hints);
         self.render_rows(list, buf);
-        hints.paint(
-            Rect::new(
-                area.x + 2.min(area.width),
-                list.bottom(),
-                area.width.saturating_sub(2),
-                area.bottom() - list.bottom(),
-            ),
-            buf,
-        );
     }
 }
 

@@ -42,6 +42,7 @@ pub(super) struct ModelListView {
     heading: Heading,
     state: State,
     complete: bool,
+    buttons: crate::bottom_pane::ActionButtons,
 }
 
 enum State {
@@ -151,10 +152,12 @@ impl ModelListView {
             heading,
             state: State::Opened,
             complete: false,
+            buttons: Default::default(),
         }
     }
 
     fn heard(&mut self, event: ModelListEvent) {
+        self.buttons.cancel();
         let opened = matches!(self.state, State::Opened);
         match event {
             ModelListEvent::Started(start) if opened => {
@@ -260,7 +263,7 @@ impl ModelListView {
         Notes { detail, hint }
     }
 
-    fn footer(&self, width: u16, height: u16, draw: bool) -> Vec<Line<'static>> {
+    fn footer(&self, width: u16, height: u16, draw: bool) -> crate::footer_hint::Footer<KeyCode> {
         footer(
             &self.loading,
             self.status(),
@@ -548,6 +551,7 @@ impl Renderable for Heading {
 
 impl BottomPaneView for ModelListView {
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.buttons.hover_targets(out);
         match &self.state {
             State::Listing(listing) => listing.list.hover_targets(out),
             State::Entry(form) => form.hover_targets(out),
@@ -559,6 +563,9 @@ impl BottomPaneView for ModelListView {
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key);
+        }
         match &mut self.state {
             State::Listing(listing) => listing.list.pointer_key(mouse),
             State::Entry(form) => form.pointer_key(mouse),
@@ -567,6 +574,7 @@ impl BottomPaneView for ModelListView {
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {
+        self.buttons.cancel();
         if let State::Entry(form) = &mut self.state {
             match form.handle_key(key) {
                 FormEvent::Cancel => self.complete = true,
@@ -640,7 +648,7 @@ impl BottomPaneView for ModelListView {
 
 impl Renderable for ModelListView {
     fn desired_height(&self, width: u16) -> u16 {
-        let footer = self.footer(width, u16::MAX, false).len() as u16;
+        let footer = self.footer(width, u16::MAX, false).height();
         self.body().desired_height(width).saturating_add(footer)
     }
 
@@ -650,6 +658,7 @@ impl Renderable for ModelListView {
             self.footer(area.width, area.height.saturating_sub(2), true),
             area,
             buf,
+            &self.buttons,
         );
     }
 

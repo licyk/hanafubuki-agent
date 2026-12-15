@@ -565,9 +565,9 @@ impl BottomPaneView for RequestUserInputOverlay {
         {
             return;
         }
-        self.review.press.cancel();
+        self.review.cancel_press();
         if let Some(answer) = self.answers.get_mut(self.current_idx) {
-            answer.options.press.cancel();
+            answer.options.cancel_press();
         }
         match self.stage {
             Stage::Questions => self.handle_question_key(key_event),

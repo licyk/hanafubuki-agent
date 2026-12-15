@@ -220,3 +220,30 @@ fn match_tier_precedes_preference_and_plugin_rank() {
         ]
     );
 }
+
+#[test]
+fn insert_and_close_labels_follow_the_rendered_skill_filter() {
+    use ratatui::crossterm::event::{
+        KeyCode, KeyModifiers, MouseButton::Left, MouseEvent, MouseEventKind::*,
+    };
+    let mut popup = SkillPopup::new(vec![mention_item(1)]);
+    render_popup(&popup, 52);
+    let mut actions = vec![];
+    popup.state.controls.hover_targets(&mut actions);
+    assert_eq!(actions.len(), 2);
+    let event = |kind, idx: usize| MouseEvent {
+        kind,
+        column: actions[idx].right() - 1,
+        row: actions[idx].y,
+        modifiers: KeyModifiers::NONE,
+    };
+    for (i, key) in [KeyCode::Enter, KeyCode::Esc].into_iter().enumerate() {
+        assert_eq!(popup.pointer_key(event(Down(Left), i)), None);
+        assert_eq!(popup.pointer_key(event(Up(Left), i)), Some(key));
+        assert_eq!(popup.pointer_key(event(Up(Left), i)), None);
+    }
+    assert_eq!(popup.pointer_key(event(Down(Left), 0)), None);
+    popup.set_frequencies(Default::default());
+    render_popup(&popup, 52);
+    assert_eq!(popup.pointer_key(event(Up(Left), 0)), None);
+}

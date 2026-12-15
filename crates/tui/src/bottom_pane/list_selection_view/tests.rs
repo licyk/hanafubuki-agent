@@ -637,9 +637,12 @@ fn only_an_enabled_row_present_at_both_ends_of_a_click_can_be_chosen() {
     };
     let targets = |view: &ListSelectionView| {
         render_lines(view);
-        let mut targets = Vec::new();
-        view.hover_targets(&mut targets);
-        targets
+        view.state
+            .hits
+            .borrow()
+            .iter()
+            .filter_map(|(area, row)| row.map(|_| *area))
+            .collect::<Vec<_>>()
     };
     let rows = targets(&view);
     assert_eq!(rows.len(), 2);
@@ -698,4 +701,36 @@ fn a_short_view_keeps_the_selection_even_when_one_description_would_fill_it() {
             assert!(footer.contains("esc back"), "{width} x {height}: {footer}");
         }
     }
+}
+
+#[test]
+fn labels_activate_the_current_choice_only_if_it_survives_the_press() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+    let mut view = make_selection_view(None);
+    let mut hits = vec![];
+    render_lines(&view);
+    view.state.controls.hover_targets(&mut hits);
+    assert_eq!(hits.len(), 2);
+    let event = |kind, rect: Rect| MouseEvent {
+        kind,
+        column: rect.right() - 1,
+        row: rect.y,
+        modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
+    };
+    let down = event(Down(Left), hits[0]);
+    let up = event(Up(Left), hits[0]);
+    assert_eq!(view.pointer_key(down), None);
+    let mut new = std::mem::take(&mut view.items);
+    new.reverse();
+    view.replace_items(new, Some(1));
+    render_lines(&view);
+    assert_eq!(view.pointer_key(up), None);
+    assert_eq!(view.pointer_key(down), None);
+    assert_eq!(view.pointer_key(up), Some(KeyCode::Enter));
+    assert_eq!(view.pointer_key(up), None);
+    assert_eq!(view.pointer_key(event(Down(Left), hits[1])), None);
+    assert_eq!(
+        view.pointer_key(event(Up(Left), hits[1])),
+        Some(KeyCode::Esc)
+    );
 }

@@ -131,7 +131,7 @@ impl<M: MenuModel> BottomPaneView for MenuView<M> {
         if key.kind == KeyEventKind::Release {
             return;
         }
-        self.state.press.cancel();
+        self.state.cancel_press();
         let control = key.modifiers == KeyModifiers::CONTROL;
         let plain = key.modifiers.is_empty();
         match key.code {
@@ -188,17 +188,16 @@ impl<M: MenuModel> Renderable for MenuView<M> {
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.state.hits.borrow_mut().clear();
+        self.state.controls.clear();
         if area.is_empty() {
             return;
         }
-        let hints = crate::key_hint::fit_hints(
+        let hints = crate::key_hint::fit_controls(
             &self.model.hints(),
             area.width.saturating_sub(2),
             area.height.saturating_sub(1),
         );
-        let [content_area, hints_area] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(hints.len() as u16)])
-                .areas(area);
+        let content_area = self.state.controls.render(area, buf, 2, hints);
         let content_area = render_menu_surface(content_area, buf);
         let header = self.header_lines();
         let [header_area, _, list_area] = Layout::vertical([
@@ -223,11 +222,5 @@ impl<M: MenuModel> Renderable for MenuView<M> {
                 self.model.empty_message(),
             );
         }
-        let hints_area = Rect {
-            x: hints_area.x + 2,
-            width: hints_area.width.saturating_sub(2),
-            ..hints_area
-        };
-        Paragraph::new(hints).render(hints_area, buf);
     }
 }

@@ -7,13 +7,17 @@ use ratatui::{
     layout::Rect,
 };
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ActionButtons {
     hits: RefCell<Vec<(Rect, KeyCode)>>,
     press: crate::interaction::Press<KeyCode>,
 }
 
 impl ActionButtons {
+    pub(crate) fn clear(&self) {
+        self.hits.borrow_mut().clear();
+    }
+
     /// Draw the fitted controls at the bottom and give the remaining rows to the body.
     pub(crate) fn render(
         &self,
