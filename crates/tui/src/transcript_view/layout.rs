@@ -209,11 +209,9 @@ impl TranscriptView {
                 .as_any()
                 .is::<crate::history_cell::SessionHeaderHistoryCell>()
         });
-        let prompt_padding = mode == HistoryRenderMode::Rich
-            && cell
-                .as_any()
-                .downcast_ref::<crate::history_cell::UserHistoryCell>()
-                .is_some_and(|prompt| !prompt.starts_turn() || after_header);
+        let prompt_padding = after_header
+            && mode == HistoryRenderMode::Rich
+            && cell.as_any().is::<crate::history_cell::UserHistoryCell>();
         presentation.separated = (index > 0 || self.leading_separator)
             && !cell.is_stream_continuation()
             && !prompt_padding;

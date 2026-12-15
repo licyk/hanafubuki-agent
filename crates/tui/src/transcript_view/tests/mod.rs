@@ -381,6 +381,63 @@ fn a_new_turn_has_a_blank_row_outside_the_prompt_background() {
     ");
 }
 
+#[test]
+fn steering_has_the_spacing_of_an_independent_message_even_between_updates() {
+    use crate::history_cell::{steering_prompt, AgentMessageCell, StreamId, ThinkingCell};
+    let stream = StreamId::next();
+    let chunk = |line: &'static str, first| {
+        Arc::new(AgentMessageCell::new(
+            vec![Line::from(line).into()],
+            first,
+            stream,
+        )) as Arc<dyn HistoryCell>
+    };
+    let call = LiveCell::new(new_tool_call("call-1".into(), "shell".into(), None));
+    complete(&call, 2);
+    let prefixes = [
+        vec![chunk("First line", true), chunk("next line", false)],
+        vec![Arc::new(ThinkingCell::replayed(
+            1,
+            "A thought".into(),
+            2000,
+            false,
+        ))],
+        vec![call as Arc<dyn HistoryCell>],
+    ];
+    let conversation = |steering: bool| {
+        let mut cells = Vec::new();
+        for (index, preceding) in prefixes.iter().enumerate() {
+            cells.extend(preceding.iter().cloned());
+            for message in if index == 0 {
+                &["Add tests", "Also check\nthe long continuation"][..]
+            } else {
+                &["Next question"][..]
+            } {
+                cells.push(if steering {
+                    Arc::new(steering_prompt(message.to_string(), Vec::new()))
+                } else {
+                    prompt(message)
+                });
+            }
+        }
+        cells
+    };
+    let steered = conversation(true);
+    let normal = conversation(false);
+    let mut view = TranscriptView::default();
+    view.set_presentation(true, HistoryRenderMode::Rich);
+    let rendered = text(&render(&mut view, &steered, 26, 40));
+    insta::assert_snapshot!("steering_spacing", rendered.trim_end());
+    for width in [26, 14, 34, 26] {
+        let mut replay = TranscriptView::default();
+        replay.set_presentation(true, HistoryRenderMode::Rich);
+        assert_eq!(
+            text(&render(&mut view, &steered, width, 54)),
+            text(&render(&mut replay, &normal, width, 54))
+        );
+    }
+}
+
 /// A shell call whose output is `lines` numbered lines.
 fn complete(call: &LiveCell<ToolCallCell>, lines: usize) {
     call.update(|cell| {

@@ -1,0 +1,29 @@
+---
+source: crates/tui/src/transcript_view/tests/mod.rs
+expression: rendered.trim_end()
+---
+• First line
+  next line
+
+
+› Add tests
+
+
+
+› Also check
+  the long continuation
+
+
+• Thought · 2.0s
+  A thought
+
+
+› Next question
+
+
+• Called shell
+  └ out 1
+    out 2
+
+
+› Next question
