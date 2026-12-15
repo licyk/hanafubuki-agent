@@ -4,7 +4,7 @@
 //! positions; the display (live, and read back after a restart) has each
 //! chunk's first line before and after the patch.
 
-use super::colour::{reopen, run_approved_turn, transcript};
+use super::colour::{reopen, run_reviewed_turn, transcript};
 use super::*;
 use serde_json::Value;
 
@@ -53,7 +53,13 @@ async fn an_applied_patch_numbers_its_diff_without_telling_the_model() {
         .create_session(AgentSessionMode::Default, None)
         .await
         .unwrap();
-    run_approved_turn(&service, session.id, "Patch it.").await;
+    run_reviewed_turn(
+        &service,
+        session.id,
+        "Patch it.",
+        ApprovalUserDecision::AllowOnce,
+    )
+    .await;
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         "one\ntwo\nTHREE\n3\nfour\nfive\nsix\nSEVEN\n"
@@ -150,7 +156,13 @@ async fn shell_patch_partial_receipt_survives_reopening_and_pairs_with_the_funct
         .create_session(AgentSessionMode::Default, None)
         .await
         .unwrap();
-    run_approved_turn(&service, session.id, "Apply it.").await;
+    run_reviewed_turn(
+        &service,
+        session.id,
+        "Apply it.",
+        ApprovalUserDecision::AllowOnce,
+    )
+    .await;
     assert_eq!(
         std::fs::read(directory.path().join("committed")).unwrap(),
         b"saved\n"
@@ -201,4 +213,84 @@ async fn shell_patch_partial_receipt_survives_reopening_and_pairs_with_the_funct
         []
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test]
+async fn replacement_reviews_an_ordered_pair_and_replays_the_actual_deleted_text_only_if_approved()
+{
+    for decision in [ApprovalUserDecision::Deny, ApprovalUserDecision::AllowOnce] {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("notes.txt");
+        std::fs::write(&file, "old tail").unwrap();
+        let path = file.display();
+        let patch=format!("*** Begin Patch\n*** Delete File: {path}\n*** Add File: {path}\n+new\n+text\n*** End Patch");
+        let args = serde_json::to_string(&json!({"patch":patch})).unwrap();
+        let server = FakeServer::start(vec![
+            (tool_events("apply_patch", &args), Duration::ZERO),
+            (assistant_events("Done."), Duration::ZERO),
+        ])
+        .await;
+        let (service, paths, config) = service_with_config("replace-file", |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+        });
+        let session = service
+            .create_session(AgentSessionMode::Default, None)
+            .await
+            .unwrap();
+        let action = run_reviewed_turn(&service, session.id, "Replace the file.", decision).await;
+        let proposed = action
+            .patch_preview
+            .expect("approval includes the proposed operations");
+        let [delete, add] = proposed.files.as_slice() else {
+            panic!("{proposed:?}")
+        };
+        assert_eq!(delete.operation, AgentPatchOperation::Delete);
+        assert_eq!(add.operation, AgentPatchOperation::Add);
+        assert_eq!(delete.path, add.path);
+        assert_eq!(add.added, 2);
+        let approved = decision == ApprovalUserDecision::AllowOnce;
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            if approved { "new\ntext\n" } else { "old tail" }
+        );
+        let items = transcript(&service, session.id);
+        let (id, metadata) = items
+            .iter()
+            .find_map(|item| match item {
+                ConversationItem::ToolOutput {
+                    call_id,
+                    display_metadata,
+                    ..
+                } => Some((call_id, display_metadata)),
+                _ => None,
+            })
+            .expect("model received a tool outcome");
+        if approved {
+            let applied = metadata.applied_patch.as_ref().unwrap();
+            assert_eq!(applied.files.len(), 2);
+            assert_eq!(applied.files[0].removed, 1);
+            assert_eq!(applied.files[0].lines[0].text, "old tail");
+            assert_eq!(&applied.files[1], add);
+            assert!(applied.error.is_none());
+        } else {
+            assert!(metadata.applied_patch.is_none());
+        }
+        assert_eq!(
+            service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+            []
+        );
+        if approved {
+            let reloaded = reopen(config, &paths).await;
+            let shown = reloaded.tool_display(session.id, id).unwrap().unwrap();
+            let Some(AgentToolDisplay::Patch { preview }) = shown.display else {
+                panic!("missing diff")
+            };
+            assert_eq!(Some(preview), metadata.applied_patch);
+            assert_eq!(
+                reloaded.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+                []
+            );
+        }
+        let _ = std::fs::remove_dir_all(paths.app_data_dir);
+    }
 }

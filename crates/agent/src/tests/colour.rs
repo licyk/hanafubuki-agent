@@ -89,13 +89,13 @@ pub(super) async fn reopen(config: AgentConfig, paths: &TestPaths) -> AgentAppli
     service
 }
 
-/// Runs a turn whose one tool call is approved by hand: the model's
-/// coloured command, or another call.
-pub(super) async fn run_approved_turn(
+/// Run the turn through its real approval and return what the reviewer saw.
+pub(super) async fn run_reviewed_turn(
     service: &AgentApplicationService,
     session_id: AgentSessionId,
     prompt: &str,
-) {
+    decision: ApprovalUserDecision,
+) -> ApprovalAction {
     let executing = service.clone();
     let prompt = prompt.to_string();
     let turn = tokio::spawn(async move { executing.start_turn(session_id, prompt.into()).await });
@@ -126,7 +126,7 @@ pub(super) async fn run_approved_turn(
             turn_identity.id,
             turn_identity.generation,
             request.request_id,
-            ApprovalUserDecision::AllowOnce,
+            decision,
         )
         .unwrap();
     tokio::time::timeout(TEST_WAIT, turn)
@@ -134,6 +134,7 @@ pub(super) async fn run_approved_turn(
         .expect("the turn must end")
         .unwrap()
         .unwrap();
+    request.action
 }
 
 #[tokio::test]
@@ -160,7 +161,13 @@ async fn a_models_coloured_command_is_plain_for_the_model_and_styled_for_the_dis
         .create_session(AgentSessionMode::Default, None)
         .await
         .unwrap();
-    run_approved_turn(&service, session.id, "Run it.").await;
+    run_reviewed_turn(
+        &service,
+        session.id,
+        "Run it.",
+        ApprovalUserDecision::AllowOnce,
+    )
+    .await;
 
     // The request after the call carries the output as the model reads it.
     let requests = server.requests();
