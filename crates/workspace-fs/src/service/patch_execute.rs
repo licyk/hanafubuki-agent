@@ -138,6 +138,7 @@ impl WorkspaceFsService {
                             after: Some(updated.text),
                             overwritten: None,
                         });
+                        applied.hunk_starts.push(Vec::new());
                         return Err(error);
                     }
                     if approved.is_some() {

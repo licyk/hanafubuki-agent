@@ -314,115 +314,78 @@ fn protection_holds_across_spellings_of_one_location() {
     }
 }
 
-/// Each primary file header must name a distinct path. The rule is about locations, not
-/// about the strings naming them, so two spellings of one file must collide.
 #[test]
-fn one_patch_cannot_reach_the_same_file_under_two_spellings() {
+fn repeated_spellings_match_the_preceding_text_and_count_once() {
     let root = TempDir::new().unwrap();
-    let workspace = root.path().join("workspace");
-    fs::create_dir_all(workspace.join("nested")).unwrap();
-    fs::write(workspace.join("target.txt"), "original\n").unwrap();
-    let service = WorkspaceFsService::new(policy(&workspace));
-
-    let error = run(
-        &service,
-        &WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
-            patch: "*** Begin Patch\n\
-                    *** Update File: target.txt\n\
-                    @@\n-original\n+first\n\
-                    *** Update File: nested/../target.txt\n\
-                    @@\n-original\n+second\n\
-                    *** End Patch"
-                .to_string(),
-        }),
-    )
-    .unwrap_err();
-
-    assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
-        "{error:?}"
-    );
-    assert_eq!(
-        fs::read_to_string(workspace.join("target.txt")).unwrap(),
-        "original\n"
-    );
+    let workspace = root.path();
+    fs::create_dir(workspace.join("nested")).unwrap();
+    let target = workspace.join("target.txt");
+    fs::write(&target, "original\n").unwrap();
+    let service = WorkspaceFsService::new(policy(workspace));
+    let request = |from: &str| {
+        WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+            patch: format!(
+                "*** Begin Patch\n\
+             *** Update File: target.txt\n\
+             @@\n-original\n+first\n\
+             *** Update File: nested/../target.txt\n\
+             @@\n-{from}\n+second\n\
+             *** End Patch"
+            ),
+        })
+    };
+    assert!(matches!(
+        service.prepare(&request("original")),
+        Err(WorkspaceFsError::PreimageMismatch(_))
+    ));
+    assert_eq!(fs::read(&target).unwrap(), b"original\n");
+    let update = request("first");
+    assert!(approved(&service, &update)
+        .action()
+        .summary
+        .ends_with("1 file"));
+    run(&service, &update).unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"second\n");
 }
 
-/// The case-folding half of the two-spellings rule. Windows filesystems are
-/// case insensitive, so `target.txt` and `TARGET.txt` are one file, and one
-/// patch must not touch it twice under the two spellings.
+/// The second spelling must work for both an original and a newly created file.
 #[cfg(windows)]
 #[test]
-fn one_patch_cannot_reach_an_existing_file_under_two_case_spellings() {
-    let root = TempDir::new().unwrap();
-    let workspace = root.path().join("workspace");
-    fs::create_dir_all(&workspace).unwrap();
-    fs::write(workspace.join("target.txt"), "original\n").unwrap();
-    let service = WorkspaceFsService::new(policy(&workspace));
-
-    let error = run(
-        &service,
-        &WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
-            patch: "*** Begin Patch\n\
-                    *** Update File: target.txt\n\
-                    @@\n-original\n+first\n\
-                    *** Update File: TARGET.txt\n\
-                    @@\n-original\n+second\n\
-                    *** End Patch"
-                .to_string(),
-        }),
-    )
-    .unwrap_err();
-
-    assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
-        "{error:?}"
-    );
-    assert_eq!(
-        fs::read_to_string(workspace.join("target.txt")).unwrap(),
-        "original\n"
-    );
-}
-
-/// A brand-new file has no on-disk casing to canonicalize to, so the collision
-/// must still fire through the missing-path key, which is built from the
-/// requested name.
-#[cfg(windows)]
-#[test]
-fn one_patch_cannot_reach_a_new_file_under_two_case_spellings() {
-    let root = TempDir::new().unwrap();
-    let workspace = root.path().join("workspace");
-    fs::create_dir_all(&workspace).unwrap();
-    let service = WorkspaceFsService::new(policy(&workspace));
-
-    let error = run(
-        &service,
-        &WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
-            patch: "*** Begin Patch\n\
-                    *** Add File: NEW.txt\n\
-                    +first\n\
-                    *** Add File: new.txt\n\
-                    +second\n\
-                    *** End Patch"
-                .to_string(),
-        }),
-    )
-    .unwrap_err();
-
-    assert!(
-        matches!(&error, WorkspaceFsError::InvalidRequest(message) if message.contains("multiple operations target")),
-        "{error:?}"
-    );
-    assert!(
-        !workspace.join("NEW.txt").exists() && !workspace.join("new.txt").exists(),
-        "a rejected patch must create nothing"
-    );
+fn windows_aliases_share_the_staged_version_and_reject_self_moves() {
+    for existing in [true, false] {
+        let root = TempDir::new().unwrap();
+        let path = root.path().join("target.txt");
+        let first = if existing {
+            fs::write(&path, "original\n").unwrap();
+            "*** Update File: target.txt\n@@\n-original\n+first\n"
+        } else {
+            "*** Add File: target.txt\n+first\n"
+        };
+        let service = WorkspaceFsService::new(policy(root.path()));
+        let patch = |next: &str| {
+            WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
+            patch: format!("*** Begin Patch\n{first}*** Update File: TARGET.txt\n{next}@@\n-first\n+second\n*** End Patch"),
+        })
+        };
+        assert!(matches!(
+            service.prepare(&patch("*** Move to: target.txt\n")),
+            Err(WorkspaceFsError::InvalidRequest(message)) if message.contains("to itself")
+        ));
+        assert_eq!(path.exists(), existing);
+        let update = patch("");
+        assert!(approved(&service, &update)
+            .action()
+            .summary
+            .ends_with("1 file"));
+        run(&service, &update).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second\n");
+    }
 }
 
 /// On a case-sensitive filesystem `target.txt` and `TARGET.txt` are two real
 /// files and one patch may legitimately touch both. The Windows folding must not
 /// leak onto it. Linux's filesystems are; macOS's default APFS is not, and there
-/// both names resolve to one file, which the patch is rightly refused for.
+/// both names can address the same file.
 #[cfg(not(any(windows, target_os = "macos")))]
 #[test]
 fn one_patch_may_touch_case_distinct_files_on_posix() {

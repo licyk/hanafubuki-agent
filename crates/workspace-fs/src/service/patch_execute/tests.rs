@@ -52,6 +52,8 @@ fn a_move_cancelled_after_writing_reports_only_its_destination() {
         panic!("expected move prefix");
     };
     assert_eq!(applied.added, ["dest"]);
+    assert_eq!(applied.hunk_starts.len(), 1);
+    assert!(applied.hunk_starts[0].is_empty());
     assert!(applied.modified.is_empty() && applied.deleted.is_empty());
     assert_eq!(applied.changes[0].before.as_deref(), Some("previous\n"));
     assert_eq!(fs::read(root.path().join("source")).unwrap(), b"old\n");

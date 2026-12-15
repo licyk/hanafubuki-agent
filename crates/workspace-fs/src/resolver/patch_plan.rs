@@ -1,11 +1,10 @@
 use super::*;
 use crate::patch::ParsedPatch;
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
-enum Claim {
+enum PatchFileState<'a> {
+    Present(Cow<'a, str>),
     Deleted,
-    Replaced,
-    Other,
 }
 
 pub(super) struct PreparedPatch {
@@ -26,59 +25,48 @@ pub(super) fn prepare_patch_changes(
             "unknown patch environment {id}"
         )));
     }
-    let mut claimed_paths = HashMap::new();
+    let mut last_use = HashMap::new();
     let mut external_paths = Vec::new();
     let mut changes = Vec::with_capacity(hunks.len());
-    for hunk in hunks {
+    for (index, hunk) in hunks.into_iter().enumerate() {
         let (path, move_to) = hunk.paths();
         let mut prepare_path = |path: &Path| {
             let target = patch_operand(policy, path, true)?;
             for resolved in target.policy_paths() {
+                last_use.insert(resolved.key().clone(), index);
                 note_external_path(policy, path, resolved, &mut external_paths);
             }
             Ok::<_, WorkspaceFsError>(target)
         };
         let source = prepare_path(path)?;
-        // Delete unlinks the entry, including when it is a symlink. A
-        // subsequent Add recreates that name, not its former referent.
-        let key = source.entry.key();
-        let claim = match (claimed_paths.get(key), &hunk) {
-            (None, PatchHunk::Delete { .. }) => Claim::Deleted,
-            (None, _) => Claim::Other,
-            (Some(Claim::Deleted), PatchHunk::Add { .. }) => Claim::Replaced,
-            _ => return Err(conflict(&source.entry)),
-        };
-        claimed_paths.insert(key.clone(), claim);
         let destination = move_to.map(prepare_path).transpose()?;
         if let Some(target) = &destination {
             source.check_move_to(target)?;
         }
-        let source_sha256 = match &hunk {
-            PatchHunk::Add { .. } => None,
-            PatchHunk::Delete { .. } | PatchHunk::Update { .. } => {
-                let text = read_patch_text(&source)?;
-                if let PatchHunk::Update { chunks, .. } = &hunk {
-                    let label = patch_path_label(path, source.resolved().native_text());
-                    derive_updated_content(&text, &label, chunks)?;
-                }
-                Some(sha256_hex(text.as_bytes()))
-            }
-        };
         changes.push(PatchFilePlan {
             hunk,
             source,
             destination,
-            source_sha256,
+            source_sha256: None,
         });
     }
-    // A move into a replacement would overwrite either the approved
-    // original or the new contents. Other ordered move chains stay valid.
-    for dest in changes
-        .iter()
-        .filter_map(|change| change.destination.as_ref())
-    {
-        if matches!(claimed_paths.get(dest.entry.key()), Some(Claim::Replaced)) {
-            return Err(conflict(&dest.entry));
+    // Drop staged text as soon as no later source or move destination can
+    // refer to it, including through a link with another directory entry.
+    let mut files = HashMap::new();
+    for (index, change) in changes.iter_mut().enumerate() {
+        change.source_sha256 = stage_change(
+            &mut files,
+            &change.hunk,
+            &change.source,
+            change.destination.as_ref(),
+        )?;
+        for path in std::iter::once(&change.source)
+            .chain(change.destination.as_ref())
+            .flat_map(PatchOperand::policy_paths)
+        {
+            if last_use[path.key()] == index {
+                files.remove(path.key());
+            }
         }
     }
     // The resolved external paths are collected above for the approval action:
@@ -89,7 +77,11 @@ pub(super) fn prepare_patch_changes(
     external_paths.sort();
     external_paths.dedup();
     Ok(PreparedPatch {
-        file_count: claimed_paths.len(),
+        file_count: changes
+            .iter()
+            .map(|change| change.source.entry.key())
+            .collect::<HashSet<_>>()
+            .len(),
         changes,
         external_paths,
     })
@@ -131,6 +123,64 @@ pub(crate) fn read_patch_text(target: &PatchOperand) -> Result<String, Workspace
     })
 }
 
-fn conflict(path: &ResolvedPath) -> WorkspaceFsError {
-    WorkspaceFsError::InvalidRequest(format!("multiple operations target {}", path.native_text()))
+// Writes follow the original link until a delete or move unlinks that
+// name. A subsequent Add then creates an independent directory entry.
+fn content_key<'a>(
+    files: &HashMap<PathKey, PatchFileState<'_>>,
+    operand: &'a PatchOperand,
+) -> &'a PathKey {
+    if files.contains_key(operand.entry.key()) {
+        operand.entry.key()
+    } else {
+        operand.resolved().key()
+    }
+}
+
+fn stage_change<'a>(
+    files: &mut HashMap<PathKey, PatchFileState<'a>>,
+    hunk: &'a PatchHunk,
+    source: &PatchOperand,
+    destination: Option<&PatchOperand>,
+) -> Result<Option<String>, WorkspaceFsError> {
+    // Only bytes read from disk belong in the original-content digest.
+    // The patch hash already binds all the intermediate versions.
+    let mut source_sha256 = None;
+    let next = match hunk {
+        PatchHunk::Add { content, .. } => Some(Cow::Borrowed(content.as_str())),
+        PatchHunk::Delete { path } | PatchHunk::Update { path, .. } => {
+            let original;
+            let text = match files.get(content_key(files, source)) {
+                Some(PatchFileState::Present(text)) => text.as_ref(),
+                Some(PatchFileState::Deleted) => {
+                    return Err(WorkspaceFsError::PathMissing(
+                        source.entry.native_text().to_owned(),
+                    ));
+                }
+                None => {
+                    original = read_patch_text(source)?;
+                    source_sha256 = Some(sha256_hex(original.as_bytes()));
+                    &original
+                }
+            };
+            if let PatchHunk::Update { chunks, .. } = hunk {
+                let label = patch_path_label(path, source.resolved().native_text());
+                Some(Cow::Owned(
+                    derive_updated_content(text, &label, chunks)?.text,
+                ))
+            } else {
+                None
+            }
+        }
+    };
+    let target = destination.unwrap_or(source);
+    if let Some(text) = next {
+        files.insert(
+            content_key(files, target).clone(),
+            PatchFileState::Present(text),
+        );
+    }
+    if destination.is_some() || matches!(hunk, PatchHunk::Delete { .. }) {
+        files.insert(source.entry.key().clone(), PatchFileState::Deleted);
+    }
+    Ok(source_sha256)
 }
