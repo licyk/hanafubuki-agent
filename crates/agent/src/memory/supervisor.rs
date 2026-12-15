@@ -375,7 +375,7 @@ fn run_memory_pass(
         .core
         .create_private_model_session(
             model_api_protocol(resolved.definition.protocol),
-            &resolved.definition.base_url,
+            crate::service::model_address(&resolved.definition),
             resolved.credential,
             resolved.headers,
             hanafubuki_agent_kernel::ModelRetryPolicy::default(),

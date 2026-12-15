@@ -109,7 +109,7 @@ impl AgentApplicationService {
         );
         self.core.activate_model_session(
             protocol,
-            &resolved.definition.base_url,
+            crate::service::model_address(&resolved.definition),
             resolved.credential,
             resolved.headers,
             hanafubuki_agent_kernel::ModelRetryPolicy::default(),

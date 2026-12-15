@@ -54,7 +54,7 @@ pub use providers::{
     AgentInputCapabilitiesSettings, AgentModelImageInput, AgentModelOverrideSettings,
     AgentModelPolicySettings, AgentModelProtocol, AgentModelToolEncoding,
     AgentProviderHeaderSettings, AgentProviderRegistrySettings, AgentProviderSettings,
-    AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
+    AgentProviderSource, AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
     DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT, MAX_AGENT_IDLE_TIMEOUT_SECONDS,
     MAX_AGENT_IN_FLIGHT_TOOLS, MAX_AGENT_PENDING_INPUT_ITEMS, MAX_AGENT_PROVIDER_CREDENTIAL_BYTES,
     MAX_AGENT_PROVIDER_HEADERS,

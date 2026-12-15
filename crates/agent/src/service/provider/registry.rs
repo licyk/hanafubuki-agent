@@ -62,6 +62,7 @@ impl AgentApplicationService {
             },
         )
         .await?
+        .map(public_registry)
     }
 
     /// The model listing of each Provider asked for (every enabled one when
@@ -163,14 +164,14 @@ impl AgentApplicationService {
         self.provider_models(&resolved).await
     }
 
-    async fn provider_models(
+    pub(in crate::service) async fn provider_models(
         &self,
         resolved: &ResolvedAgentProvider,
     ) -> Result<Vec<ModelCatalogEntry>, String> {
         self.core
             .list_provider_models(
                 model_api_protocol(resolved.definition.protocol),
-                &resolved.definition.base_url,
+                crate::service::model_address(&resolved.definition),
                 resolved.credential.clone(),
                 resolved.headers.clone(),
                 hanafubuki_agent_foundation::cancellation::CancellationToken::default(),
@@ -204,7 +205,7 @@ impl AgentApplicationService {
     pub async fn provider_registry_snapshot(
         &self,
     ) -> Result<AgentProviderRegistrySnapshot, String> {
-        self.load_provider_settings().await
+        self.load_provider_settings().await.map(public_registry)
     }
 
     /// What is known of `model` on the Provider `provider_id`, each fact
@@ -266,9 +267,8 @@ impl AgentApplicationService {
 
     /// Create or replace one Provider in full.
     ///
-    /// The draft is the complete desired state, so a rejected write leaves the
-    /// stored Provider exactly as it was; there is no partially applied
-    /// connection, credential, or model settings to reconcile afterwards.
+    /// A managed connection accepts only its model credential here. Its host
+    /// updates the address; the user controls enablement separately.
     pub async fn write_provider(
         &self,
         request: AgentProviderWriteRequest,
@@ -297,6 +297,17 @@ impl AgentApplicationService {
             {
                 // The draft is the connection; the per-model overrides,
                 // which only the file sets, stay.
+                Some(existing) if existing.managed_by.is_some() => {
+                    if existing.display_name != definition.display_name
+                        || existing.protocol != definition.protocol
+                        || existing.base_url != definition.base_url
+                        || existing.enabled != definition.enabled
+                        || existing.request_headers != definition.request_headers
+                    {
+                        return Err("the host manages this Provider's connection".into());
+                    }
+                    existing.api_token = definition.api_token;
+                }
                 Some(existing) => {
                     definition.models = std::mem::take(&mut existing.models);
                     *existing = definition;
@@ -391,13 +402,15 @@ impl AgentApplicationService {
         request: AgentProviderDeleteRequest,
     ) -> Result<AgentProviderRegistrySnapshot, String> {
         self.mutate_provider_registry(request.expected_revision, move |registry| {
-            let before = registry.providers.len();
+            if find_provider(registry, &request.provider_id)?
+                .managed_by
+                .is_some()
+            {
+                return Err("the host manages this Provider".into());
+            }
             registry
                 .providers
                 .retain(|provider| provider.id != request.provider_id);
-            if registry.providers.len() == before {
-                return Err("Agent Provider does not exist".to_string());
-            }
             Ok(())
         })
         .await
@@ -406,6 +419,7 @@ impl AgentApplicationService {
 impl AgentProviderDraft {
     fn into_settings(self, id: String) -> AgentProviderSettings {
         AgentProviderSettings {
+            managed_by: None,
             id,
             display_name: self.display_name.trim().to_string(),
             enabled: self.enabled,
@@ -416,6 +430,15 @@ impl AgentProviderDraft {
             models: BTreeMap::new(),
         }
     }
+}
+
+fn public_registry(mut registry: AgentProviderRegistrySettings) -> AgentProviderRegistrySnapshot {
+    for provider in &mut registry.providers {
+        if provider.managed_by.is_some() {
+            provider.api_token = None;
+        }
+    }
+    registry
 }
 
 fn find_provider<'a>(
@@ -439,7 +462,7 @@ fn eligible_as_default(provider: &AgentProviderSettings) -> bool {
 /// validation. Resolving it here keeps that rule in one
 /// place instead of asking each caller — including the frontend — to compute a
 /// replacement and send it along with the mutation.
-fn reconcile_default_provider(registry: &mut AgentProviderRegistrySettings) {
+pub(super) fn reconcile_default_provider(registry: &mut AgentProviderRegistrySettings) {
     let retained = registry
         .default_provider_id
         .as_deref()
@@ -465,7 +488,7 @@ fn reconcile_default_provider(registry: &mut AgentProviderRegistrySettings) {
 /// Identifiers are referenced by persisted sessions, so a deleted Provider's
 /// name must not silently come back attached to a different endpoint until the
 /// slot is genuinely free.
-fn allocate_provider_id(registry: &AgentProviderRegistrySettings) -> String {
+pub(super) fn allocate_provider_id(registry: &AgentProviderRegistrySettings) -> String {
     let used = registry
         .providers
         .iter()

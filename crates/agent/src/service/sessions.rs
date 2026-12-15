@@ -187,7 +187,7 @@ impl AgentApplicationService {
             self.core.create_model_session(
                 config,
                 protocol,
-                &provider.base_url,
+                crate::service::model_address(&provider),
                 resolved.credential,
                 resolved.headers,
                 hanafubuki_agent_kernel::ModelRetryPolicy::default(),

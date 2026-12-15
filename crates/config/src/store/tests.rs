@@ -26,6 +26,7 @@ fn recovered(directory: &Path) -> Vec<String> {
 
 fn provider(id: &str) -> AgentProviderSettings {
     AgentProviderSettings {
+        managed_by: None,
         id: id.into(),
         display_name: "Example".into(),
         enabled: true,
@@ -35,6 +36,38 @@ fn provider(id: &str) -> AgentProviderSettings {
         request_headers: Vec::new(),
         models: Default::default(),
     }
+}
+
+#[test]
+fn provider_sources_are_independent_of_display_names_and_unique_within_an_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = AgentConfig::new(dir.path());
+    let managed = |id: &str, owner: &str| AgentProviderSettings {
+        managed_by: Some(crate::AgentProviderSource {
+            owner: owner.into(),
+            id: "gateway".into(),
+        }),
+        ..provider(id)
+    };
+    let saved = config
+        .mutate_providers(0, |registry| {
+            registry.providers = vec![
+                provider("user"),
+                managed("one", "org.example.a"),
+                managed("two", "org.example.b"),
+            ];
+            Ok(())
+        })
+        .unwrap();
+    assert!(config
+        .mutate_providers(saved.revision, |registry| {
+            registry
+                .providers
+                .push(managed("duplicate", "org.example.a"));
+            Ok(())
+        })
+        .is_err());
+    assert_eq!(AgentConfig::new(dir.path()).providers().unwrap(), saved);
 }
 
 fn stdio_server() -> McpServerConfig {

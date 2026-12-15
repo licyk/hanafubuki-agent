@@ -16,6 +16,6 @@ pub use model::{
     AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelImageInput,
     AgentModelOverrideSettings, AgentModelPolicySettings, AgentModelProtocol,
     AgentModelToolEncoding, AgentProviderHeaderSettings, AgentProviderRegistrySettings,
-    AgentProviderSettings, AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
-    DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
+    AgentProviderSettings, AgentProviderSource, AgentRemoteCompactionCapability,
+    AgentTurnBudgetSettings, DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
 };

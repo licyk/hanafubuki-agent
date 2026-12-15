@@ -74,7 +74,7 @@ mod review;
 pub use projections::AgentRunProjection;
 mod provider;
 pub(crate) use provider::{
-    configured_model_facts, resolve_provider_definition, resolve_session_provider,
+    configured_model_facts, model_address, resolve_provider_definition, resolve_session_provider,
     resolve_settings_provider, ResolvedAgentProvider, ResolvedModelPolicy,
 };
 pub use provider::{

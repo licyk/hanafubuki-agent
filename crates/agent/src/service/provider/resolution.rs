@@ -59,6 +59,15 @@ pub(crate) fn resolve_session_provider(
     Some((resolved, default))
 }
 
+pub(crate) fn model_address(
+    provider: &AgentProviderSettings,
+) -> hanafubuki_agent_kernel::ModelAddress<'_> {
+    hanafubuki_agent_kernel::ModelAddress {
+        base_url: &provider.base_url,
+        binding: provider.managed_by.as_ref().map(|_| provider.id.as_str()),
+    }
+}
+
 /// The enabled Provider `provider_id` of `registry`, with the global model
 /// policy applied.
 pub(crate) fn resolve_settings_provider(

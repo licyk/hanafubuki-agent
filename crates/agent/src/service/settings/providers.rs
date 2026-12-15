@@ -124,22 +124,15 @@ pub(super) async fn run(
 ) -> Result<SettingsActionOutcome, String> {
     match request.action.as_str() {
         "test" => {
-            let registry = service.provider_registry_snapshot().await?;
+            let registry = service.load_provider_settings().await?;
             let provider = registry
                 .providers
-                .iter()
+                .into_iter()
                 .find(|provider| Some(provider.id.as_str()) == request.record.as_deref())
                 .ok_or("Provider no longer exists")?;
-            let models = service
-                .test_provider_draft(AgentProviderDraft {
-                    display_name: provider.display_name.clone(),
-                    enabled: provider.enabled,
-                    protocol: provider.protocol,
-                    base_url: provider.base_url.clone(),
-                    api_token: provider.api_token.clone(),
-                    request_headers: provider.request_headers.clone(),
-                })
-                .await?;
+            let resolved =
+                crate::service::resolve_provider_definition(provider, &registry.model_policy)?;
+            let models = service.provider_models(&resolved).await?;
             Ok(SettingsActionOutcome {
                 record: None,
                 message: Some(format!("Connection succeeded: {} models", models.len())),
@@ -165,6 +158,9 @@ pub(super) async fn run(
                 .iter()
                 .find(|provider| provider.id == id)
                 .ok_or_else(|| format!("there is no Provider `{id}`"))?;
+            if current.managed_by.is_some() {
+                return Err("use the host to edit a managed Provider".into());
+            }
             let provider = written(current, &request)?;
             write(service, &request, Some(id.to_string()), provider).await?;
             Ok(SettingsActionOutcome::default())
@@ -217,6 +213,7 @@ async fn add(
 /// The Provider an `add` writes its values over: enabled, empty.
 fn template() -> AgentProviderSettings {
     AgentProviderSettings {
+        managed_by: None,
         id: String::new(),
         display_name: String::new(),
         enabled: true,

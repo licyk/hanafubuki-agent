@@ -210,6 +210,7 @@ pub fn configure_test_provider(
             registry.model_policy.model = "fixture-model".into();
             registry.model_policy.reasoning_effort = reasoning_effort;
             registry.providers.push(AgentProviderSettings {
+                managed_by: None,
                 id: "provider-1".into(),
                 display_name: "Fixture Provider".into(),
                 enabled: true,

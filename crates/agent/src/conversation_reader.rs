@@ -254,7 +254,7 @@ impl AgentSessionModel {
         self.core
             .create_private_model_session(
                 self.protocol,
-                &self.provider.definition.base_url,
+                crate::service::model_address(&self.provider.definition),
                 self.provider.credential.clone(),
                 self.provider.headers.clone(),
                 hanafubuki_agent_kernel::ModelRetryPolicy::default(),

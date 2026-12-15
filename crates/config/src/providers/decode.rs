@@ -61,6 +61,7 @@ fn decode_providers(fields: &mut Fields<'_>) -> Vec<AgentProviderSettings> {
     };
     let mut providers = Vec::new();
     let mut ids = BTreeSet::new();
+    let mut sources = BTreeSet::new();
     for (index, item) in items.iter().enumerate() {
         // The overrides are read on their own, so one that cannot be used
         // never drops its Provider.
@@ -77,10 +78,19 @@ fn decode_providers(fields: &mut Fields<'_>) -> Vec<AgentProviderSettings> {
                 ..provider
             });
         let message = match provider {
-            Some(provider) if !ids.insert(provider.id.clone()) => {
+            Some(provider) if ids.contains(&provider.id) => {
                 "a second Provider with the same id was dropped"
             }
+            Some(provider)
+                if provider
+                    .managed_by
+                    .as_ref()
+                    .is_some_and(|s| !sources.insert(s.clone())) =>
+            {
+                "a second Provider with the same source was dropped"
+            }
             Some(provider) => {
+                ids.insert(provider.id.clone());
                 providers.push(provider);
                 continue;
             }

@@ -259,7 +259,7 @@ impl Worker {
             .core
             .list_provider_models(
                 key.0,
-                &definition.base_url,
+                crate::service::model_address(&definition),
                 provider.credential,
                 provider.headers,
                 cancellation.clone(),

@@ -125,6 +125,17 @@ impl Default for AgentModelPolicySettings {
     }
 }
 
+/// A host-owned provider is identified independently of its editable label,
+/// endpoint, and the identifiers allocated to user-created providers.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProviderSource {
+    pub owner: String,
+    pub id: String,
+}
+
 /// Where a model comes from: one endpoint and its credentials. Which model runs
 /// there, and how, belongs to `AgentModelPolicySettings`.
 ///
@@ -132,11 +143,14 @@ impl Default for AgentModelPolicySettings {
 /// application deliberately keeps the original string the user typed, so the
 /// value can be read back, displayed, and edited in place. There is no
 /// platform keyring indirection, no generation counter, and no presence-only
-/// projection — the settings file is the single authority for the value.
+/// projection for a manually created Provider. Managed credentials stay in
+/// the settings file and are omitted from public registry snapshots.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentProviderSettings {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed_by: Option<AgentProviderSource>,
     pub display_name: String,
     pub enabled: bool,
     pub protocol: AgentModelProtocol,

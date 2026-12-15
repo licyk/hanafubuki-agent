@@ -16,8 +16,8 @@ pub const MAX_AGENT_PROVIDER_CREDENTIAL_BYTES: usize = 64 * 1024;
 pub use hanafubuki_agent_settings_types::{
     AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelPolicySettings,
     AgentModelProtocol, AgentProviderHeaderSettings, AgentProviderRegistrySettings,
-    AgentProviderSettings, AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
-    DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
+    AgentProviderSettings, AgentProviderSource, AgentRemoteCompactionCapability,
+    AgentTurnBudgetSettings, DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
 };
 
 pub const MAX_AGENT_PENDING_INPUT_ITEMS: usize = 1_024;
@@ -29,8 +29,14 @@ pub fn validate_agent_provider_registry(
 ) -> Result<(), String> {
     validate_agent_model_policy(&registry.model_policy)?;
     let mut provider_ids = std::collections::BTreeSet::new();
+    let mut sources = std::collections::BTreeSet::new();
     for provider in &registry.providers {
         validate_agent_provider(provider)?;
+        if let Some(source) = &provider.managed_by {
+            if !sources.insert(source) {
+                return Err("agentProviders contains a duplicate Provider source".into());
+            }
+        }
         if !provider_ids.insert(provider.id.as_str()) {
             return Err("agentProviders contains a duplicate Provider id".to_string());
         }
@@ -54,6 +60,11 @@ pub fn validate_agent_provider_registry(
 
 pub fn validate_agent_provider(provider: &AgentProviderSettings) -> Result<(), String> {
     validate_stable_id("agentProviders.providers[].id", &provider.id)?;
+    if let Some(source) = &provider.managed_by {
+        if source.owner.trim().is_empty() || source.id.trim().is_empty() {
+            return Err("a managed Provider needs its owner and source id".into());
+        }
+    }
     let display_name = provider.display_name.trim();
     if display_name.is_empty() || display_name.len() > 128 {
         return Err(
