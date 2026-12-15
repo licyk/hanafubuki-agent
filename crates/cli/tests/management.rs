@@ -106,22 +106,18 @@ fn config_get_and_set_check_a_plugin_option_against_its_plugin() {
     let get = |arguments: &[&str]| home.run(arguments).expect(0).stdout().trim().to_string();
     let key = "pluginOptions.subagents.maximumRunningAgents";
     assert_eq!(get(&["config", "get", key]), "8", "its default");
-    home.run(&["config", "set", key, "6"]).expect(0);
-    assert_eq!(get(&["config", "get", key]), "6");
-    assert!(home
-        .file("config.toml")
-        .contains("maximumRunningAgents = 6"));
+    for value in ["1", "16", "17", "128"] {
+        home.run(&["config", "set", key, value]).expect(0);
+        assert_eq!(get(&["config", "get", key]), value);
+    }
     assert_eq!(
         get(&["-c", &format!("{key}=40"), "config", "get", key]),
-        "16"
+        "40"
     );
-
-    let run = home.run(&["config", "set", key, "40"]).expect(1);
-    assert!(
-        run.stderr().contains("between 1 and 16"),
-        "{}",
-        run.stderr()
-    );
+    for value in ["0", "-1"] {
+        let run = home.run(&["config", "set", key, "--", value]).expect(1);
+        assert!(run.stderr().contains("at least 1"), "{}", run.stderr());
+    }
     let run = home
         .run(&["config", "set", "pluginOptions.subagents.speed", "1"])
         .expect(1);
@@ -140,16 +136,16 @@ fn config_get_and_set_check_a_plugin_option_against_its_plugin() {
     );
     assert!(home
         .file("config.toml")
-        .contains("maximumRunningAgents = 6"));
+        .contains("maximumRunningAgents = 128"));
     // The table, a plugin's and a profile's read as the file sets them.
     assert_eq!(
         get(&["config", "get", "pluginOptions.subagents"]),
-        "maximumRunningAgents = 6"
+        "maximumRunningAgents = 128"
     );
-    assert!(get(&["config", "get", "pluginOptions"]).contains("maximumRunningAgents = 6"));
+    assert!(get(&["config", "get", "pluginOptions"]).contains("maximumRunningAgents = 128"));
     std::fs::write(
         home.home.join("config.toml"),
-        "[profiles.ci.pluginOptions.subagents]\nmaximumRunningAgents = 2\n",
+        "[profiles.ci.pluginOptions.subagents]\nmaximumRunningAgents = 32\n",
     )
     .unwrap();
     assert_eq!(
@@ -158,9 +154,9 @@ fn config_get_and_set_check_a_plugin_option_against_its_plugin() {
             "get",
             "profiles.ci.pluginOptions.subagents.maximumRunningAgents"
         ]),
-        "2"
+        "32"
     );
-    assert_eq!(get(&["-p", "ci", "config", "get", key]), "2");
+    assert_eq!(get(&["-p", "ci", "config", "get", key]), "32");
 }
 
 #[test]

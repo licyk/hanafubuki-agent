@@ -451,9 +451,16 @@ fn every_option_of_every_descriptor_has_the_generic_editor() {
         )]))
     );
     form.handle_key(key(KeyCode::Char('0')));
+    assert_eq!(
+        options::changed_options(&mut form, &schema, &values).unwrap()["maximumRunningAgents"],
+        serde_json::json!(50)
+    );
+    for code in [KeyCode::Backspace, KeyCode::Backspace, KeyCode::Char('0')] {
+        form.handle_key(key(code));
+    }
     assert_eq!(options::changed_options(&mut form, &schema, &values), None);
     assert_eq!(
         form.error(&options::option_field(0)),
-        Some("`maximumRunningAgents` is between 1 and 16")
+        Some("`maximumRunningAgents` is at least 1")
     );
 }

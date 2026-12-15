@@ -74,6 +74,13 @@ async fn the_local_catalog_reads_every_owner_and_includes_editable_secrets() {
         .iter()
         .find(|spec| spec.key == "pluginOptions.subagents.maximumRunningAgents")
         .unwrap();
+    assert!(matches!(
+        limit.kind,
+        hanafubuki_agent_config::SettingKind::Integer {
+            minimum: Some(1),
+            maximum: None
+        }
+    ));
     assert_eq!(
         limit.default,
         Some(hanafubuki_agent_config::SettingValue::Integer(8))

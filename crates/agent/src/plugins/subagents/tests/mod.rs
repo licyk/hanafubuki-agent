@@ -481,6 +481,68 @@ async fn the_depth_and_running_limits_refuse_a_spawn_with_a_tool_error() {
     finish(service, paths);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_configured_seventeenth_slot_is_reusable_and_scoped_to_one_main_session() {
+    let server = FakeServer::start(vec![
+        (assistant_events("Later."), Duration::from_secs(60));
+        19
+    ])
+    .await;
+    let (service, paths) = started("subagents-large-limit", &server).await;
+    let agents = subagents(&service).await;
+    service
+        .set_plugin_options(
+            SUBAGENTS_PLUGIN.into(),
+            serde_json::Map::from_iter([("maximumRunningAgents".into(), json!(17))]),
+        )
+        .await
+        .unwrap();
+    wait_until("the user limit is live", || {
+        agents.limits().maximum_running_agents == 17
+    })
+    .await;
+    let first = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let second = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let spawn = |parent, n| {
+        call(
+            &agents,
+            SubagentToolKind::SpawnAgent,
+            parent,
+            json!({"task_name":format!("job_{n}"),"message":"Wait."}),
+        )
+    };
+    for n in 1..=17 {
+        spawn(first, n).await.unwrap();
+    }
+    assert!(
+        matches!(spawn(first,18).await,Err(AgentToolError::Failed(reason)) if reason.contains("at most 17"))
+    );
+    spawn(second, 1).await.unwrap();
+    let interrupt = |parent, n| {
+        call(
+            &agents,
+            SubagentToolKind::InterruptAgent,
+            parent,
+            json!({"target":format!("job_{n}")}),
+        )
+    };
+    interrupt(first, 1).await.unwrap();
+    spawn(first, 18).await.unwrap();
+    for n in 2..=18 {
+        interrupt(first, n).await.unwrap();
+    }
+    interrupt(second, 1).await.unwrap();
+    finish(service, paths);
+}
+
 /// With the plugin off its tools and guidance are gone from the requests
 /// and its calls are unavailable; the rest of the Agent works on.
 #[tokio::test(flavor = "multi_thread")]
@@ -531,14 +593,16 @@ async fn an_option_write_is_taken_in_place_or_restarts_the_plugin() {
     let options = |value: Value| value.as_object().unwrap().clone();
     let before = subagents(&service).await;
     assert_eq!(before.limits().maximum_running_agents, 8);
-    let refused = service
-        .set_plugin_options(
-            SUBAGENTS_PLUGIN.into(),
-            options(json!({ "maximumRunningAgents": 17 })),
-        )
-        .await
-        .unwrap_err();
-    assert!(refused.contains("between 1 and 16"), "{refused}");
+    for value in [0, -1] {
+        let refused = service
+            .set_plugin_options(
+                SUBAGENTS_PLUGIN.into(),
+                options(json!({ "maximumRunningAgents": value })),
+            )
+            .await
+            .unwrap_err();
+        assert!(refused.contains("at least 1"), "{refused}");
+    }
 
     service
         .set_plugin_options(
