@@ -16,9 +16,14 @@ fn buttons_and_cancel_stay_visible_and_still_across_selection_changes() {
                     selected,
                 )
             };
-            let buttons = draw(&mut buf, false);
-            assert_eq!(draw(&mut buf, true), buttons);
-            if buttons[1].is_empty() {
+            let controls = draw(&mut buf, false);
+            assert_eq!(draw(&mut buf, true), controls);
+            let buttons = controls
+                .iter()
+                .filter_map(|(r, a)| matches!(a, Target::Choice(_)).then_some(*r))
+                .collect::<Vec<_>>();
+            assert!(controls.iter().all(|(r, _)| area.intersection(*r) == *r));
+            if buttons.is_empty() {
                 continue;
             }
             assert!(!buttons[0].intersects(buttons[1]));

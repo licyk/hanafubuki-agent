@@ -24,8 +24,8 @@ pub(crate) enum CwdChoice {
 pub(crate) struct CwdPrompt {
     /// `false` while the session's directory is highlighted.
     current_highlighted: bool,
-    hits: std::cell::Cell<[(Rect, CwdChoice); 2]>,
-    press: crate::interaction::Press<CwdChoice>,
+    hits: std::cell::RefCell<crate::confirmation::Controls>,
+    press: crate::interaction::Press<crate::confirmation::Target>,
     current_cwd: String,
     session_cwd: String,
 }
@@ -34,10 +34,7 @@ impl CwdPrompt {
     pub(crate) fn new(current_cwd: String, session_cwd: String) -> Self {
         Self {
             current_highlighted: false,
-            hits: std::cell::Cell::new([
-                (Rect::default(), CwdChoice::Current),
-                (Rect::default(), CwdChoice::Session),
-            ]),
+            hits: Default::default(),
             press: Default::default(),
             current_cwd,
             session_cwd,
@@ -70,17 +67,14 @@ impl CwdPrompt {
     }
 
     pub(crate) fn mouse_key(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
-        let hits = self.hits.get();
+        let hits = self.hits.borrow();
         let choice = self.press.click(mouse, &hits);
         let code = match mouse.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 crate::interaction::target_at(&hits, (mouse.column, mouse.row).into())?;
                 KeyCode::Tab
             }
-            _ => match choice? {
-                CwdChoice::Current => KeyCode::Char('1'),
-                CwdChoice::Session => KeyCode::Char('2'),
-            },
+            _ => choice?.key('1', '2'),
         };
         Some(KeyEvent::from(code))
     }
@@ -99,11 +93,8 @@ impl CwdPrompt {
             !self.current_highlighted,
             "keep launch directory",
         );
-        self.hits.set([
-            (choices[0], CwdChoice::Current),
-            (choices[1], CwdChoice::Session),
-        ]);
-        hover.extend(choices.into_iter().filter(|rect| !rect.is_empty()));
+        hover.extend(choices.iter().map(|(r, _)| *r));
+        self.hits.replace(choices);
     }
 }
 

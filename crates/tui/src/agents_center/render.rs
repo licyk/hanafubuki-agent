@@ -128,15 +128,13 @@ impl AgentsCenter {
             let buttons = render_confirm(confirm, area, buf);
             self.layout.controls = buttons
                 .into_iter()
-                .enumerate()
-                .filter(|(_, rect)| !rect.is_empty())
-                .map(|(i, rect)| {
+                .map(|(rect, choice)| {
                     (
                         rect,
                         Target::Confirm {
                             session: confirm.session_id,
                             delete: confirm.delete,
-                            accept: i == 1,
+                            choice,
                         },
                     )
                 })
@@ -526,7 +524,11 @@ pub(super) fn status_look(status: Status) -> (&'static str, Span<'static>, Style
     (status.label(), Span::styled(dot, style), style)
 }
 
-fn render_confirm(confirm: &Confirm, area: Rect, buf: &mut Buffer) -> [Rect; 2] {
+fn render_confirm(
+    confirm: &Confirm,
+    area: Rect,
+    buf: &mut Buffer,
+) -> crate::confirmation::Controls {
     let (question, about, label) = if confirm.delete {
         (
             format!("Permanently delete “{}”?", confirm.title),

@@ -121,7 +121,7 @@ struct ConfirmClose {
     archive: bool,
     message: String,
     confirm: bool,
-    buttons: [Rect; 2],
+    buttons: crate::confirmation::Controls,
 }
 
 impl Workspace {
@@ -263,7 +263,7 @@ impl Sidebar {
             Clear.render(pane, buf);
             close.buttons = close.paint(pane, buf);
             hover_targets.clear();
-            hover_targets.extend(close.buttons);
+            hover_targets.extend(close.buttons.iter().map(|(rect, _)| *rect));
             return None;
         }
         hover_targets.extend(self.reader_controls.iter().map(|(r, _)| *r));
@@ -358,7 +358,7 @@ impl Sidebar {
 }
 
 impl ConfirmClose {
-    fn paint(&self, area: Rect, buf: &mut Buffer) -> [Rect; 2] {
+    fn paint(&self, area: Rect, buf: &mut Buffer) -> crate::confirmation::Controls {
         crate::confirmation::paint(
             area,
             buf,

@@ -280,9 +280,7 @@ impl Tasks {
             self.screen.hits.extend(
                 buttons
                     .into_iter()
-                    .zip(['n', 'y'])
-                    .filter(|(area, _)| !area.is_empty())
-                    .map(|(rect, key)| (rect, Target::Key(KeyCode::Char(key)))),
+                    .map(|(rect, target)| (rect, Target::Key(target.key('n', 'y')))),
             );
         }
     }

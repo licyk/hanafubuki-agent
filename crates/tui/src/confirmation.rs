@@ -11,6 +11,25 @@ use ratatui::{
     widgets::{Clear, Widget},
 };
 
+use ratatui::crossterm::event::KeyCode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Choice(bool),
+    Key(KeyCode),
+}
+
+impl Target {
+    pub(crate) fn key(self, first: char, second: char) -> KeyCode {
+        match self {
+            Self::Choice(choice) => KeyCode::Char(if choice { second } else { first }),
+            Self::Key(code) => code,
+        }
+    }
+}
+
+pub(crate) type Controls = Vec<(Rect, Target)>;
+
 pub(crate) fn paint(
     area: Rect,
     buf: &mut Buffer,
@@ -18,7 +37,7 @@ pub(crate) fn paint(
     about: &str,
     labels: [&str; 2],
     accepted: bool,
-) -> [Rect; 2] {
+) -> Controls {
     paint_choice(area, buf, question, about, labels, accepted, "cancel")
 }
 
@@ -30,7 +49,7 @@ pub(crate) fn paint_choice(
     labels: [&str; 2],
     second: bool,
     escape: &str,
-) -> [Rect; 2] {
+) -> Controls {
     if area.is_empty() {
         return Default::default();
     }
@@ -59,11 +78,18 @@ pub(crate) fn paint_choice(
         .saturating_sub(text_rows + button_rows)
         .max(1)
         .min(max_hints);
-    let footer = Footer::fit(
+    let footer = Footer::fit_keys(
         vec![
-            Hint::<()>::key("↑/↓", "choose", None, 1),
-            Hint::key("enter", "confirm", None, 7),
-            Hint::key("esc", escape, None, 9),
+            Hint::keys(
+                [
+                    ("↑", Target::Key(KeyCode::Up)),
+                    ("↓", Target::Key(KeyCode::Down)),
+                ],
+                "choose",
+                1,
+            ),
+            Hint::keys([("enter", Target::Key(KeyCode::Enter))], "confirm", 7),
+            Hint::keys([("esc", Target::Key(KeyCode::Esc))], escape, 9),
         ],
         space.width,
         budget as u16,
@@ -84,20 +110,19 @@ pub(crate) fn paint_choice(
     let inset = crate::bottom_pane::render_menu_surface(modal, buf);
     let body = if padding { inset } else { modal };
     if body.height < 4 || body.width < 3 {
-        Footer::fit(
-            vec![Hint::<()>::key("esc", escape, None, 9)],
+        return Footer::fit(
+            vec![Hint::key("esc", escape, Some(Target::Key(KeyCode::Esc)), 9)],
             body.width,
             body.height,
         )
         .paint(body, buf);
-        return Default::default();
     }
     let foot = Rect {
         y: body.bottom() - footer.height(),
         height: footer.height(),
         ..body
     };
-    footer.paint(foot, buf);
+    let keys = footer.paint(foot, buf);
     let mut button = Rect {
         y: foot.y - button_rows as u16,
         ..body
@@ -109,7 +134,7 @@ pub(crate) fn paint_choice(
     for (row, line) in body.rows().take(usize::from(button.y - body.y)).zip(lines) {
         line.render(row, buf);
     }
-    let mut buttons = [Rect::default(); 2];
+    let mut buttons = Vec::new();
     for (i, parts) in options.into_iter().enumerate() {
         let selected = i == usize::from(second);
         let style = if selected {
@@ -118,7 +143,7 @@ pub(crate) fn paint_choice(
             Default::default()
         };
         button.height = if wrap { parts.len() as u16 } else { 1 };
-        buttons[i] = button;
+        buttons.push((button, Target::Choice(i == 1)));
         buf.set_style(button, style);
         for (index, row) in button.rows().enumerate() {
             let marker = if index == 0 && selected { "› " } else { "  " };
@@ -136,6 +161,7 @@ pub(crate) fn paint_choice(
         }
         button.y = button.bottom();
     }
+    buttons.extend(keys);
     buttons
 }
 

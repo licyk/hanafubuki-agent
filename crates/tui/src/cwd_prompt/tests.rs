@@ -59,7 +59,7 @@ fn wrapped_paths_are_selectable_and_a_press_cannot_cross_directories() {
     let mut hover = Vec::new();
     let mut buf = Buffer::empty(area);
     prompt.render(area, &mut buf, &mut hover);
-    let [first, second] = hover.as_slice() else {
+    let [first, second, ..] = hover.as_slice() else {
         panic!("both choices should be visible");
     };
     assert!(first.height > 1 && second.height > 1);
@@ -74,4 +74,44 @@ fn wrapped_paths_are_selectable_and_a_press_cannot_cross_directories() {
     assert_eq!(prompt.mouse_key(click(Down(Left), *first)), None);
     let key = prompt.mouse_key(click(Up(Left), *first)).unwrap();
     assert_eq!(prompt.handle_key(key), Some(Some(CwdChoice::Current)));
+}
+
+#[test]
+fn footer_changes_the_choice_then_confirms_or_cancels_only_on_release() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+    let mut prompt = CwdPrompt::new("here".into(), "there".into());
+    let area = Rect::new(0, 0, 72, 12);
+    let event = |kind, rect: Rect| MouseEvent {
+        kind,
+        column: rect.right() - 1,
+        row: rect.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    let draw = |prompt: &CwdPrompt, area| {
+        let mut hover = Vec::new();
+        prompt.render(area, &mut Buffer::empty(area), &mut hover);
+        hover
+    };
+    let controls = draw(&prompt, area);
+    let [_, _, _, choose, confirm, cancel] = controls.as_slice() else {
+        panic!("missing controls")
+    };
+    assert_eq!(prompt.mouse_key(event(Down(Left), *confirm)), None);
+    draw(&prompt, Rect::new(0, 0, 1, 1));
+    assert_eq!(prompt.mouse_key(event(Up(Left), *confirm)), None);
+    draw(&prompt, area);
+    assert_eq!(prompt.mouse_key(event(Down(Left), *cancel)), None);
+    assert_eq!(prompt.mouse_key(event(Drag(Left), *confirm)), None);
+    assert_eq!(prompt.mouse_key(event(Up(Left), *cancel)), None);
+    for (rect, expected) in [
+        (*choose, None),
+        (*confirm, Some(Some(CwdChoice::Current))),
+        (*cancel, Some(None)),
+    ] {
+        assert_eq!(prompt.mouse_key(event(Down(Left), rect)), None);
+        draw(&prompt, area);
+        let key = prompt.mouse_key(event(Up(Left), rect)).unwrap();
+        assert_eq!(prompt.handle_key(key), expected);
+        assert_eq!(prompt.mouse_key(event(Up(Left), rect)), None);
+    }
 }

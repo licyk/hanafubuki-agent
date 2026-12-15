@@ -17,7 +17,7 @@ pub(super) enum PointerTarget {
     Close(Tab),
     Row(Choice),
     Footer(FooterAction, Option<Choice>),
-    Confirm(AgentSessionId, bool, bool),
+    Confirm(AgentSessionId, bool, crate::confirmation::Target),
     Read(ReaderAction),
 }
 
@@ -68,12 +68,9 @@ impl Sidebar {
     fn target_at(&self, pos: Position, button: MouseButton) -> Option<PointerTarget> {
         use PointerTarget as T;
         if let Some(close) = &self.close {
-            return close
-                .buttons
-                .iter()
-                .position(|r| r.contains(pos))
+            return crate::interaction::target_at(&close.buttons, pos)
                 .filter(|_| button == MouseButton::Left)
-                .map(|i| T::Confirm(close.id, close.archive, i == 1));
+                .map(|&target| T::Confirm(close.id, close.archive, target));
         }
         if let Some((target, _)) = self.strip.iter().find(|(_, r)| r.contains(pos)) {
             return match (button, target) {
@@ -178,7 +175,10 @@ impl App {
                 self.workspace.sidebar.focused = true;
                 self.panel_content_key(tui, KeyEvent::new(key, KeyModifiers::NONE));
             }
-            T::Confirm(_, _, confirm) => {
+            T::Confirm(_, _, crate::confirmation::Target::Key(key)) => {
+                self.sidebar_key(tui, key.into());
+            }
+            T::Confirm(_, _, crate::confirmation::Target::Choice(confirm)) => {
                 if let Some(close) = self.workspace.sidebar.close.as_mut() {
                     close.confirm = confirm;
                 }

@@ -16,7 +16,7 @@ pub(super) enum Target {
     Confirm {
         session: AgentSessionId,
         delete: bool,
-        accept: bool,
+        choice: crate::confirmation::Target,
     },
     Submit(AgentSessionId),
     New,
@@ -93,12 +93,18 @@ impl AgentsCenter {
             Target::Confirm {
                 session,
                 delete,
-                accept,
+                choice,
             } => {
                 if let Mode::Confirm(confirm) = &mut self.mode {
                     if (confirm.session_id, confirm.delete) == (session, delete) {
-                        confirm.accept = accept;
-                        return self.confirm_key(KeyEvent::from(KeyCode::Enter));
+                        let code = match choice {
+                            crate::confirmation::Target::Choice(accept) => {
+                                confirm.accept = accept;
+                                KeyCode::Enter
+                            }
+                            crate::confirmation::Target::Key(key) => key,
+                        };
+                        return self.confirm_key(KeyEvent::from(code));
                     }
                 }
             }
