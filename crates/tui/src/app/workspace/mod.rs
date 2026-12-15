@@ -198,6 +198,7 @@ pub(super) struct Workspace {
     zoomed: bool,
     /// The panes as last drawn, for the pointer.
     pub(super) layout: Option<PaneLayout>,
+    pub(super) hud_press: crate::interaction::Press<crate::key_hint::KeyBinding>,
     /// The parked conversation whose event is being handled.
     handling: Option<Focus>,
     agents: Option<AgentsCenter>,

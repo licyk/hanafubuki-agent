@@ -242,8 +242,11 @@ impl App {
             let sidebar_image = sidebar.paint(&layout, side_width, buf, &mut frame.hover_targets);
             frame.suppress_link_hover = sidebar.confirming() || layout.hud.is_some();
             center.paint(frame, painted.center_toggle, center_sliding, can_resize);
-            if layout.hud.is_some() {
+            if let Some(hud) = &layout.hud {
                 frame.hover_targets.clear();
+                frame
+                    .hover_targets
+                    .extend(hud.hits.iter().map(|(rect, _)| *rect));
             } else if chat_widget.modal_open() {
                 frame.suppress_link_hover = true;
                 frame.hover_targets.clear();

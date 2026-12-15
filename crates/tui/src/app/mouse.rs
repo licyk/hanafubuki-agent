@@ -74,6 +74,7 @@ impl App {
 
     pub(super) fn cancel_workspace_gesture(&mut self) {
         self.chat_widget.cancel_footer_press();
+        self.workspace.hud_press.cancel();
         match self.overlay.as_mut() {
             Some(Overlay::Transcript(view)) => view.press.cancel(),
             Some(Overlay::Static(view)) => view.press.cancel(),
@@ -133,7 +134,7 @@ impl App {
         tui: &mut Tui<B>,
         mouse: MouseEvent,
     ) {
-        use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
         if tui.observe_hover(mouse) {
             self.schedule_frame(std::time::Instant::now());
         }
@@ -144,12 +145,8 @@ impl App {
             return;
         }
         if let Some(picker) = self.resume_picker.as_mut() {
-            if let Some(code) = picker.pointer_key(mouse) {
-                self.handle_key_event(
-                    tui,
-                    KeyEvent::new(code, KeyModifiers::NONE),
-                    std::time::Instant::now(),
-                );
+            if let Some(key) = picker.pointer_event(mouse) {
+                self.handle_key_event(tui, key, std::time::Instant::now());
             }
             return;
         }
@@ -163,19 +160,24 @@ impl App {
             return;
         }
         if self.overlay.is_none() {
-            if self.chords.leader_pending().is_some()
-                && self
+            if self.chords.leader_pending().is_some() {
+                if let Some(hud) = self
                     .workspace
                     .layout
                     .as_ref()
-                    .is_some_and(|layout| layout.hud.is_some())
-            {
-                if matches!(mouse.kind, MouseEventKind::Down(_)) {
-                    self.chords.clear();
-                    self.cancel_workspace_gesture();
-                    self.schedule_frame(std::time::Instant::now());
+                    .and_then(|layout| layout.hud.as_ref())
+                {
+                    if let Some(stroke) = self.workspace.hud_press.click(mouse, &hud.hits) {
+                        self.handle_key_event(tui, stroke.event(), std::time::Instant::now());
+                    } else if matches!(mouse.kind, MouseEventKind::Down(_))
+                        && self.workspace.hud_press.origin().is_none()
+                    {
+                        self.chords.clear();
+                        self.cancel_workspace_gesture();
+                        self.schedule_frame(std::time::Instant::now());
+                    }
+                    return;
                 }
-                return;
             }
             if self.chat_widget.modal_open() {
                 self.cancel_behind_modal();

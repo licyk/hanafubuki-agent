@@ -152,7 +152,11 @@ pub(super) fn hint(action: Action) -> String {
 
 /// Only advertise continuations of the actual pending prefix. A standalone
 /// binding for the same action cannot complete this chord.
-pub(super) fn hud_entries(leader: KeyStroke, split: bool, sidebar: bool) -> Vec<Hint<()>> {
+pub(super) fn hud_entries(
+    leader: KeyStroke,
+    split: bool,
+    sidebar: bool,
+) -> Vec<Hint<crate::key_hint::KeyBinding>> {
     let keymap = keymap::current();
     let mut hints = vec![Hint::key(&leader.spec(), "pane keys", None, 6)];
     for (pane, action, mut label) in PaneAction::ALL {
@@ -169,9 +173,21 @@ pub(super) fn hud_entries(leader: KeyStroke, split: bool, sidebar: bool) -> Vec<
             .chords_in(&[Context::Global])
             .find(|chord| chord.first == leader && chord.action == action)
         {
-            hints.push(Hint::key(&chord.second.spec(), label, None, 2));
+            hints.push(Hint::key(
+                &chord.second.spec(),
+                label,
+                Some(chord.second.hint()),
+                2,
+            ));
         }
     }
-    hints.push(Hint::key("esc", "cancel", None, 9));
+    hints.push(Hint::key(
+        "esc",
+        "cancel",
+        Some(crate::key_hint::plain(
+            ratatui::crossterm::event::KeyCode::Esc,
+        )),
+        9,
+    ));
     hints
 }

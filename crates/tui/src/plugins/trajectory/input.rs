@@ -211,9 +211,11 @@ impl View {
         let action = self.press.click(mouse, &self.layout.targets);
         if let Some(top) = self.help.as_mut() {
             *top = top.saturating_add_signed(scroll);
-            if action == Some(Action::Key(KeyCode::Esc)) {
-                self.help = None;
-                self.layout.targets.clear();
+            if let Some(Action::Key(code)) = action {
+                self.dispatch(code, clipboard);
+                if self.help.is_none() {
+                    self.layout.targets.clear();
+                }
             }
             return;
         }

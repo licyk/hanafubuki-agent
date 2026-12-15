@@ -72,20 +72,24 @@ fn the_leader_only_names_available_continuations_and_leaves_room_to_cancel() {
     let small = entry(false);
     let short = entry(false);
     keymap::install(Keymap::default());
-    let (area, lines) = pane_keys(Rect::new(17, 4, 24, 32), hints);
+    let PaneKeys { area, lines, hits } = pane_keys(Rect::new(17, 4, 24, 32), hints);
     let text = lines
         .iter()
         .map(Line::to_string)
         .collect::<Vec<_>>()
         .join(" ");
     assert_eq!(area.right(), 41);
+    let binding = KeyStroke::parse("ctrl-shift-right").unwrap().hint();
+    assert!(hits.iter().any(|(_, key)| *key == binding));
+    assert!(hits.iter().all(|(r, _)| area.intersection(*r) == *r));
+
     assert!(text.contains("ctrl-shift-right"), "{text}");
     assert!(!text.contains("f9") && !text.contains("divider left"));
     assert!(text.contains("hide pane") && text.contains("esc cancel"));
     assert!(small
         .iter()
         .all(|hint| !hint.line.to_string().contains("divider")));
-    let (_, lines) = pane_keys(Rect::new(4, 3, 15, 3), short);
+    let PaneKeys { lines, .. } = pane_keys(Rect::new(4, 3, 15, 3), short);
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].to_string(), "esc cancel");
 }

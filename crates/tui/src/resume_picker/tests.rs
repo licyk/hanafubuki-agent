@@ -46,9 +46,9 @@ fn down(column: u16, row: u16) -> ratatui::crossterm::event::MouseEvent {
 fn click(picker: &mut ResumePicker, column: u16, row: u16) -> Option<KeyCode> {
     use ratatui::crossterm::event::{MouseButton, MouseEventKind};
     let mut event = down(column, row);
-    assert_eq!(picker.pointer_key(event), None);
+    assert_eq!(picker.pointer_event(event), None);
     event.kind = MouseEventKind::Up(MouseButton::Left);
-    picker.pointer_key(event)
+    picker.pointer_event(event).map(|k| k.code)
 }
 
 /// The picker narrows to the working directory until the arrows widen it,
@@ -502,11 +502,11 @@ fn row_release_requires_the_same_visible_session_and_a_click() {
     let mut buf = Buffer::empty(area);
     picker.render(area, &mut buf);
     let mut event = down(picker.list_area.x + 1, picker.list_area.y + 1);
-    assert_eq!(picker.pointer_key(event), None);
+    assert_eq!(picker.pointer_event(event), None);
     picker.rows.swap(1, 2);
     picker.render(area, &mut buf);
     event.kind = MouseEventKind::Up(Left);
-    assert_eq!(picker.pointer_key(event), None);
+    assert_eq!(picker.pointer_event(event), None);
     assert_eq!(picker.selected, 0);
     for kind in [
         MouseEventKind::Down(Left),
@@ -514,7 +514,7 @@ fn row_release_requires_the_same_visible_session_and_a_click() {
         MouseEventKind::Up(Left),
     ] {
         event.kind = kind;
-        assert_eq!(picker.pointer_key(event), None);
+        assert_eq!(picker.pointer_event(event), None);
     }
     let code = click(&mut picker, event.column, event.row).unwrap();
     assert_eq!(
@@ -560,5 +560,38 @@ fn adaptive_columns_keep_the_session_and_the_back_action_in_a_short_view() {
         let cell = text[..at].chars().count() as u16;
         let key = click(&mut picker, cell % width, cell / width);
         assert_eq!(key, Some(KeyCode::Esc));
+    }
+}
+
+#[test]
+fn archive_and_quit_footer_keep_modifiers_and_archive_tracks_the_selected_session() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind};
+    let mut picker = picker_with(rows(8), 4);
+    let area = Rect::new(4, 3, 100, 15);
+    let mut buf = Buffer::empty(area);
+    picker.render(area, &mut buf);
+    let point = |buf: &Buffer, word: &str| {
+        area.rows()
+            .find_map(|r| {
+                let text = r.positions().map(|p| buf[p].symbol()).collect::<String>();
+                text.find(word)
+                    .map(|x| down(r.x + text[..x].chars().count() as u16, r.y))
+            })
+            .unwrap()
+    };
+    let mut event = point(&buf, "ctrl + a");
+    assert_eq!(picker.pointer_event(event), None);
+    picker.rows.swap(0, 1);
+    picker.render(area, &mut buf);
+    event.kind = MouseEventKind::Up(Left);
+    assert_eq!(picker.pointer_event(event), None);
+    for (word, ch) in [("ctrl + a", 'a'), ("quit", 'c')] {
+        let mut event = point(&buf, word);
+        assert_eq!(picker.pointer_event(event), None);
+        event.kind = MouseEventKind::Up(Left);
+        assert_eq!(
+            picker.pointer_event(event),
+            Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL))
+        );
     }
 }

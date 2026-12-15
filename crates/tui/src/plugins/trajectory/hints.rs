@@ -18,14 +18,6 @@ fn key_label(binding: Binding) -> Option<String> {
         .or_else(|| keymap::current().primary_label(binding))
 }
 
-fn keys(up: Binding, down: Binding) -> String {
-    [up, down]
-        .into_iter()
-        .filter_map(key_label)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn shortcut_group(title: &'static str, shortcuts: &[(&str, &'static str)]) -> Group {
     Group {
         title,
@@ -136,22 +128,24 @@ impl View {
 
     pub(super) fn footer(&self, area: Rect) -> Footer<Action> {
         let mut hints = Vec::new();
-        let mut add = |keys: &str, description: &str, code: KeyCode, priority| {
-            if !keys.is_empty() {
-                hints.push(Hint::key(
-                    keys,
-                    description,
-                    Some(Action::Key(code)),
-                    priority,
-                ));
-            }
+        let single = |name: &str, label: &str, code, priority| {
+            Hint::keys([(name, Action::Key(code))], label, priority)
         };
-        let scroll = keys(Binding::ScrollUp, Binding::ScrollDown);
+        let scroll = |label: &str, priority| {
+            let arrows = [
+                (Binding::ScrollUp, KeyCode::Up),
+                (Binding::ScrollDown, KeyCode::Down),
+            ]
+            .into_iter()
+            .filter_map(|(binding, code)| Some((key_label(binding)?, Action::Key(code))))
+            .collect::<Vec<_>>();
+            (!arrows.is_empty()).then(|| Hint::keys(arrows, label, priority))
+        };
         let short = |description: &str| {
             crate::footer_hint::shortcut("Esc", description).width() > usize::from(area.width)
         };
         let reserve = if self.help.is_some() {
-            add(
+            hints.push(single(
                 "Esc",
                 if short("close help") {
                     "close"
@@ -160,34 +154,32 @@ impl View {
                 },
                 KeyCode::Esc,
                 9,
-            );
-            if !scroll.is_empty() {
-                hints.push(Hint::key(&scroll, "scroll", None, 1));
-            }
+            ));
+            hints.extend(scroll("scroll", 1));
             2
         } else if self.editing.is_some() {
-            add("Esc", "cancel", KeyCode::Esc, 9);
-            add("Enter", "find", KeyCode::Enter, 7);
+            hints.push(single("Esc", "cancel", KeyCode::Esc, 9));
+            hints.push(single("Enter", "find", KeyCode::Enter, 7));
             2
         } else if let Some(inspector) = &self.detail {
-            add("Esc", "back", KeyCode::Esc, 9);
+            hints.push(single("Esc", "back", KeyCode::Esc, 9));
             if self.sections().len() > 1 {
-                add("Tab", "section", KeyCode::Tab, 5);
+                hints.push(single("Tab", "section", KeyCode::Tab, 5));
             }
             if inspector.next.is_some() && inspector.pending.is_none() {
-                add("Enter", "more", KeyCode::Enter, 7);
+                hints.push(single("Enter", "more", KeyCode::Enter, 7));
             }
             if !inspector.text.is_empty() {
-                add("c", "copy", KeyCode::Char('c'), 4);
+                hints.push(single("c", "copy", KeyCode::Char('c'), 4));
             }
-            add("?", "help", KeyCode::Char('?'), 6);
-            add(&scroll, "scroll", KeyCode::Down, 3);
-            add("r", "reload", KeyCode::Char('r'), 2);
+            hints.push(single("?", "help", KeyCode::Char('?'), 6));
+            hints.extend(scroll("scroll", 3));
+            hints.push(single("r", "reload", KeyCode::Char('r'), 2));
             // Leave space for the main tabs, section tabs, and the detail.
             3
         } else {
             if self.search.is_some() {
-                add(
+                hints.push(single(
                     "Esc",
                     if short("end search") {
                         "back"
@@ -196,10 +188,17 @@ impl View {
                     },
                     KeyCode::Esc,
                     9,
-                );
-                add("n / N", "hits", KeyCode::Char('n'), 6);
+                ));
+                hints.push(Hint::keys(
+                    [
+                        ("n", Action::Key(KeyCode::Char('n'))),
+                        ("N", Action::Key(KeyCode::Char('N'))),
+                    ],
+                    "hits",
+                    6,
+                ));
             } else if self.timeline.has_range() {
-                add(
+                hints.push(single(
                     "Esc",
                     if short("clear range") {
                         "back"
@@ -208,34 +207,48 @@ impl View {
                     },
                     KeyCode::Esc,
                     9,
-                );
+                ));
             } else {
-                add("Esc", "close", KeyCode::Esc, 9);
+                hints.push(single("Esc", "close", KeyCode::Esc, 9));
             }
-            add("?", "help", KeyCode::Char('?'), 6);
-            add("Tab", "view", KeyCode::Tab, 5);
+            hints.push(single("?", "help", KeyCode::Char('?'), 6));
+            hints.push(single("Tab", "view", KeyCode::Tab, 5));
             if self.selected_entry().is_some() {
-                add("Enter", "detail", KeyCode::Enter, 7);
+                hints.push(single("Enter", "detail", KeyCode::Enter, 7));
             }
-            add("/", "find", KeyCode::Char('/'), 4);
-            add("m", "scale", KeyCode::Char('m'), 1);
+            hints.push(single("/", "find", KeyCode::Char('/'), 4));
+            hints.push(single("m", "scale", KeyCode::Char('m'), 1));
             if self.tab == Tab::Trajectory {
-                add("← →", "fold", KeyCode::Left, 2);
+                hints.push(Hint::keys(
+                    [
+                        ("←", Action::Key(KeyCode::Left)),
+                        ("→", Action::Key(KeyCode::Right)),
+                    ],
+                    "fold",
+                    2,
+                ));
             } else {
-                add("[ ]", "requests", KeyCode::Char(']'), 2);
+                hints.push(Hint::keys(
+                    [
+                        ("[", Action::Key(KeyCode::Char('['))),
+                        ("]", Action::Key(KeyCode::Char(']'))),
+                    ],
+                    "requests",
+                    2,
+                ));
                 if self
                     .sections()
                     .iter()
                     .any(|(s, _)| *s == DetailSection::Changes)
                 {
-                    add("d", "changes", KeyCode::Char('d'), 4);
+                    hints.push(single("d", "changes", KeyCode::Char('d'), 4));
                 }
             }
-            add(&scroll, "select", KeyCode::Down, 3);
+            hints.extend(scroll("select", 3));
             if let Some(end) = key_label(Binding::JumpBottom) {
-                add(&end, "follow", KeyCode::End, 2);
+                hints.push(single(&end, "follow", KeyCode::End, 2));
             }
-            add("r", "reload", KeyCode::Char('r'), 2);
+            hints.push(single("r", "reload", KeyCode::Char('r'), 2));
             2
         };
         let available = if area.height > 1 {
@@ -243,6 +256,6 @@ impl View {
         } else {
             0
         };
-        Footer::fit(hints, area.width, available)
+        Footer::fit_keys(hints, area.width, available)
     }
 }

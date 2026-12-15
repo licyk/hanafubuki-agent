@@ -5,11 +5,13 @@ use crate::{
     footer_hint::{Footer, Hint},
     interaction::Press,
 };
-use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Target {
     Session(usize, AgentSessionId),
+    Archive(AgentSessionId),
+    Quit,
     Filter(SessionFilter),
     Key(KeyCode),
 }
@@ -49,8 +51,16 @@ impl ResumePicker {
                 Some(Target::Filter(self.filter.toggled())),
                 4,
             ),
-            Hint::key("ctrl + a", archive, None, 3),
-            Hint::key("ctrl + c", "quit", None, 2),
+            Hint::key(
+                "ctrl + a",
+                archive,
+                self.rows
+                    .get(self.selected)
+                    .filter(|_| !self.writing())
+                    .map(|row| Target::Archive(row.session_id)),
+                3,
+            ),
+            Hint::key("ctrl + c", "quit", Some(Target::Quit), 2),
         ];
         // Keep the current row and make room for search when space permits.
         let height = area
@@ -82,12 +92,12 @@ impl ResumePicker {
         targets.extend(self.controls.hits.iter().map(|(area, _)| *area));
     }
 
-    pub(crate) fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
+    pub(crate) fn pointer_event(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
         let target = self.controls.press.click(mouse, &self.controls.hits);
         if self.list_area.contains((mouse.column, mouse.row).into()) {
             match mouse.kind {
-                MouseEventKind::ScrollUp => return Some(KeyCode::Up),
-                MouseEventKind::ScrollDown => return Some(KeyCode::Down),
+                MouseEventKind::ScrollUp => return Some(KeyCode::Up.into()),
+                MouseEventKind::ScrollDown => return Some(KeyCode::Down.into()),
                 _ => {}
             }
         }
@@ -104,6 +114,12 @@ impl ResumePicker {
                 Some(KeyCode::Enter)
             }
             Target::Key(key) => Some(key),
+            Target::Archive(id) => {
+                return (!self.writing() && self.rows.get(self.selected)?.session_id == id)
+                    .then(|| crate::key_hint::ctrl(KeyCode::Char('a')).event());
+            }
+            Target::Quit => return Some(crate::key_hint::ctrl(KeyCode::Char('c')).event()),
         }
+        .map(KeyEvent::from)
     }
 }

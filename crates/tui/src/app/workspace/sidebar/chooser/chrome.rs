@@ -86,39 +86,39 @@ pub(super) fn footer(area: Rect, focused: bool, mode: Mode<'_>) -> Footer<Footer
     let mut hints = Vec::new();
     if !focused {
         if let Some(keys) = map.primary_label(Action::FocusPaneRight) {
-            hints.push(Hint::key(&keys, "focus", Some(A::Focus), 8));
+            hints.push(Hint::key(&keys, "focus", Some(A::Focus), 8).grouped());
         }
     }
     if let Some(keys) = map.primary_label(Action::ShowShortcuts) {
-        hints.push(Hint::control(focused, &keys, "help", A::Help, 6));
+        hints.push(Hint::control(focused, &keys, "help", A::Help, 6).grouped());
     }
     let back = Hint::control(focused, "Esc", "back", A::Back, 9);
     match mode {
         Mode::Path => {
-            hints.push(back);
+            hints.push(back.grouped());
             if focused {
-                hints.push(Hint::key("↑/↓", "scroll", None, 1));
+                hints.push(Hint::keys([("↑", A::Up), ("↓", A::Down)], "scroll", 1));
             }
         }
         Mode::Browse { choice, movement } => {
             if choice.is_some() {
-                hints.push(Hint::control(focused, "Enter", "open", A::Open, 7));
+                hints.push(Hint::control(focused, "Enter", "open", A::Open, 7).grouped());
             }
-            hints.push(back);
+            hints.push(back.grouped());
             match choice {
                 Some(Choice::File(FileTarget::Directory(_) | FileTarget::Document { .. })) => {
-                    hints.push(Hint::control(focused, "p", "path", A::Path, 4))
+                    hints.push(Hint::control(focused, "p", "path", A::Path, 4).grouped())
                 }
                 Some(Choice::Chat(_)) => {
-                    hints.push(Hint::control(focused, "Del", "archive", A::Archive, 4))
+                    hints.push(Hint::control(focused, "Del", "archive", A::Archive, 4).grouped())
                 }
                 _ => {}
             }
             if focused && movement {
-                hints.push(Hint::key("↑/↓", "move", None, 2));
+                hints.push(Hint::keys([("↑", A::Up), ("↓", A::Down)], "move", 2));
             }
             if let Some(keys) = map.primary_label(Action::HidePane) {
-                hints.push(Hint::key(&keys, "hide pane", Some(A::Hide), 3));
+                hints.push(Hint::key(&keys, "hide pane", Some(A::Hide), 3).grouped());
             }
         }
     }
@@ -127,7 +127,7 @@ pub(super) fn footer(area: Rect, focused: bool, mode: Mode<'_>) -> Footer<Footer
         .height
         .saturating_sub(2)
         .max(u16::from(area.height > 1));
-    Footer::fit(hints, body_row(area, area.y).width, available)
+    Footer::fit_keys(hints, body_row(area, area.y).width, available)
 }
 
 pub(super) fn paint_footer(

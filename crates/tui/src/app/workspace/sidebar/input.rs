@@ -168,6 +168,8 @@ impl App {
                     FooterAction::Help => return self.open_overlay(tui, super::help::overlay()),
                     FooterAction::Hide => return self.hide_sidebar(tui),
                     FooterAction::Open => KeyCode::Enter,
+                    FooterAction::Up => KeyCode::Up,
+                    FooterAction::Down => KeyCode::Down,
                     FooterAction::Archive => KeyCode::Delete,
                     FooterAction::Path => KeyCode::Char('p'),
                     FooterAction::Back => KeyCode::Esc,

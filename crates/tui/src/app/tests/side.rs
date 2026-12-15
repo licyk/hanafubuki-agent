@@ -341,9 +341,11 @@ fn in_fullscreen_the_side_conversation_is_a_pane_the_leader_and_pointer_focus() 
     assert_eq!(harness.session(), side);
     harness.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
     harness.pump_until_screen_shows("esc cancel");
-    harness.key(KeyCode::Esc);
+    harness.click_on("esc cancel");
     assert_eq!(harness.session(), side);
-    harness.leader(KeyCode::Left);
+    harness.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+    harness.pump_until_screen_shows("main conversation");
+    harness.click_on("main conversation");
     harness.pump_until("the main conversation to have the focus", |h| {
         h.session() == parent
     });

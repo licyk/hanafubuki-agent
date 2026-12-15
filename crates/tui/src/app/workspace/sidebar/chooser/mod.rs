@@ -29,6 +29,8 @@ pub(super) enum Choice {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FooterAction {
+    Up,
+    Down,
     Focus,
     Help,
     Open,

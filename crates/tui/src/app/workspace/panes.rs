@@ -52,7 +52,7 @@ pub(crate) struct PaneLayout {
     pub(crate) closing: Option<Rect>,
     pub(crate) restore: Option<Rect>,
     /// The leader's box.
-    pub(crate) hud: Option<(Rect, Vec<Line<'static>>)>,
+    pub(crate) hud: Option<PaneKeys>,
 }
 
 impl Workspace {
@@ -274,11 +274,24 @@ pub(super) fn split_title(area: Rect) -> (Rect, Rect) {
     (title, body)
 }
 
-fn pane_keys(area: Rect, hints: Vec<crate::footer_hint::Hint<()>>) -> (Rect, Vec<Line<'static>>) {
+fn pane_keys(
+    area: Rect,
+    hints: Vec<crate::footer_hint::Hint<crate::key_hint::KeyBinding>>,
+) -> PaneKeys {
     let space = crate::bottom_pane::menu_surface_inset(area);
-    let footer = crate::footer_hint::Footer::fit(hints, space.width, space.height);
+    let mut footer = crate::footer_hint::Footer::fit(hints, space.width, space.height);
     let height = footer.height() + (area.height - space.height);
-    (Rect { height, ..area }, footer.lines)
+    let area = Rect { height, ..area };
+    let lines = std::mem::take(&mut footer.lines);
+    let hits = footer.into_hits(crate::bottom_pane::menu_surface_inset(area));
+    PaneKeys { area, lines, hits }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PaneKeys {
+    area: Rect,
+    lines: Vec<Line<'static>>,
+    pub(crate) hits: Vec<(Rect, crate::key_hint::KeyBinding)>,
 }
 
 /// The titles, the divider and the leader's box over the panes.
@@ -290,10 +303,10 @@ pub(crate) fn paint_chrome(buf: &mut Buffer, layout: &PaneLayout, dragging: bool
     if let Some(divider) = layout.divider {
         paint_divider(divider, buf, dragging);
     }
-    if let Some((hud, lines)) = &layout.hud {
-        Clear.render(*hud, buf);
-        let space = crate::bottom_pane::render_menu_surface(*hud, buf);
-        for (line, row) in lines.iter().zip(space.rows()) {
+    if let Some(hud) = &layout.hud {
+        Clear.render(hud.area, buf);
+        let space = crate::bottom_pane::render_menu_surface(hud.area, buf);
+        for (line, row) in hud.lines.iter().zip(space.rows()) {
             line.clone().render(row, buf);
         }
     }
