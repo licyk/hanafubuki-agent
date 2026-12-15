@@ -10,4 +10,5 @@ expression: "render(&view, 60)"
   › 1. Yes
     2. No
 
-  enter review · ←/→ or alt+1-9 questions · esc interrupt
+  enter review · ←/→ questions · alt+1/alt+2 jump
+  esc interrupt

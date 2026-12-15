@@ -88,22 +88,42 @@ impl FormView {
             lines.extend(self.status.iter().cloned());
         }
         lines.push(Line::default());
-        if let Some(Kind::Text { field, .. }) = self.items.get(self.focus).map(|item| &item.kind) {
+        (lines, cursor, focus_line)
+    }
+
+    fn controls(&self, width: u16, height: u16) -> crate::footer_hint::KeyFooter {
+        use crate::footer_hint::{Footer, Hint};
+        use key_hint::{ctrl, plain};
+        let mut hints = vec![];
+        let kind = self.items.get(self.focus).map(|item| &item.kind);
+        if let Some(Kind::Text { field, .. }) = kind {
             if let Some(hint) = field.visibility_hint() {
-                lines.push(Line::from(hint.dim()));
+                hints.push(Hint {
+                    line: key_hint::hint_line(hint),
+                    action: Some(ctrl(KeyCode::Char('r'))),
+                    priority: 6,
+                });
             }
         }
-        lines.push(Line::from(vec![
-            key_hint::plain(KeyCode::Tab).into(),
-            " move · ".dim(),
-            key_hint::plain(KeyCode::Enter).into(),
-            " next or run · ".dim(),
-            key_hint::plain(KeyCode::Char(' ')).into(),
-            " switch · ".dim(),
-            key_hint::plain(KeyCode::Esc).into(),
-            " back".dim(),
-        ]));
-        (lines, cursor, focus_line)
+        if kind.is_some() {
+            hints.push(Hint::key("tab", "move", Some(plain(KeyCode::Tab)), 3));
+            hints.push(Hint::key(
+                "enter",
+                "next or run",
+                Some(plain(KeyCode::Enter)),
+                7,
+            ));
+        }
+        if matches!(kind, Some(Kind::Toggle(_) | Kind::Choice { .. })) {
+            hints.push(Hint::key(
+                "space",
+                "switch",
+                Some(plain(KeyCode::Char(' '))),
+                5,
+            ));
+        }
+        hints.push(Hint::key("esc", "back", Some(plain(KeyCode::Esc)), 9));
+        Footer::fit(hints, width, height)
     }
 
     /// How far the lines are scrolled so the focus shows in `height` rows.
@@ -118,6 +138,12 @@ impl FormView {
 
 impl Renderable for FormView {
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        let area = self.buttons.render(
+            area,
+            buf,
+            0,
+            self.controls(area.width, area.height.saturating_sub(1)),
+        );
         let (lines, _, focus_line) = self.layout(area.width);
         let scroll = Self::scroll(focus_line, lines.len(), area.height);
         self.hits.borrow_mut().clear();
@@ -137,10 +163,17 @@ impl Renderable for FormView {
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.layout(width).0.len() as u16
+        (self.layout(width).0.len() as u16).saturating_add(self.controls(width, u16::MAX).height())
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
+        let area = Rect {
+            height: area.height
+                - self
+                    .controls(area.width, area.height.saturating_sub(1))
+                    .height(),
+            ..area
+        };
         let (lines, cursor, focus_line) = self.layout(area.width);
         let scroll = Self::scroll(focus_line, lines.len(), area.height) as u16;
         let (x, y) = cursor?;

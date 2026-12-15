@@ -391,7 +391,8 @@ impl PluginsBrowser {
 }
 
 impl BottomPaneView for PluginsBrowser {
-    fn settings_hints(&self) -> Vec<Hint<KeyCode>> {
+    fn settings_hints(&self) -> Vec<crate::footer_hint::KeyHint> {
+        use crate::key_hint::plain;
         let mut hints = Vec::new();
         let mut exit = "back";
         if let (Page::Tab(tab), Some(state)) = (&self.page, &self.state) {
@@ -400,28 +401,48 @@ impl BottomPaneView for PluginsBrowser {
             let has_options = match tab {
                 Tab::Installed => {
                     if let Some(package) = self.selected_package() {
-                        hints.push(Hint::key("enter", "details", Some(KeyCode::Enter), 7));
-                        hints.push(Hint::key("space", "on/off", Some(KeyCode::Char(' ')), 3));
+                        hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "details", 7));
+                        hints.push(Hint::keys(
+                            [("space", plain(KeyCode::Char(' ')))],
+                            "on/off",
+                            3,
+                        ));
                         options::of_package(package).is_some()
                     } else {
-                        hints.push(Hint::key("enter", "install…", Some(KeyCode::Enter), 7));
+                        hints.push(Hint::keys(
+                            [("enter", plain(KeyCode::Enter))],
+                            "install…",
+                            7,
+                        ));
                         false
                     }
                 }
                 Tab::Marketplaces => {
                     if selected.is_some_and(|i| i < state.marketplaces.len()) {
-                        hints.push(Hint::key("enter", "plugins", Some(KeyCode::Enter), 7));
-                        hints.push(Hint::key("ctrl+u", "upgrade", None, 2));
-                        hints.push(Hint::key("ctrl+r", "remove", None, 2));
+                        hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "plugins", 7));
+                        hints.push(Hint::keys(
+                            [("ctrl+u", crate::key_hint::ctrl(KeyCode::Char('u')))],
+                            "upgrade",
+                            2,
+                        ));
+                        hints.push(Hint::keys(
+                            [("ctrl+r", crate::key_hint::ctrl(KeyCode::Char('r')))],
+                            "remove",
+                            2,
+                        ));
                     } else {
-                        hints.push(Hint::key("enter", "add…", Some(KeyCode::Enter), 7));
+                        hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "add…", 7));
                     }
                     false
                 }
                 Tab::BuiltIn => {
                     if let Some(plugin) = selected.and_then(|i| state.builtins.get(i)) {
-                        hints.push(Hint::key("space/enter", "on/off", Some(KeyCode::Enter), 7));
-                        hints.push(Hint::key("r", "retry", Some(KeyCode::Char('r')), 2));
+                        hints.push(Hint::keys(
+                            [("space/enter", plain(KeyCode::Enter))],
+                            "on/off",
+                            7,
+                        ));
+                        hints.push(Hint::keys([("r", plain(KeyCode::Char('r')))], "retry", 2));
                         options::of_builtin(plugin).is_some()
                     } else {
                         false
@@ -429,18 +450,22 @@ impl BottomPaneView for PluginsBrowser {
                 }
             };
             if has_options {
-                hints.push(Hint::key("o", "options", Some(KeyCode::Char('o')), 3));
+                hints.push(Hint::keys([("o", plain(KeyCode::Char('o')))], "options", 3));
             }
-            hints.push(Hint::key("←/→", "tabs", Some(KeyCode::Right), 6));
+            hints.push(Hint::keys(
+                [("←", plain(KeyCode::Left)), ("→", plain(KeyCode::Right))],
+                "tabs",
+                6,
+            ));
         } else if self.list.is_some() {
             let action = if matches!(self.page, Page::Marketplace(_)) {
                 "details"
             } else {
                 "select"
             };
-            hints.push(Hint::key("enter", action, Some(KeyCode::Enter), 7));
+            hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], action, 7));
         }
-        hints.push(Hint::key("esc", exit, Some(KeyCode::Esc), 9));
+        hints.push(Hint::keys([("esc", plain(KeyCode::Esc))], exit, 9));
         hints
     }
 
@@ -455,17 +480,14 @@ impl BottomPaneView for PluginsBrowser {
         }
     }
 
-    fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
         if let Some(form) = &mut self.form {
-            return form.pointer_key(mouse);
+            return form.pointer_event(mouse);
         }
         if self.clicked_tab(mouse) {
-            return Some(KeyCode::Null);
+            return Some(KeyCode::Null.into());
         }
-        self.list.as_mut()?.pointer_key(mouse)
+        self.list.as_mut()?.pointer_key(mouse).map(KeyEvent::from)
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {

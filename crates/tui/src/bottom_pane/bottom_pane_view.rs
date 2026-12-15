@@ -11,12 +11,12 @@ use crate::render::renderable::Renderable;
 /// Trait implemented by every view that can be shown in the bottom pane.
 pub(crate) trait BottomPaneView: Renderable {
     /// The shared footer when this view is a page in Settings.
-    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<ratatui::crossterm::event::KeyCode>> {
+    fn settings_hints(&self) -> Vec<crate::footer_hint::KeyHint> {
+        use crate::key_hint::plain;
         use ratatui::crossterm::event::KeyCode;
-        vec![crate::footer_hint::Hint::key(
-            "esc",
+        vec![crate::footer_hint::Hint::keys(
+            [("esc", plain(KeyCode::Esc))],
             "back",
-            Some(KeyCode::Esc),
             9,
         )]
     }
@@ -28,6 +28,12 @@ pub(crate) trait BottomPaneView: Renderable {
         _mouse: ratatui::crossterm::event::MouseEvent,
     ) -> Option<ratatui::crossterm::event::KeyCode> {
         None
+    }
+
+    /// Plain choices return a key code. Editors also expose modified
+    /// strokes, including the resolved strokes of configurable chords.
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
+        self.pointer_key(mouse).map(KeyEvent::from)
     }
 
     /// Handle a key event while the view is active. A redraw is always
@@ -121,11 +127,11 @@ impl super::BottomPane {
         }
     }
 
-    pub(crate) fn pointer_key(
+    pub(crate) fn pointer_event(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
-        self.view_stack.last_mut()?.pointer_key(mouse)
+    ) -> Option<KeyEvent> {
+        self.view_stack.last_mut()?.pointer_event(mouse)
     }
 
     /// Lets the active view act on what it announced as due, then schedules

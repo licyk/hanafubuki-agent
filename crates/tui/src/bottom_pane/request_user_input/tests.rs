@@ -510,3 +510,39 @@ fn required_input_keeps_paste_literal_and_repeat_cannot_approve_the_review() {
     view.handle_key_event(key(KeyCode::Enter));
     assert_eq!(answers(&rx)[0][0].1, "text:!true /model @foo $test");
 }
+
+#[test]
+fn footer_labels_let_the_user_jump_review_and_interrupt_with_the_same_bindings() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+    let (mut view, rx) = overlay(two_questions(1));
+    let mut pick = |name: &str| {
+        let text = render(&view, 64);
+        let (row, column) = text
+            .lines()
+            .enumerate()
+            .find_map(|(r, l)| l.find(name).map(|i| (r, l[..i].chars().count())))
+            .unwrap_or_else(|| panic!("missing {name} in {text}"));
+        let event = |kind| MouseEvent {
+            kind,
+            column: column as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(view.pointer_event(event(Down(Left))), None);
+        let stroke = view
+            .pointer_event(event(Up(Left)))
+            .expect("visible shortcut");
+        view.handle_key_event(stroke);
+        stroke
+    };
+    assert_eq!(
+        pick("alt+2"),
+        KeyEvent::new(KeyCode::Char('2'), KeyModifiers::ALT)
+    );
+    assert_eq!(pick("review"), key(KeyCode::Enter));
+    assert_eq!(
+        pick("interrupt"),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)
+    );
+    assert!(interrupted(&rx));
+}

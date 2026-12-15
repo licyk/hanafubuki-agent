@@ -7,13 +7,22 @@ use ratatui::{
     layout::Rect,
 };
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ActionButtons {
-    hits: RefCell<Vec<(Rect, KeyCode)>>,
-    press: crate::interaction::Press<KeyCode>,
+#[derive(Clone, Debug)]
+pub(crate) struct ActionButtons<A = KeyCode> {
+    hits: RefCell<Vec<(Rect, A)>>,
+    press: crate::interaction::Press<A>,
 }
 
-impl ActionButtons {
+impl<A> Default for ActionButtons<A> {
+    fn default() -> Self {
+        Self {
+            hits: Default::default(),
+            press: Default::default(),
+        }
+    }
+}
+
+impl<A: Clone + PartialEq> ActionButtons<A> {
     pub(crate) fn clear(&self) {
         self.hits.borrow_mut().clear();
     }
@@ -24,7 +33,7 @@ impl ActionButtons {
         area: Rect,
         buffer: &mut Buffer,
         indent: u16,
-        buttons: Footer<KeyCode>,
+        buttons: Footer<A>,
     ) -> Rect {
         let indent = indent.min(area.width);
         let height = buttons.height().min(area.height);
@@ -48,7 +57,7 @@ impl ActionButtons {
     pub(crate) fn hover_targets(&self, out: &mut Vec<Rect>) {
         out.extend(self.hits.borrow().iter().map(|(rect, _)| *rect));
     }
-    pub(crate) fn key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
+    pub(crate) fn key(&mut self, mouse: MouseEvent) -> Option<A> {
         self.press.click(mouse, self.hits.get_mut())
     }
 }

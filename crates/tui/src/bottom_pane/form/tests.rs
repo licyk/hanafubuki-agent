@@ -184,3 +184,31 @@ fn the_cursor_is_in_the_focused_field_and_the_status_is_shown() {
     form.set_status(vec![Line::from("✓ The Provider lists 2 models.")]);
     assert!(screen(&form).join("\n").contains("lists 2 models"));
 }
+
+#[test]
+fn clicking_the_secret_control_does_not_advance_or_submit_the_form() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+    let mut form = provider_like();
+    form.handle_key(key(KeyCode::Tab));
+    form.handle_paste("keep-me");
+    for (label, visible) in [("show secret", true), ("ctrl+r hide", false)] {
+        let lines = screen(&form);
+        let (row, column) = lines
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| l.find(label).map(|x| (i, x)))
+            .unwrap();
+        let event = |kind| MouseEvent {
+            kind,
+            column: column as u16,
+            row: row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(form.pointer_event(event(Down(Left))).is_none());
+        let stroke = form.pointer_event(event(Up(Left))).unwrap();
+        assert_eq!(stroke, ctrl('r'));
+        assert_eq!(form.handle_key(stroke), FormEvent::None);
+        assert_eq!(form.text("token"), "keep-me");
+        assert_eq!(line_with(&form, "API token").contains("keep-me"), visible);
+    }
+}

@@ -254,16 +254,13 @@ impl BottomPaneView for ModelPicker {
         }
     }
 
-    fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
         if let Some(key) = self.buttons.key(mouse) {
-            return Some(key);
+            return Some(key.into());
         }
         match &mut self.stage {
-            Stage::List(listed) => listed.list.pointer_key(mouse),
-            Stage::Entry(form) => form.pointer_key(mouse),
+            Stage::List(listed) => listed.list.pointer_key(mouse).map(KeyEvent::from),
+            Stage::Entry(form) => form.pointer_event(mouse),
             _ => None,
         }
     }

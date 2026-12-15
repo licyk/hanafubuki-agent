@@ -56,7 +56,17 @@ fn a_saved_secret_can_be_revealed_and_edited_without_saving_on_reveal() {
     assert!(screen(&mut center, 140, 40).contains("ctrl+r show secret"));
     let reveal =
         ratatui::crossterm::event::KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
-    center.handle_key(reveal);
+    let button = |center: &SettingsCenter| {
+        center
+            .layout
+            .footer
+            .iter()
+            .find(|(_, key)| key.event() == reveal)
+            .unwrap()
+            .0
+    };
+    let rect = button(&center);
+    super::click(&mut center, rect.right() - 1, rect.y);
     let [CenterRequest::Reveal(field)] = &center.take_requests()[..] else {
         panic!("expected a single-field read")
     };
@@ -65,7 +75,8 @@ fn a_saved_secret_can_be_revealed_and_edited_without_saving_on_reveal() {
     assert!(screen(&mut center, 140, 40).contains("sk-saved-secret"));
     assert!(screen(&mut center, 140, 40).contains("ctrl+r hide secret"));
     assert!(calls(&mut center).is_empty(), "reveal does not write");
-    center.handle_key(reveal);
+    let rect = button(&center);
+    super::click(&mut center, rect.x, rect.y);
     assert!(!screen(&mut center, 140, 40).contains("sk-saved-secret"));
     press(&mut center, KeyCode::Esc);
     assert!(calls(&mut center).is_empty(), "cancel does not write");

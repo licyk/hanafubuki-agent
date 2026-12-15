@@ -110,6 +110,7 @@ pub(crate) struct FormView {
     /// The item with the focus.
     focus: usize,
     press: crate::interaction::Press<usize>,
+    buttons: super::ActionButtons<key_hint::KeyBinding>,
     hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, usize)>>,
     /// What the command says under the form: a test's result, an error.
     status: Vec<Line<'static>>,
@@ -124,6 +125,7 @@ impl FormView {
             focus: 0,
             hits: Default::default(),
             press: Default::default(),
+            buttons: Default::default(),
             status: Vec::new(),
         }
     }
@@ -134,16 +136,20 @@ impl FormView {
     }
 
     pub(crate) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.buttons.hover_targets(out);
         out.extend(self.hits.borrow().iter().map(|(rect, _)| *rect));
     }
 
-    pub(crate) fn pointer_key(
+    pub(crate) fn pointer_event(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
+    ) -> Option<KeyEvent> {
         use ratatui::crossterm::event::MouseEventKind;
         let hits = self.hits.get_mut();
         let target = self.press.click(mouse, hits);
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key.event());
+        }
         match mouse.kind {
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 crate::interaction::target_at(hits, (mouse.column, mouse.row).into())?;
@@ -164,6 +170,7 @@ impl FormView {
             }
             _ => None,
         }
+        .map(KeyEvent::from)
     }
 
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> FormEvent {
@@ -171,6 +178,7 @@ impl FormView {
             return FormEvent::None;
         }
         self.press.cancel();
+        self.buttons.cancel();
         let count = self.items.len().max(1);
         match (key.code, key.modifiers) {
             (KeyCode::Esc, _) => return FormEvent::Cancel,

@@ -121,7 +121,7 @@ pub(super) struct Layout {
     pub(super) rows: Vec<(u16, usize)>,
     pub(super) list: Rect,
     pub(super) cursor: Option<(u16, u16)>,
-    pub(super) footer: Vec<(Rect, ratatui::crossterm::event::KeyCode)>,
+    pub(super) footer: Vec<(Rect, crate::key_hint::KeyBinding)>,
 }
 
 impl SettingsCenter {
@@ -164,7 +164,9 @@ impl SettingsCenter {
                     vec![crate::footer_hint::Hint::key(
                         "esc",
                         "back",
-                        Some(ratatui::crossterm::event::KeyCode::Esc),
+                        Some(crate::key_hint::plain(
+                            ratatui::crossterm::event::KeyCode::Esc,
+                        )),
                         1,
                     )],
                     area.width,

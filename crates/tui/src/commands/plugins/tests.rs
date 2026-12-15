@@ -103,17 +103,14 @@ fn click(browser: &mut PluginsBrowser, column: u16, row: u16) -> Option<KeyCode>
         row,
         modifiers: ratatui::crossterm::event::KeyModifiers::NONE,
     };
-    assert_eq!(browser.pointer_key(mouse), None);
+    assert_eq!(browser.pointer_event(mouse), None);
     mouse.kind = MouseEventKind::Up(MouseButton::Left);
-    let key = browser.pointer_key(mouse);
+    let key = browser.pointer_event(mouse);
     // The chat hands what a view takes from the pointer back to it as a key.
     if let Some(key) = key {
-        browser.handle_key_event(ratatui::crossterm::event::KeyEvent::new(
-            key,
-            ratatui::crossterm::event::KeyModifiers::NONE,
-        ));
+        browser.handle_key_event(key);
     }
-    key
+    key.map(|k| k.code)
 }
 
 /// The tab line is the settings center's: the tab shown in reverse, the

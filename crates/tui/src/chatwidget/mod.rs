@@ -259,10 +259,10 @@ impl ChatWidget {
             self.request_redraw();
             return true;
         }
-        let Some(key) = self.bottom_pane.pointer_key(mouse) else {
+        let Some(key) = self.bottom_pane.pointer_event(mouse) else {
             return self.handle_footer_mouse(mouse);
         };
-        self.handle_key_event(KeyEvent::new(key, KeyModifiers::NONE));
+        self.handle_key_event(key);
         true
     }
 

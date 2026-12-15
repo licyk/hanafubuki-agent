@@ -154,7 +154,7 @@ fn async_questions_keep_working_and_deliver_only_the_chosen_answer() {
     harness.type_draft("Main draft.");
     harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
     harness.pump_until_screen_shows("Question 1 of 2");
-    harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
+    harness.click_on("next");
     harness.pump_until_screen_shows("Question 2 of 2");
     assert!(harness
         .app
@@ -163,7 +163,7 @@ fn async_questions_keep_working_and_deliver_only_the_chosen_answer() {
     harness.pump_until_screen_shows("Question 1 of 2");
     harness.key(KeyCode::Down);
     harness.pump_until_screen_shows("› 2. Tests only");
-    harness.key(KeyCode::Enter);
+    harness.click_on("send");
     harness.pump_until_steered();
     harness.key(KeyCode::Esc);
     assert_eq!(harness.app.chat_widget.composer_text(), "Main draft.");

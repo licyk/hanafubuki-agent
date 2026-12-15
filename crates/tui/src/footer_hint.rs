@@ -60,6 +60,7 @@ impl Hint<crate::key_hint::KeyBinding> {
 }
 
 pub(crate) type KeyFooter = Footer<crate::key_hint::KeyBinding>;
+pub(crate) type KeyHint = Hint<Keys<crate::key_hint::KeyBinding>>;
 
 /// Compact groups such as ↑/↓ keep separate targets for both keys.
 /// The descriptive text uses the last key, including when it wraps.

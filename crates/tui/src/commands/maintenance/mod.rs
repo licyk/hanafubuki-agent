@@ -315,19 +315,28 @@ impl BottomPaneView for View {
         self.confirm.is_some()
     }
 
-    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<KeyCode>> {
+    fn settings_hints(&self) -> Vec<crate::footer_hint::KeyHint> {
         use crate::footer_hint::Hint;
+        use crate::key_hint::plain;
         let mut hints = Vec::new();
         let mut esc = "back";
         if self.confirm.is_some() {
-            hints.push(Hint::key("↑/↓", "choose", Some(KeyCode::Down), 4));
-            hints.push(Hint::key("enter", "confirm", Some(KeyCode::Enter), 8));
+            hints.push(Hint::keys(
+                [("↑", plain(KeyCode::Up)), ("↓", plain(KeyCode::Down))],
+                "choose",
+                4,
+            ));
+            hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "confirm", 8));
             esc = "cancel";
         } else {
             match &self.snapshot.status {
                 Status::Idle => {
-                    hints.push(Hint::key("↑/↓", "select", Some(KeyCode::Down), 4));
-                    hints.push(Hint::key("enter", "run", Some(KeyCode::Enter), 8));
+                    hints.push(Hint::keys(
+                        [("↑", plain(KeyCode::Up)), ("↓", plain(KeyCode::Down))],
+                        "select",
+                        4,
+                    ));
+                    hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "run", 8));
                 }
                 Status::Running(..) => {}
                 Status::Finished(action, result) => {
@@ -344,10 +353,17 @@ impl BottomPaneView for View {
                                 "review restart"
                             }
                         };
-                        hints.push(Hint::key("enter", label, Some(KeyCode::Enter), 8));
+                        hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], label, 8));
                     }
-                    hints.push(Hint::key("pgup/pgdn", "scroll", Some(KeyCode::PageDown), 2));
-                    hints.push(Hint::key("y", "copy", Some(KeyCode::Char('y')), 4));
+                    hints.push(Hint::keys(
+                        [
+                            ("pgup", plain(KeyCode::PageUp)),
+                            ("pgdn", plain(KeyCode::PageDown)),
+                        ],
+                        "scroll",
+                        2,
+                    ));
+                    hints.push(Hint::keys([("y", plain(KeyCode::Char('y')))], "copy", 4));
                     if next.is_none() {
                         let label = if result.is_err() {
                             "retry"
@@ -356,12 +372,12 @@ impl BottomPaneView for View {
                         } else {
                             "recheck"
                         };
-                        hints.push(Hint::key("r", label, Some(KeyCode::Char('r')), 6));
+                        hints.push(Hint::keys([("r", plain(KeyCode::Char('r')))], label, 6));
                     }
                 }
             }
         }
-        hints.push(Hint::key("esc", esc, Some(KeyCode::Esc), 9));
+        hints.push(Hint::keys([("esc", plain(KeyCode::Esc))], esc, 9));
         hints
     }
 

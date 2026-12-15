@@ -94,9 +94,7 @@ impl App {
         };
         match center.handle_mouse(mouse) {
             MouseRoute::Center => self.run_settings_requests(tui),
-            MouseRoute::HostedKey(code) => {
-                return self.handle_settings_key(tui, KeyEvent::new(code, KeyModifiers::NONE))
-            }
+            MouseRoute::HostedKey(key) => return self.handle_settings_key(tui, key),
             MouseRoute::Hosted => {
                 if !self.chat_widget.handle_picker_mouse(mouse) {
                     return true;
@@ -142,7 +140,7 @@ impl App {
                         .height
                         .saturating_sub(3)
                         .max(u16::from(body.height > 1));
-                    let footer = Footer::fit(view.settings_hints(), body.width, available);
+                    let footer = Footer::fit_keys(view.settings_hints(), body.width, available);
                     let buttons = ratatui::layout::Rect {
                         y: body.bottom() - footer.height(),
                         height: footer.height(),

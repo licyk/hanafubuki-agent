@@ -17,7 +17,6 @@ use ratatui::widgets::{Paragraph, Widget};
 use super::CommandReply;
 use crate::app_event::AppEventSender;
 use crate::bottom_pane::{BottomPaneView, CancellationEvent, TextField};
-use crate::key_hint;
 use crate::render::renderable::Renderable;
 
 /// What Enter does with the trimmed text, which is not empty.
@@ -118,9 +117,6 @@ impl PromptView {
             (None, Some(suggestion), _) => lines.push(Line::from(vec![
                 "  Suggested: ".dim(),
                 suggestion.clone().cyan(),
-                "  ".into(),
-                key_hint::plain(KeyCode::Tab).into(),
-                " to use it".dim(),
             ])),
             (None, None, Some(note)) => lines.push(Line::from(format!("  {note}").dim())),
             (None, None, None) => {}

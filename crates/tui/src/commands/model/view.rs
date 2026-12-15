@@ -559,16 +559,13 @@ impl BottomPaneView for ModelListView {
         }
     }
 
-    fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
         if let Some(key) = self.buttons.key(mouse) {
-            return Some(key);
+            return Some(key.into());
         }
         match &mut self.state {
-            State::Listing(listing) => listing.list.pointer_key(mouse),
-            State::Entry(form) => form.pointer_key(mouse),
+            State::Listing(listing) => listing.list.pointer_key(mouse).map(KeyEvent::from),
+            State::Entry(form) => form.pointer_event(mouse),
             _ => None,
         }
     }

@@ -59,6 +59,7 @@ enum ReviewChoice {
 }
 
 pub(crate) struct RequestUserInputOverlay {
+    buttons: super::ActionButtons<crate::key_hint::KeyBinding>,
     app_event_tx: AppEventSender,
     request: AgentUserInputRequest,
     // Queue of incoming requests to process after the current one.
@@ -98,6 +99,7 @@ impl RequestUserInputOverlay {
         let mut review = ScrollState::new();
         review.selected_idx = Some(0);
         let mut overlay = Self {
+            buttons: Default::default(),
             app_event_tx,
             request,
             queue: VecDeque::new(),
@@ -114,6 +116,8 @@ impl RequestUserInputOverlay {
     }
 
     fn reset_for_request(&mut self) {
+        self.buttons.cancel();
+        self.buttons.clear();
         self.answers = self
             .request
             .questions
@@ -508,6 +512,7 @@ impl RequestUserInputOverlay {
 
 impl BottomPaneView for RequestUserInputOverlay {
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+        self.buttons.hover_targets(out);
         match self.stage {
             Stage::Questions => {
                 if let Some(state) = self.answers.get(self.current_idx) {
@@ -516,6 +521,13 @@ impl BottomPaneView for RequestUserInputOverlay {
             }
             Stage::Review => self.review.hover_targets(out),
         }
+    }
+
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key.event());
+        }
+        self.pointer_key(mouse).map(KeyEvent::from)
     }
 
     fn pointer_key(
@@ -566,6 +578,7 @@ impl BottomPaneView for RequestUserInputOverlay {
             return;
         }
         self.review.cancel_press();
+        self.buttons.cancel();
         if let Some(answer) = self.answers.get_mut(self.current_idx) {
             answer.options.cancel_press();
         }

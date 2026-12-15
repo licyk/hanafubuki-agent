@@ -57,7 +57,7 @@ impl BottomPaneView for ModuleView {
         self.guard.run(false, || self.view.on_deadline())
     }
 
-    fn settings_hints(&self) -> Vec<crate::footer_hint::Hint<ratatui::crossterm::event::KeyCode>> {
+    fn settings_hints(&self) -> Vec<crate::footer_hint::KeyHint> {
         self.guard.run(Vec::new(), || self.view.settings_hints())
     }
 
@@ -65,11 +65,8 @@ impl BottomPaneView for ModuleView {
         self.guard.run((), || self.view.hover_targets(out));
     }
 
-    fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
-        self.guard.run(None, || self.view.pointer_key(mouse))
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
+        self.guard.run(None, || self.view.pointer_event(mouse))
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {

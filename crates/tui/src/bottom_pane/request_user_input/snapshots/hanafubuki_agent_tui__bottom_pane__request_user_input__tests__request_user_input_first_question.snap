@@ -10,4 +10,5 @@ expression: "render(&view, 60)"
   › 1. The TUI only         Leave the CLI alone
     2. The TUI and the CLI
 
-  enter answer · ←/→ or alt+1-9 questions · esc interrupt
+  enter answer · ←/→ questions · alt+1/alt+2 jump
+  esc interrupt

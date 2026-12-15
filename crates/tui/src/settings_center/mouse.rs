@@ -13,13 +13,13 @@ pub(super) enum Target {
     Ancestor(usize),
     Tab(usize),
     Row(usize),
-    Key(KeyCode),
+    Key(crate::key_hint::KeyBinding),
 }
 
 pub(crate) enum MouseRoute {
     Center,
     Hosted,
-    HostedKey(KeyCode),
+    HostedKey(KeyEvent),
 }
 
 impl SettingsCenter {
@@ -27,7 +27,11 @@ impl SettingsCenter {
         self.press.cancel();
     }
 
-    pub(crate) fn hosted_controls(&mut self, buttons: Vec<(Rect, KeyCode)>, modal: bool) {
+    pub(crate) fn hosted_controls(
+        &mut self,
+        buttons: Vec<(Rect, crate::key_hint::KeyBinding)>,
+        modal: bool,
+    ) {
         if modal {
             self.layout.breadcrumbs.clear();
         }
@@ -85,7 +89,7 @@ impl SettingsCenter {
         }
         if self.hosted_command().is_some() {
             return match action {
-                Some(Target::Key(code)) => MouseRoute::HostedKey(code),
+                Some(Target::Key(key)) => MouseRoute::HostedKey(key.event()),
                 _ if held || self.press.origin().is_some() => MouseRoute::Center,
                 _ => MouseRoute::Hosted,
             };
@@ -104,7 +108,7 @@ impl SettingsCenter {
             }
         }
         match action {
-            Some(Target::Key(code)) => self.handle_key(KeyEvent::new(code, KeyModifiers::NONE)),
+            Some(Target::Key(key)) => self.handle_key(key.event()),
             Some(Target::Tab(index)) => {
                 if let (Some(Page::Main(page)), Some(catalog)) =
                     (self.pages.last_mut(), self.catalog.as_ref())

@@ -119,18 +119,23 @@ impl RequestUserInputOverlay {
         }
     }
 
-    fn tips(&self, width: u16, height: u16) -> crate::footer_hint::Footer<()> {
+    fn tips(&self, width: u16, height: u16) -> crate::footer_hint::KeyFooter {
         use crate::footer_hint::{Footer, Hint};
-        let key = |keys, label, priority| Hint::key(keys, label, None, priority);
+        use crate::key_hint::{ctrl, plain, KeyBinding};
+        use ratatui::crossterm::event::{KeyCode::*, KeyModifiers};
+        let key = |name: &str, code, label: &str, priority| {
+            Hint::keys([(name, plain(code))], label, priority)
+        };
         let mut tips = Vec::new();
         match self.stage {
             Stage::Questions if self.is_writing() => {
-                tips.push(key("enter", "finish writing", 7));
-                tips.push(key("esc", "stop writing", 9));
+                tips.push(key("enter", Enter, "finish writing", 7));
+                tips.push(key("esc", Esc, "stop writing", 9));
             }
             Stage::Questions => {
                 tips.push(key(
                     "enter",
+                    Enter,
                     if self.current_idx + 1 >= self.question_count() {
                         "review"
                     } else {
@@ -139,17 +144,28 @@ impl RequestUserInputOverlay {
                     7,
                 ));
                 if self.own_answer_row().is_some() {
-                    tips.push(key("i", "write your own", 4));
+                    tips.push(key("i", Char('i'), "write your own", 4));
                 }
                 if self.question_count() > 1 {
-                    tips.push(key("←/→ or alt+1-9", "questions", 2));
+                    tips.push(Hint::keys(
+                        [("←", plain(Left)), ("→", plain(Right))],
+                        "questions",
+                        3,
+                    ));
+                    let jumps = ('1'..='9').take(self.question_count()).map(|digit| {
+                        (
+                            format!("alt+{digit}"),
+                            KeyBinding::new(Char(digit), KeyModifiers::ALT),
+                        )
+                    });
+                    tips.push(Hint::keys(jumps, "jump", 2));
                 }
-                tips.push(key("esc", "interrupt", 9));
+                tips.push(key("esc", Esc, "interrupt", 9));
             }
             Stage::Review => {
-                tips.push(key("enter", "choose", 7));
-                tips.push(key("←/esc", "back", 9));
-                tips.push(key("ctrl + c", "interrupt", 5));
+                tips.push(key("enter", Enter, "choose", 7));
+                tips.push(key("←/esc", Esc, "back", 9));
+                tips.push(Hint::keys([("ctrl + c", ctrl(Char('c')))], "interrupt", 5));
             }
         }
         if let AutoResolution::Countdown(left) = self.auto_resolution() {
@@ -159,7 +175,7 @@ impl RequestUserInputOverlay {
                 priority: 8,
             });
         }
-        Footer::fit(tips, width, height)
+        Footer::fit_keys(tips, width, height)
     }
 
     fn rows(&self) -> Vec<GenericDisplayRow> {
@@ -209,6 +225,7 @@ impl Renderable for RequestUserInputOverlay {
         let empty = ScrollState::default();
         let state = self.rows_state(&empty);
         state.hits.borrow_mut().clear();
+        self.buttons.clear();
         if area.is_empty() {
             return;
         }
@@ -251,6 +268,6 @@ impl Renderable for RequestUserInputOverlay {
             rows.len().max(1),
             "No options",
         );
-        tips.paint(footer, buf);
+        self.buttons.render(footer, buf, 0, tips);
     }
 }

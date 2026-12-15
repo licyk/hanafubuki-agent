@@ -22,6 +22,7 @@ use crate::wrapping::{word_wrap_lines, RtOptions};
 /// the person could read before it is submitted in their name.
 #[derive(Default)]
 struct Viewport {
+    buttons: crate::bottom_pane::ActionButtons<crate::key_hint::KeyBinding>,
     id: String,
     width: u16,
     top: usize,
@@ -54,8 +55,9 @@ impl Editor {
         }
     }
 
-    fn hints(state: &State, width: u16, height: u16) -> crate::footer_hint::Footer<()> {
+    fn hints(state: &State, width: u16, height: u16) -> crate::footer_hint::KeyFooter {
         use crate::footer_hint::{Footer, Hint};
+        use crate::key_hint::plain;
         let free = state
             .pending
             .get(state.index)
@@ -68,28 +70,24 @@ impl Editor {
                         action: None,
                         priority: 2,
                     },
-                    Hint::key("esc", "cancel", None, 9),
+                    Hint::key("esc", "cancel", Some(plain(KeyCode::Esc)), 9),
                 ],
                 width,
                 height,
             );
         }
-        let map = keymap::current();
         let mut hints = Vec::new();
-        let mut push = |action, label, priority| {
-            if let Some(key) = map.primary_label(action) {
-                hints.push(Hint::key(&key, label, None, priority));
-            }
-        };
+        let mut push =
+            |action, label: &str, priority| hints.extend(Hint::bound(action, label, priority));
         push(Action::Submit, "send", 7);
         push(Action::Queue, "queue", 5);
         push(Action::SkipQuestion, "skip", 4);
         push(Action::EditQueuedMessage, "next", 2);
         push(Action::PromptStackBack, "previous", 2);
         if free.is_some_and(|q| q.draft.editing()) {
-            hints.insert(0, Hint::key("esc", "normal", None, 9));
+            hints.insert(0, Hint::key("esc", "normal", Some(plain(KeyCode::Esc)), 9));
         } else if state.esc_back {
-            hints.insert(0, Hint::key("esc", "back", None, 9));
+            hints.insert(0, Hint::key("esc", "back", Some(plain(KeyCode::Esc)), 9));
         } else {
             push(Action::InterruptTurn, "interrupt", 9);
         }
@@ -103,8 +101,16 @@ impl Editor {
                 },
             );
         }
-        hints.push(Hint::key("pgup/pgdn", "scroll", None, 3));
-        Footer::fit(hints, width, height)
+        let mut hints = hints.into_iter().map(Hint::grouped).collect::<Vec<_>>();
+        hints.push(Hint::keys(
+            [
+                ("pgup", plain(KeyCode::PageUp)),
+                ("pgdn", plain(KeyCode::PageDown)),
+            ],
+            "scroll",
+            3,
+        ));
+        Footer::fit_keys(hints, width, height)
     }
 
     fn select(&mut self, index: usize) {
@@ -225,6 +231,7 @@ impl BottomPaneView for Editor {
         let mut state = self.state.borrow_mut();
         let i = state.index;
         self.viewport.get_mut().press.cancel();
+        self.viewport.get_mut().buttons.cancel();
         self.other_shortcut = None;
         let esc_back = state.esc_back;
         let len = state.pending.len();
@@ -347,18 +354,23 @@ impl BottomPaneView for Editor {
         }
     }
     fn hover_targets(&self, out: &mut Vec<Rect>) {
+        self.viewport.borrow().buttons.hover_targets(out);
         out.extend(self.viewport.borrow().hits.iter().map(|(rect, _)| *rect));
     }
-    fn pointer_key(&mut self, mouse: MouseEvent) -> Option<KeyCode> {
+    fn pointer_event(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
         let vp = self.viewport.get_mut();
         {
             let state = self.state.borrow();
             if state.pending.get(state.index).is_none_or(|q| q.id != vp.id) {
                 vp.press.cancel();
+                vp.buttons.cancel();
                 return None;
             }
         }
         let index = vp.press.click(mouse, &vp.hits);
+        if let Some(key) = vp.buttons.key(mouse) {
+            return Some(key.event());
+        }
         if !vp.list.contains((mouse.column, mouse.row).into()) {
             return None;
         }
@@ -371,6 +383,7 @@ impl BottomPaneView for Editor {
             }
             _ => None,
         }
+        .map(KeyEvent::from)
     }
 }
 
@@ -404,6 +417,7 @@ impl Renderable for Editor {
         let state = self.state.borrow();
         let mut vp = self.viewport.borrow_mut();
         vp.hits.clear();
+        vp.buttons.clear();
         vp.list = Rect::default();
         vp.input = Rect::default();
         let Some(q) = state.pending.get(state.index).filter(|_| !area.is_empty()) else {
@@ -501,6 +515,6 @@ impl Renderable for Editor {
             Line::from("Type your answer").dim().render(input, buf);
         }
         let footer = Rect::new(area.x, body.bottom(), area.width, hints.height());
-        hints.paint(footer, buf);
+        vp.buttons.render(footer, buf, 0, hints);
     }
 }

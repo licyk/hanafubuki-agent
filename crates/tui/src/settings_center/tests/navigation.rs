@@ -75,7 +75,7 @@ fn a_short_settings_page_keeps_search_focus_and_return_keys_inside_its_bounds() 
                 .layout
                 .footer
                 .iter()
-                .find(|(_, code)| *code == KeyCode::Esc)
+                .find(|(_, code)| code.parts().0 == KeyCode::Esc)
                 .unwrap();
             assert!(back.y >= center.layout.list.bottom());
         }
@@ -96,7 +96,7 @@ fn a_short_settings_page_keeps_search_focus_and_return_keys_inside_its_bounds() 
         .layout
         .footer
         .iter()
-        .find(|(_, code)| *code == KeyCode::Esc)
+        .find(|(_, code)| code.parts().0 == KeyCode::Esc)
         .unwrap();
     super::click(&mut center, cancel.x, cancel.y);
     let shown = screen(&mut center, 80, 22);

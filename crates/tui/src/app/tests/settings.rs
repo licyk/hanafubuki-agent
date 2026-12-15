@@ -104,7 +104,7 @@ fn without_a_provider_the_setup_opens_and_the_first_message_waits_for_it() {
     let screen = harness.pump_until_screen_shows("ctrl+r show secret");
     assert!(!screen.contains("sk-tes"), "a secret is dots: {screen}");
     assert!(screen.contains("ctrl+r show secret"), "{screen}");
-    harness.key_with(KeyCode::Char('r'), KeyModifiers::CONTROL);
+    harness.click_on("show secret");
     harness.pump_until_screen_shows("sk-test");
     assert!(
         harness.registry().providers.is_empty(),

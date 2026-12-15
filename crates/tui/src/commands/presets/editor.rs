@@ -200,11 +200,8 @@ impl BottomPaneView for PresetEditor {
         self.form.hover_targets(out);
     }
 
-    fn pointer_key(
-        &mut self,
-        mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<ratatui::crossterm::event::KeyCode> {
-        self.form.pointer_key(mouse)
+    fn pointer_event(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyEvent> {
+        self.form.pointer_event(mouse)
     }
     fn handle_key_event(&mut self, key: KeyEvent) {
         match self.form.handle_key(key) {
