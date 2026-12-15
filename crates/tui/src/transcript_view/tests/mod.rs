@@ -251,6 +251,26 @@ fn an_entry_that_changes_in_place_is_laid_out_again_only_at_a_new_revision() {
 }
 
 #[test]
+fn only_visible_unfrozen_running_entries_request_animation() {
+    let running = live("running");
+    let cells = vec![cell("before"), running.clone(), cell("after")];
+    let mut view = TranscriptView::default();
+    render(&mut view, &cells, 20, 1);
+    assert!(!view.needs_animation());
+    render(&mut view, &cells, 20, 4);
+    assert!(view.needs_animation());
+    view.scroll(&cells, -1);
+    render(&mut view, &cells, 20, 4);
+    assert!(!view.needs_animation());
+    view.jump_to_latest();
+    render(&mut view, &cells, 20, 4);
+    assert!(view.needs_animation());
+    running.update(|activity| activity.done = true);
+    render(&mut view, &cells, 20, 4);
+    assert!(!view.needs_animation());
+}
+
+#[test]
 fn a_reader_in_a_live_entry_keeps_its_revision_through_completion_and_rejoins_latest() {
     let running = live("live zero\nlive one\nlive two\nlive three\nlive four\nlive five");
     let mut cells = vec![cell("before"), running.clone()];

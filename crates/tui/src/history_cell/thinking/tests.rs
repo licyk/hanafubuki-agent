@@ -142,7 +142,7 @@ fn the_live_heading_refreshes_between_clock_ticks() {
     let started = Instant::now() - Duration::from_millis(1_250);
     cell.state = ThinkingState::Live { started };
     let tick = cell.transcript_animation_tick().unwrap();
-    assert!(tick >= 1250 / FRAME_INTERVAL.as_millis() as u64, "{tick}");
+    assert!(tick >= live_tick(Duration::from_millis(1250)), "{tick}");
     cell.complete(Some(1_000));
     assert_eq!(cell.transcript_animation_tick(), None);
 }

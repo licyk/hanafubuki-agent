@@ -35,6 +35,19 @@ fn each_drawing_asks_for_the_next_frame() {
     loading.line("Listing models…");
     assert!(matches!(
         events.try_recv(),
-        Ok(AppEvent::ScheduleFrame(at)) if at >= before + NEXT_FRAME
+        Ok(AppEvent::ScheduleFrame(at)) if at >= before + refresh_interval(true, Duration::from_secs(1))
     ));
+}
+
+#[test]
+fn disabled_motion_keeps_one_column_and_asks_only_for_the_clock() {
+    let (sender, events) = channel();
+    let loading = LoadingLine::new(FrameRequester::new(AppEventSender::new(sender)), false);
+    let before = Instant::now();
+    let line = loading.line("Listing…");
+    assert_eq!(line.spans[0], "•".dim());
+    assert!(
+        matches!(events.try_recv(),Ok(AppEvent::ScheduleFrame(at)) if at>=before + Duration::from_secs(1))
+    );
+    assert!(events.try_recv().is_err());
 }

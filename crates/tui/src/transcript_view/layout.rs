@@ -125,6 +125,14 @@ pub(super) struct CellPresentation {
 }
 
 impl TranscriptView {
+    /// Use the painted rows, not every live entry in the session. A held
+    /// selection or a scrolled view keeps its frozen revision.
+    pub(crate) fn needs_animation(&self) -> bool {
+        self.is_following()
+            && self.snapshot().is_none()
+            && self.visible.iter().any(|visible| visible.layout.animated)
+    }
+
     fn content_presentation(
         &mut self,
         cell: &dyn HistoryCell,
@@ -260,7 +268,8 @@ impl LayoutCache {
             }
             return layout;
         }
-        let layout = render();
+        let mut layout = render();
+        layout.animated = animation_tick.is_some();
         let layout = Arc::new(if presentation.separated {
             layout.with_leading_separator()
         } else {

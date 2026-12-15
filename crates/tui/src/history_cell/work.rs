@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use super::{raw_lines_from_source, ActivityDisclosure, HistoryCell};
 use crate::agent_bridge::WorkSnapshot;
 use crate::render::line_utils::prefix_lines;
-use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
+use crate::shimmer::{live_tick, pulsing_bullet, shimmer_spans};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
@@ -186,7 +186,7 @@ impl HistoryCell for WorkCell {
     }
 
     fn transcript_animation_tick(&self) -> Option<u64> {
-        (!self.finished()).then(|| (self.elapsed().as_millis() / FRAME_INTERVAL.as_millis()) as u64)
+        (!self.finished()).then(|| live_tick(self.elapsed()))
     }
 }
 

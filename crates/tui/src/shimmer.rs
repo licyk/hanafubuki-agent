@@ -2,7 +2,7 @@
 // The heading sweep follows codex-rs/tui/src/summary_shimmer.rs.
 
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use icu_properties::{props::BidiClass, CodePointMapData};
 use ratatui::style::{Style, Stylize};
@@ -110,17 +110,23 @@ fn sweep(text: &str, elapsed: Duration, columns: usize, palette: Palette) -> Vec
         .collect()
 }
 
-/// The low-frequency indicator used by tool calls and loading views.
-pub(crate) fn spinner(start_time: Option<Instant>, animations_enabled: bool) -> Span<'static> {
-    if !animations_enabled {
-        return "•".dim();
-    }
-    let elapsed = start_time.map(|st| st.elapsed()).unwrap_or_default();
-    if (elapsed.as_millis() / 600).is_multiple_of(2) {
-        "•".into()
+/// Repaint only the displayed clock when a color fade cannot be seen.
+pub(crate) fn refresh_interval(animations: bool, clock: Duration) -> Duration {
+    if animations && supports_color_pulse() {
+        FRAME_INTERVAL
     } else {
-        "◦".dim()
+        clock
     }
+}
+
+/// A transcript header counts in tenths. Its cached layout must not
+/// outlive a frame of the fade, even between two clock changes.
+pub(crate) fn live_interval() -> Duration {
+    refresh_interval(true, Duration::from_millis(100))
+}
+
+pub(crate) fn live_tick(elapsed: Duration) -> u64 {
+    (elapsed.as_millis() / live_interval().as_millis()) as u64
 }
 
 #[cfg(test)]

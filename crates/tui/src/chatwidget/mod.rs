@@ -681,8 +681,7 @@ impl ChatWidget {
         self.stream_controller.is_some() || self.plan_stream_controller.is_some()
     }
 
-    /// Whether a thinking or a tool call is still live, so its timer and
-    /// spinner are drawn again.
+    #[cfg(test)]
     pub(crate) fn has_live_entries(&self) -> bool {
         !self.live_thinking.is_empty()
             || self.live_patch_preview.is_some()

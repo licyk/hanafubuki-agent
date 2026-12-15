@@ -21,7 +21,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::app_event::{AppEvent, AppEventSender, Op};
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
-use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
+use crate::shimmer::{pulsing_bullet, refresh_interval, shimmer_spans};
 use crate::text_formatting::capitalize_first;
 use crate::tui::FrameRequester;
 use crate::wrapping::word_wrap_lines;
@@ -365,8 +365,17 @@ impl Renderable for StatusIndicatorWidget {
         if area.is_empty() {
             return;
         }
-        self.frame_requester.schedule_frame_in(FRAME_INTERVAL);
-        let mut header = self.header_rows(area.width, area.height, self.animations_enabled);
+        if !self.is_paused {
+            self.frame_requester.schedule_frame_in(refresh_interval(
+                self.animations_enabled,
+                Duration::from_secs(1),
+            ));
+        }
+        let mut header = self.header_rows(
+            area.width,
+            area.height,
+            self.animations_enabled && !self.is_paused,
+        );
         let free = usize::from(area.height).saturating_sub(header.lines.len());
         if free > 0 {
             header.lines.extend(

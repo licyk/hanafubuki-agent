@@ -191,7 +191,7 @@ async fn markdown_loading_errors_and_image_footer_use_the_reader_body() {
         painted_rows(&buf)
     };
     let opening = paint(&mut doc);
-    assert!(opening.starts_with(" ◌ Opening…"));
+    assert!(opening.starts_with(" • Opening…"));
     doc.loaded(Err("No such file or directory (os error 2)".into()));
     let error = paint(&mut doc);
     doc.loaded(Ok((

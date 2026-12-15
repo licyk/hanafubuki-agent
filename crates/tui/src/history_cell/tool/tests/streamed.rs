@@ -120,10 +120,11 @@ fn a_running_command_counts_its_time_in_tenths() {
         "{}",
         render(&cell, 60)
     );
-    // The clock ticks every tenth; another tool's spinner every 600 ms.
-    assert_eq!(
-        cell.transcript_animation_tick().map(|tick| tick / 10),
-        Some(4)
+    let tick = cell.transcript_animation_tick().unwrap();
+    let interval = crate::shimmer::live_interval().as_millis();
+    assert!(
+        (4200..5000).contains(&(u128::from(tick) * interval)),
+        "{tick}"
     );
 }
 

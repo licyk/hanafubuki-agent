@@ -341,21 +341,15 @@ impl Document {
         }
         match &mut self.content {
             State::Loading(started) => {
-                let spinner = if animations {
-                    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+                let dot = if animations && crate::shimmer::supports_color_pulse() {
                     self.tx.send(AppEvent::ScheduleFrame(
-                        Instant::now() + Duration::from_millis(100),
+                        Instant::now() + crate::shimmer::FRAME_INTERVAL,
                     ));
-                    FRAMES[((started.elapsed().as_millis() / 100) % 10) as usize]
+                    crate::shimmer::pulsing_bullet(started.elapsed())
                 } else {
-                    "◌"
+                    "•".dim()
                 };
-                Line::from(vec![
-                    spinner.fg(crate::style::accent_color()),
-                    " ".into(),
-                    "Opening…".dim(),
-                ])
-                .render(body, buf);
+                Line::from(vec![dot, " ".into(), "Opening…".dim()]).render(body, buf);
             }
             State::Failed(error) => {
                 let mut lines = error_lines(&self.path, error, body.width);

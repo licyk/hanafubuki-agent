@@ -45,7 +45,7 @@ use live_output::LiveOutput;
 
 use super::{plain_lines, ActivityDisclosure, HistoryCell};
 use crate::render::line_utils::{line_to_static, prefix_lines};
-use crate::shimmer::spinner;
+use crate::shimmer::{live_tick, pulsing_bullet};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 use crate::text_formatting::strip_terminal_controls;
 use crate::wrapping::{word_wrap_line, RtOptions};
@@ -58,10 +58,6 @@ const SEARCH_TEXT: &str = "search_text";
 const COMPRESS: &str = "compress";
 /// The rows of output a collapsed entry shows.
 const PREVIEW_LINES: usize = 3;
-/// The spinner's period while a call runs.
-const SPINNER_TICK_MILLIS: u128 = 600;
-/// A running command's clock's period, in tenths of a second.
-const CLOCK_TICK_MILLIS: u128 = 100;
 /// The columns kept for a running command's clock at the end of its
 /// header: its widest, ` · 99h 59m 59s`.
 const CLOCK_COLUMNS: usize = 14;
@@ -340,20 +336,14 @@ impl HistoryCell for ToolCallCell {
         }
     }
 
-    /// The spinner blinks while a call runs, and a command's clock counts.
+    /// Only a running header needs another frame.
     fn transcript_animation_tick(&self) -> Option<u64> {
         let call = self
             .calls
             .iter()
             .map(|c| c.read())
             .find(|call| call.is_running())?;
-        let period = if call.name == EXEC_COMMAND {
-            CLOCK_TICK_MILLIS
-        } else {
-            SPINNER_TICK_MILLIS
-        };
-        let ticks = call.start_time.elapsed().as_millis() / period;
-        Some(u64::try_from(ticks).unwrap_or(u64::MAX))
+        Some(live_tick(call.start_time.elapsed()))
     }
 }
 
@@ -567,7 +557,7 @@ impl ToolCall {
         if self.detached {
             "•".dim()
         } else if self.is_running() {
-            spinner(Some(self.start_time), true)
+            pulsing_bullet(self.start_time.elapsed())
         } else if failed {
             "•".red().bold()
         } else {

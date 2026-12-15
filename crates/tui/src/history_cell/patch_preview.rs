@@ -19,15 +19,13 @@ use ratatui::text::{Line, Span};
 
 use super::{plain_lines, ActivityDisclosure, HistoryCell, LiveCell, ToolCallCell};
 use crate::render::line_utils::prefix_lines;
-use crate::shimmer::spinner;
+use crate::shimmer::{live_tick, pulsing_bullet};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 use crate::text_formatting::strip_terminal_controls;
 use crate::wrapping::{word_wrap_line, RtOptions};
 
 /// The rows of the newest hunk a preview shows.
 const PREVIEW_LINES: usize = 3;
-/// The header's clock ticks in tenths of a second.
-const CLOCK_TICK_MILLIS: u128 = 100;
 
 #[derive(Debug)]
 pub(crate) struct PatchPreviewCell {
@@ -89,7 +87,11 @@ impl PatchPreviewCell {
             return Vec::new();
         };
         let mut spans = vec![
-            spinner(Some(self.started), self.ended.is_none()),
+            if self.ended.is_none() {
+                pulsing_bullet(self.started.elapsed())
+            } else {
+                "•".dim()
+            },
             " ".into(),
             "Previewing".bold(),
         ];
@@ -232,7 +234,6 @@ impl HistoryCell for PatchPreviewCell {
             return None;
         }
         self.preview.as_ref()?;
-        let ticks = self.started.elapsed().as_millis() / CLOCK_TICK_MILLIS;
-        Some(u64::try_from(ticks).unwrap_or(u64::MAX))
+        Some(live_tick(self.started.elapsed()))
     }
 }

@@ -32,7 +32,7 @@ use ratatui::crossterm::event::{MouseEvent, MouseEventKind};
 use ratatui::layout::{Rect, Size};
 use ratatui::text::Line;
 
-use super::{App, LIVE_TICK};
+use super::App;
 use crate::history_cell::{plain_lines, HistoryCell, UserHistoryCell};
 use crate::render::renderable::Renderable;
 use crate::terminal_hyperlinks::{visible_lines, HyperlinkLine};
@@ -402,8 +402,8 @@ impl App {
                 frame.insert_cursor = chat_widget.insert_cursor();
             }
         })?;
-        if self.chat_widget.has_live_entries() {
-            self.schedule_frame(Instant::now() + LIVE_TICK);
+        if view.needs_animation() {
+            self.schedule_frame(Instant::now() + crate::shimmer::live_interval());
         }
         // A command's view that panicked while drawn is gone from the next
         // frame, which its error cell schedules.

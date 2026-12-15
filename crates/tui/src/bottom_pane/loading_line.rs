@@ -7,14 +7,9 @@ use std::time::{Duration, Instant};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
-use crate::shimmer::spinner;
+use crate::shimmer::{pulsing_bullet, refresh_interval};
 use crate::status_indicator_widget::fmt_elapsed_compact;
 use crate::tui::FrameRequester;
-
-/// How soon after a drawing the next is asked for: the bullet turns every
-/// 600 ms and the count every second. No shimmer, which would redraw the
-/// view 30 times a second.
-const NEXT_FRAME: Duration = Duration::from_millis(200);
 
 pub(crate) struct LoadingLine {
     frames: FrameRequester,
@@ -50,15 +45,20 @@ impl LoadingLine {
     /// The line saying `text`; drawing it asks for the next frame, so the
     /// line moves while it is drawn and nothing is asked once it is not.
     pub(crate) fn line(&self, text: &str) -> Line<'static> {
-        self.frames.schedule_frame_in(NEXT_FRAME);
-        let elapsed = self.start.elapsed().as_secs();
+        let elapsed = self.start.elapsed();
+        self.frames
+            .schedule_frame_in(refresh_interval(self.animations, Duration::from_secs(1)));
         let mut spans = vec![
-            spinner(Some(self.start), self.animations),
+            if self.animations {
+                pulsing_bullet(elapsed)
+            } else {
+                "•".dim()
+            },
             " ".into(),
             text.to_string().into(),
         ];
-        if elapsed > 0 {
-            spans.push(format!(" · {}", fmt_elapsed_compact(elapsed)).dim());
+        if elapsed.as_secs() > 0 {
+            spans.push(format!(" · {}", fmt_elapsed_compact(elapsed.as_secs())).dim());
         }
         Line::from(spans)
     }

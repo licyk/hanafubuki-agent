@@ -84,3 +84,25 @@ fn wide_and_combining_glyphs_stay_whole_and_bidi_titles_stay_together() {
         assert_eq!(sweep(text, elapsed, 20, palette), [text.to_owned().dim()]);
     }
 }
+
+#[test]
+fn unsupported_color_and_disabled_animation_leave_only_the_clock() {
+    for depth in [StdoutColorLevel::Ansi16, StdoutColorLevel::Unknown] {
+        let palette = Palette {
+            depth,
+            light_background: false,
+        };
+        assert_eq!(
+            palette.bullet(Duration::ZERO),
+            palette.bullet(Duration::from_millis(550))
+        );
+        assert_eq!(palette.bullet(Duration::ZERO).width(), 1);
+    }
+    assert_eq!(
+        refresh_interval(false, Duration::from_secs(1)),
+        Duration::from_secs(1)
+    );
+    let frame = live_interval();
+    assert_eq!(live_tick(frame - Duration::from_millis(1)), 0);
+    assert_eq!(live_tick(frame), 1);
+}

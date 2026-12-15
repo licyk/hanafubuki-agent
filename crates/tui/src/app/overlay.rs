@@ -117,9 +117,6 @@ impl App {
             let width = tui.terminal.size()?.width;
             transcript.set_browsing(self.backtrack.is_browsing());
             ticking = transcript.tick(width);
-            if self.chat_widget.has_live_entries() {
-                self.next_frame = Some(Instant::now() + LIVE_TICK);
-            }
         }
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
@@ -148,6 +145,9 @@ impl App {
                 notice.paint(row, frame.buffer_mut());
             }
         })?;
+        if matches!(overlay, Overlay::Transcript(view) if view.needs_animation()) {
+            self.schedule_frame(start + crate::shimmer::live_interval());
+        }
         if sliding {
             self.schedule_frame(start + crate::motion::SLIDE_FRAME);
         }

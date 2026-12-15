@@ -73,9 +73,6 @@ const COMMIT_TICK: Duration = MIN_FRAME_INTERVAL;
 /// How often a transcript view is drawn while it scans a search or
 /// scrolls a drag past its edge.
 const VIEW_TICK: Duration = Duration::from_millis(16);
-/// How often a transcript view is drawn while a live entry changes with
-/// time (a timer, a spinner).
-const LIVE_TICK: Duration = Duration::from_millis(50);
 
 pub(crate) struct App {
     pub(crate) chat_widget: ChatWidget,

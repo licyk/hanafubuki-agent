@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span};
 
 use super::{plain_lines, raw_lines_from_source, ActivityDisclosure, HistoryCell};
 use crate::render::line_utils::prefix_lines;
-use crate::shimmer::{pulsing_bullet, shimmer_spans, FRAME_INTERVAL};
+use crate::shimmer::{live_tick, pulsing_bullet, shimmer_spans};
 use crate::status_indicator_widget::fmt_elapsed_tenths;
 
 /// What a thinking's activity id starts with, so the thinking shortcut finds them all.
@@ -181,10 +181,7 @@ impl HistoryCell for ThinkingCell {
 
     fn transcript_animation_tick(&self) -> Option<u64> {
         match self.state {
-            ThinkingState::Live { started } => Some(
-                u64::try_from(started.elapsed().as_millis() / FRAME_INTERVAL.as_millis())
-                    .unwrap_or(u64::MAX),
-            ),
+            ThinkingState::Live { started } => Some(live_tick(started.elapsed())),
             ThinkingState::Completed { .. } => None,
         }
     }

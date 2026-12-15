@@ -109,6 +109,10 @@ impl TranscriptOverlay {
         self.view.has_active_interaction()
     }
 
+    pub(crate) fn needs_animation(&self) -> bool {
+        self.view.needs_animation()
+    }
+
     pub(crate) fn set_browsing(&mut self, active: bool) {
         self.browsing = active;
     }

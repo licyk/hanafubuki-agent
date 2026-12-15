@@ -33,7 +33,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
-use super::{is_transcript_key, App, LIVE_TICK, VIEW_TICK};
+use super::{is_transcript_key, App, VIEW_TICK};
 use crate::chatwidget::ChatWidget;
 use crate::history_cell::HistoryCell;
 use crate::motion::Viewport;
@@ -167,12 +167,11 @@ impl App {
             prepare_pane(view, cells, active.content, chat_widget, browsing.as_ref());
         let (sidebar, parked, closing_pane, center) = self.workspace.sidebar_frame_parts();
         let mut passive = layout.passive.map(|r| Viewport::new(r, other)).zip(parked);
-        let passive_animating = passive.as_mut().is_some_and(|(area, parked)| {
+        let mut passive_animating = passive.as_mut().is_some_and(|(area, parked)| {
             let view = &mut parked.transcript_view;
             view.sync_history_tail(&parked.transcript_cells);
             view.prepare_width(area.content.width);
             view.advance_search(&parked.transcript_cells)
-                || (view.is_following() && parked.chat_widget.has_live_entries())
         });
         let notice = self.copy_notice.as_ref();
         let mut footer_rows = 0;
@@ -209,6 +208,7 @@ impl App {
                         let transcript = parked.chat_widget.paint_parked(area, buf);
                         view.render(transcript, buf, cells);
                     }
+                    passive_animating |= view.needs_animation();
                 });
             }
             if let Some(area) = layout.closing {
@@ -277,7 +277,7 @@ impl App {
         self.workspace.remember_layout(layout);
         let view = &mut self.transcript_view;
         let dragging = view.tick_selection(&self.transcript_cells);
-        let animating = view.is_following() && self.chat_widget.has_live_entries();
+        let animating = !layout_focused_empty && view.needs_animation();
         if !layout_focused_empty
             && !(watch_only && second_focused)
             && footer_rows != measured_footer
@@ -288,7 +288,7 @@ impl App {
             self.schedule_frame(Instant::now() + VIEW_TICK);
         }
         if animating || passive_animating {
-            self.schedule_frame(Instant::now() + LIVE_TICK);
+            self.schedule_frame(Instant::now() + crate::shimmer::live_interval());
         }
         self.chat_widget.reap_failed_views();
         // A stream lays out what it has not committed at the width drawn.
