@@ -110,12 +110,13 @@ impl Tunnel {
     /// lease keeps the tunnel from being stopped as idle until it is dropped.
     pub async fn ensure(self: &Arc<Self>) -> Result<TunnelLease, String> {
         let _gate = self.gate.lock().await;
-        if let Some(local_port) = self.inner.lock().local_port {
-            return Ok(self.lease(local_port));
+        if let Some(lease) = self.active_lease() {
+            return Ok(lease);
         }
-        let (generation, local_port) = self.start().await?;
+        let generation = self.start().await?;
         self.watch(generation);
-        Ok(self.lease(local_port))
+        self.active_lease()
+            .ok_or_else(|| "the ssh forward is gone".into())
     }
 
     /// Stops the child. A stopped tunnel does not start another: the row it
@@ -128,7 +129,7 @@ impl Tunnel {
     }
 
     /// Spawns the child and probes its forward.
-    async fn start(self: &Arc<Self>) -> Result<(u64, u16), String> {
+    async fn start(self: &Arc<Self>) -> Result<u64, String> {
         let local_port = match self.config.local_port {
             0 => free_port().await?,
             fixed => fixed,
@@ -149,7 +150,7 @@ impl Tunnel {
                 inner.local_port = Some(local_port);
             }
         }
-        Ok((generation, local_port))
+        Ok(generation)
     }
 
     /// Runs the ssh child and hands its output to the log.
@@ -321,16 +322,16 @@ impl Tunnel {
         inner.child.take()
     }
 
-    fn lease(self: &Arc<Self>, local_port: u16) -> TunnelLease {
-        {
-            let mut inner = self.inner.lock();
-            inner.leases += 1;
-            inner.last_used = Instant::now();
-        }
-        TunnelLease {
+    // Protect the port lookup and lease count together against idle shutdown.
+    fn active_lease(self: &Arc<Self>) -> Option<TunnelLease> {
+        let mut inner = self.inner.lock();
+        let local_port = inner.local_port?;
+        inner.leases += 1;
+        inner.last_used = Instant::now();
+        Some(TunnelLease {
             tunnel: Arc::clone(self),
             local_port,
-        }
+        })
     }
 
     fn release(&self) {
@@ -474,3 +475,6 @@ fn log_lines(stream: impl AsyncRead + Unpin + Send + 'static, label: &'static st
         }
     });
 }
+
+#[cfg(test)]
+mod tests;
