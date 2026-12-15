@@ -102,7 +102,7 @@ impl Tasks {
             }
             KeyCode::Enter => return self.open_output(),
             KeyCode::Char('x') if self.can_close() => self.confirm_close(false),
-            KeyCode::Char('X') if self.can_stop_root() => self.confirm_close(true),
+            KeyCode::Char('X') if self.can_stop_all() => self.confirm_close(true),
             _ => {}
         }
         None

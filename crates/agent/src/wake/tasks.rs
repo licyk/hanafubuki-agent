@@ -15,17 +15,34 @@ pub use hanafubuki_agent_client_types::{
 };
 
 impl Wakes {
+    fn task_work(
+        &self,
+        driver: &AgentSessionDriver,
+        root: AgentSessionId,
+    ) -> Result<(AgentBackgroundWork, Vec<AgentSessionId>), AgentError> {
+        let agents = self.runs.live_agents(driver, root)?.len();
+        let mut terminals = driver.background_work(root).terminals;
+        let sides = driver
+            .side_terminal_counts(root)
+            .into_iter()
+            .map(|(owner, count)| {
+                terminals += count;
+                owner
+            })
+            .collect();
+        Ok((AgentBackgroundWork { agents, terminals }, sides))
+    }
+
     /// `session_id`'s counts. Blocks.
     pub(crate) fn status(
         &self,
         driver: &AgentSessionDriver,
         session_id: AgentSessionId,
     ) -> Result<AgentBackgroundStatus, AgentError> {
-        let agents = self.runs.live_agents(driver, session_id)?.len();
-        let terminals = driver.background_work(session_id).terminals;
+        let (work, _) = self.task_work(driver, session_id)?;
         let (pending_wake_events, wake) = self.queue(driver, session_id)?;
         Ok(AgentBackgroundStatus {
-            work: AgentBackgroundWork { agents, terminals },
+            work,
             pending_wake_events,
             wake,
         })
@@ -40,11 +57,23 @@ impl Wakes {
         answers: bool,
     ) -> Result<AgentBackgroundTasks, AgentError> {
         let agents = self.runs.tree_statuses(driver, root, answers)?;
-        let work = self.status(driver, root)?.work;
+        let (work, sides) = self.task_work(driver, root)?;
         let mut terminals = Vec::new();
-        for owner in std::iter::once(root).chain(agents.iter().map(|agent| agent.session_id)) {
-            let owner_title = driver.snapshot(owner)?.title.map(|title| title.value);
-            for mut terminal in driver.background_terminals(owner)? {
+        for owner in std::iter::once(root)
+            .chain(sides)
+            .chain(agents.iter().map(|agent| agent.session_id))
+        {
+            let rows = driver.background_terminals(owner)?;
+            if rows.is_empty() {
+                continue;
+            }
+            // A temporary chat may already have closed since the session list.
+            let owner_title = match driver.loaded_snapshot(owner) {
+                Ok(session) => session.title.map(|title| title.value),
+                Err(AgentError::SessionNotFound) => continue,
+                Err(error) => return Err(error),
+            };
+            for mut terminal in rows {
                 if !answers {
                     terminal.recent_output.clear();
                     terminal.updated_at_ms = 0;

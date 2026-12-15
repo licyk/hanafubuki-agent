@@ -113,11 +113,25 @@ impl Tasks {
         })
     }
 
-    pub(super) fn owner_title<'a>(&self, terminal: &'a AgentBackgroundTerminal) -> &'a str {
-        if terminal.owner == self.root {
-            "Main conversation"
-        } else {
-            terminal.owner_title.as_deref().unwrap_or("Sub-agent")
+    pub(super) fn owner_title(&self, terminal: &AgentBackgroundTerminal) -> String {
+        let id = terminal.owner;
+        if id == self.root && !self.side {
+            return "Main conversation".into();
         }
+        let kind = if self
+            .view
+            .as_ref()
+            .is_some_and(|v| v.tasks.agents.iter().any(|a| a.session_id == id))
+        {
+            "Sub-agent"
+        } else {
+            "Side chat"
+        };
+        let mut label = format!("{kind} #{id}");
+        if let Some(title) = terminal.owner_title.as_deref().filter(|s| !s.is_empty()) {
+            label.push_str(" · ");
+            label.push_str(title);
+        }
+        label
     }
 }

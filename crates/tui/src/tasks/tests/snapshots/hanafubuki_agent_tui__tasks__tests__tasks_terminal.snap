@@ -5,24 +5,24 @@ expression: screen(&mut tasks)
   Background tasks                                                                                           1 running
   Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
   ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  › • #12  cargo test --workspace  3m 02s │ Terminal #12 · Running
-      Running · check_tests               │ › check_tests
-                                          │
-                                          │ Command
-                                          │ cargo test --workspace
-                                          │
-                                          │ Working directory
-                                          │ /work/repo
-                                          │
-                                          │ Recent output
-                                          │ Running tests
-                                          │ test first ... ok
-                                          │ test second ... ok
-                                          │ › View output
-                                          │
-                                          │
-                                          │
-                                          │
-                                          │
-                                          │
-  1/1 · ←/→ switch · enter output · [/] related · x stop · ? help · esc back
+  › • #12  cargo test --workspace   3m 02s │ Terminal #12 · Running
+      Running · Sub-agent #3 · check_tests │ › check_tests
+                                           │
+                                           │ Command
+                                           │ cargo test --workspace
+                                           │
+                                           │ Working directory
+                                           │ /work/repo
+                                           │
+                                           │ Recent output
+                                           │ Running tests
+                                           │ test first ... ok
+                                           │ test second ... ok
+                                           │ › View output
+                                           │
+                                           │
+                                           │
+                                           │
+                                           │
+                                           │
+  1/1 · ←/→ switch · enter output · [/] related · x stop · X stop all terminals · ? help · esc back

@@ -75,8 +75,7 @@ impl AgentApplicationService {
                 self.close_subagent(session_id).await
             }
             AgentTaskAction::CloseTerminal(target) => {
-                self.check_task_owner(root, target.owner)?;
-                self.stop_task_terminals(target.owner, vec![target]).await
+                self.stop_task_terminals(root, vec![target]).await
             }
             AgentTaskAction::CloseRootTerminals { targets } => {
                 self.stop_task_terminals(root, targets).await
@@ -87,29 +86,39 @@ impl AgentApplicationService {
 
     async fn stop_task_terminals(
         &self,
-        owner: AgentSessionId,
+        root: AgentSessionId,
         targets: Vec<AgentTerminalTarget>,
     ) -> Result<(), AgentError> {
         let service = self.clone();
         run_blocking_operation(self.blocking.as_ref(), "stop task terminals", move || {
-            service.stop_selected_terminals(owner, targets)
+            service.stop_selected_terminals(root, targets)
         })
         .await
         .map_err(AgentError::Internal)?
     }
 
-    fn check_task_owner(
+    pub(super) fn check_task_owner(
         &self,
         root: AgentSessionId,
         mut owner: AgentSessionId,
     ) -> Result<(), AgentError> {
+        let mut direct = true;
         while owner != root {
-            owner = self
-                .session_summary(owner)?
+            let summary = self.session_summary(owner)?;
+            let allowed = match summary.origin {
+                Some(crate::AgentSessionOrigin::Subagent) => true,
+                Some(crate::AgentSessionOrigin::Side) => {
+                    direct && summary.parent_session_id == Some(root)
+                }
+                _ => false,
+            };
+            owner = summary
                 .parent_session_id
+                .filter(|_| allowed)
                 .ok_or_else(|| {
                     AgentError::InvalidInput("the task belongs to another conversation".into())
                 })?;
+            direct = false;
         }
         Ok(())
     }

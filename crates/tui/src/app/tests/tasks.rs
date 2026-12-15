@@ -274,3 +274,62 @@ fn task_help_owns_escape_and_hover_while_the_main_agent_is_working() {
         h.pump_until_turn_ends();
     }
 }
+
+#[test]
+fn a_side_terminal_is_accessible_here_and_from_the_parent_even_while_hidden() {
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let command = if cfg!(windows) {
+            "Write-Output owned-side-output; Start-Sleep -Seconds 60"
+        } else {
+            "echo owned-side-output; sleep 60"
+        };
+        let args = serde_json::json!({"cmd":command,"yield_time_ms":500}).to_string();
+        let mut h = Harness::start_with(
+            vec![
+                assistant_events("Parent ready."),
+                tool_calls_events(&[("call-side", "exec_command", &args)]),
+                assistant_events("Side running."),
+                assistant_events("Stopped."),
+            ],
+            true,
+            mode,
+        );
+        let root = h.answered("Start", "Parent ready.");
+        h.type_and_submit("/side");
+        h.pump_until("a focused side chat", |h| {
+            h.app.active_sidebar_chat().is_some()
+        });
+        let side = h.app.bridge.session_id().unwrap();
+        let agent = h.runtime.slot().agent().unwrap();
+        agent
+            .set_session_permission_mode(side, hanafubuki_agent::AgentPermissionMode::FullAccess)
+            .unwrap();
+        agent
+            .set_session_sandbox_mode(side, hanafubuki_agent::AgentSandboxMode::FullAccess)
+            .unwrap();
+        h.exchange("Start it", "Side running.");
+        h.type_and_submit("/tasks");
+        h.pump_until_screen_shows(&format!("Side chat #{side}"));
+        assert_eq!(h.app.workspace.tasks.as_ref().unwrap().root, side);
+        h.key(KeyCode::Esc);
+        h.pump_until("leave tasks", |h| h.app.workspace.tasks.is_none());
+        h.app.hide_sidebar(&mut h.tui);
+        assert_eq!(h.app.bridge.session_id(), Some(root));
+        h.type_and_submit("/tasks");
+        h.pump_until_screen_shows("Terminals (1)");
+        h.pump_until_screen_shows(&format!("Side chat #{side}"));
+        assert_eq!(h.app.workspace.tasks.as_ref().unwrap().root, root);
+        h.pump_until_screen_shows("View output");
+        h.click_on("View output");
+        h.pump_until_screen_shows("Following output");
+        h.pump_until_screen_shows("owned-side-output");
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("View output");
+        h.key(KeyCode::Char('X'));
+        h.pump_until_screen_shows("Stop the listed terminal?");
+        h.key(KeyCode::Char('y'));
+        h.pump_until_screen_shows("Terminals (0)");
+        assert!(agent.list_background_terminals(side).unwrap().is_empty());
+        assert_eq!(agent.snapshot(root).unwrap().pending_wake_events, 0);
+    }
+}

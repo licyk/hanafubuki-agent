@@ -9,6 +9,15 @@ use crate::tasks::{TaskAction, Tasks, TasksEvent};
 use crate::tui::Tui;
 
 impl App {
+    fn tasks_root(&self) -> Option<AgentSessionId> {
+        if self.workspace.second_focused() {
+            if let Some(side) = self.active_sidebar_chat() {
+                return Some(side);
+            }
+        }
+        self.main_session_id()
+    }
+
     pub(super) fn tasks_event<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
@@ -16,7 +25,7 @@ impl App {
     ) {
         match event {
             TasksEvent::Open(section) => {
-                let Some(root) = self.main_session_id() else {
+                let Some(root) = self.tasks_root() else {
                     self.chat_widget.show_result(
                         "tasks",
                         crate::history_cell::new_error_event(
@@ -27,6 +36,7 @@ impl App {
                 };
                 self.enter_alt_screen(tui, true);
                 let mut tasks = Tasks::new(root, section);
+                tasks.side = self.active_sidebar_chat() == Some(root);
                 tasks.divider.width = self.workspace.task_width;
                 self.workspace.tasks = Some(tasks);
                 self.refresh_tasks(root);
@@ -71,12 +81,11 @@ impl App {
     }
 
     pub(crate) fn refresh_tasks(&mut self, root: AgentSessionId) {
-        let Some(tasks) = self
-            .workspace
-            .tasks
-            .as_mut()
-            .filter(|tasks| tasks.root == root && !tasks.leaving())
-        else {
+        // Background change events name the parent even for a side task.
+        let parent = self.main_session_id();
+        let Some(tasks) = self.workspace.tasks.as_mut().filter(|tasks| {
+            !tasks.leaving() && (tasks.root == root || (tasks.side && parent == Some(root)))
+        }) else {
             return;
         };
         if tasks.loading {
@@ -85,7 +94,7 @@ impl App {
         }
         tasks.loading = true;
         self.bridge
-            .read_tasks(root, tasks.page, self.bridge.workspace_sender());
+            .read_tasks(tasks.root, tasks.page, self.bridge.workspace_sender());
     }
 
     pub(crate) fn handle_tasks_key<B: Backend<Error = io::Error> + Write>(
@@ -160,7 +169,7 @@ impl App {
         tui: &mut Tui<B>,
     ) -> io::Result<bool> {
         if self.workspace.tasks.as_ref().is_some_and(|tasks| {
-            self.chat_widget.has_blocking_request() || self.main_session_id() != Some(tasks.root)
+            self.chat_widget.has_blocking_request() || self.tasks_root() != Some(tasks.root)
         }) {
             self.workspace.tasks = None;
             self.chords.clear();

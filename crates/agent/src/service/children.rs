@@ -125,7 +125,12 @@ impl AgentApplicationService {
                 "Agent session {side} is not a side conversation"
             )));
         }
-        self.driver.close(side).await
+        self.driver.close(side).await?;
+        // After releasing a temporary chat its own hint can no longer resolve the parent.
+        if let Some(parent) = snapshot.parent_session_id {
+            self.wakes.feed.hint(parent);
+        }
+        Ok(())
     }
 
     /// Lets go of the live ephemeral children of `session_id`, whatever

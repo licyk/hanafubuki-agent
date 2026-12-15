@@ -234,7 +234,8 @@ fn terminals_show_a_preview_and_confirm_stops_by_owner() {
     );
     tasks.control_done(Ok(()));
     press(&mut tasks, KeyCode::Char('X'));
-    assert!(tasks.confirmation.is_none());
+    assert!(tasks.confirmation.is_some());
+    press(&mut tasks, KeyCode::Esc);
     tasks.view.as_mut().unwrap().tasks.terminals[0].owner = tasks.root;
     press(&mut tasks, KeyCode::Char('X'));
     assert!(matches!(
@@ -625,21 +626,21 @@ fn narrow_details_page_by_height_and_modal_input_stays_in_its_layer() {
 }
 
 #[test]
-fn a_batch_is_bound_to_the_confirmed_main_conversation_terminals() {
+fn a_batch_is_bound_to_all_confirmed_owners_and_generations() {
     use hanafubuki_agent_execution::AgentExecutionId;
     let mut tasks = fixture();
     press(&mut tasks, KeyCode::Right);
-    assert!(!screen(&mut tasks).contains("stop root"));
+    assert!(screen(&mut tasks).contains("stop all terminals"));
     let mut view = tasks.view.clone().unwrap();
     let mut root = view.tasks.terminals[0].clone();
     root.owner = tasks.root;
     root.terminal.execution_id = AgentExecutionId::from_untrusted(22).unwrap();
     view.tasks.terminals.push(root.clone());
     tasks.ingest(Ok(view.clone()));
-    assert!(screen(&mut tasks).contains("X stop root terminals"));
+    assert!(screen(&mut tasks).contains("X stop all terminals"));
     press(&mut tasks, KeyCode::Char('X'));
     let modal = screen(&mut tasks);
-    assert!(modal.contains("Sub-agent terminals keep running."));
+    assert!(modal.contains("Each affected conversation"));
     assert!(press(&mut tasks, KeyCode::Enter).is_none());
     press(&mut tasks, KeyCode::Char('X'));
     view.tasks.terminals[1].terminal.execution_id = AgentExecutionId::from_untrusted(23).unwrap();
@@ -652,7 +653,13 @@ fn a_batch_is_bound_to_the_confirmed_main_conversation_terminals() {
     else {
         panic!("missing batch")
     };
-    assert_eq!(targets, [view.tasks.terminals[1].target()]);
+    assert_eq!(
+        targets,
+        [
+            view.tasks.terminals[0].target(),
+            view.tasks.terminals[1].target()
+        ]
+    );
     assert!(screen(&mut tasks).contains("Applying change"));
     press(&mut tasks, KeyCode::Char('x'));
     assert!(tasks.confirmation.is_none());

@@ -490,6 +490,126 @@ async fn terminal_management_survives_disconnect_and_respects_session_ownership(
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn remote_tasks_include_a_side_terminal_and_enforce_its_ownership() {
+    use hanafubuki_agent::{
+        AgentExecutionOutput, AgentSessionRuntimeSnapshot, AgentTaskAction, AgentTaskView,
+    };
+    use hanafubuki_agent_app_server_protocol::{
+        method,
+        payload::{
+            BackgroundControlParams, SessionIdParams, SideCreateParams, TerminalOutputParams,
+        },
+    };
+    let command = if cfg!(windows) {
+        "Write-Output remote-side; Start-Sleep -Seconds 60"
+    } else {
+        "echo remote-side; sleep 60"
+    };
+    let args = serde_json::json!({"cmd":command,"yield_time_ms":500}).to_string();
+    let server = serve_responses(
+        "task-side",
+        vec![
+            (assistant_events("Ready."), Duration::ZERO),
+            (
+                hanafubuki_agent::test_support::tool_events("exec_command", &args),
+                Duration::ZERO,
+            ),
+            (assistant_events("Running."), Duration::ZERO),
+            (assistant_events("Stopped."), Duration::ZERO),
+        ],
+    )
+    .await;
+    let client = client(server.address);
+    client.connect().await.unwrap();
+    let root = client.create_session(None, None).await.unwrap();
+    drive(&client, root, "Parent").await;
+    let side: AgentSessionRuntimeSnapshot = client
+        .request(
+            method::METHOD_SIDE_CREATE,
+            &SideCreateParams {
+                session_id: root,
+                saved: false,
+            },
+        )
+        .await
+        .unwrap();
+    let id = side.id.value();
+    client
+        .set_session_permission_mode(id, "full_access")
+        .await
+        .unwrap();
+    client
+        .set_session_sandbox_mode(id, "full-access")
+        .await
+        .unwrap();
+    assert_eq!(drive(&client, id, "Start the task").await, "Running.");
+    let foreign = client.create_session(None, None).await.unwrap();
+    let view = async |session_id| -> AgentTaskView {
+        client
+            .request(
+                method::METHOD_BACKGROUND_TASK_VIEW,
+                &SessionIdParams { session_id },
+            )
+            .await
+            .unwrap()
+    };
+    let tasks = view(root).await.tasks;
+    assert_eq!(tasks.terminals.len(), 1);
+    let target = tasks.terminals[0].target();
+    assert_eq!(target.owner, side.id);
+    assert_eq!(view(id).await.tasks.terminals[0].target(), target);
+    assert!(view(foreign).await.tasks.terminals.is_empty());
+    let read = async |session_id| {
+        client
+            .request::<_, AgentExecutionOutput>(
+                method::METHOD_BACKGROUND_TERMINAL_OUTPUT,
+                &TerminalOutputParams {
+                    session_id,
+                    target,
+                    offset: 0,
+                },
+            )
+            .await
+    };
+    assert!(read(foreign).await.is_err());
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if read(root)
+                .await
+                .unwrap()
+                .chunks
+                .iter()
+                .any(|chunk| chunk.text.contains("remote-side"))
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let stop = async |session_id| {
+        client
+            .request::<_, ()>(
+                method::METHOD_BACKGROUND_CONTROL,
+                &BackgroundControlParams {
+                    session_id,
+                    action: AgentTaskAction::CloseRootTerminals {
+                        targets: vec![target],
+                    },
+                },
+            )
+            .await
+    };
+    assert!(stop(foreign).await.is_err());
+    stop(root).await.unwrap();
+    assert!(view(id).await.tasks.terminals.is_empty());
+    client.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn task_details_and_controls_follow_the_parent_session_tree() {
     use hanafubuki_agent::{AgentSubagentState, AgentTaskAction, AgentTaskView};
     use hanafubuki_agent_app_server_protocol::{

@@ -6,7 +6,7 @@ use hanafubuki_agent_client_types::{
 };
 use ratatui::crossterm::event::KeyCode;
 
-use super::{AgentSessionId, Section, TaskAction, Tasks};
+use super::{Section, TaskAction, Tasks};
 
 pub(super) struct Confirmation {
     pub(super) action: AgentTaskAction,
@@ -30,13 +30,13 @@ impl Tasks {
                 .is_some_and(|view| matches!(view.tasks.wake, AgentWakeState::Paused { .. }))
     }
 
-    pub(super) fn can_stop_root(&self) -> bool {
+    pub(super) fn can_stop_all(&self) -> bool {
         !self.busy()
             && self.section == Section::Terminals
             && self
                 .view
                 .as_ref()
-                .is_some_and(|view| root_targets(&view.tasks, self.root).next().is_some())
+                .is_some_and(|view| !view.tasks.terminals.is_empty())
     }
 
     pub(super) fn can_close(&self) -> bool {
@@ -92,19 +92,16 @@ impl Tasks {
                 )
             }
             Section::Terminals if all => {
-                let targets = root_targets(rows, self.root).collect::<Vec<_>>();
+                let targets = listed_targets(rows).collect::<Vec<_>>();
                 let question = if targets.len() == 1 {
-                    "Stop the main conversation’s terminal?".into()
+                    "Stop the listed terminal?".into()
                 } else {
-                    format!(
-                        "Stop all {} terminals in the main conversation?",
-                        targets.len()
-                    )
+                    format!("Stop all {} listed terminals?", targets.len())
                 };
                 (
                     AgentTaskAction::CloseRootTerminals { targets },
                     question,
-                    "Sub-agent terminals keep running. The main agent is notified.".into(),
+                    "Each affected conversation will be notified.".into(),
                 )
             }
             Section::Terminals => {
@@ -137,7 +134,7 @@ impl Tasks {
                 row.session_id == *session_id && row.status != AgentSubagentState::Closed
             }),
             AgentTaskAction::CloseRootTerminals { targets } => {
-                root_targets(rows, self.root).eq(targets.iter().copied())
+                listed_targets(rows).eq(targets.iter().copied())
             }
             AgentTaskAction::Resume => false,
         };
@@ -191,9 +188,7 @@ impl Tasks {
             AgentTaskAction::CloseTerminal(target) => {
                 format!("Stopped terminal #{}.", target.execution_id)
             }
-            AgentTaskAction::CloseRootTerminals { .. } => {
-                "Stopped main conversation terminals.".into()
-            }
+            AgentTaskAction::CloseRootTerminals { .. } => "Stopped the selected terminals.".into(),
             AgentTaskAction::Resume => "Background wakes resumed.".into(),
         };
         self.feedback = Some(Feedback::Pending(success));
@@ -210,12 +205,8 @@ impl Tasks {
     }
 }
 
-fn root_targets(
+fn listed_targets(
     rows: &AgentBackgroundTasks,
-    root: AgentSessionId,
 ) -> impl Iterator<Item = super::AgentTerminalTarget> + '_ {
-    rows.terminals
-        .iter()
-        .filter(move |row| row.owner == root)
-        .map(AgentBackgroundTerminal::target)
+    rows.terminals.iter().map(AgentBackgroundTerminal::target)
 }

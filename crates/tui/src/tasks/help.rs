@@ -68,7 +68,7 @@ impl Tasks {
                 "Control",
                 &[
                     ("x", "Close agent tree or stop terminal"),
-                    ("X", "Stop main conversation terminals"),
+                    ("X", "Stop all listed terminals"),
                     ("r", "Resume paused wakes"),
                     ("y/n", "Confirm / cancel"),
                 ],

@@ -91,6 +91,13 @@ impl AgentSessionDriver {
         Ok(())
     }
 
+    pub(crate) fn side_terminal_counts(
+        &self,
+        parent: AgentSessionId,
+    ) -> Vec<(AgentSessionId, usize)> {
+        self.core.side_terminal_counts(parent)
+    }
+
     pub(crate) fn background_terminals(
         &self,
         session_id: AgentSessionId,

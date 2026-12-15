@@ -5,12 +5,12 @@ expression: "screen_at(&mut tasks, 32, 12)"
  Background tasks     1 running
  Agents (2)  Terminals (1)
  › • #12  cargo test --… 3m 02s
-     Running · check_tests
-
+     Running · Sub-agent #3 · …
 
 
 
 
  1/1 · ←/→ switch
  enter details · x stop
- ? help · esc back
+ X stop all terminals · ? help
+ esc back

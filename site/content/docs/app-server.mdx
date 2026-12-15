@@ -207,7 +207,7 @@ hanafubuki-agent daemon restart --force
 
 响应包含执行状态、可选的退出码、标明输出流的文本块、`startOffset`、`nextOffset`、`truncated`，以及适用时的 PTY 尺寸和调整记录。后续按字节偏移 `nextOffset` 继续读取。`truncated` 为真时，返回起点之前的字节已超出保留范围。命令结束后继续读完剩余页面，直到文本块为空。终端已释放时返回 `null`。查看器独立维护读取位置。断开重连后，先恢复根会话再继续读取。
 
-使用 `background/control` 时，`closeTerminal` 将三个目标字段与 `type` 放在同一级。`closeRootTerminals` 的 `targets` 数组列出已确认的主会话终端实例。批量停止会保留新启动的终端和子 Agent 的终端。
+使用 `background/control` 时，`closeTerminal` 将三个目标字段与 `type` 放在同一级。`closeRootTerminals` 的 `targets` 数组列出任务视图中已确认的终端实例。主会话能管理自己的终端，以及所属旁路对话和子代理的终端。旁路对话能管理自己的终端。服务端先核对整批目标的所属会话、执行 ID 和代次，再逐个会话停止。未列入确认范围的新终端继续运行。
 
 ### 会话轨迹 [#trajectory]
 

@@ -7,7 +7,7 @@ use hanafubuki_agent_kernel::{
     AgentActivitySnapshot, AgentClosedBackgroundTerminal, AgentError, AgentSessionId,
     AgentToolProgressUpdate,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 impl AgentApplicationService {
     pub fn list_background_terminals(
@@ -62,35 +62,44 @@ impl AgentApplicationService {
 
     pub(super) fn stop_selected_terminals(
         &self,
-        owner: AgentSessionId,
+        root: AgentSessionId,
         targets: Vec<AgentTerminalTarget>,
     ) -> Result<(), AgentError> {
-        let targets = targets.into_iter().collect::<HashSet<_>>();
-        let selected = |execution_id, generation| {
-            targets.contains(&AgentTerminalTarget {
-                owner,
-                execution_id,
-                generation,
-            })
-        };
-        let terminals = self
-            .list_background_terminals(owner)?
-            .into_iter()
-            .filter(|terminal| {
-                terminal.is_task() && selected(terminal.execution_id, terminal.generation)
-            })
-            .collect::<Vec<_>>();
-        if terminals.len() != targets.len() {
-            return Err(AgentError::InvalidInput(
-                "The selected terminal is no longer available.".into(),
-            ));
+        let mut by_owner = BTreeMap::<_, HashSet<_>>::new();
+        for target in targets {
+            by_owner
+                .entry(target.owner)
+                .or_default()
+                .insert((target.execution_id, target.generation));
         }
-        let outcome = self
-            .executions
-            .stop_matching_background_terminals(&background_terminal_scope(owner)?, selected);
-        self.report_terminal_closes(owner, &terminals, &outcome)?;
-        if !outcome.retained.is_empty() || outcome.disposed.len() != targets.len() {
-            return Err(AgentError::SessionMutationNotConfirmed);
+        // Validate the entire confirmation before acting on any session.
+        let mut groups = Vec::new();
+        for (owner, selected) in by_owner {
+            self.check_task_owner(root, owner)?;
+            let terminals = self
+                .list_background_terminals(owner)?
+                .into_iter()
+                .filter(|terminal| {
+                    terminal.is_task()
+                        && selected.contains(&(terminal.execution_id, terminal.generation))
+                })
+                .collect::<Vec<_>>();
+            if terminals.len() != selected.len() {
+                return Err(AgentError::InvalidInput(
+                    "The selected terminal is no longer available.".into(),
+                ));
+            }
+            groups.push((owner, selected, terminals));
+        }
+        for (owner, selected, terminals) in groups {
+            let outcome = self.executions.stop_matching_background_terminals(
+                &background_terminal_scope(owner)?,
+                |id, generation| selected.contains(&(id, generation)),
+            );
+            self.report_terminal_closes(owner, &terminals, &outcome)?;
+            if !outcome.retained.is_empty() || outcome.disposed.len() != selected.len() {
+                return Err(AgentError::SessionMutationNotConfirmed);
+            }
         }
         Ok(())
     }

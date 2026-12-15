@@ -6,7 +6,7 @@ expression: "screen_at(&mut tasks, 50, 16)"
   Agents (2)  Terminals (1)
   ──────────────────────────────────────────────
   › • #12  cargo test --workspace --all-… 3m 02s
-      Running · check_tests
+      Running · Sub-agent #3 · check_tests
 
 
 
@@ -17,4 +17,4 @@ expression: "screen_at(&mut tasks, 50, 16)"
 
 
   1/1 · ←/→ switch · enter details · x stop
-  ? help · esc back
+  X stop all terminals · ? help · esc back

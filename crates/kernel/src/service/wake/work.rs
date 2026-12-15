@@ -39,6 +39,30 @@ impl AgentService {
             .collect()
     }
 
+    /// Side chats are visible to the task manager, but do not keep the
+    /// parent awake. An unloaded saved chat cannot own a running process.
+    pub fn side_terminal_counts(&self, parent: AgentSessionId) -> Vec<(AgentSessionId, usize)> {
+        let mut sides = self
+            .inner
+            .sessions
+            .cells()
+            .into_iter()
+            .filter_map(|cell| {
+                let record = cell.lock().ok()?;
+                (record.lineage.parent_session_id == Some(parent)
+                    && record.lineage.origin == Some(AgentSessionOrigin::Side))
+                .then(|| {
+                    (
+                        cell.session_id(),
+                        record.runtime.background_terminals.running(),
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        sides.sort_unstable_by_key(|(id, _)| *id);
+        sides
+    }
+
     /// The session's background work now. Each session is locked in turn,
     /// never two at once.
     pub fn background_work(&self, session_id: AgentSessionId) -> AgentBackgroundWork {

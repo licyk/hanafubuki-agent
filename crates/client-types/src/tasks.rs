@@ -171,9 +171,14 @@ impl AgentBackgroundTerminal {
     rename_all_fields = "camelCase"
 )]
 pub enum AgentTaskAction {
-    CloseAgent { session_id: AgentSessionId },
+    CloseAgent {
+        session_id: AgentSessionId,
+    },
     CloseTerminal(AgentTerminalTarget),
-    CloseRootTerminals { targets: Vec<AgentTerminalTarget> },
+    /// Only the confirmed targets in the selected root's task view, grouped by owner.
+    CloseRootTerminals {
+        targets: Vec<AgentTerminalTarget>,
+    },
     Resume,
 }
 

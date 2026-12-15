@@ -165,7 +165,7 @@ impl Tasks {
                 if let Some((id, title)) = self.screen.links.first() {
                     details.link(title.clone(), Target::Related(*id));
                 } else {
-                    details.push(self.owner_title(row).to_owned().dim());
+                    details.push(self.owner_title(row).dim());
                 }
                 if let Some(exit) = t.exit_code {
                     details.push(format!("Exit code {exit}"));

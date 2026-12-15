@@ -5,24 +5,24 @@ expression: screen(&mut tasks)
   Background tasks                                                                                           1 running
   Agents (2)  Terminals (1)                                                                        Wake on · 2 pending
   ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  › • #12  cargo test --workspace  3m 02s │ Terminal #12 · Running
-      Running · check_tests               │ › check_tests
-                                          │
-                                          │ Command
+  › • #12  cargo test --workspace   3m 02s │ Terminal #12 · Running
+      Running · Sub-agent #3 · check_tests │ › check_tests
+                                           │
+                                           │ Command
 
                           Stop terminal #12?
-                          check_tests will be notified.
+                          Sub-agent #3 · check_tests will be notified.
 
 
                           › No, keep running
                             Yes, stop
                           ↑/↓ choose · enter confirm · esc cancel
 
-                                          │ › View output
-                                          │
-                                          │
-                                          │
-                                          │
-                                          │
-                                          │
-  1/1 · ←/→ switch · enter output · [/] related · x stop · ? help · esc back
+                                           │ › View output
+                                           │
+                                           │
+                                           │
+                                           │
+                                           │
+                                           │
+  1/1 · ←/→ switch · enter output · [/] related · x stop · X stop all terminals · ? help · esc back

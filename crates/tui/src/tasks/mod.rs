@@ -97,6 +97,7 @@ impl Cursor {
 
 pub(crate) struct Tasks {
     pub(crate) root: AgentSessionId,
+    pub(crate) side: bool,
     /// The same conversation can be reopened before a previous read returns.
     pub(crate) page: Uuid,
     pub(crate) view: Option<TaskView>,
@@ -126,6 +127,7 @@ impl Tasks {
         Self {
             root,
             page: Uuid::new_v4(),
+            side: false,
             view: None,
             screen: Screen::default(),
             motion: Default::default(),

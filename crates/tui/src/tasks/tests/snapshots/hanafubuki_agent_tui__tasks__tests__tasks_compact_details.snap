@@ -17,4 +17,4 @@ expression: "screen_at(&mut tasks, 50, 16)"
 
   Working directory
   1/1 · enter output · [/] related · x stop
-  ? help · esc back
+  X stop all terminals · ? help · esc back

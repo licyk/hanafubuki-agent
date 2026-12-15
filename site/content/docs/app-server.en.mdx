@@ -207,7 +207,7 @@ The server routes live events to the current controller. If it disconnects durin
 
 The response carries the execution status, optional exit code, stream-tagged text chunks, `startOffset`, `nextOffset`, `truncated`, and PTY size and resize information when applicable. Continue at `nextOffset` in bytes. If `truncated` is true, the bytes before the returned start have fallen out of the retained window. Drain remaining pages after exit until the chunks are empty. A released terminal returns `null`. Reads use an independent cursor. Reconnect and resume the root session before reading again.
 
-For `background/control`, `closeTerminal` takes the three target fields alongside `type`. `closeRootTerminals` takes a `targets` array of confirmed instances owned by the main conversation. New terminals and sub-agent terminals are excluded from that batch.
+For `background/control`, `closeTerminal` takes the three target fields alongside `type`. `closeRootTerminals` takes a `targets` array of confirmed instances in the task view. A main session includes its own terminals and those of its side chats and sub-agents. A side chat can manage its own terminals. The server checks all owners and generations before stopping any target. New terminals outside the batch keep running.
 
 ### Session trajectory [#trajectory]
 

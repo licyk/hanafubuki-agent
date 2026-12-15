@@ -60,8 +60,8 @@ impl Tasks {
             };
             add(KeyCode::Char('x'), "x", label, 4);
         }
-        if self.can_stop_root() {
-            add(KeyCode::Char('X'), "X", "stop root terminals", 3);
+        if self.can_stop_all() {
+            add(KeyCode::Char('X'), "X", "stop all terminals", 3);
         }
         if self.can_resume() {
             add(KeyCode::Char('r'), "r", "resume wakes", 5);

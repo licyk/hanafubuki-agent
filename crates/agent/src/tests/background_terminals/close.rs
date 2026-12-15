@@ -269,3 +269,194 @@ async fn task_controls_stop_only_confirmed_instances_and_reject_a_stale_batch() 
     assert!(service.list_background_terminals(root).unwrap().is_empty());
     finish(service, paths);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_views_follow_side_owners_without_leaking_across_conversations() {
+    use crate::{AgentTaskAction, AgentTerminalTarget};
+    use hanafubuki_agent_kernel::{
+        AgentChildSessionBase, AgentChildSessionRequest, AgentSessionOrigin,
+        AgentSessionPersistence,
+    };
+    use std::collections::HashSet;
+    let signal = std::env::temp_dir().join(format!("tasks-side-{}", std::process::id()));
+    let finish_saved = signal.with_extension("saved");
+    let _ = std::fs::remove_file(&finish_saved);
+    let mut replies = Vec::new();
+    for n in 0..4 {
+        let echo = if cfg!(windows) {
+            "Write-Output \"work-$PID\""
+        } else {
+            "echo work-$$"
+        };
+        let cmd = format!(
+            "{echo}; {}",
+            waits_for(if n == 2 { &finish_saved } else { &signal })
+        );
+        let args = exec_arguments(&cmd, 500);
+        replies.extend([
+            (
+                tool_calls_events(&[("call-exec", "exec_command", &args)]),
+                Duration::ZERO,
+            ),
+            (assistant_events("Task running."), Duration::ZERO),
+        ]);
+    }
+    let server = FakeServer::start(replies).await;
+    let (service, paths, root, events) = waking("tasks-side-owners", &server).await;
+    let run = async |owner| {
+        service
+            .set_session_permission_mode(
+                owner,
+                hanafubuki_agent_approval::AgentPermissionMode::FullAccess,
+            )
+            .unwrap();
+        service
+            .set_session_sandbox_mode(owner, AgentSandboxMode::FullAccess)
+            .unwrap();
+        let turn = person(&service, owner, "Run a long task").await;
+        ended(&service, turn).await;
+    };
+    run(root).await;
+    let temporary = service.open_side_conversation(root).unwrap().id;
+    let saved = service
+        .create_side_conversation(root, AgentSessionPersistence::Durable)
+        .unwrap()
+        .id;
+    let child = service
+        .test_session_driver()
+        .create_child(AgentChildSessionRequest {
+            parent_session_id: root,
+            origin: AgentSessionOrigin::Subagent,
+            persistence: AgentSessionPersistence::Durable,
+            base: AgentChildSessionBase::Empty,
+            context: Vec::new(),
+            scope: Default::default(),
+            role_instructions: None,
+        })
+        .unwrap()
+        .id;
+    let foreign = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let changes = events.changed(root);
+    run(temporary).await;
+    wait_until("parent notified of side terminal", || {
+        events.changed(root) > changes
+    })
+    .await;
+    run(saved).await;
+    run(child).await;
+    let view = service.task_view(root).await.unwrap();
+    assert_eq!(view.tasks.work.terminals, 4);
+    assert_eq!(service.background_status(root).unwrap().work.terminals, 4);
+    assert_eq!(view.tasks.terminals.len(), 4);
+    let target = |id| {
+        view.tasks
+            .terminals
+            .iter()
+            .find(|t| t.owner == id)
+            .unwrap()
+            .target()
+    };
+    let mut outputs = HashSet::new();
+    for id in [root, temporary, saved, child] {
+        let task = target(id);
+        let output = service.terminal_output(root, task, 0).unwrap().unwrap();
+        let text = output
+            .chunks
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<String>();
+        assert!(text.contains("work-"), "{text}");
+        assert!(outputs.insert(text));
+        assert!(service.terminal_output(foreign, task, 0).is_err());
+        assert!(service
+            .control_task(foreign, AgentTaskAction::CloseTerminal(task))
+            .await
+            .is_err());
+    }
+    for side in [temporary, saved] {
+        let own = service.task_view(side).await.unwrap().tasks;
+        assert_eq!(own.terminals.len(), 1);
+        assert_eq!(own.terminals[0].target(), target(side));
+        assert_eq!(own.work.terminals, 1);
+        assert!(service
+            .terminal_output(side, target(side), 0)
+            .unwrap()
+            .is_some());
+        assert!(service.terminal_output(side, target(root), 0).is_err());
+    }
+    assert!(service
+        .task_view(foreign)
+        .await
+        .unwrap()
+        .tasks
+        .terminals
+        .is_empty());
+    let confirmed = |targets| AgentTaskAction::CloseRootTerminals { targets };
+    assert!(service
+        .control_task(temporary, confirmed(vec![target(temporary), target(saved)]))
+        .await
+        .is_err());
+    assert!(service
+        .control_task(
+            root,
+            confirmed(vec![
+                target(root),
+                AgentTerminalTarget {
+                    owner: foreign,
+                    ..target(saved)
+                }
+            ])
+        )
+        .await
+        .is_err());
+    let refreshed = service.task_view(root).await.unwrap();
+    assert!(refreshed.tasks.terminals.iter().map(|t| t.target()).eq(view
+        .tasks
+        .terminals
+        .iter()
+        .map(|t| t.target())));
+    service
+        .control_task(temporary, AgentTaskAction::CloseTerminal(target(temporary)))
+        .await
+        .unwrap();
+    assert_eq!(service.background_status(root).unwrap().work.terminals, 3);
+    assert!(service
+        .list_background_terminals(temporary)
+        .unwrap()
+        .is_empty());
+    service.close_side_conversation(temporary).await.unwrap();
+    let changes = events.changed(root);
+    std::fs::write(&finish_saved, b"exit").unwrap();
+    wait_until("the saved side terminal exits", || {
+        service.background_status(root).unwrap().work.terminals == 2
+            && events.changed(root) > changes
+    })
+    .await;
+    std::fs::remove_file(finish_saved).unwrap();
+    assert!(service
+        .task_view(saved)
+        .await
+        .unwrap()
+        .tasks
+        .terminals
+        .iter()
+        .all(|t| !t.terminal.is_task()));
+    service.close_side_conversation(saved).await.unwrap();
+    service
+        .control_task(root, confirmed(vec![target(child), target(root)]))
+        .await
+        .unwrap();
+    assert_eq!(service.background_status(root).unwrap().work.terminals, 0);
+    assert!(service
+        .task_view(root)
+        .await
+        .unwrap()
+        .tasks
+        .terminals
+        .is_empty());
+    finish(service, paths);
+}
