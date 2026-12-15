@@ -87,6 +87,13 @@ pub(super) fn merged<R: DeserializeOwned>(
             .iter()
             .find(|spec| spec.key == *key)
             .ok_or_else(|| format!("`{key}` is not a field of this record"))?;
+        // Only commit what the user reviewed. A hidden field can still
+        // have an invalid draft from a different connection mode.
+        if !spec.visible_in(fields, |gate| {
+            values.get(&gate.key).or_else(|| at(&record, &gate.key)) == Some(&gate.equals.to_json())
+        }) {
+            continue;
+        }
         let value = match raw {
             Value::Null => Value::Null,
             raw => spec.check(raw)?.to_json(),

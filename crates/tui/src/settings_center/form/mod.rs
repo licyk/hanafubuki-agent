@@ -224,6 +224,15 @@ impl FormPage {
         }
     }
 
+    fn visible(&self, catalog: &SettingsCatalog, spec: &SettingSpec) -> bool {
+        let fields = self
+            .collection(catalog)
+            .map_or(&[][..], |c| c.record.as_slice());
+        spec.visible_in(fields, |gate| {
+            self.value(catalog, &gate.key).as_ref() == Some(&gate.equals)
+        })
+    }
+
     fn lines(&self, catalog: &SettingsCatalog) -> Vec<Line> {
         let mut lines = Vec::new();
         let collection = self.collection(catalog);
@@ -236,9 +245,7 @@ impl FormPage {
             self.fields(catalog)
                 .into_iter()
                 .enumerate()
-                .filter(|(_, spec)| {
-                    values::holds(spec.visible_if.as_ref(), |key| self.value(catalog, key))
-                })
+                .filter(|(_, spec)| self.visible(catalog, spec))
                 .map(|(index, _)| Line::Field(index)),
         );
         match &self.target {

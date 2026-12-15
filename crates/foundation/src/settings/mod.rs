@@ -55,6 +55,27 @@ pub struct SettingSpec {
 }
 
 impl SettingSpec {
+    /// A field follows its parent's visibility as well as its value. A
+    /// cyclic dependency in a supplied catalog cannot expose a field.
+    pub fn visible_in(
+        &self,
+        fields: &[Self],
+        mut matches: impl FnMut(&SettingCondition) -> bool,
+    ) -> bool {
+        let mut condition = self.visible_if.as_ref();
+        for _ in 0..=fields.len() {
+            let Some(gate) = condition else { return true };
+            if !matches(gate) {
+                return false;
+            }
+            condition = fields
+                .iter()
+                .find(|spec| spec.key == gate.key)
+                .and_then(|spec| spec.visible_if.as_ref());
+        }
+        false
+    }
+
     pub fn is_secret(&self) -> bool {
         matches!(self.kind, SettingKind::Text { secret: true, .. })
     }

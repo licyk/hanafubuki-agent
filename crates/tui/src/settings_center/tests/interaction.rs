@@ -389,6 +389,10 @@ fn an_add_starts_from_its_defaults() {
         }
     }
     record.push(SettingSpec {
+        visible_if: Some(SettingCondition {
+            key: "enabled".into(),
+            equals: SettingValue::Boolean(true),
+        }),
         default: Some(SettingValue::Text("stdio".into())),
         ..SettingSpec::new(
             "transport.type",
@@ -427,7 +431,12 @@ fn an_add_starts_from_its_defaults() {
     );
     select(&mut center, "Enabled");
     press(&mut center, KeyCode::Enter);
-    assert!(screen(&mut center, 140, 20).contains("[ ] Off"));
+    let hidden = screen(&mut center, 140, 20);
+    assert!(hidden.contains("[ ] Off"));
+    assert!(
+        !hidden.contains("Transport") && !hidden.contains("Program"),
+        "{hidden}"
+    );
     select(&mut center, "Add a Provider");
     press(&mut center, KeyCode::Enter);
     let sent = calls(&mut center);

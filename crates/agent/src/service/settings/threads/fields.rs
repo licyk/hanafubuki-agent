@@ -89,10 +89,14 @@ pub(super) fn peers(directory: &ThreadDirectory) -> Vec<SettingSpec> {
             "Accept inbound connections",
             "Issue a separate credential to this peer before connecting.",
         ),
-        toggle(
-            "allThreads",
-            "Share all main sessions",
-            "Includes future sessions. Leave off to share only the selected IDs.",
+        conditional(
+            toggle(
+                "allThreads",
+                "Share all main sessions",
+                "Includes future sessions. Leave off to share only the selected IDs.",
+            ),
+            "allowIncoming",
+            SettingValue::Boolean(true),
         ),
         conditional(
             list("sharedThreads", "Shared main session IDs"),
@@ -125,7 +129,7 @@ fn connection() -> Vec<SettingSpec> {
         },
     );
     let mut fields = vec![
-        mode,
+        conditional(mode, "allowOutgoing", SettingValue::Boolean(true)),
         conditional(
             text("socketPath", "Peer socket path"),
             "connection.mode",
@@ -145,7 +149,9 @@ fn connection() -> Vec<SettingSpec> {
                     "Paste the key issued by this peer. Clearing it disables outbound access."
                         .into();
             }
-            "requestTimeoutSeconds" | "reconnectDelaySeconds" => {}
+            "requestTimeoutSeconds" | "reconnectDelaySeconds" => {
+                spec = conditional(spec, "allowOutgoing", SettingValue::Boolean(true));
+            }
             key if key.starts_with("tunnel") => {
                 spec = conditional(spec, "connection.mode", SettingValue::Text("tunnel".into()));
             }

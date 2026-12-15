@@ -70,6 +70,7 @@ async fn thread_settings_are_opt_in_with_separate_incoming_and_outgoing_keys() {
     let token = "test-outbound";
     let values = json!({"name":"office","nodeId":"c".repeat(32),"localNode":node,"enabled":true,
         "allowOutgoing":true,"outgoing.send":true,"allowIncoming":true,"incoming.read":true,
+        "connection.tunnelRemotePort":"incomplete", "socketPath":"old draft",
         "connection.mode":"direct","connection.url":"wss://office.example","connection.token":token});
     service
         .run_settings_action(action("threadPeers", None, "add", Some(2), values))
@@ -85,6 +86,7 @@ async fn thread_settings_are_opt_in_with_separate_incoming_and_outgoing_keys() {
     let catalog = service.settings_catalog().await.unwrap();
     let record = &collection(&catalog, "threadPeers").records[0];
     assert_eq!(record.state.as_deref(), Some("paired"));
+    assert_eq!(record.values["socketPath"].to_json(), "");
     assert_eq!(record.values["outgoing.read"].to_json(), false);
     assert_eq!(record.values["incoming.send"].to_json(), false);
     assert_eq!(record.values["allThreads"].to_json(), false);
@@ -144,10 +146,22 @@ async fn thread_settings_are_opt_in_with_separate_incoming_and_outgoing_keys() {
             peer,
             "save",
             Some(7),
-            json!({"connection.token":null}),
+            json!({"connection.token":null, "allowOutgoing":false, "allowIncoming":false,
+                "connection.mode":"tunnel", "connection.url": 1, "incoming.send":true,
+                "sharedThreads":["invalid"], "outgoing.read":true}),
         ))
         .await
         .unwrap();
+    let catalog = service.settings_catalog().await.unwrap();
+    let record = &collection(&catalog, "threadPeers").records[0];
+    assert_eq!(record.values["incoming.send"].to_json(), false);
+    assert_eq!(record.values["outgoing.read"].to_json(), false);
+    assert_eq!(record.values["outgoing.send"].to_json(), true);
+    assert_eq!(record.values["connection.mode"].to_json(), "direct");
+    assert_eq!(
+        record.values["connection.url"].to_json(),
+        "wss://office.example"
+    );
     assert!(service
         .settings_catalog()
         .await

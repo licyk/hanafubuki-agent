@@ -17,7 +17,7 @@ impl FormPage {
         }
         let mut review = vec![subject.to_string()];
         for spec in self.fields(catalog) {
-            if !values::holds(spec.visible_if.as_ref(), |key| self.value(catalog, key)) {
+            if !self.visible(catalog, spec) {
                 continue;
             }
             let value = self.value(catalog, &spec.key);
