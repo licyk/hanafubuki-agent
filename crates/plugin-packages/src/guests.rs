@@ -212,7 +212,7 @@ impl GuestHost {
             .records
             .lock()
             .get(&id)
-            .is_some_and(|record| record.recovering)
+            .is_some_and(|record| record.recovery_fiber == Some(fiber.id()))
         {
             let _ = fiber.set_recovery(self.0.policy.recovery());
         }
@@ -375,6 +375,7 @@ impl Shared {
         *self.mount.lock() = None;
         let mut records = self.records.lock();
         for record in records.values_mut() {
+            record.recovery_fiber = None;
             if record.state != GuestState::Blocked {
                 record.state = GuestState::Stopped;
                 record.handle = None;

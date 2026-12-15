@@ -46,6 +46,18 @@ pub async fn a_linked_guest_starts_anew_once_its_directory_changes() {
     let kept = fixture.host.status(&id).unwrap();
     assert_eq!(kept.process_id, second.process_id);
 
+    // A replacement has a new fiber. Its first fault must be supervised too.
+    let _ = fixture
+        .call(&package, "exit", serde_json::Value::Null)
+        .await;
+    let recovered = fixture
+        .wait(&id, "restart after linked reload", |status| {
+            running(status) && status.process_id != second.process_id
+        })
+        .await;
+    assert_eq!(recovered.restarts, 1);
+    fixture.wait_for_processes(1).await;
+
     // Replaced as an export replaces it: removed, a copy moved in. The new
     // directory is watched: a change in it is seen.
     let copy = package.root.with_extension("next");

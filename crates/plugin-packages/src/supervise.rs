@@ -62,19 +62,21 @@ impl Shared {
             // Its first run installs kardia's policy: from then on the
             // fiber restarts itself after a fault, and disposal, a retry or
             // the policy's end cancels a pending restart.
-            let install = {
-                let mut records = self.records.lock();
-                match records.get_mut(&id) {
-                    Some(record) if !record.recovering => {
-                        record.recovering = true;
-                        Some(self.policy.recovery())
+            let install = self
+                .records
+                .lock()
+                .get(&id)
+                .is_some_and(|record| record.recovery_fiber != Some(fiber.id()));
+            if install {
+                match fiber.set_recovery(self.policy.recovery()) {
+                    Ok(()) => {
+                        if let Some(record) = self.records.lock().get_mut(&id) {
+                            record.recovery_fiber = Some(fiber.id());
+                        }
                     }
-                    _ => None,
-                }
-            };
-            if let Some(policy) = install {
-                if let Err(error) = fiber.set_recovery(policy) {
-                    log::warn!("plugin {id}: its guest takes no automatic restart: {error}");
+                    Err(error) => {
+                        log::warn!("plugin {id}: its guest takes no automatic restart: {error}")
+                    }
                 }
             }
         }
@@ -125,7 +127,7 @@ impl Shared {
                         record.state = GuestState::Failed;
                         log::warn!("plugin {id}: its guest did not start");
                         None
-                    } else if record.recovering {
+                    } else if record.recovery_fiber == Some(fiber.id()) {
                         // kardia schedules the restart when the policy
                         // allows one; once it does not, the guest stays
                         // failed until it is retried.

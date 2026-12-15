@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use hanafubuki_agent_contracts::ContextSectionKind;
 use hanafubuki_agent_host::{RestartPolicy, RestartWindow};
+use kardia_core::FiberId;
 use kardia_hmr::{ExitCause, GuestExit, GuestHandle};
 
 pub use hanafubuki_agent_packages::{GuestExitCause, GuestExitReport, GuestState, GuestStatus};
@@ -33,9 +34,9 @@ pub(crate) struct GuestRecord {
     /// Whether its current start became active: a failure after that is a
     /// fault the restart loop answers, one before it a failed start.
     pub(crate) started: bool,
-    /// Whether the fiber carries kardia's restart policy: installed once it
-    /// first runs, and left for kardia to restart it from then on.
-    pub(crate) recovering: bool,
+    /// A reload can replace the fiber without replacing the package record.
+    /// Kardia's restart policy belongs to one fiber for its whole lifetime.
+    pub(crate) recovery_fiber: Option<FiberId>,
     /// The automatic restarts kardia made, as its fiber reports them.
     pub(crate) restarts_made: usize,
     pub(crate) window: RestartWindow,
@@ -59,7 +60,7 @@ impl GuestRecord {
             last_exit: None,
             started: false,
             window: RestartWindow::default(),
-            recovering: false,
+            recovery_fiber: None,
             restarts_made: 0,
             issues: Vec::new(),
             prompt: None,
