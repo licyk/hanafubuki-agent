@@ -14,16 +14,11 @@ pub struct AgentPatchPreview {
 }
 
 impl AgentPatchPreview {
-    /// Count file names without looking up any targets. A delete and an
-    /// add keep separate diff rows and hunk positions for the same name.
+    /// Count names without looking up any targets. Each operation keeps
+    /// its own diff rows and hunk positions, even on the same path.
     /// Admission counts resolved entries on the machine doing the write.
     pub fn named_file_count(&self) -> usize {
-        if self.files.len() < 2
-            || !self
-                .files
-                .iter()
-                .any(|file| file.operation == AgentPatchOperation::Delete)
-        {
+        if self.files.len() < 2 {
             return self.files.len();
         }
         self.files

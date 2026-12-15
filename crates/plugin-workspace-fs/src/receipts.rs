@@ -27,26 +27,32 @@ pub(crate) fn patch_metadata(
     let needs_receipt = failure.is_some()
         || arguments.get("cd").is_some()
         || applied.inexact
-        || applied.changes.iter().any(|c| {
-            c.after.is_none()
-                || c.overwritten.is_some()
-                || (c.before.is_some() && applied.added.contains(&c.path))
-        });
-    if !needs_receipt {
+        || applied
+            .changes
+            .iter()
+            .any(|c| c.after.is_none() || c.overwritten.is_some());
+    // An Add can replace existing text. A later Update to the same path has
+    // a preimage too, so match operations by position in the committed prefix.
+    let proposed = if needs_receipt
+        || (!applied.added.is_empty() && applied.changes.iter().any(|c| c.before.is_some()))
+    {
+        crate::presenter::patch(arguments)
+            .map(|patch| preview_patch(patch).files)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let overwrote = proposed.iter().zip(&applied.changes).any(|(file, change)| {
+        file.operation == AgentPatchOperation::Add && change.before.is_some()
+    });
+    if !needs_receipt && !overwrote {
         return AgentToolDisplayMetadata {
             patch_hunk_starts: Some(starts),
             ..Default::default()
         };
     }
-    let mut proposed = crate::presenter::patch(arguments)
-        .map(preview_patch)
-        .into_iter()
-        .flat_map(|p| p.files);
     let mut files = Vec::new();
-    for (index, change) in applied.changes.iter().enumerate() {
-        let Some(mut file) = proposed.next() else {
-            break;
-        };
+    for (index, (mut file, change)) in proposed.into_iter().zip(&applied.changes).enumerate() {
         if let Some(overwritten) = &change.overwritten {
             let mut old = file.clone();
             old.path = file.moved_to.clone().unwrap_or_else(|| change.path.clone());

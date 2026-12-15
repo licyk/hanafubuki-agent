@@ -715,6 +715,30 @@ fn a_replacement_keeps_both_diffs_under_one_file_title() {
 }
 
 #[test]
+fn successive_edits_count_one_name_but_show_all_hunks_in_order() {
+    let preview = patch(vec![
+        file("add", "notes", None, "+A"),
+        file("update", "./notes", None, "@@\n-A\n+B"),
+        file("update", "dir/../notes", None, "@@\n-B\n+C"),
+    ]);
+    for (failed, verb) in [(false, "Edited"), (true, "Failed to edit")] {
+        assert_eq!(
+            text(&[Line::from(patch_title(&preview, failed))]),
+            format!("{verb} 1 file (+3 -2)")
+        );
+    }
+    assert_eq!(patch_summary_rows(&preview).len(), 3);
+    let shown = text(&patch_diff_lines(&preview, 60));
+    let mut rest = shown.as_str();
+    for edit in ["+A", "-A", "+B", "-B", "+C"] {
+        rest = rest
+            .split_once(edit)
+            .unwrap_or_else(|| panic!("{edit} missing from {shown}"))
+            .1;
+    }
+}
+
+#[test]
 fn several_files_each_get_a_header_snapshot() {
     let mut renamed = file("update", "old.txt", Some("renamed.txt"), "@@\n-a\n+b");
     renamed.omitted_lines = 3;
