@@ -157,7 +157,7 @@ pub(crate) fn patch(arguments: &Value) -> Option<&str> {
 /// `src/lib.rs`, or `src/lib.rs and 2 more`.
 fn patch_subject(preview: &PatchPreview) -> Option<String> {
     let first = preview.files.first()?;
-    Some(match preview.files.len() {
+    Some(match preview.named_file_count() {
         1 => first.path.clone(),
         files => format!("{} and {} more", first.path, files - 1),
     })

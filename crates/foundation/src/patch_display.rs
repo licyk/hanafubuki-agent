@@ -1,5 +1,9 @@
 //! The typed patch display shared by approval, tool output and clients.
+use crate::paths::{normalize_path, PathKey};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::PathBuf;
+
 /// A patch read as per-file diffs (`apply_patch`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -7,6 +11,31 @@ pub struct AgentPatchPreview {
     pub files: Vec<AgentPatchFile>,
     /// A parsing or execution failure. Files accompanying a failure already committed.
     pub error: Option<String>,
+}
+
+impl AgentPatchPreview {
+    /// Count file names without looking up any targets. A delete and an
+    /// add keep separate diff rows and hunk positions for the same name.
+    /// Admission counts resolved entries on the machine doing the write.
+    pub fn named_file_count(&self) -> usize {
+        if self.files.len() < 2
+            || !self
+                .files
+                .iter()
+                .any(|file| file.operation == AgentPatchOperation::Delete)
+        {
+            return self.files.len();
+        }
+        self.files
+            .iter()
+            .map(|file| {
+                let path = normalize_path(PathBuf::from(&file.path))
+                    .unwrap_or_else(|_| PathBuf::from(&file.path));
+                PathKey::of(&path)
+            })
+            .collect::<HashSet<_>>()
+            .len()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

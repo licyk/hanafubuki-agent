@@ -73,9 +73,31 @@ pub(crate) fn patch_title(preview: &AgentPatchPreview, failed: bool) -> Vec<RtSp
         title.push(" ".into());
         title.extend(render_line_count_summary(file.added, file.removed));
     } else {
-        let noun = if files.len() == 1 { "file" } else { "files" };
-        title.push(if failed { "Failed to edit" } else { "Edited" }.bold());
-        title.push(format!(" {} {noun} ", files.len()).into());
+        let count = preview.named_file_count();
+        match files.as_slice() {
+            [removed, added]
+                if count == 1
+                    && removed.operation == AgentPatchOperation::Delete
+                    && added.operation == AgentPatchOperation::Add =>
+            {
+                title.push(
+                    if failed {
+                        "Failed to replace"
+                    } else {
+                        "Replaced"
+                    }
+                    .bold(),
+                );
+                title.push(" ".into());
+                title.extend(render_path(removed));
+                title.push(" ".into());
+            }
+            _ => {
+                title.push(if failed { "Failed to edit" } else { "Edited" }.bold());
+                let noun = if count == 1 { "file" } else { "files" };
+                title.push(format!(" {count} {noun} ").into());
+            }
+        }
         title.extend(render_line_count_summary(
             files.iter().map(|file| file.added).sum(),
             files.iter().map(|file| file.removed).sum(),

@@ -202,3 +202,24 @@ fn only_complete_patch_lines_appear_while_streaming() {
     assert_eq!(preview.files[0].added, 1);
     assert_eq!(preview.files[0].lines[0].text, "one");
 }
+
+#[test]
+fn a_replacement_has_one_subject_and_two_ordered_diff_entries() {
+    let body = "*** Begin Patch\n*** Delete File: notes\n*** Add File: ./notes\n+whole\n";
+    assert_eq!(
+        PRESENTER
+            .subject(APPLY_PATCH, &json!(format!("{body}*** End Patch")))
+            .as_deref(),
+        Some("notes")
+    );
+    let Some(AgentToolDisplay::Patch { preview }) =
+        PRESENTER.input_preview(&format!("{body}+partial"))
+    else {
+        panic!("streaming patch")
+    };
+    assert_eq!(preview.files.len(), 2);
+    assert_eq!(preview.files[0].operation, AgentPatchOperation::Delete);
+    assert_eq!(preview.files[1].operation, AgentPatchOperation::Add);
+    assert_eq!(preview.files[1].added, 1);
+    assert_eq!(preview.files[1].lines[0].text, "whole");
+}

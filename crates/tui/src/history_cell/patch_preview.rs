@@ -32,6 +32,7 @@ pub(crate) struct PatchPreviewCell {
     /// What the header names and counts, and the rows under it; `None` once
     /// the call that it previewed took the entry over.
     preview: Option<AgentPatchPreview>,
+    file_count: usize,
     pub(crate) turn: Arc<super::TurnTools>,
     started: Instant,
     /// When the preview ended with no call to show: its clock shows the time
@@ -52,6 +53,7 @@ impl PatchPreviewCell {
         turn: Arc<super::TurnTools>,
     ) -> Self {
         Self {
+            file_count: preview.named_file_count(),
             preview: Some(preview),
             turn,
             started: Instant::now(),
@@ -64,6 +66,7 @@ impl PatchPreviewCell {
     /// The frames written so far; the header says which file, and the rows
     /// end where the newest input does.
     pub(crate) fn update(&mut self, preview: AgentPatchPreview) {
+        self.file_count = preview.named_file_count();
         self.preview = Some(preview);
     }
 
@@ -108,8 +111,8 @@ impl PatchPreviewCell {
                 ")".into(),
             ]);
         }
-        if files.len() > 1 {
-            spans.push(format!(" and {} more", files.len() - 1).dim());
+        if self.file_count > 1 {
+            spans.push(format!(" and {} more", self.file_count - 1).dim());
         }
         let elapsed = self.ended.unwrap_or_else(Instant::now) - self.started;
         spans.push(format!(" · {}", fmt_elapsed_tenths(elapsed)).dim());

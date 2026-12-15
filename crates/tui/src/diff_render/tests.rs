@@ -701,6 +701,20 @@ fn a_marker_and_omitted_rows_stand_under_the_gutter() {
 }
 
 #[test]
+fn a_replacement_keeps_both_diffs_under_one_file_title() {
+    let preview = patch(vec![
+        file("delete", "notes", None, "-old"),
+        file("add", "notes", None, "+new"),
+    ]);
+    assert_eq!(
+        text(&[Line::from(patch_title(&preview, false))]),
+        "Replaced notes (+1 -1)"
+    );
+    let shown = text(&patch_diff_lines(&preview, 60));
+    assert!(shown.contains("-old") && shown.contains("+new"), "{shown}");
+}
+
+#[test]
 fn several_files_each_get_a_header_snapshot() {
     let mut renamed = file("update", "old.txt", Some("renamed.txt"), "@@\n-a\n+b");
     renamed.omitted_lines = 3;
