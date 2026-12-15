@@ -71,6 +71,8 @@ Provider 和模型策略都保存在配置目录的 `providers.toml` 中，见[�
 
 ## 管理 Provider [#manage]
 
+应用可以[自动登记本地服务](/docs/embedding#managed-provider)。在应用中调整该服务的地址和协议，在 Agent 设置中选择模型、调整覆盖、管理模型 API 令牌或单独停用。服务停用时记录保留，恢复后继续沿用这些选择。
+
 ```sh
 hanafubuki-agent providers list
 hanafubuki-agent providers default provider-2 --model deepseek-chat

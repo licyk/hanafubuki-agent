@@ -387,6 +387,8 @@ requestHeaders = []
 
 ### [[providers]] [#providers]
 
+可选的 `managedBy = { owner = "…", id = "…" }` 由[嵌入宿主](/docs/embedding#managed-provider)写入。组合在注册表中唯一。由宿主发布服务地址，用户管理启用状态、模型和令牌。
+
 不限制 Provider 数量。读取文件时保留全部有效条目，不会因数量较多而触发配置修复。批量查询模型列表时，最多同时请求 32 个 Provider，其余依次等待。
 
 | 键               | 类型和取值                                                                                                        | 含义                                                                                                                               |

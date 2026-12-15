@@ -71,6 +71,8 @@ A trailing `/` on the endpoint makes no difference: the protocol's path is appen
 
 ## Managing Providers [#manage]
 
+An application can [register a local service](/docs/embedding#managed-provider). Change its address or protocol in the application. Use the Agent settings to select a model, edit overrides, manage the model API token or disable this Provider. Your choices survive a service stop.
+
 ```sh
 hanafubuki-agent providers list
 hanafubuki-agent providers default provider-2 --model deepseek-chat

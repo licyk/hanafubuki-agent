@@ -271,6 +271,8 @@ With `--run` it then installs the plugin into a throwaway home (its own configur
 
 ## Develop it [#dev]
 
+Applications distributing packages can [preview and publish them by source](/docs/embedding#managed-packages). Keep command hooks and their scripts together. A change in package contents requires a fresh review, and added process permissions require the user's consent.
+
 `hanafubuki-agent plugins dev DIR` installs the plugin as `<name>@local`, turns it on, shows what its code asks for and grants it (after asking; `--grant` grants without asking), and prints its guest's state. Then it watches the directory: when its files have been quiet for a moment after a change (a new build or export), it installs the plugin again and its guest starts anew with the change, keeping its grant and settings; a change that asks for more permissions asks again. Ctrl+C stops it; the plugin stays installed (`plugins remove <name>@local` removes it).
 
 `plugins dev` can run alongside the terminal interface or `exec` on the same data directory. Each Agent starts its own plugin processes; plugins that store shared data must coordinate their own writes. A scratch home keeps a plugin under development out of your own configuration and data: use the same [`HANAFUBUKI_AGENT_HOME`](/docs/environment#read) for development and testing.

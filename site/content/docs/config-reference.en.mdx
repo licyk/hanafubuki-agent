@@ -387,6 +387,8 @@ The settings center exposes these fields under **Model policy → Custom turn bu
 
 ### [[providers]] [#providers]
 
+An optional `managedBy = { owner = "…", id = "…" }` comes from the [embedding host](/docs/embedding#managed-provider). The pair is unique within the registry. The host publishes the service address. The user controls enablement, models and the token.
+
 There is no Provider-count limit. All valid entries are kept when loading the file; a large registry does not trigger configuration repair. A batch model-list request runs at most 32 Provider requests concurrently and queues the rest.
 
 | Key              | Type and values                                                                                                   | Means                                                                                                                                                |
