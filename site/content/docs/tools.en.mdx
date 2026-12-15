@@ -107,15 +107,33 @@ In a [review](/docs/sessions#reviews), only plain `git --no-pager` reads run; se
 
 - A relative path is taken from the first workspace root.
 - Updates preserve the original text and line endings of matching context lines. Inserted lines use the first line ending in the file, or LF when the file has none. A chunk containing only additions appends at EOF.
-- The Agent checks the whole patch against the originals before approval. To replace a file, use `*** Delete File: notes.txt` followed by `*** Add File: notes.txt`. Changes to other files may come between them. Each `+` line adds its text and one LF. Omitting all lines creates an empty file. A single bare `+` creates one LF.
-- Review shows both the deletion and the addition and counts the path once. The original must exist and must still match when the approved patch runs. Other repeated primary paths and moves into a replacement are rejected, including aliases of the same path. Other move destinations can be reused. A move needs at least one chunk. A matching context line keeps the original text.
-- After approval, operations run in order. Each reads the contents left by the preceding operation. `Add File` and `Move to` can create nested parent directories. If a later operation fails or is cancelled, earlier writes and directory creation remain on disk.
+- One approval covers the entire patch. The Agent checks the steps in memory in the order written. You can edit one path repeatedly and interleave changes to other files. Review shows every step and counts each primary path once. A destination named only in `Move to` still needs authorization.
+- `Add File` creates a file or replaces its entire contents. Each `+` line adds its text and one LF. Omitting all lines creates an empty file. A single bare `+` creates one LF. `Delete File` removes the named entry. You can recreate it as a separate file with `Add File`. A second delete or an update requires a file at that path again.
+- Each `Update File` reads the result of preceding steps. Its `@@` chunks match in order against the text at the start of that step. Start another `Update File` to match a line you just inserted. A move needs at least one chunk. A matching context line keeps the original text. You can edit the destination next or create a new file at the old path. A move to the same directory entry, such as `a` to `./a`, is rejected.
+- A failed preflight, a denied approval or a changed source detected before execution leaves all files untouched. After approval the Agent writes in order. `Add File` and `Move to` can create nested parent directories. An I/O error or cancellation during execution leaves earlier writes and directory creation in place. The standalone `apply_patch` command applies each step directly, so even a later mismatch leaves earlier writes in place.
 - Patch text and Update sources use UTF-8 and may contain NUL. Add and Move can overwrite a non-UTF-8 destination. The Agent reads the original UTF-8 text before deletion. Use `move_path` or `delete_path` to move or remove files containing arbitrary bytes.
 - Reading is not limited to the workspace roots. A write, move or delete anywhere needs an approval; one that touches a path outside the workspace roots is critical, and its summary names those paths.
 - `read_file` pages by bytes: `offset` is where its page starts and `nextOffset` where the next one does. Its result also counts the line the page starts on, `startLine` (from 1), so the lines it read can be numbered; `lineNumbers` adds those lines, each with its number, beside the page's unchanged `content`.
 - To read an inclusive line range, pass `{"path":"src/lib.rs","startLine":10,"endLine":20}`. Lines start at 1. Omit `endLine` to read through EOF. Each page still respects `maxBytes`. While `truncated` is true, replace `startLine` with `offset: nextOffset` and keep the same `endLine`.
 - `search_text` searches the working directory by default. Give a file to search it directly, including hidden or ignored files. Directory searches follow ripgrep’s default ignore rules. Each match has a 1-based line and byte column. `maxResults` defaults to 50; `maxDepth` and `maxBytes` are optional. The byte budget counts input file sizes and skips files that do not fit. `truncated` indicates omitted results or an incomplete scan.
 - The terminal shows the proposed diff for approval. The result shows where changes landed, including completed edits and the error after a partial failure. See [Tool calls](/docs/terminal-interface#tools).
+
+This patch creates `notes.txt` and edits it twice. The third step reads the `B` written by the second. Change `-B` to `-A` in that step and the Agent rejects the entire patch before approval.
+
+```diff
+*** Begin Patch
+*** Add File: notes.txt
++A
+*** Update File: ./notes.txt
+@@
+-A
++B
+*** Update File: notes.txt
+@@
+-B
++C
+*** End Patch
+```
 
 To replace a with b in one approval, delete a first and use it as the move destination. If b contains `B`, this patch leaves only a, containing `C`.
 
