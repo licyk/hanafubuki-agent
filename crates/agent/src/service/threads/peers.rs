@@ -4,7 +4,7 @@ use super::super::AgentApplicationService;
 use super::*;
 use hanafubuki_agent_app_server_client::{ThreadCallError, ThreadClient};
 use hanafubuki_agent_app_server_protocol::threads::{
-    ThreadCall, ThreadHandshake, ThreadReply, ThreadRequest, ThreadRights,
+    ThreadCall, ThreadChange, ThreadHandshake, ThreadReply, ThreadRequest, ThreadRights,
 };
 use hanafubuki_agent_config::thread_peers::{ThreadDirectory, ThreadPeer};
 use parking_lot::Mutex;
@@ -243,11 +243,20 @@ impl ThreadSessions {
                     }),
                     cancel,
                 )
-                .await?;
-            let ThreadReply::Wait(wait) = reply else {
-                return Err(failed("Expected a thread wait result"));
-            };
-            return Ok(wait);
+                .await;
+            match reply {
+                Ok(ThreadReply::Wait(wait)) => return Ok(wait),
+                Ok(_) => return Err(failed("Expected a thread wait result")),
+                Err(AgentToolError::Cancelled) => return Err(AgentToolError::Cancelled),
+                // The receiver can grant less than the sender requested.
+                // A send grant still covers this origin's exact receipts.
+                Err(_)
+                    if route.permissions.send
+                        && targets.iter().all(|t| t.operation_id.is_some())
+                        && matches!(self.runtime().last_peer_status(&route.peer),Some(Ok(remote)) if !remote.permissions.wait && remote.permissions.send) =>
+                    {}
+                Err(error) => return Err(error),
+            }
         }
         let mut threads = Vec::new();
         for target in targets {
@@ -318,7 +327,13 @@ impl ThreadSessions {
             ThreadRequest::Change {
                 change,
                 commit: Some(commit),
-            } => Some((change.target(), commit.operation_id.clone())),
+            } => {
+                let target = match change {
+                    ThreadChange::Send { thread_id, .. } => Some(*thread_id),
+                    _ => None,
+                };
+                Some((target, commit.operation_id.clone()))
+            }
             _ => None,
         };
         let mut answer = match connection.call(call).await {
@@ -326,7 +341,7 @@ impl ThreadSessions {
             Err(ThreadCallError::Unconfirmed(_)) if sent.is_some() => {
                 let (id, operation_id) = sent.ok_or_else(unavailable)?;
                 let Some(id) = id else {
-                    return Err(failed(format!("Delivery unconfirmed at {} for operation {operation_id}. Inspect the target before another request.",route.peer)));
+                    return Err(failed(format!("Change unconfirmed at {} for operation {operation_id}. Inspect the target before another request.",route.peer)));
                 };
                 return Ok(ThreadReply::Changed(route.status(
                     id,

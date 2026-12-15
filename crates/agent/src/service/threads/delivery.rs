@@ -71,6 +71,7 @@ impl ThreadSessions {
         if cancel.is_cancelled() {
             return Err(AgentToolError::Cancelled);
         }
+        let sender = (origin.node_id.clone(), origin.thread_id);
         let operation_id = origin.operation_id.clone();
         let queued = self
             .driver
@@ -82,6 +83,32 @@ impl ThreadSessions {
             AgentWakeQueued::Delivering => Delivery::Delivering,
             AgentWakeQueued::Disabled => return Err(disabled()),
         };
+        // A retried operation may already have been consumed. Capture the
+        // cursor after commit. A failed refresh cannot undo acceptance.
+        let service = self.clone();
+        let operation = operation_id.clone();
+        let refreshed = self
+            .blocking
+            .run("inspect committed thread message", move || {
+                let observed = service
+                    .core
+                    .observe_thread(
+                        id,
+                        Some(AgentThreadOperation {
+                            node_id: sender.0.as_deref(),
+                            thread_id: sender.1,
+                            operation_id: &operation,
+                        }),
+                    )
+                    .ok()?;
+                observed.receipt.as_ref()?;
+                service.view(&observed, Some(&operation)).ok()
+            })
+            .await;
+        if let Ok(Some(view)) = refreshed {
+            return Ok(view);
+        }
+        destination.cursor.clear();
         destination.receipt = Some(ThreadReceipt {
             operation_id,
             delivery,

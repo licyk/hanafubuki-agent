@@ -226,6 +226,10 @@ async fn local_collaboration_preserves_authority_receipts_and_exact_turn_results
         .thread_progress(source, target, Some(operation.into()))
         .await
         .unwrap();
+    assert_eq!(
+        result["cursor"], pending.cursor,
+        "the first wait starts at the committed message"
+    );
     assert!(
         pending.answer.is_none() && pending.outcome.is_none(),
         "{pending:?}"
