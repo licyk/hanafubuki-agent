@@ -75,7 +75,9 @@ fn parse(base_url: &str) -> Result<ModelEndpoint, AgentError> {
 }
 
 fn unavailable() -> AgentError {
-    AgentError::InvalidInput("the managed model service is not running".into())
+    AgentError::InvalidInput(
+        "the managed model provider is unavailable. Check that the service is running and provider registration is enabled, or choose another provider.".into(),
+    )
 }
 
 #[cfg(test)]
