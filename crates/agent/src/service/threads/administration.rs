@@ -45,7 +45,22 @@ impl ThreadSessions {
         access: &ThreadAccess,
         selected: Option<&str>,
     ) -> Result<AgentWorkspaceRoots> {
-        if selected.is_some() || access.node.is_some() {
+        if access.node.is_some() {
+            let selected = match (selected, access.create_workspaces.as_slice()) {
+                (Some(value), choices) => choices.iter().find(|choice| choice.as_str() == value),
+                (None, [only]) => Some(only),
+                _ => None,
+            }
+            .ok_or_else(|| failed("Choose one workspace authorized by this thread node"))?
+            .clone();
+            return self
+                .blocking
+                .run("resolve approved thread workspace", move || {
+                    AgentWorkspaceRoots::resolve_session([selected]).map_err(failed)
+                })
+                .await?;
+        }
+        if selected.is_some() {
             return Err(unavailable());
         }
         self.driver

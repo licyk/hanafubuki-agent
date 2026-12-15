@@ -50,6 +50,7 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
     nodes.revision = Some(directory.revision);
     peers.revision = nodes.revision;
     peers.record = fields::peers(&directory);
+    let (selected, listeners) = service.driver.threads.status();
     for node in &directory.nodes {
         let mut record = record_of(&node.node_id, &node.name, node, &nodes.record);
         record.summary = node.node_id.clone();
@@ -63,6 +64,40 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
             }
             .into(),
         );
+        if let Some(current) = selected
+            .as_ref()
+            .filter(|current| current.node_id == node.node_id)
+        {
+            let mut addresses = Vec::new();
+            let mut issues = Vec::new();
+            for endpoint in [&listeners.socket, &listeners.websocket]
+                .into_iter()
+                .flatten()
+            {
+                match endpoint {
+                    Ok(address) => addresses.push(address.as_str()),
+                    Err(reason) => issues.push(reason.as_str()),
+                }
+            }
+            if !addresses.is_empty() {
+                record
+                    .summary
+                    .push_str(&format!(" · {}", addresses.join(" · ")));
+            }
+            if !issues.is_empty() {
+                record.issue = Some(issues.join(" · "));
+            }
+            if node.enabled {
+                record.state = Some(
+                    if current == node {
+                        "current"
+                    } else {
+                        "restart required"
+                    }
+                    .into(),
+                );
+            }
+        }
         nodes.records.push(record);
     }
     for peer in &directory.peers {
@@ -88,16 +123,19 @@ pub(super) async fn run(
     request: SettingsActionRequest,
 ) -> Result<SettingsActionOutcome, String> {
     let config = service.config.clone();
-    run_blocking_operation(service.blocking.as_ref(), "edit thread grants", move || {
-        config.update_thread_directory(request.revision()?, |directory| {
-            if request.collection == NODES {
-                edit_node(directory, &config, &request)
-            } else {
-                edit_peer(directory, &request)
-            }
+    let outcome =
+        run_blocking_operation(service.blocking.as_ref(), "edit thread grants", move || {
+            config.update_thread_directory(request.revision()?, |directory| {
+                if request.collection == NODES {
+                    edit_node(directory, &config, &request)
+                } else {
+                    edit_peer(directory, &request)
+                }
+            })
         })
-    })
-    .await?
+        .await??;
+    service.driver.threads.changes.send_replace(());
+    Ok(outcome)
 }
 
 fn edit_node(

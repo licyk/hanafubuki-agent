@@ -52,6 +52,7 @@ use crate::{
 
 #[derive(Clone)]
 pub(crate) struct AgentSessionDriver {
+    pub(crate) threads: crate::service::threads::ThreadRuntime,
     core: AgentService,
     config: AgentConfig,
     registries: AgentKernelRegistries,
@@ -85,6 +86,7 @@ impl AgentSessionDriver {
         discovery: ModelDiscovery,
     ) -> Self {
         Self {
+            threads: crate::service::threads::ThreadRuntime::new(config.clone()),
             core,
             config,
             registries,

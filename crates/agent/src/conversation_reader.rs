@@ -119,6 +119,13 @@ impl AgentConversationReader {
                     .into_iter()
                     .chain(provider.request_headers.into_iter().map(|h| h.value))
             })
+            .chain(
+                self.config
+                    .thread_directory()?
+                    .peers
+                    .into_iter()
+                    .filter_map(|p| p.connection.token),
+            )
             .collect())
     }
 

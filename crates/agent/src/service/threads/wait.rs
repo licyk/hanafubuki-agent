@@ -13,6 +13,9 @@ impl ThreadSessions {
         timeout: Duration,
         cancel: CancellationToken,
     ) -> Result<ThreadWait> {
+        if targets.is_empty() {
+            return Err(failed("Select at least one thread"));
+        }
         let timeout_elapsed = tokio::time::sleep(timeout);
         tokio::pin!(timeout_elapsed);
         let mut baseline = None;

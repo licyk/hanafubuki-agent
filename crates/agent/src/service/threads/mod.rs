@@ -1,6 +1,10 @@
 //! The receiving runtime owns every session operation. Reads and waits
 //! never call resume or acquire the writer. Only an approved write may
 //! activate a historical session.
+mod admission;
+mod node;
+pub(crate) use node::ThreadRuntime;
+pub use node::{ThreadGrant, ThreadListeners, ThreadNode, ThreadTransport};
 mod administration;
 mod delivery;
 mod query;
@@ -42,6 +46,7 @@ pub(crate) struct ThreadAccess {
     pub source: AgentSessionId,
     pub node: Option<String>,
     pub shared: Option<Vec<u64>>,
+    pub create_workspaces: Vec<String>,
     pub read: bool,
 }
 
@@ -51,6 +56,7 @@ impl ThreadAccess {
             source,
             node: None,
             shared: None,
+            create_workspaces: Vec::new(),
             read: true,
         }
     }
@@ -83,12 +89,12 @@ impl ThreadSessions {
         blocking: Arc<dyn BlockingOperationPort>,
     ) -> Self {
         Self {
+            instance: driver.threads.instance,
             core,
             driver,
             reader,
             wakes,
             blocking: Arc::new(BlockingService::new(blocking)),
-            instance: uuid::Uuid::new_v4(),
         }
     }
 
