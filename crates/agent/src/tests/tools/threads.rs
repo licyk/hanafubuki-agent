@@ -483,3 +483,128 @@ async fn a_plan_session_retains_messages_on_reopen_and_respects_capacity_and_wak
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn management_uses_the_current_workspace_and_limits_forks_to_completed_turns() {
+    let actions = [
+        ("create_thread", json!({"prompt":"Begin later."})),
+        ("fork_thread", json!({"threadId":1})),
+        (
+            "set_thread_title",
+            json!({"threadId":4,"title":"A review branch"}),
+        ),
+        ("set_thread_archived", json!({"threadId":4,"archived":true})),
+        ("list_archived_threads", json!({})),
+        (
+            "set_thread_archived",
+            json!({"threadId":4,"archived":false}),
+        ),
+        (
+            "wait_threads",
+            json!({"threads":[{"threadId":1},{"threadId":4}],"timeoutMs":0}),
+        ),
+        (
+            "set_thread_title",
+            json!({"threadId":4,"title":"Withdrawn"}),
+        ),
+    ];
+    let mut responses = vec![(assistant_events("Result before fork."), Duration::ZERO)];
+    for (tool, args) in &actions {
+        responses.push((tool_events(tool, &args.to_string()), Duration::ZERO));
+        responses.push((assistant_events("Checked."), Duration::ZERO));
+    }
+    let server = FakeServer::start(responses).await;
+    let (service, paths) = configured_service("threads-manage", &server.base_url);
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service
+        .start_turn(target, "Before fork".into())
+        .await
+        .unwrap();
+    mode(&service, "manage").await;
+    service
+        .write_settings(AgentSettingsPatch {
+            wake_on_background_tasks: Some(false),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    for (index, (op, _)) in actions.iter().enumerate() {
+        let task = caller(&service, source);
+        if index == 7 {
+            let (turn, generation, request) = approval(&service, source).await;
+            mode(&service, "reference").await;
+            service
+                .resolve_approval(
+                    source,
+                    turn,
+                    generation,
+                    request.request_id,
+                    ApprovalUserDecision::AllowOnce,
+                )
+                .unwrap();
+        } else if !matches!(*op, "list_archived_threads" | "wait_threads") {
+            decide(&service, source, ApprovalUserDecision::AllowOnce).await;
+        }
+        task.await.unwrap();
+        let out = tool_output(&server, 2 + index * 2);
+        match index {
+            0 => {
+                assert_eq!(out["threadId"], 3, "{out}");
+                assert!(out["deliveryError"]
+                    .as_str()
+                    .unwrap()
+                    .contains("wakeOnBackgroundTasks"));
+                assert!(out["receipt"].is_null());
+                assert_eq!(
+                    out["workspace"],
+                    service.session_summary(source).unwrap().cwd.unwrap()
+                );
+                service
+                    .write_settings(AgentSettingsPatch {
+                        wake_on_background_tasks: Some(true),
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+            }
+            1 => {
+                assert_eq!(out["threadId"], 4, "{out}");
+                let fork = service.snapshot(AgentSessionId::new(4)).unwrap();
+                assert_eq!(fork.forked_from_session_id, Some(target));
+                assert_eq!(fork.pending_wake_events, 0);
+                assert!(fork.turn.is_none());
+            }
+            2 => assert_eq!(out["title"], "A review branch", "{out}"),
+            3 => assert_eq!(out["state"], "archived", "{out}"),
+            4 => assert_eq!(out["threads"][0]["threadId"], 4, "{out}"),
+            5 => assert_eq!(out["state"], "idle", "{out}"),
+            6 => {
+                assert_eq!(out["threads"][0]["answer"], "Result before fork.", "{out}");
+                assert!(out["threads"][1]["answer"].is_null());
+            }
+            _ => assert_eq!(
+                service
+                    .session_summary(AgentSessionId::new(4))
+                    .unwrap()
+                    .title
+                    .unwrap()
+                    .value,
+                "A review branch"
+            ),
+        }
+    }
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

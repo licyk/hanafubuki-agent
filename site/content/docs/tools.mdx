@@ -16,7 +16,7 @@ icon: Wrench
 | `skills`       | `skills_list`、`skills_read`、`enable_skill`、`disable_skill`                                     |
 | `memory`       | `memories__list`、`memories__search`、`memories__read`、`memories__add_ad_hoc_note`（启用记忆时） |
 | `goal`         | `get_goal`、`create_goal`、`update_goal`                                                          |
-| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads` |
+| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads`, `create_thread`, `fork_thread`, `set_thread_title`, `set_thread_archived` |
 | `subagents`    | `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent`    |
 
 顶层会话还可通过 `request_user_input_async` 提出可选问题。工具接受一个或多个标题，各题可附建议答案。提问立即得到确认，模型可继续工作；用户逐题以普通消息回答。
@@ -195,6 +195,8 @@ hanafubuki-agent config set webSearchProvider searxng
 - `list_threads` 和 `list_archived_threads` 支持 `search`、`cwd`、`pageSize` 和 `cursor`。交付前核对会话编号与工作区。
 - `send_message_to_thread` 接受 `threadId` 和 `prompt`。请在审批时核对目标与完整正文。`queued` 和 `delivering` 都表示目标已持久接收。保留回执中的 `operationId`。
 - `wait_threads` 的 `threads` 中可以指定多个 `threadId`。附带操作 ID 就能追踪那一条消息对应的回合。将 `timeoutMs` 设为零可立即取快照。下次等待时，分别把返回的 `cursor` 作为 `afterCursor`。取消等待不会停止目标任务。
+
+选择 `manage` 后还可审批四项操作。`create_thread` 在当前工作区创建独立主会话，随后投递首条 `prompt`。如果已创建但投递失败，请使用返回的会话编号继续。`fork_thread` 从最近已完成的回合末尾派生分支，沿用工作区和能力上限，不自动开始新回合。`set_thread_title` 重命名空闲会话。`set_thread_archived` 搭配 `archived: true` 归档会话和它的后代，并停止相关终端。传入 `false` 可以恢复主会话。
 
 目标会话保留自己的设置、工具、工作区以及审批交互。详见[消息投递与暂停](/docs/sessions#delivery)。
 

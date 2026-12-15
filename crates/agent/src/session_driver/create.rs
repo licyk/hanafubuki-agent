@@ -7,6 +7,30 @@ use hanafubuki_agent_kernel::{
 };
 
 impl AgentSessionDriver {
+    /// Start an independent main session with the receiver's own defaults.
+    pub(crate) fn create_main(
+        &self,
+        roots: crate::AgentWorkspaceRoots,
+    ) -> Result<AgentSessionId, String> {
+        let registry = self.config.providers()?;
+        let provider_id = registry
+            .default_provider_id
+            .as_deref()
+            .ok_or("No default Agent Provider is configured")?;
+        let resolved = crate::service::resolve_settings_provider(&registry, provider_id)?;
+        let workspace = self.bind_workspace(roots)?;
+        self.discovery.request(Some(provider_id));
+        self.create_session_with_provider(
+            AgentSessionMode::Default,
+            self.config.settings()?,
+            resolved,
+            crate::roles::AgentSessionRole::default(),
+            Some(workspace),
+            None,
+        )
+        .map(|s| s.id)
+    }
+
     pub(crate) fn create_session_with_provider(
         &self,
         mode: AgentSessionMode,

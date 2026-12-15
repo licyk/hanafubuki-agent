@@ -1,6 +1,7 @@
 //! The receiving runtime owns every session operation. Reads and waits
 //! never call resume or acquire the writer. Only an approved write may
 //! activate a historical session.
+mod administration;
 mod delivery;
 mod query;
 mod wait;
@@ -203,6 +204,7 @@ impl ThreadSessions {
             receipt,
             outcome: None,
             answer: None,
+            delivery_error: None,
         })
     }
 }

@@ -9,11 +9,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent_app_server_protocol::threads::{
-    ThreadListQuery, ThreadReadQuery, ThreadView, WaitTarget,
+    ThreadChange, ThreadListQuery, ThreadPreview, ThreadReadQuery, WaitTarget,
 };
 use hanafubuki_agent_approval::{ApprovalAction, AuthorizedAction, PermissionRequirement};
 use hanafubuki_agent_contracts::tools::arguments::{
-    optional_bounded_string, optional_u64, required_text, required_u64,
+    optional_bounded_string, optional_u64, required_bool, required_text, required_u64,
 };
 use hanafubuki_agent_contracts::{
     object_arguments, verify_tool_approval, AgentActivityAction, AgentMemoryContextEffect,
@@ -21,7 +21,6 @@ use hanafubuki_agent_contracts::{
     ToolAvailability, ToolDescriptor, ToolEffect, ToolFuture, ToolInvocation, ToolPlanContext,
     ToolPresenterRegistry, ToolRegistry, ToolResult,
 };
-use hanafubuki_agent_kernel::AgentSessionId;
 use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName};
 use kardia_core::{Context, Inject, PluginDef, Service};
 use serde_json::{json, Value};
@@ -85,6 +84,10 @@ impl AgentToolPresenter for ThreadPresenter {
             "list_archived_threads",
             "send_message_to_thread",
             "wait_threads",
+            "create_thread",
+            "fork_thread",
+            "set_thread_title",
+            "set_thread_archived",
         ]
     }
 
@@ -131,12 +134,14 @@ impl AgentToolHandler for Handler {
     ) -> ToolFuture<'_, Result<ToolResult, AgentToolError>> {
         Box::pin(async move {
             if self.tool.mutation() {
-                let (destination, text, expected) = self.prepare(&call).await?;
+                let (change, preview, expected) = self.prepare(&call).await?;
                 verify_tool_approval(Some(&expected), approval.as_ref()).map_err(failed)?;
+                self.check(&call)?;
                 let origin = approval::origin(&call.context)?;
+                let access = ThreadAccess::local(origin.thread_id);
                 return output(
                     self.sessions
-                        .send(destination, origin, text, &call.cancellation)
+                        .apply(access, origin, change, preview.stamp, &call.cancellation)
                         .await?,
                 );
             }
@@ -160,15 +165,13 @@ impl Handler {
     async fn prepare(
         &self,
         call: &ToolInvocation,
-    ) -> Result<(ThreadView, String, ApprovalAction), AgentToolError> {
+    ) -> Result<(ThreadChange, ThreadPreview, ApprovalAction), AgentToolError> {
         self.check(call)?;
-        let args = object_arguments(&call.arguments)?;
-        let prompt = required_text(args, "prompt", 64 * 1024, false)?;
-        let target = AgentSessionId::new(required_u64(args, "threadId", 1, u64::MAX)?);
+        let change = self.tool.change(&call.arguments)?;
         let access = self.sessions.local(call.context.session_id).await?;
-        let destination = self.sessions.destination(&access, target).await?;
-        let action = approval::action(&approval::origin(&call.context)?, &destination, &prompt)?;
-        Ok((destination, prompt, action))
+        let preview = self.sessions.preview(&access, &change).await?;
+        let action = approval::action(&approval::origin(&call.context)?, &change, &preview)?;
+        Ok((change, preview, action))
     }
 
     async fn query(&self, call: ToolInvocation) -> Result<ToolResult, AgentToolError> {
@@ -237,7 +240,7 @@ impl Handler {
                     _=options.changed()=>Err(failed("Thread settings changed. Check the current permissions.")),
                 }
             }
-            ThreadTool::Send => Err(failed("Use the approved thread action")),
+            _ => Err(failed("Use the approved thread action")),
         }
     }
 }

@@ -78,6 +78,9 @@ pub struct ThreadView {
     pub outcome: Option<ThreadOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
+    /// A created session survives a failed first message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,4 +151,54 @@ pub struct WaitTarget {
 pub struct ThreadWait {
     pub threads: Vec<ThreadView>,
     pub timed_out: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ThreadChange {
+    Send {
+        thread_id: u64,
+        prompt: String,
+    },
+    Create {
+        prompt: String,
+        workspace: Option<String>,
+    },
+    Fork {
+        thread_id: u64,
+    },
+    Rename {
+        thread_id: u64,
+        title: String,
+    },
+    Archive {
+        thread_id: u64,
+        archived: bool,
+    },
+}
+
+impl ThreadChange {
+    pub fn target(&self) -> Option<u64> {
+        match self {
+            Self::Create { .. } => None,
+            Self::Send { thread_id, .. }
+            | Self::Fork { thread_id }
+            | Self::Rename { thread_id, .. }
+            | Self::Archive { thread_id, .. } => Some(*thread_id),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadPreview {
+    pub title: Option<String>,
+    pub workspaces: Vec<String>,
+    /// Binds the recipient's exact workspace and, for administration,
+    /// the head revision. Never authorize a write using the title alone.
+    pub stamp: String,
 }

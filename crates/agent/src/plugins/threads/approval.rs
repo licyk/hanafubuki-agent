@@ -42,26 +42,34 @@ pub(super) fn origin(context: &ToolCallContext) -> Result<AgentThreadOrigin, Age
 
 pub(super) fn action(
     source: &AgentThreadOrigin,
-    destination: &ThreadView,
-    prompt: &str,
+    change: &ThreadChange,
+    preview: &ThreadPreview,
 ) -> Result<ApprovalAction, AgentToolError> {
-    let canonical = serde_json::to_vec(&(
-        "thread.send",
-        source,
-        &destination.address,
-        &destination.workspace,
-        prompt,
-    ))
-    .map_err(failed)?;
-    let address = &destination.address;
+    let canonical =
+        serde_json::to_vec(&("thread.write", source, change, preview)).map_err(failed)?;
+    let target = change
+        .target()
+        .map(|id| {
+            format!(
+                "thread {id} ({})",
+                preview.title.as_deref().unwrap_or("untitled")
+            )
+        })
+        .unwrap_or_else(|| "a new thread".into());
+    let (label, content) = match change {
+        ThreadChange::Create { prompt, .. } => ("Create and send", prompt.as_str()),
+        ThreadChange::Send { prompt, .. } => ("Send", prompt.as_str()),
+        ThreadChange::Fork { .. } => ("Fork at the last completed turn", ""),
+        ThreadChange::Rename { title, .. } => ("Rename", title.as_str()),
+        ThreadChange::Archive { archived: true, .. } => ("Archive including descendants", ""),
+        ThreadChange::Archive {
+            archived: false, ..
+        } => ("Restore", ""),
+    };
     let summary = format!(
-        "Send from {} to {} thread {} ({})\nWorkspace: {}\n\n{}",
+        "{label} from {} to local {target}\nWorkspace: {}\n\n{content}",
         source.label(),
-        address.peer.as_deref().unwrap_or("local"),
-        address.thread_id,
-        destination.title.as_deref().unwrap_or("untitled"),
-        destination.workspace.as_deref().unwrap_or("host default"),
-        prompt
+        preview.workspaces.join("\n")
     );
     ApprovalAction::from_canonical_bytes(
         ApprovalActionKind::ThreadOperation,
