@@ -5,6 +5,12 @@ use super::*;
 use crate::sidebar_files::FileTarget;
 use ratatui::style::{Modifier, Stylize};
 
+#[derive(PartialEq)]
+pub(super) enum TranscriptLink {
+    File(FileTarget),
+    Threads(Vec<hanafubuki_agent_contracts::AgentThreadTarget>),
+}
+
 pub(crate) struct DocumentLink {
     pub(crate) index: usize,
     pub(crate) target: FileTarget,
@@ -38,11 +44,26 @@ impl TranscriptView {
                 if mouse.modifiers.is_empty() && !self.has_active_interaction() =>
             {
                 self.file_link_at(mouse.column, mouse.row)
+                    .map(TranscriptLink::File)
+                    .or_else(|| {
+                        let visible = self
+                            .visible
+                            .get(usize::from(mouse.row.checked_sub(self.area.y)?))?;
+                        let line = visible.layout.row_line(visible.row).line.to_string();
+                        if !line.contains("[View progress]") && !line.contains("[View source]") {
+                            return None;
+                        }
+                        let targets = cells.get(visible.index)?.thread_targets();
+                        (!targets.is_empty()).then_some(TranscriptLink::Threads(targets))
+                    })
             }
             _ => None,
         };
         if let Some(link) = self.pressed_link.update(mouse, hit) {
-            return (None, Some(link));
+            return match link {
+                TranscriptLink::File(target) => (None, Some(target)),
+                TranscriptLink::Threads(targets) => (Some(ViewAction::Threads(targets)), None),
+            };
         }
         if self.pressed_link.origin().is_some() {
             return (None, None);

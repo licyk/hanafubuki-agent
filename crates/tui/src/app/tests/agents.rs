@@ -510,3 +510,52 @@ fn the_dock_and_session_details_keep_independent_widths_and_focus() {
     h.app.draw(&mut h.tui).unwrap();
     assert_eq!(inside(&mut h), at - 8);
 }
+
+#[test]
+fn thread_sources_and_the_keyboard_picker_preview_without_switching_or_replacing_the_draft() {
+    use hanafubuki_agent_client_types::AgentBackgroundUpdate;
+    use hanafubuki_agent_session_types::{AgentThreadOrigin, AgentTurnId};
+    let mut h = Harness::owned(vec![
+        assistant_events("Earlier answer."),
+        assistant_events("Receiving."),
+    ]);
+    let source = h.answered("Earlier task.", "Earlier answer.");
+    h.type_and_submit("/new");
+    h.pump_until("a fresh session", |h| h.app.bridge.session_id().is_none());
+    let target = h.answered("Current task.", "Receiving.");
+    let delegation = |n| AgentBackgroundUpdate::ThreadMessage {
+        origin: AgentThreadOrigin {
+            node_id: None,
+            thread_id: source,
+            turn_id: AgentTurnId::new(1),
+            call_id: format!("call-{n}"),
+            operation_id: format!("delivery-{n}"),
+        },
+        sequence: n,
+        queued_at: 1,
+        text: format!("delegated {n}\nsecond line {n}"),
+    };
+    let cell = crate::history_cell::new_background_updates(vec![
+        delegation(1),
+        AgentBackgroundUpdate::Summary("child state".into()),
+        delegation(3),
+    ]);
+    h.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+    let screen = h.screen();
+    assert_eq!(screen.matches("delegated 1").count(), 1, "{screen}");
+    assert!(screen.find("second line 1").unwrap() < screen.find("child state").unwrap());
+    assert!(screen.find("child state").unwrap() < screen.find("delegated 3").unwrap());
+    h.type_and_submit("/threads");
+    h.pump_until_screen_shows("Pairing and permissions");
+    h.key(KeyCode::Esc);
+    for c in "kept draft".chars() {
+        h.key(KeyCode::Char(c));
+    }
+    h.click_on("[View source]");
+    h.pump_until_screen_shows("Pairing and permissions");
+    h.key(KeyCode::Enter);
+    h.pump_until_screen_shows("Earlier answer.");
+    assert_eq!(h.app.bridge.session_id(), Some(target));
+    h.key(KeyCode::Esc);
+    h.pump_until_screen_shows("kept draft");
+}

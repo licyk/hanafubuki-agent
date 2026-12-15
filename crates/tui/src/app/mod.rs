@@ -484,9 +484,20 @@ impl App {
         self.note_shown();
     }
 
+    fn open_thread_picker(&mut self) {
+        let targets = self
+            .transcript_cells
+            .iter()
+            .rev()
+            .flat_map(|entry| entry.thread_targets())
+            .collect();
+        self.chat_widget.thread_picker(targets)
+    }
+
     /// What a transcript view asked for after it took an event.
     fn apply_view_action(&mut self, action: ViewAction) {
         let (text, follow) = match action {
+            ViewAction::Threads(targets) => return self.chat_widget.thread_picker(targets),
             ViewAction::Changed | ViewAction::ExitSelectMode => (None, false),
             ViewAction::Copy(text) => (Some(text), false),
             ViewAction::CopyAndFollow(text) => (Some(text), true),

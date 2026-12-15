@@ -439,6 +439,9 @@ impl ChatWidget {
                     None,
                 ));
             }
+            TurnUpdate::ThreadProgress(id,progress)=>{
+                self.report_reply("threads",id,progress.map(|v|vec![super::threads::progress_page(*v)]));
+            }
             TurnUpdate::StatusReport(id, report) => {
                 self.report_reply("status", id, report.map(|r|history_cell::new_status_output(&r).pages()));
             }

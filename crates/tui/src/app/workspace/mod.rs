@@ -102,6 +102,8 @@ pub(crate) enum WorkspaceEvent {
     FocusOther,
     /// `/agents`.
     OpenAgents,
+    OpenThreads,
+    InspectThread(hanafubuki_agent_contracts::AgentThreadTarget),
     Tasks(Box<crate::tasks::TasksEvent>),
     /// `/config [target]`: the settings center, at the tab, section,
     /// collection or page named; a record's page on `record`.
@@ -366,6 +368,8 @@ impl App {
                 }
             }
             WorkspaceEvent::OpenAgents => self.open_agents_center(tui),
+            WorkspaceEvent::OpenThreads => self.open_thread_picker(),
+            WorkspaceEvent::InspectThread(target) => self.chat_widget.inspect_thread(target),
             WorkspaceEvent::Tasks(event) => self.tasks_event(tui, *event),
             WorkspaceEvent::OpenSettings { target, record } => {
                 self.open_settings_center(tui, target, record)

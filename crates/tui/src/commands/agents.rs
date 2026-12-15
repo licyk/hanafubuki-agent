@@ -21,3 +21,13 @@ pub(super) static AGENTS: CommandSpec = CommandSpec {
 fn dispatch(context: &mut CommandContext<'_>, _args: &str) {
     context.send(AppEvent::Workspace(WorkspaceEvent::OpenAgents));
 }
+
+pub(super) static THREADS: CommandSpec = CommandSpec {
+    name: "threads",
+    aliases: &[],
+    description: "inspect delegated tasks, source sessions and peer settings",
+    inline_args: false,
+    during_task: true,
+    needs_session: false,
+    dispatch: |context, _args| context.send(AppEvent::Workspace(WorkspaceEvent::OpenThreads)),
+};

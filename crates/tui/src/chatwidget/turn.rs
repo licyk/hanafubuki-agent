@@ -202,6 +202,7 @@ impl ChatWidget {
             | TurnUpdate::RoleChoices(_)
             | TurnUpdate::RoleChanged(_)
             | TurnUpdate::ModeChanged(_)
+            | TurnUpdate::ThreadProgress(..)
             | TurnUpdate::StatusReport(..)
             | TurnUpdate::ContextReport(..)
             | TurnUpdate::ProviderModels(_)

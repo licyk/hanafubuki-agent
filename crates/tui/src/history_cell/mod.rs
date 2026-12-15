@@ -113,6 +113,10 @@ pub(crate) fn raw_lines_from_source(source: &str) -> Vec<Line<'static>> {
 
 /// An entry of the conversation, rendered at a width.
 pub(crate) trait HistoryCell: std::fmt::Debug + Send + Sync + Any {
+    fn thread_targets(&self) -> Vec<hanafubuki_agent_contracts::AgentThreadTarget> {
+        Vec::new()
+    }
+
     fn display_lines(&self, width: u16) -> Vec<Line<'static>>;
 
     fn tool_turn(&self) -> Option<Arc<TurnTools>> {
@@ -291,17 +295,26 @@ impl Renderable for Box<dyn HistoryCell> {
 
 #[derive(Debug)]
 pub(crate) struct PlainHistoryCell {
+    threads: Vec<hanafubuki_agent_contracts::AgentThreadTarget>,
     pub(crate) turn: Option<Arc<TurnTools>>,
     lines: Vec<Line<'static>>,
 }
 
 impl PlainHistoryCell {
     pub(crate) fn new(lines: Vec<Line<'static>>) -> Self {
-        Self { lines, turn: None }
+        Self {
+            lines,
+            turn: None,
+            threads: vec![],
+        }
     }
 }
 
 impl HistoryCell for PlainHistoryCell {
+    fn thread_targets(&self) -> Vec<hanafubuki_agent_contracts::AgentThreadTarget> {
+        self.threads.clone()
+    }
+
     fn tool_turn(&self) -> Option<Arc<TurnTools>> {
         self.turn.clone()
     }
@@ -460,6 +473,7 @@ pub(crate) fn new_background_updates(
     updates: Vec<hanafubuki_agent_client_types::AgentBackgroundUpdate>,
 ) -> PlainHistoryCell {
     use hanafubuki_agent_client_types::AgentBackgroundUpdate;
+    let mut targets = Vec::new();
     let mut lines: Vec<Line<'static>> = vec![vec!["• ".dim(), "Background updates".into()].into()];
     for (index, update) in updates.into_iter().enumerate() {
         let branch = if index == 0 { "  └ " } else { "    " };
@@ -473,6 +487,16 @@ pub(crate) fn new_background_updates(
                 text,
                 ..
             } => {
+                targets.push(hanafubuki_agent_contracts::AgentThreadTarget {
+                    reference: hanafubuki_agent_app_server_protocol::threads::ThreadReference {
+                        node_id: origin.node_id.clone(),
+                        thread_id: origin.thread_id.value(),
+                    }
+                    .to_string(),
+                    label: format!("From {}", origin.label()),
+                    operation_id: None,
+                    status: "Source of a received task".into(),
+                });
                 let time = chrono::DateTime::from_timestamp_millis(queued_at as i64)
                     .map(|t| {
                         t.with_timezone(&chrono::Local)
@@ -486,14 +510,20 @@ pub(crate) fn new_background_updates(
                     format!(" · {time}").dim(),
                 ]));
                 lines.extend(
-                    text.split('\n')
+                    crate::text_formatting::strip_terminal_controls(&text)
+                        .split('\n')
                         .map(|line| Line::from(vec!["    │ ".dim(), line.to_string().into()])),
                 );
                 lines.push(Line::from(format!("    Operation {}", origin.operation_id)).dim());
             }
         }
     }
-    PlainHistoryCell::new(lines)
+    if !targets.is_empty() {
+        lines.push(Line::from("    [View source]  /threads".cyan()));
+    }
+    let mut cell = PlainHistoryCell::new(lines);
+    cell.threads = targets;
+    cell
 }
 
 pub(crate) fn new_error_event(message: String) -> PlainHistoryCell {

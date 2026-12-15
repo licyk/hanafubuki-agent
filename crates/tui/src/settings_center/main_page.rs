@@ -371,8 +371,13 @@ impl MainPage {
             let rows = group_rows(catalog, *group);
             rows.iter()
                 .position(|row| match row {
-                    MainRow::Heading(section) | MainRow::Setting { section, .. } => {
+                    MainRow::Heading(section) => {
                         catalog.sections[*section].id.to_lowercase() == target
+                    }
+                    MainRow::Setting { section, index } => {
+                        let section = &catalog.sections[*section];
+                        section.id.to_lowercase() == target
+                            || section.settings[*index].key.to_lowercase() == target
                     }
                     MainRow::Collection(index) => {
                         catalog.collections[*index].id.to_lowercase() == target

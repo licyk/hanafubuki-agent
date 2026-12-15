@@ -17,6 +17,17 @@ pub type AgentTextStyle = TextStyle;
 /// A palette index (0–15: the terminal's 16 colours) or 24-bit colour.
 pub type AgentTextColor = TextColor;
 
+/// Navigation metadata for a user-requested read-only thread preview.
+/// The target and receipt come from the committed result, never model text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentThreadTarget {
+    pub reference: String,
+    pub label: String,
+    pub operation_id: Option<String>,
+    pub status: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -80,6 +91,10 @@ pub enum AgentToolDisplay {
     TaskPlan {
         explanation: Option<String>,
         plan: Vec<AgentTaskPlanStep>,
+    },
+    Threads {
+        targets: Vec<AgentThreadTarget>,
+        details: Vec<String>,
     },
     /// A structured output no presenter read: its top-level keys.
     Fields {

@@ -30,6 +30,7 @@ pub(crate) use regroup::regroup_tools;
 mod search;
 mod styled_output;
 mod text;
+mod threads;
 mod web;
 
 use std::time::Instant;
@@ -270,6 +271,19 @@ impl ToolCallCell {
 }
 
 impl HistoryCell for ToolCallCell {
+    fn thread_targets(&self) -> Vec<hanafubuki_agent_contracts::AgentThreadTarget> {
+        let mut result = Vec::new();
+        for call in &self.calls {
+            let call = call.read();
+            if let Some(AgentToolDisplay::Threads { targets, .. }) =
+                call.outcome.as_ref().and_then(|o| o.display.as_ref())
+            {
+                result.extend_from_slice(targets);
+            }
+        }
+        result
+    }
+
     fn open_tool_group(
         &self,
         width: u16,
@@ -538,6 +552,9 @@ impl ToolCall {
             AgentToolDisplay::TaskPlan { .. } => text::called(self, failed),
             AgentToolDisplay::Text { text } => {
                 content::view(self, failed, content::text_rows(text, extent), extent)
+            }
+            AgentToolDisplay::Threads { targets, details } => {
+                threads::view(self, failed, targets, details, extent)
             }
             AgentToolDisplay::Fields { rows } => text::view(
                 self,

@@ -45,7 +45,34 @@ pub(crate) struct StatusReport {
     pub(crate) metadata: ModelMetadata,
 }
 
+pub(super) type ThreadProgress =
+    Result<Box<hanafubuki_agent_app_server_protocol::threads::ThreadView>, String>;
+
 impl AgentBridge {
+    fn inspect_thread(
+        &self,
+        id: uuid::Uuid,
+        target: hanafubuki_agent_contracts::AgentThreadTarget,
+    ) {
+        let backend = self.backend.clone();
+        let session = self.session_id();
+        self.spawn(async move {
+            let progress: ThreadProgress = async {
+                let session = session.ok_or("Open a main session to view progress.")?;
+                let params = hanafubuki_agent_app_server_protocol::threads::ThreadProgressParams {
+                    source_thread_id: backend.thread_id(session)?,
+                    target: target.reference.parse()?,
+                    operation_id: target.operation_id,
+                };
+                backend.inspect_thread(params).await.map(Box::new)
+            }
+            .await;
+            Ok(Some(AgentReply::Update(Box::new(
+                TurnUpdate::ThreadProgress(id, progress),
+            ))))
+        })
+    }
+
     fn read_status(&mut self, id: uuid::Uuid) {
         let session = self.current();
         let backend = self.backend.clone();
@@ -243,6 +270,7 @@ impl AgentBridge {
                 });
                 return Ok(None);
             }
+            AgentCommand::InspectThread(id, target) => self.inspect_thread(id, target),
             AgentCommand::Status(id) => self.read_status(id),
             AgentCommand::Context(id) => {
                 let session = self.current();

@@ -1,6 +1,8 @@
 //! Built-in task references and approved inter-session collaboration.
 mod approval;
 mod options;
+mod presenter;
+use presenter::ThreadPresenter;
 mod query;
 mod schema;
 #[cfg(test)]
@@ -19,9 +21,9 @@ use hanafubuki_agent_contracts::tools::arguments::{
 };
 use hanafubuki_agent_contracts::{
     object_arguments, verify_tool_approval, AgentActivityAction, AgentMemoryContextEffect,
-    AgentToolError, AgentToolHandler, AgentToolPresenter, ApprovalRuleRegistry, Register,
-    ToolAvailability, ToolDescriptor, ToolEffect, ToolFuture, ToolInvocation, ToolPlanContext,
-    ToolPresenterRegistry, ToolRegistry, ToolResult,
+    AgentToolError, AgentToolHandler, ApprovalRuleRegistry, Register, ToolAvailability,
+    ToolDescriptor, ToolEffect, ToolFuture, ToolInvocation, ToolPlanContext, ToolPresenterRegistry,
+    ToolRegistry, ToolResult,
 };
 use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName};
 use kardia_core::{Context, Inject, PluginDef, Service};
@@ -88,28 +90,6 @@ struct Handler {
     sessions: ThreadSessions,
     descriptor: ToolDescriptor,
     routes: Vec<ThreadRoute>,
-}
-
-struct ThreadPresenter;
-
-impl AgentToolPresenter for ThreadPresenter {
-    fn tools(&self) -> &[&'static str] {
-        &[
-            "read_thread",
-            "list_threads",
-            "list_archived_threads",
-            "send_message_to_thread",
-            "wait_threads",
-            "create_thread",
-            "fork_thread",
-            "set_thread_title",
-            "set_thread_archived",
-        ]
-    }
-
-    fn subject(&self, _: &str, arguments: &Value) -> Option<String> {
-        Some(format!("session {}", arguments.get("threadId")?.as_u64()?))
-    }
 }
 
 fn failed(error: impl ToString) -> AgentToolError {

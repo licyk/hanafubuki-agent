@@ -263,6 +263,7 @@ pub(crate) enum TurnUpdate {
         forgotten: bool,
     },
     StatusReport(uuid::Uuid, Result<Box<StatusReport>, String>),
+    ThreadProgress(uuid::Uuid, commands::ThreadProgress),
     ContextReport(uuid::Uuid, Result<Box<AgentSessionContext>, String>),
     ProviderModels(ProviderModels),
     Mcp(McpReply),

@@ -2631,3 +2631,11 @@ reason = "Routes a short-lived clipboard acknowledgement to the originating pane
 [[original]]
 path = "crates/tui/src/agent_bridge/backend/threads.rs"
 reason = "Read-only paired task search and progress on the Agent controller."
+
+[[original]]
+path = "crates/tui/src/history_cell/tool/threads.rs"
+reason = "Render thread receipts and read-only progress commands for the Agent."
+
+[[original]]
+path = "crates/tui/src/chatwidget/threads.rs"
+reason = "Shared picker and reports for thread sources and committed operations."

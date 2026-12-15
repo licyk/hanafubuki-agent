@@ -262,6 +262,7 @@ pub(crate) enum AgentCommand {
     Diff,
     ReadReport(&'static str, uuid::Uuid, Box<AgentCommand>),
     Status(uuid::Uuid),
+    InspectThread(uuid::Uuid, hanafubuki_agent_contracts::AgentThreadTarget),
     /// What `/context` shows: the session's last request, group by group.
     Context(uuid::Uuid),
     /// The models of the Provider with this id.

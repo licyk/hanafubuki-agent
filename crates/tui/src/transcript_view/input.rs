@@ -21,6 +21,7 @@ use crate::text_selection::{click_count, is_copy_key};
 /// What the caller does after the view took an event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ViewAction {
+    Threads(Vec<hanafubuki_agent_contracts::AgentThreadTarget>),
     /// The view changed; draw it again.
     Changed,
     ExitSelectMode,

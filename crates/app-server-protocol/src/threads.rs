@@ -20,6 +20,25 @@ pub enum ThreadState {
     Offline,
 }
 
+impl ThreadState {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Running => "Running",
+            Self::WaitingForApproval => "Waiting for target approval",
+            Self::WaitingForUser => "Waiting for target input",
+            Self::Idle => "Idle",
+            Self::Paused => "Paused",
+            Self::Plan => "Plan mode",
+            Self::Deferred => "Wake deferred",
+            Self::WakeDisabled => "Wake disabled",
+            Self::Archived => "Archived",
+            Self::HeldElsewhere => "Open in another Agent",
+            Self::Unknown => "Status unavailable",
+            Self::Offline => "Offline",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Delivery {
@@ -30,6 +49,18 @@ pub enum Delivery {
     Unknown,
 }
 
+impl Delivery {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Queued",
+            Self::Delivering => "Delivering",
+            Self::Consumed => "Consumed",
+            Self::Unconfirmed => "Delivery unconfirmed",
+            Self::Unknown => "Receipt unknown",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ThreadOutcome {
@@ -38,6 +69,18 @@ pub enum ThreadOutcome {
     Failed,
     Interrupted,
     Unknown,
+}
+
+impl ThreadOutcome {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Running => "In progress",
+            Self::Completed => "Completed",
+            Self::Failed => "Failed",
+            Self::Interrupted => "Interrupted",
+            Self::Unknown => "Outcome unknown",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

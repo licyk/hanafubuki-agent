@@ -24,6 +24,7 @@ mod server_inputs;
 mod shell;
 mod shortcuts;
 mod streaming;
+mod threads;
 mod turn;
 mod warnings;
 mod welcome;

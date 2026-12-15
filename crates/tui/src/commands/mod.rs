@@ -134,6 +134,7 @@ const BUILTINS: &[Builtin] = &[
     (&maintenance::MAINTENANCE, &[&maintenance::PAGE]),
     (&subagents::SUBAGENTS, &[]),
     (&tasks::TASKS, &[]),
+    (&agents::THREADS, &[]),
     (&agents::AGENTS, &[]),
     (&goal::GOAL, &[]),
     (&copy::COPY, &[]),
@@ -448,7 +449,7 @@ impl<'a> CommandContext<'a> {
         self.app_event_tx.send(event);
     }
 
-    pub(crate) fn query_report(&mut self, call: fn(uuid::Uuid) -> AgentCommand) {
+    pub(crate) fn query_report(&mut self, call: impl FnOnce(uuid::Uuid) -> AgentCommand) {
         let id = uuid::Uuid::new_v4();
         self.show_view(Box::new(crate::report_view::ReportView::pending(
             self.command.name,
