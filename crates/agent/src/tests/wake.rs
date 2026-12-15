@@ -1,5 +1,5 @@
 //! Wake events through the facade, on the fake model server: queued by
-//! test support (nothing in the Agent queues one yet), delivered once as a
+//! test support, delivered once as a
 //! `<background_events>` fragment by a wake turn, by a person's turn or at
 //! the running turn's next step, and kept across a cold reopen.
 
@@ -185,6 +185,20 @@ async fn mixed_delegations_survive_paging_and_reopening_with_one_turn_and_stable
         updates.pop().unwrap()
     };
     let item = presented(&service, 100);
+    let mut live = Vec::new();
+    for event in service.events_since(session_id, None).unwrap().events {
+        if let hanafubuki_agent_kernel::AgentEventKind::HistoryCommitted {
+            background_updates,
+            ..
+        } = event.kind
+        {
+            if !background_updates.is_empty() {
+                assert_eq!(event.turn_id, Some(turn));
+                live.push(serde_json::to_value(background_updates).unwrap());
+            }
+        }
+    }
+    assert_eq!(live, [item["value"].clone()]);
     assert_eq!(
         item["turn"],
         serde_json::json!([session_id.value(), turn.value()])

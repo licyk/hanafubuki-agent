@@ -121,6 +121,9 @@ pub enum AgentEventKind {
         start_index: usize,
         item_count: usize,
         usage: Option<AgentModelUsage>,
+        /// The wake batch in this commit, in the same order as in the transcript.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        background_updates: Vec<super::AgentBackgroundUpdate>,
     },
     ToolStarted {
         call_id: String,

@@ -59,8 +59,8 @@ impl AgentBridge {
         });
     }
 
-    /// The woken turn was submitted: its first cell lists what woke it, and
-    /// what the person asked meanwhile is carried out.
+    /// The turn's history commit carries its wake batch, including when
+    /// another host submitted the turn. Only replay the held inputs here.
     pub(super) fn woken(
         &mut self,
         accepted: Result<Option<AgentWakeTurnAccepted>, String>,
@@ -69,9 +69,7 @@ impl AgentBridge {
         let update = match accepted {
             Ok(Some(woken)) => {
                 self.turn = Some(woken.turn);
-                Some(TurnUpdate::BackgroundUpdates(
-                    woken.events.iter().map(Into::into).collect(),
-                ))
+                None
             }
             Ok(None) => {
                 self.turn_running = false;

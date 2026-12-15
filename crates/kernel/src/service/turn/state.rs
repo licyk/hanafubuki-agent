@@ -241,6 +241,7 @@ impl AgentService {
             record,
             identity,
             AgentEventKind::HistoryCommitted {
+                background_updates: wake_events.iter().map(Into::into).collect(),
                 start_index: history_start,
                 item_count: opened.items.len(),
                 usage: None,

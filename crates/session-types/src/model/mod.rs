@@ -95,9 +95,9 @@ pub use user_shell_command::{user_shell_command_record, USER_SHELL_COMMAND_FRAGM
 pub(crate) use wake::tolerant_wake_events;
 pub use wake::BACKGROUND_EVENTS_FRAGMENT;
 pub use wake::{
-    wake_events_record, AgentClosedBackgroundTerminal, AgentSubagentWake, AgentTerminalWake,
-    AgentWakeEvent, AgentWakeFilter, AgentWakePolicy, AgentWakeQueue, AgentWakeQueued,
-    AgentWakeSource, AgentWakeTurnAccepted, MAXIMUM_QUEUED_WAKE_MESSAGES,
+    wake_events_record, AgentBackgroundUpdate, AgentClosedBackgroundTerminal, AgentSubagentWake,
+    AgentTerminalWake, AgentWakeEvent, AgentWakeFilter, AgentWakePolicy, AgentWakeQueue,
+    AgentWakeQueued, AgentWakeSource, AgentWakeTurnAccepted, MAXIMUM_QUEUED_WAKE_MESSAGES,
     MAXIMUM_WAKE_ANSWER_BYTES, MAXIMUM_WAKE_COMMAND_BYTES, MAXIMUM_WAKE_OUTPUT_BYTES,
 };
 pub use world_state::{

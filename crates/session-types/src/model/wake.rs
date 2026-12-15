@@ -1,5 +1,5 @@
 //! Wake events: what happened to a session's background work (its
-//! sub-agents and its background terminals), queued on the session until a
+//! sub-agents, terminals and delegated messages), queued until a
 //! turn delivers them, and what the model reads of them
 //! (`<background_events>`).
 //!
@@ -414,6 +414,34 @@ pub(crate) fn tolerant_wake_events<'de, D: Deserializer<'de>>(
             }
         })
         .collect())
+}
+
+/// A wake batch retains its ordering and turn. Existing background event
+/// updates remain strings. Only an authenticated delegation has an origin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum AgentBackgroundUpdate {
+    Summary(String),
+    ThreadMessage {
+        sequence: u64,
+        queued_at: u64,
+        origin: AgentThreadOrigin,
+        text: String,
+    },
+}
+
+impl From<&AgentWakeEvent> for AgentBackgroundUpdate {
+    fn from(event: &AgentWakeEvent) -> Self {
+        match &event.source {
+            AgentWakeSource::ThreadMessage { origin, text } => Self::ThreadMessage {
+                sequence: event.sequence,
+                queued_at: event.queued_at,
+                origin: origin.clone(),
+                text: text.clone(),
+            },
+            other => Self::Summary(other.summary()),
+        }
+    }
 }
 
 impl AgentWakeSource {

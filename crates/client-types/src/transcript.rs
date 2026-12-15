@@ -44,35 +44,7 @@ pub struct AgentPresentedPage {
     pub through_revision: AgentRevision,
 }
 
-/// A wake batch retains its ordering and turn. Existing background event
-/// updates remain strings. Only an authenticated delegation has an origin.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged, rename_all_fields = "camelCase")]
-pub enum AgentBackgroundUpdate {
-    Summary(String),
-    ThreadMessage {
-        sequence: u64,
-        queued_at: u64,
-        origin: hanafubuki_agent_session_types::AgentThreadOrigin,
-        text: String,
-    },
-}
-
-impl From<&hanafubuki_agent_session_types::AgentWakeEvent> for AgentBackgroundUpdate {
-    fn from(event: &hanafubuki_agent_session_types::AgentWakeEvent) -> Self {
-        match &event.source {
-            hanafubuki_agent_session_types::AgentWakeSource::ThreadMessage { origin, text } => {
-                Self::ThreadMessage {
-                    sequence: event.sequence,
-                    queued_at: event.queued_at,
-                    origin: origin.clone(),
-                    text: text.clone(),
-                }
-            }
-            other => Self::Summary(other.summary()),
-        }
-    }
-}
+pub use hanafubuki_agent_session_types::AgentBackgroundUpdate;
 
 /// One entry of a reopened session's transcript.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

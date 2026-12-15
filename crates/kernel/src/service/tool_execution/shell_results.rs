@@ -92,6 +92,7 @@ fn commit_results(
         record,
         identity,
         AgentEventKind::HistoryCommitted {
+            background_updates: Vec::new(),
             start_index,
             item_count: items.len(),
             usage: None,

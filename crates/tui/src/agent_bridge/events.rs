@@ -221,8 +221,16 @@ impl AgentBridge {
             // The `compress` call's cell shows the fold, and the commit's
             // `HistoryCommitted` already refreshed the status line.
             AgentEventKind::ContextCompressed { .. } => return None,
-            AgentEventKind::HistoryCommitted { .. }
-            | AgentEventKind::SessionTitleUpdated { .. } => {
+            AgentEventKind::HistoryCommitted {
+                background_updates, ..
+            } => {
+                self.send_session_status();
+                if background_updates.is_empty() {
+                    return None;
+                }
+                TurnUpdate::BackgroundUpdates(background_updates)
+            }
+            AgentEventKind::SessionTitleUpdated { .. } => {
                 self.send_session_status();
                 return None;
             }

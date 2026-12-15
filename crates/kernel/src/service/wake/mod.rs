@@ -160,7 +160,7 @@ impl AgentService {
                 events: record.runtime.wake_queue.events.clone(),
             }];
             validate_history_append(record, &items, self.inner.limits)?;
-            record.runtime.wake_queue.deliver(identity.turn_id);
+            let wake_events = record.runtime.wake_queue.deliver(identity.turn_id);
             append_history(record, &items);
             record.status.revision = record
                 .status
@@ -172,6 +172,7 @@ impl AgentService {
                 record,
                 identity,
                 AgentEventKind::HistoryCommitted {
+                    background_updates: wake_events.iter().map(Into::into).collect(),
                     start_index: record.conversation.history.len() - items.len(),
                     item_count: items.len(),
                     usage: None,

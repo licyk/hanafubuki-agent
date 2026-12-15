@@ -108,7 +108,8 @@ impl Controller {
         .await;
     }
 
-    pub async fn completed(&mut self, mut expect_approval: bool) {
+    pub async fn completed(&mut self, mut expect_approval: bool) -> Vec<Value> {
+        let mut updates = Vec::new();
         loop {
             let frame = match self.events.pop_front() {
                 Some(value) => value,
@@ -126,11 +127,14 @@ impl Controller {
                 .await;
             }
             let event = &p["event"];
+            if let Some(batch) = event["kind"]["backgroundUpdates"].as_array() {
+                updates.extend_from_slice(batch);
+            }
             match event["kind"]["type"].as_str() {
                 Some("turn_failed" | "turn_cancelled") => panic!("turn failed: {event}"),
                 Some("turn_completed") => {
                     assert!(!expect_approval);
-                    return;
+                    return updates;
                 }
                 _ => {}
             }

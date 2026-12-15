@@ -57,6 +57,7 @@ impl AgentService {
             let event = record_session_event(
                 record,
                 AgentEventKind::HistoryCommitted {
+                    background_updates: Vec::new(),
                     start_index,
                     item_count: items.len(),
                     usage: None,

@@ -115,7 +115,7 @@ async fn deliver_and_reopen() {
     to.completed(false).await;
     from.prompt("Delegate.").await;
     from.completed(true).await;
-    to.completed(false).await;
+    let live = to.completed(false).await;
     let request: Value = serde_json::from_slice(&sender.requests()[1].body).unwrap();
     let output = request["input"]
         .as_array()
@@ -127,6 +127,10 @@ async fn deliver_and_reopen() {
     assert_eq!(sent["nodeId"], b);
     assert_eq!(sent["threadId"], 1);
     let op = sent["receipt"]["operationId"].as_str().unwrap();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0]["origin"]["nodeId"], a);
+    assert_eq!(live[0]["origin"]["operationId"], op);
+    assert_eq!(live[0]["text"], "work in studio");
     assert_eq!(
         String::from_utf8_lossy(&receiver.requests()[1].body)
             .matches("work in studio")
@@ -150,7 +154,7 @@ async fn deliver_and_reopen() {
     assert_eq!(progress["receipt"]["delivery"], "consumed");
     assert_eq!(progress["answer"], "Finished remotely.");
     to.prompt("Continue in this controller.").await;
-    to.completed(false).await;
+    assert!(to.completed(false).await.is_empty());
     assert_eq!(receiver.requests().len(), 3);
     assert_eq!(sender.requests().len(), 2);
     for request in sender.requests().iter().chain(receiver.requests().iter()) {
