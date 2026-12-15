@@ -1,8 +1,8 @@
 use super::model_address;
 use super::registry::reconcile_default_provider;
 use crate::{
-    model_api_protocol, AgentApplicationService, AgentModelProtocol, AgentProviderSettings,
-    AgentProviderSource,
+    model_api_protocol, AgentApplicationService, AgentContributionSource, AgentModelProtocol,
+    AgentProviderSettings,
 };
 use hanafubuki_agent_foundation::blocking::run_blocking_operation;
 use hanafubuki_agent_kernel::ModelEndpointLease;
@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 /// The part of a Provider that its embedding application supplies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentManagedProvider {
-    pub source: AgentProviderSource,
+    pub source: AgentContributionSource,
     pub display_name: String,
     pub protocol: AgentModelProtocol,
     pub base_url: String,
@@ -101,7 +101,7 @@ impl AgentApplicationService {
 
     pub async fn managed_provider_status(
         &self,
-        source: &AgentProviderSource,
+        source: &AgentContributionSource,
     ) -> Result<Option<AgentManagedProviderStatus>, String> {
         let registry = self.load_provider_settings().await?;
         Ok(registry
@@ -123,7 +123,7 @@ impl AgentApplicationService {
     /// alone should drop its binding instead.
     pub async fn remove_managed_provider(
         &self,
-        source: AgentProviderSource,
+        source: AgentContributionSource,
     ) -> Result<bool, String> {
         let _gate = self.provider_configuration_gate.lock().await;
         let config = self.config.clone();
@@ -175,7 +175,7 @@ impl AgentManagedProvider {
 
 // Stable across reinstalls and distinct from reusable user Provider numbers.
 // Encode the owner length so the two strings have an unambiguous boundary.
-fn source_id(source: &AgentProviderSource) -> String {
+fn source_id(source: &AgentContributionSource) -> String {
     let digest = Sha256::new()
         .chain_update((source.owner.len() as u64).to_be_bytes())
         .chain_update(source.owner.as_bytes())

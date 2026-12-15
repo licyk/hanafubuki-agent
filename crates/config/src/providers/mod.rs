@@ -14,9 +14,9 @@ pub const MAX_AGENT_PROVIDER_HEADERS: usize = 32;
 pub const MAX_AGENT_PROVIDER_CREDENTIAL_BYTES: usize = 64 * 1024;
 
 pub use hanafubuki_agent_settings_types::{
-    AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelPolicySettings,
-    AgentModelProtocol, AgentProviderHeaderSettings, AgentProviderRegistrySettings,
-    AgentProviderSettings, AgentProviderSource, AgentRemoteCompactionCapability,
+    AgentContributionSource, AgentImageInputPolicy, AgentInputCapabilitiesSettings,
+    AgentModelPolicySettings, AgentModelProtocol, AgentProviderHeaderSettings,
+    AgentProviderRegistrySettings, AgentProviderSettings, AgentRemoteCompactionCapability,
     AgentTurnBudgetSettings, DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
 };
 

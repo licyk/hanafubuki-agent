@@ -303,3 +303,42 @@ fn a_link_and_an_install_of_one_id_do_not_replace_each_other() {
     assert!(installed[0].linked().is_none());
     assert!(installed[1].linked().is_some());
 }
+
+#[test]
+fn a_managed_package_never_inherits_another_sources_link_or_grants() {
+    use hanafubuki_agent_foundation::agent_settings::AgentContributionSource;
+    let f = fixture();
+    let one = write_plugin(f.path(), "one", "sample", Some("0.1.0"));
+    let two = write_plugin(f.path(), "two", "sample", Some("0.2.0"));
+    let sample = id("sample");
+    let owner = AgentContributionSource {
+        owner: "org.example.one".into(),
+        id: "plugin:sample".into(),
+    };
+    let other = AgentContributionSource {
+        owner: "org.example.two".into(),
+        ..owner.clone()
+    };
+    f.store.link_directory(&one, &sample).unwrap();
+    assert!(f
+        .store
+        .link_managed_directory(&one, &sample, owner.clone())
+        .is_err());
+    f.store.uninstall(&sample, false).unwrap();
+    for _ in 0..2 {
+        f.store
+            .link_managed_directory(&one, &sample, owner.clone())
+            .unwrap();
+    }
+    assert!(f.store.link_directory(&one, &sample).is_err());
+    assert!(f
+        .store
+        .link_managed_directory(&one, &sample, other)
+        .is_err());
+    assert!(f
+        .store
+        .link_managed_directory(&two, &sample, owner.clone())
+        .is_err());
+    let saved = f.store.read(&sample).unwrap();
+    assert_eq!(saved.record.unwrap().managed_by(), Some(&owner));
+}

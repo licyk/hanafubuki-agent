@@ -92,7 +92,7 @@ impl AgentApplicationService {
                 let added = config.settings()?.marketplaces.contains_key(&id.marketplace_name);
                 let source = installed.record.and_then(|record| record.source);
                 match source {
-                    Some(PackageSource::Linked { path }) => Err(format!(
+                    Some(PackageSource::Linked { path, .. }) => Err(format!(
                         "plugin `{id}` is linked to {}: it is that directory as it is, and is never updated",
                         path.display()
                     )),

@@ -13,9 +13,9 @@ pub use terminal::{
 };
 mod model;
 pub use model::{
-    AgentImageInputPolicy, AgentInputCapabilitiesSettings, AgentModelImageInput,
-    AgentModelOverrideSettings, AgentModelPolicySettings, AgentModelProtocol,
+    AgentContributionSource, AgentImageInputPolicy, AgentInputCapabilitiesSettings,
+    AgentModelImageInput, AgentModelOverrideSettings, AgentModelPolicySettings, AgentModelProtocol,
     AgentModelToolEncoding, AgentProviderHeaderSettings, AgentProviderRegistrySettings,
-    AgentProviderSettings, AgentProviderSource, AgentRemoteCompactionCapability,
-    AgentTurnBudgetSettings, DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
+    AgentProviderSettings, AgentRemoteCompactionCapability, AgentTurnBudgetSettings,
+    DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
 };

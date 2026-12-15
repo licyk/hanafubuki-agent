@@ -3,7 +3,7 @@ use hanafubuki_agent_config::AgentModelOverrideSettings;
 
 fn gateway(owner: &str, address: &str) -> AgentManagedProvider {
     AgentManagedProvider {
-        source: AgentProviderSource {
+        source: AgentContributionSource {
             owner: owner.into(),
             id: "gateway".into(),
         },

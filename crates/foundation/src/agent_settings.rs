@@ -8,6 +8,15 @@
 use http::{HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
+/// A contribution supplied by a host, independent of display names,
+/// installation directories and identifiers allocated by the Agent.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentContributionSource {
+    pub owner: String,
+    pub id: String,
+}
+
 /// User-visible permission behavior frozen for one Agent turn.
 ///
 /// This selects who resolves an already-classified review request. It never

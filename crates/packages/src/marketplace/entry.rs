@@ -32,6 +32,8 @@ pub enum PackageSource {
     /// `linked.json`; no marketplace entry does.
     Linked {
         path: PathBuf,
+        #[serde(default, rename = "managedBy", skip_serializing_if = "Option::is_none")]
+        managed_by: Option<hanafubuki_agent_foundation::agent_settings::AgentContributionSource>,
     },
     Git {
         url: String,

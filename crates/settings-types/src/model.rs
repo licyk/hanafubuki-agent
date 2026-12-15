@@ -125,16 +125,7 @@ impl Default for AgentModelPolicySettings {
     }
 }
 
-/// A host-owned provider is identified independently of its editable label,
-/// endpoint, and the identifiers allocated to user-created providers.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentProviderSource {
-    pub owner: String,
-    pub id: String,
-}
+pub use hanafubuki_agent_foundation::agent_settings::AgentContributionSource;
 
 /// Where a model comes from: one endpoint and its credentials. Which model runs
 /// there, and how, belongs to `AgentModelPolicySettings`.
@@ -149,7 +140,7 @@ pub struct AgentProviderSource {
 pub struct AgentProviderSettings {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub managed_by: Option<AgentProviderSource>,
+    pub managed_by: Option<AgentContributionSource>,
     pub display_name: String,
     pub enabled: bool,
     pub protocol: AgentModelProtocol,

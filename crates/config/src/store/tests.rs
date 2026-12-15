@@ -43,7 +43,7 @@ fn provider_sources_are_independent_of_display_names_and_unique_within_an_owner(
     let dir = tempfile::tempdir().unwrap();
     let config = AgentConfig::new(dir.path());
     let managed = |id: &str, owner: &str| AgentProviderSettings {
-        managed_by: Some(crate::AgentProviderSource {
+        managed_by: Some(crate::AgentContributionSource {
             owner: owner.into(),
             id: "gateway".into(),
         }),

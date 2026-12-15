@@ -466,7 +466,7 @@ fn source_text(source: Option<&PackageSource>) -> String {
     match source {
         None => "unknown".to_string(),
         Some(PackageSource::Local { path }) => path.display().to_string(),
-        Some(PackageSource::Linked { path }) => format!("linked {}", path.display()),
+        Some(PackageSource::Linked { path, .. }) => format!("linked {}", path.display()),
         Some(PackageSource::Git {
             url,
             path,

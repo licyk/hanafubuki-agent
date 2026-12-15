@@ -28,6 +28,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use hanafubuki_agent_foundation::agent_settings::AgentContributionSource;
 use hanafubuki_agent_foundation::persistence::quarantine_file;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -57,10 +58,17 @@ pub struct InstallRecord {
 }
 
 impl InstallRecord {
+    pub fn managed_by(&self) -> Option<&AgentContributionSource> {
+        match &self.source {
+            Some(PackageSource::Linked { managed_by, .. }) => managed_by.as_ref(),
+            _ => None,
+        }
+    }
+
     /// The directory the package is linked to, when it is linked.
     pub fn linked(&self) -> Option<&Path> {
         match &self.source {
-            Some(PackageSource::Linked { path }) => Some(path),
+            Some(PackageSource::Linked { path, .. }) => Some(path),
             _ => None,
         }
     }
@@ -72,6 +80,8 @@ impl InstallRecord {
 pub(crate) struct LinkedRecord {
     /// The linked directory, as a person reads it.
     pub(crate) path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) managed_by: Option<AgentContributionSource>,
     /// Its manifest's version and format when it was linked.
     pub(crate) version: Option<String>,
     pub(crate) format: Option<ManifestFormat>,
@@ -87,6 +97,7 @@ impl LinkedRecord {
             format: self.format,
             source: Some(PackageSource::Linked {
                 path: self.path.clone(),
+                managed_by: self.managed_by.clone(),
             }),
             content_hash: None,
             granted_permissions: self.granted_permissions.clone(),
@@ -141,6 +152,7 @@ impl Records {
                 Some(path) => {
                     let linked = LinkedRecord {
                         path: path.to_path_buf(),
+                        managed_by: record.managed_by().cloned(),
                         version: record.version,
                         format: record.format,
                         granted_permissions: record.granted_permissions,
@@ -275,10 +287,19 @@ fn linked_of(value: &Value) -> (Option<LinkedRecord>, bool) {
     let version = string(value, "version", &mut lossy);
     let format = field(value, "format", &mut lossy);
     let granted_permissions = field(value, "grantedPermissions", &mut lossy);
+    let managed_by: Option<AgentContributionSource> = field(value, "managedBy", &mut lossy);
+    if value.get("managedBy").is_some()
+        && managed_by
+            .as_ref()
+            .is_none_or(|s| s.owner.trim().is_empty() || s.id.trim().is_empty())
+    {
+        return (None, true);
+    }
     match path {
         Some(path) => {
             let record = LinkedRecord {
                 path: PathBuf::from(path),
+                managed_by,
                 version,
                 format,
                 granted_permissions,
