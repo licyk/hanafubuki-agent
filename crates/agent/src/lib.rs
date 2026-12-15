@@ -299,8 +299,9 @@ pub use hanafubuki_agent_kernel::{
 /// What a session's background work reported, as its `WakeEvents` history
 /// item carries it, and what holds it open.
 pub use hanafubuki_agent_kernel::{
-    wake_events_record, AgentBackgroundWork, AgentSubagentWake, AgentTerminalWake, AgentWakeEvent,
-    AgentWakePolicy, AgentWakeQueued, AgentWakeSource, AgentWakeTurnAccepted,
+    wake_events_record, AgentBackgroundWork, AgentSubagentWake, AgentTerminalWake,
+    AgentThreadOrigin, AgentThreadReceipt, AgentWakeEvent, AgentWakePolicy, AgentWakeQueued,
+    AgentWakeSource, AgentWakeTurnAccepted,
 };
 /// What a turn's events carry, which a terminal interface renders: the task
 /// checklist, the questions the model asks, the approvals it needs, the

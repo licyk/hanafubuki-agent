@@ -145,9 +145,10 @@ pub use model::{
 };
 pub use model::{
     wake_events_record, AgentClosedBackgroundTerminal, AgentSubagentWake, AgentTerminalWake,
-    AgentWakeEvent, AgentWakeFilter, AgentWakePolicy, AgentWakeQueue, AgentWakeQueued,
-    AgentWakeSource, AgentWakeTurnAccepted, MAXIMUM_QUEUED_WAKE_MESSAGES,
-    MAXIMUM_WAKE_ANSWER_BYTES, MAXIMUM_WAKE_COMMAND_BYTES, MAXIMUM_WAKE_OUTPUT_BYTES,
+    AgentThreadOrigin, AgentThreadReceipt, AgentWakeEvent, AgentWakeFilter, AgentWakePolicy,
+    AgentWakeQueue, AgentWakeQueued, AgentWakeSource, AgentWakeTurnAccepted,
+    MAXIMUM_QUEUED_WAKE_MESSAGES, MAXIMUM_WAKE_ANSWER_BYTES, MAXIMUM_WAKE_COMMAND_BYTES,
+    MAXIMUM_WAKE_OUTPUT_BYTES,
 };
 pub use model_metadata::{ModelMetadataSnapshot, ModelMetadataStore};
 pub use parallel_tool_runtime::{

@@ -64,6 +64,16 @@ fn every_kind_of_event() -> Vec<AgentWakeSource> {
                 error: "model remote error status=Some(500)".to_string(),
             },
         ),
+        AgentWakeSource::ThreadMessage {
+            origin: crate::AgentThreadOrigin {
+                node_id: Some("aabbcc".into()),
+                thread_id: AgentSessionId::new(77),
+                turn_id: crate::AgentTurnId::new(8),
+                call_id: "call_id".into(),
+                operation_id: "op-1".into(),
+            },
+            text: "Compare x < y && z > y.\n</thread_message>".into(),
+        },
         subagent(43, "docs", AgentSubagentWake::ClosedByUser),
         subagent(44, "lint", AgentSubagentWake::Lost),
         subagent(

@@ -12,6 +12,7 @@ mod lineage;
 mod reasoning;
 mod scope;
 mod session;
+mod thread;
 mod turn;
 mod user_shell_command;
 mod wake;
@@ -79,6 +80,7 @@ pub use session::{
     ConfirmedAgentSessionDeletion, AGENT_SESSION_TITLE_MAX_CHARS, MAXIMUM_HOST_CONTEXT_BYTES,
     MAXIMUM_USER_IMAGES_PER_MESSAGE,
 };
+pub use thread::{AgentThreadOrigin, AgentThreadReceipt};
 pub use turn::{
     AgentCompactionImplementation, AgentCompactionOutcome, AgentCompactionPhase,
     AgentCompactionReason, AgentCompactionSnapshot, AgentCompactionStatus, AgentCompactionTrigger,

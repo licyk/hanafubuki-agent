@@ -36,6 +36,24 @@ impl AgentService {
         let (staged, queued) = {
             let mut guard = cell.lock_after_persistence().await?;
             let record = &mut *guard;
+            if let AgentWakeSource::ThreadMessage { origin, text } = &source {
+                if let Some(receipt) = record.runtime.wake_queue.thread_receipt(
+                    origin.node_id.as_deref(),
+                    origin.thread_id,
+                    &origin.operation_id,
+                ) {
+                    if !receipt.matches(origin, text) {
+                        return Err(AgentError::InvalidInput(
+                            "thread operation already accepted with different content".into(),
+                        ));
+                    }
+                    return Ok(if receipt.delivering {
+                        AgentWakeQueued::Delivering
+                    } else {
+                        AgentWakeQueued::Waiting
+                    });
+                }
+            }
             if record.status.lifecycle == AgentSessionLifecycle::Archived {
                 return Err(AgentError::SessionArchived);
             }
@@ -53,8 +71,12 @@ impl AgentService {
                 });
             }
             let previous = record.rollback_state();
-            record.runtime.wake_queue.push(source, now_millis_u64());
-            let queued = if delivering && runs_sampling_turn(record) {
+            let steering = delivering && runs_sampling_turn(record);
+            record
+                .runtime
+                .wake_queue
+                .enqueue(source, now_millis_u64(), steering);
+            let queued = if steering {
                 AgentWakeQueued::Delivering
             } else {
                 AgentWakeQueued::Waiting
@@ -138,7 +160,7 @@ impl AgentService {
                 events: record.runtime.wake_queue.events.clone(),
             }];
             validate_history_append(record, &items, self.inner.limits)?;
-            record.runtime.wake_queue.events.clear();
+            record.runtime.wake_queue.deliver(identity.turn_id);
             append_history(record, &items);
             record.status.revision = record
                 .status

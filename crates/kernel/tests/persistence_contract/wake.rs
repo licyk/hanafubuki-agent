@@ -173,3 +173,103 @@ fn an_event_that_does_not_decode_is_dropped_and_the_session_recovers() {
         1
     );
 }
+
+fn message(operation: &str, text: &str) -> AgentWakeSource {
+    AgentWakeSource::ThreadMessage {
+        origin: hanafubuki_agent_kernel::AgentThreadOrigin {
+            node_id: Some("ad01".into()),
+            thread_id: AgentSessionId::new(37),
+            turn_id: AgentTurnId::new(8),
+            call_id: "call_id".into(),
+            operation_id: operation.into(),
+        },
+        text: text.into(),
+    }
+}
+
+#[tokio::test]
+async fn thread_receipts_commit_with_queue_and_turn_and_survive_reopen() {
+    use hanafubuki_agent_kernel::{AgentError, AgentWakeFilter};
+    let store = Arc::new(RecordingHistoryStore::default());
+    let new_service = || {
+        AgentService::with_history_store(
+            answering("Delivered."),
+            AgentKernelRegistries::default(),
+            store.clone(),
+        )
+    };
+    let service = new_service();
+    let id = service.create_session(text_session_config()).unwrap().id;
+    let queue = || store.load_runtime_state(id).unwrap().wake_queue;
+    let source = AgentSessionId::new(37);
+    let node = Some("ad01");
+    let send = || service.enqueue_wake_event(id, message("1", "Report\non A."));
+    assert_eq!(send().await, Ok(AgentWakeQueued::Disabled));
+    service
+        .set_session_wake_policy(id, AgentWakePolicy::On)
+        .await
+        .unwrap();
+
+    store.fail_next_append.store(true, Ordering::SeqCst);
+    assert!(matches!(send().await, Err(AgentError::Persistence(_))));
+    assert!(queue().is_unused());
+    let (a, b) = tokio::join!(send(), send());
+    assert_eq!(a, Ok(AgentWakeQueued::Waiting));
+    assert_eq!(b, a);
+    assert_eq!(queue().len(), 1);
+    assert_eq!(
+        queue().thread_receipt(node, source, "1").unwrap().turn_id,
+        None
+    );
+    assert!(queue().thread_receipt(None, source, "1").is_none());
+    assert!(matches!(
+        service
+            .enqueue_wake_event(id, message("1", "Changed"))
+            .await,
+        Err(AgentError::InvalidInput(_))
+    ));
+    service.enqueue_wake_event(id, lost(21)).await.unwrap();
+    service
+        .enqueue_wake_event(id, message("2", "Report\non A."))
+        .await
+        .unwrap();
+    let taken = service
+        .take_wake_events(id, AgentWakeFilter::SubagentStatuses)
+        .await
+        .unwrap();
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].source, lost(21));
+    assert_eq!(queue().len(), 2);
+    store.fail_next_append.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        service.start_turn(id, "continue").await,
+        Err(AgentError::Persistence(_))
+    ));
+    let done = service.start_turn(id, "continue").await.unwrap();
+    assert!(queue().is_empty());
+    drop(service);
+
+    let reopened = new_service();
+    reopened.activate_session(id).unwrap();
+    assert_eq!(
+        reopened
+            .enqueue_wake_event(id, message("1", "Report\non A."))
+            .await,
+        a
+    );
+    for op in ["1", "2"] {
+        assert_eq!(
+            queue().thread_receipt(node, source, op).unwrap().turn_id,
+            Some(done.turn_id)
+        );
+    }
+    let serialized = serde_json::to_string(&queue()).unwrap();
+    assert!(!serialized.contains("Report"));
+    assert_eq!(queue().last_sequence, 3);
+    let mut value = serde_json::to_value(queue()).unwrap();
+    value["receipts"]["broken"] = json!("invalid");
+    assert_eq!(
+        serde_json::from_value::<hanafubuki_agent_kernel::AgentWakeQueue>(value).unwrap(),
+        queue()
+    );
+}

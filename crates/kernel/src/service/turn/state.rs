@@ -174,7 +174,7 @@ impl AgentService {
         log_selected_skills(session_id, &opened.items);
         validate_history_append(record, &opened.items, self.inner.limits)?;
         let wake_events = match opened.delivers_wake_events {
-            true => std::mem::take(&mut record.runtime.wake_queue.events),
+            true => record.runtime.wake_queue.deliver(turn_id),
             false => Vec::new(),
         };
         self.refresh_context_window(record);
