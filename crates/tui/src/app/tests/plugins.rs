@@ -165,6 +165,10 @@ fn short_plugin_browser_keeps_tabs_and_selection_above_one_action_bar() {
     );
     assert!(!screen.contains("on/off"), "{screen}");
     h.click_on("←/→ tabs");
+    h.pump_until_screen_shows("Built-in");
+    h.click_on("→ tabs");
+    h.pump_until_screen_shows("› Install");
+    h.click_on("tabs");
     let screen = h.pump_until_screen_shows("› 1. Add");
     assert!(screen.contains("Market"), "{screen}");
     assert!(screen.contains("add…"), "{screen}");
