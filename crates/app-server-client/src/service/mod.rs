@@ -4,6 +4,8 @@ mod extensions;
 mod images;
 mod manage;
 mod session;
+mod threads;
+pub use threads::{ThreadClient, ThreadConnection};
 
 use std::sync::Arc;
 
@@ -79,6 +81,7 @@ impl RemoteAgentService {
 
     fn handlers(&self) -> connection::ClientHandlers {
         connection::ClientHandlers {
+            threads: false,
             decider: self.decider.clone(),
             answerer: self.answerer.clone(),
             cancellation: self.cancellation.clone(),
