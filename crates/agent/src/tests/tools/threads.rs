@@ -262,6 +262,89 @@ async fn local_collaboration_preserves_authority_receipts_and_exact_turn_results
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_interrupted_owner_stays_paused_through_two_identical_approved_deliveries() {
+    let send = |id| {
+        (
+            tool_events(
+                "send_message_to_thread",
+                &serde_json::json!({
+                    "threadId":id,"prompt":"Same task."
+                })
+                .to_string(),
+            ),
+            Duration::ZERO,
+        )
+    };
+    let answer = || (assistant_events("Confirmed."), Duration::ZERO);
+    let model = FakeServer::start(vec![
+        send(2),
+        send(1),
+        answer(),
+        send(1),
+        answer(),
+        answer(),
+    ])
+    .await;
+    let (service, paths) = configured_service("threads-paused", &model.base_url);
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    mode(&service, "collaborate").await;
+    let interrupted = tokio::spawn({
+        let service = service.clone();
+        async move { service.start_turn(target, "Delegate?".into()).await }
+    });
+    let (turn, generation, _) = approval(&service, target).await;
+    service.cancel_turn(target, turn, generation).await.unwrap();
+    assert!(interrupted.await.unwrap().is_err());
+    assert_eq!(service.snapshot(source).unwrap().pending_wake_events, 0);
+    let mut operations = vec![];
+    for index in [2, 4] {
+        let request = caller(&service, source);
+        decide(&service, source, ApprovalUserDecision::AllowOnce).await;
+        request.await.unwrap();
+        let result = tool_output(&model, index);
+        assert_eq!(result["state"], "paused", "{result}");
+        assert_eq!(result["receipt"]["delivery"], "queued");
+        operations.push(
+            result["receipt"]["operationId"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    assert_ne!(operations[0], operations[1]);
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 2);
+    let resumed = service
+        .start_turn(target, "Continue.".into())
+        .await
+        .unwrap();
+    let input = String::from_utf8(model.requests()[5].body.clone()).unwrap();
+    assert_eq!(input.matches("Message from Agent thread 2").count(), 2);
+    for op in operations {
+        let view = service
+            .thread_progress(source, target, Some(op))
+            .await
+            .unwrap();
+        assert_eq!(view.receipt.unwrap().turn_id, Some(resumed.turn_id.value()));
+        assert_eq!(view.answer.as_deref(), Some("Confirmed."));
+    }
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 0);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_running_target_consumes_a_delegation_once_before_its_next_sampling_step() {
     let held = String::from_utf8(assistant_events("Working."))
         .unwrap()
