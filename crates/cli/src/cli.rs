@@ -33,6 +33,9 @@ pub(crate) struct GlobalArgs {
     /// Reads the profile [profiles.<PROFILE>] of config.toml over it.
     #[arg(short = 'p', long, global = true)]
     pub(crate) profile: Option<String>,
+    /// Selects a saved collaboration node when this runtime starts.
+    #[arg(long, value_name = "NAME", global = true)]
+    pub(crate) thread_node: Option<String>,
     /// The model a new session runs, in place of the configured one.
     #[arg(short = 'm', long, global = true)]
     pub(crate) model: Option<String>,

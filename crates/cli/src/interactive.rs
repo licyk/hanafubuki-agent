@@ -51,9 +51,12 @@ pub(crate) fn run(
         ));
     }
     if global.connect.is_some()
-        && (global.safe_mode || global.log_level.is_some() || !global.overrides.is_empty())
+        && (global.thread_node.is_some()
+            || global.safe_mode
+            || global.log_level.is_some()
+            || !global.overrides.is_empty())
     {
-        return Err(Failure::usage("set --safe-mode, --log-level and -c on the server at startup; --connect uses its running configuration"));
+        return Err(Failure::usage("set --thread-node, --safe-mode, --log-level and -c on the server at startup; --connect uses its running configuration"));
     }
     let mut events = TuiEvents::new();
     let installation = Installation::current().ok();

@@ -104,6 +104,15 @@ fn config_get_reads_every_layer_and_set_writes_the_users_file() {
 fn config_get_and_set_check_a_plugin_option_against_its_plugin() {
     let home = Home::new();
     let get = |arguments: &[&str]| home.run(arguments).expect(0).stdout().trim().to_string();
+    for (name, default, value) in [
+        ("localMode", "reference", "collaborate"),
+        ("peerTools", "false", "true"),
+    ] {
+        let option = format!("pluginOptions.threads.{name}");
+        assert_eq!(get(&["config", "get", &option]), default);
+        home.run(&["config", "set", &option, value]).expect(0);
+        assert_eq!(get(&["config", "get", &option]), value);
+    }
     let key = "pluginOptions.subagents.maximumRunningAgents";
     assert_eq!(get(&["config", "get", key]), "8", "its default");
     for value in ["1", "16", "17", "128"] {

@@ -52,6 +52,12 @@ pub(crate) fn run(global: &GlobalArgs, args: ExecArgs) -> Result<u8, Failure> {
         };
         let standalone = Standalone::open(global, host)?;
         let result = standalone.start().and_then(|agent| {
+            // A one-shot command may reach its paired peers but cannot
+            // promise to keep a receiving listener alive after the turn.
+            let node = global.thread_node.clone();
+            block_on(&agent, move |handle| async move {
+                handle.service().select_thread_node(node.as_deref()).await
+            })?;
             Turn {
                 standalone: &standalone,
                 agent: &agent,

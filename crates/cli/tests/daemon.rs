@@ -85,6 +85,12 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
         .unwrap();
     assert!(!incompatible.status.success());
     assert!(String::from_utf8_lossy(&incompatible.stderr).contains("different --safe-mode"));
+    let rebinding = command(root.path(), "a", "start")
+        .args(["--thread-node", "another"])
+        .output()
+        .unwrap();
+    assert!(!rebinding.status.success());
+    assert!(String::from_utf8_lossy(&rebinding.stderr).contains("different --thread-node"));
     assert_eq!(
         pid_a,
         pid(&text(command(root.path(), "a", "status").output().unwrap()))

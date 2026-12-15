@@ -132,6 +132,9 @@ pub(crate) fn launch_args(command: &mut std::process::Command, global: &crate::c
     if let Some(profile) = &global.profile {
         command.arg("--profile").arg(profile);
     }
+    if let Some(name) = &global.thread_node {
+        command.arg("--thread-node").arg(name);
+    }
     for setting in &global.overrides {
         command.arg("--config").arg(setting);
     }
@@ -441,6 +444,9 @@ pub(crate) fn startup_options(
     );
     if let Some(profile) = &global.profile {
         record("--profile", vec![profile.clone()]);
+    }
+    if let Some(name) = &global.thread_node {
+        record("--thread-node", vec![name.clone()]);
     }
     if !global.overrides.is_empty() {
         record("--config", global.overrides.clone());

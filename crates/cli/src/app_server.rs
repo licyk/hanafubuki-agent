@@ -52,9 +52,15 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
     }
 
     let maintenance = crate::maintenance::handler(&standalone, global.safe_mode);
+    let thread_node = global.thread_node.clone();
     let result = standalone.start().and_then(|agent| {
         block_on(&agent, |agent| async move {
             let service = agent.service();
+            let threads = hanafubuki_agent_app_server::ThreadServer::start(
+                (*service).clone(),
+                thread_node.as_deref(),
+            )
+            .await?;
             let routes = Arc::new(Routes::new());
             let background = worker.run(service.clone(), routes.clone());
             let serving = async move {
@@ -89,10 +95,14 @@ pub(crate) fn run(global: &GlobalArgs, args: AppServerArgs) -> Result<(), Failur
                     .map(Some),
                 }
             };
-            tokio::select! {
+            let result = tokio::select! {
                 result = serving => result,
                 () = background => Err("the server background event stream closed".to_string()),
+            };
+            if let Some(threads) = threads {
+                threads.shutdown().await;
             }
+            result
         })
     });
     standalone.shutdown();
