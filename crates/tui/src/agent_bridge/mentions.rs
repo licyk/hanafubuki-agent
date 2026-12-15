@@ -3,6 +3,7 @@
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::bottom_pane::mentions::{Candidate, MentionType, Selection};
 use crate::mentions::Catalog;
+use hanafubuki_agent_app_server_protocol::threads::{ThreadReference, ThreadSearchParams};
 use hanafubuki_agent_session_types::AgentSessionListRequest;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -117,42 +118,61 @@ impl AgentBridge {
             {
                 return Ok(None);
             }
-            let page = backend
-                .list_sessions(AgentSessionListRequest {
-                    search: Some(query.clone()),
-                    page_size: 50,
-                    ..Default::default()
-                })
-                .await?;
-            let candidates = page
-                .sessions
-                .into_iter()
-                .filter(|s| Some(s.session_id) != current)
-                .map(|s| {
-                    let title = s
-                        .title
-                        .map(|title| title.value)
-                        .unwrap_or_else(|| format!("Session {}", s.session_id));
-                    let title = title
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .chars()
-                        .take(160)
-                        .collect::<String>();
-                    let thread_id = backend.thread_id(s.session_id)?;
-                    Ok(Candidate {
-                        display_name: title.clone(),
-                        description: s.cwd,
-                        search_terms: vec![title.clone()],
-                        mention_type: MentionType::Task,
-                        selection: Selection::Tool {
-                            insert_text: format!("@{title}"),
-                            path: Some(format!("thread://{thread_id}")),
-                        },
+            let candidates = if let Some((peer, search)) = query
+                .strip_prefix("thread:")
+                .and_then(|s| s.split_once(':'))
+            {
+                let Some(session) = current else {
+                    return Ok(None);
+                };
+                let page = backend
+                    .search_peer_threads(ThreadSearchParams {
+                        source_thread_id: backend.thread_id(session)?,
+                        peer: peer.into(),
+                        search: search.into(),
                     })
-                })
-                .collect::<Result<_, String>>()?;
+                    .await?;
+                page.threads
+                    .into_iter()
+                    .map(|thread| {
+                        task(
+                            ThreadReference {
+                                node_id: thread.address.node_id,
+                                thread_id: thread.address.thread_id,
+                            },
+                            thread.title,
+                            thread.workspace,
+                            Some(peer),
+                        )
+                    })
+                    .collect()
+            } else {
+                let page = backend
+                    .list_sessions(AgentSessionListRequest {
+                        search: Some(query.clone()),
+                        page_size: 50,
+                        ..Default::default()
+                    })
+                    .await?;
+                page.sessions
+                    .into_iter()
+                    .filter(|s| Some(s.session_id) != current)
+                    .map(|s| {
+                        Ok(task(
+                            ThreadReference {
+                                node_id: None,
+                                thread_id: backend.thread_id(s.session_id)?,
+                            },
+                            s.title.map(|v| v.value),
+                            s.cwd,
+                            None,
+                        ))
+                    })
+                    .collect::<Result<_, String>>()?
+            };
+            if pending.load(Ordering::Relaxed) != generation {
+                return Ok(None);
+            }
             Ok(Some(AgentReply::Update(Box::new(
                 TurnUpdate::MentionTasks {
                     session_id: current,
@@ -161,5 +181,33 @@ impl AgentBridge {
                 },
             ))))
         });
+    }
+}
+
+fn task(
+    target: ThreadReference,
+    title: Option<String>,
+    cwd: Option<String>,
+    peer: Option<&str>,
+) -> Candidate {
+    let title = title.unwrap_or_else(|| format!("Session {}", target.thread_id));
+    let title = title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(160)
+        .collect::<String>();
+    let label = peer.map_or_else(|| title.clone(), |p| format!("{p} · {title}"));
+    let search = peer.map_or_else(|| title.clone(), |p| format!("thread:{p}:{title}"));
+    Candidate {
+        display_name: label.clone(),
+        description: cwd,
+        search_terms: vec![search, target.to_string()],
+        mention_type: MentionType::Task,
+        selection: Selection::Tool {
+            insert_text: format!("@{label}"),
+            path: Some(target.to_string()),
+        },
     }
 }

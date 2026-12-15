@@ -2627,3 +2627,7 @@ reason = "Exercises the Agent trajectory inspector with paged text, patches and 
 [[original]]
 path = "crates/tui/src/app/copy.rs"
 reason = "Routes a short-lived clipboard acknowledgement to the originating pane without adding history."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/backend/threads.rs"
+reason = "Read-only paired task search and progress on the Agent controller."

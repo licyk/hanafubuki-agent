@@ -16,6 +16,8 @@ mod documents;
 pub use documents::DocumentBackend;
 mod search;
 pub use search::FileSearchBackend;
+mod threads;
+pub use threads::ThreadBackend;
 mod background;
 pub use background::BackgroundBackend;
 mod workspace;
@@ -130,6 +132,7 @@ pub trait AgentBackend:
     + InputBackend
     + DocumentBackend
     + FileSearchBackend
+    + ThreadBackend
     + SessionFeatures
     + ResumeBackend
     + TranscriptBackend

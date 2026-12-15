@@ -25,3 +25,14 @@ fn ordinary_markdown_is_not_a_bound_mention() {
         assert!(bindings.is_empty());
     }
 }
+
+#[test]
+fn paired_tasks_carry_the_node_even_if_an_alias_changes() {
+    let path = "thread://0123456789abcdef0123456789abcdef/52";
+    let label = "@studio · review [task]";
+    let (display, bindings) = decode(&encode(label, path));
+    assert_eq!(display, label);
+    assert_eq!(bindings[0].path, path);
+    let stale = "[@review](thread://studio/52)";
+    assert_eq!(decode(stale).0, stale);
+}

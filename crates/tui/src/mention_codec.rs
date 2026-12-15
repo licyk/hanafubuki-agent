@@ -58,10 +58,13 @@ fn linked_mention(text: &str) -> Option<(String, &str, usize)> {
             }
             let path_end = path_start + text[path_start..].find(')')?;
             let path = &text[path_start..path_end];
-            return ["skill://", "plugin://", "mcp://", "thread://"]
+            return (["skill://", "plugin://", "mcp://"]
                 .iter()
                 .any(|prefix| path.starts_with(prefix))
-                .then_some((label, path, path_end + 1));
+                || path
+                    .parse::<hanafubuki_agent_app_server_protocol::threads::ThreadReference>()
+                    .is_ok())
+            .then_some((label, path, path_end + 1));
         } else {
             label.push(ch);
         }
