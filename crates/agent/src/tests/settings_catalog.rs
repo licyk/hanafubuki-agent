@@ -6,6 +6,7 @@ use hanafubuki_agent_mcp::{McpApprovalPolicy, McpTransportConfig};
 
 use super::*;
 
+mod managed_providers;
 mod model_policy;
 mod pipeline_options;
 mod plugin_management;

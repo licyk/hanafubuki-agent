@@ -62,7 +62,6 @@ impl AgentApplicationService {
             },
         )
         .await?
-        .map(public_registry)
     }
 
     /// The model listing of each Provider asked for (every enabled one when
@@ -202,10 +201,12 @@ impl AgentApplicationService {
             .collect()
     }
 
+    /// Owner-facing settings, including credentials for the local editor.
+    /// A service integration uses managed_provider_status instead.
     pub async fn provider_registry_snapshot(
         &self,
     ) -> Result<AgentProviderRegistrySnapshot, String> {
-        self.load_provider_settings().await.map(public_registry)
+        self.load_provider_settings().await
     }
 
     /// What is known of `model` on the Provider `provider_id`, each fact
@@ -267,8 +268,8 @@ impl AgentApplicationService {
 
     /// Create or replace one Provider in full.
     ///
-    /// A managed connection accepts only its model credential here. Its host
-    /// updates the address; the user controls enablement separately.
+    /// A managed connection accepts the user's enablement and model credential.
+    /// Its host updates the name, protocol and address.
     pub async fn write_provider(
         &self,
         request: AgentProviderWriteRequest,
@@ -301,11 +302,11 @@ impl AgentApplicationService {
                     if existing.display_name != definition.display_name
                         || existing.protocol != definition.protocol
                         || existing.base_url != definition.base_url
-                        || existing.enabled != definition.enabled
                         || existing.request_headers != definition.request_headers
                     {
                         return Err("the host manages this Provider's connection".into());
                     }
+                    existing.enabled = definition.enabled;
                     existing.api_token = definition.api_token;
                 }
                 Some(existing) => {
@@ -432,15 +433,6 @@ impl AgentProviderDraft {
     }
 }
 
-fn public_registry(mut registry: AgentProviderRegistrySettings) -> AgentProviderRegistrySnapshot {
-    for provider in &mut registry.providers {
-        if provider.managed_by.is_some() {
-            provider.api_token = None;
-        }
-    }
-    registry
-}
-
 fn find_provider<'a>(
     registry: &'a AgentProviderRegistrySettings,
     provider_id: &str,
@@ -488,7 +480,7 @@ pub(super) fn reconcile_default_provider(registry: &mut AgentProviderRegistrySet
 /// Identifiers are referenced by persisted sessions, so a deleted Provider's
 /// name must not silently come back attached to a different endpoint until the
 /// slot is genuinely free.
-pub(super) fn allocate_provider_id(registry: &AgentProviderRegistrySettings) -> String {
+fn allocate_provider_id(registry: &AgentProviderRegistrySettings) -> String {
     let used = registry
         .providers
         .iter()

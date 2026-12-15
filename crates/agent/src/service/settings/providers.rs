@@ -158,9 +158,6 @@ pub(super) async fn run(
                 .iter()
                 .find(|provider| provider.id == id)
                 .ok_or_else(|| format!("there is no Provider `{id}`"))?;
-            if current.managed_by.is_some() {
-                return Err("use the host to edit a managed Provider".into());
-            }
             let provider = written(current, &request)?;
             write(service, &request, Some(id.to_string()), provider).await?;
             Ok(SettingsActionOutcome::default())

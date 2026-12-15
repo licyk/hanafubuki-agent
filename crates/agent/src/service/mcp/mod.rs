@@ -77,9 +77,7 @@ impl AgentMcpApplication {
     }
 }
 
-fn digest_hex(digest: [u8; 32]) -> String {
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
+use super::digest_hex;
 
 fn safe_mcp_transport_summary(config: &hanafubuki_agent_mcp::McpServerConfig) -> (String, String) {
     match &config.transport {

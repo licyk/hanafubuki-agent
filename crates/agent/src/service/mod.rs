@@ -78,10 +78,11 @@ pub(crate) use provider::{
     resolve_settings_provider, ResolvedAgentProvider, ResolvedModelPolicy,
 };
 pub use provider::{
-    AgentListedModel, AgentModelPolicyWriteRequest, AgentProviderDeleteRequest, AgentProviderDraft,
-    AgentProviderEnabledRequest, AgentProviderModelCatalogRequest, AgentProviderModelCatalogResult,
-    AgentProviderRegistrySnapshot, AgentProviderWriteRequest, AgentSessionModelSelectionRequest,
-    AgentSessionReasoningEffortRequest,
+    AgentListedModel, AgentManagedProvider, AgentManagedProviderStatus,
+    AgentModelPolicyWriteRequest, AgentProviderBinding, AgentProviderDeleteRequest,
+    AgentProviderDraft, AgentProviderEnabledRequest, AgentProviderModelCatalogRequest,
+    AgentProviderModelCatalogResult, AgentProviderRegistrySnapshot, AgentProviderWriteRequest,
+    AgentSessionModelSelectionRequest, AgentSessionReasoningEffortRequest,
 };
 mod session_status;
 mod warnings;
@@ -687,4 +688,8 @@ fn open_history_store(
     }
     .map(Arc::new)
     .map_err(|error| error.to_string())
+}
+
+fn digest_hex(digest: [u8; 32]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }

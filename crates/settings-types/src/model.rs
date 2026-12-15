@@ -143,8 +143,7 @@ pub struct AgentProviderSource {
 /// application deliberately keeps the original string the user typed, so the
 /// value can be read back, displayed, and edited in place. There is no
 /// platform keyring indirection, no generation counter, and no presence-only
-/// projection for a manually created Provider. Managed credentials stay in
-/// the settings file and are omitted from public registry snapshots.
+/// projection — the settings file is the single authority for the value.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentProviderSettings {

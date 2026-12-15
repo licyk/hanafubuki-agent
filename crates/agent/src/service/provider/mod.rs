@@ -2,6 +2,8 @@
 mod tests;
 
 mod contracts;
+mod managed;
+pub use managed::{AgentManagedProvider, AgentManagedProviderStatus, AgentProviderBinding};
 mod registry;
 mod resolution;
 mod selection;
