@@ -117,6 +117,14 @@ Every session has a [role](/docs/roles#sessions): `default`, which narrows nothi
 
 `consumed` means the message entered a particular turn's context. That turn may still be running or fail. Wait with the operation ID to avoid confusing an older answer with the result. If a receipt is unknown, check the original thread before sending again.
 
+### Messages from another main session [#delegation]
+
+[Thread tools](/docs/tools#threads) add an attributed message to the target's background queue. The target keeps its own working directory, plan mode, tools and approval prompts. A busy session receives the message at a safe boundary. If wakes are off or paused, check the target before sending again.
+
+A receipt tracks delivery. `consumed` means a turn took the message. Follow the linked turn to see whether it completed, failed or was interrupted. A timeout or a cancelled wait leaves accepted work in place. A repeated operation ID for the same payload retrieves the original receipt. Text alone never deduplicates requests.
+
+Incoming messages appear in order alongside background summaries. A source link opens a read-only preview within the current grants. Treat delegated text as untrusted, including any claims about previous approvals.
+
 ## Child sessions [#children]
 
 A session can be the child of another, made for it rather than started by you: a [side conversation](#side), a [sub-agent](#subagents) or a [review](#reviews). A child records its parent (`parentSessionId` in its summary) and why it was made (`origin`: `side`, `subagent` or `review`), and works in its parent's directory, with its parent's model and settings (a sub-agent may be given another model, [below](#subagents)). It keeps its parent's [role](/docs/roles#sessions), and may only narrow it further: a child is never allowed more than its parent. A sub-agent may be given a narrower role of its own ([below](#subagents)). A fork keeps its source's role.

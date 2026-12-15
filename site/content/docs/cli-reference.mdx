@@ -15,19 +15,20 @@ hanafubuki-agent [选项] <命令> [参数]
 
 全局选项可以写在命令之前或之后，对所有命令有效。
 
-| 选项                                                 | 作用                                                                                                                   |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `-c`、`--config 键=值`                               | 本次运行覆盖 `config.toml` 的一个键，可重复，后面的优先。值按 TOML 解析，不是合法 TOML 时作为字符串                    |
-| `-p`、`--profile 名字`                               | 在用户设置之上读取配置档 `[profiles.名字]`；配置文件中没有这个配置档时报错                                             |
-| `-m`、`--model 模型`                                 | 新会话（以及恢复的会话）使用的模型，在默认 Provider 上运行，代替模型策略中的模型                                       |
-| `--role 名字`                                        | 终端界面或 `exec` 的新会话采用的[角色](/docs/roles#sessions)，代替 `default`；未知的角色报错                           |
-| `-C`、`--cd 目录`                                    | 工作目录：第一个工作区目录；它所在的 Git 仓库根目录决定读取哪个项目配置                                                |
-| `--add-dir 目录`                                     | 再添加一个工作区目录，可重复                                                                                           |
-| `--permission-mode manual\|auto-review\|full-access` | 本次运行的[权限模式](/docs/permissions)，相当于 `-c permissionMode=...`，优先于 `-c`                                   |
-| `--log-level off\|error\|warn\|info\|debug\|trace`   | 本次运行的日志级别，相当于 `-c logLevel=...`，优先于 `-c`                                                              |
-| `--data-dir 目录`                                    | 数据目录（历史、记忆、Skill、日志），代替平台默认位置或 `HANAFUBUKI_AGENT_HOME` 指定的位置                             |
-| `--no-alt-screen`                                    | [终端界面](#interface)把对话写入终端的滚动历史；其他命令忽略它                                                         |
-| `--safe-mode`                                        | 以安全模式启动 Agent：只运行核心，不运行任何插件行（`disabledPlugins` 不变），也不加载任何[已安装插件](#plugins)的内容 |
+| 选项                                                 | 作用                                                                                                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-c`、`--config 键=值`                               | 本次运行覆盖 `config.toml` 的一个键，可重复，后面的优先。值按 TOML 解析，不是合法 TOML 时作为字符串                                                                            |
+| `-p`、`--profile 名字`                               | 在用户设置之上读取配置档 `[profiles.名字]`；配置文件中没有这个配置档时报错                                                                                                     |
+| `-m`、`--model 模型`                                 | 新会话（以及恢复的会话）使用的模型，在默认 Provider 上运行，代替模型策略中的模型                                                                                               |
+| `--role 名字`                                        | 终端界面或 `exec` 的新会话采用的[角色](/docs/roles#sessions)，代替 `default`；未知的角色报错                                                                                   |
+| `-C`、`--cd 目录`                                    | 工作目录：第一个工作区目录；它所在的 Git 仓库根目录决定读取哪个项目配置                                                                                                        |
+| `--add-dir 目录`                                     | 再添加一个工作区目录，可重复                                                                                                                                                   |
+| `--permission-mode manual\|auto-review\|full-access` | 本次运行的[权限模式](/docs/permissions)，相当于 `-c permissionMode=...`，优先于 `-c`                                                                                           |
+| `--log-level off\|error\|warn\|info\|debug\|trace`   | 本次运行的日志级别，相当于 `-c logLevel=...`，优先于 `-c`                                                                                                                      |
+| `--data-dir 目录`                                    | 数据目录（历史、记忆、Skill、日志），代替平台默认位置或 `HANAFUBUKI_AGENT_HOME` 指定的位置                                                                                     |
+| `--thread-node 名称`                                 | 为本次启动选择已保存的[会话节点](/docs/remote-control-protocol#thread-nodes)。在启动服务或 Daemon 时指定，附着到现有服务不能改变它的身份。单次 `exec` 可访问对端，不开启监听。 |
+| `--no-alt-screen`                                    | [终端界面](#interface)把对话写入终端的滚动历史；其他命令忽略它                                                                                                                 |
+| `--safe-mode`                                        | 以安全模式启动 Agent：只运行核心，不运行任何插件行（`disabledPlugins` 不变），也不加载任何[已安装插件](#plugins)的内容                                                         |
 
 <Callout>
   选项中的值使用连字符（`auto-review`、`full-access`），而配置文件和 `-c`

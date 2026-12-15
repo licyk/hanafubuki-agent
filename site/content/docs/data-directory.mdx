@@ -4,12 +4,13 @@ description: 配置目录和数据目录的位置，以及数据目录中保存�
 icon: FolderTree
 ---
 
-Agent 使用两个目录：**配置目录**保存三个配置文件，**数据目录**保存会话历史、记忆、Skill 和日志。`hanafubuki-agent config path` 打印当前使用的位置：
+Agent 使用两个目录：**配置目录**保存四个配置文件，**数据目录**保存会话历史、记忆、Skill 和日志。`hanafubuki-agent config path` 打印当前使用的位置：
 
 ```text
 config    /home/me/.config/hanafubuki-agent/config.toml
 providers /home/me/.config/hanafubuki-agent/providers.toml
 mcp       /home/me/.config/hanafubuki-agent/mcp.toml
+threads   /home/me/.config/hanafubuki-agent/thread-peers.toml
 data      /home/me/.local/share/hanafubuki-agent
 log       /home/me/.local/share/hanafubuki-agent/logs/hanafubuki-agent.log
 ```
@@ -64,5 +65,5 @@ hanafubuki-agent --data-dir ~/agent-data/review exec "审查这次改动"
 
 退出所有 Agent 进程后，复制配置目录和数据目录即可备份或迁移到另一台机器。注意：
 
-- `providers.toml` 和 `mcp.toml` 包含 API 令牌等凭据。
+- `providers.toml`、`mcp.toml` 和 `thread-peers.toml` 都含有私有凭据，请勿将它们包含在共享的诊断包中。
 - MCP 服务器的 OAuth 令牌保存在系统密钥环中，不在这两个目录里。

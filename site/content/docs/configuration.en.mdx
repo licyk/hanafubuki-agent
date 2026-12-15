@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: The configuration directory, its three files, and reading and changing them with config path, get, set and edit.
+description: The configuration directory, its four files, and reading and changing them with config path, get, set and edit.
 icon: Settings
 ---
 
@@ -12,13 +12,14 @@ The standalone Agent keeps its configuration in the configuration directory: by 
   usually changes them.
 </Callout>
 
-## The three files [#files]
+## The four files [#files]
 
-| File             | Holds                                                                                                                                                                     | Layers | Permissions         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------- |
-| `config.toml`    | The settings (permission mode, sandbox, memory, plugins, web tools, compaction strategy, proxy, log level, the terminal interface), the profiles and the trusted projects | Yes    | Ordinary            |
-| `providers.toml` | The model Providers, their tokens, and the model policy (model, reasoning effort, compaction)                                                                             | No     | Owner only (`0600`) |
-| `mcp.toml`       | The MCP servers and their credentials                                                                                                                                     | No     | Owner only (`0600`) |
+| File                | Holds                                                                                                                                                                     | Layers | Permissions         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------- |
+| `config.toml`       | The settings (permission mode, sandbox, memory, plugins, web tools, compaction strategy, proxy, log level, the terminal interface), the profiles and the trusted projects | Yes    | Ordinary            |
+| `providers.toml`    | The model Providers, their tokens, and the model policy (model, reasoning effort, compaction)                                                                             | No     | Owner only (`0600`) |
+| `mcp.toml`          | The MCP servers and their credentials                                                                                                                                     | No     | Owner only (`0600`) |
+| `thread-peers.toml` | [Thread nodes and pairings](/docs/remote-control-protocol#thread-nodes), grants, inbound digests and outgoing keys                                                        | No     | Owner only (`0600`) |
 
 Each file is created when it is first needed: `config.toml` by the first `config set`, `providers.toml` by the first `providers add`, and so on. Without a file the defaults apply. Every key is camelCase. Each key's type and default are in the [Configuration reference](/docs/config-reference).
 

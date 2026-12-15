@@ -448,13 +448,14 @@ The processes the Agent starts are the Agent's: it has its own `ExecutorManager`
 
 The execution plugin takes its environment selection and shell startup options from `[pluginOptions.execution]` in embedded mode too. Direct `AgentExecutionService` callers set `ExecCommandRequest.shell_environment`; its optional `ExecutionEnvironmentContext` supplies session, turn, tool-call and permission-mode metadata. `ExecCommandRequest.login` is `Option<bool>`: `Some(true)` / `Some(false)` enables / disables POSIX login startup or PowerShell profiles; `None` uses POSIX login startup or PowerShell's `shell_environment.use_profile` default. MCP stdio uses `McpStdioConfig.environment_variables` for extra inherited names. The host's final `ChildProcessEnvironment` overlay still wins; see [Environment](/docs/environment#selection).
 
-The host names a configuration directory for the Agent and opens it with `AgentConfig::new(dir)` (Hanafubuki's is `<app_data>/config/agent/`). It holds three TOML files, each its own revision domain with its own lock:
+The host names a configuration directory for the Agent and opens it with `AgentConfig::new(dir)` (Hanafubuki's is `<app_data>/config/agent/`). It holds four TOML files, each its own revision domain with its own lock:
 
-| File             | Contents                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `config.toml`    | permission mode, sandbox, memory, `disabledPlugins`, web search and fetch, `[compaction]`, `[modelMetadata]` |
-| `providers.toml` | the Provider registry and its revision, tokens verbatim (owner-only)                                         |
-| `mcp.toml`       | the MCP servers and credential values and their revision (owner-only)                                        |
+| File                | Contents                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `config.toml`       | permission mode, sandbox, memory, `disabledPlugins`, web search and fetch, `[compaction]`, `[modelMetadata]` |
+| `providers.toml`    | the Provider registry and its revision, tokens verbatim (owner-only)                                         |
+| `mcp.toml`          | the MCP servers and credential values and their revision (owner-only)                                        |
+| `thread-peers.toml` | thread nodes, grants and pairing credentials (owner-only)                                                    |
 
 Unlike the standalone configuration, an embedded one has **no layers** (no profile, project file or `-c`) and ignores `[network]` and `logLevel` (reported as unknown keys): the host supplies the proxy and the logger. The host reads and writes the settings through the service API (`settings_view`, `write_settings`, the Provider and MCP methods), and a write applies the settings to the plugins. A settings page reads every setting's description from the [settings catalog](/docs/architecture#settings-catalog) instead of keeping its own. Among them:
 
@@ -551,6 +552,14 @@ For pending server elicitation, present the request from the snapshot and pass i
 `memory_status()` returns the store's status and generation. `memory_session_contribution(session_id)` returns `(mode, revision)`; pass that revision to `set_memory_session_contribution(session_id, expected_revision, enabled)` to change whether the session contributes. This revision is the contribution state's, not the session revision. The memory observer records the committed change and signals a scan before the setter returns. A session excluded for external content cannot be opted back in.
 
 `reset_memory(expected_generation)` resets the derived memory and returns the resulting generation; use the generation read from `memory_status()`. It does not delete conversation history, and qualifying sessions can be extracted again. See [Memory](/docs/memory#status-reset) for user-facing behavior.
+
+## Serving thread peers [#thread-server]
+
+Start `hanafubuki_agent_app_server::ThreadServer::start(service.clone(), selection.as_deref()).await` with the existing `AgentApplicationService`. The optional selection names a saved node for this launch. `None` uses the saved startup choice. A sender-only node can be selected even when the call returns no listener. Keep the returned server alive and await `shutdown()` before stopping the Agent. The host owns the listener lifecycle. The [restricted protocol](/docs/app-server#thread-protocol) never shares the host's management endpoint.
+
+Render the ordered `backgroundUpdates` on `history_committed` for a live turn. A presented page has the corresponding `BackgroundUpdates` entry with `updates`. Strings are ordinary summaries. Each delegated message carries `sequence`, `queuedAt`, `origin` and `text`. Keep it separate from user input, render it once and use the structured origin for links. Replacing a live turn with its committed page must preserve attribution and order.
+
+Expose `threadNodes` and `threadPeers` from the settings catalog. Use `for_client()` for ordinary views. Retrieve saved secrets only in response to an explicit owner action. Display the `issuedCredential` from an issue action separately, without logging or automatically copying it.
 
 ## Events and history [#events-and-history]
 

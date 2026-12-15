@@ -6,18 +6,18 @@ icon: Wrench
 
 模型通过工具完成工作。每个工具来自一个插件，可以用 `disabledPlugins` 整个关闭（见[配置参考](/docs/config-reference#general)）。哪些工具需要审批见[权限与审批](/docs/permissions#what-asks)。
 
-| 插件           | 工具                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| `execution`    | `exec_command`、`write_stdin`、`resize_execution`                                                 |
-| `workspace-fs` | `read_file`、`list_directory`、`search_text`、`apply_patch`、`move_path`、`delete_path`           |
-| `web`          | `web_search`、`fetch_web_page`                                                                    |
-| `view-image`   | `view_image`（只在模型接受图片时提供）                                                            |
-| `mcp`          | MCP 服务器的工具，以及 `list_mcp_resources`、`list_mcp_resource_templates`、`read_mcp_resource`   |
-| `skills`       | `skills_list`、`skills_read`、`enable_skill`、`disable_skill`                                     |
-| `memory`       | `memories__list`、`memories__search`、`memories__read`、`memories__add_ad_hoc_note`（启用记忆时） |
-| `goal`         | `get_goal`、`create_goal`、`update_goal`                                                          |
-| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads`, `create_thread`, `fork_thread`, `set_thread_title`, `set_thread_archived` |
-| `subagents`    | `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent`    |
+| 插件           | 工具                                                                                                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `execution`    | `exec_command`、`write_stdin`、`resize_execution`                                                                                                                           |
+| `workspace-fs` | `read_file`、`list_directory`、`search_text`、`apply_patch`、`move_path`、`delete_path`                                                                                     |
+| `web`          | `web_search`、`fetch_web_page`                                                                                                                                              |
+| `view-image`   | `view_image`（只在模型接受图片时提供）                                                                                                                                      |
+| `mcp`          | MCP 服务器的工具，以及 `list_mcp_resources`、`list_mcp_resource_templates`、`read_mcp_resource`                                                                             |
+| `skills`       | `skills_list`、`skills_read`、`enable_skill`、`disable_skill`                                                                                                               |
+| `memory`       | `memories__list`、`memories__search`、`memories__read`、`memories__add_ad_hoc_note`（启用记忆时）                                                                           |
+| `goal`         | `get_goal`、`create_goal`、`update_goal`                                                                                                                                    |
+| `threads`      | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads`, `create_thread`, `fork_thread`, `set_thread_title`, `set_thread_archived` |
+| `subagents`    | `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent`                                                                              |
 
 顶层会话还可通过 `request_user_input_async` 提出可选问题。工具接受一个或多个标题，各题可附建议答案。提问立即得到确认，模型可继续工作；用户逐题以普通消息回答。
 
@@ -199,6 +199,12 @@ hanafubuki-agent config set webSearchProvider searxng
 选择 `manage` 后还可审批四项操作。`create_thread` 在当前工作区创建独立主会话，随后投递首条 `prompt`。如果已创建但投递失败，请使用返回的会话编号继续。`fork_thread` 从最近已完成的回合末尾派生分支，沿用工作区和能力上限，不自动开始新回合。`set_thread_title` 重命名空闲会话。`set_thread_archived` 搭配 `archived: true` 归档会话和它的后代，并停止相关终端。传入 `false` 可以恢复主会话。
 
 目标会话保留自己的设置、工具、工作区以及审批交互。详见[消息投递与暂停](/docs/sessions#delivery)。
+
+### 使用对端工具 [#thread-tools]
+
+[完成配对](/docs/remote-control-protocol#thread-nodes)后，传入 `peer` 指定对端。例如，使用 `{"peer":"desktop","threadId":42,"prompt":"请运行项目测试并汇总失败项。"}` 调用 `send_message_to_thread`，目标是该端的 42 号会话。对于已保存的 `thread://节点ID/42`，按节点 ID 找到当前别名，调用时一并带上 `nodeId` 核验绑定。省略对端时使用本地操作。本地协作关闭时，无对端参数的列表可以显示可选别名及权限。
+
+一次等待的各个目标可以属于不同对端。仅获发送权限时，可以查询这次操作的回执。跟进状态需要等待权限，获取答案需要读取权限。响应丢失时请先用原操作 ID 查询回执。重新发送相同正文会创建另一项任务。
 
 ## 子代理 [#subagents]
 

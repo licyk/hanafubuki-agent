@@ -63,6 +63,8 @@ hanafubuki-agent config set "projects.'$PWD'.trustLevel" trusted
 - 读取时不会修复或改写项目配置，其中无法使用的值会告警并跳过。在 **Configuration layers** 中显式编辑时，可以创建或更新受信任的当前项目配置；提交的字段经校验后原子保存。
 - 项目配置中不能写 `profiles` 和 `projects`。
 
+项目不能开启 `pluginOptions.threads.peerTools` 或创建会话授权。[节点与配对](/docs/config-reference#thread-peers-toml)在用户私有目录中单独管理。
+
 ## -c 覆盖 [#overrides]
 
 daemon 持有启动时加载的配置层，包括受信任项目配置。交互启动时会核对所请求的 profile 和覆盖项。配置不匹配时，使用所需参数重启 daemon。显式运行 `resume ID` 接管现有会话时，可以省略原来的临时参数。远程终端通过注册表编辑所连接服务的设置，并显示最终生效值和覆盖关系。

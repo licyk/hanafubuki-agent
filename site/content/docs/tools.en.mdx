@@ -6,18 +6,18 @@ icon: Wrench
 
 The model does its work through tools. Each tool comes from a plugin, which `disabledPlugins` can turn off as a whole (see the [Configuration reference](/docs/config-reference#general)). Which tools need an approval is in [Permissions and approvals](/docs/permissions#what-asks).
 
-| Plugin         | Tools                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| `execution`    | `exec_command`, `write_stdin`, `resize_execution`                                                    |
-| `workspace-fs` | `read_file`, `list_directory`, `search_text`, `apply_patch`, `move_path`, `delete_path`              |
-| `web`          | `web_search`, `fetch_web_page`                                                                       |
-| `view-image`   | `view_image` (only when the model takes images)                                                      |
-| `mcp`          | The MCP servers' tools, and `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` |
-| `skills`       | `skills_list`, `skills_read`, `enable_skill`, `disable_skill`                                        |
-| `memory`       | `memories__list`, `memories__search`, `memories__read`, `memories__add_ad_hoc_note` (with memory on) |
-| `goal`         | `get_goal`, `create_goal`, `update_goal`                                                             |
-| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads`, `create_thread`, `fork_thread`, `set_thread_title`, `set_thread_archived` |
-| `subagents`    | `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `list_agents`, `interrupt_agent`       |
+| Plugin         | Tools                                                                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `execution`    | `exec_command`, `write_stdin`, `resize_execution`                                                                                                                           |
+| `workspace-fs` | `read_file`, `list_directory`, `search_text`, `apply_patch`, `move_path`, `delete_path`                                                                                     |
+| `web`          | `web_search`, `fetch_web_page`                                                                                                                                              |
+| `view-image`   | `view_image` (only when the model takes images)                                                                                                                             |
+| `mcp`          | The MCP servers' tools, and `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`                                                                        |
+| `skills`       | `skills_list`, `skills_read`, `enable_skill`, `disable_skill`                                                                                                               |
+| `memory`       | `memories__list`, `memories__search`, `memories__read`, `memories__add_ad_hoc_note` (with memory on)                                                                        |
+| `goal`         | `get_goal`, `create_goal`, `update_goal`                                                                                                                                    |
+| `threads`      | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads`, `create_thread`, `fork_thread`, `set_thread_title`, `set_thread_archived` |
+| `subagents`    | `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `list_agents`, `interrupt_agent`                                                                              |
 
 In a top-level conversation the model can also offer optional questions with `request_user_input_async`. The tool accepts one or more titles, each with optional suggested answers. It acknowledges them immediately so work can continue. Replies arrive individually as user messages.
 
@@ -197,6 +197,12 @@ Set `pluginOptions.threads.localMode` to `collaborate` to work with other persis
 Choose `manage` to enable four more approved operations. `create_thread` starts an independent main session in the current workspace and queues the initial `prompt`. If the session is created but cannot accept the message, use its returned ID to continue. `fork_thread` copies the head of a completed turn with its workspace and capability limits. It starts no turn. `set_thread_title` renames an idle thread. `set_thread_archived` with `archived: true` archives it and its descendants, including stopping their terminals. Pass `false` to restore the main conversation.
 
 The receiving session keeps its own settings, tools, working directory and approval prompts. See [delivery and pauses](/docs/sessions#delivery).
+
+### Working with a peer [#thread-tools]
+
+After [pairing](/docs/remote-control-protocol#thread-nodes), pass `peer` for the other node. For example, `send_message_to_thread` with `{"peer":"desktop","threadId":42,"prompt":"Run the project tests and summarize failures."}` targets session 42 there. For a saved link `thread://NODE_ID/42`, match the ID to the configured alias and include `nodeId` to check the binding. An omitted peer selects local operations. With local collaboration off, a list without a peer can show available peer aliases and permissions.
+
+Wait targets may name different peers. A send-only grant allows checking that operation's receipt. To follow status, request wait permission. For the answer, request read permission. After a lost response, check the original operation ID before sending anything again. A new message with identical text creates another task.
 
 ## Sub-agents [#subagents]
 

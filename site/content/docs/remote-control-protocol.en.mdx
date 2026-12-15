@@ -100,6 +100,25 @@ refused there, not here. And an approval is decided by whoever is looking:
 `exec` and `hanafubuki-agent remote` compose a decider that refuses, so a
 command needing one fails and says so; the terminal interface shows it.
 
+## Pairing thread nodes [#thread-nodes]
+
+For sharing work between independent Agents, open `/threads` or the Tools group in `/config`. Each side keeps control of its own sessions. For two main sessions in one runtime, choose [local collaboration](/docs/tools#threads) and skip pairing.
+
+1. On **A and B**, add and enable a node under **Thread nodes**. On B enable a private socket for two processes on one machine, or a loopback listener for two machines. A can send with both listeners off. Select each node for the next launch and restart its runtime. Use **View node ID** on both sides and copy B's active listener address. A port of zero selects a free port that may change on restart.
+2. On **B**, add a pairing under **Thread peers**. Choose B as the local node, enter A's ID and a unique alias, enable the pairing and allow inbound connections. Select main session IDs, for example `42`, and grant only the actions you want. For following a task through to the answer, allow list, read, wait and send. Choose **Issue or rotate inbound key** and transfer the new key privately. B keeps only its digest. If you close the prompt without saving the key, issue another.
+3. On **A**, pair B's ID with an alias such as `desktop`, choose A as the local node, enable the pairing and allow outbound connections. Select the transport below, paste B's key and select the actions A may request. Save and test the connection. The test verifies the identity and reports permissions without opening a session.
+4. On **A**, enable `pluginOptions.threads.peerTools` for the model. Ask it to check the workspace of session 42 on `desktop` and send a task. Review the address and full message before approving. To send in reverse, exchange roles and issue a different key. B can receive with peer tools off.
+
+| Outbound transport | What to enter on A                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Private socket     | B's active socket path. The local account must be able to reach it.                                                                                                                                       |
+| SSH tunnel         | An SSH host and identity you already trust, B's loopback destination and listener port. SSH must permit local forwarding to that address.                                                                 |
+| Secure WebSocket   | A `wss://` endpoint on a TLS proxy forwarding to B's loopback listener. Use the certificate's host name, with no credentials or query in the URL. Forward the WebSocket upgrade and Authorization header. |
+
+With a shared configuration directory, select a distinct node per runtime with `--thread-node NAME` at startup. Attaching to a running daemon leaves its identity unchanged. A session held by another process stays there. Select its peer explicitly.
+
+**Revoke inbound key** removes that direction's access. Rotation invalidates the previous key. The sender can view, replace or clear a saved outbound key. Changing either node identity clears the old pairing credentials. A failed connection never redirects a task to the local session with the same number. See the [restricted protocol](/docs/app-server#thread-protocol).
+
 ## Two agents, one protocol [#symmetry]
 
 Because both sides speak the same methods and payloads, a deployment can be either or both:

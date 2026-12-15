@@ -329,6 +329,25 @@ Three bounds are part of the tool, not of its configuration:
 - **It drives the endpoint this row is configured for.** A tool that took a URL would let the model reach any host, which is a different thing from the other Agent this machine already talks to.
 - **One prompt at a time.** The tool is registered `Exclusive`, so a second call waits for the first rather than interleaving two turns on one peer.
 
+## Restricted thread protocol [#thread-protocol]
+
+[Pairing](/docs/remote-control-protocol#thread-nodes) creates an independent grant for each direction. Only a selected thread listener accepts these calls. It cannot resume sessions, answer approval requests, read settings, run commands or dispatch other App Server methods.
+
+1. Call `initialize` with `protocolVersion: 2` and `threads: 1`. A private socket requires the pairing token in the handshake. For WebSocket send a Bearer token in the upgrade and omit the token from the handshake. Keep both out of traces.
+2. Check the response's `threads.version`, `nodeId`, `instanceId` and `permissions`. Reject a different node, missing capability or version mismatch. The receiving end derives the sender from the credential.
+3. A request includes `sourceThreadId` and a matching `type`. A result has `type` and `value`. Use the `ThreadCall` and `ThreadReply` types in `hanafubuki_agent_app_server_protocol::threads`.
+
+| Method                                                                           | Request and result                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `thread/list`, `thread/read`                                                     | `list` or `read` for one node. Page through visible main sessions or a limited projection of messages.                                                                                                                   |
+| `thread/receipt`                                                                 | `receipt` with `threadId` and `operationId`. A sender may check its own delivery without access to the answer.                                                                                                           |
+| `thread/wait`                                                                    | `wait` with `targets` and `timeoutMs`. Return changed states and cursors. Disconnecting cancels the wait.                                                                                                                |
+| `thread/send`, `thread/create`, `thread/fork`, `thread/rename`, `thread/archive` | `change` with the proposed change. Omit `commit` to receive a `preview`. After user approval, include its `stamp` and the source `turnId`, `callId` and `operationId` in `commit`. A successful write returns `changed`. |
+
+Permissions and sharing scope are checked on the receiving node. A committed send survives a lost response. Query the original receipt before deciding to send again. Revocation interrupts access through existing connections.
+
+Trusted owner interfaces use two read-only methods on their own App Server connection. `session/thread-search` takes `sourceThreadId`, `peer` and `search`. `session/thread-progress` takes `sourceThreadId`, a `target` with `threadId` and optional `nodeId`, and optional `operationId`. Neither changes the active session. The peer listener rejects both methods.
+
 ## The SDKs [#sdks]
 
 The Python and TypeScript SDKs use v2 for both stdio and private sockets. Session creation accepts a model, server workspace roots and an instructions file. An explicit SDK connection `cwd` supplies the default root for new sessions. Use `call(method, params)` for the other methods in the table. Closing a socket detaches the SDK. Closing stdio ends the dedicated child server.

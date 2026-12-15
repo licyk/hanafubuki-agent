@@ -4,12 +4,13 @@ description: Where the configuration and data directories are, and what the data
 icon: FolderTree
 ---
 
-The Agent uses two directories: the **configuration directory** holds the three configuration files, and the **data directory** holds the session history, the memory, the Skills and the logs. `hanafubuki-agent config path` prints the ones in use:
+The Agent uses two directories: the **configuration directory** holds the four configuration files, and the **data directory** holds the session history, the memory, the Skills and the logs. `hanafubuki-agent config path` prints the ones in use:
 
 ```text
 config    /home/me/.config/hanafubuki-agent/config.toml
 providers /home/me/.config/hanafubuki-agent/providers.toml
 mcp       /home/me/.config/hanafubuki-agent/mcp.toml
+threads   /home/me/.config/hanafubuki-agent/thread-peers.toml
 data      /home/me/.local/share/hanafubuki-agent
 log       /home/me/.local/share/hanafubuki-agent/logs/hanafubuki-agent.log
 ```
@@ -64,5 +65,5 @@ hanafubuki-agent --data-dir ~/agent-data/review exec "Review this change"
 
 With every Agent process stopped, copy the configuration and data directories to back them up or move them to another machine. Keep in mind:
 
-- `providers.toml` and `mcp.toml` hold credentials such as API tokens.
+- `providers.toml`, `mcp.toml` and `thread-peers.toml` contain private credentials. Exclude all three from shared diagnostics.
 - MCP servers' OAuth tokens are kept in the operating system's keyring, not in either directory.

@@ -437,13 +437,14 @@ Agent 启动的进程归 Agent 所有：它有自己的 `ExecutorManager`，与�
 
 嵌入模式的执行插件同样从 `[pluginOptions.execution]` 读取环境选择与 Shell 启动选项。直接调用 `AgentExecutionService` 时设置 `ExecCommandRequest.shell_environment`，其可选的 `ExecutionEnvironmentContext` 提供会话、轮次、工具调用及权限模式信息。`ExecCommandRequest.login` 的类型为 `Option<bool>`：`Some(true)` / `Some(false)` 启用 / 禁用 POSIX 登录启动或 PowerShell Profile；`None` 使用 POSIX 登录启动，或 PowerShell 的 `shell_environment.use_profile` 默认设置。MCP stdio 通过 `McpStdioConfig.environment_variables` 指定额外继承的名称。宿主最终的 `ChildProcessEnvironment` 覆盖仍然优先，见[环境变量](/docs/environment#selection)。
 
-宿主为 Agent 指定一个配置目录，用 `AgentConfig::new(dir)` 打开（Hanafubuki 用 `<app_data>/config/agent/`）。目录里有三个 TOML 文件，各自是一个修订域、各有一把锁：
+宿主为 Agent 指定一个配置目录，用 `AgentConfig::new(dir)` 打开（Hanafubuki 用 `<app_data>/config/agent/`）。目录里有四个 TOML 文件，各自是一个修订域、各有一把锁：
 
-| 文件             | 内容                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `config.toml`    | 权限模式、沙箱、记忆、`disabledPlugins`、Web 搜索与抓取、`[compaction]`、`[modelMetadata]` |
-| `providers.toml` | Provider 注册表及其修订号，令牌原样保存（仅所有者可读）                                    |
-| `mcp.toml`       | MCP 服务器与凭据值及其修订号（仅所有者可读）                                               |
+| 文件                | 内容                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `config.toml`       | 权限模式、沙箱、记忆、`disabledPlugins`、Web 搜索与抓取、`[compaction]`、`[modelMetadata]` |
+| `providers.toml`    | Provider 注册表及其修订号，令牌原样保存（仅所有者可读）                                    |
+| `mcp.toml`          | MCP 服务器与凭据值及其修订号（仅所有者可读）                                               |
+| `thread-peers.toml` | 会话节点、授权和配对凭据（仅所有者可读）                                                   |
 
 与独立模式不同，嵌入的配置**没有分层**（没有 profile、项目文件和 `-c`），并忽略 `[network]` 与 `logLevel`（报告为未知键）：代理和日志由宿主提供。宿主通过服务 API 读写设置（`settings_view`、`write_settings`、Provider 与 MCP 的方法），写入后服务会把设置应用到插件。设置页从[设置目录](/docs/architecture#settings-catalog)读取每项设置的描述，不再自己维护一份。其中：
 
@@ -540,6 +541,14 @@ Agent 会自己列出各 Provider 的模型（[模型发现](/docs/architecture#
 `memory_status()` 返回存储状态与 generation。`memory_session_contribution(session_id)` 返回 `(mode, revision)`，将该 revision 传给 `set_memory_session_contribution(session_id, expected_revision, enabled)`，即可修改会话是否贡献记忆。这是贡献状态的修订号，不是会话修订号。设置方法返回前，记忆观察者会记录已提交的变化并通知扫描。因外部内容被排除的会话不能重新选择贡献。
 
 `reset_memory(expected_generation)` 重置派生记忆并返回重置后的 generation；参数使用 `memory_status()` 读取的 generation。它不删除对话历史，符合条件的会话之后可以再次提取。面向用户的行为见[记忆](/docs/memory#status-reset)。
+
+## 接入会话节点 [#thread-server]
+
+使用现有的 `AgentApplicationService` 调用 `hanafubuki_agent_app_server::ThreadServer::start(service.clone(), selection.as_deref()).await`。可选的启动参数按名称选择已保存的节点。传 `None` 使用设置中的启动选择。仅发送的节点也可被选中，此时不返回监听器。保留返回的服务，在停止 Agent 前等待其 `shutdown()` 完成。宿主管理监听器的生命周期。[受限协议](/docs/app-server#thread-protocol)与宿主管理端点隔离。
+
+实时回合按顺序显示 `history_committed` 中的 `backgroundUpdates`。回放页对应 `BackgroundUpdates` 条目的 `updates`。字符串是普通后台摘要，每条委派消息包含 `sequence`、`queuedAt`、`origin` 和 `text`。将委派与用户输入分开展示，使用结构化来源生成链接。用历史页替换实时回合时保留归属与顺序，每条消息只显示一次。
+
+从设置目录展示 `threadNodes` 与 `threadPeers`。常规视图使用 `for_client()`，只在用户明确操作时读取已存密钥。将签发动作的 `issuedCredential` 单独显示，避免记录日志或自动复制。
 
 ## 事件与历史 [#events-and-history]
 

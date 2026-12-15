@@ -63,6 +63,8 @@ hanafubuki-agent config set "projects.'$PWD'.trustLevel" trusted
 - Reading never repairs or rewrites a project's file. A value that cannot be used is warned about and skipped. An explicit edit in **Configuration layers** can create or update the trusted current project's file; it validates the submitted fields and saves them atomically.
 - A project's file cannot hold `profiles` or `projects`.
 
+A project cannot enable `pluginOptions.threads.peerTools` or create thread grants. [Nodes and peers](/docs/config-reference#thread-peers-toml) are managed separately in the owner's private directory.
+
 ## -c overrides [#overrides]
 
 A daemon owns the layers it loaded at startup, including the trusted project. An interactive launch compares its requested profile and overrides with the running instance. Restart the daemon with the intended flags when they differ. An explicit `resume ID` can reattach to the existing session without resupplying the original temporary flags. A remote terminal edits the connected service’s settings through its registry and sees the effective value and any shadowing.

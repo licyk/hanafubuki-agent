@@ -329,6 +329,25 @@ token = "…"
 - **它驱动的是这一行配置的端点。** 接受 URL 的工具会让模型能到达任意主机，这与「本机已经在跟另一个 Agent 说话」是两回事。
 - **一次一个提示词。** 工具注册为 `Exclusive`，所以第二次调用会等第一次，而不是把一个对端上的两个回合交织在一起。
 
+## 受限会话协作协议 [#thread-protocol]
+
+[配对](/docs/remote-control-protocol#thread-nodes)时为每个方向单独授权。只有选定节点的协作监听器接收这些调用。这个连接无法恢复会话、答复审批、读取设置、执行命令或调用其他 App Server 方法。
+
+1. 以 `protocolVersion: 2` 和 `threads: 1` 调用 `initialize`。本机私有套接字在握手中携带配对令牌。WebSocket 仅在升级请求中携带 Bearer 令牌，握手正文省略令牌。两者都不得写入跟踪日志。
+2. 核对响应中 `threads` 的 `version`、`nodeId`、`instanceId` 和 `permissions`。节点不一致、能力缺失或版本不匹配时停止。接收方从凭据确定发送节点。
+3. 请求包含 `sourceThreadId` 和与方法对应的 `type`。响应结果由 `type` 和 `value` 组成。Rust 类型见 `hanafubuki_agent_app_server_protocol::threads` 下的 `ThreadCall` 与 `ThreadReply`。
+
+| 方法                                                                             | 请求与返回                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thread/list`、`thread/read`                                                     | `list` 或 `read`。在一个节点内分页查询可见的主会话或获准展示的消息。                                                                                                       |
+| `thread/receipt`                                                                 | `receipt` 携带 `threadId` 和 `operationId`。发送方没有答案读取权限时也能核对自己的投递。                                                                                   |
+| `thread/wait`                                                                    | `wait` 携带 `targets` 和 `timeoutMs`。返回改变的状态和游标，断开连接取消等待。                                                                                             |
+| `thread/send`、`thread/create`、`thread/fork`、`thread/rename`、`thread/archive` | `change` 携带拟执行的变更。省略 `commit` 获取 `preview`。用户批准后在 `commit` 中填写预览的 `stamp` 与来源的 `turnId`、`callId` 和 `operationId`。成功写入返回 `changed`。 |
+
+接收节点核对当前权限与共享范围。即使响应丢失，已提交的消息仍有效。决定是否重发前请先查原操作的回执。撤销授权会中断已有连接的访问。
+
+受信的用户界面可以通过自己的 App Server 连接使用两个只读方法。`session/thread-search` 接收 `sourceThreadId`、`peer`、`search`。`session/thread-progress` 接收 `sourceThreadId`、由 `threadId` 与可选 `nodeId` 组成的 `target`，以及可选的 `operationId`。两个方法都不会切换当前会话，协作监听器均拒绝调用。
+
 ## SDK [#sdks]
 
 Python 和 TypeScript SDK 在 stdio 与私有 socket 上均使用 v2。创建会话时可传入模型、服务器工作区根目录和指令文件。连接时显式指定的 `cwd` 用作新会话的默认工作目录。表中其余方法可通过 `call(method, params)` 调用。关闭 socket 会断开 SDK，关闭 stdio 会结束专用子服务进程。
