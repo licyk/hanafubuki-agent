@@ -921,6 +921,12 @@ fn selection_intercepts_ctrl_c_and_escape_while_the_agent_works() {
             harness.key_with(code, KeyModifiers::CONTROL);
         }
         assert!(harness.app.chat_widget.selected_text(None).is_none());
+        if code != KeyCode::Esc {
+            harness.settle_events();
+            let screen = harness.screen();
+            assert!(screen.contains("Copied 8 characters"), "{screen}");
+            assert!(!harness.transcript().contains("Copied"));
+        }
         assert_eq!(harness.app.chat_widget.composer_text(), "selected tail");
         assert!(harness.app.chat_widget.is_task_running());
     }

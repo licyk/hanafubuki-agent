@@ -58,17 +58,9 @@ impl App {
         let Some(text) = self.chat_widget.selected_text(point) else {
             return false;
         };
-        let copied = self.clipboard.copy(&text);
-        let message = match copied {
-            Ok(status) => status.message(text.chars().count()),
-            Err(ref error) => format!("Copy failed: {error}"),
-        };
-        if copied == Ok(crate::clipboard::CopyStatus::Confirmed) {
+        if self.clipboard.copy(&text) == Ok(crate::clipboard::CopyStatus::Confirmed) {
             self.chat_widget.clear_selection();
         }
-        let now = std::time::Instant::now();
-        self.copy_notice = Some((message, now + super::owned::COPY_NOTICE));
-        self.schedule_frame(now);
         true
     }
 

@@ -306,6 +306,9 @@ impl App {
                 tui.set_inline_mouse_capture(self.tail_mouse.setting == AgentScrollbackMouse::Tail);
             return tui.draw(size.height, |frame| {
                 self.chat_widget.render(frame.area(), frame.buffer_mut());
+                if let Some(notice) = &self.copy_notice {
+                    notice.paint(frame.area(), frame.buffer_mut());
+                }
             });
         }
         let restore = self.workspace.sidebar.hidden
@@ -384,6 +387,16 @@ impl App {
                 frame.buffer_mut(),
                 true,
             );
+            if let Some(notice) = &self.copy_notice {
+                notice.paint(
+                    if chat_widget.no_modal_or_popup_active() {
+                        chat_area
+                    } else {
+                        area
+                    },
+                    frame.buffer_mut(),
+                );
+            }
             if let Some((x, y)) = chat_widget.cursor_pos(chat_area) {
                 frame.set_cursor_position((x, y));
                 frame.insert_cursor = chat_widget.insert_cursor();

@@ -30,7 +30,9 @@ impl App {
                 self.transcript_view.jump_to_latest();
                 self.schedule_frame(Instant::now());
             }
-            AppCommand::Copy(text) => self.copy_text(&text),
+            AppCommand::Copy(text) => {
+                let _ = self.clipboard.copy(&text);
+            }
             AppCommand::SelectTranscript => {
                 if !self
                     .transcript_view
@@ -81,17 +83,6 @@ impl App {
                 }
             }
         }
-    }
-
-    /// Keep the outcome where the copy was requested, including inside Settings.
-    fn copy_text(&mut self, text: &str) {
-        let outcome = self
-            .clipboard
-            .copy(text)
-            .map(|status| status.message(text.chars().count()))
-            .map_err(|error| format!("Copy failed: {error}"));
-        self.report_to_settings(outcome);
-        self.schedule_frame(Instant::now());
     }
 
     /// Clears what the session showed: the terminal's scrollback and

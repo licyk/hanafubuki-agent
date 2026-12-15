@@ -2623,3 +2623,7 @@ reason = "Composes the trajectory timeline and persistent context summaries with
 [[original]]
 path = "crates/tui/src/plugins/trajectory/detail/tests.rs"
 reason = "Exercises the Agent trajectory inspector with paged text, patches and decoded image attachments."
+
+[[original]]
+path = "crates/tui/src/app/copy.rs"
+reason = "Routes a short-lived clipboard acknowledgement to the originating pane without adding history."

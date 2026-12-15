@@ -24,13 +24,12 @@
 
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ratatui::backend::Backend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
@@ -42,9 +41,6 @@ use crate::render::renderable::Renderable;
 use crate::text_selection::is_copy_key;
 use crate::transcript_view::TranscriptView;
 use crate::tui::Tui;
-
-/// How long a copy's notice stays.
-pub(super) const COPY_NOTICE: Duration = Duration::from_secs(3);
 
 impl App {
     /// Takes the alternate screen for the run, the pointer with it.
@@ -110,14 +106,6 @@ impl App {
         self.load_older_pages();
         self.sync_browsing_highlight();
         let size = tui.terminal.size()?;
-        if self
-            .copy_notice
-            .as_ref()
-            .is_some_and(|(_, until)| *until <= Instant::now())
-        {
-            self.copy_notice = None;
-        }
-        let notice = self.copy_notice.as_ref().map(|(notice, _)| notice.clone());
         let leader = self.chords.leader_pending().filter(|_| {
             !self.workspace.center_dock.focused && self.chat_widget.no_modal_or_popup_active()
         });
@@ -186,6 +174,7 @@ impl App {
             view.advance_search(&parked.transcript_cells)
                 || (view.is_following() && parked.chat_widget.has_live_entries())
         });
+        let notice = self.copy_notice.as_ref();
         let mut footer_rows = 0;
         tui.draw(u16::MAX, |frame| {
             let buf = &mut *frame.buffer;
@@ -197,7 +186,7 @@ impl App {
                         chat_widget,
                         cells,
                         view,
-                        notice,
+                        notice: notice.filter(|n| !n.in_document()),
                         browsing,
                         watch_only: watch_only && second_focused,
                         bounded: layout.strip.is_some(),
@@ -240,6 +229,9 @@ impl App {
                 frame.hover_targets.extend(layout.divider);
             }
             let sidebar_image = sidebar.paint(&layout, side_width, buf, &mut frame.hover_targets);
+            if let (Some(area), Some(n)) = (layout.panel, notice.filter(|n| n.in_document())) {
+                n.paint(area, buf);
+            }
             frame.suppress_link_hover = sidebar.confirming() || layout.hud.is_some();
             center.paint(frame, painted.center_toggle, center_sliding, can_resize);
             if let Some(hud) = &layout.hud {
@@ -298,9 +290,6 @@ impl App {
         if animating || passive_animating {
             self.schedule_frame(Instant::now() + LIVE_TICK);
         }
-        if let Some((_, until)) = self.copy_notice {
-            self.schedule_frame(until);
-        }
         self.chat_widget.reap_failed_views();
         // A stream lays out what it has not committed at the width drawn.
         self.chat_widget.sync_stream_width();
@@ -313,7 +302,7 @@ struct PanePaint<'a> {
     chat_widget: &'a mut ChatWidget,
     cells: &'a [Arc<dyn HistoryCell>],
     view: &'a mut TranscriptView,
-    notice: Option<String>,
+    notice: Option<&'a super::copy::CopyNotice>,
     browsing: Option<crate::footer_hint::KeyFooter>,
     watch_only: bool,
     bounded: bool,
@@ -382,7 +371,11 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
         };
     }
     if watch_only {
-        return paint_agent_reader(area, buf, view, cells, true);
+        let painted = paint_agent_reader(area, buf, view, cells, true);
+        if let Some(n) = notice {
+            n.paint(area, buf);
+        }
+        return painted;
     }
     let width = area.width;
     let height_limit = if bounded {
@@ -423,8 +416,8 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     // A copy's notice takes the row from the follow control while it lasts.
     view.render_follow_control(gap.filter(|_| notice.is_none()), buf);
     let notice_free = notice.is_none();
-    if let (Some(gap), Some(notice)) = (gap, notice) {
-        Line::from(notice).dim().render(gap, buf);
+    if let Some(notice) = notice {
+        notice.paint(gap.unwrap_or(area), buf);
     }
     let footer = view.footer(
         width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),

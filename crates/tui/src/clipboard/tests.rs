@@ -63,6 +63,8 @@ fn a_native_copy_is_confirmed_and_the_terminal_is_left_alone_locally() {
 fn a_failed_native_copy_falls_back_to_the_terminal_unconfirmed() {
     let status = copy_with("text", false, |_| Err("no display".into()), |_| Ok(()));
     assert_eq!(status, Ok(CopyStatus::Unconfirmed));
+    let feedback = status.unwrap().message(4);
+    assert!(feedback.starts_with("Copy requested (unconfirmed)"));
     let error = copy_with(
         "text",
         false,
@@ -96,6 +98,9 @@ fn over_ssh_the_terminal_is_asked_once_even_after_a_native_copy() {
 
 #[test]
 fn nothing_is_copied_from_an_empty_selection() {
-    let status = copy_with("", true, |_| panic!("native"), |_| panic!("terminal"));
-    assert!(status.is_err());
+    let mut clipboard = Clipboard::default();
+    clipboard.capture_copies();
+    assert!(clipboard.copy("").is_err());
+    assert_eq!(clipboard.captured.unwrap(), Vec::<String>::new());
+    assert!(clipboard.pending.unwrap().contains("empty"));
 }

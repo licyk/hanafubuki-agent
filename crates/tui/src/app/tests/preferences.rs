@@ -444,3 +444,92 @@ fn clearing_the_display_keeps_the_session_and_the_copy_action_skips_the_picker()
         assert!(h.app.handle_event(&mut h.tui, event));
     }
 }
+
+#[test]
+fn copy_picker_reports_the_whole_answer_in_both_transcript_modes() {
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let mut h = Harness::start_with(vec![assistant_events("ready")], true, mode);
+        h.app.clipboard.capture_copies();
+        h.exchange("question", "ready");
+        h.open("/copy", "Whole answer");
+        h.key(KeyCode::Enter);
+        h.pump_until("answer copied", |h| {
+            h.app.clipboard.captured.as_ref().unwrap().len() == 1
+        });
+        h.settle_events();
+        let screen = h.screen();
+        assert!(screen.contains("Copied 5 characters"), "{screen}");
+        assert!(!h.transcript().contains("Copied"));
+        assert_eq!(h.app.clipboard.captured.as_ref().unwrap(), &["ready"]);
+        assert!(h.written().iter().all(|line| !line.contains("Copied")));
+        let deadline = h.app.copy_notice.as_ref().unwrap().until;
+        assert!(h.app.next_frame.is_some_and(|t| t <= deadline));
+        h.app.expire_copy_feedback(deadline);
+        h.settle_events();
+        assert!(!h.screen().contains("Copied"));
+        assert!(h.transcript().contains("ready"));
+    }
+}
+
+#[test]
+fn copy_feedback_rearms_after_failure_and_never_repeats_the_payload() {
+    use crate::app_event::{AppCommand, AppEvent};
+    let mut h = Harness::owned(vec![]);
+    h.app.clipboard.capture_copies();
+    h.app.handle_paste("draft".into());
+    h.settle_events();
+    let mut deadline = None;
+    for (text, expected) in [
+        ("", "Copy failed: nothing to copy"),
+        ("private", "Copied 7 characters"),
+        ("猫", "Copied 1 character"),
+    ] {
+        assert!(h
+            .app
+            .handle_event(&mut h.tui, AppEvent::Command(AppCommand::Copy(text.into()))));
+        if let Some(old) = deadline {
+            h.app.expire_copy_feedback(old);
+        }
+        h.settle_events();
+        let screen = h.screen();
+        assert!(screen.contains(expected), "{screen}");
+        assert!(!screen.contains("private"));
+        assert!(!screen.contains("猫"));
+        assert_eq!(h.app.chat_widget.composer_text(), "draft");
+        deadline = Some(h.app.copy_notice.as_ref().unwrap().until);
+    }
+    assert!(!h.transcript().contains("Copy"));
+}
+
+#[test]
+fn copying_the_side_answer_only_notifies_the_focused_side() {
+    let mut h = Harness::owned(vec![
+        assistant_events("main answer"),
+        assistant_events("other"),
+    ]);
+    h.app.clipboard.capture_copies();
+    let parent = h.answered("hello", "main answer");
+    h.type_and_submit("/side discussion");
+    h.pump_until_screen_shows("other");
+    h.pump_until_turn_ends();
+    h.settle_sidebar();
+    h.open("/copy", "Whole answer");
+    h.key(KeyCode::Enter);
+    let screen = h.pump_until_screen_shows("Copied 5 characters");
+    let pane = h.app.workspace.last_layout().unwrap().focused;
+    let (y, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("Copied"))
+        .unwrap();
+    let x = unicode_width::UnicodeWidthStr::width(&line[..line.find("Copied").unwrap()]);
+    assert!(pane.contains((x as u16, y as u16).into()), "{screen}");
+    assert_eq!(h.app.clipboard.captured.as_ref().unwrap(), &["other"]);
+    h.key(KeyCode::Esc);
+    h.pump_until("back on main", |h| {
+        h.app.bridge.session_id() == Some(parent)
+    });
+    h.settle_events();
+    assert!(!h.screen().contains("Copied"));
+    assert!(h.app.copy_notice.is_none());
+}

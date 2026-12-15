@@ -134,6 +134,19 @@ impl App {
                 view.hover_targets(&mut frame.hover_targets);
                 frame.sidebar_image = view.placement.take();
             }
+            if let Some(notice) = &self.copy_notice {
+                // The trajectory's header follows its tab strip.
+                let row = if matches!(overlay, Overlay::Trajectory(_)) && area.height > 3 {
+                    ratatui::layout::Rect {
+                        y: area.y + 1,
+                        height: 1,
+                        ..area
+                    }
+                } else {
+                    area
+                };
+                notice.paint(row, frame.buffer_mut());
+            }
         })?;
         if sliding {
             self.schedule_frame(start + crate::motion::SLIDE_FRAME);

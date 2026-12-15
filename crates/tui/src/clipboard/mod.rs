@@ -38,7 +38,7 @@ pub(crate) enum CopyStatus {
 
 impl CopyStatus {
     /// What the interface says after copying `characters` characters.
-    pub(crate) fn message(self, characters: usize) -> String {
+    fn message(self, characters: usize) -> String {
         let noun = if characters == 1 {
             "character"
         } else {
@@ -47,7 +47,7 @@ impl CopyStatus {
         match self {
             Self::Confirmed => format!("Copied {characters} {noun}"),
             Self::Unconfirmed => {
-                format!("Sent {characters} {noun} to the terminal's clipboard (unconfirmed)")
+                format!("Copy requested (unconfirmed) · {characters} {noun}")
             }
         }
     }
@@ -56,6 +56,8 @@ impl CopyStatus {
 /// The interface's clipboard, which keeps the native one it wrote open.
 #[derive(Default)]
 pub(crate) struct Clipboard {
+    /// Drained by the view handling the current input event. Holds no copied text.
+    pub(crate) pending: Option<String>,
     #[cfg(test)]
     pub(crate) captured: Option<Vec<String>>,
     #[cfg(target_os = "linux")]
@@ -69,6 +71,18 @@ impl Clipboard {
     }
 
     pub(crate) fn copy(&mut self, text: &str) -> Result<CopyStatus, String> {
+        let result = self.try_copy(text);
+        self.pending = Some(match &result {
+            Ok(status) => status.message(text.chars().count()),
+            Err(error) => format!("Copy failed: {error}"),
+        });
+        result
+    }
+
+    fn try_copy(&mut self, text: &str) -> Result<CopyStatus, String> {
+        if text.is_empty() {
+            return Err("nothing to copy: the selection is empty".to_string());
+        }
         #[cfg(test)]
         if let Some(captured) = &mut self.captured {
             captured.push(text.to_owned());
@@ -110,9 +124,6 @@ fn copy_with(
     native: impl FnOnce(&str) -> Result<(), String>,
     terminal: impl Fn(&str) -> Result<(), String>,
 ) -> Result<CopyStatus, String> {
-    if text.is_empty() {
-        return Err("nothing to copy: the selection is empty".to_string());
-    }
     // Native first: an X11 selection change caused by the terminal's copy
     // could otherwise clear what the native copy just set.
     let native = native(text);

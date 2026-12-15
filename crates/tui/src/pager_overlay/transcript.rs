@@ -33,7 +33,6 @@ pub(crate) struct TranscriptOverlay {
     controls: Vec<(Rect, KeyBinding)>,
     pub(crate) press: Press<KeyBinding>,
     /// What the last copy said, until the next action.
-    notice: Option<String>,
     /// The browsing hints, in place of the overlay's.
     browsing: bool,
     is_done: bool,
@@ -49,7 +48,6 @@ impl TranscriptOverlay {
             content_area: Rect::default(),
             controls: vec![],
             press: Press::default(),
-            notice: None,
             browsing: false,
             is_done: false,
         }
@@ -122,10 +120,6 @@ impl TranscriptOverlay {
         let scanning = self.view.advance_search(&self.cells);
         let dragging = self.view.tick_selection(&self.cells);
         scanning || dragging
-    }
-
-    pub(crate) fn set_notice(&mut self, notice: String) {
-        self.notice = Some(notice);
     }
 
     /// Follows the latest output again, after a copy that asked for it.
@@ -206,8 +200,6 @@ impl TranscriptOverlay {
         }
         let mut footer = if height <= 1 {
             Footer::plain(vec![])
-        } else if let Some(notice) = &self.notice {
-            Footer::plain(vec![Line::from(notice.clone()).dim()])
         } else {
             self.view.status_hint(width)
         };
@@ -219,7 +211,6 @@ impl TranscriptOverlay {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        self.notice = None;
         if self.view.has_active_interaction() {
             if let Some(action) = self.view.handle_key(key, &self.cells) {
                 return Some(action);

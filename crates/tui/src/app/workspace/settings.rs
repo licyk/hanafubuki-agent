@@ -160,6 +160,9 @@ impl App {
                 }
             }
             center.hover_targets(&mut frame.hover_targets);
+            if let Some(notice) = &self.copy_notice {
+                notice.paint(area, frame.buffer_mut());
+            }
             if let Some(position) = cursor {
                 frame.set_cursor_position(position);
             }

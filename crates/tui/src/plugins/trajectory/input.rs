@@ -115,12 +115,7 @@ impl View {
                 KeyCode::Char('c') if !detail.text.is_empty() => {
                     if let Some(&raw) = self.visible.get(self.selected) {
                         let text = detail.copy_text(&self.entries[raw].row);
-                        self.notice = Some(
-                            clipboard
-                                .copy(&text)
-                                .map(|s| s.message(text.chars().count()))
-                                .unwrap_or_else(|e| e),
-                        );
+                        let _ = clipboard.copy(&text);
                     }
                 }
                 KeyCode::Char('r') => {

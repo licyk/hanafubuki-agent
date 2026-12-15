@@ -18,6 +18,7 @@
 //! earlier one (`backtrack`).
 
 mod backtrack;
+mod copy;
 mod extensions;
 mod external_editor;
 mod history_pages;
@@ -98,8 +99,7 @@ pub(crate) struct App {
     older_transcript: Option<OlderTranscript>,
     clipboard: Clipboard,
     mouse_env: mouse::Environment,
-    /// What the last copy said, shown in the owned transcript until then.
-    copy_notice: Option<(String, Instant)>,
+    copy_notice: Option<copy::CopyNotice>,
     overlay: Option<Overlay>,
     paused_trajectory: Option<Box<crate::plugins::trajectory::View>>,
     resume_picker: Option<ResumePicker>,
@@ -407,6 +407,7 @@ impl App {
             AppEvent::Peer(..) | AppEvent::Second(..) | AppEvent::Workspace(_) => {}
             AppEvent::Exit => return false,
         }
+        self.collect_copy_feedback();
         self.sync_trajectory(tui);
         true
     }
@@ -494,24 +495,11 @@ impl App {
             ViewAction::CopyAndFollow(text) => (Some(text), true),
         };
         if let Some(text) = text {
-            let copied = self.clipboard.copy(&text);
-            let notice = match &copied {
-                Ok(status) => status.message(text.chars().count()),
-                Err(error) => format!("Copy failed: {error}"),
-            };
-            let follow = follow && copied.is_ok();
-            match self.overlay.as_mut() {
-                Some(Overlay::Transcript(transcript)) => {
-                    transcript.set_notice(notice);
-                    if follow {
-                        transcript.follow_latest();
-                    }
-                }
-                _ => {
-                    self.copy_notice = Some((notice, Instant::now() + owned::COPY_NOTICE));
-                    if follow {
-                        self.transcript_view.jump_to_latest();
-                    }
+            if self.clipboard.copy(&text).is_ok() && follow {
+                if let Some(Overlay::Transcript(transcript)) = self.overlay.as_mut() {
+                    transcript.follow_latest();
+                } else {
+                    self.transcript_view.jump_to_latest();
                 }
             }
         }
@@ -592,7 +580,11 @@ impl App {
         }
         self.sync_terminal_title(tui);
         self.last_frame = Some(Instant::now());
+        self.expire_copy_feedback(Instant::now());
         let result = self.draw_active_view(tui);
+        if let Some(notice) = &self.copy_notice {
+            self.schedule_frame(notice.until);
+        }
         if result.is_ok() {
             self.chat_widget.finish_steer_hint_draw();
         }
