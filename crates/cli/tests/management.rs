@@ -98,6 +98,7 @@ fn config_get_reads_every_layer_and_set_writes_the_users_file() {
 
     let paths = get(&["config", "path"]);
     assert!(paths.contains(&home.home.join("providers.toml").display().to_string()));
+    assert!(paths.contains(&home.home.join("thread-peers.toml").display().to_string()));
 }
 
 #[test]

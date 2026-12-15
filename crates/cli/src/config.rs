@@ -11,6 +11,7 @@ use hanafubuki_agent::{
     agent_plugin_descriptors, package_setting_key, parse_config_value, AgentConfig,
     AgentRuntimeHost, PackageSettingKey, PluginOptionKey, PluginOptionSchema, SettingChange,
     SettingWriteOp, SettingsWrite, AGENT_MCP_FILE, AGENT_PROVIDERS_FILE, AGENT_SETTINGS_FILE,
+    AGENT_THREAD_PEERS_FILE,
 };
 use serde_json::{Map, Value};
 
@@ -51,6 +52,7 @@ fn path(standalone: &Standalone) {
         ("config", config.join(AGENT_SETTINGS_FILE)),
         ("providers", config.join(AGENT_PROVIDERS_FILE)),
         ("mcp", config.join(AGENT_MCP_FILE)),
+        ("threads", config.join(AGENT_THREAD_PEERS_FILE)),
         ("data", storage.root.clone()),
         (
             "log",
