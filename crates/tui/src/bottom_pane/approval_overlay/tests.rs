@@ -42,6 +42,28 @@ fn render(view: &ApprovalOverlay, width: u16) -> String {
 }
 
 #[test]
+fn thread_approvals_keep_address_and_message_lines_readable_across_pages() {
+    let mut request = make_exec_request();
+    request.action.kind = ApprovalActionKind::ThreadOperation;
+    request.action.summary =
+        "Send to studio 1\nWorkspace: /tmp/work\n\nLine one\nLine two\nLine three\nLast input line"
+            .into();
+    let (mut view, rx) = overlay(request);
+    let first = render(&view, 54);
+    assert_eq!(
+        first.lines().filter(|l| l.contains("Line ")).count(),
+        3,
+        "{first}"
+    );
+    assert!(first.contains("PgUp/PgDn") && !first.contains("Last input line"));
+    view.handle_key_event(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+    assert!(render(&view, 54).contains("Last input line"));
+    assert!(decisions(&rx).is_empty());
+    view.handle_key_event(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    assert_eq!(render(&view, 54), first);
+}
+
+#[test]
 fn ctrl_c_denies_and_clears_queue() {
     let (mut view, rx) = overlay(make_exec_request());
     view.enqueue_request(approval_request(2, "second", false));

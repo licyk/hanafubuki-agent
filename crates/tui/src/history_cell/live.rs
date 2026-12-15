@@ -47,6 +47,10 @@ impl<C: HistoryCell> LiveCell<C> {
 }
 
 impl<C: HistoryCell> HistoryCell for LiveCell<C> {
+    fn thread_targets(&self) -> Vec<hanafubuki_agent_contracts::AgentThreadTarget> {
+        self.cell().thread_targets()
+    }
+
     fn tool_turn(&self) -> Option<Arc<super::TurnTools>> {
         self.cell().tool_turn()
     }

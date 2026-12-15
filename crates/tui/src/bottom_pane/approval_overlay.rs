@@ -6,6 +6,8 @@
 //! a risk and a summary, so the kind picks the question and the summary is
 //! what is shown.
 
+use std::{cell::RefCell, rc::Rc};
+
 use hanafubuki_agent_approval::{
     ApprovalActionKind, ApprovalRequest, ApprovalRequestId, ApprovalUserDecision,
 };
@@ -39,6 +41,7 @@ pub(crate) struct ApprovalOverlay {
     list: ListSelectionView,
     patch_rows: Vec<Line<'static>>,
     patch_offset: usize,
+    thread_preview: Option<Rc<ThreadPreview>>,
     options: Vec<ApprovalOption>,
     current_complete: bool,
     done: bool,
@@ -53,6 +56,7 @@ impl ApprovalOverlay {
             list: ListSelectionView::new(Default::default(), app_event_tx),
             patch_rows: Vec::new(),
             patch_offset: 0,
+            thread_preview: None,
             options: Vec::new(),
             current_complete: false,
             done: false,
@@ -74,7 +78,15 @@ impl ApprovalOverlay {
             .as_ref()
             .map(proposed_rows)
             .unwrap_or_default();
-        let (options, params) = Self::build_options(&request, &self.patch_rows);
+        self.thread_preview =
+            (request.action.kind == ApprovalActionKind::ThreadOperation).then(|| {
+                Rc::new(ThreadPreview {
+                    summary: strip_terminal_controls(&request.action.summary),
+                    page: Default::default(),
+                })
+            });
+        let (options, params) =
+            Self::build_options(&request, &self.patch_rows, self.thread_preview.clone());
         self.options = options;
         self.list = ListSelectionView::new(params, self.app_event_tx.clone());
         self.current_request = Some(request);
@@ -83,12 +95,13 @@ impl ApprovalOverlay {
     fn build_options(
         request: &ApprovalRequest,
         rows: &[Line<'static>],
+        preview: Option<Rc<ThreadPreview>>,
     ) -> (Vec<ApprovalOption>, SelectionViewParams) {
         let options = approval_options(
             request.offers_allow_for_session,
             request.action.sandbox_escalation.is_some(),
         );
-        let header = approval_header(request, rows, 0);
+        let header = approval_header(request, rows, 0, preview);
         let items = options
             .iter()
             .map(|opt| SelectionItem {
@@ -195,6 +208,13 @@ impl BottomPaneView for ApprovalOverlay {
             ));
             return;
         }
+        if self
+            .thread_preview
+            .as_ref()
+            .is_some_and(|preview| preview.page_key(key_event.code))
+        {
+            return;
+        }
         if self.patch_rows.len() > PATCH_PAGE
             && matches!(key_event.code, KeyCode::PageUp | KeyCode::PageDown)
         {
@@ -208,6 +228,7 @@ impl BottomPaneView for ApprovalOverlay {
                     request,
                     &self.patch_rows,
                     self.patch_offset,
+                    None,
                 ));
             }
             return;
@@ -302,19 +323,95 @@ fn proposed_rows(preview: &hanafubuki_agent_contracts::AgentPatchPreview) -> Vec
     rows
 }
 
+const THREAD_PAGE: usize = 6;
+
+// The destination and task body may span many lines. Page the actual
+// wrapped text, leaving room for the decision even in a narrow terminal.
+struct ThreadPreview {
+    summary: String,
+    page: RefCell<ThreadPage>,
+}
+
+#[derive(Default)]
+struct ThreadPage {
+    width: u16,
+    offset: usize,
+    rows: Vec<Line<'static>>,
+}
+
+impl ThreadPreview {
+    fn page_key(&self, key: KeyCode) -> bool {
+        let mut page = self.page.borrow_mut();
+        if page.rows.len() <= THREAD_PAGE {
+            return false;
+        }
+        let last = (page.rows.len() - 1) / THREAD_PAGE * THREAD_PAGE;
+        page.offset = match key {
+            KeyCode::PageUp => page.offset.saturating_sub(THREAD_PAGE),
+            KeyCode::PageDown => last.min(page.offset + THREAD_PAGE),
+            _ => return false,
+        };
+        true
+    }
+
+    fn layout(&self, width: u16) -> std::cell::Ref<'_, ThreadPage> {
+        let width = width.max(1);
+        let mut page = self.page.borrow_mut();
+        if page.width != width {
+            page.width = width;
+            page.offset = 0;
+            page.rows = crate::wrapping::word_wrap_lines(
+                self.summary.split('\n').map(Line::from),
+                usize::from(width),
+            );
+        }
+        drop(page);
+        self.page.borrow()
+    }
+}
+
+impl Renderable for Rc<ThreadPreview> {
+    fn desired_height(&self, width: u16) -> u16 {
+        let len = self.layout(width).rows.len();
+        len.min(THREAD_PAGE) as u16 + u16::from(len > THREAD_PAGE)
+    }
+
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        let page = self.layout(area.width);
+        let end = (page.offset + THREAD_PAGE).min(page.rows.len());
+        let mut lines = page.rows[page.offset..end].to_vec();
+        if page.rows.len() > THREAD_PAGE {
+            lines.push(
+                Line::from(format!(
+                    "PgUp/PgDn · {}–{} of {}",
+                    page.offset + 1,
+                    end,
+                    page.rows.len()
+                ))
+                .dim(),
+            );
+        }
+        Paragraph::new(lines).render(area, buf);
+    }
+}
+
 fn approval_header(
     request: &ApprovalRequest,
     rows: &[Line<'static>],
     offset: usize,
+    preview: Option<Rc<ThreadPreview>>,
 ) -> Box<dyn Renderable> {
     let risk = format!("{:?}", request.action.risk).to_lowercase();
     let mut children: Vec<Box<dyn Renderable>> = vec![
         Box::new(Line::from(question(request.action.kind).bold())),
         Box::new(Line::from("")),
-        Box::new(
-            Paragraph::new(Line::from(strip_terminal_controls(&request.action.summary)))
-                .wrap(Wrap { trim: false }),
-        ) as Box<dyn Renderable>,
+        match preview {
+            Some(page) => Box::new(page),
+            None => Box::new(
+                Paragraph::new(Line::from(strip_terminal_controls(&request.action.summary)))
+                    .wrap(Wrap { trim: false }),
+            ),
+        },
         Box::new(Line::from(vec!["Risk: ".dim(), risk.into()])),
     ];
     if !rows.is_empty() {

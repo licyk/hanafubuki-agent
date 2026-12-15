@@ -9,6 +9,26 @@ use super::{both, command, numbered, render, shown};
 use crate::history_cell::{ActivityDisclosure, HistoryCell};
 
 #[test]
+fn the_live_transcript_exposes_the_same_progress_link_as_replay() {
+    let target = hanafubuki_agent_contracts::AgentThreadTarget {
+        label: "studio · thread 7".into(),
+        reference: "thread://0123456789abcdef0123456789abcdef/7".into(),
+        operation_id: Some("observed".into()),
+        status: "Queued".into(),
+    };
+    let cell = shown(
+        "send_message_to_thread",
+        Some(&target.label),
+        AgentToolDisplay::Threads {
+            targets: vec![target.clone()],
+            details: vec![],
+        },
+    );
+    let live = crate::history_cell::LiveCell::new(cell);
+    assert_eq!(live.thread_targets(), vec![target]);
+}
+
+#[test]
 fn a_failed_command_snapshot() {
     let cell = shown(
         "exec_command",
