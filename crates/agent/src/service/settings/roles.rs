@@ -172,6 +172,7 @@ pub(super) async fn run(
             .role(&name)
             .ok_or("Role is unusable; inspect its reported source")?;
         return Ok(SettingsActionOutcome {
+            issued_credential: None,
             record: None,
             message: Some(format!(
                 "{}\n\n{}",
@@ -205,6 +206,7 @@ pub(super) async fn run(
             .roles
             .rebuild(&service.config, || service.packages.loaded().roles());
         return Ok(SettingsActionOutcome {
+            issued_credential: None,
             record: Some(copy.clone()),
             message: Some(format!(
                 "Created user role {copy}, inheriting the original instructions and restrictions"
@@ -250,6 +252,7 @@ pub(super) async fn run(
     )
     .await??;
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: (request.action == ADD).then_some(name),
         message: None,
     })

@@ -99,6 +99,7 @@ pub(super) async fn run(
         _ => return request.unknown_action(),
     };
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message: Some(message),
     })

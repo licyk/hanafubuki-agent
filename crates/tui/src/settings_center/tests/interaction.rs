@@ -269,6 +269,7 @@ fn the_busy_notice_names_the_action_that_runs_and_an_edit_is_saving() {
         "{shown}"
     );
     let acted = SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message: Some("Main is the default".to_string()),
     };

@@ -117,6 +117,7 @@ pub(super) async fn run(
                 set_enabled(service, &added.name, enabled).await?;
             }
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: Some(added.name),
                 message: added
                     .already_added
@@ -131,6 +132,7 @@ pub(super) async fn run(
                 .next();
             let upgraded = upgrade.is_some_and(|upgrade| upgrade.upgraded);
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: None,
                 message: Some(if upgraded { "upgraded" } else { "up to date" }.to_string()),
             })

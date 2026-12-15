@@ -67,13 +67,27 @@ pub enum SettingsActionScope {
 }
 
 /// What an action did.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsActionOutcome {
     /// The record it made, for `add`.
     pub record: Option<String>,
     /// What it found, for an action that reads (`list_models`).
     pub message: Option<String>,
+    /// Returned once to the trusted editor that requested issuance. Never
+    /// render it in an ordinary action notification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_credential: Option<String>,
+}
+
+impl std::fmt::Debug for SettingsActionOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsActionOutcome")
+            .field("record", &self.record)
+            .field("message", &self.message)
+            .field("credential_issued", &self.issued_credential.is_some())
+            .finish()
+    }
 }
 
 /// An action to run on a collection, or on one of its records. A host's

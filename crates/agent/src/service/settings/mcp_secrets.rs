@@ -128,6 +128,7 @@ pub(super) async fn run(
                 .await?;
             service.mcp_set_credential(key, value).await?;
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: request.record.clone(),
                 message: None,
             })

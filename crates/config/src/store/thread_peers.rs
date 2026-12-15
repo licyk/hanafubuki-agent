@@ -40,6 +40,7 @@ pub struct ThreadPeer {
     pub node_id: String,
     pub enabled: bool,
     pub allow_outgoing: bool,
+    pub socket_path: String,
     pub connection: RemoteConfig,
     pub outgoing: ThreadRights,
     pub allow_incoming: bool,
@@ -221,9 +222,19 @@ impl ThreadPeer {
             return Err("Choose valid session IDs to share".into());
         }
         if self.allow_outgoing {
-            self.connection.validate_thread_endpoint()?;
+            self.endpoint().validate_thread_endpoint()?;
         }
         Ok(())
+    }
+
+    pub fn endpoint(&self) -> RemoteConfig {
+        let mut config = self.connection.clone();
+        config.url = match config.mode {
+            RemoteMode::Socket => self.socket_path.clone(),
+            RemoteMode::Tunnel => "ws://127.0.0.1/".into(),
+            _ => return config,
+        };
+        config
     }
 
     pub fn can_dial(&self) -> bool {

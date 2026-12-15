@@ -94,6 +94,7 @@ pub(super) fn run(
             service.disable_skill(&entry.id)?;
         }
         return Ok(SettingsActionOutcome {
+            issued_credential: None,
             record: Some(entry.id.as_str().to_string()),
             message: None,
         });

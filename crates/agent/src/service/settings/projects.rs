@@ -84,6 +84,7 @@ pub(super) async fn run(
     .await??;
     service.apply_saved_network_settings().await;
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: (request.action == ADD).then_some(path),
         message: None,
     })

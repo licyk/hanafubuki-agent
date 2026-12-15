@@ -143,6 +143,7 @@ pub(super) async fn run(
         _ => return request.unknown_action(),
     };
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message,
     })
@@ -179,6 +180,7 @@ async fn install(
         service.set_package_enabled(&id, false).await?;
     }
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         message: Some(waiting(&installed.package)),
         record: Some(id),
     })

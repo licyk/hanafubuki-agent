@@ -159,6 +159,7 @@ pub(super) async fn run(
         }
     }
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message: Some(
             if request.action == DELETE {

@@ -10,6 +10,7 @@ mod managed_providers;
 mod model_policy;
 mod pipeline_options;
 mod plugin_management;
+mod threads;
 
 fn done(service: AgentApplicationService, paths: TestPaths) {
     let _ = service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE);
@@ -117,7 +118,9 @@ async fn the_local_catalog_reads_every_owner_and_includes_editable_secrets() {
             "sandboxMaintenance",
             "hooks",
             "roles",
-            "roleFiles"
+            "roleFiles",
+            "threadNodes",
+            "threadPeers"
         ],
         "a host's configuration has no profiles or projects"
     );

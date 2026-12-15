@@ -35,6 +35,7 @@ mod role_files;
 mod roles;
 mod sandbox;
 mod skills;
+mod threads;
 
 use hanafubuki_agent_config::{
     SettingSource, SettingSpec, SettingState, SettingsGroup, SettingsSection, SettingsWrite,
@@ -120,6 +121,7 @@ impl AgentApplicationService {
             roles::collection(self).await,
             role_files::collection(self),
         ];
+        collections.extend(threads::collections(self).await);
         if self.config.is_layered() {
             collections.push(profiles::collection(self).await);
             collections.push(config_layers::collection(self).await);
@@ -198,6 +200,7 @@ impl AgentApplicationService {
         request: SettingsActionRequest,
     ) -> Result<SettingsActionOutcome, String> {
         match request.collection.as_str() {
+            threads::NODES | threads::PEERS => threads::run(self, request).await,
             providers::ID => providers::run(self, request).await,
             provider_models::ID => provider_models::run(self, request).await,
             model_policy::ID => model_policy::run(self, request).await,

@@ -87,7 +87,7 @@ pub(super) fn execution_option_schema() -> PluginOptionSchema {
 
 /// The `remote` row's options: where the peer is, who it serves, and what
 /// this client lets it ask.
-pub(super) fn remote_option_schema() -> PluginOptionSchema {
+pub(crate) fn remote_option_schema() -> PluginOptionSchema {
     let mut options = vec![
         SettingSpec {
             summary: "The peer's WebSocket endpoint".to_string(),

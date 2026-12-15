@@ -118,6 +118,7 @@ pub(super) async fn run(
     )
     .await?;
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: (request.action == ADD).then_some(name),
         message: Some(message),
     })

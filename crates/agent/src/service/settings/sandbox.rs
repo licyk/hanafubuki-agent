@@ -44,6 +44,7 @@ pub(super) async fn run(
     }
     service.setup_default_windows_sandbox().await?;
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message: Some("Windows sandbox ready; elevated sandbox and workspace-write saved".into()),
     })

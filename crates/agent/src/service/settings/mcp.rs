@@ -306,6 +306,7 @@ pub(super) async fn run(
                 .await?;
             drop_unreferenced(service, &written, before.into_values()).await;
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: (request.action == ADD).then(|| id.as_str().to_string()),
                 message: None,
             })

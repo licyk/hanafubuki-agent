@@ -136,6 +136,7 @@ pub(super) async fn run(
             .forget_learned_model_facts(&provider_id, Some(&model))
             .await?;
         return Ok(SettingsActionOutcome {
+            issued_credential: None,
             record: None,
             message: Some(format!(
                 "Cleared {count} learned facts; manual overrides retained"
@@ -168,6 +169,7 @@ pub(super) async fn run(
         .write_provider_model(request.revision()?, provider_id, model, overrides)
         .await?;
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: added,
         message: None,
     })

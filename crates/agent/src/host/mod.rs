@@ -38,8 +38,8 @@ pub(crate) use hanafubuki_agent_host::{PLUGIN_START_TIMEOUT, PLUGIN_STOP_BOUND};
 use hanafubuki_agent_kernel::{kernel_plugin, AgentKernelFaultSink, AgentKernelRegistries};
 use kardia_core::{Context, PluginDef, Service, Settle};
 
-pub(crate) use descriptors::AgentPluginDescriptors;
 pub use descriptors::{agent_plugin_descriptors, AgentPluginDescriptor};
+pub(crate) use descriptors::{remote_option_schema, AgentPluginDescriptors};
 pub use events::{AgentPluginEventSink, NoopAgentPluginEventSink};
 pub(crate) use manifest::{agent_plugin_manifest, AgentPluginInputs, AgentPluginManifest};
 pub use status::{

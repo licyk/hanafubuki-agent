@@ -134,6 +134,7 @@ pub(super) async fn run(
                 crate::service::resolve_provider_definition(provider, &registry.model_policy)?;
             let models = service.provider_models(&resolved).await?;
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: None,
                 message: Some(format!("Connection succeeded: {} models", models.len())),
             })
@@ -143,6 +144,7 @@ pub(super) async fn run(
                 .forget_learned_model_facts(request.record_id()?, None)
                 .await?;
             Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: None,
                 message: Some(format!(
                     "Cleared {count} learned facts; manual overrides retained"
@@ -202,6 +204,7 @@ async fn add(
         .find(|provider| !before.providers.iter().any(|old| old.id == provider.id))
         .map(|provider| provider.id.clone());
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: added,
         message: None,
     })
@@ -317,6 +320,7 @@ async fn list_models(
         (count, more) => format!("{count} models: {names} and {more} more"),
     };
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: None,
         message: Some(message),
     })

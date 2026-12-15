@@ -103,6 +103,7 @@ pub(super) async fn run(
         let path = path(source).ok_or("Role has no source file")?.to_path_buf();
         if request.action == "source" {
             return Ok(SettingsActionOutcome {
+                issued_credential: None,
                 record: None,
                 message: Some(source.to_string()),
             });
@@ -133,6 +134,7 @@ pub(super) async fn run(
         .roles
         .rebuild(&service.config, || service.packages.loaded().roles());
     Ok(SettingsActionOutcome {
+        issued_credential: None,
         record: (request.action == ADD).then_some(name),
         message: None,
     })
