@@ -301,6 +301,14 @@ pub(crate) struct PlainHistoryCell {
 }
 
 impl PlainHistoryCell {
+    // Work entries collapse with the answer. Messages belong beside it
+    // and must not contribute to a second, empty work summary.
+    pub(crate) fn group_with_work(&mut self, turn: impl FnOnce() -> Option<Arc<TurnTools>>) {
+        if self.threads.is_empty() {
+            self.turn = turn();
+        }
+    }
+
     pub(crate) fn new(lines: Vec<Line<'static>>) -> Self {
         Self {
             lines,
@@ -467,8 +475,7 @@ pub(crate) fn new_info_event(message: String, hint: Option<String>) -> PlainHist
     PlainHistoryCell::new(vec![line.into()])
 }
 
-/// What the session's background work reported (a `WakeEvents` item): one
-/// line per event.
+/// The ordered updates in one `WakeEvents` item, including full delegations.
 pub(crate) fn new_background_updates(
     updates: Vec<hanafubuki_agent_client_types::AgentBackgroundUpdate>,
 ) -> PlainHistoryCell {

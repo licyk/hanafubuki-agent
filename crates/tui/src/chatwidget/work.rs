@@ -17,7 +17,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn add_turn_note(&mut self, mut cell: PlainHistoryCell) {
-        cell.turn = self.work_turn();
+        cell.group_with_work(|| self.work_turn());
         self.add_to_history(cell);
     }
 

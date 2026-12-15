@@ -229,3 +229,53 @@ fn a_message_typed_while_waiting_is_the_persons_turn() {
     assert!(asked.contains("How is it going?") && !asked.contains(UPDATES));
     assert!(String::from_utf8_lossy(&requests[3].body).contains(UPDATES));
 }
+
+#[test]
+fn an_incoming_task_is_visible_once_beside_the_answer_in_live_and_reopened_chats() {
+    use hanafubuki_agent::test_support::queue_wake_event;
+    use hanafubuki_agent_session_types::{AgentThreadOrigin, AgentTurnId, AgentWakeSource};
+    let mut h = Harness::owned(vec![
+        assistant_events("Original."),
+        assistant_events("Delegation complete."),
+    ]);
+    let root = h.answered("Begin.", "Original.");
+    let agent = h.runtime.slot().agent().unwrap();
+    let service = agent.clone();
+    agent
+        .runtime()
+        .block_on(async move {
+            queue_wake_event(
+                &service,
+                root,
+                AgentWakeSource::ThreadMessage {
+                    origin: AgentThreadOrigin {
+                        node_id: Some("f".repeat(32)),
+                        thread_id: AgentSessionId::new(44),
+                        turn_id: AgentTurnId::new(7),
+                        call_id: "hand-off".into(),
+                        operation_id: "observed".into(),
+                    },
+                    text: "Remote request\nSecond line of the task".into(),
+                },
+            )
+            .await
+        })
+        .unwrap()
+        .unwrap();
+    h.pump_until_screen_shows("Delegation complete.");
+    h.pump_until_turn_ends();
+    let visible = |h: &Harness| {
+        let view = h.screen();
+        assert_eq!(view.matches("Remote request").count(), 1, "{view}");
+        assert!(
+            view.contains("Second line of the task") && view.contains("[View source]"),
+            "{view}"
+        );
+    };
+    visible(&h);
+    h.type_and_submit("/new");
+    h.pump_until("a new draft", |h| h.app.bridge.session_id().is_none());
+    h.type_and_submit(&format!("/resume {}", root.value()));
+    h.pump_until_screen_shows("Delegation complete.");
+    visible(&h);
+}

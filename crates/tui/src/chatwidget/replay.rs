@@ -376,7 +376,7 @@ impl ChatWidget {
                 }
                 ReplayedItem::BackgroundUpdates { updates, turn } => {
                     let mut cell = history_cell::new_background_updates(updates);
-                    cell.turn = turn.map(|key| self.replayed_turn(key).entry());
+                    cell.group_with_work(|| turn.map(|key| self.replayed_turn(key).entry()));
                     cells.push(Box::new(cell));
                 }
                 ReplayedItem::PermissionReview(work) => {
