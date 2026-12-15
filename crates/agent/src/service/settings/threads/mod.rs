@@ -27,8 +27,11 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
     let mut nodes =
         SettingsCollection::new(NODES, "Thread nodes", SettingsGroup::Tools, fields::nodes())
             .with_actions(vec![
-                SettingsAction::collection("add", "Add a node"),
-                SettingsAction::record("save", "Save"),
+                SettingsAction::collection("add", "Add a node").confirmed(),
+                SettingsAction::record("save", "Save node").confirmed(),
+                SettingsAction::record("identity", "View node ID"),
+                SettingsAction::record("socket", "View active socket address"),
+                SettingsAction::record("websocket", "View active loopback address"),
                 SettingsAction::record("select", "Use on next launch"),
                 SettingsAction::record("disable", "Disable now"),
                 SettingsAction::record("delete", "Delete node and its pairings").confirmed(),
@@ -137,6 +140,33 @@ pub(super) async fn run(
     service: &AgentApplicationService,
     request: SettingsActionRequest,
 ) -> Result<SettingsActionOutcome, String> {
+    if request.collection == NODES
+        && matches!(request.action.as_str(), "identity" | "socket" | "websocket")
+    {
+        let id = request.record_id()?;
+        let directory = service.thread_directory().await?;
+        if request.revision()? != directory.revision || directory.node(id).is_none() {
+            return Err("Thread settings changed. Refresh before inspecting the node.".into());
+        }
+        let message = if request.action == "identity" {
+            id.to_owned()
+        } else {
+            let (current, listeners) = service.driver.threads.status();
+            if !current.is_some_and(|node| node.node_id == id) {
+                return Err("Select this node and restart the host to listen.".into());
+            }
+            let address = if request.action == "socket" {
+                listeners.socket
+            } else {
+                listeners.websocket
+            };
+            address.ok_or("Listener is off. Enable it and restart the host.")??
+        };
+        return Ok(SettingsActionOutcome {
+            message: Some(message),
+            ..Default::default()
+        });
+    }
     if request.collection == PEERS && request.action == "test" {
         let message = service
             .test_thread_peer(request.record_id()?, request.revision()?)
@@ -147,21 +177,19 @@ pub(super) async fn run(
         });
     }
     let config = service.config.clone();
-    let outcome =
+    let (outcome, directory) =
         run_blocking_operation(service.blocking.as_ref(), "edit thread grants", move || {
             config.update_thread_directory(request.revision()?, |directory| {
-                if request.collection == NODES {
+                let outcome = if request.collection == NODES {
                     edit_node(directory, &config, &request)
                 } else {
                     edit_peer(directory, &request)
-                }
+                }?;
+                Ok((outcome, directory.clone()))
             })
         })
         .await??;
-    service
-        .driver
-        .threads
-        .refresh_peers(&service.thread_directory().await?);
+    service.driver.threads.refresh_peers(&directory);
     service.driver.threads.changes.send_replace(());
     Ok(outcome)
 }

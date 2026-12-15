@@ -25,6 +25,24 @@ async fn thread_settings_are_opt_in_with_separate_incoming_and_outgoing_keys() {
     let catalog = service.settings_catalog().await.unwrap();
     let record = &collection(&catalog, "threadNodes").records[0];
     assert_eq!(record.summary, node);
+    let inspect = |key| action("threadNodes", Some(&node), key, Some(1), json!({}));
+    assert_eq!(
+        service
+            .run_settings_action(inspect("identity"))
+            .await
+            .unwrap()
+            .message
+            .as_ref(),
+        Some(&node)
+    );
+    for key in ["socket", "websocket"] {
+        assert!(service.run_settings_action(inspect(key)).await.is_err());
+    }
+    assert!(collection(&catalog, "threadNodes")
+        .actions
+        .iter()
+        .filter(|a| matches!(a.id.as_str(), "save" | "add"))
+        .all(|a| a.confirm));
     for key in ["enabled", "socketEnabled", "websocketEnabled"] {
         assert_eq!(record.values[key].to_json(), false);
     }
