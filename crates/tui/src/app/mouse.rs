@@ -84,6 +84,7 @@ impl App {
     }
 
     pub(super) fn cancel_behind_modal(&mut self) {
+        self.workspace.back_press.cancel();
         self.workspace.sidebar.cancel_press();
         self.workspace.side_divider.cancel_drag();
         self.workspace.center_dock.resize.cancel_drag();
@@ -187,6 +188,29 @@ impl App {
                     self.picker_mouse(mouse);
                 }
                 return;
+            }
+            if !self.workspace.sidebar.confirming()
+                && matches!(
+                    mouse.kind,
+                    MouseEventKind::Down(MouseButton::Left)
+                        | MouseEventKind::Up(MouseButton::Left)
+                        | MouseEventKind::Drag(MouseButton::Left)
+                )
+            {
+                let back = self
+                    .workspace
+                    .layout
+                    .as_ref()
+                    .and_then(|layout| layout.back)
+                    .filter(|area| area.contains((mouse.column, mouse.row).into()))
+                    .map(|_| super::workspace::PaneAction::FocusMain);
+                if let Some(action) = self.workspace.back_press.update(mouse, back) {
+                    self.pane_action(tui, action);
+                    return;
+                }
+                if self.workspace.back_press.origin().is_some() {
+                    return;
+                }
             }
             if matches!(
                 mouse.kind,

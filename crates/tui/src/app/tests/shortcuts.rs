@@ -207,8 +207,13 @@ fn step_through_the_subagents(mode: TranscriptMode) {
     harness.alt(KeyCode::Right);
     harness.pump_until_screen_shows("Subagent counter · from Delegate the count.");
     assert_eq!(harness.app.bridge.session_id(), Some(child));
-    // Past the last subagent: the main session again.
-    harness.alt(KeyCode::Right);
+    if mode == TranscriptMode::Owned {
+        let back = harness.app.workspace.layout.as_ref().unwrap().back.unwrap();
+        harness.click(back.right() - 1, back.y);
+    } else {
+        // Past the last subagent: the main session again.
+        harness.alt(KeyCode::Right);
+    }
     harness.pump_until("the main session shown", |harness| {
         harness.app.bridge.session_id() == Some(parent)
     });

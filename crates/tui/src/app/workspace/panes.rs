@@ -48,6 +48,7 @@ pub(crate) struct PaneLayout {
     pub(crate) panel: Option<Rect>,
     pub(crate) strip: Option<Rect>,
     pub(crate) titles: Vec<(Rect, Line<'static>)>,
+    pub(crate) back: Option<Rect>,
     /// Where a closed pane still sliding out is drawn.
     pub(crate) closing: Option<Rect>,
     pub(crate) restore: Option<Rect>,
@@ -142,6 +143,7 @@ impl Workspace {
             panel: None,
             strip: None,
             titles: Vec::new(),
+            back: None,
             closing: None,
             restore: None,
             hud: None,
@@ -163,9 +165,26 @@ impl Workspace {
                     layout.closing = Some(side);
                 }
             }
-            if self.child.is_some() && screen.height > 1 {
-                let (title, body) = split_title(layout.focused);
-                layout.titles = vec![(title, self.banner(Focus::Main))];
+            if let Some(child) = self.child.as_ref().filter(|_| screen.height > 1) {
+                let (mut title, body) = split_title(layout.focused);
+                if self.sidebar.hidden {
+                    title.width = title.width.saturating_sub(5);
+                }
+                if let Some(keys) = crate::keymap::current().primary_label(Action::FocusPaneLeft) {
+                    let back = crate::footer_hint::shortcut(&keys, "return");
+                    let width = back.width() as u16;
+                    if title.width > width + 1 {
+                        let area = Rect::new(title.right() - width, title.y, width, 1);
+                        layout.titles.push((area, back));
+                        layout.back = Some(area);
+                        title.width -= width + 1;
+                    }
+                }
+                let text = format!(" Subagent {} · from {} ", child.title, child.parent_title);
+                layout.titles.push((
+                    title,
+                    Line::from(text.bold().fg(crate::style::accent_color())),
+                ));
                 layout.focused = body;
             }
             if self.sidebar.hidden {

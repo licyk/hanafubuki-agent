@@ -252,6 +252,8 @@ impl App {
                 frame.hover_targets.clear();
                 chat_widget.popup_hover(&mut frame.hover_targets);
                 active.clip_hits(&mut frame.hover_targets);
+            } else if !sidebar.confirming() {
+                frame.hover_targets.extend(layout.back);
             }
             frame.sidebar_image = chat_widget
                 .take_attachment_placement()
