@@ -1,6 +1,37 @@
 use super::*;
 
 #[tokio::test]
+async fn a_live_client_cannot_resend_credentials_after_the_service_lease_ends() {
+    use hanafubuki_agent_model_api::{ModelApiProtocol, ModelCatalogClient};
+    let server = FakeHttpServer::start(vec![
+        PlannedResponse::sse(vec![ResponseFragment::immediate(streaming_payload("live"))]),
+        PlannedResponse::status(401, Vec::new()),
+    ])
+    .await;
+    let (endpoint, lease) = ModelEndpoint::parse(server.base_url()).unwrap().leased();
+    let provider = ModelProvider::new(endpoint, Some(ModelCredential::new("lease-test").unwrap()));
+    let transport = ResponsesModelTransport::new(provider.clone()).unwrap();
+    let listing = ModelCatalogClient::new(provider).unwrap();
+    collect(&transport).await.unwrap();
+    drop(lease);
+
+    assert!(matches!(
+        collect(&transport).await,
+        Err(ModelError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        listing
+            .list(
+                ModelApiProtocol::ChatCompletions,
+                CancellationToken::default()
+            )
+            .await,
+        Err(ModelError::InvalidRequest(_))
+    ));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test]
 async fn request_retry_budget_does_not_replay_an_established_stream() {
     let server = FakeHttpServer::start(vec![
         PlannedResponse::status(503, br#"{"error":{"message":"retry"}}"#.to_vec()),

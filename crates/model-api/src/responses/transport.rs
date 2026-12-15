@@ -1,4 +1,6 @@
 use super::*;
+use crate::streaming::{authenticated_request, Authentication};
+use reqwest::header::{ACCEPT, CONTENT_TYPE};
 
 pub(super) async fn establish_response(
     client: &reqwest::Client,
@@ -127,21 +129,16 @@ fn build_request(
     provider: &ModelProvider,
     wire_body: &[u8],
 ) -> ModelResult<reqwest::RequestBuilder> {
-    let mut request = client
-        .post(provider.endpoint().responses_url()?)
-        .header(ACCEPT, "text/event-stream")
-        .header(CONTENT_TYPE, "application/json")
-        .body(wire_body.to_vec());
-    if let Some(credential) = provider.credential() {
-        let value = HeaderValue::from_str(&format!("Bearer {}", credential.expose()))
-            .map_err(|_| ModelError::InvalidRequest("invalid model bearer credential".into()))?;
-        request = request.header(AUTHORIZATION, value);
-    }
-    for header in provider.headers() {
-        let (name, value) = header.parts();
-        request = request.header(name, value);
-    }
-    Ok(request)
+    Ok(authenticated_request(
+        client,
+        provider,
+        reqwest::Method::POST,
+        provider.endpoint().responses_url()?,
+        Authentication::Bearer,
+    )?
+    .header(ACCEPT, "text/event-stream")
+    .header(CONTENT_TYPE, "application/json")
+    .body(wire_body.to_vec()))
 }
 
 fn build_compact_request(
@@ -149,21 +146,16 @@ fn build_compact_request(
     provider: &ModelProvider,
     wire_body: &[u8],
 ) -> ModelResult<reqwest::RequestBuilder> {
-    let mut request = client
-        .post(provider.endpoint().responses_compact_url()?)
-        .header(ACCEPT, "application/json")
-        .header(CONTENT_TYPE, "application/json")
-        .body(wire_body.to_vec());
-    if let Some(credential) = provider.credential() {
-        let value = HeaderValue::from_str(&format!("Bearer {}", credential.expose()))
-            .map_err(|_| ModelError::InvalidRequest("invalid model bearer credential".into()))?;
-        request = request.header(AUTHORIZATION, value);
-    }
-    for header in provider.headers() {
-        let (name, value) = header.parts();
-        request = request.header(name, value);
-    }
-    Ok(request)
+    Ok(authenticated_request(
+        client,
+        provider,
+        reqwest::Method::POST,
+        provider.endpoint().responses_compact_url()?,
+        Authentication::Bearer,
+    )?
+    .header(ACCEPT, "application/json")
+    .header(CONTENT_TYPE, "application/json")
+    .body(wire_body.to_vec()))
 }
 
 pub(super) async fn execute_remote_compaction(

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use reqwest::header::{HeaderName, HeaderValue};
@@ -76,10 +76,31 @@ impl ModelHeader {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
+/// The only owner of a temporary endpoint. A transport borrows its
+/// lifetime without keeping the service alive.
+#[derive(Debug)]
+pub struct ModelEndpointLease {
+    live: Arc<()>,
+}
+
+#[derive(Clone)]
 pub struct ModelEndpoint {
     base_url: Url,
+    lease: Option<Weak<()>>,
 }
+
+impl PartialEq for ModelEndpoint {
+    fn eq(&self, other: &Self) -> bool {
+        self.base_url == other.base_url
+            && match (&self.lease, &other.lease) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                _ => false,
+            }
+    }
+}
+
+impl Eq for ModelEndpoint {}
 
 impl std::fmt::Debug for ModelEndpoint {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -102,7 +123,28 @@ impl ModelEndpoint {
             .map_err(|_| ModelError::InvalidRequest("invalid model provider base URL".into()))?;
         let normalized_path = format!("{}/", base_url.path().trim_end_matches('/'));
         base_url.set_path(&normalized_path);
-        Ok(Self { base_url })
+        Ok(Self {
+            base_url,
+            lease: None,
+        })
+    }
+
+    /// The caller owns the lease. Once dropped, even an existing session
+    /// cannot send a new request or retry to a recycled address.
+    pub fn leased(mut self) -> (Self, ModelEndpointLease) {
+        let lease = ModelEndpointLease { live: Arc::new(()) };
+        self.lease = Some(Arc::downgrade(&lease.live));
+        (self, lease)
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.lease
+            .as_ref()
+            .is_none_or(|live| live.strong_count() > 0)
+    }
+
+    pub(crate) fn is_leased(&self) -> bool {
+        self.lease.is_some()
     }
 
     /// The base URL's host, when it has one.

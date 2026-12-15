@@ -6,7 +6,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::HeaderMap;
 use reqwest::{Response, StatusCode, Url};
 use serde_json::{json, Value};
 
@@ -47,10 +47,7 @@ pub struct ResponsesModelTransport {
 
 impl ResponsesModelTransport {
     pub fn new(provider: ModelProvider) -> Result<Self, ModelError> {
-        let builder = reqwest::Client::builder().connect_timeout(provider.timeouts().connect);
-        let client = crate::http_proxy::configure(provider.proxy(), builder)?
-            .build()
-            .map_err(|_| ModelError::InvalidRequest("failed to build model HTTP client".into()))?;
+        let client = crate::streaming::build_client(&provider)?;
         Ok(Self {
             provider: Arc::new(provider),
             client,

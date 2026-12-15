@@ -85,7 +85,15 @@ pub(crate) struct StreamingRequestSpec {
 
 pub(crate) fn build_client(provider: &ModelProvider) -> ModelResult<reqwest::Client> {
     let builder = reqwest::Client::builder().connect_timeout(provider.timeouts().connect);
-    crate::http_proxy::configure(provider.proxy(), builder)?
+    let builder = if provider.endpoint().is_leased() {
+        // A temporary service owns just the endpoint its host bound.
+        builder
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+    } else {
+        crate::http_proxy::configure(provider.proxy(), builder)?
+    };
+    builder
         .build()
         .map_err(|_| ModelError::InvalidRequest("failed to build model HTTP client".into()))
 }
@@ -97,6 +105,11 @@ pub(crate) fn authenticated_request(
     endpoint: Url,
     authentication: Authentication,
 ) -> ModelResult<reqwest::RequestBuilder> {
+    if !provider.endpoint().is_active() {
+        return Err(ModelError::InvalidRequest(
+            "the model service has stopped".into(),
+        ));
+    }
     let mut request = client.request(method, endpoint);
     if let Some(credential) = provider.credential() {
         match authentication {

@@ -71,7 +71,8 @@ pub use port::{
 };
 pub use protocol::ModelApiProtocol;
 pub use provider::{
-    ModelCredential, ModelEndpoint, ModelHeader, ModelProvider, ModelRetryPolicy, ModelTimeouts,
+    ModelCredential, ModelEndpoint, ModelEndpointLease, ModelHeader, ModelProvider,
+    ModelRetryPolicy, ModelTimeouts,
 };
 pub use reasoning_effort::{reasoning_effort_rank, request_reasoning_effort};
 pub use responses::ResponsesModelTransport;
