@@ -35,6 +35,7 @@ close |  | main + side | -
 maintenance |  | main | maintenance
 subagents |  | main + side | -
 tasks |  | main + side | -
+threads |  | main | -
 agents |  | main + side | -
 goal |  | main | -
 copy |  | main + side | -

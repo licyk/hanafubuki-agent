@@ -178,6 +178,7 @@ fn the_unfiltered_list_is_the_registry_in_order() {
         "maintenance",
         "subagents",
         "tasks",
+        "threads",
         "agents",
         "goal",
         "copy",
