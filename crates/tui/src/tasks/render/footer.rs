@@ -14,30 +14,57 @@ impl Tasks {
                 priority: 3,
             });
         }
-        let mut add = |key, keys: &str, label: &str, priority| {
-            hints.push(Hint::key(keys, label, Some(Target::Key(key)), priority));
+        let single = |key, keys: &str, label: &str, priority| {
+            Hint::keys([(keys, Target::Key(key))], label, priority)
+        };
+        let vertical = |label: &str, priority| {
+            Hint::keys(
+                [
+                    ("↑", Target::Key(KeyCode::Up)),
+                    ("↓", Target::Key(KeyCode::Down)),
+                ],
+                label,
+                priority,
+            )
         };
         if let Some(output) = &self.output {
-            add(KeyCode::Up, "↑/↓", "scroll", 4);
-            add(KeyCode::PageDown, "pgup/pgdn", "page", 3);
-            add(KeyCode::Home, "home", "first", 2);
-            add(
+            hints.push(vertical("scroll", 4));
+            hints.push(Hint::keys(
+                [
+                    ("pgup", Target::Key(KeyCode::PageUp)),
+                    ("pgdn", Target::Key(KeyCode::PageDown)),
+                ],
+                "page",
+                3,
+            ));
+            hints.push(single(KeyCode::Home, "home", "first", 2));
+            hints.push(single(
                 KeyCode::End,
                 "end",
                 if output.active() { "follow" } else { "last" },
                 7,
-            );
+            ));
             if self.can_close() {
-                add(KeyCode::Char('x'), "x", "stop", 5);
+                hints.push(single(KeyCode::Char('x'), "x", "stop", 5));
             }
-            add(KeyCode::Char('?'), "?", "help", 6);
-            add(KeyCode::Esc, "esc", "back", 9);
-            return Footer::fit(hints, area.width, area.height.saturating_sub(6).max(1));
+            hints.push(single(KeyCode::Char('?'), "?", "help", 6));
+            hints.push(single(KeyCode::Esc, "esc", "back", 9));
+            return Footer::fit_keys(hints, area.width, area.height.saturating_sub(6).max(1));
         }
         if !self.single_detail() {
-            add(KeyCode::Tab, "←/→", "switch", 2);
+            hints.push(
+                Hint::keys(
+                    [
+                        ("←", Target::Key(KeyCode::Left)),
+                        ("→", Target::Key(KeyCode::Right)),
+                    ],
+                    "switch",
+                    2,
+                )
+                .label_action(Target::Key(KeyCode::Tab)),
+            );
             if self.len() > 1 {
-                add(KeyCode::Down, "↑/↓", "select", 1);
+                hints.push(vertical("select", 1));
             }
         }
         if has_rows {
@@ -47,10 +74,17 @@ impl Tasks {
                 (_, Section::Agents) => "open",
                 (_, Section::Terminals) => "output",
             };
-            add(KeyCode::Enter, "enter", label, 7);
+            hints.push(single(KeyCode::Enter, "enter", label, 7));
         }
         if !self.screen.links.is_empty() {
-            add(KeyCode::Char(']'), "[/]", "related", 2);
+            hints.push(Hint::keys(
+                [
+                    ("[", Target::Key(KeyCode::Char('['))),
+                    ("]", Target::Key(KeyCode::Char(']'))),
+                ],
+                "related",
+                2,
+            ));
         }
         if self.can_close() {
             let label = if self.section == Section::Terminals {
@@ -58,16 +92,16 @@ impl Tasks {
             } else {
                 "close"
             };
-            add(KeyCode::Char('x'), "x", label, 4);
+            hints.push(single(KeyCode::Char('x'), "x", label, 4));
         }
         if self.can_stop_all() {
-            add(KeyCode::Char('X'), "X", "stop all terminals", 3);
+            hints.push(single(KeyCode::Char('X'), "X", "stop all terminals", 3));
         }
         if self.can_resume() {
-            add(KeyCode::Char('r'), "r", "resume wakes", 5);
+            hints.push(single(KeyCode::Char('r'), "r", "resume wakes", 5));
         }
-        add(KeyCode::Char('?'), "?", "help", 6);
-        add(
+        hints.push(single(KeyCode::Char('?'), "?", "help", 6));
+        hints.push(single(
             KeyCode::Esc,
             "esc",
             if self.focus.is_some() {
@@ -76,7 +110,7 @@ impl Tasks {
                 "back"
             },
             9,
-        );
-        Footer::fit(hints, area.width, area.height.saturating_sub(6).max(1))
+        ));
+        Footer::fit_keys(hints, area.width, area.height.saturating_sub(6).max(1))
     }
 }

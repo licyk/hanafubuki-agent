@@ -15,7 +15,7 @@ use ratatui::{
 
 impl Tasks {
     pub(super) fn render_help(&mut self, area: Rect, buf: &mut Buffer) {
-        let footer = Footer::fit(
+        let footer = Footer::fit_keys(
             vec![
                 Hint::key(
                     "esc",
@@ -26,9 +26,24 @@ impl Tasks {
                     },
                     Some(Target::Key(KeyCode::Esc)),
                     3,
+                )
+                .grouped(),
+                Hint::keys(
+                    [
+                        ("↑", Target::Key(KeyCode::Up)),
+                        ("↓", Target::Key(KeyCode::Down)),
+                    ],
+                    "scroll",
+                    2,
                 ),
-                Hint::key("↑/↓", "scroll", Some(Target::Key(KeyCode::Down)), 2),
-                Hint::key("pgup/pgdn", "page", Some(Target::Key(KeyCode::PageDown)), 1),
+                Hint::keys(
+                    [
+                        ("pgup", Target::Key(KeyCode::PageUp)),
+                        ("pgdn", Target::Key(KeyCode::PageDown)),
+                    ],
+                    "page",
+                    1,
+                ),
             ],
             area.width,
             area.height.saturating_sub(2),

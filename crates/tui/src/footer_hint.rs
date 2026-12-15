@@ -77,6 +77,15 @@ impl<A> Hint<A> {
 }
 
 impl<A> Hint<Keys<A>> {
+    /// For a pair with a combined verb, such as arrows and "switch",
+    /// the verb can cycle while each arrow goes to a particular section.
+    pub(crate) fn label_action(mut self, action: A) -> Self {
+        if let (Some(keys), Some(binding)) = (&mut self.action, self.line.spans.first()) {
+            keys.0.push((binding.width() as u16, action));
+        }
+        self
+    }
+
     pub(crate) fn keys<S: AsRef<str>>(
         pairs: impl IntoIterator<Item = (S, A)>,
         label: &str,
@@ -134,7 +143,9 @@ impl<A: Clone> Footer<A> {
             last = Some(index);
             for (i, (x, action)) in group.iter().enumerate() {
                 let end = group.get(i + 1).map_or(rect.width, |(x, _)| *x);
-                hits.push((Rect::new(rect.x + x, rect.y, end - x, 1), action.clone()));
+                if end > *x {
+                    hits.push((Rect::new(rect.x + x, rect.y, end - x, 1), action.clone()));
+                }
             }
         }
         Self {
