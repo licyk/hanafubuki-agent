@@ -134,7 +134,7 @@ So a role removes any one inherited tool with `deny`, and an allow list narrows 
 | ---------- | ----------------------------------------------------------------------------------------------------------- | --------- |
 | `default`  | Nothing: the Agent as it is configured. The role a session has without one                                  | yes       |
 | `explorer` | Its tools: `list_directory`, `search_text`, `read_file`, `view_image`, `web_search`, `fetch_web_page` alone | yes       |
-| `worker` | Keeps the parent's allowed tools for implementation, fixes, tests and bounded refactors | yes |
+| `worker`   | Keeps the parent's allowed tools for implementation, fixes, tests and bounded refactors                     | yes       |
 
 Use `--role worker`, `/role worker` or the `worker` choice of `spawn_agent`.
 Name the files or responsibility to take on. Preserve concurrent changes.
