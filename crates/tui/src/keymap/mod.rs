@@ -246,6 +246,11 @@ impl Keymap {
             .any(|key| key.matches(event))
     }
 
+    /// A click uses the same dispatch stroke as the key or completed chord.
+    pub(crate) fn primary_stroke(&self, action: Action) -> Option<crate::key_hint::KeyBinding> {
+        self.strokes[action as usize].first().map(KeyStroke::hint)
+    }
+
     pub(crate) fn bindings(&self, action: Action) -> &[Binding] {
         &self.bindings[action as usize]
     }

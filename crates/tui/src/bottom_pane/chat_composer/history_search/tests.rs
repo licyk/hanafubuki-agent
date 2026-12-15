@@ -290,7 +290,7 @@ fn a_draft_with_a_large_paste_survives_a_match_and_esc() {
     assert_eq!(text(&composer), placeholder);
     composer.handle_paste("\n\t".to_string());
     assert_eq!(
-        composer.history_search_footer(80, 1).unwrap().0[0].to_string(),
+        composer.history_search_footer(80, 1).unwrap().0.lines[0].to_string(),
         "reverse-i-search: git missing↵⇥  no match"
     );
 
@@ -431,6 +431,8 @@ fn a_long_reverse_search_keeps_the_graphemes_nearest_the_caret_and_fits_the_acti
     open(&mut composer, &[]);
     composer.handle_paste("long query 中文🦀e\u{301}".to_string());
     let (rows, x) = composer.history_search_footer(12, 3).unwrap();
+    assert_eq!(rows.hits.len(), 2);
+    let rows = rows.lines;
     assert_eq!(rows.len(), 3);
     assert!(rows[0].to_string().ends_with("中文🦀e\u{301}"));
     assert_eq!(x as usize, rows[0].width());
@@ -438,5 +440,5 @@ fn a_long_reverse_search_keeps_the_graphemes_nearest_the_caret_and_fits_the_acti
     assert_eq!(rows[1].to_string(), "enter accept");
     assert_eq!(rows[2].to_string(), "esc cancel");
     let (tiny, _) = composer.history_search_footer(12, 2).unwrap();
-    assert_eq!(tiny[1].to_string(), "esc cancel");
+    assert_eq!(tiny.lines[1].to_string(), "esc cancel");
 }

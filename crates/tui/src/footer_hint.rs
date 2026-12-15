@@ -44,10 +44,22 @@ impl<A> Hint<A> {
     }
 }
 
-#[derive(Default)]
+impl Hint<crate::key_hint::KeyBinding> {
+    pub(crate) fn bound(action: crate::keymap::Action, label: &str, priority: u8) -> Option<Self> {
+        let map = crate::keymap::current();
+        Some(Self::key(
+            &map.primary_label(action)?,
+            label,
+            Some(map.primary_stroke(action)?),
+            priority,
+        ))
+    }
+}
+
+#[derive(Clone, Default)]
 pub(crate) struct Footer<A> {
     pub(crate) lines: Vec<Line<'static>>,
-    hits: Vec<(Rect, A)>,
+    pub(crate) hits: Vec<(Rect, A)>,
 }
 
 impl<A: Clone> Footer<A> {
@@ -67,8 +79,7 @@ impl<A: Clone> Footer<A> {
                 footer.append(hint, width);
             }
             if footer.lines.len() <= usize::from(height) || hints.len() <= 1 {
-                footer.lines.truncate(usize::from(height));
-                footer.hits.retain(|(r, _)| r.y < height);
+                footer.truncate(usize::from(height));
                 return footer;
             }
             // Prefer the earlier of two equally important actions.
@@ -87,10 +98,36 @@ impl<A: Clone> Footer<A> {
         self.lines.len() as u16
     }
 
-    pub(crate) fn paint(self, area: Rect, buf: &mut Buffer) -> Vec<(Rect, A)> {
-        for (row, line) in area.rows().zip(self.lines) {
+    pub(crate) fn plain(lines: Vec<Line<'static>>) -> Self {
+        Self {
+            lines,
+            hits: vec![],
+        }
+    }
+
+    pub(crate) fn truncate(&mut self, height: usize) {
+        self.lines.truncate(height);
+        self.hits.retain(|(rect, _)| usize::from(rect.y) < height);
+    }
+
+    pub(crate) fn stack(&mut self, below: Self) {
+        let offset = self.height();
+        self.lines.extend(below.lines);
+        self.hits
+            .extend(below.hits.into_iter().map(|(mut rect, action)| {
+                rect.y += offset;
+                (rect, action)
+            }));
+    }
+
+    pub(crate) fn paint(mut self, area: Rect, buf: &mut Buffer) -> Vec<(Rect, A)> {
+        for (row, line) in area.rows().zip(std::mem::take(&mut self.lines)) {
             line.render(row, buf);
         }
+        self.into_hits(area)
+    }
+
+    pub(crate) fn into_hits(self, area: Rect) -> Vec<(Rect, A)> {
         self.hits
             .into_iter()
             .filter_map(|(mut rect, action)| {
@@ -104,7 +141,7 @@ impl<A: Clone> Footer<A> {
             .collect()
     }
 
-    fn append(&mut self, hint: &Hint<A>, width: u16) {
+    pub(crate) fn append(&mut self, hint: &Hint<A>, width: u16) {
         let width = usize::from(width);
         let size = hint.line.width();
         if size == 0 {

@@ -12,7 +12,8 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Widget};
 
-use super::FooterProps;
+use super::{FooterProps, FooterTarget};
+use crate::footer_hint::{Footer, Hint};
 use crate::key_hint::{self, KeyBinding};
 use crate::keymap::{self, Action, Binding};
 use crate::shortcut_help::{label, Group, Shortcut};
@@ -362,21 +363,23 @@ pub(super) fn keyboard_fits_width(width: u16) -> bool {
 }
 
 pub(super) fn lines(props: &FooterProps, width: u16) -> Vec<Line<'static>> {
-    guide_lines(props, width, usize::MAX)
+    guide_lines(props, width, usize::MAX).lines
 }
 
-fn add_hint(title: &mut Line<'static>, key: Option<KeyBinding>, action: &str) {
+fn add_hint(title: &mut Footer<FooterTarget>, key: Option<KeyBinding>, action: &str, width: u16) {
     if let Some(key) = key {
-        title.push_span(" · ".dim());
-        title.extend(key_hint::hint_spans(&label(key), action));
+        title.append(
+            &Hint::key(&label(key), action, Some(FooterTarget::Key(key)), 1),
+            width,
+        );
     }
 }
 
-fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'static>> {
+fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Footer<FooterTarget> {
     let view = props.shortcut_view;
     let width_usize = usize::from(width.max(1));
     let mut heading = Line::from("Keyboard shortcuts".bold());
-    let footer = footer_lines(width_usize);
+    let footer = footer_lines(width_usize, props.second_conversation);
     let groups = bindings(props);
     let keys = ShortcutGuideKeys::current(props.vim.is_some());
 
@@ -399,7 +402,10 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
             .join("+")
         };
         heading.extend(["  Modifiers: ".into(), layer_label.fg(accent_color())]);
-        add_hint(&mut heading, keys.layer, "Change");
+    }
+    let mut heading = Footer::plain(word_wrap_lines([heading], width_usize));
+    if matches!(view, ShortcutView::Keyboard(_)) {
+        add_hint(&mut heading, keys.layer, "Change", width);
     }
 
     if let (ShortcutView::Keyboard(layers), true) = (view, keyboard_fits_width(width)) {
@@ -445,17 +451,20 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
                 } else {
                     "List (more keys)"
                 },
+                width,
             );
             if !actions.is_empty() && keys.view.is_none() {
-                title.push_span(" · More keys in list".dim());
+                title.lines.push(Line::from("More keys in list".dim()));
             }
-            let mut result = word_wrap_lines([title], width_usize);
-            result.extend(diagram);
+            let mut result = title;
+            result.lines.extend(diagram);
             if empty {
-                result.push(Line::from("No shortcuts in this layer".dim()));
+                result
+                    .lines
+                    .push(Line::from("No shortcuts in this layer".dim()));
             }
-            if result.len() + footer.len() <= height {
-                result.extend(footer);
+            if result.lines.len() + footer.lines.len() <= height {
+                result.stack(footer);
                 return result;
             }
         }
@@ -481,29 +490,42 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
     });
     match view {
         ShortcutView::List if keyboard_fits_width(width) => {
-            add_hint(&mut heading, keys.view, "Keyboard");
+            add_hint(&mut heading, keys.view, "Keyboard", width);
         }
         ShortcutView::Keyboard(_) => {
-            heading.push_span("  ·  Keyboard unavailable".dim());
-            add_hint(&mut heading, keys.view, "List");
+            heading.append(
+                &Hint {
+                    line: Line::from("Keyboard unavailable".dim()),
+                    action: None,
+                    priority: 1,
+                },
+                width,
+            );
+            add_hint(&mut heading, keys.view, "List", width);
         }
         ShortcutView::List => {}
     }
-    let mut result = word_wrap_lines([heading], width_usize);
+    let mut result = heading;
     let mut sidebar = Line::from("Open sidebar with ");
     if let Some(key) = keymap::current().primary_label(Action::FocusSidebarTabs) {
         sidebar.push_span(key.fg(accent_color()));
         sidebar.push_span(" or ");
     }
     sidebar.push_span("/sidebar".fg(accent_color()));
-    result.extend(word_wrap_lines([sidebar], width_usize));
-    result.push(Line::default());
-    result.extend(word_wrap_lines(
+    for line in word_wrap_lines([sidebar], width_usize) {
+        result.hits.push((
+            Rect::new(0, result.height(), line.width() as u16, 1),
+            FooterTarget::Command("sidebar"),
+        ));
+        result.lines.push(line);
+    }
+    result.lines.push(Line::default());
+    result.lines.extend(word_wrap_lines(
         crate::shortcut_help::group_lines(groups, width),
         width_usize,
     ));
-    result.push(Line::default());
-    result.extend(footer);
+    result.lines.push(Line::default());
+    result.stack(footer);
     result
 }
 
@@ -518,18 +540,29 @@ pub(super) fn render(
     if area.is_empty() {
         return;
     }
-    let mut lines = guide_lines(props, area.width, area.height.into());
+    let mut guide = guide_lines(props, area.width, area.height.into());
     let height = usize::from(area.height);
-    if lines.len() > height {
-        let mut footer = footer_lines(usize::from(area.width.max(1)));
+    if guide.lines.len() > height {
+        let mut footer = footer_lines(usize::from(area.width), props.second_conversation);
         footer.truncate(height);
-        let body_height = height.saturating_sub(footer.len());
-        lines.truncate(body_height.saturating_sub(1));
+        let body_height = height.saturating_sub(footer.lines.len());
+        guide.truncate(body_height.saturating_sub(1));
         if body_height > 0 {
-            lines.push(Line::from("… more: /keymap").dim());
+            if props.second_conversation {
+                guide.lines.push(Line::from("…".dim()));
+            } else {
+                let line = Line::from("… more: /keymap".dim());
+                guide.hits.push((
+                    Rect::new(0, guide.height(), line.width() as u16, 1),
+                    FooterTarget::Command("keymap"),
+                ));
+                guide.lines.push(line);
+            }
         }
-        lines.extend(footer);
+        guide.stack(footer);
     }
+    let mut lines = std::mem::take(&mut guide.lines);
+    props.hits.replace(guide.into_hits(area));
     let footer = goal
         .filter(|goal| {
             lines
@@ -553,21 +586,21 @@ pub(super) fn render(
     }
 }
 
-fn footer_lines(width: usize) -> Vec<Line<'static>> {
-    use crate::footer_hint::{Footer, Hint};
-    Footer::fit(
-        vec![
-            Hint::<()>::key("esc", "close", None, 9),
-            Hint {
-                line: Line::from(vec!["/keymap".fg(accent_color()), " customize".dim()]),
-                action: None,
-                priority: 2,
-            },
-        ],
-        width as u16,
-        u16::MAX,
-    )
-    .lines
+fn footer_lines(width: usize, second: bool) -> Footer<FooterTarget> {
+    let mut items = vec![Hint::key(
+        "esc",
+        "close",
+        Some(FooterTarget::Key(key_hint::plain(KeyCode::Esc))),
+        9,
+    )];
+    if !second {
+        items.push(Hint {
+            line: Line::from(vec!["/keymap".fg(accent_color()), " customize".dim()]),
+            action: Some(FooterTarget::Command("keymap")),
+            priority: 2,
+        });
+    }
+    Footer::fit(items, width as u16, u16::MAX)
 }
 
 /// The key that inserts a new line: Shift+Enter where the terminal reports

@@ -105,7 +105,7 @@ impl App {
         tui: &mut Tui<B>,
     ) -> io::Result<()> {
         if self.chat_widget.modal_open() {
-            self.cancel_workspace_gesture();
+            self.cancel_behind_modal();
         }
         self.load_older_pages();
         self.sync_browsing_highlight();

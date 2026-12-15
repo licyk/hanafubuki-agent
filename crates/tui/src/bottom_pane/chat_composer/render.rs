@@ -17,9 +17,10 @@ use super::ActivePopup;
 use super::ChatComposer;
 use crate::bottom_pane::footer::footer_height;
 use crate::bottom_pane::footer::render_footer;
-use crate::bottom_pane::footer::render_footer_line;
 use crate::bottom_pane::footer::FooterMode;
 use crate::bottom_pane::footer::FooterProps;
+use crate::footer_hint::{Footer, Hint};
+use crate::key_hint::{plain, KeyBinding};
 use crate::render::renderable::Renderable;
 use crate::render::Insets;
 use crate::render::RectExt;
@@ -93,7 +94,7 @@ impl ChatComposer {
 
     fn surrounding_rows(&self, width: u16) -> (u16, u16) {
         if let Some((rows, _)) = self.transient_footer(width, u16::MAX) {
-            return (0, rows.len() as u16);
+            return (0, rows.height());
         }
         let footer = footer_height(self.footer_props(), width);
         let above = match &self.active_popup {
@@ -112,33 +113,38 @@ impl ChatComposer {
         &self,
         width: u16,
         height: u16,
-    ) -> Option<(Vec<Line<'static>>, Option<u16>)> {
-        use crate::footer_hint::{Footer, Hint};
+    ) -> Option<(Footer<KeyBinding>, Option<u16>)> {
         let inner = width.saturating_sub(FOOTER_INDENT_COLS as u16);
         let status = self.status_line.as_ref().filter(|_| height > 1);
         let limit = height - u16::from(status.is_some());
-        let (mut rows, cursor) = if let Some((lines, x)) = self.history_search_footer(inner, limit)
-        {
+        let (rows, cursor) = if let Some((lines, x)) = self.history_search_footer(inner, limit) {
             (lines, Some(x))
         } else if let Some((line, x)) = self.vim_query_line(inner) {
-            (vec![line], Some(x))
+            (Footer::plain(vec![line]), Some(x))
         } else if let Some(line) = self.external_editor_line() {
-            (vec![line], None)
+            (Footer::plain(vec![line]), None)
         } else if self.paste_pending() {
             let hints = vec![
-                Hint::<()> {
+                Hint::<KeyBinding> {
                     line: Line::from("Reading paste").dim(),
                     action: None,
                     priority: 2,
                 },
-                Hint::key("esc", "cancel", None, 9),
+                Hint::key(
+                    "esc",
+                    "cancel",
+                    Some(plain(ratatui::crossterm::event::KeyCode::Esc)),
+                    9,
+                ),
             ];
-            (Footer::fit(hints, inner, limit).lines, None)
+            (Footer::fit(hints, inner, limit), None)
         } else {
             return None;
         };
         if let Some(status) = status {
-            rows.insert(0, status.clone());
+            let mut all = Footer::plain(vec![status.clone()]);
+            all.stack(rows);
+            return Some((all, cursor));
         }
         Some((rows, cursor))
     }
@@ -241,10 +247,18 @@ impl Renderable for ChatComposer {
             ActivePopup::Mention(popup) => popup.render(popup_rect, buf),
             ActivePopup::Skill(popup) => popup.render(popup_rect, buf),
             ActivePopup::None => match self.transient_footer(popup_rect.width, popup_rect.height) {
-                Some((lines, _)) => {
-                    for (row, line) in popup_rect.rows().zip(lines) {
-                        render_footer_line(row, buf, line);
-                    }
+                Some((footer, _)) => {
+                    let mut inner = popup_rect;
+                    let indent = inner.width.min(FOOTER_INDENT_COLS as u16);
+                    inner.x += indent;
+                    inner.width -= indent;
+                    self.footer_hits.replace(
+                        footer
+                            .paint(inner, buf)
+                            .into_iter()
+                            .map(|(rect, key)| (rect, crate::bottom_pane::FooterTarget::Key(key)))
+                            .collect(),
+                    );
                 }
                 None => {
                     // The footer hides while a paste burst buffers, so a pasted `?` does

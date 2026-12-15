@@ -138,7 +138,7 @@ pub(crate) struct ChatComposer {
     /// on the second row's left.
     sides: super::FooterSides,
     /// Where the footer drew each count, for a click on it.
-    footer_hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, crate::appearance::SideItem)>>,
+    footer_hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, super::FooterTarget)>>,
     /// Where the text was drawn last, for a click or a wheel turn in it.
     textarea_area: std::cell::Cell<ratatui::layout::Rect>,
     goal_status: super::footer::GoalStatus,
@@ -626,11 +626,10 @@ impl ChatComposer {
         self.sides = sides;
     }
 
-    /// The count the pointer is on, when it is on one.
-    pub(crate) fn footer_side_at(
+    pub(crate) fn footer_target_at(
         &self,
         mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<crate::appearance::SideItem> {
+    ) -> Option<super::FooterTarget> {
         self.footer_hits
             .borrow()
             .iter()
@@ -645,7 +644,11 @@ impl ChatComposer {
         &mut self,
         hits: Vec<(ratatui::layout::Rect, crate::appearance::SideItem)>,
     ) {
-        self.footer_hits = std::cell::RefCell::new(hits);
+        self.footer_hits.replace(
+            hits.into_iter()
+                .map(|(r, item)| (r, super::FooterTarget::Count(item)))
+                .collect(),
+        );
     }
 
     /// Whether the terminal reports Shift+Enter apart from Enter.

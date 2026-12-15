@@ -4,7 +4,9 @@
 //! Try a shorter mode label before dropping a lower-priority action.
 
 use crate::footer_hint::Hint;
-use crate::keymap::{self, Action};
+use crate::key_hint::{plain, KeyBinding};
+use crate::keymap::Action;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
@@ -18,12 +20,10 @@ pub(crate) enum DraftHints {
 }
 
 impl DraftHints {
-    pub(super) fn hints(self, width: u16) -> Vec<Hint<()>> {
+    pub(super) fn hints(self, width: u16) -> Vec<Hint<KeyBinding>> {
         let mut hints = Vec::new();
         let mut push = |action, label, priority| {
-            if let Some(key) = keymap::current().primary_label(action) {
-                hints.push(Hint::key(&key, label, None, priority));
-            }
+            hints.extend(Hint::bound(action, label, priority));
         };
         match self {
             Self::Shell(verb, busy) | Self::Action(verb, busy) => {
@@ -41,7 +41,7 @@ impl DraftHints {
             }
             Self::Attachment => {
                 push(Action::DeleteForward, "remove", 7);
-                hints.push(Hint::key("esc", "back", None, 9));
+                hints.push(Hint::key("esc", "back", Some(plain(KeyCode::Esc)), 9));
             }
             Self::Popup(submit, tab) => {
                 if let Some(verb) = submit {
@@ -50,7 +50,7 @@ impl DraftHints {
                 if let Some(verb) = tab {
                     push(Action::Queue, verb, 5);
                 }
-                hints.push(Hint::key("esc", "close", None, 9));
+                hints.push(Hint::key("esc", "close", Some(plain(KeyCode::Esc)), 9));
             }
         }
         if matches!(self, Self::Shell(..)) {

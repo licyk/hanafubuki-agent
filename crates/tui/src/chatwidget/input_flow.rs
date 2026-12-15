@@ -32,8 +32,14 @@ impl ChatWidget {
         self.bottom_pane.composer.dragging()
     }
 
-    pub(crate) fn cancel_input_drag(&mut self) {
+    pub(crate) fn cancel_footer_press(&mut self) {
         self.footer_press.cancel();
+    }
+
+    pub(crate) fn cancel_input_drag(&mut self) {
+        if !self.bottom_pane.shortcut_help_open() {
+            self.cancel_footer_press();
+        }
         self.bottom_pane.composer.cancel_drag();
     }
 

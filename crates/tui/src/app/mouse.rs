@@ -73,6 +73,11 @@ impl App {
     }
 
     pub(super) fn cancel_workspace_gesture(&mut self) {
+        self.chat_widget.cancel_footer_press();
+        self.cancel_behind_modal();
+    }
+
+    pub(super) fn cancel_behind_modal(&mut self) {
         self.workspace.sidebar.cancel_press();
         self.workspace.side_divider.cancel_drag();
         self.workspace.center_dock.resize.cancel_drag();
@@ -172,7 +177,7 @@ impl App {
                 return;
             }
             if self.chat_widget.modal_open() {
-                self.cancel_workspace_gesture();
+                self.cancel_behind_modal();
                 if mouse.kind != MouseEventKind::Down(MouseButton::Right)
                     || !self.copy_composer_selection(Some((mouse.column, mouse.row).into()))
                 {

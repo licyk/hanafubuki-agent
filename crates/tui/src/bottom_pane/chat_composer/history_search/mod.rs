@@ -32,7 +32,7 @@ use crate::app_event::AppEvent;
 use crate::bottom_pane::chat_composer_history::{HistorySearchDirection, HistorySearchResult};
 use crate::bottom_pane::footer::reset_mode_after_activity;
 use crate::footer_hint::{Footer, Hint};
-use crate::key_hint::has_ctrl_or_alt;
+use crate::key_hint::{has_ctrl_or_alt, plain, KeyBinding};
 use crate::keymap::{self, Action};
 
 const PROMPT: &str = "reverse-i-search: ";
@@ -129,7 +129,7 @@ impl ChatComposer {
         &self,
         width: u16,
         height: u16,
-    ) -> Option<(Vec<Line<'static>>, u16)> {
+    ) -> Option<(Footer<KeyBinding>, u16)> {
         let search = self.history_search.as_ref()?;
         let query = display_query(&search.query);
         let prompt = if PROMPT.len() + unicode_width::UnicodeWidthStr::width(query.as_str())
@@ -148,7 +148,7 @@ impl ChatComposer {
         );
         let mut line = Line::from(vec![prompt.dim(), query[start..].to_owned().cyan()]);
         let cursor = prompt.len() as u16 + x;
-        let message = |text: ratatui::text::Span<'static>| Hint::<()> {
+        let message = |text: ratatui::text::Span<'static>| Hint::<KeyBinding> {
             line: text.into(),
             action: None,
             priority: 2,
@@ -157,20 +157,26 @@ impl ChatComposer {
             HistorySearchStatus::Idle => vec![],
             HistorySearchStatus::Searching => vec![message("searching".dim())],
             HistorySearchStatus::Match => vec![
-                Hint::key("enter", "accept", None, 7),
-                Hint::key("esc", "cancel", None, 9),
+                Hint::key("enter", "accept", Some(plain(KeyCode::Enter)), 7),
+                Hint::key("esc", "cancel", Some(plain(KeyCode::Esc)), 9),
             ],
             HistorySearchStatus::NoMatch => vec![message("no match".red())],
         };
-        let mut extra = Footer::fit(hints, width, height.max(2) - 1).lines;
-        if extra.len() == 1 && line.width() + extra[0].width() + 2 <= usize::from(width) {
+        let mut extra = Footer::fit(hints, width, height.max(2) - 1);
+        if extra.lines.len() == 1 && line.width() + extra.lines[0].width() + 2 <= usize::from(width)
+        {
             line.push_span("  ".dim());
-            line.spans.append(&mut extra[0].spans);
-            extra.clear();
+            for (rect, _) in &mut extra.hits {
+                rect.x += line.width() as u16;
+            }
+            line.spans.append(&mut extra.lines[0].spans);
+            extra.lines[0] = line;
+            return Some((extra, cursor));
         }
-        extra.insert(0, line);
-        extra.truncate(usize::from(height));
-        Some((extra, cursor))
+        let mut rows = Footer::plain(vec![line]);
+        rows.stack(extra);
+        rows.truncate(usize::from(height));
+        Some((rows, cursor))
     }
 
     fn begin_history_search(&mut self) {

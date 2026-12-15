@@ -155,7 +155,7 @@ pub(crate) struct ChatWidget {
     acknowledging_inputs: std::collections::BTreeSet<String>,
     async_questions: async_questions::Questions,
     /// A `!command` was sent and its turn has not ended.
-    footer_press: crate::interaction::Press<crate::appearance::SideItem>,
+    footer_press: crate::interaction::Press<crate::bottom_pane::FooterTarget>,
     user_shell: bool,
     active_turn: Option<hanafubuki_agent_session_types::AgentTurnAccepted>,
     welcome: crate::welcome::Welcome,
@@ -298,8 +298,9 @@ impl ChatWidget {
     /// A click on a footer count opens what it counts: the task manager at
     /// the terminals' or the agents' section, or `/warnings`.
     fn handle_footer_mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
+        use crate::bottom_pane::FooterTarget;
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        let hit = self.bottom_pane.footer_side_at(mouse);
+        let hit = self.bottom_pane.footer_target_at(mouse);
         let action = self.footer_press.update(mouse, hit);
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             return hit.is_some();
@@ -307,6 +308,23 @@ impl ChatWidget {
         let Some(side) = action.filter(|_| mouse.kind == MouseEventKind::Up(MouseButton::Left))
         else {
             return false;
+        };
+        let side = match side {
+            FooterTarget::Count(item) => item,
+            FooterTarget::Command(name) => {
+                if self.bottom_pane.shortcut_help_open() {
+                    self.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                    if let Some(command) = crate::commands::find(name) {
+                        self.dispatch_command(command, String::new());
+                    }
+                }
+                return true;
+            }
+            FooterTarget::Key(key) => {
+                self.app_event_tx
+                    .send(AppEvent::Key(key.event(), std::time::Instant::now()));
+                return true;
+            }
         };
         match side {
             crate::appearance::SideItem::Terminals | crate::appearance::SideItem::Agents => {

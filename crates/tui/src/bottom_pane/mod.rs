@@ -71,7 +71,7 @@ use approval_overlay::ApprovalOverlay;
 pub(crate) use bottom_pane_view::BottomPaneView;
 use chat_composer::ChatComposer;
 pub(crate) use chat_composer::{Access, InlineInput, StartupDraft};
-pub(crate) use footer::{FooterSides, Overflow};
+pub(crate) use footer::{FooterSides, FooterTarget, Overflow};
 pub(crate) use form::{FieldId, FormEvent, FormItem, FormView, TextField};
 pub(crate) use list_selection_view::{ListSelectionView, SelectionItem, SelectionViewParams};
 pub(crate) use loading_line::LoadingLine;

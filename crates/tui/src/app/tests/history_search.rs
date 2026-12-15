@@ -50,13 +50,18 @@ fn an_earlier_run_is_found(mode: TranscriptMode) {
         screen.contains("reverse-i-search: PARSERS  enter accept · esc cancel"),
         "{screen}"
     );
-    harness.control('u');
+    harness.click_on("cancel");
+    harness.pump_until("search closed", |h| {
+        !h.screen().contains("reverse-i-search:")
+    });
+    harness.control('r');
     harness.type_query("!ech");
     harness.pump_until_screen_shows("! echo earlier-marker");
 
     // Up steps to an older match; there is none, and the match stays.
     harness.key(KeyCode::Up);
-    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("enter accept");
+    harness.click_on("accept");
     harness.pump_until("the search to close", |harness| {
         !harness.screen().contains("reverse-i-search:")
     });

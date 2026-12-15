@@ -194,7 +194,7 @@ fn configured_status_values_reach_the_right_edge_of_their_own_rows() {
         further_rows: &further,
         ..props(FooterMode::ComposerEmpty)
     };
-    let (lines, _) = wrapped_footer(props, 70, u16::MAX);
+    let lines = wrapped_footer(props, 70, u16::MAX).lines;
     assert!(lines[0].to_string().ends_with("branch"));
     assert!(lines[1].to_string().starts_with("model"));
     assert!(lines[1].to_string().ends_with("remote project"));
@@ -300,6 +300,9 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
     let height = footer_height(props, width);
     let shown = rows(props, width, height);
     for (rect, item) in hits.borrow().iter() {
+        let FooterTarget::Count(item) = item else {
+            continue;
+        };
         let label = shown[usize::from(rect.y)]
             .chars()
             .skip(usize::from(rect.x))
@@ -312,14 +315,23 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
     }
     draw(props, 10, height);
     assert!(
-        hits.borrow().is_empty(),
+        hits.borrow()
+            .iter()
+            .all(|(_, item)| !matches!(item, FooterTarget::Count(_))),
         "hidden counts must lose their hit boxes"
     );
     draw(props, width, height);
 
     // Three pieces, left to right, each on the counts' row: the row the
     // counts were drawn on, one up from the bottom.
-    let hits = hits.into_inner();
+    let hits: Vec<_> = hits
+        .into_inner()
+        .into_iter()
+        .filter_map(|(rect, target)| match target {
+            FooterTarget::Count(c) => Some((rect, c)),
+            _ => None,
+        })
+        .collect();
     assert_eq!(hits.len(), 3, "{hits:?}");
     assert_eq!(
         hits.iter().map(|(_, item)| *item).collect::<Vec<_>>(),
@@ -653,8 +665,14 @@ fn status_text_that_repeats_a_count_is_never_a_button() {
     draw(props, 60, 1);
     assert!(hits.borrow().is_empty());
     draw(props, 60, 3);
-    assert_eq!(hits.borrow().len(), 1);
-    assert_eq!(hits.borrow()[0].0.y, 1);
+    let hits = hits.borrow();
+    let counts = hits
+        .iter()
+        .filter(|(_, target)| matches!(target, FooterTarget::Count(_)))
+        .collect::<Vec<_>>();
+    assert_eq!(counts.len(), 1);
+    assert_eq!(counts[0].0.y, 1);
+    assert!(hits.iter().all(|(rect, _)| rect.y != 0));
 }
 
 #[test]
@@ -669,4 +687,62 @@ fn a_narrow_completion_footer_preserves_exit_and_all_available_bindings() {
         ["enter select", "tab complete", "esc close"]
     );
     assert_eq!(rows(props, 16, 1)[0].trim(), "esc close");
+}
+
+#[test]
+fn actionable_composer_labels_and_their_hit_areas() {
+    let mut frames = Vec::new();
+    let hits = std::cell::RefCell::new(Vec::new());
+    let counts = counts();
+    for (width, mode, overflow) in [
+        (80, FooterMode::ComposerEmpty, Overflow::WrapAll),
+        (29, FooterMode::ComposerEmpty, Overflow::WrapLeft),
+        (52, FooterMode::ComposerEmpty, Overflow::Truncate),
+        (12, FooterMode::ComposerEmpty, Overflow::WrapAll),
+        (43, FooterMode::ComposerHasDraft, Overflow::WrapLeft),
+    ] {
+        let props = FooterProps {
+            agents_hint: true,
+            counts: &counts,
+            hits: &hits,
+            draft: DraftHints::message(true, false),
+            overflow,
+            ..props(mode)
+        };
+        let shown = rows(props, width, footer_height(props, width));
+        frames.push(format!("{width} columns"));
+        for (index, line) in shown.iter().enumerate() {
+            frames.push(line.trim_end().to_owned());
+            let mut mask = vec![' '; usize::from(width)];
+            for (rect, _) in hits
+                .borrow()
+                .iter()
+                .filter(|(rect, _)| usize::from(rect.y) == index)
+            {
+                mask[usize::from(rect.x)..usize::from(rect.right())].fill('^');
+            }
+            frames.push(mask.into_iter().collect::<String>().trim_end().to_string());
+        }
+    }
+    insta::assert_snapshot!("composer_actions", frames.join("\n"));
+}
+
+#[test]
+fn a_rebound_chord_uses_its_completed_stroke_and_an_unbound_hint_loses_its_target() {
+    let hits = std::cell::RefCell::new(Vec::new());
+    let props = FooterProps {
+        hits: &hits,
+        ..props(FooterMode::ComposerEmpty)
+    };
+    install(&[("composer", "show_shortcuts", &["f10 v"])]);
+    let shown = rows(props, 48, 1);
+    assert!(shown[0].contains("f10 v for shortcuts"));
+    let FooterTarget::Key(binding) = hits.borrow()[0].1 else {
+        panic!("expected shortcut")
+    };
+    assert!(keymap::matches(Action::ShowShortcuts, &binding.event()));
+    install(&[("composer", "show_shortcuts", &[])]);
+    draw(props, 48, 1);
+    assert!(hits.borrow().is_empty());
+    keymap::install(Keymap::default());
 }

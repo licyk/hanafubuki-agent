@@ -250,3 +250,41 @@ fn alt_right_says_when_the_session_has_no_subagents() {
             == 2
     });
 }
+
+#[test]
+fn footer_key_names_and_descriptions_use_the_current_composer_in_both_presentations() {
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let mut h = Harness::start_with(vec![assistant_events("Sent once.")], true, mode);
+        for label in ["← for agents", "for agents"] {
+            h.pump_until_screen_shows("← for agents");
+            h.click_on(label);
+            h.pump_until_screen_shows("No sessions yet.");
+            h.key(KeyCode::Esc);
+            h.pump_until("the command center to close", |h| {
+                !h.screen().contains("Agent command center")
+            });
+        }
+        for label in ["? for shortcuts", "for shortcuts"] {
+            h.pump_until_screen_shows("? for shortcuts");
+            h.click_on(label);
+            h.pump_until_screen_shows("Keyboard shortcuts");
+            h.click_on("tab Keyboard");
+            h.pump_until_screen_shows("Modifiers");
+            h.click_on("Change");
+            h.pump_until("modifier layer", |h| {
+                !h.screen().contains("Modifiers: None")
+            });
+            h.click_on("esc close");
+            h.pump_until("the shortcut guide to close", |h| {
+                !h.screen().contains("Keyboard shortcuts")
+            });
+        }
+        h.pump_until_screen_shows("? for shortcuts");
+        h.type_draft("Hello desk");
+        h.pump_until_screen_shows("enter send");
+        h.click_on("send");
+        h.pump_until_screen_shows("Sent once.");
+        h.pump_until_turn_ends();
+        assert_eq!(h.server.requests().len(), 1);
+    }
+}
