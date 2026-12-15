@@ -7,6 +7,8 @@ pub(crate) use node::ThreadRuntime;
 pub use node::{ThreadGrant, ThreadListeners, ThreadNode, ThreadTransport};
 mod administration;
 mod delivery;
+mod peers;
+pub(crate) use peers::ThreadRoute;
 mod query;
 mod wait;
 

@@ -1,6 +1,7 @@
 //! Built-in task references and approved inter-session collaboration.
 mod approval;
 mod options;
+mod query;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -9,7 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hanafubuki_agent_app_server_protocol::threads::{
-    ThreadChange, ThreadListQuery, ThreadPreview, ThreadReadQuery, WaitTarget,
+    ThreadCall, ThreadChange, ThreadCommit, ThreadListQuery, ThreadPreview, ThreadReadQuery,
+    ThreadReply, ThreadRequest, WaitTarget,
 };
 use hanafubuki_agent_approval::{ApprovalAction, AuthorizedAction, PermissionRequirement};
 use hanafubuki_agent_contracts::tools::arguments::{
@@ -25,7 +27,7 @@ use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName
 use kardia_core::{Context, Inject, PluginDef, Service};
 use serde_json::{json, Value};
 
-use crate::service::threads::{ThreadAccess, ThreadSessions};
+use crate::service::threads::{ThreadAccess, ThreadRoute, ThreadSessions};
 pub(crate) use options::threads_schema;
 use options::{LocalMode, ThreadOptions};
 use schema::ThreadTool;
@@ -36,7 +38,20 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
         async move {
             let options = tokio::sync::watch::channel(*options).0;
             let updates = options.clone();
+            let runtime = sessions.runtime().clone();
+            let cleanup = runtime.clone();
+            let disposed = options.clone();
+            let _ = ctx.defer(
+                "thread connections",
+                kardia_core::Disposer::new(move || {
+                    disposed.send_replace(ThreadOptions::default());
+                    cleanup.disconnect();
+                }),
+            );
             ctx.on_update(move |value: &ThreadOptions| {
+                if !value.peer_tools {
+                    runtime.disconnect();
+                }
                 updates.send_replace(*value);
                 true
             })?;
@@ -46,6 +61,7 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
                     tool,
                     sessions: sessions.clone(),
                     options: options.clone(),
+                    routes: Vec::new(),
                     descriptor: tool.descriptor()?,
                 }))?;
             }
@@ -67,11 +83,13 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
     )
 }
 
+#[derive(Clone)]
 struct Handler {
     tool: ThreadTool,
     sessions: ThreadSessions,
     options: tokio::sync::watch::Sender<ThreadOptions>,
     descriptor: ToolDescriptor,
+    routes: Vec<ThreadRoute>,
 }
 
 struct ThreadPresenter;
@@ -105,8 +123,31 @@ impl AgentToolHandler for Handler {
         &self.descriptor
     }
 
+    fn plan_snapshot(&self) -> Option<Arc<dyn AgentToolHandler>> {
+        if !self.options.borrow().peer_tools {
+            return None;
+        }
+        let routes = self.sessions.runtime().routes();
+        if routes.is_empty() {
+            return None;
+        }
+        let mut planned = self.clone();
+        self.tool.expose_peers(&mut planned.descriptor, &routes);
+        planned.routes = routes;
+        Some(Arc::new(planned))
+    }
+
     fn availability(&self, _: &ToolPlanContext) -> ToolAvailability {
-        if self.tool.available(&self.options.borrow()) {
+        let options = *self.options.borrow();
+        if self.tool.available(&options)
+            || (options.peer_tools
+                && self
+                    .sessions
+                    .runtime()
+                    .routes()
+                    .iter()
+                    .any(|peer| self.tool == ThreadTool::List || self.tool.allowed(peer)))
+        {
             ToolAvailability::Function
         } else {
             ToolAvailability::Omitted
@@ -119,7 +160,7 @@ impl AgentToolHandler for Handler {
     ) -> ToolFuture<'a, Result<PermissionRequirement<ApprovalAction>, AgentToolError>> {
         Box::pin(async move {
             if self.tool.mutation() {
-                let (_, _, action) = self.prepare(call).await?;
+                let (_, _, _, action) = self.prepare(call).await?;
                 Ok(PermissionRequirement::ReviewRequired(action))
             } else {
                 Ok(PermissionRequirement::NotRequired)
@@ -134,10 +175,32 @@ impl AgentToolHandler for Handler {
     ) -> ToolFuture<'_, Result<ToolResult, AgentToolError>> {
         Box::pin(async move {
             if self.tool.mutation() {
-                let (change, preview, expected) = self.prepare(&call).await?;
+                let (change, preview, route, expected) = self.prepare(&call).await?;
                 verify_tool_approval(Some(&expected), approval.as_ref()).map_err(failed)?;
-                self.check(&call)?;
                 let origin = approval::origin(&call.context)?;
+                if let Some(route) = route {
+                    let commit = ThreadCommit {
+                        stamp: preview.stamp,
+                        turn_id: origin.turn_id.value(),
+                        call_id: origin.call_id,
+                        operation_id: origin.operation_id,
+                    };
+                    let result = self
+                        .remote(
+                            &route,
+                            &call,
+                            ThreadRequest::Change {
+                                change,
+                                commit: Some(commit),
+                            },
+                        )
+                        .await?;
+                    return match result {
+                        ThreadReply::Changed(view) => output(view),
+                        _ => Err(failed("Expected thread operation result")),
+                    };
+                }
+                self.require_local()?;
                 let access = ThreadAccess::local(origin.thread_id);
                 return output(
                     self.sessions
@@ -152,96 +215,104 @@ impl AgentToolHandler for Handler {
 }
 
 impl Handler {
-    fn check(&self, call: &ToolInvocation) -> Result<(), AgentToolError> {
-        if call.cancellation.is_cancelled() {
-            return Err(AgentToolError::Cancelled);
+    fn require_local(&self) -> Result<(), AgentToolError> {
+        if self.tool.available(&self.options.borrow()) {
+            Ok(())
+        } else {
+            Err(failed("Thread operation disabled in plugin settings"))
         }
-        if !self.tool.available(&self.options.borrow()) {
-            return Err(failed("Thread operation disabled in plugin settings"));
+    }
+
+    fn route(
+        &self,
+        args: &serde_json::Map<String, Value>,
+    ) -> Result<Option<ThreadRoute>, AgentToolError> {
+        let alias = optional_bounded_string(args, "peer", 4096)?;
+        let node = optional_bounded_string(args, "nodeId", 4096)?;
+        let Some(alias) = alias else {
+            if node.is_some() || args.get("peer").is_some_and(|value| !value.is_null()) {
+                return Err(failed("Select a configured peer alias for a remote node"));
+            }
+            return Ok(None);
+        };
+        if !self.options.borrow().peer_tools {
+            return Err(failed("Paired thread tools are disabled"));
         }
-        Ok(())
+        let route = self
+            .routes
+            .iter()
+            .find(|route| {
+                route.peer == alias && node.as_ref().is_none_or(|id| id == &route.node_id)
+            })
+            .filter(|route| self.tool.allowed(route))
+            .ok_or_else(|| failed("Unknown peer, changed identity or operation not permitted"))?;
+        Ok(Some(route.clone()))
+    }
+
+    async fn remote(
+        &self,
+        peer: &ThreadRoute,
+        call: &ToolInvocation,
+        request: ThreadRequest,
+    ) -> Result<ThreadReply, AgentToolError> {
+        let mut settings = self.options.subscribe();
+        if !settings.borrow().peer_tools {
+            return Err(failed("Paired thread tools are disabled"));
+        }
+        let args = ThreadCall {
+            source_thread_id: call.context.session_id.value(),
+            request,
+        };
+        tokio::select! {
+            value=self.sessions.exchange(peer,args,&call.cancellation)=>value,
+            _=settings.changed()=>Err(failed("Thread settings changed. Check the current permissions.")),
+        }
     }
 
     async fn prepare(
         &self,
         call: &ToolInvocation,
-    ) -> Result<(ThreadChange, ThreadPreview, ApprovalAction), AgentToolError> {
-        self.check(call)?;
+    ) -> Result<
+        (
+            ThreadChange,
+            ThreadPreview,
+            Option<ThreadRoute>,
+            ApprovalAction,
+        ),
+        AgentToolError,
+    > {
+        if call.cancellation.is_cancelled() {
+            return Err(AgentToolError::Cancelled);
+        }
+        let route = self.route(object_arguments(&call.arguments)?)?;
         let change = self.tool.change(&call.arguments)?;
         let access = self.sessions.local(call.context.session_id).await?;
-        let preview = self.sessions.preview(&access, &change).await?;
-        let action = approval::action(&approval::origin(&call.context)?, &change, &preview)?;
-        Ok((change, preview, action))
-    }
-
-    async fn query(&self, call: ToolInvocation) -> Result<ToolResult, AgentToolError> {
-        self.check(&call)?;
-        let args = object_arguments(&call.arguments)?;
-        let access = if self.tool == ThreadTool::Read {
-            ThreadAccess::local(call.context.session_id)
+        let preview = if let Some(route) = &route {
+            let reply = self
+                .remote(
+                    route,
+                    call,
+                    ThreadRequest::Change {
+                        change: change.clone(),
+                        commit: None,
+                    },
+                )
+                .await?;
+            let ThreadReply::Preview(preview) = reply else {
+                return Err(failed("Expected a thread preview"));
+            };
+            preview
         } else {
-            self.sessions.local(call.context.session_id).await?
+            self.require_local()?;
+            self.sessions.preview(&access, &change).await?
         };
-        let page_size = optional_u64(args, "pageSize", 1, 50)?.unwrap_or(20) as usize;
-        let cursor = optional_bounded_string(args, "cursor", 4096)?;
-        match self.tool {
-            ThreadTool::Read => output(
-                self.sessions
-                    .read(
-                        access,
-                        ThreadReadQuery {
-                            thread_id: required_u64(args, "threadId", 1, u64::MAX)?,
-                            page_size,
-                            cursor,
-                            through_revision: optional_u64(args, "throughRevision", 0, u64::MAX)?,
-                        },
-                        call.cancellation,
-                    )
-                    .await?,
-            ),
-            ThreadTool::List | ThreadTool::Archived => output(
-                self.sessions
-                    .list(
-                        access,
-                        ThreadListQuery {
-                            archived: self.tool == ThreadTool::Archived,
-                            page_size,
-                            cursor,
-                            search: optional_bounded_string(args, "search", 4096)?,
-                            cwd: optional_bounded_string(args, "cwd", 4096)?,
-                        },
-                        call.cancellation,
-                    )
-                    .await?,
-            ),
-            ThreadTool::Wait => {
-                let mut options = self.options.subscribe();
-                let requests = args
-                    .get("threads")
-                    .and_then(Value::as_array)
-                    .filter(|targets| !targets.is_empty())
-                    .ok_or_else(|| failed("Select at least one thread"))?;
-                let targets = requests
-                    .iter()
-                    .map(|target| {
-                        let args = object_arguments(target)?;
-                        Ok(WaitTarget {
-                            thread_id: required_u64(args, "threadId", 1, u64::MAX)?,
-                            operation_id: optional_bounded_string(args, "operationId", 4096)?,
-                            after_cursor: optional_bounded_string(args, "afterCursor", 4096)?,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, AgentToolError>>()?;
-                let timeout = Duration::from_millis(
-                    optional_u64(args, "timeoutMs", 0, u64::MAX)?.unwrap_or(30_000),
-                );
-                tokio::select! {
-                    result=self.sessions.wait(access,targets,timeout,call.cancellation)=>output(result?),
-                    _=options.changed()=>Err(failed("Thread settings changed. Check the current permissions.")),
-                }
-            }
-            _ => Err(failed("Use the approved thread action")),
-        }
+        let action = approval::action(
+            &approval::origin(&call.context)?,
+            &change,
+            &preview,
+            route.as_ref(),
+        )?;
+        Ok((change, preview, route, action))
     }
 }
 

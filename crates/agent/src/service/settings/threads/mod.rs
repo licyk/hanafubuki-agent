@@ -38,6 +38,7 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
             .with_actions(vec![
                 SettingsAction::collection("add", "Pair a peer").confirmed(),
                 SettingsAction::record("save", "Save pairing and permissions").confirmed(),
+                SettingsAction::record("test", "Test connection"),
                 SettingsAction::record("issue", "Issue or rotate inbound key").confirmed(),
                 SettingsAction::record("revoke", "Revoke inbound key"),
                 SettingsAction::record("disable", "Disable now"),
@@ -50,6 +51,7 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
     nodes.revision = Some(directory.revision);
     peers.revision = nodes.revision;
     peers.record = fields::peers(&directory);
+    service.driver.threads.refresh_peers(&directory);
     let (selected, listeners) = service.driver.threads.status();
     for node in &directory.nodes {
         let mut record = record_of(&node.node_id, &node.name, node, &nodes.record);
@@ -113,6 +115,19 @@ pub(super) async fn collections(service: &AgentApplicationService) -> [SettingsC
             }
             .into(),
         );
+        if peer.enabled && peer.allow_outgoing {
+            if !peer.can_dial() {
+                record.issue = Some("Missing outbound pairing key".into());
+            } else if let Some(result) = service.driver.threads.last_peer_status(&peer.name) {
+                match result {
+                    Ok(identity) => record.summary.push_str(&format!(
+                        " · v{} · {}",
+                        identity.version, identity.instance_id
+                    )),
+                    Err(reason) => record.issue = Some(reason),
+                }
+            }
+        }
         peers.records.push(record);
     }
     [nodes, peers]
@@ -122,6 +137,15 @@ pub(super) async fn run(
     service: &AgentApplicationService,
     request: SettingsActionRequest,
 ) -> Result<SettingsActionOutcome, String> {
+    if request.collection == PEERS && request.action == "test" {
+        let message = service
+            .test_thread_peer(request.record_id()?, request.revision()?)
+            .await?;
+        return Ok(SettingsActionOutcome {
+            message: Some(message),
+            ..Default::default()
+        });
+    }
     let config = service.config.clone();
     let outcome =
         run_blocking_operation(service.blocking.as_ref(), "edit thread grants", move || {
@@ -134,6 +158,10 @@ pub(super) async fn run(
             })
         })
         .await??;
+    service
+        .driver
+        .threads
+        .refresh_peers(&service.thread_directory().await?);
     service.driver.threads.changes.send_replace(());
     Ok(outcome)
 }

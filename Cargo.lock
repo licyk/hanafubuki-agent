@@ -2055,6 +2055,7 @@ dependencies = [
  "chrono",
  "futures-lite",
  "futures-util",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-approval",
  "hanafubuki-agent-client-types",

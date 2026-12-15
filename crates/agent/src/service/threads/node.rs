@@ -46,6 +46,7 @@ pub(crate) struct ThreadRuntime {
     pub(super) instance: uuid::Uuid,
     pub(super) config: AgentConfig,
     state: Arc<Mutex<NodeState>>,
+    pub(super) peers: super::peers::Links,
     pub(crate) changes: tokio::sync::watch::Sender<()>,
 }
 
@@ -60,6 +61,7 @@ impl ThreadRuntime {
         Self {
             instance: uuid::Uuid::new_v4(),
             config,
+            peers: Default::default(),
             state: Arc::default(),
             changes: tokio::sync::watch::channel(()).0,
         }
@@ -105,6 +107,8 @@ impl AgentApplicationService {
             return Err("A thread node is already selected for this runtime".into());
         }
         state.node = node.clone();
+        drop(state);
+        self.driver.threads.refresh_peers(&directory);
         Ok(node)
     }
 

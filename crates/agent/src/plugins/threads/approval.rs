@@ -44,9 +44,16 @@ pub(super) fn action(
     source: &AgentThreadOrigin,
     change: &ThreadChange,
     preview: &ThreadPreview,
+    route: Option<&ThreadRoute>,
 ) -> Result<ApprovalAction, AgentToolError> {
-    let canonical =
-        serde_json::to_vec(&("thread.write", source, change, preview)).map_err(failed)?;
+    let canonical = serde_json::to_vec(&(
+        "thread.write",
+        source,
+        change,
+        preview,
+        route.map(|r| (&r.peer, &r.node_id, &r.binding)),
+    ))
+    .map_err(failed)?;
     let target = change
         .target()
         .map(|id| {
@@ -66,10 +73,19 @@ pub(super) fn action(
             archived: false, ..
         } => ("Restore", ""),
     };
-    let summary = format!(
-        "{label} from {} to local {target}\nWorkspace: {}\n\n{content}",
-        source.label(),
+    let destination = route.map_or_else(
+        || "local".into(),
+        |route| format!("{} [{}]", route.peer, route.node_id),
+    );
+    let workspace = if preview.workspaces.is_empty() {
+        "Managed by the receiving node".into()
+    } else {
         preview.workspaces.join("\n")
+    };
+    let summary = format!(
+        "{label} from {} to {destination} {target}\nWorkspace: {}\n\n{content}",
+        source.label(),
+        workspace
     );
     ApprovalAction::from_canonical_bytes(
         ApprovalActionKind::ThreadOperation,

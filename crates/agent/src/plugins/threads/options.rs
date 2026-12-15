@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct ThreadOptions {
     pub local_mode: LocalMode,
+    pub peer_tools: bool,
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -34,7 +35,10 @@ pub(crate) fn threads_schema() -> PluginOptionSchema {
     );
     mode.default = Some(SettingValue::Text("reference".into()));
     mode.summary="Read referenced tasks, list and message other main sessions, or also manage them. Writes require approval.".into();
+    let mut peers = SettingSpec::new("peerTools", "Use paired thread nodes", SettingKind::Boolean);
+    peers.default = Some(SettingValue::Boolean(false));
+    peers.summary="Allow only enabled outgoing thread grants. Configure identities and individual permissions in Thread nodes and Thread peers.".into();
     PluginOptionSchema {
-        options: vec![mode],
+        options: vec![mode, peers],
     }
 }

@@ -21,6 +21,7 @@ use hanafubuki_agent_app_server_protocol::{
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 
+mod outbound;
 mod socket;
 mod websocket;
 

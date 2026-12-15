@@ -14,6 +14,7 @@ test-support = ["dep:axum", "dep:rmcp", "hanafubuki-agent-mcp/test-support", "ha
 
 [dependencies]
 hanafubuki-agent-app-server-protocol.workspace = true
+hanafubuki-agent-app-server-client.workspace = true
 hanafubuki-agent-client-types.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 hanafubuki-agent-kernel.workspace = true
