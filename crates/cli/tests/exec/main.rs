@@ -876,7 +876,11 @@ fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
     // final one the call's own, which is what `tool_started` then names.
     for (enabled, named_when_added) in [(false, true), (true, true), (true, false)] {
         let prefix = "*** Begin Patch\n*** Add File: draft.txt\n+draft\n";
-        let final_patch = "*** Begin Patch\n*** Add File: final.txt\n+finished\n*** End Patch";
+        let final_patch = "*** Begin Patch\n\
+                           *** Add File: final.txt\n+start\n\
+                           *** Update File: ./final.txt\n@@\n-start\n+next\n\
+                           *** Update File: final.txt\n@@\n-next\n+finished\n\
+                           *** End Patch";
         let mut item = json!({"id":"patch-item","name":"apply_patch","type":"custom_tool_call"});
         if named_when_added {
             item["call_id"] = json!("patch-call");
@@ -916,9 +920,21 @@ fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
             ])
             .expect(0)
             .stdout();
-        let previews: Vec<_> = output
+        let events: Vec<_> = output
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect();
+        let started = events
+            .iter()
+            .position(|event| {
+                event["kind"]["type"] == "tool_started" && event["kind"]["callId"] == "patch-call"
+            })
+            .unwrap();
+        assert!(events[started..]
+            .iter()
+            .all(|event| event["kind"]["type"] != "tool_input_preview"));
+        let previews: Vec<_> = events[..started]
+            .iter()
             .filter(|event| event["kind"]["type"] == "tool_input_preview")
             .collect();
         if enabled {
@@ -936,10 +952,13 @@ fn patch_previews_are_opt_in_and_only_the_completed_call_writes() {
                 "patch-call",
                 "the final frame carries the id the call runs under"
             );
-            assert_eq!(
-                previews.last().unwrap()["kind"]["display"]["preview"]["files"][0]["path"],
-                "final.txt"
-            );
+            let files = previews.last().unwrap()["kind"]["display"]["preview"]["files"]
+                .as_array()
+                .unwrap();
+            assert_eq!(files.len(), 3);
+            assert_eq!(files[0]["path"], "final.txt");
+            assert_eq!(files[1]["path"], "./final.txt");
+            assert_eq!(files[2]["lines"][2]["text"], "finished");
         } else {
             assert!(previews.is_empty());
         }

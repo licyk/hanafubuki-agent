@@ -294,3 +294,118 @@ async fn replacement_reviews_an_ordered_pair_and_replays_the_actual_deleted_text
         let _ = std::fs::remove_dir_all(paths.app_data_dir);
     }
 }
+
+#[tokio::test]
+async fn one_review_covers_creation_and_two_edits_and_reopens_the_same_diff() {
+    for decision in [ApprovalUserDecision::Deny, ApprovalUserDecision::AllowOnce] {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("notes.txt");
+        let path = file.display();
+        let alias = directory.path().join("./notes.txt");
+        let patch = format!(
+            "*** Begin Patch\n\
+             *** Add File: {path}\n+A\n\
+             *** Update File: {}\n@@\n-A\n+B\n\
+             *** Update File: {path}\n@@\n-B\n+C\n\
+             *** End Patch",
+            alias.display(),
+        );
+        let args = json!({"patch": patch}).to_string();
+        let server = FakeServer::start(vec![
+            (tool_events("apply_patch", &args), Duration::ZERO),
+            (assistant_events("Done."), Duration::ZERO),
+        ])
+        .await;
+        let (service, paths, config) = service_with_config("ordered-patch", |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+        });
+        let session = service
+            .create_session(AgentSessionMode::Default, None)
+            .await
+            .unwrap();
+        let action =
+            run_reviewed_turn(&service, session.id, "Create and edit notes.", decision).await;
+        let events = service.events_since(session.id, None).unwrap().events;
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e.kind, AgentEventKind::ApprovalRequested { .. }))
+                .count(),
+            1
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e.kind, AgentEventKind::ToolStarted { .. }))
+                .count(),
+            1
+        );
+        assert!(action.summary.contains("1 file"));
+        let proposed = action.patch_preview.unwrap();
+        assert_eq!(proposed.named_file_count(), 1);
+        assert_eq!(proposed.files.len(), 3);
+        assert_eq!(proposed.files[0].lines[0].text, "A");
+        for (edit, (before, after)) in proposed.files[1..].iter().zip([("A", "B"), ("B", "C")]) {
+            assert_eq!(edit.operation, AgentPatchOperation::Update);
+            assert_eq!(edit.lines[1].text, before);
+            assert_eq!(edit.lines[2].text, after);
+        }
+
+        let items = transcript(&service, session.id);
+        let mut outcomes = items.iter().filter_map(|item| match item {
+            ConversationItem::ToolOutput {
+                call_id,
+                display_metadata,
+                ..
+            } => Some((call_id, display_metadata)),
+            _ => None,
+        });
+        let (id, metadata) = outcomes.next().expect("one tool outcome");
+        assert!(outcomes.next().is_none());
+        assert!(metadata.applied_patch.is_none());
+        let shown = service
+            .tool_display(session.id, id)
+            .unwrap()
+            .unwrap()
+            .display
+            .unwrap();
+        let approved = decision == ApprovalUserDecision::AllowOnce;
+        if approved {
+            assert_eq!(std::fs::read(&file).unwrap(), b"C\n");
+            let starts = metadata.patch_hunk_starts.as_ref().unwrap();
+            assert_eq!(starts.len(), 3);
+            assert_eq!(hunk_starts(&shown), [vec![], vec![(1, 1)], vec![(1, 1)]]);
+            let AgentToolDisplay::Patch { mut preview } = shown.clone() else {
+                panic!("{shown:?}")
+            };
+            for file in &mut preview.files {
+                file.hunk_starts.clear();
+            }
+            assert_eq!(preview, proposed);
+        } else {
+            assert!(!file.exists());
+            assert!(metadata.patch_hunk_starts.is_none());
+            assert!(matches!(&shown, AgentToolDisplay::Fields { rows }
+                if rows.iter().any(|(key, reason)| key == "error" && reason.contains("denied"))));
+        }
+        assert_eq!(
+            service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+            []
+        );
+        let reopened = reopen(config, &paths).await;
+        assert_eq!(
+            reopened
+                .tool_display(session.id, id)
+                .unwrap()
+                .unwrap()
+                .display,
+            Some(shown)
+        );
+        assert_eq!(file.exists(), approved);
+        assert_eq!(
+            reopened.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+            []
+        );
+        let _ = std::fs::remove_dir_all(paths.app_data_dir);
+    }
+}
