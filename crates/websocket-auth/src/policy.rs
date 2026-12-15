@@ -207,14 +207,7 @@ pub fn authorize_upgrade(
     };
     let token = bearer_token_from_headers(headers)?;
     match mode {
-        Mode::CapabilityToken { token_sha256 } => {
-            let presented = sha256_digest(token.as_bytes());
-            if constant_time_eq_32(token_sha256, &presented) {
-                Ok(())
-            } else {
-                Err(unauthorized("invalid websocket bearer token"))
-            }
-        }
+        Mode::CapabilityToken { token_sha256 } => identify_capability(token, [((), *token_sha256)]),
         Mode::SignedBearerToken {
             shared_secret,
             issuer,
@@ -319,6 +312,26 @@ fn bearer_token_from_headers(headers: &HeaderMap) -> Result<&str, WebsocketAuthE
         return Err(unauthorized(INVALID_AUTHORIZATION_HEADER_MESSAGE));
     }
     Ok(token)
+}
+
+/// Bind a WebSocket connection to the grant that authenticated its upgrade.
+pub fn identify_upgrade<T>(
+    headers: &HeaderMap,
+    grants: impl IntoIterator<Item = (T, [u8; 32])>,
+) -> Result<T, WebsocketAuthError> {
+    identify_capability(bearer_token_from_headers(headers)?, grants)
+}
+
+/// A private socket supplies the bearer during its dedicated handshake.
+pub fn identify_capability<T>(
+    token: &str,
+    grants: impl IntoIterator<Item = (T, [u8; 32])>,
+) -> Result<T, WebsocketAuthError> {
+    let presented = sha256_digest(token.as_bytes());
+    grants
+        .into_iter()
+        .find_map(|(identity, digest)| constant_time_eq_32(&digest, &presented).then_some(identity))
+        .ok_or_else(|| unauthorized("invalid websocket bearer token"))
 }
 
 fn sha256_digest(bytes: &[u8]) -> [u8; 32] {

@@ -77,35 +77,52 @@ where
     F: Fn(Carrier) -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
 {
-    let listener = TcpListener::bind(options.address)
+    let serve = Arc::new(serve);
+    listen_tcp(options.address, options.max_connections, move |stream| {
+        let serve = serve.clone();
+        let management = !options.auth.is_none();
+        let check = TokenCheck(options.auth.clone());
+        async move { serve(upgrade(stream, check, management).await?).await }
+    })
+    .await
+}
+
+pub(crate) async fn listen_tcp<F, Fut>(
+    address: SocketAddr,
+    max_connections: usize,
+    serve: F,
+) -> Result<Listening, String>
+where
+    F: Fn(tokio::net::TcpStream) -> Fut + Send + Sync + 'static,
+    Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
+{
+    let listener = TcpListener::bind(address)
         .await
-        .map_err(|error| format!("the app-server could not bind {}: {error}", options.address))?;
+        .map_err(|error| format!("the app-server could not bind {}: {error}", address))?;
     let address = listener
         .local_addr()
         .map_err(|error| format!("the bound address could not be read: {error}"))?;
     let standing = Arc::new(Mutex::new(0usize));
-    let options = Arc::new(options);
     let serve = Arc::new(serve);
     let accepting = tokio::spawn(async move {
         loop {
             let Ok((stream, peer)) = listener.accept().await else {
                 return;
             };
-            let options = options.clone();
             let serve = serve.clone();
             let standing = standing.clone();
             tokio::spawn(async move {
-                if *standing.lock() >= options.max_connections {
+                if *standing.lock() >= max_connections {
                     // Refused before the handshake: the client learns the
                     // server is full rather than being half served.
                     log::warn!(
                         "the app-server refused {peer}: {} connections are already served",
-                        options.max_connections
+                        max_connections
                     );
                     return;
                 }
                 *standing.lock() += 1;
-                let outcome = converse(stream, &options, serve).await;
+                let outcome = serve(stream).await;
                 *standing.lock() -= 1;
                 if let Err(error) = outcome {
                     log::warn!("an app-server connection ended: {error}");
@@ -116,21 +133,17 @@ where
     Ok(Listening { address, accepting })
 }
 
-async fn converse<F, Fut>(
+pub(crate) async fn upgrade(
     stream: tokio::net::TcpStream,
-    options: &WebSocketOptions,
-    serve: Arc<F>,
-) -> Result<(), String>
-where
-    F: Fn(Carrier) -> Fut + Send + Sync + 'static,
-    Fut: std::future::Future<Output = Result<(), String>> + Send + 'static,
-{
+    check: impl tokio_tungstenite::tungstenite::handshake::server::Callback + Unpin,
+    management: bool,
+) -> Result<Carrier, String> {
     // Deliver concurrent replies without waiting for an ACK of the
     // previous small frame. This also covers clients using a relay.
     if let Err(error) = stream.set_nodelay(true) {
         log::debug!("could not enable TCP_NODELAY on the app-server connection: {error}");
     }
-    let socket = tokio_tungstenite::accept_hdr_async(stream, TokenCheck(options.auth.clone()))
+    let socket = tokio_tungstenite::accept_hdr_async(stream, check)
         .await
         .map_err(|error| format!("the handshake failed: {error}"))?;
     let (mut sink, mut source) = socket.split();
@@ -196,13 +209,12 @@ where
                 }
             }
         });
-    let carrier = Carrier {
-        management: !options.auth.is_none(),
+    Ok(Carrier {
+        management,
         inbound,
         outbound,
         running,
-    };
-    serve(carrier).await
+    })
 }
 
 /// The handshake's check: the credential the request carries must be one this
@@ -233,7 +245,7 @@ impl tokio_tungstenite::tungstenite::handshake::server::Callback for TokenCheck 
 
 /// The refusal a handshake with an unacceptable credential gets: the status
 /// the policy named, and its message, which says no more than it must.
-fn refusal(
+pub(crate) fn refusal(
     error: hanafubuki_agent_websocket_auth::WebsocketAuthError,
 ) -> tokio_tungstenite::tungstenite::handshake::server::ErrorResponse {
     let mut refusal = tokio_tungstenite::tungstenite::handshake::server::ErrorResponse::new(Some(

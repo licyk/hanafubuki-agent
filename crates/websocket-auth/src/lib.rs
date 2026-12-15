@@ -19,8 +19,8 @@ mod policy;
 
 pub use cli::{WebsocketAuthArgs, WebsocketAuthCliMode};
 pub use policy::{
-    authorize_upgrade, is_unauthenticated_non_loopback_listener, parse_token_sha256,
-    policy_from_settings, WebsocketAuthConfig, WebsocketAuthError, WebsocketAuthPolicy,
-    WebsocketAuthSettings, WebsocketCapabilityTokenSource, DEFAULT_CLOCK_SKEW_SECONDS,
-    MINIMUM_SECRET_BYTES,
+    authorize_upgrade, identify_capability, identify_upgrade,
+    is_unauthenticated_non_loopback_listener, parse_token_sha256, policy_from_settings,
+    WebsocketAuthConfig, WebsocketAuthError, WebsocketAuthPolicy, WebsocketAuthSettings,
+    WebsocketCapabilityTokenSource, DEFAULT_CLOCK_SKEW_SECONDS, MINIMUM_SECRET_BYTES,
 };
