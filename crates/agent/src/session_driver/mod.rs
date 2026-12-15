@@ -13,7 +13,9 @@
 //! never a side conversation's or a review's), and each turn the
 //! extension `TurnWake` that freezes it.
 
+mod archive;
 mod background;
+mod create;
 mod model;
 mod turns;
 mod workspace;
@@ -93,6 +95,11 @@ impl AgentSessionDriver {
             base_instructions_configured,
             discovery,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_replace_executions(&mut self, executions: AgentExecutionService) {
+        self.executions = executions;
     }
 
     pub(crate) fn thread_sessions(

@@ -11,6 +11,7 @@ impl AgentApplicationService {
 
     pub(crate) fn test_replace_executions(&mut self, executions: AgentExecutionService) {
         executions.set_workspace_roots(self.executions.workspace_roots());
+        self.driver.test_replace_executions(executions.clone());
         self.executions = executions;
     }
 

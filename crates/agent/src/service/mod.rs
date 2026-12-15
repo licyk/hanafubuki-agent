@@ -180,11 +180,6 @@ pub struct AgentApplicationService {
     pub(crate) workspace: Arc<dyn WorkspaceRootsPort>,
     /// Renders the host context steering carries.
     pub(crate) steering_context: Arc<dyn HostContextPort>,
-    /// The base instructions with the host's additions.
-    pub(crate) base_instructions: Arc<str>,
-    /// Whether [`Self::base_instructions`] is the person's text, which no
-    /// model's template may replace.
-    pub(crate) base_instructions_configured: bool,
     host: Arc<AgentHost>,
     /// The installed plugins, whose content the Skills, MCP and hooks follow.
     packages: crate::packages::AgentPackages,
@@ -465,7 +460,7 @@ impl AgentApplicationService {
             executions.clone(),
             workspace.clone(),
             blocking.clone(),
-            base_instructions.clone(),
+            base_instructions,
             base_instructions_configured,
             discovery.clone(),
         );
@@ -549,8 +544,6 @@ impl AgentApplicationService {
             network: prepared.network,
             workspace,
             steering_context: host.steering_context,
-            base_instructions,
-            base_instructions_configured,
             host: plugin_host,
             packages,
             plugin_events: plugin_event_sink,

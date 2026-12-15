@@ -158,21 +158,6 @@ impl AgentApplicationService {
             .publish_background_terminal_stop(session_id, projected, outcome)
     }
 
-    pub(super) fn quiesce_background_terminals(
-        &self,
-        session_id: AgentSessionId,
-    ) -> Result<(), AgentError> {
-        self.activate_session(session_id)?;
-        let projected = self.core.snapshot(session_id)?.active_activities;
-        let outcome = self.stop_background_terminal_authority(session_id)?;
-        self.publish_background_terminal_stop(session_id, &projected, &outcome)?;
-        if outcome.retained.is_empty() {
-            Ok(())
-        } else {
-            Err(AgentError::SessionMutationNotConfirmed)
-        }
-    }
-
     /// Settles the execution activities the previous process left running:
     /// their processes did not survive it. A session that refuses the update
     /// is logged and keeps its activity; the others are still settled.

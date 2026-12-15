@@ -1,6 +1,25 @@
 use super::*;
 
 impl AgentSessionDriver {
+    pub(crate) fn bind_workspace(
+        &self,
+        roots: crate::AgentWorkspaceRoots,
+    ) -> Result<hanafubuki_agent_kernel::AgentSessionWorkspace, String> {
+        hanafubuki_agent_workspace_fs::WorkspaceFsPolicy::new(
+            roots.roots().to_vec(),
+            self.workspace.protected_roots(),
+        )
+        .map_err(|error| error.to_string())?;
+        let mut workspace = crate::session_workspace::session_workspace(roots.primary());
+        let mut paths = roots
+            .into_vec()
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned());
+        workspace.execution_root = paths.next();
+        workspace.additional_roots = paths.collect();
+        Ok(workspace)
+    }
+
     pub(crate) fn workspace_roots(
         &self,
         session_id: AgentSessionId,
