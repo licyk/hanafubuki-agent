@@ -187,8 +187,11 @@ fn narrow_working_status_never_truncates_the_interrupt_binding() {
     status.pause_timer();
     assert_eq!(status.desired_height(30), 2);
     assert_eq!(status.desired_height(31), 1);
-    assert_eq!(status.header_rows(15, 2, false)[1].to_string(), "esc stop");
-    assert!(status.header_rows(20, 1, false)[0]
+    assert_eq!(
+        status.header_rows(15, 2, false).lines[1].to_string(),
+        "esc stop"
+    );
+    assert!(status.header_rows(20, 1, false).lines[0]
         .to_string()
         .ends_with("• esc"));
     status.set_interrupt_hint_visible(false);

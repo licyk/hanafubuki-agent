@@ -10,14 +10,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use hanafubuki_agent_client_types::{AgentBackgroundStatus, AgentWakeState};
 use hanafubuki_agent_session_types::AgentReasoningSnapshot;
 
+use crate::key_hint::KeyBinding;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
-use ratatui::text::Text;
-use ratatui::widgets::Paragraph;
-use ratatui::widgets::Widget;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app_event::{AppEvent, AppEventSender, Op};
@@ -67,7 +65,8 @@ pub(crate) struct StatusIndicatorWidget {
     header: String,
     header_started: Instant,
     details: Option<String>,
-    show_interrupt_hint: bool,
+    show_interrupt_hint: std::cell::Cell<bool>,
+    pub(crate) controls: std::cell::RefCell<Vec<(Rect, KeyBinding)>>,
 
     elapsed_running: Duration,
     last_resume_at: Instant,
@@ -148,7 +147,8 @@ impl StatusIndicatorWidget {
             header: String::from("Working"),
             header_started: Instant::now(),
             details: None,
-            show_interrupt_hint: true,
+            show_interrupt_hint: std::cell::Cell::new(true),
+            controls: Default::default(),
             elapsed_running: Duration::ZERO,
             last_resume_at: Instant::now(),
             is_paused: false,
@@ -189,8 +189,8 @@ impl StatusIndicatorWidget {
             .map(|details| capitalize_first(details.trim_start()));
     }
 
-    pub(crate) fn set_interrupt_hint_visible(&mut self, visible: bool) {
-        self.show_interrupt_hint = visible;
+    pub(crate) fn set_interrupt_hint_visible(&self, visible: bool) {
+        self.show_interrupt_hint.set(visible);
     }
 
     /// The turn's thinking as the kernel last reported it.
@@ -276,7 +276,7 @@ impl StatusIndicatorWidget {
 
         out
     }
-    fn header_rows(&self, width: u16, height: u16, animate: bool) -> Vec<Line<'static>> {
+    fn header_rows(&self, width: u16, height: u16, animate: bool) -> crate::footer_hint::KeyFooter {
         use crate::footer_hint::{Footer, Hint};
         use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
@@ -316,59 +316,66 @@ impl StatusIndicatorWidget {
         }
         let cols = usize::from(width);
         let mut line = Line::from(spans);
-        let Some(keys) = keymap::current()
-            .primary_label(Action::InterruptTurn)
-            .filter(|_| self.show_interrupt_hint)
+        let map = keymap::current();
+        let Some(key) = map
+            .primary_stroke(Action::InterruptTurn)
+            .filter(|_| self.show_interrupt_hint.get())
         else {
-            return vec![line];
+            return Footer::plain(vec![line]);
+        };
+        let Some(keys) = map.primary_label(Action::InterruptTurn) else {
+            return Footer::plain(vec![line]);
         };
         let label = if keys.width() + " to interrupt".len() <= cols {
             "to interrupt"
         } else {
             "stop"
         };
-        let hint = Hint::<()>::key(&keys, label, None, 9);
-        if line.width() + 3 + hint.line.width() <= cols {
-            line.push_span(" • ".dim());
-            line.extend(hint.line.spans);
-            return vec![line];
-        }
-        if height == 1 {
-            let binding = Line::from(crate::key_hint::key_label_spans(&keys));
-            if binding.width() + 3 < cols {
-                line = truncate_line_with_ellipsis_if_overflow(line, cols - binding.width() - 3);
-                line.push_span(" • ".dim());
-                line.extend(binding.spans);
+        let mut hint = Hint::key(&keys, label, Some(key), 9);
+        if line.width() + 3 + hint.line.width() > cols {
+            if height > 1 {
+                let mut header = Footer::plain(vec![line]);
+                header.stack(Footer::fit(vec![hint], width, height - 1));
+                return header;
             }
-            return vec![line];
+            hint.line = Line::from(crate::key_hint::key_label_spans(&keys));
+            if hint.line.width() + 3 >= cols {
+                return Footer::plain(vec![line]);
+            }
+            line = truncate_line_with_ellipsis_if_overflow(line, cols - hint.line.width() - 3);
         }
-        let mut lines = vec![line];
-        lines.extend(Footer::fit(vec![hint], width, height - 1).lines);
-        lines
+        line.push_span(" • ".dim());
+        let target = Rect::new(line.width() as u16, 0, hint.line.width() as u16, 1);
+        line.extend(hint.line.spans);
+        Footer {
+            lines: vec![line],
+            hits: vec![(target, key)],
+        }
     }
 }
 
 impl Renderable for StatusIndicatorWidget {
     fn desired_height(&self, width: u16) -> u16 {
         let header = self.header_rows(width, u16::MAX, false);
-        (header.len() + self.wrapped_details_lines(width).len()) as u16
+        (header.lines.len() + self.wrapped_details_lines(width).len()) as u16
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.controls.borrow_mut().clear();
         if area.is_empty() {
             return;
         }
         self.frame_requester.schedule_frame_in(FRAME_INTERVAL);
-        let mut lines = self.header_rows(area.width, area.height, self.animations_enabled);
-        let free = usize::from(area.height).saturating_sub(lines.len());
+        let mut header = self.header_rows(area.width, area.height, self.animations_enabled);
+        let free = usize::from(area.height).saturating_sub(header.lines.len());
         if free > 0 {
-            lines.extend(
+            header.lines.extend(
                 self.wrapped_details_lines(area.width)
                     .into_iter()
                     .take(free),
             );
         }
-        Paragraph::new(Text::from(lines)).render(area, buf);
+        self.controls.replace(header.paint(area, buf));
     }
 }
 

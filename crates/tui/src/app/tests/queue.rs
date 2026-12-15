@@ -616,7 +616,8 @@ fn esc_interrupts_a_side_conversations_turn_without_leaving_it() {
     harness.pump_until("the side turn to run", |harness| {
         harness.app.workspace.second_focused() && harness.app.chat_widget.is_task_running()
     });
-    harness.key(KeyCode::Esc);
+    harness.pump_until_screen_shows("to interrupt");
+    harness.click_on("interrupt");
     harness.pump_until("the side turn's interruption", |harness| {
         harness.transcript().contains("Conversation interrupted")
     });

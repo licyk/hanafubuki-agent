@@ -294,7 +294,6 @@ impl ChatWidget {
         self.quit_shortcut_expires_at = None;
         self.quit_shortcut_key = None;
         self.bottom_pane.set_task_running(true);
-        self.bottom_pane.set_interrupt_hint_visible(true);
         self.transient_status = false;
         self.had_work_activity = false;
         self.finish_plan();

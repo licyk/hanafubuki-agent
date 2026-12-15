@@ -358,6 +358,11 @@ fn optional_question_clicks_select_only_the_row_seen_at_both_ends() {
         view.render(area, &mut buf);
         let mut hits = vec![];
         view.hover_targets(&mut hits);
+        assert!(
+            hits.iter().any(|r| r.width < area.width),
+            "the footer is also clickable"
+        );
+        hits.retain(|r| r.width == area.width);
         assert_eq!(hits.len(), 3);
         (hits, buf)
     };

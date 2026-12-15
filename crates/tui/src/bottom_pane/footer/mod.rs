@@ -434,6 +434,14 @@ impl super::BottomPane {
         if self.view_stack.last().is_some() {
             return None;
         }
+        if let Some(status) = &self.status {
+            if let Some(key) = crate::interaction::target_at(
+                &status.controls.borrow(),
+                (mouse.column, mouse.row).into(),
+            ) {
+                return Some(FooterTarget::Key(*key));
+            }
+        }
         self.composer.footer_target_at(mouse)
     }
 

@@ -613,6 +613,15 @@ impl ChatComposer {
         self.goal_status.update(goal, Instant::now());
     }
 
+    pub(super) fn allows_interrupt_hint(&self) -> bool {
+        !self.is_compacting
+            && self.navigation_footer.is_none()
+            && !self.history_search_active()
+            && crate::keymap::current()
+                .primary_stroke(crate::keymap::Action::InterruptTurn)
+                .is_some_and(|key| !self.vim_owns(&key.event(), std::time::Instant::now()))
+    }
+
     pub(crate) fn set_navigation_footer(&mut self, lines: Option<crate::footer_hint::KeyFooter>) {
         self.navigation_footer = lines;
     }

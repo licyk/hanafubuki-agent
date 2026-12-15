@@ -123,6 +123,9 @@ impl super::BottomPane {
         if let Some(view) = self.view_stack.last() {
             view.hover_targets(out)
         } else {
+            if let Some(status) = &self.status {
+                out.extend(status.controls.borrow().iter().map(|(rect, _)| *rect));
+            }
             self.composer.hover_targets(out);
         }
     }

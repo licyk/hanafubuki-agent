@@ -461,9 +461,6 @@ impl BottomPane {
             self.hide_status_indicator();
         } else if !was_running {
             self.ensure_status_indicator();
-            if let Some(status) = self.status.as_mut() {
-                status.set_interrupt_hint_visible(true);
-            }
             self.request_redraw();
         }
     }
@@ -487,13 +484,6 @@ impl BottomPane {
                 self.frame_requester.clone(),
                 true,
             ));
-            self.request_redraw();
-        }
-    }
-
-    pub(crate) fn set_interrupt_hint_visible(&mut self, visible: bool) {
-        if let Some(status) = self.status.as_mut() {
-            status.set_interrupt_hint_visible(visible);
             self.request_redraw();
         }
     }
@@ -653,6 +643,11 @@ impl BottomPane {
         } else {
             let mut flex = FlexRenderable::new();
             if let Some(status) = &self.status {
+                status.set_interrupt_hint_visible(
+                    self.is_task_running
+                        && self.no_modal_or_popup_active()
+                        && self.composer.allows_interrupt_hint(),
+                );
                 flex.push(0, RenderableItem::Borrowed(status));
                 flex.push(0, RenderableItem::Owned("".into()));
             } else if let Some(waiting) = &self.waiting {
@@ -676,6 +671,9 @@ impl BottomPane {
 
 impl Renderable for BottomPane {
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        if let Some(status) = &self.status {
+            status.controls.borrow_mut().clear();
+        }
         self.as_renderable().render(area, buf);
     }
     fn desired_height(&self, width: u16) -> u16 {
