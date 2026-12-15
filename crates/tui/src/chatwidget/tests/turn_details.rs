@@ -162,7 +162,11 @@ fn an_answer_plan_stays_visible_while_its_draft_and_background_updates_fold() {
         plan(2),
         ReplayedItem::BackgroundUpdates {
             turn: key,
-            summaries: vec!["tests finished".into()],
+            updates: vec![
+                hanafubuki_agent_client_types::AgentBackgroundUpdate::Summary(
+                    "tests finished".into(),
+                ),
+            ],
         },
     ]);
     assert!(earlier

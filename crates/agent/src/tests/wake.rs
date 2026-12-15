@@ -119,6 +119,100 @@ fn request_text(body: &[u8]) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn mixed_delegations_survive_paging_and_reopening_with_one_turn_and_stable_origins() {
+    use hanafubuki_agent_kernel::{AgentThreadOrigin, AgentTurnId};
+    let server = FakeServer::start(vec![(assistant_events("Acknowledged."), Duration::ZERO)]).await;
+    let (service, paths, config) = service_with_config("wake-projection", |_, config| {
+        configure_test_provider(config, &server.base_url, None)
+    });
+    let message = |n, node, text: &str| AgentWakeSource::ThreadMessage {
+        origin: AgentThreadOrigin {
+            node_id: node,
+            thread_id: AgentSessionId::new(42),
+            turn_id: AgentTurnId::new(9),
+            call_id: format!("call-{n}"),
+            operation_id: format!("operation-{n}"),
+        },
+        text: text.to_string(),
+    };
+    let remote = "b".repeat(32);
+    let session_id = session_with_events(
+        &service,
+        vec![
+            message(1, None, "one\nfrom local"),
+            completed(41, "middle"),
+            message(2, Some(remote.clone()), "two\nfrom peer"),
+        ],
+    )
+    .await;
+    let turn = run_wake_turn(&service, session_id).await.turn_id;
+    let presented = |service: &AgentApplicationService, size| {
+        let mut cursor = None;
+        let mut revision = None;
+        let mut updates = Vec::new();
+        loop {
+            let page = service
+                .read_transcript_page(AgentTranscriptPageRequest {
+                    session_id,
+                    page_size: size,
+                    cursor: cursor.take(),
+                    direction: AgentHistorySortDirection::Descending,
+                    through_revision: revision,
+                })
+                .unwrap();
+            let output = service
+                .present_transcript_page(session_id, page, false, revision.is_some())
+                .unwrap();
+            revision = Some(output.through_revision);
+            let value = serde_json::to_value(&output).unwrap();
+            let decoded: hanafubuki_agent_client_types::AgentPresentedPage =
+                serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(serde_json::to_value(decoded).unwrap(), value);
+            updates.extend(
+                value["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|e| e["type"] == "backgroundUpdates")
+                    .cloned(),
+            );
+            cursor = output.older_cursor;
+            if cursor.is_none() {
+                break;
+            }
+        }
+        assert_eq!(updates.len(), 1);
+        updates.pop().unwrap()
+    };
+    let item = presented(&service, 100);
+    assert_eq!(
+        item["turn"],
+        serde_json::json!([session_id.value(), turn.value()])
+    );
+    let events = item["value"].as_array().unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0]["text"], "one\nfrom local");
+    assert!(events[0]["origin"]["nodeId"].is_null());
+    assert!(events[1].as_str().unwrap().contains("middle"));
+    assert_eq!(events[2]["origin"]["nodeId"], remote);
+    assert_eq!(events[2]["origin"]["operationId"], "operation-2");
+    assert!(events[2]["queuedAt"].as_u64().unwrap() > 0);
+    assert_eq!(events[2]["text"], "two\nfrom peer");
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    drop(service);
+    let reopened = reopen_service(config, test_host(&paths), &paths);
+    assert_eq!(presented(&reopened, 1), item);
+    assert_eq!(
+        reopened.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_idle_session_is_woken_and_reads_its_events_once() {
     let server = FakeServer::start(vec![
         (assistant_events("Both are done."), Duration::ZERO),

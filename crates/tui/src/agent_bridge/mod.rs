@@ -228,9 +228,8 @@ pub(crate) enum TurnUpdate {
     /// What a command says that is neither a failure nor an answer: which
     /// Agent the interface is driving, for one.
     Notice(String),
-    /// What the session's background work reported, one line per event: a
-    /// woken turn opens with it.
-    BackgroundUpdates(Vec<String>),
+    /// Notifications and messages that opened a woken turn.
+    BackgroundUpdates(Vec<hanafubuki_agent_client_types::AgentBackgroundUpdate>),
     /// The interface now shows this session: a new one, or one reopened
     /// with its transcript.
     SessionOpened(OpenedSession),

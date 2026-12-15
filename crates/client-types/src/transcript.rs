@@ -44,6 +44,36 @@ pub struct AgentPresentedPage {
     pub through_revision: AgentRevision,
 }
 
+/// A wake batch retains its ordering and turn. Existing background event
+/// updates remain strings. Only an authenticated delegation has an origin.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum AgentBackgroundUpdate {
+    Summary(String),
+    ThreadMessage {
+        sequence: u64,
+        queued_at: u64,
+        origin: hanafubuki_agent_session_types::AgentThreadOrigin,
+        text: String,
+    },
+}
+
+impl From<&hanafubuki_agent_session_types::AgentWakeEvent> for AgentBackgroundUpdate {
+    fn from(event: &hanafubuki_agent_session_types::AgentWakeEvent) -> Self {
+        match &event.source {
+            hanafubuki_agent_session_types::AgentWakeSource::ThreadMessage { origin, text } => {
+                Self::ThreadMessage {
+                    sequence: event.sequence,
+                    queued_at: event.queued_at,
+                    origin: origin.clone(),
+                    text: text.clone(),
+                }
+            }
+            other => Self::Summary(other.summary()),
+        }
+    }
+}
+
 /// One entry of a reopened session's transcript.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(
@@ -120,11 +150,11 @@ pub enum AgentTranscriptEntry {
         call_id: String,
         display: AgentToolCallDisplay,
     },
-    /// What the session's background work reported, one line per event.
+    /// Background notifications and messages in consumption order.
     BackgroundUpdates {
         #[serde(default, deserialize_with = "read_attribution")]
         turn: Option<(u64, u64)>,
-        summaries: Vec<String>,
+        updates: Vec<AgentBackgroundUpdate>,
     },
     PermissionReview(AgentTranscriptReview),
     Compacted {
@@ -199,10 +229,10 @@ fn write_entries<S: serde::Serializer>(
                 turn: *turn,
                 message_id: *message_id,
             })?,
-            AgentTranscriptEntry::BackgroundUpdates { summaries, turn } => {
+            AgentTranscriptEntry::BackgroundUpdates { updates, turn } => {
                 seq.serialize_element(&Attributed {
                     kind: "backgroundUpdates",
-                    value: summaries,
+                    value: updates,
                     turn: *turn,
                     message_id: None,
                 })?
@@ -225,7 +255,7 @@ fn read_entries<'de, D: serde::Deserializer<'de>>(
         .map(|(index, mut entry)| {
             if let Some(key) = match entry["type"].as_str() {
                 Some("plan") if entry["value"].is_string() => Some("text"),
-                Some("backgroundUpdates") if entry["value"].is_array() => Some("summaries"),
+                Some("backgroundUpdates") if entry["value"].is_array() => Some("updates"),
                 _ => None,
             } {
                 let value = entry["value"].take();

@@ -470,8 +470,8 @@ fn classic_presented_page(page: hanafubuki_agent::AgentPresentedPage) -> Result<
             AgentTranscriptEntry::Plan { text, .. } => {
                 serde_json::json!({"type":"plan","value":text})
             }
-            AgentTranscriptEntry::BackgroundUpdates { summaries, .. } => {
-                serde_json::json!({"type":"backgroundUpdates","value":summaries})
+            AgentTranscriptEntry::BackgroundUpdates { updates, .. } => {
+                serde_json::json!({"type":"backgroundUpdates","value":updates})
             }
             AgentTranscriptEntry::TurnTiming { .. } => continue,
             other => to_value(other)?,

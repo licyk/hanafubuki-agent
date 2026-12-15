@@ -17,8 +17,8 @@ pub use sessions::{
 };
 mod transcript;
 pub use transcript::{
-    AgentFileReference, AgentFileReferencePage, AgentItemFileReferences, AgentPresentedPage,
-    AgentTranscriptEntry, AgentTranscriptReview,
+    AgentBackgroundUpdate, AgentFileReference, AgentFileReferencePage, AgentItemFileReferences,
+    AgentPresentedPage, AgentTranscriptEntry, AgentTranscriptReview,
 };
 mod hooks;
 pub use hooks::{AgentHook, AgentHookHandler, AgentHooks};

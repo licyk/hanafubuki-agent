@@ -70,11 +70,7 @@ impl AgentBridge {
             Ok(Some(woken)) => {
                 self.turn = Some(woken.turn);
                 Some(TurnUpdate::BackgroundUpdates(
-                    woken
-                        .events
-                        .iter()
-                        .map(|event| event.source.summary())
-                        .collect(),
+                    woken.events.iter().map(Into::into).collect(),
                 ))
             }
             Ok(None) => {

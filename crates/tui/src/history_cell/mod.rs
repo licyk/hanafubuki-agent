@@ -456,12 +456,43 @@ pub(crate) fn new_info_event(message: String, hint: Option<String>) -> PlainHist
 
 /// What the session's background work reported (a `WakeEvents` item): one
 /// line per event.
-pub(crate) fn new_background_updates(summaries: Vec<String>) -> PlainHistoryCell {
+pub(crate) fn new_background_updates(
+    updates: Vec<hanafubuki_agent_client_types::AgentBackgroundUpdate>,
+) -> PlainHistoryCell {
+    use hanafubuki_agent_client_types::AgentBackgroundUpdate;
     let mut lines: Vec<Line<'static>> = vec![vec!["• ".dim(), "Background updates".into()].into()];
-    lines.extend(summaries.into_iter().enumerate().map(|(index, summary)| {
+    for (index, update) in updates.into_iter().enumerate() {
         let branch = if index == 0 { "  └ " } else { "    " };
-        Line::from(vec![branch.dim(), summary.dim()])
-    }));
+        match update {
+            AgentBackgroundUpdate::Summary(summary) => {
+                lines.push(Line::from(vec![branch.dim(), summary.dim()]))
+            }
+            AgentBackgroundUpdate::ThreadMessage {
+                origin,
+                queued_at,
+                text,
+                ..
+            } => {
+                let time = chrono::DateTime::from_timestamp_millis(queued_at as i64)
+                    .map(|t| {
+                        t.with_timezone(&chrono::Local)
+                            .format("%Y-%m-%d %H:%M:%S")
+                            .to_string()
+                    })
+                    .unwrap_or_default();
+                lines.push(Line::from(vec![
+                    branch.dim(),
+                    format!("From {}", origin.label()).cyan(),
+                    format!(" · {time}").dim(),
+                ]));
+                lines.extend(
+                    text.split('\n')
+                        .map(|line| Line::from(vec!["    │ ".dim(), line.to_string().into()])),
+                );
+                lines.push(Line::from(format!("    Operation {}", origin.operation_id)).dim());
+            }
+        }
+    }
     PlainHistoryCell::new(lines)
 }
 

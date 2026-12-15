@@ -199,7 +199,7 @@ impl AgentApplicationService {
                 ConversationItem::WakeEvents { events } if !events.is_empty() => {
                     transcript.push(AgentTranscriptEntry::BackgroundUpdates {
                         turn,
-                        summaries: events.iter().map(|event| event.source.summary()).collect(),
+                        updates: events.iter().map(Into::into).collect(),
                     })
                 }
                 _ => {}

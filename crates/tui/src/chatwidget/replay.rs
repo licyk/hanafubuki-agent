@@ -374,8 +374,8 @@ impl ChatWidget {
                     shell.turn = turn.map(|key| self.replayed_turn(key).entry());
                     cells.push(Box::new(shell));
                 }
-                ReplayedItem::BackgroundUpdates { summaries, turn } => {
-                    let mut cell = history_cell::new_background_updates(summaries);
+                ReplayedItem::BackgroundUpdates { updates, turn } => {
+                    let mut cell = history_cell::new_background_updates(updates);
                     cell.turn = turn.map(|key| self.replayed_turn(key).entry());
                     cells.push(Box::new(cell));
                 }

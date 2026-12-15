@@ -64,7 +64,7 @@ fn plan_and_background_attribution_preserves_the_released_payload_shapes() {
         matches!(&page.items[0], AgentTranscriptEntry::Plan { turn: None, text, .. } if text == "old plan")
     );
     assert!(
-        matches!(&page.items[1], AgentTranscriptEntry::BackgroundUpdates { turn: None, summaries } if summaries == &["old update"])
+        matches!(&page.items[1], AgentTranscriptEntry::BackgroundUpdates { turn: None, updates } if matches!(updates.as_slice(),[hanafubuki_agent_client_types::AgentBackgroundUpdate::Summary(s)] if s=="old update"))
     );
     assert!(
         matches!(&page.items[2], AgentTranscriptEntry::Plan { turn: Some((3,4)), message_id: Some(id), .. } if id.value() == 5)
