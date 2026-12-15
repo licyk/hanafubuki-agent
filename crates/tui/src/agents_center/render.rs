@@ -373,6 +373,7 @@ impl AgentsCenter {
                     let row = &rows[*index];
                     let shown = Some(row.summary.session_id) == self.current;
                     let marked = *index == selected && self.child_selected.is_none();
+                    self.layout.running |= line.width >= 3 && row.status.group == Group::Working;
                     render_row(row, marked, shown, now, line, buf);
                     self.layout
                         .controls
@@ -518,7 +519,14 @@ pub(super) fn status_look(status: Status) -> (&'static str, Span<'static>, Style
     };
     let dot = match (status.error, status.group) {
         (true, _) => "!",
-        (false, Group::NeedsYou | Group::Working) => "●",
+        (false, Group::Working) => {
+            return (
+                status.label(),
+                crate::shimmer::running_dot(Color::Green),
+                style,
+            )
+        }
+        (false, Group::NeedsYou) => "●",
         (false, Group::Ready | Group::Inactive) => "○",
     };
     (status.label(), Span::styled(dot, style), style)

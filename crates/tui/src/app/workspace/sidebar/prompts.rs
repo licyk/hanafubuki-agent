@@ -23,6 +23,9 @@ impl App {
             .visible_chat_ids()
             .filter(|id| !sidebar.prompts.contains_key(id))
             .collect::<Vec<_>>();
+        if sidebar.chooser.running && crate::shimmer::supports_color_pulse() {
+            self.schedule_frame(Instant::now() + crate::shimmer::FRAME_INTERVAL);
+        }
         let mut read = Vec::new();
         for id in missing {
             // Opening the chooser parks the live chat. Its latest typed message can

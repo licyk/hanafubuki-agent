@@ -42,13 +42,10 @@ impl AgentsCenter {
             return;
         };
         let width = usize::from(area.width);
+        self.layout.running |= area.height > 3 && row.status.group == Group::Working;
         let mut lines = self.head_lines(&row, width);
         let children = self.child_lines(&row, width);
-        let child_rows: Vec<(usize, _)> = children
-            .rows
-            .iter()
-            .map(|(index, id)| (lines.len() + index, *id))
-            .collect();
+        let child_start = lines.len();
         lines.extend(children.lines);
         lines.extend(self.urgent_lines(&row, width));
         let height = usize::from(area.height);
@@ -59,9 +56,10 @@ impl AgentsCenter {
             lines.extend(clipped(answer, room));
         }
         lines.extend(prompt);
-        for (index, id) in child_rows {
-            if let Ok(offset) = u16::try_from(index) {
+        for (index, id, running) in children.rows {
+            if let Ok(offset) = u16::try_from(child_start + index) {
                 if offset < area.height {
+                    self.layout.running |= running && width >= 3;
                     let line = Rect::new(area.x, area.y + offset, area.width, 1);
                     self.layout
                         .controls
@@ -163,8 +161,18 @@ impl AgentsCenter {
             .map_or(0, |index| index.saturating_sub(CHILD_ROWS - 1))
             .min(children.len().saturating_sub(CHILD_ROWS));
         for (index, child) in children.iter().enumerate().skip(first).take(CHILD_ROWS) {
-            rows.push((lines.len(), child.session_id));
-            lines.push(self.child_line(child, selected == Some(index), width));
+            let status = Status::of(child, [], |session| self.waits_approval(session));
+            rows.push((
+                lines.len(),
+                child.session_id,
+                status.group == Group::Working,
+            ));
+            lines.push(Self::child_line(
+                child,
+                status,
+                selected == Some(index),
+                width,
+            ));
         }
         let hidden = children.len() - first - CHILD_ROWS.min(children.len() - first);
         if hidden > 0 || first > 0 {
@@ -174,12 +182,11 @@ impl AgentsCenter {
     }
 
     fn child_line(
-        &self,
         child: &AgentSessionSummary,
+        status: Status,
         selected: bool,
         width: usize,
     ) -> Line<'static> {
-        let status = Status::of(child, [], |session| self.waits_approval(session));
         let (label, dot, style) = status_look(Status {
             error: false,
             ..status
@@ -226,7 +233,7 @@ impl AgentsCenter {
 struct ChildLines {
     lines: Vec<Line<'static>>,
     /// Each child's line among `lines`.
-    rows: Vec<(usize, hanafubuki_agent_session_types::AgentSessionId)>,
+    rows: Vec<(usize, hanafubuki_agent_session_types::AgentSessionId, bool)>,
 }
 
 fn fact(name: &'static str, value: &str, width: usize) -> Line<'static> {

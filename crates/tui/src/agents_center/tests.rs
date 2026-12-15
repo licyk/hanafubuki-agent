@@ -257,6 +257,14 @@ fn a_root_takes_the_most_urgent_status_of_itself_and_its_children() {
             ("interrupted".to_string(), "Inactive"),
         ]
     );
+    let frame = screen(&mut center, 100, 30);
+    assert!(frame.contains("works"), "{frame}");
+    assert_eq!(
+        center.needs_animation(),
+        crate::shimmer::supports_color_pulse()
+    );
+    screen(&mut center, 25, 2);
+    assert!(!center.needs_animation());
 }
 
 #[test]

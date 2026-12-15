@@ -42,6 +42,7 @@ pub(super) enum FooterAction {
 
 #[derive(Default)]
 pub(super) struct Chooser {
+    pub(super) running: bool,
     pub(super) opening: Option<super::Opening>,
     entries: Vec<Entry>,
     selected: usize,
@@ -248,6 +249,7 @@ impl Chooser {
         focused: bool,
         notice: Option<&crate::sidebar_files::ListingNotice>,
     ) {
+        self.running = false;
         self.hits.clear();
         self.footer.clear();
         self.height = 0;
@@ -380,6 +382,7 @@ impl Chooser {
             if enabled {
                 self.hits.push((i, hit));
             }
+            self.running |= entry.running.is_some() && start == entry.lines.start && width >= 3;
             for y in start..end {
                 let line = entry.line(
                     y == entry.lines.start,

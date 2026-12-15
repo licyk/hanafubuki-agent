@@ -9,6 +9,10 @@ use ratatui::{
 };
 
 impl View {
+    pub(crate) fn needs_animation(&self) -> bool {
+        self.layout.running && crate::shimmer::supports_color_pulse()
+    }
+
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
         self.layout = Layout::default();
         self.placement = None;
@@ -254,6 +258,8 @@ impl View {
                     });
                 }
             }
+            self.layout.running |= matches!(row.status, Some(RowStatus::Running))
+                && line.width() < usize::from(area.width);
             line.push_span(status(row));
             line.push_span(" ");
             if self.tab != Tab::Trajectory {
@@ -335,7 +341,7 @@ fn status(row: &TrajectoryRow) -> Span<'static> {
         Some(RowStatus::Cancelled | RowStatus::Interrupted) => "■".yellow(),
         Some(RowStatus::Incomplete) => "…".yellow(),
         Some(RowStatus::Waiting) => "◷".yellow(),
-        Some(RowStatus::Running) => "●".fg(accent_color()),
+        Some(RowStatus::Running) => crate::shimmer::running_dot(accent_color()),
         Some(RowStatus::Retrying) => "↻".yellow(),
         _ => match row.kind {
             RowKind::Turn => "◆".bold(),

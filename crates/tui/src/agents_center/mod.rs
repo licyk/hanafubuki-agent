@@ -116,6 +116,7 @@ struct Confirm {
 /// Where the last frame drew what the mouse reaches.
 #[derive(Clone, Debug, Default)]
 struct ScreenLayout {
+    running: bool,
     controls: Vec<(Rect, mouse::Target)>,
     list: Rect,
     details: Rect,
@@ -196,6 +197,12 @@ impl AgentsCenter {
 
     pub(crate) fn set_grouping(&mut self, grouping: AgentAgentsGrouping) {
         self.grouping = grouping;
+    }
+
+    pub(crate) fn needs_animation(&self) -> bool {
+        self.layout.running
+            && !matches!(self.mode, Mode::Confirm(_))
+            && crate::shimmer::supports_color_pulse()
     }
 
     pub(crate) fn browsing(&self) -> bool {

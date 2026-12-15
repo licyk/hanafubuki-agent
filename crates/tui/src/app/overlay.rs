@@ -145,7 +145,9 @@ impl App {
                 notice.paint(row, frame.buffer_mut());
             }
         })?;
-        if matches!(overlay, Overlay::Transcript(view) if view.needs_animation()) {
+        if matches!(overlay, Overlay::Transcript(view) if view.needs_animation())
+            || matches!(overlay, Overlay::Trajectory(view) if view.needs_animation())
+        {
             self.schedule_frame(start + crate::shimmer::live_interval());
         }
         if sliding {

@@ -1,8 +1,10 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 // The heading sweep follows codex-rs/tui/src/summary_shimmer.rs.
 
+use ratatui::style::Color;
 use std::sync::LazyLock;
 use std::time::Duration;
+use std::time::Instant;
 
 use icu_properties::{props::BidiClass, CodePointMapData};
 use ratatui::style::{Style, Stylize};
@@ -60,7 +62,7 @@ pub(crate) fn supports_color_pulse() -> bool {
     )
 }
 
-pub(crate) fn pulsing_color(elapsed: Duration, color: (u8, u8, u8)) -> ratatui::style::Color {
+fn pulsing_color(elapsed: Duration, color: (u8, u8, u8)) -> ratatui::style::Color {
     let background = if PALETTE.light_background {
         (255, 255, 255)
     } else {
@@ -68,6 +70,27 @@ pub(crate) fn pulsing_color(elapsed: Duration, color: (u8, u8, u8)) -> ratatui::
     };
     let color = crate::color::blend(color, background, 0.55 + 0.45 * pulse(elapsed) as f32);
     crate::terminal_palette::best_color_for_level(color, PALETTE.depth)
+}
+
+/// A colored activity marker in a list shares the pulse phase with its
+/// neighbors. Keep the terminal's named colors when it has no color ramp.
+pub(crate) fn running_dot(color: Color) -> Span<'static> {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    "●".fg(status_color(START.elapsed(), color))
+}
+
+pub(crate) fn status_color(elapsed: Duration, color: Color) -> Color {
+    if !supports_color_pulse() {
+        return color;
+    }
+    let rgb = match color {
+        Color::Green => (73, 190, 120),
+        Color::Yellow => (236, 178, 63),
+        Color::Indexed(index) => crate::terminal_palette::xterm_color(index),
+        Color::Rgb(r, g, b) => (r, g, b),
+        _ => return color,
+    };
+    pulsing_color(elapsed, rgb)
 }
 
 pub(crate) fn pulsing_bullet(elapsed: Duration) -> Span<'static> {

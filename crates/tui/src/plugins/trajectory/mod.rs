@@ -110,6 +110,7 @@ struct Entry {
 
 #[derive(Default)]
 struct Layout {
+    running: bool,
     body: Rect,
     list: Rect,
     detail: Rect,

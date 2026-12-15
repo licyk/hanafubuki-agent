@@ -11,7 +11,7 @@ use crate::wrapping::display_width;
 use hanafubuki_agent_client_types::AgentSubagentState;
 use hanafubuki_agent_session_types::AgentSessionId;
 use ratatui::{
-    style::{Style, Styled},
+    style::{Color, Style, Styled},
     text::Line,
 };
 use std::ops::Range;
@@ -22,6 +22,7 @@ pub(super) struct Entry {
     pub(super) detail: Option<String>,
     pub(super) header: Option<String>,
     pub(super) lines: Range<usize>,
+    pub(super) running: Option<Color>,
     symbol: &'static str,
     title: String,
 }
@@ -40,6 +41,7 @@ impl Entry {
             detail: detail.map(strip_terminal_controls),
             header: None,
             lines: 0..0,
+            running: None,
         }
     }
 
@@ -66,19 +68,21 @@ impl Entry {
     }
 
     pub(super) fn agent(agent: &NavigationAgent) -> Self {
-        let (symbol, status) = match agent.status {
-            AgentSubagentState::Running => ("●", "Running"),
-            AgentSubagentState::Waiting => ("●", "Waiting"),
-            AgentSubagentState::Failed => ("!", "Failed"),
-            AgentSubagentState::Idle => ("○", "Idle"),
-            AgentSubagentState::Closed => ("○", "Closed"),
+        let (symbol, status, running) = match agent.status {
+            AgentSubagentState::Running => ("●", "Running", Some(Color::Green)),
+            AgentSubagentState::Waiting => ("●", "Waiting", Some(Color::Yellow)),
+            AgentSubagentState::Failed => ("!", "Failed", None),
+            AgentSubagentState::Idle => ("○", "Idle", None),
+            AgentSubagentState::Closed => ("○", "Closed", None),
         };
-        Self::new(
+        let mut entry = Self::new(
             Choice::Agent(agent.session_id),
             symbol,
             &agent.title,
             Some(status),
-        )
+        );
+        entry.running = running;
+        entry
     }
 
     pub(super) fn file(entry: &FileEntry, files: &SidebarFiles) -> Self {
@@ -180,7 +184,15 @@ impl Entry {
             _ => fill,
         };
         let status = opening.map_or("", |state| state.label(&self.choice));
-        let title = Line::from(format!("{marker} {} {status}{}", self.symbol, self.title));
+        let symbol = self
+            .running
+            .map(crate::shimmer::running_dot)
+            .unwrap_or_else(|| self.symbol.into());
+        let title = Line::from(vec![
+            format!("{marker} ").into(),
+            symbol,
+            format!(" {status}{}", self.title).into(),
+        ]);
         if wide && !matches!(self.choice, Choice::Chat(_)) {
             let mut line = truncate_line_with_ellipsis_if_overflow(
                 title,

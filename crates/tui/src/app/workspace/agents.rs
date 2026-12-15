@@ -293,6 +293,9 @@ impl App {
         for job in center.jobs() {
             reads.send(job);
         }
+        if center.needs_animation() {
+            self.schedule_frame(Instant::now() + crate::shimmer::FRAME_INTERVAL);
+        }
     }
 
     fn run_center_action<B: Backend<Error = io::Error> + Write>(

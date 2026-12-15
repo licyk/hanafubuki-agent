@@ -68,18 +68,14 @@ impl Status {
             Self::Closed => return "•".dim(),
             Self::Failed => Color::Red,
         };
-        if self.active() && shimmer::supports_color_pulse() {
-            let rgb = if self == Self::Waiting {
-                (236, 178, 63)
-            } else {
-                (73, 190, 120)
-            };
-            return "•".fg(shimmer::pulsing_color(
+        if self.active() {
+            "•".fg(shimmer::status_color(
                 Duration::from_millis(now as u64),
-                rgb,
-            ));
+                color,
+            ))
+        } else {
+            "•".fg(color)
         }
-        "•".fg(color)
     }
 }
 
@@ -104,13 +100,8 @@ impl Tasks {
         if self.motion.moving() {
             return Some(crate::motion::SLIDE_FRAME);
         }
-        (self.confirmation.is_none() && self.screen.active).then(|| {
-            if shimmer::supports_color_pulse() {
-                shimmer::FRAME_INTERVAL
-            } else {
-                Duration::from_secs(1)
-            }
-        })
+        (self.confirmation.is_none() && self.screen.active)
+            .then(|| shimmer::refresh_interval(true, Duration::from_secs(1)))
     }
 
     pub(super) fn owner_title(&self, terminal: &AgentBackgroundTerminal) -> String {
