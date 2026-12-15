@@ -1,4 +1,6 @@
 //! Scenarios derived from OpenAI Codex e03a040551 (Apache-2.0).
+mod replacement;
+
 use hanafubuki_agent_approval::{
     ApprovalClock, ApprovalContext, ApprovalDecisionSource, ApprovalService,
 };

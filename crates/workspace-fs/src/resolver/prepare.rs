@@ -142,6 +142,7 @@ pub(crate) fn prepare_operation(
         }
         WorkspaceFsRequest::ApplyPatch(request) => {
             let PreparedPatch {
+                file_count,
                 changes,
                 external_paths,
             } = prepare_patch_changes(policy, &request.patch)?;
@@ -157,16 +158,16 @@ pub(crate) fn prepare_operation(
             let summary = if external_paths.is_empty() {
                 format!(
                     "Apply Codex patch to {} file{}",
-                    changes.len(),
-                    if changes.len() == 1 { "" } else { "s" }
+                    file_count,
+                    if file_count == 1 { "" } else { "s" }
                 )
             } else {
                 // Name the escape explicitly. Whoever approves this is being
                 // asked for more than an ordinary workspace edit.
                 format!(
                     "Apply Codex patch to {} file{}, writing outside the workspace: {}",
-                    changes.len(),
-                    if changes.len() == 1 { "" } else { "s" },
+                    file_count,
+                    if file_count == 1 { "" } else { "s" },
                     external_paths
                         .iter()
                         .map(|report| report.resolved.clone())

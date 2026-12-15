@@ -1,7 +1,15 @@
 use super::*;
 use crate::patch::ParsedPatch;
+use std::collections::HashMap;
+
+enum Claim {
+    Deleted,
+    Replaced,
+    Other,
+}
 
 pub(super) struct PreparedPatch {
+    pub(super) file_count: usize,
     pub(super) changes: Vec<PatchFilePlan>,
     /// Resolved paths this patch touches that lie outside the workspace. Empty
     /// for an ordinary in-workspace patch.
@@ -18,18 +26,11 @@ pub(super) fn prepare_patch_changes(
             "unknown patch environment {id}"
         )));
     }
-    let mut claimed_paths = HashSet::new();
+    let mut claimed_paths = HashMap::new();
     let mut external_paths = Vec::new();
     let mut changes = Vec::with_capacity(hunks.len());
     for hunk in hunks {
         let (path, move_to) = hunk.paths();
-        let primary = policy.requested_path(&patch_path_text(path)?)?;
-        if !claimed_paths.insert(PathKey::of(&primary)) {
-            return Err(WorkspaceFsError::InvalidRequest(format!(
-                "multiple operations target {}",
-                primary.display()
-            )));
-        }
         let mut prepare_path = |path: &Path| {
             let target = patch_operand(policy, path, true)?;
             for resolved in target.policy_paths() {
@@ -38,6 +39,16 @@ pub(super) fn prepare_patch_changes(
             Ok::<_, WorkspaceFsError>(target)
         };
         let source = prepare_path(path)?;
+        // Delete unlinks the entry, including when it is a symlink. A
+        // subsequent Add recreates that name, not its former referent.
+        let key = source.entry.key();
+        let claim = match (claimed_paths.get(key), &hunk) {
+            (None, PatchHunk::Delete { .. }) => Claim::Deleted,
+            (None, _) => Claim::Other,
+            (Some(Claim::Deleted), PatchHunk::Add { .. }) => Claim::Replaced,
+            _ => return Err(conflict(&source.entry)),
+        };
+        claimed_paths.insert(key.clone(), claim);
         let destination = move_to.map(prepare_path).transpose()?;
         let source_sha256 = match &hunk {
             PatchHunk::Add { .. } => None,
@@ -57,6 +68,16 @@ pub(super) fn prepare_patch_changes(
             source_sha256,
         });
     }
+    // A move into a replacement would overwrite either the approved
+    // original or the new contents. Other ordered move chains stay valid.
+    for dest in changes
+        .iter()
+        .filter_map(|change| change.destination.as_ref())
+    {
+        if matches!(claimed_paths.get(dest.entry.key()), Some(Claim::Replaced)) {
+            return Err(conflict(&dest.entry));
+        }
+    }
     // The resolved external paths are collected above for the approval action:
     // a patch that leaves the workspace is classified and reviewed there, with
     // the exact paths frozen into the action's canonical form, summary, and
@@ -65,6 +86,7 @@ pub(super) fn prepare_patch_changes(
     external_paths.sort();
     external_paths.dedup();
     Ok(PreparedPatch {
+        file_count: claimed_paths.len(),
         changes,
         external_paths,
     })
@@ -106,8 +128,6 @@ pub(crate) fn read_patch_text(target: &PatchOperand) -> Result<String, Workspace
     })
 }
 
-fn patch_path_text(path: &Path) -> Result<String, WorkspaceFsError> {
-    path.to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| WorkspaceFsError::InvalidRequest("patch path is not valid UTF-8".into()))
+fn conflict(path: &ResolvedPath) -> WorkspaceFsError {
+    WorkspaceFsError::InvalidRequest(format!("multiple operations target {}", path.native_text()))
 }
