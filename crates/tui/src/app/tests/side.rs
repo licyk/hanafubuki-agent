@@ -15,6 +15,15 @@ use crate::app_event::AppEvent;
 use crate::transcript_mode::TranscriptMode;
 
 impl Harness {
+    pub(super) fn wait_for_side_to_close(&mut self) {
+        self.pump_until("the tab to close", |h| {
+            h.app.active_sidebar_chat().is_none()
+        });
+        assert!(!self.screen().contains("Side conversation closed."));
+        assert!(!self.transcript().contains("Side conversation closed."));
+        assert!(!self.app.chat_widget.report_open());
+    }
+
     fn session(&self) -> AgentSessionId {
         self.app.bridge.session_id().unwrap()
     }
@@ -83,7 +92,7 @@ fn a_side_conversation_opens_while_the_first_turn_still_runs() {
     assert_eq!(harness.origin(side), Some(AgentSessionOrigin::Side));
     harness.pump_until_turn_ends();
     harness.type_and_submit("/close");
-    harness.pump_until_screen_shows("Side conversation closed.");
+    harness.wait_for_side_to_close();
     assert_eq!(harness.origin(side), None);
 }
 
@@ -129,16 +138,31 @@ fn a_side_conversation_takes_its_own_messages_and_esc_returns_to_the_main_one() 
     assert_eq!(harness.session(), parent);
     assert!(!harness.transcript().contains("Four."));
 
-    // `/side` shows the same side conversation again, and sends there.
+    harness.type_and_submit("/side");
+    harness.pump_until("the same chat", |h| h.session() == side);
     harness.type_and_submit("/side And 2 + 3?");
     harness.pump_until_screen_shows("Five.");
     harness.pump_until_turn_ends();
-    assert_eq!(harness.session(), side);
+    let second = harness.session();
+    assert_ne!(second, side);
+    assert_eq!(harness.app.main_session_id(), Some(parent));
+    let request = String::from_utf8(harness.server.requests()[2].body.clone()).unwrap();
+    assert_eq!(request.matches("And 2 + 3?").count(), 1);
+    assert!(!request.contains("What is 2 + 2?"));
+    assert_eq!(harness.app.sidebar_chats().len(), 2);
 
-    harness.type_and_submit("/close");
-    harness.pump_until_screen_shows("Side conversation closed.");
+    harness.type_and_submit("/side close");
+    harness.wait_for_side_to_close();
     assert_eq!(harness.session(), parent);
-    assert_eq!(harness.origin(side), None, "the side session is gone");
+    assert_eq!(harness.origin(second), None);
+    assert_eq!(harness.origin(side), Some(AgentSessionOrigin::Side));
+    harness.type_and_submit("/btw");
+    harness.pump_until("the first conversation restored", |h| h.session() == side);
+    assert!(harness.transcript().contains("Four."));
+    harness.type_and_submit("/close");
+    harness.wait_for_side_to_close();
+    assert_eq!(harness.session(), parent);
+    assert_eq!(harness.origin(side), None);
     assert_eq!(harness.server.requests().len(), 3);
 }
 
@@ -357,7 +381,7 @@ fn in_fullscreen_the_side_conversation_is_a_pane_the_leader_and_pointer_focus() 
             .is_some_and(|layout| layout.divider.is_none())
     });
     harness.leader(KeyCode::Char('x'));
-    harness.pump_until_screen_shows("Side conversation closed.");
+    harness.wait_for_side_to_close();
     assert_eq!(harness.session(), parent);
     assert!(!harness.screen().contains("Main conversation"));
 }
@@ -427,7 +451,7 @@ fn the_leader_closes_only_the_side_view_and_the_main_agent_can_continue() {
         "Ctrl-C leaves the side view open"
     );
     harness.leader(KeyCode::Char('x'));
-    harness.pump_until_screen_shows("Side conversation closed.");
+    harness.wait_for_side_to_close();
     assert_eq!(harness.session(), parent);
     assert_eq!(harness.answered("Continue main", "Main continued."), parent);
 }
@@ -458,7 +482,7 @@ fn rename_and_archive_target_the_saved_side_even_while_it_is_running() {
     );
     h.type_and_submit("/archive");
     h.confirm("Archive this session?");
-    h.pump_until_screen_shows("Side conversation closed.");
+    h.wait_for_side_to_close();
     assert_eq!(h.session(), parent);
     assert_eq!(
         agent.open_session(id, 1).unwrap().runtime.lifecycle,
@@ -470,4 +494,102 @@ fn rename_and_archive_target_the_saved_side_even_while_it_is_running() {
         hanafubuki_agent::AgentSessionLifecycle::Available
     );
     assert_ne!(main.title.unwrap().value, "Side title");
+}
+
+#[test]
+fn a_new_question_parks_the_previous_draft_even_when_hidden_or_behind_the_chooser() {
+    let mut h = Harness::owned(vec![
+        assistant_events("Ready."),
+        assistant_events("One."),
+        assistant_events("Two."),
+        assistant_events("Three."),
+    ]);
+    let parent = h.answered("Parent", "Ready.");
+    let first = h.exchange("/side First question", "One.");
+    h.app.chat_widget.set_composer_text("first draft".into());
+    h.app.hide_sidebar(&mut h.tui);
+    assert_eq!(h.session(), parent);
+    let second = h.exchange("/btw Second question", "Two.");
+    assert_ne!(first, second);
+    assert!(!h.app.workspace.sidebar.hidden);
+    h.app.chat_widget.set_composer_text("second draft".into());
+    h.app.open_sidebar(&mut h.tui);
+    h.leader(KeyCode::Left);
+    h.pump_until("main focus", |h| {
+        h.session() == parent && !h.app.workspace.sidebar.owns_input()
+    });
+    let third = h.exchange("/side Third question", "Three.");
+    assert!(![parent, first, second].contains(&third));
+    assert_eq!(h.app.active_sidebar_chat(), Some(third));
+    assert!(h.app.workspace.second_focused());
+    assert_eq!(h.app.sidebar_chats().len(), 3);
+    h.app.close_side_tab(&mut h.tui, third, false);
+    h.wait_for_side_to_close();
+    for (id, draft) in [(first, "first draft"), (second, "second draft")] {
+        h.app.select_side_chat(&mut h.tui, id);
+        assert_eq!(h.app.chat_widget.composer_text(), draft);
+    }
+    assert_eq!(h.server.requests().len(), 4);
+}
+
+#[test]
+fn navigation_before_a_side_reply_returns_the_question_without_sending_it() {
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    let parent = h.answered("Parent", "Ready.");
+    h.app.workspace_event(
+        &mut h.tui,
+        crate::app::WorkspaceEvent::OpenSide(Some("Hold this question".into())),
+    );
+    h.app.open_sidebar(&mut h.tui);
+    h.pump_until("the question returned", |h| {
+        h.app.chat_widget.composer_text() == "/side Hold this question"
+    });
+    assert_eq!(h.session(), parent);
+    assert!(h.app.workspace.sidebar.owns_input());
+    assert!(h.app.sidebar_chats().is_empty());
+    assert_eq!(h.server.requests().len(), 1);
+}
+
+#[test]
+fn side_close_with_a_parked_draft_asks_and_never_adds_a_main_result() {
+    let mut h = Harness::owned(vec![assistant_events("Ready."), assistant_events("Done.")]);
+    h.tui.terminal.backend_mut().resize(79, 24);
+    let parent = h.answered("Parent", "Ready.");
+    let before = h.transcript();
+    let side = h.exchange("/btw Narrow", "Done.");
+    assert_ne!(side, parent);
+    h.app.chat_widget.set_composer_text("a side draft".into());
+    h.leader(KeyCode::Left);
+    h.pump_until("main focused", |h| h.session() == parent);
+    h.type_and_submit("/side close");
+    h.pump_until_screen_shows("discard unsent input");
+    h.key(KeyCode::Esc);
+    h.leader(KeyCode::Right);
+    h.pump_until("side still there", |h| h.session() == side);
+    assert_eq!(h.app.chat_widget.composer_text(), "a side draft");
+    h.leader(KeyCode::Left);
+    h.type_and_submit("/side close");
+    h.confirm("Close this side conversation?");
+    h.wait_for_side_to_close();
+    assert_eq!(h.session(), parent);
+    assert_eq!(h.transcript(), before);
+}
+
+#[test]
+fn a_failed_close_keeps_the_side_chat_and_its_input() {
+    let mut h = Harness::owned(vec![assistant_events("Ready."), assistant_events("Done.")]);
+    h.answered("Parent", "Ready.");
+    let side = h.exchange("/side A question", "Done.");
+    h.app.chat_widget.set_composer_text("a draft".into());
+    h.app.workspace_event(
+        &mut h.tui,
+        crate::app::WorkspaceEvent::SideClosed {
+            side,
+            archive: false,
+            closed: Err("close refused".into()),
+        },
+    );
+    h.pump_until_screen_shows("close refused");
+    assert_eq!(h.app.active_sidebar_chat(), Some(side));
+    assert_eq!(h.app.chat_widget.composer_text(), "a draft");
 }

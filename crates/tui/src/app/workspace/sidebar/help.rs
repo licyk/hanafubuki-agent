@@ -113,7 +113,7 @@ pub(super) fn overlay() -> Overlay {
         Line::from("Side chats").bold(),
         shortcut("New side chat", "Start a saved chat after the first message in the main conversation."),
         shortcut("Side chats", "Reopen a chat belonging to this parent. Each open chat keeps its draft and running turn when you switch tabs."),
-        shortcut("/side [message]", "Open a temporary side conversation from the main chat. An optional message starts its turn."),
+        shortcut("/side [message]", "Resume a side chat. A message starts a new temporary chat."),
         shortcut("Esc", "Return to the chooser from an empty, idle docked chat."),
     ]);
     lines.extend([

@@ -8,6 +8,40 @@ use crate::commands::SECOND_CONVERSATION_COMMANDS;
 use crate::tui::FrameRequester;
 
 impl ChatWidget {
+    pub(crate) fn confirm_side_close(
+        &mut self,
+        id: hanafubuki_agent_session_types::AgentSessionId,
+        losses: String,
+    ) {
+        use crate::app::WorkspaceEvent;
+        use crate::app_event::AppEvent;
+        use crate::bottom_pane::{SelectionItem, SelectionViewParams};
+        self.bottom_pane.show_command_selection_view(
+            "close",
+            SelectionViewParams {
+                title: Some("Close this side conversation?".into()),
+                subtitle: Some(format!("This will {losses}.")),
+                items: vec![
+                    SelectionItem {
+                        name: "Cancel".into(),
+                        dismiss_on_select: true,
+                        ..Default::default()
+                    },
+                    SelectionItem {
+                        name: "Close".into(),
+                        dismiss_on_select: true,
+                        actions: vec![Box::new(move |tx| {
+                            tx.send(AppEvent::Workspace(WorkspaceEvent::ConfirmedSideClose(id)))
+                        })],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        );
+        self.request_redraw();
+    }
+
     pub(crate) fn return_side_message(
         &mut self,
         message: Option<crate::user_message::UserMessage>,
@@ -19,7 +53,7 @@ impl ChatWidget {
         }
     }
 
-    pub(super) fn abandon_side_request(&mut self) {
+    pub(crate) fn abandon_side_request(&mut self) {
         if let Some((_, message)) = self.opening_side.take() {
             self.return_side_message(message);
         }

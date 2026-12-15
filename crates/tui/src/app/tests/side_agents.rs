@@ -200,7 +200,7 @@ fn side_focus_and_agent_navigation_keep_drafts_and_route_running_replies() {
         harness.key_with(KeyCode::Char('/'), KeyModifiers::CONTROL);
         assert_eq!(harness.app.bridge.session_id(), side);
         harness.type_and_submit("/close");
-        harness.pump_until_screen_shows("Side conversation closed.");
+        harness.wait_for_side_to_close();
         assert_eq!(harness.app.bridge.session_id(), Some(parent));
         assert_eq!(harness.app.chat_widget.composer_text(), "parent draft");
     }

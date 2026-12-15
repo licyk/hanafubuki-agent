@@ -59,11 +59,11 @@ pub(crate) enum WorkspaceEvent {
         target: Result<crate::sidebar_files::FileTarget, String>,
     },
     Files(Box<crate::sidebar_files::FileUpdate>),
-    /// `/side [message]`: the side conversation, opened or shown again;
-    /// the message is sent there.
+    /// A message always starts a fresh side chat. Without one, resume a tab.
     OpenSide(Option<UserMessage>),
     /// `/side close`.
     CloseSide,
+    ConfirmedSideClose(AgentSessionId),
     /// The Agent opened the side conversation (or why it did not).
     SideOpened {
         opened: Result<Box<OpenedSide>, String>,
@@ -333,7 +333,8 @@ impl App {
             WorkspaceEvent::SidePrompts(parent, prompts) => self.side_prompts_read(parent, prompts),
             WorkspaceEvent::Files(update) => self.workspace.sidebar.files.apply(*update),
             WorkspaceEvent::OpenSide(message) => self.open_side(tui, message),
-            WorkspaceEvent::CloseSide => self.close_second(tui),
+            WorkspaceEvent::CloseSide => self.request_close_second(tui),
+            WorkspaceEvent::ConfirmedSideClose(id) => self.close_side_tab(tui, id, false),
             WorkspaceEvent::SideOpened { opened, request } => {
                 self.finish_opening_side(tui, request, opened);
             }
@@ -412,25 +413,22 @@ impl App {
         tui: &mut Tui<B>,
         message: Option<UserMessage>,
     ) {
-        self.workspace.sidebar.hidden = false;
-        if self.active_sidebar_chat().is_none() {
-            if let Some(id) = self
-                .workspace
-                .hidden
-                .iter()
-                .rev()
-                .find(|tab| tab.kind.is_chat())
-                .map(|tab| tab.session)
-            {
+        if message.is_none() {
+            if let Some(id) = self.active_sidebar_chat().or_else(|| {
+                self.workspace
+                    .hidden
+                    .iter()
+                    .rev()
+                    .find(|tab| tab.kind.is_chat())
+                    .map(|tab| tab.session)
+            }) {
+                if self.workspace.sidebar.showing_panel() {
+                    self.enter_dock(tui);
+                }
+                self.workspace.sidebar.hidden = false;
                 self.select_side_chat(tui, id);
+                return;
             }
-        }
-        if self.active_sidebar_chat().is_some() {
-            self.set_focus(tui, Focus::Second);
-            if let Some(message) = message {
-                self.chat_widget.submit_user_message(message);
-            }
-            return;
         }
         if let Err(error) = self.begin_opening_side(false, message) {
             self.chat_widget
@@ -447,12 +445,10 @@ impl App {
         let Some(session) = side.session.target.session_id() else {
             return;
         };
-        // The interface moved to another session meanwhile.
-        if self.main_session_id() != Some(side.parent) {
-            self.bridge.close_side(session, false);
-            return;
+        if self.workspace.sidebar.showing_panel() {
+            self.enter_dock(tui);
         }
-        let parked = self.workspace.sidebar.showing_panel() || self.workspace.sidebar.hidden;
+        self.workspace.sidebar.hidden = false;
         let title = message.as_ref().map_or_else(String::new, |s| {
             s.text.lines().next().unwrap_or_default().to_owned()
         });
@@ -473,9 +469,6 @@ impl App {
         }
         if let Some(message) = message {
             self.chat_widget.submit_user_message(message);
-        }
-        if parked {
-            self.hide_side_chat(tui);
         }
     }
 
@@ -541,6 +534,7 @@ impl App {
         {
             return;
         }
+        self.workspace.sidebar.set_opening(None);
         self.flush_before_switch(tui);
         self.swap_conversations();
         self.show_focus_banner(tui, focus);
@@ -692,7 +686,7 @@ impl App {
             PaneAction::Close if self.workspace.sidebar.uses_fullscreen() => {
                 self.hide_sidebar(tui);
             }
-            PaneAction::Close => self.close_second(tui),
+            PaneAction::Close => self.request_close_second(tui),
         }
         self.schedule_frame(Instant::now());
     }

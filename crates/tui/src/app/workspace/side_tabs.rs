@@ -137,14 +137,30 @@ impl App {
         }
     }
 
-    fn main_chat_mut(&mut self) -> &mut crate::chatwidget::ChatWidget {
-        if let Some(child) = &mut self.workspace.child {
-            return &mut child.parked.chat_widget;
-        }
-        match &mut self.workspace.second {
-            Some(second) if second.focus == Focus::Second => &mut second.parked.chat_widget,
-            _ => &mut self.chat_widget,
-        }
+    // An in-flight request stays with its composer, even if that tab loses focus.
+    fn side_request_owner(
+        &mut self,
+        request: uuid::Uuid,
+    ) -> Option<&mut crate::chatwidget::ChatWidget> {
+        std::iter::once(&mut self.chat_widget)
+            .chain(
+                self.workspace
+                    .second
+                    .iter_mut()
+                    .chain(&mut self.workspace.hidden)
+                    .map(|tab| &mut tab.parked.chat_widget),
+            )
+            .chain(
+                self.workspace
+                    .child
+                    .iter_mut()
+                    .map(|child| &mut child.parked.chat_widget),
+            )
+            .find(|chat| {
+                chat.opening_side
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == request)
+            })
     }
 
     pub(super) fn begin_opening_side(
@@ -153,21 +169,19 @@ impl App {
         message: Option<UserMessage>,
     ) -> Result<(), String> {
         let request = uuid::Uuid::new_v4();
-        let result = if let Some(reason) = self.main_chat_mut().side_unavailable() {
+        let result = if let Some(reason) = self.chat_widget.side_unavailable() {
             Err(reason.to_owned())
         } else {
             self.main_bridge().open_side(request, saved)
         };
         if let Err(error) = result {
-            self.main_chat_mut().return_side_message(message);
+            self.chat_widget.return_side_message(message);
             return Err(error);
         }
-        self.main_chat_mut().opening_side = Some((request, message));
-        if saved {
-            self.workspace
-                .sidebar
-                .set_opening(Some(Opening::New(request)));
-        }
+        self.chat_widget.opening_side = Some((request, message));
+        self.workspace
+            .sidebar
+            .set_opening(Some(Opening::New(request)));
         Ok(())
     }
 
@@ -177,31 +191,42 @@ impl App {
         request: uuid::Uuid,
         opened: Result<Box<crate::agent_bridge::OpenedSide>, String>,
     ) {
-        let chat = self.main_chat_mut();
-        let Some((_, message)) = chat.opening_side.take_if(|(id, _)| *id == request) else {
+        let current = self.workspace.sidebar.opening() == Some(Opening::New(request));
+        let parent = self.main_session_id();
+        if current {
+            self.workspace.sidebar.set_opening(None);
+        }
+        let owner = self.side_request_owner(request);
+        if !current
+            || owner.is_none()
+            || opened
+                .as_ref()
+                .is_ok_and(|side| Some(side.parent) != parent)
+        {
+            // Navigation wins. Return the draft to its composer without stealing focus.
+            if let Some(chat) = owner {
+                chat.abandon_side_request();
+            }
             if let Ok(side) = opened {
-                if let Some(session) = side.session.target.session_id().filter(|_| !side.saved) {
-                    self.main_bridge().close_side(session, false);
+                if side.saved {
+                    self.request_sidebar_sessions();
+                } else if let Some(id) = side.session.target.session_id() {
+                    self.main_bridge().close_side(id, false);
                 }
             }
             return;
-        };
+        }
         match opened {
             Ok(side) => {
-                if side.saved {
-                    if self.workspace.sidebar.opening() != Some(Opening::New(request)) {
-                        // A later navigation owns focus. The saved chat is still in the list.
-                        self.request_sidebar_sessions();
-                        return;
-                    }
-                    if self.workspace.sidebar.choosing() {
-                        self.enter_dock(tui);
-                    }
-                }
-                self.side_opened(tui, *side, message)
+                let message = owner
+                    .and_then(|chat| chat.opening_side.take())
+                    .and_then(|(_, message)| message);
+                self.side_opened(tui, *side, message);
             }
             Err(error) => {
-                chat.return_side_message(message);
+                if let Some(chat) = owner {
+                    chat.abandon_side_request();
+                }
                 self.side_open_error(tui, None, error);
             }
         }
@@ -320,10 +345,26 @@ impl App {
         }
     }
 
+    pub(super) fn request_close_second<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+    ) {
+        if let Some(id) = self.active_sidebar_chat() {
+            let losses = self.side_close_losses(id, false, true);
+            if !losses.is_empty() {
+                self.chat_widget
+                    .confirm_side_close(id, losses.join(" and "));
+                return;
+            }
+        }
+        self.close_second(tui);
+    }
+
     pub(in crate::app) fn side_close_losses(
         &self,
         id: AgentSessionId,
         archive: bool,
+        explicit: bool,
     ) -> Vec<&'static str> {
         let mut losses = Vec::new();
         if let Some(tab) = self
@@ -341,7 +382,7 @@ impl App {
             if chat.has_unsent_input() {
                 losses.push("discard unsent input");
             }
-            if tab.kind == TabKind::Temporary {
+            if tab.kind == TabKind::Temporary && (!explicit || !losses.is_empty()) {
                 losses.push("lose this temporary chat’s history");
             }
         }
@@ -413,10 +454,6 @@ impl App {
             self.workspace.saved_chats.retain(|(saved, _)| *saved != id);
         }
         self.request_sidebar_sessions();
-        self.chat_widget.show_result(
-            "close",
-            crate::history_cell::new_info_event("Side conversation closed.".into(), None),
-        );
         self.sidebar_tab_closed(tui, id);
     }
 }

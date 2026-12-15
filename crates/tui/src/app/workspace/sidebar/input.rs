@@ -185,7 +185,7 @@ impl App {
         archive: bool,
     ) {
         if let Tab::Chat(id) = tab {
-            let losses = self.side_close_losses(id, archive);
+            let losses = self.side_close_losses(id, archive, false);
             if !losses.is_empty() {
                 let title = self
                     .workspace

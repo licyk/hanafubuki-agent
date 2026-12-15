@@ -1,9 +1,7 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-//! `/side [message]` (`/btw`): the side conversation of the session, a
-//! quick question beside the main one (Codex's `app/side.rs`). It opens
-//! (or the open one is shown again) and the message, when there is one,
-//! is its next. `/side close` closes it. The app does the work
+//! `/side` (`/btw`) resumes a tab or opens one. With a message it
+//! always starts a separate conversation beside the main one. The app does the work
 //! (`app::workspace`): in fullscreen the side conversation is a pane
 //! beside the transcript, in scrollback mode the interface switches to it.
 
@@ -32,7 +30,7 @@ pub(crate) const SECOND_CONVERSATION_COMMANDS: &[&str] = &[
 
 pub(crate) fn side_commands(saved: bool) -> Vec<&'static str> {
     let mut scope = SECOND_CONVERSATION_COMMANDS.to_vec();
-    scope.push("rename");
+    scope.extend(["side", "rename"]);
     if saved {
         scope.push("archive");
     }
