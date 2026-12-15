@@ -188,3 +188,22 @@ fn replacement_unlinks_only_the_named_entry_and_obeys_link_policy() {
     assert_eq!(fs::read(&file).unwrap(), b"fresh\n");
     assert_eq!(fs::read(&original).unwrap(), b"unchanged");
 }
+
+#[test]
+fn a_move_to_the_source_entry_rejects_the_entire_patch() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("dir")).unwrap();
+    let original = tmp.path().join("a");
+    fs::write(&original, "A\n").unwrap();
+    for target in ["a", "./a", "dir/../a"] {
+        let patch = format!(
+            "*** Begin Patch\n*** Add File: earlier\n+1\n*** Update File: a\n*** Move to: {target}\n@@\n-A\n+B\n*** End Patch"
+        );
+        assert!(matches!(
+            service(tmp.path()).prepare(&request(&patch)),
+            Err(WorkspaceFsError::InvalidRequest(msg)) if msg.contains("to itself")
+        ));
+        assert!(!tmp.path().join("earlier").exists());
+        assert_eq!(fs::read(&original).unwrap(), b"A\n");
+    }
+}

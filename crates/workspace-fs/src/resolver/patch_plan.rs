@@ -50,6 +50,9 @@ pub(super) fn prepare_patch_changes(
         };
         claimed_paths.insert(key.clone(), claim);
         let destination = move_to.map(prepare_path).transpose()?;
+        if let Some(target) = &destination {
+            source.check_move_to(target)?;
+        }
         let source_sha256 = match &hunk {
             PatchHunk::Add { .. } => None,
             PatchHunk::Delete { .. } | PatchHunk::Update { .. } => {

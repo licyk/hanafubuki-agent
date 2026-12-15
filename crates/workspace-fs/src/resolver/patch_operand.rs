@@ -12,6 +12,19 @@ impl PatchOperand {
     pub fn resolved(&self) -> &ResolvedPath {
         target_resolved(&self.target)
     }
+
+    // A move writes the destination before unlinking the source entry.
+    // Two distinct names may still refer to the same file.
+    pub fn check_move_to(&self, destination: &Self) -> Result<(), WorkspaceFsError> {
+        if self.entry == destination.entry {
+            return Err(WorkspaceFsError::InvalidRequest(format!(
+                "cannot move {} to itself",
+                self.entry.native_text()
+            )));
+        }
+        Ok(())
+    }
+
     pub fn policy_paths(&self) -> impl Iterator<Item = &ResolvedPath> {
         std::iter::once(&self.entry)
             .chain((self.resolved() != &self.entry).then_some(self.resolved()))

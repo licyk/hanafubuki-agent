@@ -123,6 +123,7 @@ impl WorkspaceFsService {
                         self.follow_patch_links,
                         touched,
                     )?;
+                    source.check_move_to(&destination)?;
                     let dest_name = label(move_to, &destination);
                     let overwritten = optional_text(&destination, applied);
                     self.write_patch(&destination, &updated.text, cancellation, applied)?;
