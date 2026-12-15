@@ -184,13 +184,16 @@ macro_rules! builtin_rows {
                 AgentPluginRow::unconfigured(Capability, titles_plugin($inputs.titles))
             ),
             $project!(
-                AgentPluginDescriptor::new(
-                    "threads",
-                    "Reading conversations referenced by task mentions",
-                ),
-                AgentPluginRow::unconfigured(
+                AgentPluginDescriptor::new("threads", "Task references and thread collaboration",)
+                    .with_options(crate::plugins::threads_schema()),
+                AgentPluginRow::from_settings(
                     Capability,
-                    threads_plugin($inputs.conversations.clone())
+                    threads_plugin(
+                        $inputs
+                            .driver
+                            .thread_sessions($inputs.conversations.clone(), $inputs.wakes.clone())
+                    ),
+                    |settings| settings.options_value("threads"),
                 )
             ),
             $project!(

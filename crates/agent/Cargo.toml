@@ -13,6 +13,7 @@ readme = "../../README.md"
 test-support = ["dep:axum", "dep:rmcp", "hanafubuki-agent-mcp/test-support", "hanafubuki-agent-kernel/test-support"]
 
 [dependencies]
+hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-client-types.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 hanafubuki-agent-kernel.workspace = true
@@ -48,6 +49,8 @@ base64.workspace = true
 # The standalone log file's timestamps (logging).
 chrono = "0.4"
 futures-lite = "2.6"
+futures-util.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 hex.workspace = true
 # The standalone Agent's secret store (standalone::keyring); the major
 # version Hanafubuki uses.

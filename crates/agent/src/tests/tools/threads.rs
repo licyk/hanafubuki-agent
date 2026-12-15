@@ -60,3 +60,426 @@ async fn referenced_task_is_read_live_through_the_model_tool_pipeline() {
     );
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
+
+async fn mode(service: &AgentApplicationService, value: &str) {
+    let mut options = serde_json::Map::new();
+    options.insert("localMode".into(), json!(value));
+    service
+        .set_plugin_options("threads".into(), options)
+        .await
+        .unwrap();
+}
+
+fn tool_output(server: &FakeServer, index: usize) -> Value {
+    let request: Value = serde_json::from_slice(&server.requests()[index].body).unwrap();
+    let output = &request["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|item| item["type"] == "function_call_output")
+        .unwrap()["output"];
+    match output.as_str() {
+        Some(text) => serde_json::from_str(text).unwrap_or_else(|_| output.clone()),
+        None => output.clone(),
+    }
+}
+
+async fn approval(
+    service: &AgentApplicationService,
+    id: AgentSessionId,
+) -> (AgentTurnId, AgentGeneration, ApprovalRequest) {
+    tokio::time::timeout(TEST_WAIT, async {
+        loop {
+            let mut changes = service.core.subscribe_session_changes(id);
+            if let Some(turn) = service.snapshot(id).unwrap().turn {
+                if let Some(request) = service
+                    .pending_approvals(id, turn.id, turn.generation)
+                    .pop()
+                {
+                    return (turn.id, turn.generation, request);
+                }
+            }
+            changes.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("thread approval")
+}
+
+async fn decide(
+    service: &AgentApplicationService,
+    id: AgentSessionId,
+    decision: ApprovalUserDecision,
+) -> String {
+    let (turn, generation, request) = approval(service, id).await;
+    assert_eq!(request.action.kind, ApprovalActionKind::ThreadOperation);
+    assert!(!request.offers_allow_for_session);
+    service
+        .resolve_approval(id, turn, generation, request.request_id, decision)
+        .unwrap();
+    request.action.summary
+}
+
+fn caller(
+    service: &AgentApplicationService,
+    id: AgentSessionId,
+) -> tokio::task::JoinHandle<AgentTurnOutcome> {
+    let service = service.clone();
+    tokio::spawn(async move {
+        service
+            .start_turn(id, "Please delegate.".into())
+            .await
+            .unwrap()
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_collaboration_preserves_authority_receipts_and_exact_turn_results() {
+    let send = || {
+        tool_events(
+            "send_message_to_thread",
+            r#"{"threadId":1,"prompt":"First line\nSecond <line>"}"#,
+        )
+    };
+    let server = FakeServer::start(vec![
+        (assistant_events("Old answer"), Duration::ZERO),
+        (
+            tool_events("list_threads", r#"{"pageSize":1}"#),
+            Duration::ZERO,
+        ),
+        (assistant_events("Listed."), Duration::ZERO),
+        (send(), Duration::ZERO),
+        (assistant_events("Denied."), Duration::ZERO),
+        (send(), Duration::ZERO),
+        (assistant_events("Sent."), Duration::ZERO),
+        (assistant_events("New answer."), Duration::ZERO),
+        (
+            tool_events("read_thread", r#"{"threadId":1}"#),
+            Duration::ZERO,
+        ),
+        (assistant_events("Read."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths) = configured_service("threads-collaborate", &server.base_url);
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service
+        .start_turn(target, "Initial request.\ntoken=private_value".into())
+        .await
+        .unwrap();
+    mode(&service, "collaborate").await;
+    service
+        .start_turn(source, "List threads.".into())
+        .await
+        .unwrap();
+    let listed = tool_output(&server, 2);
+    assert_eq!(listed["threads"][0]["threadId"], 1, "{listed}");
+    assert!(listed["nextCursor"].is_null());
+    let denied = caller(&service, source);
+    let summary = decide(&service, source, ApprovalUserDecision::Deny).await;
+    assert!(
+        summary.contains("First line\nSecond <line>")
+            && summary.contains("thread 2")
+            && summary.contains("thread 1"),
+        "{summary}"
+    );
+    denied.await.unwrap();
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 0);
+    let sent = caller(&service, source);
+    decide(&service, source, ApprovalUserDecision::AllowOnce).await;
+    sent.await.unwrap();
+    assert_eq!(
+        service.snapshot(target).unwrap().pending_wake_events,
+        1,
+        "{}",
+        tool_output(&server, 6)
+    );
+    let result = tool_output(&server, 6);
+    assert_eq!(result["receipt"]["delivery"], "queued", "{result}");
+    let operation = result["receipt"]["operationId"].as_str().unwrap();
+    let check = || {
+        service
+            .core
+            .observe_thread(
+                target,
+                Some(hanafubuki_agent_kernel::AgentThreadOperation {
+                    node_id: None,
+                    thread_id: source,
+                    operation_id: operation,
+                }),
+            )
+            .unwrap()
+            .receipt
+            .unwrap()
+    };
+    assert_eq!(check().turn_id, None);
+    let pending = service
+        .thread_progress(source, target, Some(operation.into()))
+        .await
+        .unwrap();
+    assert!(
+        pending.answer.is_none() && pending.outcome.is_none(),
+        "{pending:?}"
+    );
+    let accepted = crate::tests::wake::run_wake_turn(&service, target).await;
+    assert_eq!(check().turn_id, Some(accepted.turn_id));
+    let done = service
+        .thread_progress(source, target, Some(operation.into()))
+        .await
+        .unwrap();
+    assert_eq!(done.answer.as_deref(), Some("New answer."), "{done:?}");
+    let received = String::from_utf8(server.requests()[7].body.clone()).unwrap();
+    assert_eq!(received.matches("Message from Agent thread 2").count(), 1);
+    assert!(received.contains("Second &lt;line&gt;"));
+    service
+        .start_turn(source, "Read progress.".into())
+        .await
+        .unwrap();
+    let page = tool_output(&server, 9);
+    let messages = page["messages"].as_array().unwrap();
+    let msg = messages.iter().find(|m| m["role"] == "thread").unwrap();
+    assert_eq!(msg["origin"]["operationId"], operation);
+    assert_eq!(msg["text"], "First line\nSecond <line>");
+    assert!(!page.to_string().contains("private_value"));
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_target_consumes_a_delegation_once_before_its_next_sampling_step() {
+    let held = String::from_utf8(assistant_events("Working."))
+        .unwrap()
+        .replace(
+            "data: {\"type\":\"response.completed\"",
+            &format!("{HOLD}data: {{\"type\":\"response.completed\""),
+        );
+    let server = FakeServer::start(vec![
+        (held.into_bytes(), Duration::ZERO),
+        (assistant_events("Compared."), Duration::ZERO),
+    ])
+    .await;
+    let sender_model = FakeServer::start(vec![
+        (
+            tool_events(
+                "send_message_to_thread",
+                r#"{"threadId":1,"prompt":"Compare both files."}"#,
+            ),
+            Duration::ZERO,
+        ),
+        (assistant_events("Delivered."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths, config) = service_with_config("threads-running", |_, config| {
+        configure_test_provider(config, &server.base_url, None);
+        add_test_provider(config, "sender", "Sender", &sender_model.base_url);
+    });
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    mode(&service, "collaborate").await;
+    let old = service.snapshot(source).unwrap();
+    service
+        .set_session_model(AgentSessionModelSelectionRequest {
+            session_id: source,
+            generation: old.generation,
+            revision: old.revision,
+            provider_id: "sender".into(),
+            model: "sender-model".into(),
+        })
+        .await
+        .unwrap();
+    let running = caller(&service, target);
+    tokio::time::timeout(TEST_WAIT, async {
+        while server.requests().is_empty() {
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let sender = caller(&service, source);
+    let sessions = service.thread_sessions().await.unwrap();
+    let (turn, generation, request) = approval(&service, source).await;
+    let view = service.thread_progress(target, source, None).await.unwrap();
+    assert_eq!(
+        view.state,
+        hanafubuki_agent_app_server_protocol::threads::ThreadState::WaitingForApproval
+    );
+    service
+        .resolve_approval(
+            source,
+            turn,
+            generation,
+            request.request_id,
+            ApprovalUserDecision::AllowOnce,
+        )
+        .unwrap();
+    sender.await.unwrap();
+    let output = tool_output(&sender_model, 1);
+    assert_eq!(output["receipt"]["delivery"], "delivering", "{output}");
+    let op = output["receipt"]["operationId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pending = service
+        .thread_progress(source, target, Some(op.clone()))
+        .await
+        .unwrap();
+    let wait = |duration, cancel| {
+        sessions.wait(
+            crate::service::threads::ThreadAccess::local(source),
+            vec![hanafubuki_agent_app_server_protocol::threads::WaitTarget {
+                thread_id: target.value(),
+                after_cursor: Some(pending.cursor.clone()),
+                operation_id: Some(op.clone()),
+            }],
+            duration,
+            cancel,
+        )
+    };
+    let cancel = hanafubuki_agent_foundation::cancellation::CancellationToken::default();
+    let timeout = wait(Duration::from_millis(5), cancel.clone())
+        .await
+        .unwrap();
+    assert!(timeout.timed_out);
+    let (cancelled, ()) = tokio::join!(wait(TEST_WAIT, cancel.clone()), async {
+        tokio::task::yield_now().await;
+        cancel.cancel();
+    });
+    assert!(matches!(
+        cancelled,
+        Err(hanafubuki_agent_contracts::AgentToolError::Cancelled)
+    ));
+    let (result, ()) = tokio::join!(wait(TEST_WAIT, Default::default()), async {
+        server.hold.notify_one()
+    });
+    assert!(!result.unwrap().timed_out);
+    assert_eq!(running.await.unwrap().final_answer, "Compared.");
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 0);
+    assert_eq!(
+        String::from_utf8(server.requests()[1].body.clone())
+            .unwrap()
+            .matches("Compare both files.")
+            .count(),
+        1
+    );
+    drop(sessions);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    drop(service);
+    let service = reopen_service(config, test_host(&paths), &paths);
+    assert!(!service.core.is_session_loaded(target));
+    let view = service
+        .thread_progress(source, target, Some(op))
+        .await
+        .unwrap();
+    assert_eq!(view.answer.as_deref(), Some("Compared."));
+    assert!(!service.core.is_session_loaded(target));
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_session_retains_messages_on_reopen_and_respects_capacity_and_wake_policy() {
+    use crate::service::threads::ThreadAccess;
+    use hanafubuki_agent_app_server_protocol::threads::ThreadState;
+    let server = FakeServer::start(vec![]).await;
+    let (service, paths, config) = service_with_config("threads-plan", |_, config| {
+        configure_test_provider(config, &server.base_url, None)
+    });
+    let target = service
+        .create_session(AgentSessionMode::Plan, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    mode(&service, "collaborate").await;
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    drop(service);
+
+    let background = Arc::new(RecordedBackgroundEvents::default());
+    let service = reopen_service_waking(config, test_host(&paths), &paths, background.clone());
+    let sessions = service.thread_sessions().await.unwrap();
+    let access = ThreadAccess::local(source);
+    assert!(sessions.destination(&access, source).await.is_err());
+    let view = sessions.destination(&access, target).await.unwrap();
+    assert_eq!(view.state, ThreadState::Plan);
+    assert!(!service.core.is_session_loaded(target));
+    let cancel = hanafubuki_agent_foundation::cancellation::CancellationToken::default();
+    let send = |n: usize| {
+        sessions.send(
+            view.clone(),
+            AgentThreadOrigin {
+                node_id: None,
+                thread_id: source,
+                turn_id: AgentTurnId::new(10),
+                call_id: format!("call-{n}"),
+                operation_id: n.to_string(),
+            },
+            "Same text".into(),
+            &cancel,
+        )
+    };
+    let limit = hanafubuki_agent_kernel::MAXIMUM_QUEUED_WAKE_MESSAGES;
+    for n in 0..limit {
+        send(n).await.unwrap();
+    }
+    send(0).await.unwrap();
+    assert!(send(limit)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("unread wake messages"));
+    service
+        .write_settings(AgentSettingsPatch {
+            wake_on_background_tasks: Some(false),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(send(limit)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("wakeOnBackgroundTasks"));
+    let snapshot = service.snapshot(target).unwrap();
+    assert_eq!(snapshot.pending_wake_events, limit);
+    assert_eq!(snapshot.mode, AgentSessionMode::Plan);
+    assert_eq!(background.woken(target), 0);
+    drop(sessions);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

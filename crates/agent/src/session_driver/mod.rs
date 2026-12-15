@@ -95,6 +95,20 @@ impl AgentSessionDriver {
         }
     }
 
+    pub(crate) fn thread_sessions(
+        &self,
+        reader: AgentConversationReader,
+        wakes: crate::wake::Wakes,
+    ) -> crate::service::threads::ThreadSessions {
+        crate::service::threads::ThreadSessions::new(
+            self.core.clone(),
+            self.clone(),
+            reader,
+            wakes,
+            self.blocking.clone(),
+        )
+    }
+
     /// Creates the child `request` describes under its loaded parent. A
     /// durable child contributes to memory as the settings say, like a
     /// fork, and takes the configured compaction strategy; an ephemeral one

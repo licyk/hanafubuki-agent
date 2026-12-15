@@ -78,6 +78,8 @@ digest_type!(ApprovalContextDigest);
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalActionKind {
     DomainMutation,
+    /// A write addressed to a different top-level session.
+    ThreadOperation,
     CommandExecution,
     ShellExecution,
     CodeExecution,
@@ -201,7 +203,10 @@ impl ApprovalAction {
         canonical: &[u8],
     ) -> Result<Self, ApprovalError> {
         if summary.trim().is_empty()
-            || (kind != ApprovalActionKind::FilePatch && summary.len() > MAX_SUMMARY_BYTES)
+            || (!matches!(
+                kind,
+                ApprovalActionKind::FilePatch | ApprovalActionKind::ThreadOperation
+            ) && summary.len() > MAX_SUMMARY_BYTES)
         {
             return Err(ApprovalError::InvalidAction(
                 "approval summary must be non-empty and bounded".to_string(),

@@ -107,6 +107,21 @@ impl AgentConversationReader {
         Self { core, config }
     }
 
+    pub(crate) fn thread_secrets(&self) -> Result<Vec<String>, String> {
+        Ok(self
+            .config
+            .providers()?
+            .providers
+            .into_iter()
+            .flat_map(|provider| {
+                provider
+                    .api_token
+                    .into_iter()
+                    .chain(provider.request_headers.into_iter().map(|h| h.value))
+            })
+            .collect())
+    }
+
     pub(crate) fn read_transcript_page(
         &self,
         request: AgentTranscriptPageRequest,

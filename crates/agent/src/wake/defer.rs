@@ -21,8 +21,13 @@ pub(crate) struct ResumeWakes {
 }
 
 impl Wakes {
+    pub(crate) fn subscribe_deferrals(&self) -> tokio::sync::watch::Receiver<()> {
+        self.deferred.1.subscribe()
+    }
+
     pub(crate) fn defer(&self, session: AgentSessionId) -> ResumeWakes {
         *self.deferred.0.lock().entry(session).or_default() += 1;
+        self.deferred.1.send_replace(());
         ResumeWakes {
             session,
             deferred: self.deferred.clone(),

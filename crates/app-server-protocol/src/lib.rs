@@ -24,6 +24,7 @@ pub mod method;
 pub mod payload;
 pub mod plan;
 pub mod settings;
+pub mod threads;
 
 pub use error::RpcError;
 pub use frame::{Frame, RequestId};

@@ -88,6 +88,7 @@ mod session_status;
 mod warnings;
 pub use session_status::AgentSessionStatusView;
 mod sessions;
+pub(crate) mod threads;
 pub use sessions::AgentEditFromTurn;
 mod settings;
 pub use settings::{

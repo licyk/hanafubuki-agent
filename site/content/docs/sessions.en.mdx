@@ -111,6 +111,12 @@ A worktree is a separate checkout of the repository the working directory is in,
 
 Every session has a [role](/docs/roles#sessions): `default`, which narrows nothing, unless you start it with `--role NAME` or switch it between turns with `/role NAME`. The role's instructions, tools, plugins and permission-mode cap are kept with the session: editing or deleting the role file later changes no session that has it, and a resumed session keeps the role it had. `/status` shows it.
 
+## Delivery and pauses [#delivery]
+
+[Thread messages](/docs/tools#threads) go into the target's durable wake queue. A running turn reads them at a step boundary. An idle one needs a host that drives background turns. A paused or idle Plan session keeps the message queued. The target's user answers pending questions and approvals. Turning off `wakeOnBackgroundTasks` refuses new messages and keeps accepted ones. Restore an archived conversation explicitly before sending.
+
+`consumed` means the message entered a particular turn's context. That turn may still be running or fail. Wait with the operation ID to avoid confusing an older answer with the result. If a receipt is unknown, check the original thread before sending again.
+
 ## Child sessions [#children]
 
 A session can be the child of another, made for it rather than started by you: a [side conversation](#side), a [sub-agent](#subagents) or a [review](#reviews). A child records its parent (`parentSessionId` in its summary) and why it was made (`origin`: `side`, `subagent` or `review`), and works in its parent's directory, with its parent's model and settings (a sub-agent may be given another model, [below](#subagents)). It keeps its parent's [role](/docs/roles#sessions), and may only narrow it further: a child is never allowed more than its parent. A sub-agent may be given a narrower role of its own ([below](#subagents)). A fork keeps its source's role.

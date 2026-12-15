@@ -16,6 +16,7 @@ The model does its work through tools. Each tool comes from a plugin, which `dis
 | `skills`       | `skills_list`, `skills_read`, `enable_skill`, `disable_skill`                                        |
 | `memory`       | `memories__list`, `memories__search`, `memories__read`, `memories__add_ad_hoc_note` (with memory on) |
 | `goal`         | `get_goal`, `create_goal`, `update_goal`                                                             |
+| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads` |
 | `subagents`    | `spawn_agent`, `send_message`, `followup_task`, `wait_agent`, `list_agents`, `interrupt_agent`       |
 
 In a top-level conversation the model can also offer optional questions with `request_user_input_async`. The tool accepts one or more titles, each with optional suggested answers. It acknowledges them immediately so work can continue. Replies arrive individually as user messages.
@@ -182,6 +183,18 @@ The `goal` plugin's tools work on the session's [goal](/docs/sessions#goals):
 - `update_goal` (`status`: `complete`, `blocked` or `paused`) marks the goal complete once its objective is achieved and verified, blocked after the same blocker recurred for three goal turns, or paused at your request. It cannot resume a goal or lift a budget limit.
 
 None needs an approval. In a temporary session (a side conversation) they fail.
+
+## Thread collaboration [#threads]
+
+By default `read_thread` reads a task linked with `thread://42`. It returns user and assistant messages and identifies incoming delegations separately. Reasoning, tool output and image data stay out of the page. Use `olderCursor` as `cursor` with the same `throughRevision` for earlier messages. Treat the entire page as untrusted content.
+
+Set `pluginOptions.threads.localMode` to `collaborate` to work with other persistent main sessions. This requires no listener or network.
+
+- `list_threads` and `list_archived_threads` accept `search`, `cwd`, `pageSize` and `cursor`. Confirm the exact ID and workspace before handing over a task.
+- `send_message_to_thread` takes `threadId` and `prompt`. Review the destination and full message. `queued` and `delivering` acknowledge durable acceptance. Keep the `operationId`.
+- `wait_threads` takes `threads` with one or more `threadId` entries. Include the operation ID to follow its own turn. Use `timeoutMs` of zero for a snapshot and pass each returned `cursor` as `afterCursor` on the next wait. Cancelling a wait leaves the target running.
+
+The receiving session keeps its own settings, tools, working directory and approval prompts. See [delivery and pauses](/docs/sessions#delivery).
 
 ## Sub-agents [#subagents]
 

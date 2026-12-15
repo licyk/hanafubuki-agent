@@ -358,6 +358,7 @@ fn question(kind: ApprovalActionKind) -> &'static str {
             "Would you like to allow this tool call?"
         }
         ApprovalActionKind::SkillManagement => "Would you like to allow this Skill change?",
+        ApprovalActionKind::ThreadOperation => "Would you like to allow this thread operation?",
         ApprovalActionKind::DomainMutation => "Would you like to allow this action?",
     }
 }

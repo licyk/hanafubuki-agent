@@ -30,6 +30,7 @@ pub(crate) struct Feed {
     hints: Mutex<Hints>,
     /// Keeps one permit while the worker is busy, so no hint is missed.
     ready: Notify,
+    changed: tokio::sync::watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -40,15 +41,21 @@ struct Hints {
 }
 
 impl Feed {
+    pub(crate) fn subscribe(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changed.subscribe()
+    }
+
     /// What `session_id`'s tree holds may have changed.
     pub(crate) fn hint(&self, session_id: AgentSessionId) {
         self.hints.lock().sessions.insert(session_id);
+        self.changed.send_replace(());
         self.ready.notify_one();
     }
 
     /// What every tree holds may have changed (`wakeOnBackgroundTasks`).
     pub(crate) fn hint_all(&self) {
         self.hints.lock().all = true;
+        self.changed.send_replace(());
         self.ready.notify_one();
     }
 

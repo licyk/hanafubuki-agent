@@ -16,6 +16,7 @@ icon: Wrench
 | `skills`       | `skills_list`、`skills_read`、`enable_skill`、`disable_skill`                                     |
 | `memory`       | `memories__list`、`memories__search`、`memories__read`、`memories__add_ad_hoc_note`（启用记忆时） |
 | `goal`         | `get_goal`、`create_goal`、`update_goal`                                                          |
+| `threads` | `read_thread`, `list_threads`, `list_archived_threads`, `send_message_to_thread`, `wait_threads` |
 | `subagents`    | `spawn_agent`、`send_message`、`followup_task`、`wait_agent`、`list_agents`、`interrupt_agent`    |
 
 顶层会话还可通过 `request_user_input_async` 提出可选问题。工具接受一个或多个标题，各题可附建议答案。提问立即得到确认，模型可继续工作；用户逐题以普通消息回答。
@@ -184,6 +185,18 @@ hanafubuki-agent config set webSearchProvider searxng
 - `update_goal`（`status`：`complete`、`blocked` 或 `paused`）在目标达成并经过验证后把它标为完成，在同一个阻碍在三个目标回合中反复出现后标为阻塞，或按你的要求暂停。它不能恢复目标，也不能解除预算限制。
 
 它们都不需要审批。在临时会话（旁路对话）中它们会失败。
+
+## 会话协作 [#threads]
+
+默认只开放 `read_thread`。它读取 `thread://42` 引用的任务，返回用户和助手正文，并单独标记收到的委派消息。结果排除思考、工具输出和图片载荷。翻到更早的消息时，将 `olderCursor` 作为 `cursor` 传入，并沿用同一 `throughRevision`。整页内容都应视作不受信任的数据。
+
+在插件设置里将 `pluginOptions.threads.localMode` 调为 `collaborate`，就能与同一运行时的其他持久主会话协作。这个模式无需开启监听或连接网络。
+
+- `list_threads` 和 `list_archived_threads` 支持 `search`、`cwd`、`pageSize` 和 `cursor`。交付前核对会话编号与工作区。
+- `send_message_to_thread` 接受 `threadId` 和 `prompt`。请在审批时核对目标与完整正文。`queued` 和 `delivering` 都表示目标已持久接收。保留回执中的 `operationId`。
+- `wait_threads` 的 `threads` 中可以指定多个 `threadId`。附带操作 ID 就能追踪那一条消息对应的回合。将 `timeoutMs` 设为零可立即取快照。下次等待时，分别把返回的 `cursor` 作为 `afterCursor`。取消等待不会停止目标任务。
+
+目标会话保留自己的设置、工具、工作区以及审批交互。详见[消息投递与暂停](/docs/sessions#delivery)。
 
 ## 子代理 [#subagents]
 
