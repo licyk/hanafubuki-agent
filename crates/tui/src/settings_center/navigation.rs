@@ -50,7 +50,7 @@ impl SettingsCenter {
                 let mut message = acted.message.clone();
                 if let Some(key) = acted.issued_credential.clone() {
                     self.pages
-                        .push(Page::Choice(super::editor::ChoicePage::inspect(
+                        .push(Page::Choice(super::choice::ChoicePage::inspect(
                             "Inbound pairing key",
                             key,
                             true,
@@ -58,7 +58,7 @@ impl SettingsCenter {
                 } else if matches!(collection.as_str(), "threadNodes" | "threadPeers") {
                     if let Some(value) = message.take() {
                         self.pages
-                            .push(Page::Choice(super::editor::ChoicePage::inspect(
+                            .push(Page::Choice(super::choice::ChoicePage::inspect(
                                 "Thread connection",
                                 value,
                                 false,

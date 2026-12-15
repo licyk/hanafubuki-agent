@@ -8,6 +8,7 @@
 mod interaction;
 mod navigation;
 mod proxy;
+mod secrets;
 
 use std::collections::BTreeMap;
 
@@ -570,4 +571,19 @@ fn an_untouched_center_writes_nothing() {
         matches!(requests.as_slice(), [CenterRequest::Close]),
         "{requests:?}"
     );
+}
+
+/// Down until the selected row shows `label`.
+fn select(center: &mut SettingsCenter, label: &str) {
+    for _ in 0..60 {
+        let screen = screen(center, 140, 40);
+        if screen
+            .lines()
+            .any(|line| line.starts_with(&format!("  › {label}")))
+        {
+            return;
+        }
+        press(center, KeyCode::Down);
+    }
+    panic!("no row {label}:\n{}", screen(center, 140, 40));
 }

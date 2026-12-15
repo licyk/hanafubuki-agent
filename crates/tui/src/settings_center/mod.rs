@@ -13,6 +13,7 @@
 //! ([`CatalogReply`]) brings the catalog read again after it. Nothing here
 //! waits for the Agent.
 
+mod choice;
 mod collection;
 mod editor;
 mod form;
@@ -35,8 +36,9 @@ use serde_json::Value;
 use std::time::{Duration, Instant};
 
 use crate::agent_bridge::{CatalogCall, CatalogReply};
+use choice::ChoicePage;
 use collection::CollectionPage;
-use editor::{ChoicePage, ListPage, ListState};
+use editor::{ListPage, ListState};
 use form::FormPage;
 use main_page::MainPage;
 pub(crate) use mouse::MouseRoute;

@@ -9,7 +9,8 @@ use hanafubuki_agent_client_types::{
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::editor::{ChoicePage, ListState};
+use super::choice::ChoicePage;
+use super::editor::ListState;
 use super::form::FormPage;
 use super::render::{Row, RowStyle};
 use super::{registry, Effect, Page};

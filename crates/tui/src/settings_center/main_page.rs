@@ -14,8 +14,9 @@ use hanafubuki_agent_settings_types::{SettingSource, SettingsGroup};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
+use super::choice::ChoicePage;
 use super::collection::{self, CollectionPage};
-use super::editor::{ChoicePage, LineEditor, ListPage, ListState};
+use super::editor::{LineEditor, ListPage, ListState};
 use super::form::FormPage;
 use super::registry::{self, Attach, PageOverride};
 use super::render::{Row, RowStyle};
