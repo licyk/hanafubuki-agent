@@ -231,6 +231,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         CONFIG,
         &[
             "hanafubuki-agent-app-server-client",
+            "hanafubuki-agent-app-server-protocol",
             "hanafubuki-agent-settings-types",
             FOUNDATION,
             MCP,

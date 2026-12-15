@@ -51,18 +51,7 @@ pub struct ThreadPeer {
     pub create_workspaces: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ThreadRights {
-    pub list: bool,
-    pub read: bool,
-    pub wait: bool,
-    pub send: bool,
-    pub create: bool,
-    pub fork: bool,
-    pub rename: bool,
-    pub archive: bool,
-}
+pub use hanafubuki_agent_app_server_protocol::threads::ThreadRights;
 
 impl AgentConfig {
     /// Authorization is checked against the current owner file even when a

@@ -3,6 +3,17 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The dedicated listener authenticates a local socket here. A WebSocket
+/// already identified the caller in the HTTP upgrade. Never log this payload.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadInitialize {
+    pub protocol_version: u32,
+    pub threads: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+}
+
 /// What a client asks for when it opens a connection.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

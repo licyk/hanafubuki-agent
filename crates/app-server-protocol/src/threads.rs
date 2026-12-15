@@ -202,3 +202,128 @@ pub struct ThreadPreview {
     /// the head revision. Never authorize a write using the title alone.
     pub stamp: String,
 }
+
+/// Negotiated separately from the app-server version. An ordinary server
+/// without this capability is never used to deliver a thread operation.
+pub const THREAD_PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThreadRights {
+    pub list: bool,
+    pub read: bool,
+    pub wait: bool,
+    pub send: bool,
+    pub create: bool,
+    pub fork: bool,
+    pub rename: bool,
+    pub archive: bool,
+}
+
+impl ThreadRights {
+    pub fn allows(&self, method: &str) -> bool {
+        use crate::method;
+        match method {
+            method::METHOD_THREAD_LIST => self.list,
+            method::METHOD_THREAD_READ => self.read,
+            method::METHOD_THREAD_SEND | method::METHOD_THREAD_RECEIPT => self.send,
+            method::METHOD_THREAD_WAIT => self.wait,
+            method::METHOD_THREAD_CREATE => self.create,
+            method::METHOD_THREAD_FORK => self.fork,
+            method::METHOD_THREAD_RENAME => self.rename,
+            method::METHOD_THREAD_ARCHIVE => self.archive,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadHandshake {
+    pub version: u32,
+    pub node_id: String,
+    pub instance_id: String,
+    pub permissions: ThreadRights,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadInitialized {
+    pub protocol_version: u32,
+    pub server_info: crate::payload::ServerInfo,
+    pub threads: ThreadHandshake,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadCall {
+    pub source_thread_id: u64,
+    #[serde(flatten)]
+    pub request: ThreadRequest,
+}
+
+/// The server derives the source node from the authenticated grant. No
+/// request names a second hop or selects a different grant.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ThreadRequest {
+    List(ThreadListQuery),
+    Read(ThreadReadQuery),
+    Receipt {
+        thread_id: u64,
+        operation_id: String,
+    },
+    Wait {
+        targets: Vec<WaitTarget>,
+        timeout_ms: u64,
+    },
+    Change {
+        change: ThreadChange,
+        commit: Option<ThreadCommit>,
+    },
+}
+
+/// Omit this part to preview a write. A commit must refer to that exact
+/// preview and to the approved source operation.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadCommit {
+    pub stamp: String,
+    pub turn_id: u64,
+    pub call_id: String,
+    pub operation_id: String,
+}
+
+impl ThreadRequest {
+    pub fn method(&self) -> &'static str {
+        use crate::method;
+        match self {
+            Self::List(_) => method::METHOD_THREAD_LIST,
+            Self::Read(_) => method::METHOD_THREAD_READ,
+            Self::Receipt { .. } => method::METHOD_THREAD_RECEIPT,
+            Self::Wait { .. } => method::METHOD_THREAD_WAIT,
+            Self::Change { change, .. } => match change {
+                ThreadChange::Send { .. } => method::METHOD_THREAD_SEND,
+                ThreadChange::Create { .. } => method::METHOD_THREAD_CREATE,
+                ThreadChange::Fork { .. } => method::METHOD_THREAD_FORK,
+                ThreadChange::Rename { .. } => method::METHOD_THREAD_RENAME,
+                ThreadChange::Archive { .. } => method::METHOD_THREAD_ARCHIVE,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type", content = "value")]
+pub enum ThreadReply {
+    List(ThreadList),
+    Read(ThreadPage),
+    Receipt(Option<ThreadReceipt>),
+    Wait(ThreadWait),
+    Preview(ThreadPreview),
+    Changed(ThreadView),
+}

@@ -3,6 +3,18 @@
 
 // Client to server: the calls a client that drives an Agent makes.
 pub const METHOD_INITIALIZE: &str = "initialize";
+
+// Available only on an authenticated thread listener.
+pub const METHOD_THREAD_LIST: &str = "thread/list";
+pub const METHOD_THREAD_READ: &str = "thread/read";
+pub const METHOD_THREAD_SEND: &str = "thread/send";
+pub const METHOD_THREAD_RECEIPT: &str = "thread/receipt";
+pub const METHOD_THREAD_WAIT: &str = "thread/wait";
+pub const METHOD_THREAD_CREATE: &str = "thread/create";
+pub const METHOD_THREAD_FORK: &str = "thread/fork";
+pub const METHOD_THREAD_RENAME: &str = "thread/rename";
+pub const METHOD_THREAD_ARCHIVE: &str = "thread/archive";
+
 pub const METHOD_SESSION_CREATE: &str = "session/create";
 pub const METHOD_SESSION_RESUME: &str = "session/resume";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
