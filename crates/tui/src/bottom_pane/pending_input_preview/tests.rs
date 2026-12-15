@@ -8,6 +8,11 @@ use super::PendingInput;
 use crate::render::renderable::Renderable;
 
 fn render(pending: &PendingInput, width: u16) -> String {
+    let pending = super::Preview {
+        input: pending.clone(),
+        shortcuts: std::cell::Cell::new(true),
+        ..Default::default()
+    };
     let area = Rect::new(0, 0, width, pending.desired_height(width));
     let mut buf = Buffer::empty(area);
     pending.render(area, &mut buf);
@@ -29,7 +34,7 @@ fn strings(items: &[&str]) -> Vec<String> {
 
 #[test]
 fn nothing_waiting_takes_no_rows() {
-    assert_eq!(PendingInput::default().desired_height(40), 0);
+    assert_eq!(super::Preview::default().desired_height(40), 0);
 }
 
 #[test]

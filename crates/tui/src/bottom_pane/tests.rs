@@ -313,6 +313,10 @@ fn waiting_messages_show_between_the_status_and_the_composer() {
     assert_snapshot!(
         "status_pending_input_and_composer",
         render_snapshot(&pane, area)
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }
 

@@ -152,7 +152,8 @@ fn async_questions_keep_working_and_deliver_only_the_chosen_answer() {
         h.server.requests().len() == 2
     });
     harness.type_draft("Main draft.");
-    harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
+    harness.pump_until_screen_shows("to answer");
+    harness.click_on("to answer");
     harness.pump_until_screen_shows("Question 1 of 2");
     harness.click_on("next");
     harness.pump_until_screen_shows("Question 2 of 2");
@@ -286,7 +287,7 @@ fn editing_queued_inputs_releases_the_preview_rows() {
         let two = harness.screen();
         assert!(working_composer_gap(&two) > one_gap, "{mode:?}:\n{two}");
 
-        harness.key_with(KeyCode::Left, KeyModifiers::SHIFT);
+        harness.click_on("edit last queued message");
         harness.pump_until("withdrawal of the second message", |h| {
             h.app.chat_widget.composer_text() == "Second queued message."
         });
@@ -364,8 +365,7 @@ fn esc_interrupts_and_sends_the_waiting_steers_as_one_turn_which_can_be_edited()
     harness.type_and_submit("Second steer.");
     harness.pump_until_screen_shows("↳ Second steer.");
     harness.type_draft("a draft");
-
-    harness.key(KeyCode::Esc);
+    harness.click_on("send immediately");
     harness.pump_until_screen_shows("Model interrupted to submit steer instructions.");
     harness.server.hold.notify_one();
     harness.pump_until_screen_shows("Resent.");

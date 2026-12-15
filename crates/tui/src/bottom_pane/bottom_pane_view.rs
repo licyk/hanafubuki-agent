@@ -126,6 +126,13 @@ impl super::BottomPane {
             if let Some(status) = &self.status {
                 out.extend(status.controls.borrow().iter().map(|(rect, _)| *rect));
             }
+            out.extend(
+                self.pending_input
+                    .controls
+                    .borrow()
+                    .iter()
+                    .map(|(rect, _)| *rect),
+            );
             self.composer.hover_targets(out);
         }
     }

@@ -8,13 +8,14 @@
 //! the messages queued with Tab, with the key that puts the last one back
 //! in the composer. Optional questions share this preview without taking focus.
 
+use crate::footer_hint::{Hint, KeyFooter};
+use crate::key_hint::KeyBinding;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Widget};
+use ratatui::text::Line;
 
-use crate::keymap::{self, Action};
+use crate::keymap::Action;
 use crate::render::renderable::Renderable;
 use crate::wrapping::{word_wrap_lines, RtOptions};
 
@@ -32,12 +33,19 @@ pub(crate) struct PendingInput {
     /// Queued with Tab, each starting a turn of its own.
     pub(crate) queued: Vec<String>,
     pub(crate) local: Vec<String>,
-    pub(crate) hint_rendered: std::cell::Cell<bool>,
     /// Whether Shift+Left takes one of `steers` back: the turn still runs
     /// and one of them waits for it to send it.
     pub(crate) steer_is_editable: bool,
     pub(crate) questions: usize,
     pub(crate) question_deadline: Option<std::time::Instant>,
+}
+
+#[derive(Default)]
+pub(super) struct Preview {
+    pub(super) input: PendingInput,
+    pub(super) controls: std::cell::RefCell<Vec<(Rect, KeyBinding)>>,
+    hint_rendered: std::cell::Cell<bool>,
+    pub(super) shortcuts: std::cell::Cell<bool>,
 }
 
 impl super::BottomPane {
@@ -61,13 +69,11 @@ impl PendingInput {
             && self.questions == 0
     }
 
-    fn lines(&self, width: u16) -> (Vec<Line<'static>>, Option<usize>) {
-        let mut hint_end = None;
+    fn layout(&self, width: u16, shortcuts: bool) -> (KeyFooter, Option<u16>) {
+        let mut preview = KeyFooter::plain(vec![]);
         if self.is_empty() || width < 4 {
-            return (Vec::new(), None);
+            return (preview, None);
         }
-        let width = usize::from(width);
-        let mut lines = Vec::new();
         if self.questions > 0 {
             let noun = if self.questions == 1 {
                 "question"
@@ -80,92 +86,103 @@ impl PendingInput {
                 .filter(|remaining| remaining.as_secs() < 20)
                 .map(|remaining| format!(" · {}s", remaining.as_secs() + 1))
                 .unwrap_or_default();
-            lines.push(
-                Line::from(format!(
-                    "? {} {noun} · {} to answer{timer}",
-                    self.questions,
-                    keymap::current().label(Action::EditQueuedMessage)
-                ))
-                .cyan(),
-            );
-        }
-        if !self.steers.is_empty() {
-            let mut header = vec![Span::from("Messages to be submitted after next tool call")];
-            if let Some(key) = keymap::hint(Action::InterruptTurn) {
-                header.push(" (press ".dim());
-                header.push(key.into());
-                header.push(" to interrupt and send immediately)".dim());
-            }
-            let end = push_section(&mut lines, width, header, &self.steers, false);
-            hint_end = keymap::hint(Action::InterruptTurn).map(|_| end);
-            if self.steer_is_editable {
-                if let Some(key) = keymap::hint(Action::EditQueuedMessage) {
-                    lines.push(Line::from(vec![
-                        "    ".into(),
-                        key.into(),
-                        " edit last pending message".dim(),
-                    ]));
+            preview
+                .lines
+                .push(Line::from(format!("? {} {noun}{timer}", self.questions)).cyan());
+            if shortcuts {
+                if let Some(hint) = Hint::bound(Action::EditQueuedMessage, "to answer", 7) {
+                    preview.append(&hint, width);
                 }
             }
         }
-        if !self.held.is_empty() {
-            let header = vec![Span::from("Messages to be submitted at end of turn")];
-            push_section(&mut lines, width, header, &self.held, false);
+        let interrupt = shortcuts
+            .then(|| {
+                Hint::bound(
+                    Action::InterruptTurn,
+                    "to interrupt and send immediately",
+                    9,
+                )
+            })
+            .flatten();
+        let hint_end = push_section(
+            &mut preview,
+            width,
+            "Messages to be submitted after next tool call",
+            &self.steers,
+            false,
+            interrupt,
+        );
+        for (header, messages, italic) in [
+            ("Messages to be submitted at end of turn", &self.held, false),
+            ("Queued follow-up inputs", &self.queued, true),
+            ("Sending to server", &self.sending, false),
+            ("Waiting for this terminal", &self.local, true),
+        ] {
+            push_section(&mut preview, width, header, messages, italic, None);
         }
-        if !self.queued.is_empty() {
-            let header = vec![Span::from("Queued follow-up inputs")];
-            push_section(&mut lines, width, header, &self.queued, true);
-        }
-        if !self.sending.is_empty() {
-            push_section(
-                &mut lines,
-                width,
-                vec![Span::from("Sending to server")],
-                &self.sending,
-                false,
-            );
-        }
-        if !self.local.is_empty() {
-            push_section(
-                &mut lines,
-                width,
-                vec![Span::from("Waiting for this terminal")],
-                &self.local,
-                true,
-            );
-        }
-        if !self.queued.is_empty() || !self.local.is_empty() {
-            if let Some(key) = keymap::hint(Action::EditQueuedMessage) {
-                lines.push(Line::from(vec![
-                    "    ".into(),
-                    key.into(),
-                    " edit last queued message".dim(),
-                ]));
+        if shortcuts && self.questions == 0 {
+            let label = if !self.queued.is_empty() || !self.local.is_empty() {
+                Some("edit last queued message")
+            } else if self.steer_is_editable {
+                Some("edit last pending message")
+            } else {
+                None
+            };
+            if let Some(hint) =
+                label.and_then(|label| Hint::bound(Action::EditQueuedMessage, label, 5))
+            {
+                stack_control(&mut preview, hint, width, 4);
             }
         }
-        (lines, hint_end)
+        (preview, hint_end)
     }
 }
 
-/// A group's header, then each message under it, after a blank line when
-/// a group came before.
+fn stack_control(preview: &mut KeyFooter, hint: Hint<KeyBinding>, width: u16, indent: u16) {
+    let indent = if width > 12 { indent } else { 0 };
+    let mut control = KeyFooter::fit(vec![hint], width - indent, u16::MAX);
+    for line in &mut control.lines {
+        line.spans.insert(0, " ".repeat(usize::from(indent)).into());
+    }
+    for (r, _) in &mut control.hits {
+        r.x += indent;
+    }
+    preview.stack(control);
+}
+
 fn push_section(
-    lines: &mut Vec<Line<'static>>,
-    width: usize,
-    header: Vec<Span<'static>>,
+    preview: &mut KeyFooter,
+    width: u16,
+    header: &str,
     messages: &[String],
     italic: bool,
-) -> usize {
-    if !lines.is_empty() {
-        lines.push(Line::from(""));
+    hint: Option<Hint<KeyBinding>>,
+) -> Option<u16> {
+    if messages.is_empty() {
+        return None;
     }
-    let mut spans = vec!["• ".dim()];
-    spans.extend(header);
-    lines.extend(word_wrap_lines(
-        [Line::from(spans)],
-        RtOptions::new(width).subsequent_indent(Line::from("  ")),
+    if !preview.lines.is_empty() {
+        preview.lines.push(Line::default());
+    }
+    preview.lines.extend(word_wrap_lines(
+        [Line::from(vec!["• ".dim(), header.to_string().into()])],
+        RtOptions::new(usize::from(width)).subsequent_indent(Line::from("  ")),
     ));
-    let header_end = lines.len();
+    let header_end = hint.and_then(|hint| {
+        let before = preview.hits.len();
+        if preview
+            .lines
+            .last()
+            .is_some_and(|line| line.width() + 3 + hint.line.width() <= usize::from(width))
+        {
+            preview.append(&hint, width);
+        } else {
+            stack_control(preview, hint, width, 2);
+        }
+        (preview.hits.len() > before).then(|| preview.height())
+    });
+    let lines = &mut preview.lines;
+    let width = usize::from(width);
     for message in messages {
         let source = message.lines().take(PREVIEW_LINE_LIMIT + 1).map(|line| {
             let span = line.to_string().dim();
@@ -191,18 +208,15 @@ fn push_section(
     header_end
 }
 
-impl Renderable for PendingInput {
+impl Renderable for Preview {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        if !area.is_empty() {
-            let (lines, hint_end) = self.lines(area.width);
-            self.hint_rendered
-                .set(hint_end.is_some_and(|end| end <= usize::from(area.height)));
-            Paragraph::new(lines).render(area, buf);
-        }
+        let (footer, hint_end) = self.input.layout(area.width, self.shortcuts.get());
+        self.hint_rendered
+            .set(hint_end.is_some_and(|end| end <= area.height));
+        self.controls.replace(footer.paint(area, buf));
     }
-
     fn desired_height(&self, width: u16) -> u16 {
-        u16::try_from(self.lines(width).0.len()).unwrap_or(u16::MAX)
+        self.input.layout(width, self.shortcuts.get()).0.height()
     }
 }
 

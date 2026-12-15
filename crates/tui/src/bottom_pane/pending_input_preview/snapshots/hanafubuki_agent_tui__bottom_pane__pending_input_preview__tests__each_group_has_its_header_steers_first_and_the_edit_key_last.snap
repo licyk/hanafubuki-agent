@@ -3,14 +3,13 @@ source: crates/tui/src/bottom_pane/pending_input_preview/tests.rs
 expression: "render(&pending, 52)"
 ---
 • Messages to be submitted after next tool call
-  (press esc to interrupt and send immediately)
+  esc to interrupt and send immediately
   ↳ Please continue.
   ↳ Check the last command output.
-    shift + ← edit last pending message
 
 • Messages to be submitted at end of turn
   ↳ Sent while the review ran.
 
 • Queued follow-up inputs
   ↳ Queued follow-up question
-    shift + ← edit last queued message
+    shift-left edit last queued message

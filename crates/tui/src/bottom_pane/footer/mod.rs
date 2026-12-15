@@ -442,6 +442,12 @@ impl super::BottomPane {
                 return Some(FooterTarget::Key(*key));
             }
         }
+        if let Some(key) = crate::interaction::target_at(
+            &self.pending_input.controls.borrow(),
+            (mouse.column, mouse.row).into(),
+        ) {
+            return Some(FooterTarget::Key(*key));
+        }
         self.composer.footer_target_at(mouse)
     }
 

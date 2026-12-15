@@ -468,6 +468,8 @@ impl ChatWidget {
         self.server_queue_preview(&mut preview);
         preview.questions = self.async_questions.summary();
         preview.question_deadline = self.async_questions.deadline();
-        self.bottom_pane.set_pending_input(preview);
+        if self.bottom_pane.set_pending_input(preview) {
+            self.footer_press.cancel();
+        }
     }
 }

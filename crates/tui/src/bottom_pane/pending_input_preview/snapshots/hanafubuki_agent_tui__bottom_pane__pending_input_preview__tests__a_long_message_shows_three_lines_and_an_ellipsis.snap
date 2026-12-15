@@ -7,4 +7,4 @@ expression: "render(&pending, 40)"
     Second
     Third
     …
-    shift + ← edit last queued message
+    shift-left edit last queued message

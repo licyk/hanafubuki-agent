@@ -136,7 +136,7 @@ pub(crate) struct BottomPane {
     /// indicator's place.
     waiting: Option<String>,
     /// The messages waiting for the turn, shown above the composer.
-    pending_input: PendingInput,
+    pending_input: pending_input_preview::Preview,
 
     /// What the commands' views reported when they panicked.
     view_failures: ViewFailures,
@@ -173,7 +173,7 @@ impl BottomPane {
             is_task_running: false,
             status: None,
             waiting: None,
-            pending_input: PendingInput::default(),
+            pending_input: Default::default(),
             view_failures: ViewFailures::default(),
         }
     }
@@ -366,11 +366,14 @@ impl BottomPane {
         self.view_stack.is_empty() && self.composer.takes_images()
     }
 
-    pub(crate) fn set_pending_input(&mut self, pending_input: PendingInput) {
-        if self.pending_input != pending_input {
-            self.pending_input = pending_input;
-            self.request_redraw();
+    pub(crate) fn set_pending_input(&mut self, pending_input: PendingInput) -> bool {
+        if self.pending_input.input == pending_input {
+            return false;
         }
+        self.pending_input.input = pending_input;
+        self.pending_input.controls.get_mut().clear();
+        self.request_redraw();
+        true
     }
 
     pub(crate) fn update_status(&mut self, header: String, details: Option<String>) {
@@ -657,7 +660,10 @@ impl BottomPane {
                 );
                 flex.push(0, RenderableItem::Owned("".into()));
             }
-            if !self.pending_input.is_empty() {
+            if !self.pending_input.input.is_empty() {
+                self.pending_input
+                    .shortcuts
+                    .set(self.no_modal_or_popup_active() && !self.composer.history_search_active());
                 flex.push(0, RenderableItem::Borrowed(&self.pending_input));
                 flex.push(0, RenderableItem::Owned("".into()));
             }
@@ -671,6 +677,7 @@ impl BottomPane {
 
 impl Renderable for BottomPane {
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.pending_input.controls.borrow_mut().clear();
         if let Some(status) = &self.status {
             status.controls.borrow_mut().clear();
         }
