@@ -27,20 +27,20 @@ use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName
 use kardia_core::{Context, Inject, PluginDef, Service};
 use serde_json::{json, Value};
 
+use crate::service::threads::{LocalMode, ThreadOptions};
 use crate::service::threads::{ThreadAccess, ThreadRoute, ThreadSessions};
 pub(crate) use options::threads_schema;
-use options::{LocalMode, ThreadOptions};
 use schema::ThreadTool;
 
 pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
     PluginDef::typed(move |ctx: Context, options: Arc<ThreadOptions>| {
         let sessions = sessions.clone();
         async move {
-            let options = tokio::sync::watch::channel(*options).0;
-            let updates = options.clone();
+            sessions.options.send_replace(*options);
+            let updates = sessions.options.clone();
             let runtime = sessions.runtime().clone();
             let cleanup = runtime.clone();
-            let disposed = options.clone();
+            let disposed = sessions.options.clone();
             let _ = ctx.defer(
                 "thread connections",
                 kardia_core::Disposer::new(move || {
@@ -60,7 +60,6 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
                 tools.register(Arc::new(Handler {
                     tool,
                     sessions: sessions.clone(),
-                    options: options.clone(),
                     routes: Vec::new(),
                     descriptor: tool.descriptor()?,
                 }))?;
@@ -87,7 +86,6 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
 struct Handler {
     tool: ThreadTool,
     sessions: ThreadSessions,
-    options: tokio::sync::watch::Sender<ThreadOptions>,
     descriptor: ToolDescriptor,
     routes: Vec<ThreadRoute>,
 }
@@ -124,7 +122,7 @@ impl AgentToolHandler for Handler {
     }
 
     fn plan_snapshot(&self) -> Option<Arc<dyn AgentToolHandler>> {
-        if !self.options.borrow().peer_tools {
+        if !self.sessions.options.borrow().peer_tools {
             return None;
         }
         let routes = self.sessions.runtime().routes();
@@ -138,7 +136,7 @@ impl AgentToolHandler for Handler {
     }
 
     fn availability(&self, _: &ToolPlanContext) -> ToolAvailability {
-        let options = *self.options.borrow();
+        let options = *self.sessions.options.borrow();
         if self.tool.available(&options)
             || (options.peer_tools
                 && self
@@ -216,7 +214,7 @@ impl AgentToolHandler for Handler {
 
 impl Handler {
     fn require_local(&self) -> Result<(), AgentToolError> {
-        if self.tool.available(&self.options.borrow()) {
+        if self.tool.available(&self.sessions.options.borrow()) {
             Ok(())
         } else {
             Err(failed("Thread operation disabled in plugin settings"))
@@ -235,7 +233,7 @@ impl Handler {
             }
             return Ok(None);
         };
-        if !self.options.borrow().peer_tools {
+        if !self.sessions.options.borrow().peer_tools {
             return Err(failed("Paired thread tools are disabled"));
         }
         let route = self
@@ -255,7 +253,7 @@ impl Handler {
         call: &ToolInvocation,
         request: ThreadRequest,
     ) -> Result<ThreadReply, AgentToolError> {
-        let mut settings = self.options.subscribe();
+        let mut settings = self.sessions.options.subscribe();
         if !settings.borrow().peer_tools {
             return Err(failed("Paired thread tools are disabled"));
         }

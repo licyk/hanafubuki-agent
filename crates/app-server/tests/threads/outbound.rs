@@ -48,7 +48,7 @@ async fn model_routes_an_approved_operation_to_the_paired_runtime_only() {
     let socket = host.service.thread_listeners().socket.unwrap().unwrap();
     action(&caller,"threadPeers","add",None,1,json!({
         "name":"studio","localNode":"b".repeat(32),"nodeId":host.node,"enabled":true,"allowOutgoing":true,
-        "outgoing.send":true,"outgoing.wait":true,"socketPath":socket,"connection.token":host.credential
+        "outgoing.send":true,"outgoing.wait":true,"outgoing.list":true,"socketPath":socket,"connection.token":host.credential
     })).await;
     let probe = action(&caller, "threadPeers", "test", Some("studio"), 2, json!({}))
         .await
@@ -139,6 +139,62 @@ async fn model_routes_an_approved_operation_to_the_paired_runtime_only() {
         let wire = String::from_utf8(request.body).unwrap();
         assert!(!wire.contains(&host.credential) && !wire.contains(&socket));
     }
+    use hanafubuki_agent_app_server_protocol::threads::{
+        ThreadProgressParams, ThreadReference, ThreadSearchParams,
+    };
+    let candidate = caller
+        .search_peer_threads(ThreadSearchParams {
+            source_thread_id: source.value(),
+            peer: "studio".into(),
+            search: String::new(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(candidate.threads.len(), 1);
+    assert_eq!(
+        candidate.threads[0].address.node_id.as_ref(),
+        Some(&host.node)
+    );
+    let check = ThreadProgressParams {
+        source_thread_id: source.value(),
+        target: ThreadReference {
+            node_id: Some(host.node.clone()),
+            thread_id: 1,
+        },
+        operation_id: Some(
+            receipt["receipt"]["operationId"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+        ),
+    };
+    let progress = caller.inspect_thread(check.clone()).await.unwrap();
+    assert_eq!(
+        progress.receipt.unwrap().delivery,
+        hanafubuki_agent_app_server_protocol::threads::Delivery::Queued
+    );
+    assert!(progress.answer.is_none());
+    action(
+        &caller,
+        "threadPeers",
+        "save",
+        Some("studio"),
+        2,
+        json!({"name":"moved"}),
+    )
+    .await;
+    let renamed = caller.inspect_thread(check.clone()).await.unwrap();
+    assert_eq!(renamed.address.peer.as_deref(), Some("moved"));
+    action(
+        &caller,
+        "threadPeers",
+        "save",
+        Some("moved"),
+        3,
+        json!({"name":"studio","nodeId":"c".repeat(32)}),
+    )
+    .await;
+    assert!(caller.inspect_thread(check).await.is_err());
     shutdown_service(caller).await;
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
     host.close().await;

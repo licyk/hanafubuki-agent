@@ -9,6 +9,7 @@ mod administration;
 mod delivery;
 mod peers;
 pub(crate) use peers::ThreadRoute;
+mod preview;
 mod query;
 mod wait;
 
@@ -33,8 +34,27 @@ use crate::wake::Wakes;
 
 type Result<T> = std::result::Result<T, AgentToolError>;
 
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct ThreadOptions {
+    pub local_mode: LocalMode,
+    pub peer_tools: bool,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum LocalMode {
+    #[default]
+    Reference,
+    Collaborate,
+    Manage,
+}
+
 #[derive(Clone)]
 pub(crate) struct ThreadSessions {
+    pub(crate) options: tokio::sync::watch::Sender<ThreadOptions>,
     core: AgentService,
     driver: AgentSessionDriver,
     reader: AgentConversationReader,
@@ -91,6 +111,7 @@ impl ThreadSessions {
         blocking: Arc<dyn BlockingOperationPort>,
     ) -> Self {
         Self {
+            options: tokio::sync::watch::channel(ThreadOptions::default()).0,
             instance: driver.threads.instance,
             core,
             driver,

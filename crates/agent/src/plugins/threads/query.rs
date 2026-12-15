@@ -52,14 +52,22 @@ impl Handler {
                     };
                     return output(page);
                 }
-                let peers = if self.options.borrow().peer_tools {
-                    self.sessions.runtime().routes()
+                let peers = if self.sessions.options.borrow().peer_tools {
+                    let runtime = self.sessions.runtime();
+                    runtime.routes().into_iter().map(|route|{
+                        let state=match runtime.last_peer_status(&route.peer){
+                            Some(Ok(_))=>"verified",
+                            Some(Err(_))=>"unavailable",
+                            None=>"untested",
+                        };
+                        json!({"peer":route.peer,"nodeId":route.node_id,"permissions":route.permissions,"lastConnection":state})
+                    }).collect::<Vec<_>>()
                 } else {
                     Vec::new()
                 };
                 if self.tool == ThreadTool::List
                     && !peers.is_empty()
-                    && !self.tool.available(&self.options.borrow())
+                    && !self.tool.available(&self.sessions.options.borrow())
                 {
                     return output(json!({"peers":peers}));
                 }
@@ -101,7 +109,7 @@ impl Handler {
                     }
                 }
                 let timeout = optional_u64(args, "timeoutMs", 0, u64::MAX)?.unwrap_or(30_000);
-                let mut settings = self.options.subscribe();
+                let mut settings = self.sessions.options.subscribe();
                 tokio::select! {
                     result=self.wait_all(&call,&access,&groups,timeout)=>output(result?),
                     _=settings.changed()=>Err(failed("Thread settings changed. Check the current permissions.")),

@@ -94,6 +94,27 @@ impl AppServer {
                     )
                 })
             }
+            method::METHOD_SESSION_THREAD_PROGRESS => {
+                let p: hanafubuki_agent_app_server_protocol::threads::ThreadProgressParams =
+                    decode(params)?;
+                self.known(p.source_thread_id)?;
+                self.spawn_work(id, async move {
+                    to_value(agent.inspect_thread(p).await.map_err(RpcError::internal)?)
+                })
+            }
+            method::METHOD_SESSION_THREAD_SEARCH => {
+                let p: hanafubuki_agent_app_server_protocol::threads::ThreadSearchParams =
+                    decode(params)?;
+                self.known(p.source_thread_id)?;
+                self.spawn_work(id, async move {
+                    to_value(
+                        agent
+                            .search_peer_threads(p)
+                            .await
+                            .map_err(RpcError::internal)?,
+                    )
+                })
+            }
             method::METHOD_SESSION_TITLE_SUGGEST => {
                 let p: SessionIdParams = decode(params)?;
                 let session = self.known(p.session_id)?;

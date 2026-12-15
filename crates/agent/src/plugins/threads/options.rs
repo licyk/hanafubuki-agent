@@ -1,23 +1,6 @@
 use hanafubuki_agent_config::{
     PluginOptionSchema, SettingChoice, SettingKind, SettingSpec, SettingValue,
 };
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub(super) struct ThreadOptions {
-    pub local_mode: LocalMode,
-    pub peer_tools: bool,
-}
-
-#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum LocalMode {
-    #[default]
-    Reference,
-    Collaborate,
-    Manage,
-}
 
 pub(crate) fn threads_schema() -> PluginOptionSchema {
     let mut mode = SettingSpec::new(

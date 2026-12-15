@@ -254,6 +254,8 @@ impl AppServer {
         let answer = match method.as_str() {
             method::METHOD_ADVISOR_CONSULT
             | method::METHOD_ADVISOR_ACTIVE
+            | method::METHOD_SESSION_THREAD_PROGRESS
+            | method::METHOD_SESSION_THREAD_SEARCH
             | method::METHOD_SESSION_TITLE_SUGGEST => {
                 self.session_feature(id.clone(), &method, params)
             }

@@ -8,6 +8,8 @@ pub(super) fn requires_management(name: &str) -> bool {
             | METHOD_DAEMON_FORCE_SHUTDOWN
             | METHOD_EXTENSIONS_INVOKE
             | METHOD_EXTENSIONS_LIST
+            | METHOD_SESSION_THREAD_SEARCH
+            | METHOD_SESSION_THREAD_PROGRESS
             | METHOD_SETTINGS_SECRET
             | METHOD_MANAGEMENT_APPLY
             | METHOD_MAINTENANCE
