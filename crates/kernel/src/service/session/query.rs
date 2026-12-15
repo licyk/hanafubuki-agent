@@ -260,10 +260,10 @@ impl AgentService {
         clippy::too_many_arguments,
         reason = "independent inputs that a parameter struct would only regroup"
     )]
-    pub fn activate_model_session(
+    pub fn activate_model_session<'a>(
         &self,
         protocol: ModelApiProtocol,
-        base_url: &str,
+        address: impl Into<ModelAddress<'a>>,
         credential: Option<String>,
         headers: Vec<hanafubuki_agent_model_api::ModelHeader>,
         request_retry_policy: ModelRetryPolicy,
@@ -271,9 +271,11 @@ impl AgentService {
         configured_facts: crate::AgentConfiguredModelFacts,
         session_id: AgentSessionId,
     ) -> Result<(), AgentError> {
+        let address = address.into();
+        let base_url = address.base_url;
         let model = configured_model(
             protocol,
-            base_url,
+            self.model_endpoint(protocol, address)?,
             credential,
             headers,
             request_retry_policy,

@@ -92,6 +92,7 @@ struct AgentServiceInner {
     /// store.
     model_metadata: Arc<crate::model_metadata::ModelMetadataRegistry>,
     /// The proxy every Provider's model is built with from now on.
+    model_bindings: endpoints::ModelBindings,
     model_proxy: parking_lot::RwLock<hanafubuki_agent_model_api::ModelHttpProxy>,
     approvals: ApprovalService,
     pending_approvals: Mutex<HashMap<ApprovalRequestId, PendingApprovalRoute>>,
@@ -314,6 +315,8 @@ mod compression;
 mod context_window;
 mod diagnostics;
 mod durable;
+mod endpoints;
+pub use endpoints::ModelAddress;
 mod factory;
 mod image_capability;
 mod interaction;

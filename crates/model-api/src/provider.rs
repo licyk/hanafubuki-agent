@@ -91,7 +91,7 @@ pub struct ModelEndpoint {
 
 impl PartialEq for ModelEndpoint {
     fn eq(&self, other: &Self) -> bool {
-        self.base_url == other.base_url
+        self.same_address(other)
             && match (&self.lease, &other.lease) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.ptr_eq(b),
@@ -135,6 +135,10 @@ impl ModelEndpoint {
         let lease = ModelEndpointLease { live: Arc::new(()) };
         self.lease = Some(Arc::downgrade(&lease.live));
         (self, lease)
+    }
+
+    pub fn same_address(&self, other: &Self) -> bool {
+        self.base_url == other.base_url
     }
 
     pub fn is_active(&self) -> bool {

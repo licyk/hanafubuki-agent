@@ -70,13 +70,13 @@ pub use hanafubuki_agent_approval::{
 pub use hanafubuki_agent_model_api::{
     fetch_models_dev, flattened_tool_call_name, json_object_text, request_json_object,
     request_reasoning_effort, KnownReasoning, ModelApiProtocol, ModelCatalogEntry,
-    ModelCompactionCapability, ModelCredential, ModelError, ModelEvent, ModelHeader,
-    ModelHttpProxy, ModelImageDetail, ModelImageInputCapability, ModelImageInputPolicy,
-    ModelInputCapabilities, ModelInputCapabilityPolicy, ModelInputItem, ModelJsonObjectAnswer,
-    ModelJsonObjectError, ModelJsonObjectRequest, ModelJsonObjectTool, ModelJsonSchemaOutput,
-    ModelMetadata, ModelMetadataSource, ModelOutputFormat, ModelOutputItem, ModelReasoningConfig,
-    ModelReasoningEffort, ModelReasoningReplay, ModelReasoningSupport, ModelRequest,
-    ModelRetryPolicy, ModelSession, ModelStructuredOutputCapability, ModelToolChoice,
+    ModelCompactionCapability, ModelCredential, ModelEndpointLease, ModelError, ModelEvent,
+    ModelHeader, ModelHttpProxy, ModelImageDetail, ModelImageInputCapability,
+    ModelImageInputPolicy, ModelInputCapabilities, ModelInputCapabilityPolicy, ModelInputItem,
+    ModelJsonObjectAnswer, ModelJsonObjectError, ModelJsonObjectRequest, ModelJsonObjectTool,
+    ModelJsonSchemaOutput, ModelMetadata, ModelMetadataSource, ModelOutputFormat, ModelOutputItem,
+    ModelReasoningConfig, ModelReasoningEffort, ModelReasoningReplay, ModelReasoningSupport,
+    ModelRequest, ModelRetryPolicy, ModelSession, ModelStructuredOutputCapability, ModelToolChoice,
     ModelToolEncoding, ModelToolSpec, ModelUsage, ModelUserContent, ModelsDevCatalog, Sourced,
     MODELS_DEV_URL,
 };
@@ -160,7 +160,7 @@ pub use permission::{
     PermissionReviewOmission, PERMISSION_REVIEW_TIMEOUT,
 };
 pub use plugin::{kernel_plugin, AgentKernelRegistries};
-pub use service::{user_shell_display, AgentService, AgentToolCallDisplay};
+pub use service::{user_shell_display, AgentService, AgentToolCallDisplay, ModelAddress};
 pub use tool_catalog::{
     validate_dynamic_tool_arguments, AgentMemoryContextEffect, AgentPlannedTool,
     AgentPlannedToolBinding, AgentToolCatalogContext, AgentToolCatalogError,

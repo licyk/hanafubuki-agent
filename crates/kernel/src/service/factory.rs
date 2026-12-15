@@ -7,10 +7,10 @@ impl AgentService {
     /// `proxy` (the kernel's [`Self::model_proxy`] when one is at hand). A
     /// structured request on it starts at the rung the route still takes
     /// and teaches the model metadata a rung the route refuses.
-    pub fn create_private_model_session(
+    pub fn create_private_model_session<'a>(
         &self,
         protocol: ModelApiProtocol,
-        base_url: &str,
+        address: impl Into<ModelAddress<'a>>,
         credential: Option<String>,
         headers: Vec<hanafubuki_agent_model_api::ModelHeader>,
         retry_policy: ModelRetryPolicy,
@@ -18,7 +18,7 @@ impl AgentService {
     ) -> Result<Arc<dyn ModelSession>, AgentError> {
         let session = configured_model(
             protocol,
-            base_url,
+            self.model_endpoint(protocol, address.into())?,
             credential,
             headers,
             retry_policy,
@@ -159,6 +159,7 @@ impl AgentService {
                     model_metadata,
                     now_millis_u64(),
                 )),
+                model_bindings: Default::default(),
                 model_proxy: Default::default(),
                 approvals,
                 pending_approvals: Mutex::new(HashMap::new()),
@@ -179,10 +180,10 @@ impl AgentService {
     /// in the model metadata, and gives the loaded sessions on that
     /// Provider the windows it reported. Cancelled through `cancellation`,
     /// it records nothing.
-    pub async fn list_provider_models(
+    pub async fn list_provider_models<'a>(
         &self,
         protocol: ModelApiProtocol,
-        base_url: &str,
+        address: impl Into<ModelAddress<'a>>,
         credential: Option<String>,
         headers: Vec<hanafubuki_agent_model_api::ModelHeader>,
         cancellation: CancellationToken,
@@ -190,8 +191,7 @@ impl AgentService {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(AgentError::ShuttingDown);
         }
-        let endpoint = ModelEndpoint::parse(base_url)
-            .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
+        let endpoint = self.model_endpoint(protocol, address.into())?;
         let endpoint_key = ModelEndpointKey::new(protocol, &endpoint);
         let credential = credential
             .map(ModelCredential::new)
@@ -269,15 +269,13 @@ impl AgentService {
 
 pub(super) fn configured_model(
     protocol: ModelApiProtocol,
-    base_url: &str,
+    endpoint: ModelEndpoint,
     credential: Option<String>,
     headers: Vec<hanafubuki_agent_model_api::ModelHeader>,
     retry_policy: ModelRetryPolicy,
     compaction_capability: hanafubuki_agent_model_api::ModelCompactionCapability,
     proxy: hanafubuki_agent_model_api::ModelHttpProxy,
 ) -> Result<Arc<dyn ModelPort>, AgentError> {
-    let endpoint = ModelEndpoint::parse(base_url)
-        .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     let credential = credential
         .map(ModelCredential::new)
         .transpose()

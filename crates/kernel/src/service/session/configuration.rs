@@ -284,21 +284,23 @@ impl AgentService {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn set_session_model_configuration(
+    pub fn set_session_model_configuration<'a>(
         &self,
         session_id: AgentSessionId,
         generation: AgentGeneration,
         revision: AgentRevision,
         protocol: ModelApiProtocol,
-        base_url: &str,
+        address: impl Into<ModelAddress<'a>>,
         credential: Option<String>,
         headers: Vec<hanafubuki_agent_model_api::ModelHeader>,
         request_retry_policy: ModelRetryPolicy,
         update: AgentSessionModelConfigurationUpdate,
     ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        let address = address.into();
+        let base_url = address.base_url;
         let model = configured_model(
             protocol,
-            base_url,
+            self.model_endpoint(protocol, address)?,
             credential,
             headers,
             request_retry_policy,
