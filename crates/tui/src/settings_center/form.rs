@@ -4,7 +4,7 @@
 //! specs, its fields saved one at a time as the tabs' are (a field the
 //! record refused stays unsaved, and goes with the next one: a transport
 //! switched before its URL is typed), and its actions; a record being
-//! added, or a commit group, whose fields are a draft saved together.
+//! added, a confirmed save, or a commit group, saved together.
 
 use hanafubuki_agent_client_types::{
     SettingsActionRequest, SettingsCatalog, SettingsCollection, SettingsRecord,
@@ -249,7 +249,7 @@ impl FormPage {
                         .filter(|(_, action)| {
                             action.scope
                                 == hanafubuki_agent_client_types::SettingsActionScope::Record
-                                && action.id != SAVE
+                                && (action.id != SAVE || action.confirm)
                         })
                         .map(|(index, _)| Line::Action(index)),
                 );
@@ -272,6 +272,13 @@ impl FormPage {
             return None;
         };
         let collection = self.collection(catalog)?;
+        if collection
+            .actions
+            .iter()
+            .any(|action| action.id == SAVE && action.confirm)
+        {
+            return None;
+        }
         let mut request = request(collection, Some(record), SAVE);
         request.values = self.drafts.clone();
         Some(request)
@@ -441,14 +448,19 @@ impl FormPage {
                     return Effect::None;
                 };
                 let action = &collection.actions[index];
-                let request = request(collection, Some(record), &action.id);
+                let mut request = request(collection, Some(record), &action.id);
+                if action.id == SAVE {
+                    request.values = self.drafts.clone();
+                } else if !self.drafts.is_empty() {
+                    return Effect::Error("Save or discard the unsaved changes first.".into());
+                }
                 if action.confirm {
                     let subject = self
                         .stored(catalog)
                         .map_or("", |record| record.label.as_str());
                     return Effect::Push(Box::new(Page::Choice(ChoicePage::confirm(
                         &action.label,
-                        subject,
+                        &self.review(catalog, subject, &action.id),
                         request,
                     ))));
                 }
@@ -461,19 +473,56 @@ impl FormPage {
                 FormTarget::Record { record, .. } => Effect::Open(page, Some(record.clone())),
                 _ => Effect::None,
             },
-            Some(Line::Submit) => self.submit(collection),
+            Some(Line::Submit) => self.submit(catalog, collection),
             Some(Line::Field(_)) | None => Effect::None,
         }
     }
 
+    fn review(&self, catalog: &SettingsCatalog, subject: &str, action: &str) -> String {
+        if action == "issue" {
+            return format!("{subject} · The previous inbound key stops working. Copy the new key before closing.");
+        }
+        if !matches!(action, ADD | SAVE) {
+            return subject.into();
+        }
+        let mut review = vec![subject.to_string()];
+        for spec in self.fields(catalog) {
+            if !values::holds(spec.visible_if.as_ref(), |key| self.value(catalog, key)) {
+                continue;
+            }
+            let value = self.value(catalog, &spec.key);
+            if self.drafts.contains_key(&spec.key)
+                || matches!(&value, Some(SettingValue::Boolean(true)))
+                || matches!(
+                    spec.key.as_str(),
+                    "nodeId" | "localNode" | "sharedThreads" | "createWorkspaces"
+                )
+            {
+                review.push(format!(
+                    "{}: {}",
+                    spec.label,
+                    values::value_text(spec, value.as_ref(), false)
+                ));
+            }
+        }
+        review.join(" · ")
+    }
+
     /// The draft saved: added, or written together.
-    fn submit(&self, collection: Option<&SettingsCollection>) -> Effect {
+    fn submit(&self, catalog: &SettingsCatalog, collection: Option<&SettingsCollection>) -> Effect {
         match (&self.target, collection) {
             (FormTarget::Add { .. }, Some(collection)) => {
                 let named = add_action(Some(collection))
                     .is_some_and(|action| action.names_record.is_some());
                 let mut request = request(collection, named.then_some(self.name.as_str()), ADD);
                 request.values = self.drafts.clone();
+                if let Some(action) = add_action(Some(collection)).filter(|a| a.confirm) {
+                    return Effect::Push(Box::new(Page::Choice(ChoicePage::confirm(
+                        &action.label,
+                        &self.review(catalog, &collection.title, ADD),
+                        request,
+                    ))));
+                }
                 Effect::Run {
                     request,
                     pop: false,

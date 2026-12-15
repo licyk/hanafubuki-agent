@@ -290,11 +290,18 @@ pub(super) struct ChoiceOption {
     pub(super) current: bool,
 }
 
+const HIDDEN_KEY:&str = "Hidden. Copy this key to the sending peer now. Only its digest is stored. Closing this page forgets the key.";
+
 enum Purpose {
     /// The field `key` of the page at `at` takes the value chosen.
     Edit { key: String, at: usize },
     /// The action runs when the second option is chosen.
     Confirm(Box<SettingsActionRequest>),
+    Inspect {
+        value: String,
+        secret: bool,
+        shown: bool,
+    },
 }
 
 impl ChoicePage {
@@ -355,24 +362,67 @@ impl ChoicePage {
 
     /// Asks before `request` runs: Cancel, selected, or `label`.
     pub(super) fn confirm(label: &str, subject: &str, request: SettingsActionRequest) -> Self {
-        let option = |label: &str| ChoiceOption {
-            label: label.to_string(),
-            value: Some(Value::Null),
-            disabled: None,
-            description: None,
-            current: false,
-        };
         Self {
             title: format!("{label}?"),
             subtitle: subject.to_string(),
-            options: vec![option("Cancel"), option(label)],
+            options: vec![Self::action("Cancel"), Self::action(label)],
             list: ListState::default(),
             purpose: Purpose::Confirm(Box::new(request)),
         }
     }
 
+    fn action(label: &str) -> ChoiceOption {
+        ChoiceOption {
+            label: label.to_string(),
+            value: Some(Value::Null),
+            disabled: None,
+            description: None,
+            current: false,
+        }
+    }
+
+    pub(super) fn inspect(title: &str, value: String, secret: bool) -> Self {
+        let mut options = vec![Self::action("Copy"), Self::action("Done")];
+        if secret {
+            options.insert(0, Self::action("Show (ctrl+r)"));
+        }
+        Self {
+            title: title.into(),
+            subtitle: if secret {
+                HIDDEN_KEY.into()
+            } else {
+                value.clone()
+            },
+            options,
+            list: ListState::default(),
+            purpose: Purpose::Inspect {
+                value,
+                secret,
+                shown: false,
+            },
+        }
+    }
+
+    pub(super) fn inspected(&self) -> Option<&str> {
+        match &self.purpose {
+            Purpose::Inspect { value, .. } => Some(value),
+            _ => None,
+        }
+    }
+
+    pub(super) fn expanded(&self) -> bool {
+        matches!(self.purpose, Purpose::Inspect { .. } | Purpose::Confirm(_))
+    }
+
     pub(super) fn handle_key(&mut self, key: KeyEvent) -> Effect {
         match key.code {
+            KeyCode::Char('r')
+                if crate::key_hint::ctrl(KeyCode::Char('r')).is_press(key)
+                    && matches!(self.purpose, Purpose::Inspect { secret: true, .. }) =>
+            {
+                self.list.selected = 0;
+                self.choose()
+            }
             KeyCode::Esc => Effect::Pop,
             KeyCode::Enter | KeyCode::Char(' ') => self.choose(),
             KeyCode::Char(digit @ '1'..='9') if key.modifiers == KeyModifiers::NONE => {
@@ -399,7 +449,33 @@ impl ChoicePage {
         if option.disabled.is_some() {
             return Effect::None;
         }
-        match (&self.purpose, &option.value) {
+        match (&mut self.purpose, &option.value) {
+            (
+                Purpose::Inspect {
+                    value,
+                    secret,
+                    shown,
+                },
+                _,
+            ) => match self.list.selected {
+                0 if *secret => {
+                    *shown = !*shown;
+                    self.subtitle = if *shown {
+                        value.clone()
+                    } else {
+                        HIDDEN_KEY.into()
+                    };
+                    self.options[0].label = if *shown {
+                        "Hide (ctrl+r)"
+                    } else {
+                        "Show (ctrl+r)"
+                    }
+                    .into();
+                    Effect::None
+                }
+                n if n == usize::from(*secret) => Effect::CopyValue,
+                _ => Effect::Pop,
+            },
             (Purpose::Edit { key, at }, Some(value)) => Effect::Edit {
                 key: key.clone(),
                 value: value.clone(),

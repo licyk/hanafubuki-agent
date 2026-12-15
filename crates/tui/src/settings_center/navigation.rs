@@ -47,12 +47,34 @@ impl SettingsCenter {
                 },
                 CatalogOutcome::Acted(acted),
             ) => {
-                let message = acted.message.clone();
+                let mut message = acted.message.clone();
+                if let Some(key) = acted.issued_credential.clone() {
+                    self.pages
+                        .push(Page::Choice(super::editor::ChoicePage::inspect(
+                            "Inbound pairing key",
+                            key,
+                            true,
+                        )));
+                } else if matches!(collection.as_str(), "threadNodes" | "threadPeers") {
+                    if let Some(value) = message.take() {
+                        self.pages
+                            .push(Page::Choice(super::editor::ChoicePage::inspect(
+                                "Thread connection",
+                                value,
+                                false,
+                            )));
+                    }
+                }
                 // A record added in its form returns to the collection; one
                 // added by a page of its own returns there when that page's
                 // views end.
-                if let Some(Page::Form(form)) = self.pages.get(at) {
-                    if matches!(form.target, FormTarget::Add { .. }) {
+                if let Some(Page::Form(form)) = self.pages.get_mut(at) {
+                    if action == "save" {
+                        form.saved();
+                    }
+                    if matches!(form.target, FormTarget::Add { .. })
+                        || (action == "save" && acted.record.is_some())
+                    {
                         self.pages.truncate(at);
                     }
                 }

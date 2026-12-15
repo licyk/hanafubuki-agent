@@ -38,7 +38,7 @@ pub(crate) enum CopyStatus {
 
 impl CopyStatus {
     /// What the interface says after copying `characters` characters.
-    fn message(self, characters: usize) -> String {
+    pub(crate) fn message(self, characters: usize) -> String {
         let noun = if characters == 1 {
             "character"
         } else {

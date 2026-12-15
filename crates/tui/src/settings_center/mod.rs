@@ -46,6 +46,7 @@ use render::Layout;
 /// What the app does for the center.
 #[derive(Debug)]
 pub(crate) enum CenterRequest {
+    CopyValue,
     Extension(std::sync::Arc<crate::commands::Choice>),
     Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     /// Runs the call off the loop; its reply comes back to
@@ -112,6 +113,8 @@ impl Page {
 
 /// What a page asks for after a key.
 enum Effect {
+    Error(String),
+    CopyValue,
     Extension(std::sync::Arc<crate::commands::Choice>),
     Reveal(hanafubuki_agent_app_server_protocol::settings::SecretField),
     None,
@@ -343,8 +346,17 @@ impl SettingsCenter {
         }
     }
 
+    pub(crate) fn inspected(&self) -> Option<&str> {
+        match self.pages.last()? {
+            Page::Choice(choice) => choice.inspected(),
+            _ => None,
+        }
+    }
+
     fn apply(&mut self, effect: Effect) {
         match effect {
+            Effect::Error(error) => self.notice = Notice::Failed(error),
+            Effect::CopyValue => self.requests.push(CenterRequest::CopyValue),
             Effect::Reveal(field) => self.requests.push(CenterRequest::Reveal(field)),
             Effect::None => {}
             Effect::Push(page) => self.pages.push(*page),

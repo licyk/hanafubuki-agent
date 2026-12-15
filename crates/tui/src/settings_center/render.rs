@@ -339,10 +339,15 @@ impl SettingsCenter {
                 _ => String::new(),
             };
             if !subtitle.is_empty() {
-                let height = (bottom - y - 1).min(2);
-                Paragraph::new(subtitle.dim())
-                    .wrap(Wrap { trim: true })
-                    .render(Rect { y, height, ..area }, buf);
+                let paragraph = Paragraph::new(subtitle.dim()).wrap(Wrap { trim: true });
+                let lines = match page {
+                    Page::Choice(choice) if choice.expanded() => {
+                        paragraph.line_count(area.width.max(1)) as u16
+                    }
+                    _ => 2,
+                };
+                let height = (bottom - y - 1).min(lines);
+                paragraph.render(Rect { y, height, ..area }, buf);
                 y += height;
                 if spacious && bottom - y > 1 {
                     y += 1;

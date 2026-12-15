@@ -267,6 +267,17 @@ impl App {
 
     fn run_settings_request(&mut self, request: CenterRequest) {
         match request {
+            CenterRequest::CopyValue => {
+                if let Some(center) = self.workspace.settings.as_mut() {
+                    if let Some(value) = center.inspected() {
+                        let result = self
+                            .clipboard
+                            .copy(value)
+                            .map(|status| status.message(value.chars().count()));
+                        center.report(result);
+                    }
+                }
+            }
             CenterRequest::Reveal(field) => {
                 let value = self.bridge.read_secret(field);
                 if let Some(center) = self.workspace.settings.as_mut() {
