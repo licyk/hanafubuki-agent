@@ -203,6 +203,7 @@ async fn thread_receipts_commit_with_queue_and_turn_and_survive_reopen() {
     let queue = || store.load_runtime_state(id).unwrap().wake_queue;
     let source = AgentSessionId::new(37);
     let node = Some("ad01");
+    let mut updates = service.subscribe_session_changes(id);
     let send = || service.enqueue_wake_event(id, message("1", "Report\non A."));
     assert_eq!(send().await, Ok(AgentWakeQueued::Disabled));
     service
@@ -213,9 +214,11 @@ async fn thread_receipts_commit_with_queue_and_turn_and_survive_reopen() {
     store.fail_next_append.store(true, Ordering::SeqCst);
     assert!(matches!(send().await, Err(AgentError::Persistence(_))));
     assert!(queue().is_unused());
+    updates.borrow_and_update();
     let (a, b) = tokio::join!(send(), send());
     assert_eq!(a, Ok(AgentWakeQueued::Waiting));
     assert_eq!(b, a);
+    assert!(updates.has_changed().unwrap());
     assert_eq!(queue().len(), 1);
     assert_eq!(
         queue().thread_receipt(node, source, "1").unwrap().turn_id,
@@ -250,7 +253,22 @@ async fn thread_receipts_commit_with_queue_and_turn_and_survive_reopen() {
     drop(service);
 
     let reopened = new_service();
+    let activation = reopened.subscribe_session_changes(id);
+    let view = reopened
+        .observe_thread(
+            id,
+            Some(hanafubuki_agent_kernel::AgentThreadOperation {
+                node_id: node,
+                thread_id: source,
+                operation_id: "2",
+            }),
+        )
+        .unwrap();
+    assert!(!view.loaded);
+    assert_eq!(view.receipt.unwrap().turn_id, Some(done.turn_id));
+    assert!(!reopened.is_session_loaded(id));
     reopened.activate_session(id).unwrap();
+    assert!(activation.has_changed().unwrap());
     assert_eq!(
         reopened
             .enqueue_wake_event(id, message("1", "Report\non A."))

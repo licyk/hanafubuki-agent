@@ -294,6 +294,33 @@ pub struct PersistedAgentRuntimeState {
 }
 
 impl PersistedAgentRuntimeState {
+    pub fn summary(&self) -> AgentSessionSummary {
+        AgentSessionSummary {
+            session_id: self.id,
+            forked_from_session_id: self.forked_from_session_id,
+            parent_session_id: self.parent_session_id,
+            origin: self.origin,
+            cwd: self.cwd.clone(),
+            branch: self.branch.clone(),
+            generation: self.generation,
+            revision: self.revision,
+            provider_id: self.config.provider_id.clone(),
+            provider_protocol: self.config.provider_protocol,
+            model: self.config.model.clone(),
+            mode: self.config.mode,
+            role: self.config.scope.role.clone(),
+            reasoning_effort: self.config.reasoning_effort.clone(),
+            title: self.title.clone(),
+            lifecycle: self.lifecycle,
+            usage: self.usage,
+            compaction: self.compaction.clone(),
+            latest_turn_phase: self.turn.as_ref().map(|turn| turn.phase),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            recovery_marker: self.turn.as_ref().and_then(|turn| turn.recovery),
+        }
+    }
+
     /// The same unfinished work requires settlement at startup or when a
     /// previous writer releases this session after startup.
     pub fn needs_recovery(&self) -> bool {

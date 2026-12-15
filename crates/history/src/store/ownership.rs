@@ -46,12 +46,19 @@ impl FileAgentHistoryStore {
         }
     }
 
+    pub(super) fn another_writer(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<bool, AgentHistoryStoreError> {
+        let owners = self.inner.session_owners.lock();
+        Ok(!owners.contains_key(&session_id) && self.try_lock_session(session_id)?.is_none())
+    }
+
     pub(super) fn check_session_access(
         &self,
         session_id: AgentSessionId,
     ) -> Result<(), AgentHistoryStoreError> {
-        let owners = self.inner.session_owners.lock();
-        if !owners.contains_key(&session_id) && self.try_lock_session(session_id)?.is_none() {
+        if self.another_writer(session_id)? {
             return Err(in_use(session_id));
         }
         Ok(())

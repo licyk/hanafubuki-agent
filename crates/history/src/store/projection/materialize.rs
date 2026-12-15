@@ -114,7 +114,7 @@ fn project_record(
     if let Some(runtime) = runtime {
         project_compression_link(transaction, record, runtime)?;
         let runtime_json = runtime_json(runtime)?;
-        let summary = session_summary(runtime);
+        let summary = runtime.summary();
         let summary_json = serde_json::to_string(&summary).map_err(json_error)?;
         let recovery_needed = runtime.needs_recovery();
         transaction
@@ -431,33 +431,4 @@ ON CONFLICT(session_id, turn_id) DO NOTHING
             .map_err(database_error)?;
     }
     Ok(())
-}
-
-fn session_summary(
-    runtime: &hanafubuki_agent_kernel::PersistedAgentRuntimeState,
-) -> AgentSessionSummary {
-    AgentSessionSummary {
-        session_id: runtime.id,
-        forked_from_session_id: runtime.forked_from_session_id,
-        parent_session_id: runtime.parent_session_id,
-        origin: runtime.origin,
-        cwd: runtime.cwd.clone(),
-        branch: runtime.branch.clone(),
-        generation: runtime.generation,
-        revision: runtime.revision,
-        provider_id: runtime.config.provider_id.clone(),
-        provider_protocol: runtime.config.provider_protocol,
-        model: runtime.config.model.clone(),
-        mode: runtime.config.mode,
-        role: runtime.config.scope.role.clone(),
-        reasoning_effort: runtime.config.reasoning_effort.clone(),
-        title: runtime.title.clone(),
-        lifecycle: runtime.lifecycle,
-        usage: runtime.usage,
-        compaction: runtime.compaction.clone(),
-        latest_turn_phase: runtime.turn.as_ref().map(|turn| turn.phase),
-        created_at: runtime.created_at,
-        updated_at: runtime.updated_at,
-        recovery_marker: runtime.turn.as_ref().and_then(|turn| turn.recovery),
-    }
 }

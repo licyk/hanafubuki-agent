@@ -425,6 +425,15 @@ impl AgentHistoryStore for FileAgentHistoryStore {
         self.load_recovery_candidates_inner()
     }
 
+    fn observe_runtime(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<(hanafubuki_agent_kernel::PersistedAgentRuntimeState, bool), AgentHistoryStoreError>
+    {
+        let state = self.load_runtime_state_inner(session_id)?;
+        Ok((state, self.another_writer(session_id)?))
+    }
+
     fn load_runtime_state(
         &self,
         session_id: AgentSessionId,

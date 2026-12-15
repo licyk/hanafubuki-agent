@@ -29,12 +29,19 @@ impl AgentService {
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
         let cell = self.session(identity.session_id)?;
+        let interaction = matches!(
+            event,
+            AgentEventKind::ApprovalRequested { .. } | AgentEventKind::ApprovalResolved { .. }
+        );
         let event = {
             let mut guard = cell.lock_after_persistence().await?;
             let record = &mut *guard;
             exact_turn_mut(record, identity)?;
             record_event(record, identity, event, self.inner.limits)
         };
+        if interaction {
+            cell.notify_interaction();
+        }
         event_sink.emit(event);
         Ok(())
     }

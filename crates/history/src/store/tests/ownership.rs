@@ -37,6 +37,9 @@ fn a_released_claim_lets_another_store_open_the_session() {
     store.claim_session(session_id).unwrap();
     let other_workers = BackgroundWorkerGroup::default();
     let other = FileAgentHistoryStore::open(paths.clone(), other_workers.clone()).unwrap();
+    let (view, held) = other.observe_runtime(session_id).unwrap();
+    assert!(held);
+    assert_eq!(view.id, session_id);
     assert!(other
         .load_runtime_state(session_id)
         .unwrap_err()
@@ -45,6 +48,10 @@ fn a_released_claim_lets_another_store_open_the_session() {
 
     store.release_session_claim(session_id);
     assert_eq!(other.load_runtime_state(session_id).unwrap().id, session_id);
+    assert!(!other.observe_runtime(session_id).unwrap().1);
+    // Reading either projection must not start or retain another writer.
+    assert!(store.claim_session(session_id).unwrap());
+    store.release_session_claim(session_id);
     assert!(other
         .shutdown(Instant::now() + Duration::from_secs(2))
         .is_empty());

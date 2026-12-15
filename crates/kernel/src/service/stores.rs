@@ -291,6 +291,13 @@ impl AgentHistoryStore for SessionStores {
         self.durable.load_recovery_candidates()
     }
 
+    fn observe_runtime(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<(PersistedAgentRuntimeState, bool), AgentHistoryStoreError> {
+        self.store(session_id).observe_runtime(session_id)
+    }
+
     fn load_runtime_state(
         &self,
         session_id: AgentSessionId,

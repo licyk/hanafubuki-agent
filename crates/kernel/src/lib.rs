@@ -162,6 +162,7 @@ pub use permission::{
 };
 pub use plugin::{kernel_plugin, AgentKernelRegistries};
 pub use service::{user_shell_display, AgentService, AgentToolCallDisplay, ModelAddress};
+pub use service::{AgentThreadObservation, AgentThreadOperation};
 pub use tool_catalog::{
     validate_dynamic_tool_arguments, AgentMemoryContextEffect, AgentPlannedTool,
     AgentPlannedToolBinding, AgentToolCatalogContext, AgentToolCatalogError,

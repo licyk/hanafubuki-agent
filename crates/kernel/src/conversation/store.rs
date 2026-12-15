@@ -188,6 +188,15 @@ pub trait AgentHistoryStore: Send + Sync {
     fn load_recovery_candidates(
         &self,
     ) -> Result<Vec<Result<AgentRecoveredSession, AgentRecoveryLoadFailure>>, AgentHistoryStoreError>;
+    /// Read-only projection and whether another runtime owns the writer.
+    /// No activation, recovery, or permission to modify the session.
+    fn observe_runtime(
+        &self,
+        session_id: AgentSessionId,
+    ) -> Result<(PersistedAgentRuntimeState, bool), AgentHistoryStoreError> {
+        self.load_runtime_state(session_id)
+            .map(|state| (state, false))
+    }
     /// Inspecting a checkpoint alone does not retain a writer claim.
     fn load_runtime_state(
         &self,

@@ -39,9 +39,23 @@ type Activation = Arc<OnceLock<Result<(), AgentError>>>;
 pub(in crate::service) struct SessionTable {
     cells: Mutex<HashMap<AgentSessionId, Arc<SessionCell>>>,
     activating: Mutex<HashMap<AgentSessionId, Activation>>,
+    published: OnceLock<watch::Sender<u64>>,
 }
 
 impl SessionTable {
+    /// Subscribe before reading. A historical session can be activated after
+    /// the caller first observes it. Switch to its own signal on that wake.
+    pub(in crate::service) fn subscribe(&self, id: AgentSessionId) -> watch::Receiver<u64> {
+        let cells = self.cells.lock();
+        match cells.get(&id) {
+            Some(cell) => cell.persisted.epoch.subscribe(),
+            None => self
+                .published
+                .get_or_init(|| watch::channel(0).0)
+                .subscribe(),
+        }
+    }
+
     pub(in crate::service) fn get(
         &self,
         session_id: AgentSessionId,
@@ -91,6 +105,9 @@ impl SessionTable {
             return Err(AgentError::ShuttingDown);
         }
         cells.insert(cell.session_id, cell);
+        if let Some(published) = self.published.get() {
+            published.send_modify(|epoch| *epoch = epoch.wrapping_add(1));
+        }
         Ok(())
     }
 
@@ -352,6 +369,14 @@ impl SessionCell {
             return None;
         }
         commit(self, &mut guard)
+    }
+
+    /// Approval routes are in memory only. Asynchronous observers still
+    /// need to re-check them even if no history revision changes.
+    pub(in crate::service) fn notify_interaction(&self) {
+        self.persisted
+            .epoch
+            .send_modify(|epoch| *epoch = epoch.wrapping_add(1));
     }
 
     /// Advances `persisted`: the staged commit settled. The change must
