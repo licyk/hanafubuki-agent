@@ -15,20 +15,19 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Widget};
 
 use super::options;
-use super::pages::{self, After, Choice, OptionsOf, Page, PageView, Prompt, Tab};
+use super::pages::{
+    self, prompt_form, After, Choice, OptionsOf, Page, PageView, Prompt, Tab, SOURCE,
+};
 use super::tabs::{self, TabHits};
 use crate::agent_bridge::{PluginsCall, PluginsDone, PluginsReply, PluginsState};
 use crate::app_event::{AgentCommand, AppEvent, AppEventSender, Op};
 use crate::bottom_pane::{
-    BottomPaneView, CancellationEvent, FormEvent, FormItem, FormView, ListSelectionView,
+    BottomPaneView, CancellationEvent, FormEvent, FormView, ListSelectionView,
 };
 use crate::commands::CommandReply;
 use crate::footer_hint::Hint;
 use crate::render::renderable::Renderable;
 use hanafubuki_agent_client_types::AgentPackageStatus;
-
-const SOURCE: &str = "source";
-const SUBMIT: &str = "submit";
 
 pub(super) struct PluginsBrowser {
     tx: AppEventSender,
@@ -625,44 +624,4 @@ fn page_view(state: &PluginsState, page: &Page) -> Option<PageView> {
         Page::TrustHooks { id, hooks } => pages::trust_hooks_page(id, hooks),
         Page::Prompt(_) | Page::Options(_) => return None,
     })
-}
-
-/// The form of `prompt`; a settings form starts from `settings`.
-fn prompt_form(prompt: Prompt, settings: &str) -> FormView {
-    let (title, subtitle, label, placeholder, submit) = match prompt {
-        Prompt::AddMarketplace => (
-            "Add a marketplace",
-            "Its plugins are then offered on the Marketplaces tab.",
-            "Source",
-            "owner/repo, a git URL, or a local marketplace path",
-            "Add marketplace",
-        ),
-        Prompt::InstallDirectory => (
-            "Install a plugin from a directory",
-            "Its manifest names it; it is filed under the marketplace `local`.",
-            "Directory",
-            "the plugin's directory",
-            "Install plugin",
-        ),
-        Prompt::Settings => (
-            "Plugin settings",
-            "A JSON object, checked against what its manifest says; empty removes them. Its code starts again with them.",
-            "Settings",
-            "{\"key\": \"value\"}",
-            "Save settings",
-        ),
-    };
-    let value = if prompt == Prompt::Settings {
-        settings
-    } else {
-        ""
-    };
-    FormView::new(
-        title,
-        vec![
-            FormItem::text(SOURCE, label, value).placeholder(placeholder),
-            FormItem::action(SUBMIT, submit),
-        ],
-    )
-    .with_subtitle(subtitle)
 }

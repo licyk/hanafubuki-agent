@@ -4,7 +4,8 @@
 //! rendered key faces to their actions. Leaders reserve each other's columns
 //! so adjacent shortcuts can share a row without crossing.
 
-use super::ModifierLayers;
+use super::{ModifierLayers, ShortcutHint};
+use crate::key_hint;
 use crate::style::{accent_color, proposed_plan_style, selection_style, user_message_style};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::crossterm::event::KeyModifiers;
@@ -15,6 +16,21 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
 use std::collections::HashMap;
+
+pub(super) fn key_position(hint: ShortcutHint) -> (KeyCode, KeyModifiers) {
+    let binding = match hint {
+        ShortcutHint::Single(key) | ShortcutHint::Chord { prefix: key, .. } => key,
+    };
+    let (code, modifiers) = binding.parts();
+    let (code, modifiers) = key_hint::normalize_key_parts(code, modifiers);
+    match code {
+        KeyCode::BackTab => (KeyCode::Tab, modifiers | KeyModifiers::SHIFT),
+        KeyCode::Char(ch) => unshift(ch).map_or((code, modifiers), |base| {
+            (KeyCode::Char(base), modifiers | KeyModifiers::SHIFT)
+        }),
+        _ => (code, modifiers),
+    }
+}
 
 const ROWS: usize = 6;
 const NAV_START: usize = 52;
@@ -54,7 +70,7 @@ impl Geometry {
 const UNSHIFTED: &str = r"`1234567890-=[]\;',./";
 const SHIFTED: &str = r#"~!@#$%^&*()_+{}|:"<>?"#;
 
-pub(super) fn unshift(ch: char) -> Option<char> {
+fn unshift(ch: char) -> Option<char> {
     SHIFTED
         .find(ch)
         .map(|index| char::from(UNSHIFTED.as_bytes()[index]))

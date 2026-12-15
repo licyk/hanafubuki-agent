@@ -295,12 +295,11 @@ impl App {
         if let Some(Overlay::Transcript(transcript)) = self.overlay.as_mut() {
             if let Some(key) = transcript.footer_mouse(mouse) {
                 self.handle_key_event(tui, key, std::time::Instant::now());
-            } else if transcript.press.origin().is_some() {
-                return;
-            } else if let Some(action) =
-                transcript.handle_mouse(mouse, settings, &mut self.clipboard)
-            {
-                self.apply_view_action(action);
+            } else if transcript.press.origin().is_none() {
+                if let Some(action) = transcript.handle_mouse(mouse, settings, &mut self.clipboard)
+                {
+                    self.apply_view_action(action);
+                }
             }
         } else if self.using_owned_view() {
             self.conversation_mouse(tui, mouse);

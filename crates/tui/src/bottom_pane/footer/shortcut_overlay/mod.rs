@@ -2,6 +2,7 @@
 
 //! One set of active shortcuts drives both the list and the keyboard diagram.
 mod keyboard;
+use keyboard::key_position;
 
 use std::collections::HashMap;
 
@@ -341,21 +342,6 @@ fn bindings(props: &FooterProps) -> [(&'static str, Vec<Entry>); 3] {
         ("Session", session),
         ("Transcript (open first)", transcript),
     ]
-}
-
-fn key_position(hint: ShortcutHint) -> (KeyCode, KeyModifiers) {
-    let binding = match hint {
-        ShortcutHint::Single(key) | ShortcutHint::Chord { prefix: key, .. } => key,
-    };
-    let (code, modifiers) = binding.parts();
-    let (code, modifiers) = key_hint::normalize_key_parts(code, modifiers);
-    match code {
-        KeyCode::BackTab => (KeyCode::Tab, modifiers | KeyModifiers::SHIFT),
-        KeyCode::Char(ch) => keyboard::unshift(ch).map_or((code, modifiers), |base| {
-            (KeyCode::Char(base), modifiers | KeyModifiers::SHIFT)
-        }),
-        _ => (code, modifiers),
-    }
 }
 
 pub(super) fn keyboard_fits_width(width: u16) -> bool {

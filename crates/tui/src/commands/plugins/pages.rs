@@ -14,7 +14,9 @@ use ratatui::widgets::{Paragraph, Wrap};
 
 use super::builtin;
 use crate::agent_bridge::{PluginsCall, PluginsState};
-use crate::bottom_pane::{SelectionItem, SelectionViewParams};
+use crate::bottom_pane::{FormItem, FormView, SelectionItem, SelectionViewParams};
+
+pub(super) const SOURCE: &str = "source";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tab {
@@ -598,4 +600,44 @@ fn source_text(source: Option<&PackageSource>) -> String {
             (None, None) => format!("npm · {package}"),
         },
     }
+}
+
+/// The form of `prompt`; a settings form starts from `settings`.
+pub(super) fn prompt_form(prompt: Prompt, settings: &str) -> FormView {
+    let (title, subtitle, label, placeholder, submit) = match prompt {
+        Prompt::AddMarketplace => (
+            "Add a marketplace",
+            "Its plugins are then offered on the Marketplaces tab.",
+            "Source",
+            "owner/repo, a git URL, or a local marketplace path",
+            "Add marketplace",
+        ),
+        Prompt::InstallDirectory => (
+            "Install a plugin from a directory",
+            "Its manifest names it; it is filed under the marketplace `local`.",
+            "Directory",
+            "the plugin's directory",
+            "Install plugin",
+        ),
+        Prompt::Settings => (
+            "Plugin settings",
+            "A JSON object, checked against what its manifest says; empty removes them. Its code starts again with them.",
+            "Settings",
+            "{\"key\": \"value\"}",
+            "Save settings",
+        ),
+    };
+    let value = if prompt == Prompt::Settings {
+        settings
+    } else {
+        ""
+    };
+    FormView::new(
+        title,
+        vec![
+            FormItem::text(SOURCE, label, value).placeholder(placeholder),
+            FormItem::action("submit", submit),
+        ],
+    )
+    .with_subtitle(subtitle)
 }
