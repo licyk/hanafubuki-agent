@@ -58,6 +58,7 @@ pub(super) fn load(
         version: package.version.clone(),
         format: manifest.map(|manifest| manifest.format),
         enabled,
+        active,
         display_name: manifest.map_or_else(
             || package.id.plugin_name.clone(),
             |manifest| manifest.manifest.display_name().to_string(),

@@ -6,6 +6,7 @@
 
 mod guests;
 mod lifecycle;
+mod managed;
 mod marketplaces;
 
 use std::sync::Arc;

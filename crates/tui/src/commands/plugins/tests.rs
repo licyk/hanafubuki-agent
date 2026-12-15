@@ -31,6 +31,7 @@ fn package(enabled: bool, hooks_to_trust: Vec<String>) -> AgentPackageStatus {
         description: None,
         source: None,
         enabled,
+        active: enabled,
         content: AgentPackageContent::default(),
         hooks_to_trust,
         guest: None,

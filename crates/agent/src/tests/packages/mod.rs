@@ -17,6 +17,7 @@ mod code;
 mod lifecycle;
 mod linked;
 mod manage;
+mod managed;
 #[cfg(unix)]
 mod mcp;
 mod preview;

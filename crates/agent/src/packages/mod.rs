@@ -30,6 +30,7 @@ use parking_lot::RwLock;
 use crate::roles::AgentPackageRoles;
 use crate::service::{AgentMcpApplication, McpPluginServer};
 use crate::skills::AgentSkillApplication;
+use crate::AgentContributionSource;
 
 mod content;
 mod guest;
@@ -65,6 +66,9 @@ pub(crate) struct AgentPackages {
     /// The Agent runs in safe mode: the packages are listed, and none
     /// contributes anything.
     safe_mode: bool,
+    /// Managed links stay dormant after a restart until their owner
+    /// publishes them to this Agent.
+    published: Arc<RwLock<BTreeMap<PluginId, AgentContributionSource>>>,
     loaded: Arc<RwLock<Arc<LoadedPackages>>>,
     /// Held by a reload from its read of the settings to its last change,
     /// so the later of two reloads is the one that stays.
@@ -88,6 +92,7 @@ pub(crate) struct LoadedPackage {
     pub(crate) version: String,
     pub(crate) format: Option<ManifestFormat>,
     pub(crate) enabled: bool,
+    pub(crate) active: bool,
     /// The name a person reads, and the one its Skills are prefixed with.
     pub(crate) display_name: String,
     pub(crate) namespace: String,
@@ -126,10 +131,17 @@ impl AgentPackages {
         guests: impl FnOnce(Vec<GuestPackage>) -> GuestHost,
     ) -> Result<Self, String> {
         let settings = config.settings()?;
-        let installed = Self::read(&store, safe_mode, &settings, &user_servers(config)?);
+        let installed = Self::read(
+            &store,
+            safe_mode,
+            &settings,
+            &user_servers(config)?,
+            &BTreeMap::new(),
+        );
         let packages = Self {
             store: Arc::new(store),
             safe_mode,
+            published: Arc::default(),
             loaded: Arc::default(),
             reload: Arc::default(),
             skills,
@@ -258,6 +270,22 @@ impl AgentPackages {
             .map_err(|error| error.to_string())
     }
 
+    pub(crate) fn publish(&self, id: PluginId, source: AgentContributionSource) {
+        self.published.write().insert(id, source);
+    }
+
+    pub(crate) fn unpublish(
+        &self,
+        id: &PluginId,
+        source: Option<&AgentContributionSource>,
+    ) -> bool {
+        let mut published = self.published.write();
+        if source.is_some() && published.get(id) != source {
+            return false;
+        }
+        published.remove(id).is_some()
+    }
+
     /// Reads the installed packages and the content of those `settings`
     /// leave on (none in safe mode); `user_servers` are the user's MCP servers, which a
     /// package's server of the same name gives way to. Blocking.
@@ -266,7 +294,14 @@ impl AgentPackages {
         settings: &AgentSettings,
         user_servers: &BTreeSet<McpServerId>,
     ) -> LoadedPackages {
-        Self::read(&self.store, self.safe_mode, settings, user_servers)
+        let published = self.published.read().clone();
+        Self::read(
+            &self.store,
+            self.safe_mode,
+            settings,
+            user_servers,
+            &published,
+        )
     }
 
     fn read(
@@ -274,6 +309,7 @@ impl AgentPackages {
         safe_mode: bool,
         settings: &AgentSettings,
         user_servers: &BTreeSet<McpServerId>,
+        published: &BTreeMap<PluginId, AgentContributionSource>,
     ) -> LoadedPackages {
         let mut installed = store.installed();
         installed.sort_by_key(|package| package.id.key());
@@ -287,14 +323,24 @@ impl AgentPackages {
                     .cloned()
                     .unwrap_or_default();
                 let enabled = settings.package_enabled(&package.id);
-                content::load(package, enabled, enabled && !safe_mode, &entry)
+                let owner_ready = package
+                    .record
+                    .as_ref()
+                    .and_then(|r| r.managed_by())
+                    .is_none_or(|source| published.get(&package.id) == Some(source));
+                content::load(
+                    package,
+                    enabled,
+                    enabled && !safe_mode && owner_ready,
+                    &entry,
+                )
             })
             .collect::<Vec<_>>();
         resolve_server_names(&mut packages, user_servers);
         roles::resolve_names(
             packages
                 .iter_mut()
-                .filter(|package| package.enabled)
+                .filter(|package| package.active)
                 .map(|package| (&package.id, &mut package.roles, &mut package.issues)),
         );
         LoadedPackages { packages }
@@ -303,7 +349,7 @@ impl AgentPackages {
 
 impl LoadedPackages {
     pub(crate) fn enabled(&self) -> impl Iterator<Item = &LoadedPackage> {
-        self.packages.iter().filter(|package| package.enabled)
+        self.packages.iter().filter(|package| package.active)
     }
 
     pub(crate) fn skill_roots(&self) -> Vec<PluginSkillRoot> {
@@ -367,7 +413,7 @@ impl LoadedPackages {
 /// that gives way is that package's issue.
 fn resolve_server_names(packages: &mut [LoadedPackage], user_servers: &BTreeSet<McpServerId>) {
     let mut owners = BTreeMap::<McpServerId, String>::new();
-    for package in packages.iter_mut().filter(|package| package.enabled) {
+    for package in packages.iter_mut().filter(|package| package.active) {
         let key = package.id.key();
         let mut issues = Vec::new();
         package.mcp_servers.retain(|server| {

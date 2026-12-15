@@ -52,6 +52,7 @@ pub(super) fn package_status(
         description: package.description.clone(),
         source: record.and_then(|record| record.source.clone()),
         enabled: package.enabled,
+        active: package.active,
         content,
         hooks_to_trust,
         guest,

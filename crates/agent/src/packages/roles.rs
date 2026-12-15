@@ -33,6 +33,13 @@ pub(crate) fn read_installed_roles(
     installed.sort_by_key(|package| package.id.key());
     let mut packages: Vec<(PluginId, Vec<RoleDefinition>, Vec<String>)> = installed
         .into_iter()
+        .filter(|package| {
+            package
+                .record
+                .as_ref()
+                .and_then(|r| r.managed_by())
+                .is_none()
+        })
         .filter(|package| !safe_mode && settings.package_enabled(&package.id))
         .filter_map(|package| {
             let manifest = package.manifest.as_ref()?;

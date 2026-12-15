@@ -78,6 +78,9 @@ pub struct AgentPackageStatus {
     /// record has no entry for it.
     pub source: Option<PackageSource>,
     pub enabled: bool,
+    /// Allowed by the user, outside safe mode and published by its owner.
+    #[serde(default)]
+    pub active: bool,
     /// What it contributes while it is on.
     pub content: AgentPackageContent,
     /// The keys of its hooks that do not run until they are trusted (new,

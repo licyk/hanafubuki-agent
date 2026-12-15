@@ -139,6 +139,7 @@ impl AgentApplicationService {
                     .store()
                     .uninstall(&id, purge_data)
                     .map_err(|error| error.to_string())?;
+                packages.unpublish(&id, None);
                 config.set_package_settings(&id, None)?;
                 if !outcome.removed {
                     return Err(format!("plugin `{id}` is not installed"));
@@ -211,7 +212,7 @@ impl AgentApplicationService {
         self.installed_status(&plugin.key()).await
     }
 
-    async fn installed_status(&self, id: &str) -> Result<AgentPackageStatus, String> {
+    pub(super) async fn installed_status(&self, id: &str) -> Result<AgentPackageStatus, String> {
         self.package(id)
             .await?
             .ok_or_else(|| format!("plugin `{id}` is not installed"))
