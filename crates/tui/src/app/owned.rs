@@ -309,7 +309,7 @@ struct PanePaint<'a> {
     cells: &'a [Arc<dyn HistoryCell>],
     view: &'a mut TranscriptView,
     notice: Option<String>,
-    browsing: Option<Vec<Line<'static>>>,
+    browsing: Option<crate::footer_hint::KeyFooter>,
     watch_only: bool,
     bounded: bool,
 }
@@ -337,7 +337,7 @@ fn prepare_pane(
     cells: &[Arc<dyn HistoryCell>],
     area: Rect,
     chat: &mut ChatWidget,
-    browsing: Option<&Vec<Line<'static>>>,
+    browsing: Option<&crate::footer_hint::KeyFooter>,
 ) -> (bool, usize) {
     let width = area.width;
     view.sync_history_tail(cells);
@@ -348,9 +348,9 @@ fn prepare_pane(
             width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
             navigation_height(area),
         )
-        .map(|footer| footer.lines)
+        .map(|footer| footer.hints)
         .or_else(|| browsing.cloned());
-    let measured = footer.as_ref().map_or(0, Vec::len);
+    let measured = footer.as_ref().map_or(0, |f| f.lines.len());
     chat.set_navigation_footer(footer);
     (scanning, measured)
 }
@@ -397,7 +397,7 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
             width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
             navigation_height(area),
         )
-        .map(|footer| footer.lines)
+        .map(|footer| footer.hints)
         .or_else(|| browsing.clone()),
     );
     let chat_area = Rect::new(area.x, area.bottom() - chat_height, width, chat_height);
@@ -427,8 +427,8 @@ fn paint_pane(buf: &mut Buffer, area: Rect, pane: PanePaint<'_>) -> Painted {
     );
     let footer_rows = footer
         .as_ref()
-        .map_or(browsing.as_ref().map_or(0, Vec::len), |footer| {
-            footer.lines.len()
+        .map_or(browsing.as_ref().map_or(0, |f| f.lines.len()), |footer| {
+            footer.hints.lines.len()
         });
     let mut cursor = chat_widget.cursor_pos(chat_area);
     if let Some(footer) = footer {
@@ -457,7 +457,6 @@ fn paint_agent_reader(
     focused: bool,
 ) -> Painted {
     use crate::sidebar_files::{reader_footer, ReaderPage};
-    use ratatui::widgets::Paragraph;
     let heading = Rect {
         height: u16::from(area.height > 1),
         ..area
@@ -474,21 +473,24 @@ fn paint_agent_reader(
         .then(|| view.footer(body.width, body.height.saturating_sub(1).max(1)))
         .flatten();
     let mut cursor = None;
-    let mut reader_controls = Vec::new();
+    let reader_controls;
     if let Some(footer) = footer {
-        let height = footer.lines.len() as u16;
+        let height = footer.hints.lines.len() as u16;
         body.height -= height;
         cursor = footer
             .cursor_column
             .map(|column| (body.x + column, body.bottom()));
-        Paragraph::new(footer.lines).render(
-            Rect {
-                height,
-                y: body.bottom(),
-                ..body
-            },
-            buf,
-        );
+        reader_controls = footer
+            .hints
+            .map(crate::sidebar_files::ReaderAction::Key)
+            .paint(
+                Rect {
+                    height,
+                    y: body.bottom(),
+                    ..body
+                },
+                buf,
+            );
     } else {
         let hints = reader_footer(body, focused, ReaderPage::Watch);
         let height = hints.height();

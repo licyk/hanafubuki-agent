@@ -142,7 +142,7 @@ pub(crate) struct ChatComposer {
     /// Where the text was drawn last, for a click or a wheel turn in it.
     textarea_area: std::cell::Cell<ratatui::layout::Rect>,
     goal_status: super::footer::GoalStatus,
-    navigation_footer: Option<Vec<Line<'static>>>,
+    navigation_footer: Option<crate::footer_hint::KeyFooter>,
     /// A newer release, on the right of the footer's row.
     /// Non-bracketed paste burst tracker (see `bottom_pane/paste_burst.rs`).
     paste_burst: PasteBurst,
@@ -613,7 +613,7 @@ impl ChatComposer {
         self.goal_status.update(goal, Instant::now());
     }
 
-    pub(crate) fn set_navigation_footer(&mut self, lines: Option<Vec<Line<'static>>>) {
+    pub(crate) fn set_navigation_footer(&mut self, lines: Option<crate::footer_hint::KeyFooter>) {
         self.navigation_footer = lines;
     }
 

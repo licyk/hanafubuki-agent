@@ -14,10 +14,7 @@ use crate::appearance::AppearanceEvent;
 use crate::status_indicator_widget::waiting_line;
 
 impl ChatWidget {
-    pub(crate) fn set_navigation_footer(
-        &mut self,
-        lines: Option<Vec<ratatui::text::Line<'static>>>,
-    ) {
+    pub(crate) fn set_navigation_footer(&mut self, lines: Option<crate::footer_hint::KeyFooter>) {
         self.bottom_pane.set_navigation_footer(lines);
     }
 

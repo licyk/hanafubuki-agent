@@ -76,6 +76,25 @@ impl Screen {
         let mut finished = 0;
         loop {
             let event = events.recv().map_err(|_| "the terminal input was closed")?;
+            let draft = self.draft.as_mut().expect("startup draft");
+            let event = match event {
+                AppEvent::Mouse(mouse) if self.focused && self.prompt.is_none() => {
+                    if let Some((_, tui)) = &mut self.viewport {
+                        tui.observe_hover(mouse);
+                    }
+                    draft
+                        .mouse_key(mouse)
+                        .map_or(AppEvent::Mouse(mouse), |key| {
+                            AppEvent::Key(key, std::time::Instant::now())
+                        })
+                }
+                other => {
+                    if !matches!(other, AppEvent::Redraw) {
+                        draft.cancel_press();
+                    }
+                    other
+                }
+            };
             // Request focus only after drawing a *new* target. A directory
             // question can arrive while the draft's focus event is in flight.
             let request_focus = self.focused
@@ -276,6 +295,7 @@ impl Screen {
                 frame.set_cursor_position(cursor);
                 frame.insert_cursor = editor.insert_cursor();
             }
+            editor.hover_targets(&mut frame.hover_targets);
         })
     }
 

@@ -302,14 +302,14 @@ impl Document {
             .then(|| self.reader.footer_for(body.width, limit, "file"))
             .flatten()
         {
-            let height = footer.lines.len() as u16;
+            let height = footer.hints.height();
             body.height -= height;
             if focused {
                 self.cursor = footer
                     .cursor_column
                     .map(|c| Position::new(body.x + c, body.bottom()));
             }
-            Paragraph::new(footer.lines).render(
+            self.controls = footer.hints.map(ReaderAction::Key).paint(
                 Rect {
                     height,
                     y: body.bottom(),

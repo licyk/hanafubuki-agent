@@ -8,7 +8,7 @@ use ratatui::crossterm::event::KeyCode;
 
 fn footer_text(view: &TranscriptView, width: u16) -> Option<Vec<String>> {
     view.footer(width, 1)
-        .map(|footer| footer.lines.iter().map(ToString::to_string).collect())
+        .map(|footer| footer.hints.lines.iter().map(ToString::to_string).collect())
 }
 
 #[test]
@@ -38,13 +38,13 @@ fn the_query_is_shown_with_its_caret_and_the_search_status() {
     view.begin_search();
     view.paste_search("abcdefghijklmno");
     let footer = view.footer(14, 2).expect("search footer");
-    assert_eq!(footer.lines[0].to_string(), "Find: ijklmno ");
+    assert_eq!(footer.hints.lines[0].to_string(), "Find: ijklmno ");
     assert_eq!(footer.cursor_column, Some(13));
     view.handle_key(key(KeyCode::Home), &cells);
     let footer = view.footer(80, 2).expect("search footer");
     assert_eq!(footer.cursor_column, Some(6));
     assert_eq!(
-        footer.lines[1].to_string(),
+        footer.hints.lines[1].to_string(),
         "Searching… · full transcript · esc cancel"
     );
 }
@@ -70,7 +70,7 @@ fn a_selection_select_mode_and_a_focused_activity_have_their_hints() {
     assert_eq!(
         footer_text(&view, 80),
         Some(vec![
-            "↑/↓ previous/next · enter details · esc back".to_string()
+            "↑ previous · ↓ next · enter details · esc back".to_string()
         ])
     );
     view.handle_key(key(KeyCode::Esc), &cells);

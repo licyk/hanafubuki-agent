@@ -30,6 +30,8 @@ pub(crate) struct TranscriptOverlay {
     view: Box<TranscriptView>,
     cells: Vec<Arc<dyn HistoryCell>>,
     content_area: Rect,
+    controls: Vec<(Rect, KeyBinding)>,
+    pub(crate) press: Press<KeyBinding>,
     /// What the last copy said, until the next action.
     notice: Option<String>,
     /// The browsing hints, in place of the overlay's.
@@ -45,6 +47,8 @@ impl TranscriptOverlay {
             view,
             cells,
             content_area: Rect::default(),
+            controls: vec![],
+            press: Press::default(),
             notice: None,
             browsing: false,
             is_done: false,
@@ -134,6 +138,7 @@ impl TranscriptOverlay {
     }
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
+        self.controls.clear();
         Clear.render(area, buf);
         if area.is_empty() {
             self.content_area = Rect::default();
@@ -152,14 +157,14 @@ impl TranscriptOverlay {
         let (lines, caret) = if self.view.has_active_interaction() {
             self.view
                 .footer(area.width, budget)
-                .map(|f| (f.lines, f.cursor_column))
-                .unwrap_or_default()
+                .map(|f| (f.hints, f.cursor_column))
+                .unwrap_or_else(|| (Footer::plain(vec![]), None))
         } else if self.browsing {
             (TranscriptView::browsing_footer(area.width, budget), None)
         } else {
             (self.navigation(area.width, budget), None)
         };
-        let height = lines.len() as u16;
+        let height = lines.height();
         self.content_area = Rect {
             height: available - height,
             y: header.bottom(),
@@ -171,13 +176,13 @@ impl TranscriptOverlay {
             y: self.content_area.bottom(),
             ..area
         };
-        Paragraph::new(lines).render(bottom, buf);
+        self.controls = lines.paint(bottom, buf);
         caret.map(|column| (bottom.x + column, bottom.y))
     }
 
-    fn navigation(&self, width: u16, height: u16) -> Vec<Line<'static>> {
+    fn navigation(&self, width: u16, height: u16) -> KeyFooter {
         let keys = keymap::current();
-        let mut hints = pager_hints::<()>();
+        let mut hints = pager_hints();
         for (action, label, priority) in [
             (Action::StartSelection, "select", 2),
             (Action::FindTranscript, "find", 3),
@@ -187,27 +192,27 @@ impl TranscriptOverlay {
             if action == Action::CloseTranscript && self.view.is_detailed() {
                 continue;
             }
-            if let Some(mut binding) = keys.primary_label(action) {
+            if let (Some(mut binding), Some(stroke)) =
+                (keys.primary_label(action), keys.primary_stroke(action))
+            {
                 if action == Action::Close
                     && binding != "esc"
                     && keymap::matches(Action::Close, &KeyEvent::from(KeyCode::Esc))
                 {
                     binding.push_str("/esc");
                 }
-                hints.push(Hint::key(&binding, label, None, priority));
+                hints.push(Hint::keys([(binding, stroke)], label, priority));
             }
         }
-        let mut lines = vec![];
-        if let Some(notice) = self
-            .notice
-            .as_deref()
-            .or_else(|| self.view.navigation_status())
-            .filter(|_| height > 1)
-        {
-            lines.push(Line::from(notice.to_owned()).dim());
-        }
-        lines.extend(Footer::fit(hints, width, height - lines.len() as u16).lines);
-        lines
+        let mut footer = if height <= 1 {
+            Footer::plain(vec![])
+        } else if let Some(notice) = &self.notice {
+            Footer::plain(vec![Line::from(notice.clone()).dim()])
+        } else {
+            self.view.status_hint(width)
+        };
+        footer.stack(Footer::fit_keys(hints, width, height - footer.height()));
+        footer
     }
 
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Option<ViewAction> {
@@ -260,7 +265,14 @@ impl TranscriptOverlay {
     }
 
     pub(crate) fn collect_hover_targets(&self, targets: &mut Vec<Rect>) {
+        targets.extend(self.controls.iter().map(|(r, _)| *r));
         self.view.collect_hover_targets(targets, false);
+    }
+
+    pub(crate) fn footer_mouse(&mut self, event: MouseEvent) -> Option<KeyEvent> {
+        self.press
+            .click(event, &self.controls)
+            .map(KeyBinding::event)
     }
 
     pub(crate) fn handle_mouse(

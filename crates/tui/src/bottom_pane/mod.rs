@@ -430,7 +430,7 @@ impl BottomPane {
     }
 
     /// The status line under the composer; `None` for the shortcuts hint.
-    pub(crate) fn set_navigation_footer(&mut self, lines: Option<Vec<Line<'static>>>) {
+    pub(crate) fn set_navigation_footer(&mut self, lines: Option<crate::footer_hint::KeyFooter>) {
         self.composer.set_navigation_footer(lines);
     }
 

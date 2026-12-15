@@ -17,6 +17,7 @@ pub(crate) struct StartupDraft {
     editor: ChatComposer,
     chords: keymap::ChordState,
     pending: Option<SavedDraft>,
+    press: crate::interaction::Press<crate::bottom_pane::FooterTarget>,
 }
 
 impl StartupDraft {
@@ -24,32 +25,57 @@ impl StartupDraft {
         Self {
             editor: ChatComposer::new(true, sender, false, "Type a message".into()),
             pending: None,
+            press: Default::default(),
             chords: Default::default(),
         }
     }
 
     pub(crate) fn editor(&mut self, can_submit: bool, width: u16) -> &ChatComposer {
-        let hint = if self.waiting() {
-            "esc cancel · ctrl+c quit".to_string()
+        use crate::footer_hint::{Footer, Hint};
+        let mut hints = vec![];
+        if let Some(mode) = self.editor.vim.label() {
+            hints.push(Hint {
+                line: crate::key_hint::hint_line(mode),
+                action: None,
+                priority: 1,
+            });
+        }
+        if self.waiting() {
+            hints.push(Hint::key(
+                "esc",
+                "cancel",
+                Some(crate::key_hint::plain(KeyCode::Esc)),
+                8,
+            ));
         } else if can_submit && self.can_confirm() {
-            format!(
-                "{} send when ready · ctrl+c quit",
-                keymap::current().label(Action::Submit)
-            )
-        } else {
-            "ctrl+c quit".to_string()
-        };
-        let hint = if let Some(mode) = self.editor.vim.label() {
-            format!("{mode} · {hint}")
-        } else {
-            hint
-        };
-        self.editor
-            .set_navigation_footer(Some(crate::key_hint::hint_lines(
-                &hint,
-                width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
-            )));
+            hints.extend(Hint::bound(Action::Submit, "send when ready", 8));
+        }
+        hints.push(Hint::key(
+            "ctrl+c",
+            "quit",
+            Some(crate::key_hint::ctrl(KeyCode::Char('c'))),
+            9,
+        ));
+        self.editor.set_navigation_footer(Some(Footer::fit(
+            hints,
+            width.saturating_sub(crate::ui_consts::FOOTER_INDENT_COLS as u16),
+            u16::MAX,
+        )));
         &self.editor
+    }
+
+    pub(crate) fn mouse_key(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+    ) -> Option<KeyEvent> {
+        match self.press.click(mouse, &self.editor.footer_hits.borrow())? {
+            crate::bottom_pane::FooterTarget::Key(key) => Some(key.event()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn cancel_press(&mut self) {
+        self.press.cancel();
     }
 
     pub(crate) fn text(&self) -> (Cow<'_, str>, usize) {

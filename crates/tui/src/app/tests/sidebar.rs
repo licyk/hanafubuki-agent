@@ -490,7 +490,8 @@ fn file_footer_clicks_drive_the_visible_search_link_and_return_layers() {
     h.pump_until_screen_shows("the sibling");
     click_text(&mut h, "f3 find");
     h.pump_until_screen_shows("Find:");
-    h.key(KeyCode::Esc);
+    click_text(&mut h, "cancel");
+    h.pump_until_screen_shows("Tab link");
     click_text(&mut h, "Tab link");
     h.pump_until_screen_shows("Esc clear link");
     click_text(&mut h, "Enter open");

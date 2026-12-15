@@ -128,6 +128,14 @@ impl App {
                 }
                 self.workspace.sidebar.focused = true;
                 let code = match action {
+                    ReaderAction::Key(binding) => {
+                        if self.active_sidebar_agent().is_some() {
+                            self.handle_key_event(tui, binding.event(), std::time::Instant::now());
+                        } else {
+                            self.panel_content_key(tui, binding.event());
+                        }
+                        return;
+                    }
                     ReaderAction::Focus => return,
                     ReaderAction::Back => return self.open_sidebar(tui),
                     ReaderAction::Find if self.active_sidebar_agent().is_some() => {

@@ -62,7 +62,11 @@ fn help_closes_only_on_matching_release_over_the_visible_close_label() {
     );
     let area = Rect::new(8, 3, 32, 13);
     help.render(area, &mut Buffer::empty(area));
-    let (button, ()) = help.close[0];
+    let (button, _) = *help
+        .controls
+        .iter()
+        .find(|(_, k)| k.parts().0 == KeyCode::Esc)
+        .unwrap();
     let down = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: button.x,
@@ -91,7 +95,7 @@ fn help_closes_only_on_matching_release_over_the_visible_close_label() {
     );
     assert_eq!(help.mouse(up), None);
     assert_eq!(help.mouse(down), None);
-    assert_eq!(help.mouse(up), Some(KeyCode::Esc));
+    assert_eq!(help.mouse(up), Some(KeyCode::Esc.into()));
     let height = help.view.last_content_height.unwrap();
     help.handle_key_event(KeyEvent::from(KeyCode::PageDown), area);
     assert_eq!(help.view.scroll_offset, height);
@@ -99,11 +103,11 @@ fn help_closes_only_on_matching_release_over_the_visible_close_label() {
         for height in 0..=8 {
             let rect = Rect::new(0, 1, width, height);
             help.render(rect, &mut Buffer::empty(rect));
-            for (r, _) in &help.close {
+            for (r, _) in &help.controls {
                 assert_eq!(rect.intersection(*r), *r);
             }
             if rect.is_empty() {
-                assert!(help.close.is_empty());
+                assert!(help.controls.is_empty());
             }
         }
     }

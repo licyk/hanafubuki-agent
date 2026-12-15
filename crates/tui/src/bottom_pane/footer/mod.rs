@@ -84,7 +84,7 @@ pub(crate) struct FooterProps<'a> {
     /// This is rendered when `mode` is `FooterMode::QuitShortcutReminder`.
     pub(crate) quit_shortcut_key: KeyBinding,
     /// Transcript navigation replaces the ordinary shortcut hints.
-    pub(crate) navigation: Option<&'a [Line<'static>]>,
+    pub(crate) navigation: Option<&'a Footer<KeyBinding>>,
     /// Session information above the hints.
     pub(crate) status_line: Option<&'a Line<'static>>,
     pub(crate) goal: Option<&'a GoalStatus>,
@@ -481,14 +481,9 @@ fn footer_hints(props: FooterProps<'_>, width: u16, height: u16) -> Footer<KeyBi
             FooterMode::QuitShortcutReminder | FooterMode::EscHint
         )
     }) {
-        return Footer {
-            lines: navigation
-                .iter()
-                .take(usize::from(height))
-                .cloned()
-                .collect(),
-            hits: Vec::new(),
-        };
+        let mut hints = navigation.clone();
+        hints.truncate(usize::from(height));
+        return hints;
     }
     let mut hints = match props.mode {
         FooterMode::QuitShortcutReminder => vec![Hint {

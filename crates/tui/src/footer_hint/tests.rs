@@ -109,3 +109,20 @@ fn a_wrapped_control_in_an_unfocused_pane_keeps_its_affordance_and_action() {
         assert!(cell.modifier.contains(Modifier::UNDERLINED));
     }
 }
+
+#[test]
+fn compact_keys_split_on_display_columns_and_the_label_keeps_working_when_wrapped() {
+    let area = Rect::new(7, 6, 6, 3);
+    let hints = Footer::fit_keys(
+        vec![Hint::keys([("前", 1), ("后", 2)], "下一个结果", 5)],
+        area.width,
+        area.height,
+    );
+    let hits = hints.paint(area, &mut ratatui::buffer::Buffer::empty(area));
+    let at = |x, y| crate::interaction::target_at(&hits, (x, y).into()).copied();
+    assert_eq!(at(8, 6), Some(1));
+    assert_eq!(at(10, 6), Some(2));
+    assert_eq!(at(7, 7), Some(2));
+    assert_eq!(at(7, 8), Some(2));
+    assert_eq!(at(7, 9), None);
+}

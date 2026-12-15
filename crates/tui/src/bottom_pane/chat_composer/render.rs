@@ -34,7 +34,7 @@ impl ChatComposer {
         let mut above = available - composer;
         let footer = FooterProps {
             mode: FooterMode::ComposerEmpty,
-            navigation: Some(&[]),
+            navigation: Some(&crate::footer_hint::KeyFooter::plain(vec![])),
             ..self.footer_props()
         };
         let height = footer_height(footer, area.width)
@@ -158,7 +158,7 @@ impl ChatComposer {
             quit_shortcut_key: self.quit_shortcut_key,
             status_line: self.status_line.as_ref(),
             goal: Some(&self.goal_status),
-            navigation: self.navigation_footer.as_deref(),
+            navigation: self.navigation_footer.as_ref(),
             task_running: self.is_task_running,
             agents_hint: self.agents_navigation_available(),
             second_conversation: self.command_scope.is_some(),

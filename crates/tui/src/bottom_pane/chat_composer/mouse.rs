@@ -8,7 +8,7 @@ use ratatui::{
 };
 
 impl ChatComposer {
-    pub(in crate::bottom_pane) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+    pub(crate) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
         out.extend(self.footer_hits.borrow().iter().map(|(r, _)| *r));
         if self.history_search_active()
             || self.footer_mode() == super::super::footer::FooterMode::ShortcutOverlay

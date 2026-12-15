@@ -23,9 +23,10 @@ use ratatui::widgets::Paragraph;
 use ratatui::widgets::Widget;
 use ratatui::widgets::Wrap;
 
-use crate::footer_hint::{Footer, Hint};
+use crate::footer_hint::{Footer, Hint, KeyFooter, Keys};
 use crate::interaction::Press;
 use crate::key_hint;
+use crate::key_hint::KeyBinding;
 use crate::keymap::{self, Action};
 use crate::render::renderable::Renderable;
 pub(crate) use transcript::TranscriptOverlay;
@@ -65,7 +66,7 @@ impl Overlay {
     }
 }
 
-fn pager_hints<A>() -> Vec<Hint<A>> {
+fn pager_hints() -> Vec<Hint<Keys<KeyBinding>>> {
     let map = keymap::current();
     [
         (Action::ScrollUp, Action::ScrollDown, "scroll"),
@@ -76,13 +77,16 @@ fn pager_hints<A>() -> Vec<Hint<A>> {
     .filter_map(|(a, b, label)| {
         let keys = [a, b]
             .into_iter()
-            .filter_map(|a| {
-                map.hint(a)
+            .filter_map(|action| {
+                let stroke = map.primary_stroke(action)?;
+                let label = map
+                    .hint(action)
                     .map(|key| Span::from(key).content.into_owned())
-                    .or_else(|| map.primary_label(a))
+                    .or_else(|| map.primary_label(action))?;
+                Some((label, stroke))
             })
             .collect::<Vec<_>>();
-        (!keys.is_empty()).then(|| Hint::key(&keys.join("/"), label, None, 1))
+        (!keys.is_empty()).then(|| Hint::keys(keys, label, 1))
     })
     .collect()
 }
@@ -318,8 +322,8 @@ impl Renderable for CachedRenderable {
 
 pub(crate) struct StaticOverlay {
     view: PagerView,
-    close: Vec<(Rect, ())>,
-    press: Press<()>,
+    controls: Vec<(Rect, KeyBinding)>,
+    pub(super) press: Press<KeyBinding>,
     is_done: bool,
 }
 
@@ -328,7 +332,7 @@ impl StaticOverlay {
         let paragraph = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false });
         Self {
             view: PagerView::new(vec![Box::new(CachedRenderable::new(paragraph))], title, 0),
-            close: vec![],
+            controls: vec![],
             press: Press::default(),
             is_done: false,
         }
@@ -336,8 +340,12 @@ impl StaticOverlay {
 
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
         let mut hints = pager_hints();
-        hints.push(Hint::key("esc", "close help", Some(()), 9));
-        let footer = Footer::fit(
+        hints.push(Hint::keys(
+            [("esc", key_hint::plain(KeyCode::Esc))],
+            "close help",
+            9,
+        ));
+        let footer = Footer::fit_keys(
             hints,
             area.width,
             area.height
@@ -350,7 +358,7 @@ impl StaticOverlay {
             ..area
         };
         self.view.render(body, buf);
-        self.close = footer.paint(
+        self.controls = footer.paint(
             Rect {
                 height,
                 y: body.bottom(),
@@ -361,20 +369,20 @@ impl StaticOverlay {
     }
 
     pub(crate) fn hover_targets(&self, targets: &mut Vec<Rect>) {
-        targets.extend(self.close.iter().map(|(r, _)| *r));
+        targets.extend(self.controls.iter().map(|(r, _)| *r));
     }
 
     pub(crate) fn mouse(
         &mut self,
         mouse: ratatui::crossterm::event::MouseEvent,
-    ) -> Option<KeyCode> {
+    ) -> Option<KeyEvent> {
         use ratatui::crossterm::event::MouseEventKind;
-        if self.press.click(mouse, &self.close).is_some() {
-            return Some(KeyCode::Esc);
+        if let Some(key) = self.press.click(mouse, &self.controls) {
+            return Some(key.event());
         }
         match mouse.kind {
-            MouseEventKind::ScrollUp => Some(KeyCode::Up),
-            MouseEventKind::ScrollDown => Some(KeyCode::Down),
+            MouseEventKind::ScrollUp => Some(KeyCode::Up.into()),
+            MouseEventKind::ScrollDown => Some(KeyCode::Down.into()),
             _ => None,
         }
     }

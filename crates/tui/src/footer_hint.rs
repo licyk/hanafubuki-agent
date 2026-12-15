@@ -11,6 +11,9 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 pub(crate) fn shortcut(keys: &str, label: &str) -> Line<'static> {
+    if label.is_empty() {
+        return Line::from(crate::key_hint::key_label_spans(keys));
+    }
     Line::from(crate::key_hint::hint_spans(keys, label))
 }
 
@@ -56,13 +59,96 @@ impl Hint<crate::key_hint::KeyBinding> {
     }
 }
 
-#[derive(Clone, Default)]
+pub(crate) type KeyFooter = Footer<crate::key_hint::KeyBinding>;
+
+/// Compact groups such as ↑/↓ keep separate targets for both keys.
+/// The descriptive text uses the last key, including when it wraps.
+pub(crate) struct Keys<A>(Vec<(u16, A)>);
+
+impl<A> Hint<A> {
+    pub(crate) fn grouped(self) -> Hint<Keys<A>> {
+        Hint {
+            line: self.line,
+            action: self.action.map(|a| Keys(vec![(0, a)])),
+            priority: self.priority,
+        }
+    }
+}
+
+impl<A> Hint<Keys<A>> {
+    pub(crate) fn keys<S: AsRef<str>>(
+        pairs: impl IntoIterator<Item = (S, A)>,
+        label: &str,
+        priority: u8,
+    ) -> Self {
+        let mut keys = String::new();
+        let mut starts = Vec::new();
+        for (name, target) in pairs {
+            if !keys.is_empty() {
+                keys.push('/');
+            }
+            starts.push((keys.width() as u16, target));
+            keys.push_str(name.as_ref());
+        }
+        Self::key(
+            &keys,
+            label,
+            (!starts.is_empty()).then_some(Keys(starts)),
+            priority,
+        )
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Footer<A> {
     pub(crate) lines: Vec<Line<'static>>,
     pub(crate) hits: Vec<(Rect, A)>,
 }
 
 impl<A: Clone> Footer<A> {
+    pub(crate) fn fit_keys(hints: Vec<Hint<Keys<A>>>, width: u16, height: u16) -> Self {
+        let mut groups = Vec::new();
+        let hints = hints
+            .into_iter()
+            .map(|hint| Hint {
+                line: hint.line,
+                action: hint.action.map(|group| {
+                    groups.push(group.0);
+                    groups.len() - 1
+                }),
+                priority: hint.priority,
+            })
+            .collect();
+        let layout = Footer::fit(hints, width, height);
+        let mut hits = Vec::new();
+        let mut last = None;
+        for (rect, index) in layout.hits {
+            let group = &groups[index];
+            if last == Some(index) {
+                if let Some((_, action)) = group.last() {
+                    hits.push((rect, action.clone()));
+                }
+                continue;
+            }
+            last = Some(index);
+            for (i, (x, action)) in group.iter().enumerate() {
+                let end = group.get(i + 1).map_or(rect.width, |(x, _)| *x);
+                hits.push((Rect::new(rect.x + x, rect.y, end - x, 1), action.clone()));
+            }
+        }
+        Self {
+            lines: layout.lines,
+            hits,
+        }
+    }
+
+    pub(crate) fn map<B>(self, mut action: impl FnMut(A) -> B) -> Footer<B> {
+        Footer {
+            lines: self.lines,
+            hits: self.hits.into_iter().map(|(r, a)| (r, action(a))).collect(),
+        }
+    }
+
     pub(crate) fn fit(mut hints: Vec<Hint<A>>, width: u16, height: u16) -> Self {
         if width == 0 || height == 0 {
             return Self {

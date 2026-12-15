@@ -260,3 +260,31 @@ fn a_message_sent_while_the_turn_ran_is_browsed_past_to_the_turn_that_started_it
     let composer = harness.bottom_rows(4);
     assert!(composer.contains("Start."), "{composer}");
 }
+
+#[test]
+fn browsing_hints_navigate_in_both_views_and_escape_without_forking() {
+    for mode in [TranscriptMode::Owned, TranscriptMode::Terminal] {
+        let mut h = Harness::start_with(
+            vec![
+                assistant_events("First answer."),
+                assistant_events("Second answer."),
+            ],
+            true,
+            mode,
+        );
+        h.two_exchanges();
+        h.key(KeyCode::Esc);
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("Browsing");
+        h.click_on("←/→");
+        h.settle_events();
+        assert!(h.highlighted().contains("First?"), "{}", h.screen());
+        h.click_on("prompt");
+        h.settle_events();
+        assert!(h.highlighted().contains("Second?"), "{}", h.screen());
+        h.click_on("esc back");
+        h.settle_events();
+        assert!(!h.app.backtrack.is_browsing());
+        assert_eq!(h.server.requests().len(), 2);
+    }
+}

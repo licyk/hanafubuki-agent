@@ -74,6 +74,11 @@ impl App {
 
     pub(super) fn cancel_workspace_gesture(&mut self) {
         self.chat_widget.cancel_footer_press();
+        match self.overlay.as_mut() {
+            Some(Overlay::Transcript(view)) => view.press.cancel(),
+            Some(Overlay::Static(view)) => view.press.cancel(),
+            _ => {}
+        }
         self.cancel_behind_modal();
     }
 
@@ -149,12 +154,8 @@ impl App {
             return;
         }
         if let Some(Overlay::Static(view)) = &mut self.overlay {
-            if let Some(code) = view.mouse(mouse) {
-                self.handle_key_event(
-                    tui,
-                    KeyEvent::new(code, KeyModifiers::NONE),
-                    std::time::Instant::now(),
-                );
+            if let Some(key) = view.mouse(mouse) {
+                self.handle_key_event(tui, key, std::time::Instant::now());
             }
             return;
         }
@@ -266,7 +267,13 @@ impl App {
         }
         let settings = self.mouse_settings();
         if let Some(Overlay::Transcript(transcript)) = self.overlay.as_mut() {
-            if let Some(action) = transcript.handle_mouse(mouse, settings, &mut self.clipboard) {
+            if let Some(key) = transcript.footer_mouse(mouse) {
+                self.handle_key_event(tui, key, std::time::Instant::now());
+            } else if transcript.press.origin().is_some() {
+                return;
+            } else if let Some(action) =
+                transcript.handle_mouse(mouse, settings, &mut self.clipboard)
+            {
                 self.apply_view_action(action);
             }
         } else if self.using_owned_view() {

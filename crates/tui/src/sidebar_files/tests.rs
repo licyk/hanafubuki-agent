@@ -248,7 +248,13 @@ async fn one_row_search_keeps_its_caret_and_suppresses_normal_controls() {
             let area = Rect::new(4, 5, width, height);
             let mut buf = Buffer::empty(area);
             doc.paint(area, &mut buf, true, false, &mut Vec::new());
-            assert!(doc.controls.is_empty());
+            assert!(doc
+                .controls
+                .iter()
+                .all(|(r, a)| matches!(a, ReaderAction::Key(_)) && area.intersection(*r) == *r));
+            if height == 1 {
+                assert!(doc.controls.is_empty());
+            }
             if area.height > 0 && area.width > 2 {
                 let caret = doc.cursor.unwrap();
                 assert!(area.contains(caret));
