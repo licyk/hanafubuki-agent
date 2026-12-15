@@ -175,11 +175,25 @@ pub(crate) fn discover(sources: &HookSources, states: &HookStates, listing: bool
         }
     }
     for plugin in &sources.plugins {
-        for (origin, table) in plugin_tables(plugin, listing, &mut catalog.diagnostics) {
-            append(&mut catalog, &origin, &table, states);
-        }
+        catalog.add_plugin(plugin, states, listing);
     }
     catalog
+}
+
+impl HookCatalog {
+    /// Review a package as a new installation without reading a user's
+    /// hooks, consulting trust decisions or executing a command.
+    pub fn preview(plugin: &PluginHookSource) -> Self {
+        let mut catalog = Self::default();
+        catalog.add_plugin(plugin, &HookStates::default(), false);
+        catalog
+    }
+
+    fn add_plugin(&mut self, plugin: &PluginHookSource, states: &HookStates, listing: bool) {
+        for (origin, table) in plugin_tables(plugin, listing, &mut self.diagnostics) {
+            append(self, &origin, &table, states);
+        }
+    }
 }
 
 pub(crate) fn append(

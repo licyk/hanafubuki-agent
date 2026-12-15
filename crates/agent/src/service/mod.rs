@@ -107,6 +107,7 @@ mod workspace_diff;
 mod worktree;
 pub use worktree::AgentWorktree;
 mod hooks;
+pub(crate) use hooks::agent_hook;
 pub use hooks::{AgentHook, AgentHookHandler, AgentHooks};
 mod guests;
 mod packages;

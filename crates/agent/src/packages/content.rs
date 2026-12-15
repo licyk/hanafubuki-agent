@@ -143,7 +143,7 @@ fn code_settings(
 
 /// Its `skills` (the manifest's, else `skills/`) and, but for an Agent
 /// Plugins package, the Skills its commands became.
-fn skill_roots(
+pub(super) fn skill_roots(
     package: &InstalledPackage,
     manifest: &LoadedManifest,
     namespace: &str,
@@ -175,7 +175,10 @@ fn skill_roots(
 /// Its MCP servers: an Agent Plugins package's `mcp.json`, else the
 /// manifest's `mcpServers` (a file or the servers themselves), else
 /// `.mcp.json`.
-fn mcp_servers(package: &InstalledPackage, manifest: &LoadedManifest) -> PluginMcpServers {
+pub(super) fn mcp_servers(
+    package: &InstalledPackage,
+    manifest: &LoadedManifest,
+) -> PluginMcpServers {
     let (root, data) = (package.root.as_path(), package.data_root.as_path());
     let path = match &manifest.manifest.paths.mcp_servers {
         Some(McpServersDeclaration::Inline(servers)) => {
@@ -260,7 +263,7 @@ fn apply_overlay(
 /// Its hooks: the manifest's files or inline files, else
 /// `hooks/hooks.json`. An Agent Plugins package's hooks never run, as in
 /// Codex.
-fn hooks(
+pub(super) fn hooks(
     package: &InstalledPackage,
     manifest: &LoadedManifest,
     issues: &mut Vec<String>,

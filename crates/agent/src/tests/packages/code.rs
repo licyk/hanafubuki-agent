@@ -25,6 +25,10 @@ async fn a_code_package_waits_for_its_grant_and_never_starts_unconfined() {
         .to_string(),
     );
     write(&source.join("bin/guest"), "not a program");
+    let preview = preview_package(&source, "review").unwrap();
+    let code = preview.code.unwrap();
+    assert_eq!(code.runtime.unwrap().kind(), RuntimeKind::Process);
+    assert_eq!(code.permissions.env, ["CODER_TOKEN"]);
     service.start_plugins().await;
     let install = service
         .install_package(AgentPackageSource::Directory {

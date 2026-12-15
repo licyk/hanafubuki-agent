@@ -137,6 +137,7 @@ pub use host_inputs::{
 pub use memory::AgentMemoryApplication;
 pub use network::{resolve_http_proxy, AgentProxy, NetworkSettingsPort};
 pub use packages::validate_package;
+pub use packages::{preview_package, AgentPackagePreview};
 pub use packages::{
     AgentMarketplace, AgentMarketplaceAdded, AgentMarketplacePlugin, AgentMarketplaceUpgrade,
     AgentPackageChange, AgentPackageChangeKind, AgentPackageContent, AgentPackageGuest,

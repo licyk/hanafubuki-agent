@@ -19,6 +19,7 @@ mod linked;
 mod manage;
 #[cfg(unix)]
 mod mcp;
+mod preview;
 mod roles;
 mod rules;
 

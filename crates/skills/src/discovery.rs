@@ -51,6 +51,18 @@ pub(crate) struct RootScan {
     pub(crate) issues: Vec<SkillLoadIssue>,
 }
 
+impl PluginSkillRoot {
+    /// What this package contributes before applying user preferences.
+    pub fn preview(&self) -> crate::SkillCatalogSnapshot {
+        let scan = scan_root(&self.path, SkillScope::Plugin, Some(self));
+        crate::SkillCatalogSnapshot {
+            revision: 0,
+            entries: scan.skills.into_iter().map(|s| s.entry).collect(),
+            issues: scan.issues,
+        }
+    }
+}
+
 /// Load every Skill under one root. A plugin's root names its Skills by
 /// its package and namespace, and an Agent Plugins root holds its Skills as
 /// direct children only.

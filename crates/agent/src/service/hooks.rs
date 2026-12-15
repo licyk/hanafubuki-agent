@@ -88,7 +88,7 @@ fn agent_hooks(catalog: &HookCatalog) -> AgentHooks {
     }
 }
 
-pub(super) fn agent_hook(hook: &HookEntry) -> AgentHook {
+pub(crate) fn agent_hook(hook: &HookEntry) -> AgentHook {
     let HookHandler::Command {
         command,
         timeout_sec,

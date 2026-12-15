@@ -36,9 +36,11 @@ mod guest;
 mod guest_actions;
 mod lifecycle;
 mod marketplaces;
+mod preview;
 mod reload;
 mod roles;
 mod status;
+pub use preview::{preview_package, AgentPackagePreview};
 mod validate;
 
 pub(crate) use guest::{guest_host, GuestReach};

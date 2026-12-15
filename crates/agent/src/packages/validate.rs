@@ -37,24 +37,38 @@ pub struct AgentPackageValidation {
 /// install accepts, or one that cannot be read at all.
 pub fn validate_package(root: &Path) -> Result<AgentPackageValidation, String> {
     let loaded = load_manifest(root).map_err(|error| error.to_string())?;
+    Ok(validate(root, &loaded, LOCAL_MARKETPLACE).0)
+}
+
+pub(super) fn validate(
+    root: &Path,
+    loaded: &hanafubuki_agent_packages::LoadedManifest,
+    marketplace: &str,
+) -> (AgentPackageValidation, Vec<String>) {
     let mut issues = loaded.issues.clone();
     issues.extend(missing_paths(&loaded.manifest));
-    super::roles::roles(root, &loaded.manifest.name, &loaded, &mut issues);
+    let roles = super::roles::roles(root, &loaded.manifest.name, loaded, &mut issues)
+        .into_iter()
+        .map(|role| role.name)
+        .collect();
     let code = loaded.manifest.code.as_ref();
     if let Some(code) = code {
-        match PluginId::new(&loaded.manifest.name, LOCAL_MARKETPLACE) {
+        match PluginId::new(&loaded.manifest.name, marketplace) {
             Ok(id) => issues.extend(check_package(&id, root, code)),
             Err(error) => issues.push(error.to_string()),
         }
     }
-    Ok(AgentPackageValidation {
-        name: loaded.manifest.name.clone(),
-        version: loaded.manifest.version.clone(),
-        format: loaded.format,
-        manifest: loaded.path,
-        code: code.is_some(),
-        issues,
-    })
+    (
+        AgentPackageValidation {
+            name: loaded.manifest.name.clone(),
+            version: loaded.manifest.version.clone(),
+            format: loaded.format,
+            manifest: loaded.path.clone(),
+            code: code.is_some(),
+            issues,
+        },
+        roles,
+    )
 }
 
 /// The files and directories the manifest declares that are not there.
