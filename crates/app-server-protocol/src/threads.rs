@@ -49,6 +49,65 @@ pub struct ThreadReceipt {
     pub turn_id: Option<u64>,
 }
 
+/// Durable reference. A local alias can be renamed or reused, so it is
+/// intentionally not part of a link.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadReference {
+    pub node_id: Option<String>,
+    pub thread_id: u64,
+}
+
+impl std::fmt::Display for ThreadReference {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("thread://")?;
+        if let Some(node) = &self.node_id {
+            write!(out, "{node}/")?;
+        }
+        write!(out, "{}", self.thread_id)
+    }
+}
+
+impl std::str::FromStr for ThreadReference {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let path = value
+            .strip_prefix("thread://")
+            .ok_or("Expected a thread reference")?;
+        let (node_id, id) = match path.split_once('/') {
+            Some((node, id)) if node.len() == 32 && node.bytes().all(|c| c.is_ascii_hexdigit()) => {
+                (Some(node.to_string()), id)
+            }
+            Some(_) => return Err("Expected a stable thread node ID"),
+            None => (None, path),
+        };
+        let thread_id = id
+            .parse::<u64>()
+            .ok()
+            .filter(|v| *v > 0)
+            .ok_or("Expected a positive thread ID")?;
+        Ok(Self { node_id, thread_id })
+    }
+}
+
+/// Trusted host views use these two requests on a management connection.
+/// Neither is part of the restricted listener's method set.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadProgressParams {
+    pub source_thread_id: u64,
+    pub target: ThreadReference,
+    pub operation_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadSearchParams {
+    pub source_thread_id: u64,
+    pub peer: String,
+    pub search: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadAddress {
