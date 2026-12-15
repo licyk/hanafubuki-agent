@@ -108,6 +108,10 @@ impl AgentApplicationService {
         Ok(node)
     }
 
+    pub fn thread_listeners(&self) -> ThreadListeners {
+        self.driver.threads.status().1
+    }
+
     pub fn report_thread_listeners(&self, listeners: ThreadListeners) {
         self.driver.threads.state.lock().listeners = listeners;
     }

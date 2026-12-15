@@ -40,6 +40,19 @@ impl Listening {
         self.stop_accepting();
     }
 
+    /// Close a dedicated listener and remove only its stale socket while
+    /// this process still owns the binding lock.
+    pub(crate) async fn close(self) {
+        self.accepting.abort();
+        let _ = self.accepting.await;
+        if hanafubuki_agent_local_socket::is_stale_socket_path(&self.path)
+            .await
+            .unwrap_or(false)
+        {
+            let _ = tokio::fs::remove_file(&self.path).await;
+        }
+    }
+
     /// Keep the binding lock until the runtime finishes releasing its data directory.
     pub fn stop_accepting(&self) {
         self.accepting.abort();

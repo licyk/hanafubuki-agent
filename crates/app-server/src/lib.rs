@@ -21,6 +21,8 @@ pub mod dispatch;
 mod routes;
 mod shutdown;
 mod sink;
+mod threads;
+pub use threads::ThreadServer;
 pub mod transport;
 
 pub use background::ServerBackground;

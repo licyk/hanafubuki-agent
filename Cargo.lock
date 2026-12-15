@@ -2116,6 +2116,7 @@ dependencies = [
  "base64 0.23.1",
  "futures-util",
  "hanafubuki-agent",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-app-server-protocol",
  "hanafubuki-agent-contracts",
  "hanafubuki-agent-local-socket",

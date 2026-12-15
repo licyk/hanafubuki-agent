@@ -52,6 +52,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         &[
             CONTRACTS,
             FACADE,
+            "hanafubuki-agent-app-server-client",
             "hanafubuki-agent-app-server-protocol",
             "hanafubuki-agent-websocket-auth",
             "hanafubuki-agent-local-socket",
