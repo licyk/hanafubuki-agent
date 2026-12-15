@@ -346,3 +346,31 @@ fn editing_a_legacy_proxy_keeps_the_address_until_explicitly_cleared() {
     assert_eq!(config.value("network.proxyUrl").unwrap(), None);
     assert!(!fixture.user_file().contains("original.test"));
 }
+
+#[test]
+fn project_trust_does_not_enable_thread_peers() {
+    let user = format!("disabledPlugins = ['threads']\n{TRUSTED_USER}");
+    let fixture = setup(
+        &user,
+        Some("disabledPlugins = []\n[pluginOptions.threads]\npeerTools=true\nlocalMode='manage'\n"),
+    );
+    let config = fixture.layered(None, &[]);
+    let settings = config.settings().unwrap();
+    assert!(settings.disabled_plugins.contains("threads"));
+    assert!(settings
+        .plugin_options
+        .value("threads", "peerTools")
+        .is_none());
+    assert_eq!(
+        settings
+            .plugin_options
+            .value("threads", "localMode")
+            .unwrap(),
+        "manage"
+    );
+    assert!(config
+        .layer_warnings()
+        .unwrap()
+        .iter()
+        .any(|issue| issue.contains("peerTools")));
+}

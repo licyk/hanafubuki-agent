@@ -229,7 +229,13 @@ const LAYERS: &[(&str, &[&str])] = &[
     // The configuration.
     (
         CONFIG,
-        &["hanafubuki-agent-settings-types", FOUNDATION, MCP, PACKAGES],
+        &[
+            "hanafubuki-agent-app-server-client",
+            "hanafubuki-agent-settings-types",
+            FOUNDATION,
+            MCP,
+            PACKAGES,
+        ],
     ),
     // The facade: the composition over everything below.
     (

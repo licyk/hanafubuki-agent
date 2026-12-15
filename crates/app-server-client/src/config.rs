@@ -1,7 +1,7 @@
 //! The `remote` row's configuration (`[pluginOptions.remote]`, or the
 //! `RemoteConfig` a host composes directly).
 
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The environment variable the token falls back to when the configuration
 /// leaves it out, so a deployment need not write a credential to a file.
@@ -39,7 +39,8 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
 pub const DEFAULT_TUNNEL_REMOTE_PORT: u16 = 8765;
 
 /// How the endpoint is reached.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum RemoteMode {
     /// Straight to `url`.
     #[default]
@@ -96,7 +97,7 @@ impl<'de> Deserialize<'de> for RemoteMode {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoteConfig {
     /// Identity returned by local daemon discovery. Only the launcher sets this.
@@ -190,6 +191,50 @@ impl Default for RemoteConfig {
 }
 
 impl RemoteConfig {
+    /// A thread peer never falls back to an environment credential. Only
+    /// read the selected transport, so a draft in another mode is inert.
+    pub fn validate_thread_endpoint(&self) -> Result<(), String> {
+        match self.mode {
+            RemoteMode::Direct => {
+                let uri = self
+                    .url
+                    .parse::<tokio_tungstenite::tungstenite::http::Uri>()
+                    .map_err(|_| "Invalid thread peer URL")?;
+                if uri.scheme_str() != Some("wss")
+                    || uri.host().is_none()
+                    || uri
+                        .authority()
+                        .is_some_and(|value| value.as_str().contains('@'))
+                    || uri.query().is_some()
+                {
+                    return Err(
+                        "A direct thread endpoint requires wss:// with no credentials or query"
+                            .into(),
+                    );
+                }
+            }
+            RemoteMode::Socket => {
+                if !self.has_endpoint() {
+                    return Err("Enter the peer's private socket path".into());
+                }
+            }
+            RemoteMode::Tunnel => {
+                let destination = self.tunnel()?.destination;
+                if !destination
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+                {
+                    return Err("A thread tunnel must end on the other node's loopback".into());
+                }
+            }
+            RemoteMode::Relay => return Err("Thread peers do not support relay mode".into()),
+        }
+        if self.request_timeout_seconds == 0 {
+            return Err("A thread request timeout must be positive".into());
+        }
+        Ok(())
+    }
+
     /// Whether the configuration names a peer to connect to.
     pub fn has_endpoint(&self) -> bool {
         !self.url.trim().is_empty()

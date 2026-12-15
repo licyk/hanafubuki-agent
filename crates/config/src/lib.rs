@@ -1,9 +1,8 @@
 //! The Agent's own configuration (site/content/docs/configuration.en.mdx).
 //!
-//! One directory the host names holds three TOML files: `config.toml` (the
-//! settings), `providers.toml` (the model Provider registry, tokens
-//! included) and `mcp.toml` (the MCP servers, credentials included); the two
-//! with credentials are owner-only. Reads are tolerant: a value that cannot
+//! A host selects the settings directory. Provider, MCP and thread
+//! credentials each live in their own owner-only TOML file.
+//! Reads are tolerant: a value that cannot
 //! be used takes its default, unknown keys are kept, and a file that needed
 //! repair is copied into `.recovery/` first. Writes edit the document in
 //! place, so comments and unknown keys survive, and publish it atomically.
@@ -76,9 +75,9 @@ pub use settings::{
 pub use standalone::{AgentLogLevel, AgentStandaloneSettings, AgentStandaloneSettingsPatch};
 pub use store::{
     patch_setting_values, read_mcp_document, read_providers_document, read_settings_document,
-    setting_value_at, AgentConfig, SettingChange, SettingWriteOp, SettingsLayer, SettingsWrite,
-    SettingsWriteOutcome, UserEntry, AGENT_CREDENTIAL_FILES, AGENT_MCP_FILE, AGENT_PROVIDERS_FILE,
-    AGENT_SETTINGS_FILE,
+    setting_value_at, thread_peers, AgentConfig, SettingChange, SettingWriteOp, SettingsLayer,
+    SettingsWrite, SettingsWriteOutcome, UserEntry, AGENT_CREDENTIAL_FILES, AGENT_MCP_FILE,
+    AGENT_PROVIDERS_FILE, AGENT_SETTINGS_FILE, AGENT_THREAD_PEERS_FILE,
 };
 pub use tui::{
     AgentAgentsGrouping, AgentAlternateScreen, AgentCopyOnSelect, AgentMouseScrollSpeed,

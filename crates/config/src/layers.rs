@@ -136,7 +136,20 @@ impl ConfigLayers {
                 &[HOOKS, AGENTS],
             )?;
         }
-        if let Some((path, project)) = self.project_document(document) {
+        if let Some((path, mut project)) = self.project_document(document) {
+            // Project trust does not delegate the owner's cross-node grants.
+            if project
+                .get_mut(crate::keys::PLUGIN_OPTIONS)
+                .and_then(|options| options.get_mut("threads"))
+                .and_then(Value::as_object_mut)
+                .is_some_and(|options| options.remove("peerTools").is_some())
+            {
+                resolved.warnings.push(format!(
+                    "{} cannot set pluginOptions.threads.peerTools",
+                    path.display()
+                ));
+            }
+            let disabled = resolved.settings.disabled_plugins.contains("threads");
             apply(
                 &path.display().to_string(),
                 SettingSource::Project { path: path.clone() },
@@ -144,6 +157,9 @@ impl ConfigLayers {
                 &mut resolved,
                 &[HOOKS, AGENTS],
             )?;
+            if disabled {
+                resolved.settings.disabled_plugins.insert("threads".into());
+            }
         }
         if !self.overrides.is_empty() {
             let overrides = match serde_json::to_value(self.overrides.document()) {

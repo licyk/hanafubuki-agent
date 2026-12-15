@@ -2237,6 +2237,7 @@ name = "hanafubuki-agent-config"
 version = "0.25.2"
 dependencies = [
  "dirs",
+ "hanafubuki-agent-app-server-client",
  "hanafubuki-agent-foundation",
  "hanafubuki-agent-mcp",
  "hanafubuki-agent-packages",

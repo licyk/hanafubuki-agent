@@ -1,5 +1,7 @@
 //! The Agent's configuration directory and the settings read from it.
 
+pub mod thread_peers;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -33,13 +35,20 @@ pub const AGENT_SETTINGS_FILE: &str = "config.toml";
 pub const AGENT_PROVIDERS_FILE: &str = "providers.toml";
 /// The MCP servers, credential values included (owner-only).
 pub const AGENT_MCP_FILE: &str = "mcp.toml";
+/// Thread identities, access grants and outbound credentials (owner-only).
+pub const AGENT_THREAD_PEERS_FILE: &str = "thread-peers.toml";
 /// The files that hold credentials, which a diagnostic bundle leaves out.
-pub const AGENT_CREDENTIAL_FILES: [&str; 2] = [AGENT_PROVIDERS_FILE, AGENT_MCP_FILE];
+pub const AGENT_CREDENTIAL_FILES: [&str; 3] = [
+    AGENT_PROVIDERS_FILE,
+    AGENT_MCP_FILE,
+    AGENT_THREAD_PEERS_FILE,
+];
 
 /// The Agent's configuration in one directory: the settings, the Provider
 /// registry and the MCP servers, each its own file with its own lock, so a
 /// Provider edit and a permission-mode edit never wait on or conflict with
-/// each other. Each file is read once, on first use; a write reads it again
+/// each other. Thread grants are always read fresh to honor revocation by other
+/// processes. Other files are cached on first use; a write reads the file again
 /// first, so an edit made by hand meanwhile is kept.
 ///
 /// A host's configuration is the user's files alone ([`Self::new`]). The
@@ -56,6 +65,7 @@ pub struct AgentConfig {
 struct AgentConfigInner {
     settings_file: ConfigFile,
     providers_file: ConfigFile,
+    thread_peers_file: ConfigFile,
     /// `None` for a host's configuration.
     layers: Option<ConfigLayers>,
     settings: Mutex<Option<Resolved>>,
@@ -84,6 +94,10 @@ impl AgentConfig {
                 ),
                 providers_file: ConfigFile::new(
                     config_dir.join(AGENT_PROVIDERS_FILE),
+                    FileAccess::Private,
+                ),
+                thread_peers_file: ConfigFile::new(
+                    config_dir.join(AGENT_THREAD_PEERS_FILE),
                     FileAccess::Private,
                 ),
                 layers,
@@ -436,6 +450,7 @@ impl AgentConfig {
     pub fn recoveries(&self) -> Vec<AgentConfigRecovery> {
         let mut recoveries = self.inner.settings_file.recoveries();
         recoveries.extend(self.inner.providers_file.recoveries());
+        recoveries.extend(self.inner.thread_peers_file.recoveries());
         recoveries.extend(self.inner.mcp.file().recoveries());
         recoveries.sort_by_key(|recovery| recovery.recorded_at_unix_ms);
         recoveries
