@@ -24,7 +24,7 @@ pub use event::{
 };
 pub use protocol::JsonRpcError;
 pub use question::{AnswerFuture, DismissAll, QuestionAnswerer, QuestionOutcome, QuestionRequest};
-pub use service::{RemoteAgentService, ThreadClient, ThreadConnection};
+pub use service::{RemoteAgentService, ThreadCallError, ThreadClient, ThreadConnection};
 pub use tunnel::{TunnelPhase, TunnelState};
 
 /// The loopback listener on the machine running the client browser.

@@ -10,6 +10,24 @@ use hanafubuki_agent_foundation::cancellation::CancellationToken;
 
 use super::{connection, Live, RemoteAgentService, RemoteConfig};
 
+/// Only a peer's explicit rejection proves an attempted write did not
+/// succeed. Losing the reply leaves the operation pending confirmation.
+#[derive(Debug)]
+pub enum ThreadCallError {
+    Refused(String),
+    Unconfirmed(String),
+}
+
+impl std::fmt::Display for ThreadCallError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused(reason) | Self::Unconfirmed(reason) => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for ThreadCallError {}
+
 pub struct ThreadClient {
     service: RemoteAgentService,
     expected_node: String,
@@ -82,10 +100,12 @@ impl Drop for ThreadClient {
 impl ThreadConnection {
     /// A transport error after submission is ambiguous. Never replay a write
     /// here. A sender can check its operation ID with a separate receipt call.
-    pub async fn call(mut self, call: ThreadCall) -> Result<ThreadReply, String> {
+    pub async fn call(mut self, call: ThreadCall) -> Result<ThreadReply, ThreadCallError> {
         let method = call.request.method();
         if !self.identity.permissions.allows(method) {
-            return Err(format!("The thread peer has not granted {method}"));
+            return Err(ThreadCallError::Refused(format!(
+                "The thread peer has not granted {method}"
+            )));
         }
         if let ThreadRequest::Wait { timeout_ms, .. } = &call.request {
             self.config.request_timeout_seconds = self
@@ -93,15 +113,19 @@ impl ThreadConnection {
                 .request_timeout_seconds
                 .saturating_add(timeout_ms.div_ceil(1000));
         }
-        let params = serde_json::to_value(call).map_err(|_| "Invalid thread request")?;
-        let reply = connection::request(
+        let params = serde_json::to_value(call)
+            .map_err(|_| ThreadCallError::Refused("Invalid thread request".into()))?;
+        let reply = connection::request_frame(
             &self.live.shared,
             &self.live.writer,
             method,
             params,
             &self.config,
         )
-        .await?;
-        serde_json::from_value(reply).map_err(|_| "Invalid thread reply".into())
+        .await
+        .map_err(ThreadCallError::Unconfirmed)?
+        .map_err(|error| ThreadCallError::Refused(error.to_string()))?;
+        serde_json::from_value(reply)
+            .map_err(|_| ThreadCallError::Unconfirmed("Invalid thread reply".into()))
     }
 }

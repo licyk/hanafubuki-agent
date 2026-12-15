@@ -5,7 +5,7 @@ mod images;
 mod manage;
 mod session;
 mod threads;
-pub use threads::{ThreadClient, ThreadConnection};
+pub use threads::{ThreadCallError, ThreadClient, ThreadConnection};
 
 use std::sync::Arc;
 
