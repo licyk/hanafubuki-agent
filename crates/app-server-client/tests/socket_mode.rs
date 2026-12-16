@@ -116,7 +116,15 @@ async fn a_thread_client_requires_a_key_and_its_paired_node_even_on_a_private_so
             ..config(&path)
         };
         let client = ThreadClient::new(settings, "paired".into()).unwrap();
-        match client.connect().await {
+        let result = client.connect().await;
+        #[cfg(windows)]
+        if let Err(error) = hanafubuki_agent_local_socket::ensure_daemon_launcher() {
+            assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+            assert!(result.err().unwrap().contains("non-elevated"));
+            serving.abort();
+            continue;
+        }
+        match result {
             Ok(connection) => {
                 assert_eq!(node, Some("paired"));
                 assert!(connection.identity.permissions.send);

@@ -50,10 +50,21 @@ async fn model_routes_an_approved_operation_to_the_paired_runtime_only() {
         "name":"studio","localNode":"b".repeat(32),"nodeId":host.node,"enabled":true,"allowOutgoing":true,
         "outgoing.send":true,"outgoing.wait":true,"outgoing.list":true,"socketPath":socket,"connection.token":host.credential
     })).await;
-    let probe = action(&caller, "threadPeers", "test", Some("studio"), 2, json!({}))
-        .await
-        .message
-        .unwrap();
+    let test = serde_json::from_value(json!({
+        "collection":"threadPeers", "record":"studio", "action":"test","expectedRevision":2, "values":{}
+    })).unwrap();
+    let result = caller.run_settings_action(test).await;
+    #[cfg(windows)]
+    if let Err(error) = hanafubuki_agent_local_socket::ensure_daemon_launcher() {
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(result.err().unwrap().contains("non-elevated"));
+        assert!(model.requests().is_empty());
+        shutdown_service(caller).await;
+        let _ = std::fs::remove_dir_all(paths.app_data_dir);
+        host.close().await;
+        return;
+    }
+    let probe = result.unwrap().message.unwrap();
     assert!(probe.contains(&host.node) && probe.contains("send"));
     caller
         .set_plugin_options(
