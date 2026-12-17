@@ -287,6 +287,20 @@ impl MainPage {
                         ))))
                     }
                     _ => {
+                        if matches!(
+                            spec.picker,
+                            Some(hanafubuki_agent_foundation::settings::SettingPicker::Role)
+                        ) {
+                            let current = match value {
+                                Some(SettingValue::Text(value)) => Some(value.as_str()),
+                                _ => None,
+                            };
+                            return Effect::Push(Box::new(Page::Role(
+                                super::role_picker::RolePicker::new(
+                                    catalog, spec, 0, None, current,
+                                ),
+                            )));
+                        }
                         let secret = state(catalog, &spec.key).filter(|v| v.secret_set).map(|_| {
                             hanafubuki_agent_app_server_protocol::settings::SecretField {
                                 group: section.id.clone(),

@@ -193,6 +193,7 @@ impl SettingsCenter {
             Page::Form(page) => (page.view(catalog), page.list),
             Page::Choice(page) => (page.view(), page.list),
             Page::Tool(page) => (page.view(&items), page.list),
+            Page::Role(page) => (page.view(), page.list),
             Page::List(page) => (page.view(&items), page.list),
             Page::Hosted { .. } => {
                 let body = self.page_body(area, catalog, &mut layout, buf);
@@ -222,6 +223,7 @@ impl SettingsCenter {
         };
         let header = match page {
             Page::Tool(page) => Some(page.columns()),
+            Page::Role(page) => Some(page.columns()),
             Page::List(page) => page.columns(),
             _ => None,
         };
@@ -335,6 +337,7 @@ impl SettingsCenter {
                 Page::Form(form) => form.subtitle(catalog),
                 Page::Choice(choice) => choice.subtitle.clone(),
                 Page::Tool(page) => page.subtitle(),
+                Page::Role(page) => page.subtitle(),
                 Page::List(list) => list.spec.summary.clone(),
                 _ => String::new(),
             };

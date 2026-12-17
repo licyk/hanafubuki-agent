@@ -8,6 +8,7 @@
 mod interaction;
 mod navigation;
 mod proxy;
+mod role_picker;
 mod secrets;
 
 use std::collections::BTreeMap;

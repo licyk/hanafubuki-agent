@@ -11,10 +11,13 @@ use hanafubuki_agent_config::{
     RoleLayer, RoleOrigin, SettingChoice, SettingKind, SettingPicker, SettingSpec, SettingValue,
     SettingsGroup, UserEntry,
 };
-use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
+use hanafubuki_agent_foundation::agent_settings::{
+    ModelReasoningEffort, MAX_MODEL_REASONING_EFFORT_BYTES,
+};
 use serde_json::{Map, Value};
 
 use super::profiles::user_table;
+use super::reasoning_effort_choices;
 use super::record::record_of;
 use super::{
     SettingsAction, SettingsActionOutcome, SettingsActionRequest, SettingsCollection,
@@ -27,6 +30,13 @@ pub(super) const ID: &str = "roles";
 const AGENTS: &str = "agents";
 const REASONING_EFFORT: &str = "reasoningEffort";
 
+fn standard_efforts() -> Vec<SettingChoice> {
+    ["minimal", "low", "medium", "high", "xhigh"]
+        .into_iter()
+        .map(|level| SettingChoice::new(level, level))
+        .collect()
+}
+
 pub(super) fn fields() -> Vec<SettingSpec> {
     let text = SettingKind::Text {
         maximum_chars: None,
@@ -36,7 +46,8 @@ pub(super) fn fields() -> Vec<SettingSpec> {
     vec![
         SettingSpec::new("configFile", "Role source file", text.clone()),
         SettingSpec::new("description", "Description", text.clone()),
-        SettingSpec::new("extends", "Extends role", text.clone()),
+        SettingSpec::new("extends", "Extends role", text.clone())
+            .with_picker(SettingPicker::Role),
         SettingSpec {
             summary: "Role prompt, also used if the instructions file cannot be read or is empty".into(),
             ..SettingSpec::new("instructions", "Instructions", text.clone())
@@ -61,7 +72,16 @@ pub(super) fn fields() -> Vec<SettingSpec> {
         SettingSpec::new("model", "Model", text.clone()),
         SettingSpec {
             summary: "minimal, low, medium, high, xhigh or the model's own level".into(),
-            ..SettingSpec::new(REASONING_EFFORT, "Reasoning effort", text)
+            help: Some("Unset inherits the parent role".into()),
+            ..SettingSpec::new(
+                REASONING_EFFORT,
+                "Reasoning effort",
+                SettingKind::ChoiceOrText {
+                    values: standard_efforts(),
+                    maximum_chars: Some(MAX_MODEL_REASONING_EFFORT_BYTES as u32),
+                    nullable: true,
+                },
+            )
         },
         SettingSpec {
             summary: "Whether an agent may start another with this role".into(),
@@ -89,6 +109,41 @@ pub(super) fn fields() -> Vec<SettingSpec> {
     ]
 }
 
+/// The fields with the reasoning efforts known for the default Provider's
+/// model, falling back to the standard levels when none are known.
+pub(super) async fn described_fields(service: &AgentApplicationService) -> Vec<SettingSpec> {
+    let mut fields = fields();
+    let values = match service.provider_registry_snapshot().await {
+        Ok(registry) => match registry.default_provider_id.as_deref() {
+            Some(provider_id) => match service
+                .model_metadata(provider_id, &registry.model_policy.model)
+                .await
+            {
+                Ok(metadata) => {
+                    let choices = reasoning_effort_choices(&metadata.known_reasoning());
+                    if choices.is_empty() {
+                        standard_efforts()
+                    } else {
+                        choices
+                    }
+                }
+                Err(_) => standard_efforts(),
+            },
+            None => standard_efforts(),
+        },
+        Err(_) => standard_efforts(),
+    };
+    if let Some(spec) = fields.iter_mut().find(|spec| spec.key == REASONING_EFFORT) {
+        if let SettingKind::ChoiceOrText {
+            values: offered, ..
+        } = &mut spec.kind
+        {
+            *offered = values;
+        }
+    }
+    fields
+}
+
 fn tool_list() -> SettingKind {
     SettingKind::TextList {
         maximum_items: None,
@@ -98,7 +153,8 @@ fn tool_list() -> SettingKind {
 
 pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCollection {
     let catalog = service.roles();
-    let collection = SettingsCollection::new(ID, "Roles", SettingsGroup::Model, fields())
+    let fields = described_fields(service).await;
+    let collection = SettingsCollection::new(ID, "Roles", SettingsGroup::Model, fields.clone())
         .with_actions(vec![
             SettingsAction::collection(ADD, "Add a role").named("Role name"),
             SettingsAction::record(SAVE, "Save"),
@@ -110,7 +166,6 @@ pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCol
         Ok(entries) => entries.into_iter().collect::<BTreeMap<_, _>>(),
         Err(error) => return collection.unavailable(error),
     };
-    let fields = fields();
     let text = |value: &str| SettingValue::Text(value.to_string());
     let usable = catalog.roles().map(|role| {
         let mut record = match entries.get(&role.name).filter(|_| is_users(&role.source)) {

@@ -415,6 +415,25 @@ impl FormPage {
                         ),
                     )));
                 }
+                if matches!(
+                    spec.picker,
+                    Some(hanafubuki_agent_foundation::settings::SettingPicker::Role)
+                ) {
+                    let current_role = self.current_role(&spec.key);
+                    let current = match value.as_ref() {
+                        Some(SettingValue::Text(value)) => Some(value.as_str()),
+                        _ => None,
+                    };
+                    return Effect::Push(Box::new(Page::Role(
+                        super::role_picker::RolePicker::new(
+                            catalog,
+                            spec,
+                            at,
+                            current_role.as_deref(),
+                            current,
+                        ),
+                    )));
+                }
                 match &spec.kind {
                     SettingKind::Boolean => Effect::Edit {
                         key: spec.key.clone(),
@@ -540,6 +559,18 @@ impl FormPage {
             FormTarget::Add { .. } => "Its fields are saved together when it is added.".to_string(),
             FormTarget::Group { .. } => "These settings are saved together.".to_string(),
         }
+    }
+
+    fn current_role(&self, key: &str) -> Option<String> {
+        let FormTarget::Record { collection, record } = &self.target else {
+            return None;
+        };
+        if matches!(collection.as_str(), "roles" | "roleFiles") {
+            return Some(record.clone());
+        }
+        let rest = key.strip_prefix("agents.")?;
+        let quoted = rest.strip_suffix(".extends")?;
+        serde_json::from_str(quoted).ok()
     }
 
     pub(super) fn view<'a>(&'a self, catalog: &SettingsCatalog) -> Vec<Row<'a>> {

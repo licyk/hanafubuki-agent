@@ -9,8 +9,11 @@ use hanafubuki_agent_config::{RoleLayer, RoleOrigin, SettingsGroup};
 
 pub(super) const ID: &str = "roleFiles";
 
-pub(super) fn fields() -> Vec<hanafubuki_agent_config::SettingSpec> {
-    super::roles::fields()
+pub(super) async fn fields(
+    service: &AgentApplicationService,
+) -> Vec<hanafubuki_agent_config::SettingSpec> {
+    super::roles::described_fields(service)
+        .await
         .into_iter()
         .filter(|field| field.key != "configFile")
         .collect()
@@ -32,14 +35,18 @@ pub(super) fn path(source: &AgentRoleSource) -> Option<&std::path::Path> {
     }
 }
 
-pub(super) fn collection(service: &AgentApplicationService) -> SettingsCollection {
-    let mut collection =
-        SettingsCollection::new(ID, "Role source files", SettingsGroup::Model, fields())
-            .with_actions(vec![
-                SettingsAction::collection(ADD, "Create a user role file").named("Role name"),
-                SettingsAction::record(SAVE, "Save role file"),
-                SettingsAction::record("source", "Show source path"),
-            ]);
+pub(super) async fn collection(service: &AgentApplicationService) -> SettingsCollection {
+    let mut collection = SettingsCollection::new(
+        ID,
+        "Role source files",
+        SettingsGroup::Model,
+        fields(service).await,
+    )
+    .with_actions(vec![
+        SettingsAction::collection(ADD, "Create a user role file").named("Role name"),
+        SettingsAction::record(SAVE, "Save role file"),
+        SettingsAction::record("source", "Show source path"),
+    ]);
     let catalog = service.roles();
     let sources = catalog
         .roles()

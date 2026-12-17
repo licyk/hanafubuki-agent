@@ -124,6 +124,7 @@ pub enum SettingPicker {
     McpToolPolicy { policy_key: String },
     McpToolConcurrency,
     HookToolMatcher,
+    Role,
 }
 
 /// What values a setting takes. Bounds are inclusive; `None` is unbounded.

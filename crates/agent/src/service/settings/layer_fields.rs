@@ -35,11 +35,12 @@ pub(super) async fn extend(service: &AgentApplicationService, fields: &mut Vec<S
             );
         }
     }
+    let role_fields = super::roles::described_fields(service).await;
     for name in roles
         .into_iter()
         .filter(|name| hanafubuki_agent_config::is_role_name(name))
     {
-        fields.extend(super::roles::fields().into_iter().map(|field| SettingSpec {
+        fields.extend(role_fields.iter().cloned().map(|field| SettingSpec {
             key: format!("agents.{}.{}", quoted(&name), field.key),
             label: format!("Role {name}: {}", field.label),
             default: None,

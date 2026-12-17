@@ -23,6 +23,7 @@ mod mouse;
 mod navigation;
 mod registry;
 mod render;
+mod role_picker;
 #[cfg(test)]
 mod tests;
 mod tool_picker;
@@ -92,6 +93,7 @@ enum Page {
     Choice(ChoicePage),
     List(ListPage),
     Tool(tool_picker::ToolPicker),
+    Role(role_picker::RolePicker),
     /// A command's views ([`registry`]).
     Hosted {
         command: &'static str,
@@ -107,6 +109,7 @@ impl Page {
             Page::Form(page) => Some(&mut page.list),
             Page::Choice(page) => Some(&mut page.list),
             Page::Tool(page) => Some(&mut page.list),
+            Page::Role(page) => Some(&mut page.list),
             Page::List(page) => Some(&mut page.list),
             Page::Hosted { .. } => None,
         }
@@ -272,6 +275,7 @@ impl SettingsCenter {
             Page::Form(page) => page.handle_key(key, catalog, top),
             Page::Choice(page) => page.handle_key(key),
             Page::Tool(page) => page.handle_key(key, &items),
+            Page::Role(page) => page.handle_key(key),
             Page::List(page) => page.handle_key_with(key, &items),
             Page::Hosted { .. } => Effect::None,
         };
@@ -285,6 +289,7 @@ impl SettingsCenter {
             Some(Page::Main(page)) => page.paste(text),
             Some(Page::Form(page)) => page.paste(text),
             Some(Page::Tool(page)) => page.paste(text),
+            Some(Page::Role(page)) => page.paste(text),
             Some(Page::List(page)) => page.paste(text),
             _ => {}
         }
@@ -616,6 +621,7 @@ impl SettingsCenter {
             }
             Some(Page::Form(page)) => page.editor.is_some(),
             Some(Page::Tool(page)) => page.editor.is_some(),
+            Some(Page::Role(_)) => false,
             Some(Page::List(page)) => page.editor.is_some(),
             _ => false,
         }

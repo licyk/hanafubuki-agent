@@ -71,13 +71,19 @@ impl ChoicePage {
                 .filter(|option| *nullable || option.value != EffortValue::Default)
                 .map(|option| ChoiceOption {
                     value: match option.value {
-                        EffortValue::Level(level) => Some(Value::String(level)),
+                        EffortValue::Level(ref level) => Some(Value::String(level.clone())),
                         EffortValue::Default => Some(Value::Null),
                         EffortValue::Custom => None,
                     },
                     label: option.label,
                     disabled: None,
-                    description: option.description.map(str::to_string),
+                    description: match &option.value {
+                        EffortValue::Default => spec
+                            .help
+                            .clone()
+                            .or_else(|| option.description.map(str::to_string)),
+                        _ => option.description.map(str::to_string),
+                    },
                     current: option.current,
                 })
                 .collect(),

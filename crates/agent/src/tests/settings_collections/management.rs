@@ -463,6 +463,75 @@ async fn role_files_report_bad_fields_and_preserve_them_when_other_fields_are_ed
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn role_extends_and_reasoning_effort_offer_choices_and_keep_manual_values() {
+    let (service, paths, _) = service_with_config("settings-role-pickers", |_, _| {});
+    service
+        .run_settings_action(action(
+            "roles",
+            Some("reviewer"),
+            "add",
+            None,
+            json!({"description": "Reviews.", "extends": "default", "reasoningEffort": "custom-level"}),
+        ))
+        .await
+        .unwrap();
+    let catalog = service.settings_catalog().await.unwrap();
+    for section in ["roles", "roleFiles"] {
+        let roles = collection(&catalog, section);
+        let extends = roles
+            .record
+            .iter()
+            .find(|spec| spec.key == "extends")
+            .unwrap();
+        assert_eq!(
+            extends.picker,
+            Some(hanafubuki_agent_config::SettingPicker::Role)
+        );
+        let effort = roles
+            .record
+            .iter()
+            .find(|spec| spec.key == "reasoningEffort")
+            .unwrap();
+        assert_eq!(
+            effort.kind,
+            SettingKind::ChoiceOrText {
+                values: ["minimal", "low", "medium", "high", "xhigh"]
+                    .into_iter()
+                    .map(|level| SettingChoice::new(level, level))
+                    .collect(),
+                maximum_chars: Some(64),
+                nullable: true,
+            }
+        );
+    }
+    let roles = collection(&catalog, "roles");
+    let saved = roles
+        .records
+        .iter()
+        .find(|record| record.id == "reviewer")
+        .unwrap();
+    assert_eq!(
+        saved.values["extends"],
+        SettingValue::Text("default".into())
+    );
+    assert_eq!(
+        saved.values["reasoningEffort"],
+        SettingValue::Text("custom-level".into())
+    );
+    assert!(service
+        .run_settings_action(action(
+            "roles",
+            Some("reviewer"),
+            "save",
+            None,
+            json!({"extends": "missing", "reasoningEffort": "none"}),
+        ))
+        .await
+        .is_err());
+    done(service, paths);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn editing_a_hook_keeps_unknown_fields_and_other_unreadable_entries() {
     let (service, paths, _) = service_with_config("settings-hook-tolerant", |paths, _| {
         std::fs::create_dir_all(&paths.config_dir).unwrap();

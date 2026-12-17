@@ -110,7 +110,7 @@ model = "gpt-5.4"
 
 `configFile`（Codex 的 `config_file`）指向一个角色文件，路径相对于写着它的 `config.toml` 所在的文件夹：条目的键覆盖在文件的键之上读取，条目的键名就是角色名。这个文件归这个条目所有，目录不会再读一遍。读不了的 `configFile` 会让角色不可用。
 
-在[设置中心](/docs/terminal-interface#config)用 `/config roles` 编辑用户角色，按 `a` 添加角色。**Instructions** 和 **Instructions file** 分别保存。在文件字段按 `r` 可移除路径并保留内联文本。**Inspect source and instructions** 显示合并后的提示词。用户 `agents/` 目录中的角色由 **Role source files** 编辑。角色集合也可设置继承、模型和能力限制。移除 `tools.allow` 会继承父角色的允许范围，设为空列表则不允许任何工具。每次修改都会刷新角色目录。CLI 的 `config get`、`config set` 和 `-c` 不处理角色集合。
+在[设置中心](/docs/terminal-interface#config)用 `/config roles` 编辑用户角色，按 `a` 添加角色。**Instructions** 和 **Instructions file** 分别保存。在文件字段按 `r` 可移除路径并保留内联文本。**Inspect source and instructions** 显示合并后的提示词。用户 `agents/` 目录中的角色由 **Role source files** 编辑。角色集合也可设置继承、模型和能力限制。**Extends role** 列出除当前角色外的可用角色，也可手动输入角色名。**Reasoning effort** 列出默认模型已知档位和未设置项，也可手动输入推理强度。移除 `tools.allow` 会继承父角色的允许范围，设为空列表则不允许任何工具。每次修改都会刷新角色目录。CLI 的 `config get`、`config set` 和 `-c` 不处理角色集合。
 
 ## extends 与合并 [#extends]
 

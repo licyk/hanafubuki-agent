@@ -119,7 +119,7 @@ impl AgentApplicationService {
             sandbox::collection(self),
             hooks::collection(self).await,
             roles::collection(self).await,
-            role_files::collection(self),
+            role_files::collection(self).await,
         ];
         collections.extend(threads::collections(self).await);
         if self.config.is_layered() {

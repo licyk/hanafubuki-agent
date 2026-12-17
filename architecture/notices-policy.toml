@@ -2335,6 +2335,14 @@ reason = "Exercises this Agent's submit, steer, recall and server receipt routin
 path = "crates/tui/src/settings_center/tool_picker.rs"
 reason = "Agent settings editor for role tool names, MCP listings and per-tool policies."
 
+[[original]]
+path = "crates/tui/src/settings_center/role_picker.rs"
+reason = "Agent settings editor for selecting or typing a role name on a role's extends field."
+
+[[original]]
+path = "crates/tui/src/settings_center/tests/role_picker.rs"
+reason = "Exercises this project's role picker and role reasoning effort fields in the settings center."
+
 [[derived]]
 path = "crates/memory/src/retrieval"
 markers = ["Modified from OpenAI Codex af71942309 (Apache-2.0)."]
