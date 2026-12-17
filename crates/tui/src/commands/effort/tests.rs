@@ -207,8 +207,26 @@ fn the_effort_changed_is_said() {
         let sent = sent_after_steps(&mut chat, &events);
         assert!(
             sent.iter()
-                .any(|sent| matches!(sent, Sent::Report(cell) if cell.contains(said))),
+                .any(|sent| matches!(sent, Sent::Cell(cell) if cell.contains(said))),
+            "{sent:?}"
+        );
+        assert!(
+            !sent.iter().any(|sent| matches!(sent, Sent::Report(_))),
             "{sent:?}"
         );
     }
+    chat.handle_turn_update(TurnUpdate::EffortUnchanged(
+        "Reasoning is already at the highest level (High).".to_string(),
+    ));
+    let sent = sent_after_steps(&mut chat, &events);
+    assert!(
+        sent.iter().any(|sent| {
+            matches!(sent, Sent::Cell(cell) if cell.contains("Reasoning is already at the highest level (High)."))
+        }),
+        "{sent:?}"
+    );
+    assert!(
+        !sent.iter().any(|sent| matches!(sent, Sent::Report(_))),
+        "{sent:?}"
+    );
 }

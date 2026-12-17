@@ -116,11 +116,21 @@ fn alt_comma_and_period_step_the_effort_through_the_listed_levels() {
     harness.alt(KeyCode::Char('.'));
     harness.pump_until_screen_shows("Reasoning effort set to high");
     assert_eq!(harness.session_effort().as_deref(), Some("high"));
+    assert!(harness
+        .transcript()
+        .contains("Reasoning effort set to high"));
+    assert!(!harness.app.chat_widget.report_open());
     harness.alt(KeyCode::Char('.'));
     harness.pump_until_screen_shows("Reasoning is already at the highest level (High).");
+    assert!(harness
+        .transcript()
+        .contains("Reasoning is already at the highest level (High)."));
+    assert!(!harness.app.chat_widget.report_open());
     harness.alt(KeyCode::Char(','));
     harness.pump_until_screen_shows("Reasoning effort set to low");
     assert_eq!(harness.session_effort().as_deref(), Some("low"));
+    assert!(harness.transcript().contains("Reasoning effort set to low"));
+    assert!(!harness.app.chat_widget.report_open());
     harness.alt(KeyCode::Char(','));
     harness.pump_until_screen_shows("Reasoning is already at the lowest level (Low).");
     assert_eq!(harness.session_effort().as_deref(), Some("low"));
@@ -145,6 +155,8 @@ fn quick_effort_steps_each_take_a_level() {
         .unwrap();
     harness.type_and_submit("/effort low");
     harness.pump_until_screen_shows("Reasoning effort set to low");
+    assert!(harness.transcript().contains("Reasoning effort set to low"));
+    assert!(!harness.app.chat_widget.report_open());
 
     harness.alt(KeyCode::Char('.'));
     harness.alt(KeyCode::Char('.'));

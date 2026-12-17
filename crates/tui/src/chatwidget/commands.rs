@@ -409,10 +409,10 @@ impl ChatWidget {
                         None => "Reasoning effort set to the Provider's default".to_string(),
                     }
                 };
-                self.show_result("effort",history_cell::new_info_event(changed, None))
+                self.add_info_message(changed)
             }
             TurnUpdate::EffortUnchanged(why) => {
-                self.show_result("effort",history_cell::new_info_event(why, None))
+                self.add_info_message(why)
             }
             TurnUpdate::LearnedModelFactsForgotten { model, forgotten } => {
                 self.show_result("model",history_cell::new_info_event(
