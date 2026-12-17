@@ -8,7 +8,9 @@
 //! below the list instead.
 
 use hanafubuki_agent_client_types::SettingsCatalog;
-use hanafubuki_agent_foundation::settings::{SettingKind, SettingSpec, SettingValue};
+use hanafubuki_agent_foundation::settings::{
+    SettingKind, SettingPicker, SettingSpec, SettingValue,
+};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Style, Stylize};
@@ -87,6 +89,7 @@ impl<'a> Row<'a> {
         opens: bool,
     ) -> Self {
         let mut text = value_text(spec, value, secret_set);
+        let opens = opens || matches!(spec.picker, Some(SettingPicker::Role));
         let enter = match &spec.kind {
             _ if opens => "open",
             SettingKind::Boolean => "toggle",

@@ -120,6 +120,16 @@ fn role_extends_offers_roles_and_accepts_a_custom_name() {
 fn role_reasoning_effort_offers_levels_and_keeps_a_custom_effort() {
     let mut center = center_with(role_catalog(), Some("roles"));
     press(&mut center, KeyCode::Enter);
+    let form = screen(&mut center, 100, 30);
+    for label in ["Extends role", "Reasoning effort"] {
+        assert!(
+            form.lines().any(|line| {
+                let line = line.trim_end();
+                line.contains(label) && line.ends_with("(unset) ›")
+            }),
+            "{label} must open a picker: {form}"
+        );
+    }
     select(&mut center, "Reasoning effort");
     press(&mut center, KeyCode::Enter);
     let shown = screen(&mut center, 100, 30);
