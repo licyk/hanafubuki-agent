@@ -183,7 +183,10 @@ fn a_running_subagent_shown_follows_its_turn_and_takes_its_approval() {
     });
     harness.type_and_submit("/subagents");
     harness.pump_until_screen_shows("Enter shows one in place of this conversation");
-    harness.pump_until_screen_shows("running");
+    // The list's own state word (`running · <model> · default`), not the
+    // `(running…)` line a tool entry shows: an approval that arrived first
+    // would put that other line on screen with the picker gone.
+    harness.pump_until_screen_shows("running · ");
     harness.key(KeyCode::Down);
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Subagent counter");
