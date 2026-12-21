@@ -170,6 +170,9 @@ pub(crate) struct SurfaceValues {
     /// Agent's own are known only when it is asked, so this is as fresh as
     /// the last listing.
     pub(crate) warnings: usize,
+    /// The last response's output speed, output tokens per second of
+    /// generation (from the first output token to the message's end).
+    pub(crate) token_speed: Option<f64>,
 }
 
 impl Appearance {

@@ -1011,6 +1011,7 @@ flowchart TD
 | `cache-hit-tokens`、`cache-miss-tokens`      | `Cache 79K read`、`Cache 12K uncached`：上一次提示中命中与未命中缓存的部分                                   |
 | `used-tokens`                                | 会话的输入和输出 token 总数，有用量之后显示                                                                  |
 | `total-input-tokens`、`total-output-tokens`  | `12K in`、`3.4K out`                                                                                         |
+| `token-speed`                                | `42.0 tok/s`：上一条回复的输出 token 除以其生成秒数（从首个输出 token 到消息结束，不含等待与首 token 之前的时间），与 deepseek-harness 的 TPS 算法一致；回复完成后才有值，此前不显示。默认禁用 |
 | `session-id`                                 | 会话 ID                                                                                                      |
 | `session-title`                              | 会话标题（默认显示）                                                                                         |
 | `task-progress`                              | `Tasks 2/5`：最近的任务计划中已完成的步骤数和总步骤数                                                        |

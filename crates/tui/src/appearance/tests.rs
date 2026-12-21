@@ -127,6 +127,7 @@ fn status() -> SessionStatus {
         usage: Some(UsageSummary {
             input_tokens: 12_000,
             output_tokens: 3_400,
+            last_output_tokens: 1_200,
             context: Some((25_000, 100_000)),
             last_input_tokens: 12_000,
             cache_read_tokens: 9_000,
@@ -610,4 +611,21 @@ fn the_editor_cycles_the_overflow_rule_and_the_colour_switch() {
         panic!();
     };
     assert_eq!(overflow, Some(AgentStatusLineOverflow::WrapAll));
+}
+
+#[test]
+fn the_token_speed_item_is_off_by_default_and_shows_the_measured_speed() {
+    let default = AgentTuiPreferences::default();
+    assert!(
+        !default.status_line.iter().any(|item| item == "token-speed"),
+        "the item is off by default: {:?}",
+        default.status_line
+    );
+    let mut appearance = appearance(&["token-speed"], &[]);
+    // No response has finished: the item is left out.
+    assert!(appearance.status_line().is_none());
+    appearance.values_mut().token_speed = Some(42.0);
+    assert_eq!(plain(&appearance.status_line().unwrap()), "42.0 tok/s");
+    appearance.values_mut().token_speed = Some(1234.56);
+    assert_eq!(plain(&appearance.status_line().unwrap()), "1234.6 tok/s");
 }

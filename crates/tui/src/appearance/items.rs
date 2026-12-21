@@ -60,6 +60,7 @@ pub(crate) enum StatusLineItem {
     UsedTokens,
     TotalInputTokens,
     TotalOutputTokens,
+    TokenSpeed,
     SessionId,
     SessionTitle,
     TaskProgress,
@@ -91,6 +92,7 @@ impl SurfaceItem for StatusLineItem {
         Self::UsedTokens,
         Self::TotalInputTokens,
         Self::TotalOutputTokens,
+        Self::TokenSpeed,
         Self::SessionId,
         Self::SessionTitle,
         Self::TaskProgress,
@@ -122,6 +124,7 @@ impl SurfaceItem for StatusLineItem {
             Self::UsedTokens => "used-tokens",
             Self::TotalInputTokens => "total-input-tokens",
             Self::TotalOutputTokens => "total-output-tokens",
+            Self::TokenSpeed => "token-speed",
             Self::SessionId => "session-id",
             Self::SessionTitle => "session-title",
             Self::TaskProgress => "task-progress",
@@ -170,6 +173,9 @@ impl SurfaceItem for StatusLineItem {
             Self::UsedTokens => "Tokens used in the session (omitted when zero)",
             Self::TotalInputTokens => "Input tokens used in the session",
             Self::TotalOutputTokens => "Output tokens used in the session",
+            Self::TokenSpeed => {
+                "The last response's output speed, output tokens per second of generation (omitted until one finished)"
+            }
             Self::SessionId => "Session id (omitted until the session starts)",
             Self::SessionTitle => "Session title (omitted until it has one)",
             Self::TaskProgress => "Latest task plan's progress (omitted until there is one)",
@@ -208,6 +214,7 @@ impl StatusLineItem {
             Self::UsedTokens => "12.3K used",
             Self::TotalInputTokens => "10.1K in",
             Self::TotalOutputTokens => "2.20K out",
+            Self::TokenSpeed => "42.0 tok/s",
             Self::SessionId => "019a7c1e-0000-7000-8000-000000000000",
             Self::SessionTitle => "Fix the build",
             Self::TaskProgress => "Tasks 2/5",
@@ -252,6 +259,7 @@ impl StatusLineItem {
             | Self::TotalInputTokens
             | Self::TotalOutputTokens
             | Self::Compression => (&["constant.numeric", "constant"], Color::Green),
+            Self::TokenSpeed => (&["constant.numeric", "constant"], Color::Cyan),
             Self::CacheHitRate | Self::CacheHitTokens => {
                 (&["markup.inserted", "constant.numeric"], Color::Green)
             }

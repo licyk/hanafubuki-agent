@@ -41,6 +41,9 @@ function Install-HanafubukiAgent {
         throw 'The installation directory cannot contain a PATH separator or newline.'
     }
     $target = $(if ($Architecture -eq 'arm64') { 'aarch64' } else { 'x86_64' }) + "-$platform"
+    if ($platform -eq 'apple-darwin' -and $Architecture -ne 'arm64') {
+        throw 'macOS Intel (x64) is no longer released: build hanafubuki-agent from source with cargo install --locked hanafubuki-agent-cli'
+    }
     $extension = if ($windows) { 'zip' } else { 'tar.gz' }
     $binary = if ($windows) { 'hanafubuki-agent.exe' } else { 'hanafubuki-agent' }
     $suffix = 'latest'

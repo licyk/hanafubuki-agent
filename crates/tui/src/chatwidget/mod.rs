@@ -23,6 +23,7 @@ mod second;
 mod server_inputs;
 mod shell;
 mod shortcuts;
+mod speed;
 mod streaming;
 mod threads;
 mod turn;
@@ -132,6 +133,9 @@ pub(crate) struct ChatWidget {
     /// queues as it does during one.
     compacting: bool,
     appearance: Appearance,
+    /// The status line's `token-speed` item: the last response's output
+    /// speed, from its first output token to its message's end.
+    speed: speed::SpeedClock,
     owned_transcript: bool,
     /// `[tui]` as the configuration resolves it (the saved
     /// `tui.fullscreenTranscript`, which `/tui` marks, among them).
@@ -215,6 +219,7 @@ impl ChatWidget {
             agent_warnings: Vec::new(),
             compacting: false,
             appearance,
+            speed: speed::SpeedClock::default(),
             owned_transcript,
             preferences: AgentTuiPreferences {
                 fullscreen_transcript: fullscreen_preference,

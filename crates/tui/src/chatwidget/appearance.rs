@@ -38,6 +38,12 @@ impl ChatWidget {
     pub(super) fn set_session_status(&mut self, status: SessionStatus) {
         let waiting = status.background.as_ref().and_then(waiting_line);
         self.bottom_pane.set_waiting(waiting);
+        self.update_token_speed(
+            status
+                .usage
+                .as_ref()
+                .map(|usage| (usage.output_tokens, usage.last_output_tokens)),
+        );
         self.appearance.values_mut().status = Some(status);
         self.sync_status_line();
     }

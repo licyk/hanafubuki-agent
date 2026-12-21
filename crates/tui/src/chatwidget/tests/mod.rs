@@ -25,6 +25,7 @@ mod entries;
 mod footer;
 mod images;
 mod reconnect;
+mod speed;
 mod turn_details;
 mod work;
 

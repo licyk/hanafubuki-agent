@@ -37,7 +37,13 @@ main() (
     fi
     local target=x86_64
     [[ $architecture != arm64 ]] || target=aarch64
-    if [[ $system == Linux ]]; then target+=-unknown-linux-gnu; else target+=-apple-darwin; fi
+    if [[ $system == Linux ]]; then
+        target+=-unknown-linux-gnu
+    elif [[ $architecture == arm64 ]]; then
+        target+=-apple-darwin
+    else
+        fail 'macOS Intel (x64) is no longer released: build hanafubuki-agent from source with cargo install --locked hanafubuki-agent-cli'
+    fi
     local base=${HANAFUBUKI_AGENT_RELEASE_BASE_URL:-https://github.com/licyk/hanafubuki-agent/releases}
     base=${base%/}
     if [[ $version == latest ]]; then

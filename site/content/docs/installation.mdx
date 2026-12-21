@@ -72,18 +72,17 @@ hanafubuki-agent --version
 
 ## 下载发布的二进制
 
-每个版本的 [GitHub Releases](https://github.com/licyk/hanafubuki-agent/releases) 页面都提供六种平台与架构组合的压缩包，以及对应的 `.sha256` 校验文件：
+每个版本的 [GitHub Releases](https://github.com/licyk/hanafubuki-agent/releases) 页面都提供五种平台与架构组合的压缩包，以及对应的 `.sha256` 校验文件：
 
 | 平台             | 目标                        | 文件                                                       |
 | ---------------- | --------------------------- | ---------------------------------------------------------- |
 | Linux x86_64     | `x86_64-unknown-linux-gnu`  | `hanafubuki-agent-<版本>-x86_64-unknown-linux-gnu.tar.gz`  |
-| macOS Intel      | `x86_64-apple-darwin`       | `hanafubuki-agent-<版本>-x86_64-apple-darwin.tar.gz`       |
 | macOS Apple 芯片 | `aarch64-apple-darwin`      | `hanafubuki-agent-<版本>-aarch64-apple-darwin.tar.gz`      |
 | Windows x86_64   | `x86_64-pc-windows-msvc`    | `hanafubuki-agent-<版本>-x86_64-pc-windows-msvc.zip`       |
 | Linux ARM64      | `aarch64-unknown-linux-gnu` | `hanafubuki-agent-<版本>-aarch64-unknown-linux-gnu.tar.gz` |
 | Windows ARM64    | `aarch64-pc-windows-msvc`   | `hanafubuki-agent-<版本>-aarch64-pc-windows-msvc.zip`      |
 
-压缩包里是一个同名目录，包含 `hanafubuki-agent`、`apply_patch`、`LICENSE`、`NOTICE` 和 `THIRD-PARTY-LICENSES.txt`。Linux 版本需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12 及更新的发行版）。
+压缩包里是一个同名目录，包含 `hanafubuki-agent`、`apply_patch`、`LICENSE`、`NOTICE` 和 `THIRD-PARTY-LICENSES.txt`。Linux 版本需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12 及更新的发行版）。英特尔芯片的 macOS 不再发布压缩包：请用 `cargo install --locked hanafubuki-agent-cli` 从源码构建，它的更新器也会提示该平台没有已发布的二进制。
 
 <Steps>
   <Step>

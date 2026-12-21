@@ -519,6 +519,14 @@ path = "crates/tui/src/appearance/editor.rs"
 reason = "The status line's own editor page: each item drawn in its colour, with its place, its colour (preset, theme scope or #rrggbb) and the overflow rule saved together. Codex's setup is the shared list."
 
 [[original]]
+path = "crates/tui/src/chatwidget/speed.rs"
+reason = "The status line's token-speed clock: the last response's output tokens over its generation time, computed as deepseek-harness's TPS is. Codex has no such item."
+
+[[original]]
+path = "crates/tui/src/chatwidget/tests/speed.rs"
+reason = "The tests for the token-speed clock and its status line item, which Codex has not."
+
+[[original]]
 path = "crates/tui/src/lib.rs"
 reason = "The crate's own entry: its docs and module declarations."
 

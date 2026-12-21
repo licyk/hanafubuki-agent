@@ -72,18 +72,17 @@ Building it needs Rust 1.99 or newer. If yours is older, run `rustup update stab
 
 ## A released binary
 
-Each version's page on [GitHub Releases](https://github.com/licyk/hanafubuki-agent/releases) has an archive for six platform/architecture combinations, each with a `.sha256` file:
+Each version's page on [GitHub Releases](https://github.com/licyk/hanafubuki-agent/releases) has an archive for five platform/architecture combinations, each with a `.sha256` file:
 
 | Platform            | Target                      | File                                                          |
 | ------------------- | --------------------------- | ------------------------------------------------------------- |
 | Linux x86_64        | `x86_64-unknown-linux-gnu`  | `hanafubuki-agent-<version>-x86_64-unknown-linux-gnu.tar.gz`  |
-| macOS Intel         | `x86_64-apple-darwin`       | `hanafubuki-agent-<version>-x86_64-apple-darwin.tar.gz`       |
 | macOS Apple silicon | `aarch64-apple-darwin`      | `hanafubuki-agent-<version>-aarch64-apple-darwin.tar.gz`      |
 | Windows x86_64      | `x86_64-pc-windows-msvc`    | `hanafubuki-agent-<version>-x86_64-pc-windows-msvc.zip`       |
 | Linux ARM64         | `aarch64-unknown-linux-gnu` | `hanafubuki-agent-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 | Windows ARM64       | `aarch64-pc-windows-msvc`   | `hanafubuki-agent-<version>-aarch64-pc-windows-msvc.zip`      |
 
-An archive holds one directory of the same name, with `hanafubuki-agent`, `apply_patch`, `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later distributions).
+An archive holds one directory of the same name, with `hanafubuki-agent`, `apply_patch`, `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.txt`. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later distributions). macOS on Intel has no released archive any more: build it from source with `cargo install --locked hanafubuki-agent-cli`, and its updater says there is no released binary for the platform.
 
 <Steps>
   <Step>

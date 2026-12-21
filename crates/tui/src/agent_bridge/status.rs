@@ -50,6 +50,9 @@ pub(crate) struct SessionStatus {
 pub(crate) struct UsageSummary {
     pub(crate) input_tokens: u64,
     pub(crate) output_tokens: u64,
+    /// The output tokens of the last response alone, which the speed
+    /// divides by its generation time.
+    pub(crate) last_output_tokens: u64,
     /// The tokens in the context and the window's size.
     pub(crate) context: Option<(u64, u64)>,
     /// The last response's prompt total, and the part of it the Provider
@@ -116,6 +119,7 @@ impl SessionStatus {
             usage: snapshot.usage.as_ref().map(|usage| UsageSummary {
                 input_tokens: usage.cumulative_input_tokens,
                 output_tokens: usage.cumulative_output_tokens,
+                last_output_tokens: usage.last_response_output_tokens,
                 context: usage
                     .context_size_reported()
                     .zip(usage.context_window_tokens),

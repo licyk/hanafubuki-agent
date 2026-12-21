@@ -59,6 +59,7 @@ impl ChatWidget {
                 reasoning_id,
                 delta,
             } => {
+                self.observe_output_token(&delta);
                 if let Some((_, cell)) = self
                     .live_thinking
                     .iter()
@@ -73,11 +74,7 @@ impl ChatWidget {
             } => self.on_reasoning_completed(reasoning_id, duration_millis),
             TurnUpdate::Reasoning(reasoning) => self.bottom_pane.update_reasoning(&reasoning),
             TurnUpdate::MessageDelta(id, delta) => self.on_message_delta(id, delta),
-            TurnUpdate::MessageCompleted(id) => {
-                if self.assistant_message == Some(id) {
-                    self.finish_message();
-                }
-            }
+            TurnUpdate::MessageCompleted(id) => self.message_completed(id),
             TurnUpdate::CompletedAnswer(id, timing) => {
                 if let Some(turn) = &self.turn_tools {
                     turn.set_timing(self.live_turn_timing(timing));
@@ -93,10 +90,7 @@ impl ChatWidget {
                 }
             }
             TurnUpdate::PlanDelta(id, delta) => self.on_plan_delta(id, delta),
-            TurnUpdate::PlanCompleted(id) => {
-                self.completed_plan = Some(id);
-                self.finish_plan();
-            }
+            TurnUpdate::PlanCompleted(id) => self.plan_completed(id),
             TurnUpdate::PlanOffer(request, usage) => {
                 if !self.has_pending_input() && !self.is_task_running() && self.no_modal_or_popup_active() {
                     self.run_command(&crate::commands::PLAN, |context| crate::commands::offer_plan(context, request, usage));
@@ -288,6 +282,7 @@ impl ChatWidget {
     pub(super) fn on_task_started(&mut self) {
         self.completed_plan = None;
         self.turn_tools = None;
+        self.reset_speed_clock();
         self.pending_completed_answer = None;
         self.assistant_message = None;
         self.welcome.dismiss();

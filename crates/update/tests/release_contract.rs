@@ -148,7 +148,7 @@ fn this_build_is_a_release_target_or_none() {
         assert_eq!(target, Some("aarch64-apple-darwin"));
     }
     if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        assert_eq!(target, Some("x86_64-apple-darwin"));
+        assert_eq!(target, None, "macOS Intel has no release");
     }
     if cfg!(all(
         target_os = "windows",
@@ -178,4 +178,8 @@ fn this_build_is_a_release_target_or_none() {
     )) {
         assert_eq!(target, None);
     }
+    assert!(
+        !RELEASE_TARGETS.contains(&"x86_64-apple-darwin"),
+        "macOS Intel is not released any more"
+    );
 }

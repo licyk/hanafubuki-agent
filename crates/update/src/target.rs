@@ -5,9 +5,8 @@
 use semver::Version;
 
 /// The targets `release.yml` builds, as `about.toml` lists them.
-pub const RELEASE_TARGETS: [&str; 6] = [
+pub const RELEASE_TARGETS: [&str; 5] = [
     "x86_64-unknown-linux-gnu",
-    "x86_64-apple-darwin",
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
     "aarch64-unknown-linux-gnu",
@@ -15,7 +14,7 @@ pub const RELEASE_TARGETS: [&str; 6] = [
 ];
 
 /// The release target this build is, or `None` when no release is built for
-/// it. An x86_64 build under Rosetta is x86_64.
+/// it. macOS Intel has no release, and an x86_64 build under Rosetta is one.
 pub fn this_target() -> Option<&'static str> {
     if cfg!(all(
         target_os = "linux",
@@ -23,28 +22,26 @@ pub fn this_target() -> Option<&'static str> {
         target_env = "gnu"
     )) {
         Some(RELEASE_TARGETS[0])
-    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        Some(RELEASE_TARGETS[1])
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        Some(RELEASE_TARGETS[2])
+        Some(RELEASE_TARGETS[1])
     } else if cfg!(all(
         target_os = "windows",
         target_arch = "x86_64",
         target_env = "msvc"
     )) {
-        Some(RELEASE_TARGETS[3])
+        Some(RELEASE_TARGETS[2])
     } else if cfg!(all(
         target_os = "linux",
         target_arch = "aarch64",
         target_env = "gnu"
     )) {
-        Some(RELEASE_TARGETS[4])
+        Some(RELEASE_TARGETS[3])
     } else if cfg!(all(
         target_os = "windows",
         target_arch = "aarch64",
         target_env = "msvc"
     )) {
-        Some(RELEASE_TARGETS[5])
+        Some(RELEASE_TARGETS[4])
     } else {
         None
     }

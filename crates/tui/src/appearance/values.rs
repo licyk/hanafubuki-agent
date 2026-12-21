@@ -98,6 +98,7 @@ impl SurfaceValues {
             StatusLineItem::TotalOutputTokens => {
                 usage.map(|usage| format!("{} out", format_tokens_compact(usage.output_tokens)))
             }
+            StatusLineItem::TokenSpeed => self.token_speed.map(|speed| format!("{speed:.1} tok/s")),
             StatusLineItem::SessionId => status.map(|status| status.session_id.to_string()),
             StatusLineItem::SessionTitle => self.session_title(),
             StatusLineItem::TaskProgress => self.task_progress(),

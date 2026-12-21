@@ -40,6 +40,7 @@ const STATUS_LINE_ITEMS: &[&str] = &[
     "used-tokens",
     "total-input-tokens",
     "total-output-tokens",
+    "token-speed",
     "session-id",
     "session-title",
     "task-progress",
