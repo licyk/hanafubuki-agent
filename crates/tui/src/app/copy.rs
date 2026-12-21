@@ -27,6 +27,7 @@ pub(super) struct CopyNotice {
     session: Option<AgentSessionId>,
     surface: Surface,
     message: String,
+    failed: bool,
     pub(super) until: Instant,
 }
 
@@ -36,11 +37,27 @@ impl CopyNotice {
     }
 
     pub(super) fn paint(&self, area: Rect, buf: &mut Buffer) {
-        if !area.is_empty() {
-            let row = Rect { height: 1, ..area };
-            Clear.render(row, buf);
-            Line::from(self.message.as_str()).dim().render(row, buf);
+        if area.is_empty() {
+            return;
         }
+        let row = Rect { height: 1, ..area };
+        Clear.render(row, buf);
+        let line = Line::from(self.message.as_str());
+        let line = if self.failed {
+            line.red()
+        } else {
+            line.fg(crate::style::accent_color())
+        };
+        // The right end of the row, as Codex writes it; a message wider
+        // than the row keeps its left part.
+        let width = line.width().min(usize::from(area.width)) as u16;
+        let target = Rect::new(
+            area.right().saturating_sub(width + 1).max(area.x),
+            area.y,
+            width,
+            1,
+        );
+        line.render(target, buf);
     }
 }
 
@@ -56,13 +73,14 @@ impl App {
     }
 
     pub(super) fn collect_copy_feedback(&mut self) {
-        if let Some(message) = self.clipboard.pending.take() {
+        if let Some(feedback) = self.clipboard.pending.take() {
             let now = Instant::now();
             self.copy_notice = Some(CopyNotice {
                 session: self.bridge.session_id(),
                 surface: self.copy_surface(),
-                message,
-                until: now + Duration::from_secs(3),
+                message: feedback.message,
+                failed: feedback.failed,
+                until: now + Duration::from_secs(5),
             });
             self.schedule_frame(now);
         }

@@ -53,11 +53,18 @@ impl CopyStatus {
     }
 }
 
+/// What the interface says after a copy, and whether it failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopyFeedback {
+    pub(crate) message: String,
+    pub(crate) failed: bool,
+}
+
 /// The interface's clipboard, which keeps the native one it wrote open.
 #[derive(Default)]
 pub(crate) struct Clipboard {
     /// Drained by the view handling the current input event. Holds no copied text.
-    pub(crate) pending: Option<String>,
+    pub(crate) pending: Option<CopyFeedback>,
     #[cfg(test)]
     pub(crate) captured: Option<Vec<String>>,
     #[cfg(target_os = "linux")]
@@ -73,8 +80,14 @@ impl Clipboard {
     pub(crate) fn copy(&mut self, text: &str) -> Result<CopyStatus, String> {
         let result = self.try_copy(text);
         self.pending = Some(match &result {
-            Ok(status) => status.message(text.chars().count()),
-            Err(error) => format!("Copy failed: {error}"),
+            Ok(status) => CopyFeedback {
+                message: status.message(text.chars().count()),
+                failed: false,
+            },
+            Err(error) => CopyFeedback {
+                message: format!("Copy failed: {error}"),
+                failed: true,
+            },
         });
         result
     }

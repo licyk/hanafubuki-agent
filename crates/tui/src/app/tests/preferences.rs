@@ -446,6 +446,57 @@ fn clearing_the_display_keeps_the_session_and_the_copy_action_skips_the_picker()
 }
 
 #[test]
+fn the_copy_notice_sits_at_the_row_end_in_the_accent_colour_and_failure_in_red() {
+    use crate::app_event::{AppCommand, AppEvent};
+    let mut h = Harness::owned(vec![]);
+    h.app.clipboard.capture_copies();
+    h.app.handle_paste("draft".into());
+    h.settle_events();
+
+    assert!(h.app.handle_event(
+        &mut h.tui,
+        AppEvent::Command(AppCommand::Copy("private".into()))
+    ));
+    h.settle_events();
+    let screen = h.screen();
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("Copied 7 characters"))
+        .unwrap_or_else(|| panic!("{screen}"));
+    let column = line.find("Copied 7 characters").unwrap() as u16;
+    let width = unicode_width::UnicodeWidthStr::width(line.trim_end()) as u16;
+    assert!(
+        column + "Copied 7 characters".len() as u16 >= width.saturating_sub(1),
+        "the notice ends the row: {line:?}"
+    );
+    let cell = h.tui.terminal.previous_buffer()[(column, row as u16)].style();
+    assert_eq!(cell.fg, Some(crate::style::accent_color()), "{line:?}");
+    let expired = h.app.copy_notice.as_ref().unwrap().until;
+    assert!(
+        expired.duration_since(std::time::Instant::now()) > std::time::Duration::from_secs(4),
+        "the notice lasts about five seconds"
+    );
+
+    h.app.expire_copy_feedback(expired);
+    h.settle_events();
+    assert!(h.app.handle_event(
+        &mut h.tui,
+        AppEvent::Command(AppCommand::Copy(String::new()))
+    ));
+    h.settle_events();
+    let screen = h.screen();
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("Copy failed"))
+        .unwrap_or_else(|| panic!("{screen}"));
+    let column = line.find("Copy failed").unwrap() as u16;
+    let cell = h.tui.terminal.previous_buffer()[(column, row as u16)].style();
+    assert_eq!(cell.fg, Some(ratatui::style::Color::Red), "{line:?}");
+}
+
+#[test]
 fn copy_picker_reports_the_whole_answer_in_both_transcript_modes() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let mut h = Harness::start_with(vec![assistant_events("ready")], true, mode);

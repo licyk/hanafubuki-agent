@@ -102,5 +102,7 @@ fn nothing_is_copied_from_an_empty_selection() {
     clipboard.capture_copies();
     assert!(clipboard.copy("").is_err());
     assert_eq!(clipboard.captured.unwrap(), Vec::<String>::new());
-    assert!(clipboard.pending.unwrap().contains("empty"));
+    let feedback = clipboard.pending.unwrap();
+    assert!(feedback.message.contains("empty"), "{feedback:?}");
+    assert!(feedback.failed);
 }
